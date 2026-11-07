@@ -1,0 +1,26 @@
+"""Settings. Plain constants on purpose: one place, tracked in git.
+
+Each can be overridden with an environment variable for a one-off run,
+e.g. MARS_LENS_TRANSLATE_TO=de mars-lens
+"""
+
+import os
+from pathlib import Path
+
+APP_ID = "dev.marsian.lens"
+NAMESPACE = "mars-lens"  # layer-shell namespace (hyprland layerrules match on it)
+
+# Tesseract languages, "+"-joined. Each needs its tesseract-data-<lang> package.
+OCR_LANGS = os.environ.get("MARS_LENS_LANGS", "eng")
+# translate-shell target language (source is auto-detected).
+TRANSLATE_TO = os.environ.get("MARS_LENS_TRANSLATE_TO", "en")
+
+SEARCH_URL = "https://www.google.com/search?q={}"
+# Unofficial: answers a multipart upload with a redirect to the results page.
+LENS_UPLOAD_URL = "https://lens.google.com/v3/upload"
+USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+
+# Same folder hyprshot uses (HYPRSHOT_DIR in hypr/envs.conf is relative to ~).
+SAVE_DIR = Path.home() / os.environ.get("HYPRSHOT_DIR", "Pictures/screenshots")
+
+COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Circle to search: freeze the screen, circle something, then copy / translate / search it.
+# The app lives in ~/stow/projects/mars-lens (code, not config, so it isn't a stow package).
+# Running it again while it's open closes it.
+repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}
+export PYTHONPATH="$repo/projects/mars-lens${PYTHONPATH:+:$PYTHONPATH}"
+export LD_PRELOAD="/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+ $LD_PRELOAD}"
+exec python3 -m mars_lens "$@"
