@@ -1,5 +1,6 @@
 /* colors: rendered by mars-theme from ~/stow/theme/palette.toml */
-@import url("../mars/theme/colors.css");
+/* absolute path on purpose: anyrun loads this CSS without a base path, so a relative @import fails */
+@import url("file:///home/u/.config/mars/theme/colors.css");
 
 @define-color selected-text @accent;
 @define-color text @fg;
@@ -98,7 +99,7 @@ label.match.description {
     background: transparent;
 }
 
-.matches > row {
+row.match {
     background: transparent;
     padding: 7px 16px 7px 13px;
     margin: 1px 0;
@@ -107,11 +108,11 @@ label.match.description {
     transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-.matches > row:hover {
+row.match:hover {
     background-color: alpha(@text, 0.04);
 }
 
-.matches > row:selected {
+row.match:selected {
     border-left-color: @border;
     background-color: alpha(@text, 0.09);
 }
