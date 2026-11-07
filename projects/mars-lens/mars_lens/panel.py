@@ -19,7 +19,7 @@ ACTIONS = [
 ]
 
 CSS = """
-.panel, .modebar {
+.panel, .modebar, .chip {
   background-color: alpha(@bg, 0.85);
   backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect); Hyprland rules can't */
   border: 1px solid @fg;
@@ -34,8 +34,8 @@ CSS = """
   from { opacity: 0; transform: translateY(12px) scale(0.98); }
   to   { opacity: 1; transform: none; }
 }
-.panel label, .modebar label { color: @fg; font-family: 'GeistMono Nerd Font', monospace; font-size: 14px; }
-.panel .icon, .modebar .icon { font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font'; font-size: 17px; }
+.panel label, .modebar label, .chip label { color: @fg; font-family: 'GeistMono Nerd Font', monospace; font-size: 14px; }
+.panel .icon, .modebar .icon, .chip .icon { font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font'; font-size: 17px; }
 .panel .header { padding: 0 16px 0 13px; min-height: 30px; }
 .panel .title { font-size: 15px; }
 .panel .meta, .panel .key, .modebar .key { font-size: 11px; color: alpha(@fg, 0.55); }
@@ -50,7 +50,7 @@ CSS = """
 .panel .code { padding: 2px 16px; }
 
 .panel .actions { margin-top: 12px; }
-.panel button, .modebar button {
+.panel button, .modebar button, .chip button {
   background: transparent;
   border: 1px solid alpha(@fg, 0.22);
   border-radius: 999px;
@@ -59,12 +59,14 @@ CSS = """
   min-height: 0;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
-.panel button:hover, .modebar button:hover { background-color: alpha(@fg, 0.08); border-color: alpha(@fg, 0.45); }
+.panel button:hover, .modebar button:hover, .chip button:hover { background-color: alpha(@fg, 0.08); border-color: alpha(@fg, 0.45); }
 .panel button:active { background-color: alpha(@fg, 0.16); }
 .panel button:disabled { opacity: 0.35; }
 .panel button.small { padding: 1px 10px; }
 
 .modebar { border-radius: 999px; padding: 5px; }
+.chip { border-radius: 999px; padding: 4px 5px 4px 14px; animation: rise 220ms ease-out; }
+.chip button { padding: 3px 12px; }
 .modebar button { border-color: transparent; padding: 4px 14px; }
 .modebar button:checked { background-color: alpha(@fg, 0.14); border-color: alpha(@fg, 0.45); }
 .modebar .hint { padding: 0 12px 0 8px; }
@@ -237,3 +239,29 @@ class ModeBar(Gtk.Box):
 
     def set_text_status(self, status: str):
         self.text.set_tooltip_text(status or None)
+
+
+class CodeChip(Gtk.Box):
+    """Pinned under a QR code / barcode found on screen: its content, Open, Copy."""
+
+    def __init__(self, code: str, on_action: Callable[[str], None]):
+        super().__init__(spacing=8, halign=Gtk.Align.START, valign=Gtk.Align.START)
+        self.add_css_class("chip")
+        self.append(label(ICON_CODE, "icon"))
+        self.append(label(code, max_width_chars=34, ellipsize=Pango.EllipsizeMode.MIDDLE))
+        buttons = [(ICON_WEB, "Open", f"open:{code}")] if code.startswith(("http://", "https://")) else []
+        buttons.append((ICON_COPY, "Copy", f"copy:{code}"))
+        for icon, text, action in buttons:
+            btn = pill(icon, text)
+            btn.connect("clicked", lambda _b, a=action: on_action(a))
+            self.append(btn)
+
+    def place(self, box: tuple[float, float, float, float], screen_w: int, screen_h: int):
+        """Centered under the code (x0, y0, x1, y1), or above it if there's no room below."""
+        w = self.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        h = self.measure(Gtk.Orientation.VERTICAL, w)[1]
+        x0, y0, x1, y1 = box
+        left = min(max((x0 + x1) / 2 - w / 2, 16), screen_w - w - 16)
+        top = y1 + 18 if y1 + 18 + h < screen_h - 16 else y0 - 18 - h
+        self.set_margin_start(int(left))
+        self.set_margin_top(int(max(top, 16)))

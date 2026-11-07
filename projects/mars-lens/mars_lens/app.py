@@ -11,7 +11,7 @@ from gi.repository import Gtk4LayerShell as LayerShell
 from . import actions, capture, jobs, ocr, theme
 from .canvas import LensCanvas
 from .config import APP_ID, NAMESPACE, OCR_LANGS, TRANSLATE_TO
-from .panel import CSS, ICON_CIRCLE, ICON_TEXT, ModeBar, Panel
+from .panel import CSS, ICON_CIRCLE, ICON_TEXT, CodeChip, ModeBar, Panel
 
 NO_TESSERACT = "OCR needs tesseract:  sudo pacman -S tesseract tesseract-data-eng"
 WINDOW_CSS = "window.lens { background: transparent; }\n"
@@ -25,6 +25,7 @@ class LensApp(Gtk.Application):
         self.image = None            # the selection, full resolution
         self.screen_words = None     # None while the whole-screen OCR is still running
         self.waiting_for_words = False
+        self.chips: list[CodeChip] = []
         self.tmp = Path(tempfile.mkdtemp(prefix="mars-lens-", dir=os.environ.get("XDG_RUNTIME_DIR")))
         self.connect("shutdown", lambda _app: self.cleanup())
 
@@ -45,6 +46,7 @@ class LensApp(Gtk.Application):
             return
         self.build()
         self.start_screen_ocr()
+        jobs.background(self._scan_codes)
 
     def build(self):
         colors_css, colors = theme.load()
@@ -74,7 +76,7 @@ class LensApp(Gtk.Application):
         self.panel.set_halign(Gtk.Align.CENTER)
         self.panel.set_visible(False)
 
-        overlay = Gtk.Overlay(child=self.canvas)
+        overlay = self.overlay = Gtk.Overlay(child=self.canvas)
         overlay.add_overlay(self.modebar)
         overlay.add_overlay(self.panel)
         win.set_child(overlay)
@@ -109,6 +111,32 @@ class LensApp(Gtk.Application):
             self.waiting_for_words = False
             self.canvas.set_busy(False)
 
+    # ---- QR codes / barcodes anywhere on screen: pin a chip under each ----
+
+    def _scan_codes(self):
+        try:
+            codes = actions.find_codes(self.shot.image)
+        except Exception:  # noqa: BLE001
+            codes = []
+        GLib.idle_add(self.codes_found, codes)
+
+    def codes_found(self, codes):
+        s = self.shot.scale
+        boxes = []
+        for text, (x0, y0, x1, y1) in codes:
+            box = (x0 / s, y0 / s, x1 / s, y1 / s)
+            boxes.append((box[0], box[1], box[2] - box[0], box[3] - box[1]))
+            chip = CodeChip(text, self.on_action)
+            chip.place(box, self.shot.width, self.shot.height)
+            chip.set_visible(not self.panel.get_visible())
+            self.overlay.add_overlay(chip)
+            self.chips.append(chip)
+        self.canvas.set_code_boxes(boxes)
+
+    def show_chips(self, show: bool):
+        for chip in self.chips:
+            chip.set_visible(show)
+
     def set_mode(self, mode: str):
         if mode == self.canvas.mode:
             return
@@ -124,6 +152,7 @@ class LensApp(Gtk.Application):
         """box: the selection as (x0, y0, x1, y1). The panel goes on the other half of the
         screen, and stays where it is while the selection changes unless it would cover it."""
         self.panel.reset(icon, title, meta)
+        self.show_chips(False)
         if self.panel.get_visible() and not self.panel_covers(box):
             return
         if (box[1] + box[3]) / 2 > self.canvas.get_height() / 2:
@@ -197,12 +226,11 @@ class LensApp(Gtk.Application):
         self.job += 1
         self.image = None
         self.panel.set_visible(False)
+        self.show_chips(True)
 
     # ---- actions ----------------------------------------------------------
 
     def on_action(self, name: str):
-        if self.image is None:
-            return
         verb, _, arg = name.partition(":")
         if verb == "open" and arg:  # a QR code's link
             actions.open_url(arg)
@@ -211,6 +239,8 @@ class LensApp(Gtk.Application):
         if verb == "copy" and arg:  # a QR code's content
             actions.copy_text(arg)
             self.quit()
+            return
+        if self.image is None:
             return
         text = self.panel.text()
         if name == "copy" and text:

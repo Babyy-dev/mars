@@ -6,6 +6,8 @@ Circle to search for Hyprland. Press **SUPER+A**. The screen freezes. Draw a loo
 - **Copy**, **Translate**, **Search** the web, **Lens** (Google image search), copy the **Image**, **Save** it
 - any QR codes or barcodes in it, with Open and Copy
 
+QR codes and barcodes anywhere on screen get a chip with Open and Copy as soon as it opens, before you select anything.
+
 **Text** mode (Tab) highlights every word on screen. Drag across words to select them, like selecting text on a phone. In either mode, a tap on a word picks that word. Once words are picked, dragging on text or on the end handles changes the selection instead of drawing a new circle.
 
 | key | does |

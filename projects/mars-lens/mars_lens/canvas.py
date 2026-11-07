@@ -15,7 +15,6 @@ from .theme import alpha
 PAD = 8           # added around a drawn loop
 MIN_SIZE = 16     # smaller than this is a tap, not a selection
 RADIUS = 18       # selection corner radius
-INTRO_S = 1.1     # how long the edge glow shows after opening
 HANDLE_R = 5      # word selection end handles (drag them to resize)
 HANDLE_GAP = 3
 
@@ -54,6 +53,7 @@ class LensCanvas(Gtk.Widget):
         self.mode = "circle"
         self.words: list[Word] = []         # whole-screen OCR, logical coords, reading order
         self.region_words: list[Word] = []  # OCR of the circled region, logical coords
+        self.code_boxes: list[tuple[float, float, float, float]] = []  # QR codes on screen (x, y, w, h)
         self.points: list[tuple[float, float]] = []
         self.drag_start = (0.0, 0.0)
         self.dragging = False
@@ -74,7 +74,6 @@ class LensCanvas(Gtk.Widget):
         self.glow = 0.0
         self.words_a = 0.0    # word highlight fade (text mode)
         self.spin = 0.0
-        self.age = 0.0
         self.last_t: int | None = None
 
         drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
@@ -98,6 +97,10 @@ class LensCanvas(Gtk.Widget):
 
     def set_region_words(self, words: list[Word]):
         self.region_words = words
+        self.queue_draw()
+
+    def set_code_boxes(self, boxes):
+        self.code_boxes = boxes
         self.queue_draw()
 
     def set_busy(self, busy: bool):
@@ -299,14 +302,14 @@ class LensCanvas(Gtk.Widget):
         t = clock.get_frame_time()
         dt = 0 if self.last_t is None else min((t - self.last_t) / 1e6, 0.1)
         self.last_t = t
-        self.age += dt
         before = (self.intro, self.sel_dim, self.stroke_a, self.glow, self.words_a, self.sel_shown and tuple(self.sel_shown))
 
         self.intro = approach(self.intro, 1.0, dt, 14)
         self.sel_dim = approach(self.sel_dim, 1.0 if (self.sel or self.picked) else 0.0, dt, 14)
         if not self.dragging:
             self.stroke_a = approach(self.stroke_a, 0.0, dt, 9)
-        glow_on = self.busy > 0 or self.age < INTRO_S
+        # Glow while waiting for you to pick something, and while working on it.
+        glow_on = self.busy > 0 or not (self.sel or self.picked)
         self.glow = approach(self.glow, 1.0 if glow_on else 0.0, dt, 6 if glow_on else 3)
         self.words_a = approach(self.words_a, 1.0 if self.mode == "text" and self.words else 0.0, dt, 12)
         self.spin = (self.spin + dt * 120) % 360
@@ -343,6 +346,9 @@ class LensCanvas(Gtk.Widget):
         else:
             s.append_color(alpha(bg, base + (0.25 * self.sel_dim if self.picked else 0)), full)
 
+        if self.code_boxes and not (self.sel or self.picked):
+            for x, y, bw, bh in self.code_boxes:
+                self.draw_brackets(s, x - 6, y - 6, bw + 12, bh + 12, self.intro)
         if self.words_a > 0.002:
             self.draw_words(s, self.words, alpha(fg, 0.12 * self.words_a))
         if self.picked:

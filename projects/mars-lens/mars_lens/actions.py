@@ -1,6 +1,8 @@
 """What you can do with a selection: copy, translate, search, image search, save, read QR codes."""
 
+import base64
 import io
+import xml.etree.ElementTree as ET
 import shutil
 import tempfile
 from datetime import datetime
@@ -67,15 +69,33 @@ def lens_url(image: Image.Image) -> str:
     return url
 
 
-def read_codes(image: Image.Image) -> list[str]:
-    """QR codes and barcodes in the image (zbar), if it's installed."""
+def find_codes(image: Image.Image) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """QR codes and barcodes (zbar): [(content, (x0, y0, x1, y1) in image pixels)]."""
     if not shutil.which("zbarimg"):
         return []
     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
         tmp.write(png_bytes(image))
         tmp.flush()
-        res = jobs.run(["zbarimg", "-q", "--raw", tmp.name], timeout=10)
-    return [line for line in res.stdout.decode(errors="replace").splitlines() if line.strip()]
+        res = jobs.run(["zbarimg", "-q", "--xml", tmp.name], timeout=10)
+    if not res.stdout.strip():
+        return []
+    ns = {"z": "http://zbar.sourceforge.net/2008/barcode"}
+    codes = []
+    for sym in ET.fromstring(res.stdout).iterfind(".//z:symbol", ns):
+        data = sym.find("z:data", ns)
+        if data is None or not data.text:
+            continue
+        text = data.text
+        if data.get("format") == "base64":
+            text = base64.b64decode(text).decode(errors="replace")
+        pts = [tuple(int(v) for v in pt.split(",")) for pt in sym.find("z:polygon", ns).get("points").split()]
+        xs, ys = [x for x, _ in pts], [y for _, y in pts]
+        codes.append((text.strip(), (min(xs), min(ys), max(xs), max(ys))))
+    return codes
+
+
+def read_codes(image: Image.Image) -> list[str]:
+    return list(dict.fromkeys(text for text, _ in find_codes(image)))
 
 
 def save(image: Image.Image) -> Path:
