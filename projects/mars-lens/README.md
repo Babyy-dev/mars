@@ -1,14 +1,20 @@
 # mars-lens
 
-Circle to search for Hyprland. Press **SUPER+A**. The screen freezes. Draw a loop around anything, or drag a box across it. You get:
+Circle to search for Hyprland, modeled on the phone version. Its timing and layout were matched against a frame-by-frame recording of circle to search on a Galaxy.
 
-- the text in it (OCR), which you can edit before using it
-- **Copy**, **Translate**, **Search** the web, **Lens** (Google image search), copy the **Image**, **Save** it
-- any QR codes or barcodes in it, with Open and Copy
+Press **SUPER+A**:
+- The screen freezes into a rounded card, and a soft color wash (your palette's aurora colors) drifts over it.
+- **Draw a loop** around anything, or drag a box across it. The selection grows out of the loop and glows, the rest goes dark, and a results sheet slides up.
+- **Type** to search the web right away.
 
-QR codes and barcodes anywhere on screen get a chip with Open and Copy as soon as it opens, before you select anything.
+The results sheet has:
+- a thumbnail of the selection and a query field (Enter searches what you type, or runs Lens if it's empty)
+- **Lens** (Google image search), **Search**, **Copy text**, **Translate**, **Copy image**, **Save**
+- the text found in the selection (OCR), which you can edit, plus the translation once you ask for one, and any QR codes
 
-**Text** mode (Tab) highlights every word on screen. Drag across words to select them, like selecting text on a phone. In either mode, a tap on a word picks that word. Once words are picked, dragging on text or on the end handles changes the selection instead of drawing a new circle.
+**Select text:** the pill above a box selection picks the words inside it. Or tap a word, or press Tab and drag across text. You get a phone-style text selection: drag the teardrop handles or use Shift+arrows, and use Copy / Translate / Search in the pill above it. Once words are selected, dragging on text changes the selection instead of drawing a new circle.
+
+**QR codes and barcodes** anywhere on screen get a chip with Open and Copy as soon as it opens. The translate button in the bottom pill translates all text on screen.
 
 | key | does |
 | --- | --- |
@@ -20,7 +26,8 @@ QR codes and barcodes anywhere on screen get a chip with Open and Copy as soon a
 | t / s / l / i | translate / search / Lens / copy image |
 | Ctrl+S | save the selection to `~/Pictures/screenshots` |
 | Ctrl+A | select all text on screen |
-| Esc | leave the text box, then clear the selection, then close |
+| Esc | leave a text field, then clear the selection, then leave text mode, then close |
+| typing | (nothing selected) goes into the search pill; Enter searches the web |
 
 Running `mars-lens` again while it's open closes it.
 
@@ -31,8 +38,8 @@ This is code, not config, so it isn't a stow package. `mars/.local/share/mars/bi
 ```
 mars_lens/
   app.py      window, wiring, keys
-  canvas.py   frozen screen: gestures, selection, dimming, glow (GSK, GPU-drawn)
-  panel.py    result panel + mode pill (CSS matches mars-clipboard)
+  canvas.py   frozen screen: card, wash, stroke, selection reveal + aura, text selection (GSK, GPU)
+  panel.py    top bar, bottom search pill, context pill, results sheet, QR chips
   ocr.py      tesseract TSV -> words with boxes
   actions.py  copy, translate, search, Lens upload, QR, save
   capture.py  grim shot of the focused monitor

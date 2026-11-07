@@ -8,10 +8,10 @@ from .config import COLORS_CSS
 
 # Used only if colors.css is missing (mars-theme never ran).
 FALLBACK = {
-    "bg": "#2E3440",
-    "fg": "#D8DEE9",
-    "accent": "#88C0D0",
-    "red": "#BF616A",
+    "bg": "#2E3440", "bg_alt": "#3B4252", "surface": "#434C5E", "overlay": "#4C566A",
+    "fg": "#D8DEE9", "fg_alt": "#E5E9F0", "fg_bright": "#ECEFF4",
+    "teal": "#8FBCBB", "accent": "#88C0D0", "accent_alt": "#81A1C1", "accent_dim": "#5E81AC",
+    "red": "#BF616A", "orange": "#D08770", "yellow": "#EBCB8B", "green": "#A3BE8C", "purple": "#B48EAD",
     "border_glow": "rgba(64, 255, 169, 0.682)",
 }
 
