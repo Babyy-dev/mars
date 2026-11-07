@@ -1,6 +1,9 @@
 """What you can do with a selection: copy, translate, search, image search, save, read QR codes."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
+import re
+from dataclasses import dataclass
 import io
 import xml.etree.ElementTree as ET
 import shutil
@@ -12,7 +15,7 @@ from urllib.parse import quote_plus
 from PIL import Image
 
 from . import jobs
-from .config import LENS_UPLOAD_URL, SAVE_DIR, SEARCH_URL, TRANSLATE_TO, USER_AGENT
+from .config import LENS_UPLOAD_URL, SAVE_DIR, SEARCH_URL, USER_AGENT
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -41,15 +44,76 @@ def notify(title: str, body: str = "") -> None:
     jobs.spawn(["notify-send", "-a", "mars-lens", title, body])
 
 
-def translate(text: str) -> str:
-    """Blocking. Source language is auto-detected."""
+@dataclass
+class Translation:
+    text: str
+    source: str  # language names as Google reports them, e.g. "Français", "English"
+    target: str
+    same_language: bool  # the text was already in the target language
+
+
+TRANS_FLAGS = ["-no-ansi", "-no-autocorrect", "-show-original", "n", "-show-original-phonetics", "n",
+               "-show-translation", "y", "-show-translation-phonetics", "n", "-show-prompt-message", "n",
+               "-show-languages", "y", "-show-original-dictionary", "n", "-show-dictionary", "n",
+               "-show-alternatives", "n"]
+LANG_LINE = re.compile(r"^\[ (.+) -> (.+) \]$")
+
+
+def translate(text: str, target: str) -> Translation:
+    """Blocking. Source language is auto-detected. Line breaks are kept."""
     if not shutil.which("trans"):
         raise RuntimeError("needs translate-shell:  sudo pacman -S translate-shell")
-    res = jobs.run(["trans", "-brief", "-no-ansi", "-no-autocorrect", f":{TRANSLATE_TO}", text], timeout=20)
-    out = res.stdout.decode(errors="replace").strip()
+    res = jobs.run(["trans", *TRANS_FLAGS, f":{target}", text], timeout=25)
+    out = res.stdout.decode(errors="replace").rstrip("\n")
     if res.returncode != 0 or not out:
         raise RuntimeError(res.stderr.decode(errors="replace").strip() or "translation failed (offline?)")
+    lines = out.split("\n")
+    match = LANG_LINE.match(lines[-1])
+    if not match:  # translate-shell leaves the language line out when nothing was translated
+        return Translation(out, "", "", same_language=True)
+    source, target = decode_escapes(match[1]), decode_escapes(match[2])
+    return Translation("\n".join(lines[:-1]).rstrip("\n"), source, target, source == target)
+
+
+MARKER = re.compile(r"[\[【［]\s*(\d+)\s*[\]】］]")
+CHUNK_CHARS = 1800
+
+
+def translate_many(texts: list[str], target: str) -> list[str | None]:
+    """Translate many short texts in a few requests: they're packed into chunks of
+    "[1] text [2] text …" (the markers survive translation), up to 3 chunks in parallel.
+    translate-shell sends one request per input line, so a screen of ~100 paragraphs as
+    lines would be ~100 requests in a row (16s, and Google starts refusing)."""
+    chunks, cur, size = [], [], 0
+    for i, text in enumerate(texts):
+        piece = f"[{i + 1}] {' '.join(text.split())}"
+        if cur and size + len(piece) > CHUNK_CHARS:
+            chunks.append(cur)
+            cur, size = [], 0
+        cur.append(piece)
+        size += len(piece) + 1
+    if cur:
+        chunks.append(cur)
+    out: list[str | None] = [None] * len(texts)
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(lambda ch: translate(" ".join(ch), target).text, chunks))
+    for result in results:
+        parts = MARKER.split(result)  # ["", "1", "text", "2", "text", ...]
+        for num, body in zip(parts[1::2], parts[2::2]):
+            i = int(num) - 1
+            if 0 <= i < len(out) and body.strip():
+                out[i] = body.strip()
     return out
+
+
+def decode_escapes(name: str) -> str:
+    """translate-shell prints some names as Fran\\u{e7}ais."""
+    return re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m[1], 16)), name)
+
+
+def same_text(a: str, b: str) -> bool:
+    norm = lambda t: re.sub(r"[\W_]+", "", t.casefold())  # noqa: E731
+    return norm(a) == norm(b)
 
 
 def lens_url(image: Image.Image) -> str:

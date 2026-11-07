@@ -10,7 +10,7 @@
 
 from collections.abc import Callable
 
-from gi.repository import Gdk, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 ICON_COPY, ICON_TRANSLATE, ICON_SEARCH, ICON_LENS = "󰆏", "󰗊", "󰍉", "󰥷"
 ICON_IMAGE, ICON_SAVE, ICON_CODE, ICON_TEXT, ICON_WEB, ICON_CLOSE = "󰋩", "󰆓", "󰐲", "󱄽", "󰖟", "󰅖"
@@ -116,6 +116,12 @@ CSS = """
 .sheet textview text selection { background-color: alpha(@accent, 0.35); }
 .body-text { padding: 2px 4px; }
 
+.lens-ui .lang { min-width: 48px; }
+.lens-ui .lang label { font-size: 12px; font-weight: bold; }
+.lens-ui .lang.small { min-width: 0; min-height: 0; background: transparent; }
+.lens-ui .lang.small label { font-weight: normal; }
+.toast { border-radius: 999px; padding: 10px 18px; animation: pop-in 180ms ease-out both; }
+
 .codechip { border-radius: 999px; padding: 4px 5px 4px 14px; animation: pop-in 220ms ease-out both; }
 .lens-ui.codechip button { border-radius: 999px; padding: 3px 12px; }
 .lens-ui.codechip button:hover { background-color: alpha(@fg, 0.1); }
@@ -157,6 +163,44 @@ def button(icon: str, text: str, on_click: Callable, *classes: str, key: str = "
     return btn
 
 
+def lang_button(on_lang: Callable[[int], None], *classes: str) -> Gtk.Button:
+    """Target language: click for the next one, right-click for the previous."""
+    btn = Gtk.Button(child=label(""), focusable=False,
+                     tooltip_text="Translate into… (click: next language, right-click: previous)")
+    btn.add_css_class("round")
+    btn.add_css_class("lang")
+    for cls in classes:
+        btn.add_css_class(cls)
+    btn.connect("clicked", lambda _b: on_lang(1))
+    back = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+    back.connect("pressed", lambda *_a: on_lang(-1))
+    btn.add_controller(back)
+    return btn
+
+
+class Toast(Gtk.Label):
+    """A short message under the top bar."""
+
+    def __init__(self):
+        super().__init__(halign=Gtk.Align.CENTER, valign=Gtk.Align.START, margin_top=84, visible=False)
+        self.add_css_class("lens-ui")
+        self.add_css_class("glass")
+        self.add_css_class("toast")
+        self.timer = 0
+
+    def show(self, text: str, ms: int = 2800):
+        self.set_label(text)
+        self.set_visible(True)
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.timer = GLib.timeout_add(ms, self._hide)
+
+    def _hide(self):
+        self.timer = 0
+        self.set_visible(False)
+        return False
+
+
 class TopBar(Gtk.CenterBox):
     """Close button and a key hint, both on glass so they read over whatever is frozen behind."""
 
@@ -178,7 +222,7 @@ class SearchPill(Gtk.Box):
     """Before a selection: search field, Select text, Translate screen."""
 
     def __init__(self, on_search: Callable[[str], None], on_text_mode: Callable[[bool], None],
-                 on_translate_screen: Callable):
+                 on_translate_screen: Callable[[bool], None], on_lang: Callable[[int], None]):
         super().__init__(spacing=8, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=30)
         self.add_css_class("lens-ui")
         self.add_css_class("glass")
@@ -195,7 +239,13 @@ class SearchPill(Gtk.Box):
         self.text_btn.add_css_class("round")
         self.text_btn.connect("toggled", lambda b: on_text_mode(b.get_active()))
         self.append(self.text_btn)
-        self.append(button(ICON_TRANSLATE, "", on_translate_screen, "round", tooltip="Translate all text on screen"))
+        self.tr_btn = Gtk.ToggleButton(child=content(ICON_TRANSLATE), focusable=False,
+                                       tooltip_text="Translate the screen in place")
+        self.tr_btn.add_css_class("round")
+        self.tr_btn.connect("toggled", lambda b: on_translate_screen(b.get_active()))
+        self.append(self.tr_btn)
+        self.lang_btn = lang_button(on_lang)
+        self.append(self.lang_btn)
 
 
 class ContextPill(Gtk.Box):
@@ -296,6 +346,8 @@ class Sheet(Gtk.Box):
         tr_head.append(label(ICON_TRANSLATE, "icon"))
         self.tr_meta = label("", "dim", hexpand=True, xalign=0)
         tr_head.append(self.tr_meta)
+        self.tr_lang = lang_button(lambda step: on_action("lang+" if step > 0 else "lang-"), "chip-btn", "small")
+        tr_head.append(self.tr_lang)
         self.tr_copy = button(ICON_COPY, "Copy", lambda: on_action("copy-translation"), "chip-btn", "small", key="⇧⏎")
         tr_head.append(self.tr_copy)
         self.tr_section.append(tr_head)
@@ -360,13 +412,15 @@ class Sheet(Gtk.Box):
             self.codes.append(row)
         self.codes.set_visible(bool(codes))
 
-    def set_translation(self, meta: str, text: str = "", error: bool = False):
+    def set_translation(self, meta: str, text: str = "", error: bool = False, hint: bool = False):
+        """error: red message. hint: dim message, nothing to copy (e.g. already in that language)."""
         self.tr_section.set_visible(True)
         self.tr_meta.set_label(meta)
         self.tr_text.set_label(text)
         self.tr_text.set_visible(bool(text))
         (self.tr_text.add_css_class if error else self.tr_text.remove_css_class)("error")
-        self.translation = "" if error else text
+        (self.tr_text.add_css_class if hint else self.tr_text.remove_css_class)("dim")
+        self.translation = "" if error or hint else text
         self.tr_copy.set_visible(bool(self.translation))
         self.scroller.get_vadjustment().set_value(0)
 

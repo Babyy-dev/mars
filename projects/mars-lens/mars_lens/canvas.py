@@ -16,7 +16,7 @@ import math
 import time
 from collections.abc import Callable
 
-from gi.repository import Gdk, Graphene, Gsk, Gtk
+from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
 
 from .ocr import Word
 from .theme import alpha
@@ -82,6 +82,12 @@ def smooth_path(pts) -> Gsk.Path:
     return b.to_path()
 
 
+def _rounded_path(x, y, w, h, r) -> Gsk.Path:
+    b = Gsk.PathBuilder.new()
+    b.add_rounded_rect(rounded_rect(x, y, w, h, r))
+    return b.to_path()
+
+
 def round_stroke(width: float) -> Gsk.Stroke:
     st = Gsk.Stroke.new(width)
     st.set_line_cap(Gsk.LineCap.ROUND)
@@ -93,11 +99,15 @@ class LensCanvas(Gtk.Widget):
     __gtype_name__ = "MarsLensCanvas"
 
     def __init__(self, texture: Gdk.Texture, colors: dict[str, Gdk.RGBA],
-                 on_region: Callable, on_words: Callable, on_clear: Callable, on_view: Callable):
+                 on_region: Callable, on_words: Callable, on_clear: Callable, on_view: Callable,
+                 find_section: Callable | None = None):
         super().__init__(hexpand=True, vexpand=True, focusable=True)
         self.texture = texture
         self.c = colors
         self.on_region, self.on_words, self.on_clear, self.on_view = on_region, on_words, on_clear, on_view
+        self.find_section = find_section
+        self.translations: list[tuple] = []  # in-place translation: (x, y, w, h, layout, bg, fg)
+        self.tr_a = 0.0
         black = Gdk.RGBA()
         black.parse("#000000")
         self.black = black
@@ -176,6 +186,26 @@ class LensCanvas(Gtk.Widget):
 
     def set_code_boxes(self, boxes):
         self.code_boxes = boxes
+        self.queue_draw()
+
+    def set_translations(self, items):
+        """items: [(x, y, w, h, text, bg RGBA, fg RGBA, font_px)] in doc coords. Each is laid out
+        to fit its paragraph box, shrinking the font if the translation runs longer."""
+        out = []
+        for x, y, w, h, text, bg, fg, font_px in items:
+            layout = self.create_pango_layout(text)
+            layout.set_width(int(w * Pango.SCALE))
+            layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+            size = font_px
+            while True:
+                desc = Pango.FontDescription.from_string("Sans")
+                desc.set_absolute_size(size * Pango.SCALE)
+                layout.set_font_description(desc)
+                if layout.get_pixel_size()[1] <= h * 1.1 or size <= 7:
+                    break
+                size -= 0.5
+            out.append((x, y, w, h, layout, bg, fg))
+        self.translations = out
         self.queue_draw()
 
     def set_busy(self, busy: bool):
@@ -374,11 +404,15 @@ class LensCanvas(Gtk.Widget):
         self.select_region(x0, y0, x1 - x0, y1 - y0)
 
     def tap(self, x, y):
-        """Tap a word to pick it (like the phone); tap elsewhere to start over."""
+        """Like the phone: tap a word to pick it, tap a paragraph / card / image to select that
+        section, tap empty background to start over."""
         self.points = []
         i = self.word_at(x, y)
+        box = None if i is not None or not self.find_section else self.find_section(x, y)
         if i is not None:
             self.pick(i)
+        elif box:
+            self.select_region(*box)
         elif self.sel or self.picked:
             self.clear()
             self.on_clear()
@@ -411,6 +445,7 @@ class LensCanvas(Gtk.Widget):
         self.wash = approach(self.wash, 1.0 if nothing else 0.0, dt, 10 if nothing else 14)
         self.box_a = approach(self.box_a, 1.0 if self.sel else 0.0, dt, 16)
         self.text_a = approach(self.text_a, 1.0 if self.picked else 0.0, dt, 16)
+        self.tr_a = approach(self.tr_a, 1.0 if self.translations else 0.0, dt, 12)
         if not self.dragging:
             self.stroke_a = approach(self.stroke_a, 0.0, dt, 18)
         self.pan = approach(self.pan, self.pan_target, dt, 12)
@@ -441,6 +476,8 @@ class LensCanvas(Gtk.Widget):
         s.push_rounded_clip(rounded_rect(0, 0, w, h, CARD_RADIUS * self.open / k))
         scaling = Gsk.ScalingFilter.NEAREST if k == 1 else Gsk.ScalingFilter.LINEAR
         s.append_scaled_texture(self.texture, scaling, full)
+        if self.translations and self.tr_a > 0.002:
+            self.draw_translations(s, self.tr_a)
 
         if self.text_a > 0.002:
             s.append_color(alpha(self.black, 0.22 * self.text_a), full)
@@ -459,6 +496,16 @@ class LensCanvas(Gtk.Widget):
 
         if self.wash > 0.002:
             self.draw_wash(s, w, h, self.wash * self.open)
+
+    def draw_translations(self, s, a):
+        """Translated text painted over each paragraph, in that paragraph's own colors."""
+        for x, y, w, h, layout, bg, fg in self.translations:
+            s.append_fill(_rounded_path(x - 3, y - 3, w + 6, h + 6, 4), Gsk.FillRule.WINDING, alpha(bg, a))
+            lh = layout.get_pixel_size()[1]
+            s.save()
+            s.translate(point(x, y + max(0, (h - lh) / 2)))
+            s.append_layout(layout, alpha(fg, a))
+            s.restore()
 
     def draw_wash(self, s, w, h, a):
         """Soft color blobs (the phone's glow), slowly drifting. Nord aurora/frost colors."""

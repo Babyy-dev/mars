@@ -14,7 +14,14 @@ The results sheet has:
 
 **Select text:** the pill above a box selection picks the words inside it. Or tap a word, or press Tab and drag across text. You get a phone-style text selection: drag the teardrop handles or use Shift+arrows, and use Copy / Translate / Search in the pill above it. Once words are selected, dragging on text changes the selection instead of drawing a new circle.
 
-**QR codes and barcodes** anywhere on screen get a chip with Open and Copy as soon as it opens. The translate button in the bottom pill translates all text on screen.
+**Tap** to select, like the phone:
+- a word picks that word
+- a paragraph, card or image selects that section
+- empty background clears the selection
+
+**Translate** (󰗊 in the bottom pill) rewrites the screen's text in place, in each paragraph's own colors. The button next to it (EN) picks the target language: click for the next, right-click for the previous, or press ⇧T. If the text is already in that language, mars-lens says so instead of showing the same text. The languages are listed in `config.py`.
+
+**QR codes and barcodes** anywhere on screen get a chip with Open and Copy as soon as it opens.
 
 | key | does |
 | --- | --- |
@@ -24,9 +31,10 @@ The results sheet has:
 | Enter | copy the text and close |
 | Shift+Enter | copy the translation and close |
 | t / s / l / i | translate / search / Lens / copy image |
+| ⇧T | next translation language |
 | Ctrl+S | save the selection to `~/Pictures/screenshots` |
 | Ctrl+A | select all text on screen |
-| Esc | leave a text field, then clear the selection, then leave text mode, then close |
+| Esc | leave a text field, then clear the selection, then turn off in-place translation, then leave text mode, then close |
 | typing | (nothing selected) goes into the search pill; Enter searches the web |
 
 Running `mars-lens` again while it's open closes it.
@@ -40,6 +48,7 @@ mars_lens/
   app.py      window, wiring, keys
   canvas.py   frozen screen: card, wash, stroke, selection reveal + aura, text selection (GSK, GPU)
   panel.py    top bar, bottom search pill, context pill, results sheet, QR chips
+  sections.py tap targets: visual paragraphs, cards, images; paragraph colors for in-place translation
   ocr.py      tesseract TSV -> words with boxes
   actions.py  copy, translate, search, Lens upload, QR, save
   capture.py  grim shot of the focused monitor
@@ -61,7 +70,7 @@ For more OCR languages, install for example `tesseract-data-hin` and set `OCR_LA
 
 Only what you ask for:
 
-- **Translate** sends the text to Google Translate, via translate-shell.
+- **Translate** sends the text to Google Translate through translate-shell (`trans`), which uses Google's free web endpoint, so no API key. A whole-screen translation packs all paragraphs into a few requests: one request per paragraph gets you rate-limited by Google (HTTP 429). Japanese and Chinese need a CJK font (`noto-fonts-cjk`) to show up in place.
 - **Search** opens a Google search.
 - **Lens** uploads the selected image to Google Lens. It uses an unofficial endpoint (`lens.google.com/v3/upload`), so it may break without warning.
 

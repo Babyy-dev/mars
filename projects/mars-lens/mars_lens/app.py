@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import statistics
 import tempfile
 from pathlib import Path
 
@@ -10,14 +11,21 @@ from gi.repository import Gtk4LayerShell as LayerShell
 
 from . import actions, capture, jobs, ocr, theme
 from .canvas import REVEAL_S, LensCanvas
-from .config import APP_ID, NAMESPACE, OCR_LANGS, TRANSLATE_TO
-from .panel import CSS, CodeChip, ContextPill, SearchPill, Sheet, TopBar
+from .config import APP_ID, NAMESPACE, OCR_LANGS, TRANSLATE_LANGS, TRANSLATE_TO
+from .panel import CSS, CodeChip, ContextPill, SearchPill, Sheet, Toast, TopBar
+from .sections import SectionFinder, paragraph_groups, sample_colors
 
 NO_TESSERACT = "OCR needs tesseract:  sudo pacman -S tesseract tesseract-data-eng"
 WINDOW_CSS = "window.lens { background: transparent; }\n"
 SHEET_W = 860
 TOP_LIMIT = 84  # keep selections and pills below the top bar
 REVEAL_MS = int(REVEAL_S * 1000) + 20
+
+
+def rgba(rgb) -> Gdk.RGBA:
+    c = Gdk.RGBA()
+    c.red, c.green, c.blue, c.alpha = rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, 1.0
+    return c
 
 
 def thumbnail(image, size: int = 96):
@@ -35,7 +43,11 @@ class LensApp(Gtk.Application):
         self.image = None            # the selection, full resolution
         self.screen_words = None     # None while the whole-screen OCR is still running
         self.waiting_for_words = False
-        self.translate_when_read = False
+        self.translate_when_read = False  # translate button pressed before the screen was read
+        self.tr_job = 0
+        self.finder = None
+        codes = [code for code, _ in TRANSLATE_LANGS]
+        self.lang_i = codes.index(TRANSLATE_TO) if TRANSLATE_TO in codes else 0
         self.chips: list[tuple[CodeChip, tuple]] = []
         self.tmp = Path(tempfile.mkdtemp(prefix="mars-lens-", dir=os.environ.get("XDG_RUNTIME_DIR")))
         self.connect("shutdown", lambda _app: self.cleanup())
@@ -81,9 +93,12 @@ class LensApp(Gtk.Application):
                 LayerShell.set_monitor(win, monitors.get_item(i))
 
         texture = Gdk.Texture.new_from_filename(str(self.shot.path))
-        self.canvas = LensCanvas(texture, colors, self.on_region, self.on_words, self.on_clear, self.place_overlays)
+        self.canvas = LensCanvas(texture, colors, self.on_region, self.on_words, self.on_clear, self.place_overlays,
+                                 find_section=self.find_section)
         self.topbar = TopBar(self.quit)
-        self.search = SearchPill(self.search_typed, self.text_mode_toggled, self.translate_screen)
+        self.search = SearchPill(self.search_typed, self.text_mode_toggled, self.translate_screen_toggled,
+                                 self.cycle_lang)
+        self.toast = Toast()
         self.context = ContextPill()
         self.context.set_visible(False)
         self.sheet = Sheet(self.on_action, self.sheet_query)
@@ -91,9 +106,10 @@ class LensApp(Gtk.Application):
         self.sheet.set_visible(False)
 
         overlay = self.overlay = Gtk.Overlay(child=self.canvas)
-        for widget in (self.topbar, self.search, self.context, self.sheet):
+        for widget in (self.topbar, self.search, self.context, self.sheet, self.toast):
             overlay.add_overlay(widget)
         win.set_child(overlay)
+        self.update_lang_labels()
 
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
@@ -132,7 +148,8 @@ class LensApp(Gtk.Application):
             self.busy(False)
         if self.translate_when_read:
             self.translate_when_read = False
-            self.translate_screen()
+            self.busy(False)
+            self.start_screen_translation()
         self.update_context()
 
     def set_mode(self, mode: str):
@@ -147,14 +164,85 @@ class LensApp(Gtk.Application):
     def text_mode_toggled(self, active: bool):
         self.set_mode("text" if active else "circle")
 
-    def translate_screen(self):
-        """The pill's translate button: all text on screen, translated in the sheet."""
-        if self.screen_words is None:
-            self.translate_when_read = True
-            self.set_mode("text")
+    # ---- tap a section -----------------------------------------------------
+
+    def find_section(self, x, y):
+        if self.finder is None:
+            self.finder = SectionFinder(self.shot.image, self.shot.width, self.shot.height)
+        return self.finder.find(x, y, self.screen_words or [])
+
+    # ---- translation: target language, and the whole screen in place ------
+
+    @property
+    def lang(self) -> tuple[str, str]:
+        return TRANSLATE_LANGS[self.lang_i]
+
+    def update_lang_labels(self):
+        code, name = self.lang
+        self.search.lang_btn.get_child().set_label(code.upper())
+        self.search.lang_btn.set_tooltip_text(f"Translate into {name} (click: next, right-click: previous, ⇧T)")
+        self.sheet.tr_lang.get_child().set_label(f"→ {name}")
+
+    def cycle_lang(self, step: int):
+        self.lang_i = (self.lang_i + step) % len(TRANSLATE_LANGS)
+        self.update_lang_labels()
+        self.toast.show(f"Translate into {self.lang[1]}", 1400)
+        if self.search.tr_btn.get_active():
+            self.start_screen_translation()
+        if self.sheet.get_visible() and self.sheet.tr_section.get_visible():
+            self.on_action("translate")
+
+    def translate_screen_toggled(self, active: bool):
+        if not active:
+            self.tr_job += 1
+            if self.translate_when_read:
+                self.translate_when_read = False
+                self.busy(False)
+            self.canvas.set_translations([])
             return
-        self.canvas.select_all_words()
-        self.on_action("translate")
+        if self.screen_words is None:  # still reading the screen: translate when it's done
+            self.translate_when_read = True
+            self.busy(True)
+            return
+        self.start_screen_translation()
+
+    def start_screen_translation(self):
+        self.tr_job += 1
+        self.busy(True)
+        jobs.background(self._translate_screen, self.tr_job, self.lang[0])
+
+    def _translate_screen(self, job, lang):
+        groups = [(box, " ".join(w.text for w in ws), ws) for box, ws in paragraph_groups(self.screen_words)]
+        groups = [g for g in groups if sum(ch.isalpha() for ch in g[1]) >= 2]
+        texts = [text for _, text, _ in groups]
+        outs, err = [None] * len(texts), None
+        if texts:
+            try:
+                outs = actions.translate_many(texts, lang)
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+        s = self.shot.scale
+        items = []
+        for (box, text, ws), out in zip(groups, outs):
+            if not out or actions.same_text(out, text):
+                continue  # already in that language: leave the original showing
+            x0, y0, x1, y1 = box
+            bg, fg = sample_colors(self.shot.image, (x0 * s, y0 * s, x1 * s, y1 * s))
+            font_px = statistics.median(w.h for w in ws)
+            items.append((x0, y0, x1 - x0, y1 - y0, out, rgba(bg), rgba(fg), font_px))
+        GLib.idle_add(self.screen_translated, job, items, err)
+
+    def screen_translated(self, job, items, err):
+        self.busy(False)
+        if job != self.tr_job:
+            return
+        if err or not items:
+            self.toast.show(f"Translation failed: {err}" if err else
+                            f"Nothing to translate: the text is already in {self.lang[1]}. "
+                            f"Pick another language with the {self.lang[0].upper()} button or ⇧T.", 4000)
+            self.search.tr_btn.set_active(False)
+            return
+        self.canvas.set_translations(items)
 
     # ---- QR codes / barcodes anywhere on screen: a chip under each ---------
 
@@ -350,28 +438,39 @@ class LensApp(Gtk.Application):
             path = actions.save(self.image)
             actions.notify("Saved selection", str(path).replace(str(Path.home()), "~", 1))
             self.quit()
+        elif name in ("lang+", "lang-"):
+            self.cycle_lang(1 if name == "lang+" else -1)
         elif name == "translate" and text:
-            self.sheet.set_translation(f"auto → {TRANSLATE_TO} · translating…")
+            self.sheet.set_translation("translating…")
             self.busy(True)
-            jobs.background(self._translate, self.job, text)
+            jobs.background(self._translate, self.job, text, self.lang[0])
             GLib.idle_add(self.update_pan)
         elif name == "lens":
             self.sheet.meta.set_label("uploading to Google Lens…")
             self.busy(True)
             jobs.background(self._lens, self.job, self.image)
 
-    def _translate(self, job, text):
+    def _translate(self, job, text, lang):
         try:
-            result, err = actions.translate(text), False
+            result, err = actions.translate(text, lang), None
         except Exception as e:  # noqa: BLE001
-            result, err = str(e), True
-        GLib.idle_add(self.translate_done, job, result, err)
+            result, err = None, str(e)
+        GLib.idle_add(self.translate_done, job, text, result, err)
 
-    def translate_done(self, job, result, err):
+    def translate_done(self, job, text, result, err):
         self.busy(False)
-        if job == self.job:
-            self.sheet.set_translation(f"auto → {TRANSLATE_TO}", result, error=err)
-            GLib.idle_add(self.update_pan)
+        if job != self.job:
+            return
+        name = self.lang[1]
+        if err:
+            self.sheet.set_translation("translation failed", err, error=True)
+        elif result.same_language or actions.same_text(result.text, text):
+            self.sheet.set_translation(f"already in {name}",
+                                       f"This is already in {name}. Pick another language with the "
+                                       f"→ {name} button or ⇧T.", hint=True)
+        else:
+            self.sheet.set_translation(f"{result.source} → {result.target}", result.text)
+        GLib.idle_add(self.update_pan)
 
     def _lens(self, job, image):
         try:
@@ -406,6 +505,8 @@ class LensApp(Gtk.Application):
                 self.canvas.grab_focus()
             elif sheet_up:
                 self.clear()
+            elif self.search.tr_btn.get_active():
+                self.search.tr_btn.set_active(False)
             elif self.canvas.mode == "text":
                 self.set_mode("circle")
             else:
@@ -433,6 +534,9 @@ class LensApp(Gtk.Application):
                 return True
         if ctrl and keyval == Gdk.KEY_c and sheet_up:
             self.on_action("copy")
+            return True
+        if keyval == Gdk.KEY_T and not ctrl:
+            self.cycle_lang(1)
             return True
         shortcuts = {Gdk.KEY_t: "translate", Gdk.KEY_s: "search", Gdk.KEY_l: "lens", Gdk.KEY_i: "image"}
         if sheet_up and not ctrl and keyval in shortcuts:

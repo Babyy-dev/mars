@@ -12,8 +12,11 @@ NAMESPACE = "mars-lens"  # layer-shell namespace (hyprland layerrules match on i
 
 # Tesseract languages, "+"-joined. Each needs its tesseract-data-<lang> package.
 OCR_LANGS = os.environ.get("MARS_LENS_LANGS", "eng")
-# translate-shell target language (source is auto-detected).
-TRANSLATE_TO = os.environ.get("MARS_LENS_TRANSLATE_TO", "en")
+# Translation targets you can cycle through (source is auto-detected). The first is the
+# default unless MARS_LENS_TRANSLATE_TO names another.
+TRANSLATE_LANGS = [("en", "English"), ("hi", "Hindi"), ("mr", "Marathi"), ("de", "German"),
+                   ("fr", "French"), ("es", "Spanish"), ("ja", "Japanese")]
+TRANSLATE_TO = os.environ.get("MARS_LENS_TRANSLATE_TO", TRANSLATE_LANGS[0][0])
 
 SEARCH_URL = "https://www.google.com/search?q={}"
 # Unofficial: answers a multipart upload with a redirect to the results page.
