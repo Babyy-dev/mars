@@ -8,9 +8,11 @@
 @define-color foreground @fg;
 @define-color background @bg;
 
+/* Same look as mars-clipboard: one 16px inset, frosted box, tinted selected row. */
+
 * {
     font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font', 'monospace', monospace;
-    font-size: 18px;
+    font-size: 15px;
     color: @text;
 }
 
@@ -47,32 +49,40 @@ window {
 box.main {
     animation: exist-in 350ms ease-out;
     background-color: alpha(@base, 0.85);
-    padding: 10px 20px;
+    /* GTK 4.24 controls blur itself (ext-background-effect); Hyprland layerrules can't */
+    backdrop-filter: blur(20px);
+    padding: 14px;
     border-radius: 34px;
     border: 1px solid @border;
     box-shadow: 0 0 10px black;
 }
 
 text {
-    min-height: 30px;
-    padding: 5px;
-    border-radius: 5px;
+    font-size: 18px;
+    min-height: 40px;
+    padding: 0 16px;
+    caret-color: @selected-text;
+    background: transparent;
+    border: none;
+    box-shadow: none;
 }
 
 box.plugin:first-child {
-    margin-top: 5px;
+    margin-top: 8px;
 }
 
 box.plugin.info {
     min-width: 200px;
 }
 
-label.match.description {
-    font-size: 10px;
+label.plugin.info {
+    font-size: 13px;
+    color: alpha(@text, 0.6);
 }
 
-label.plugin.info {
-    font-size: 16px;
+label.match.description {
+    font-size: 11px;
+    color: alpha(@text, 0.55);
 }
 
 .plugin {
@@ -80,23 +90,28 @@ label.plugin.info {
 }
 
 .matches {
-    background-color: rgba(0, 0, 0, 0);
-    border-radius: 10px;
+    background-color: transparent;
 }
 
+/* anyrun also puts .match on the labels/icons inside a result, so style the rows themselves */
 .match {
     background: transparent;
-    padding: 5px 1px;
 }
 
-.match:selected {
-    border-left: 4px solid @border;
+.matches > row {
     background: transparent;
-    animation: chose 200ms linear;
+    padding: 7px 16px 7px 13px;
+    margin: 1px 0;
+    border-left: 3px solid transparent;
+    border-radius: 0 14px 14px 0;
+    transition: border-color 150ms ease, background-color 150ms ease;
 }
 
-@keyframes chose {
-    0% {
-        border-left: 1px solid @border;
-    }
+.matches > row:hover {
+    background-color: alpha(@text, 0.04);
+}
+
+.matches > row:selected {
+    border-left-color: @border;
+    background-color: alpha(@text, 0.09);
 }
