@@ -1,5 +1,6 @@
 # theme colors
-theme = Nord
+# colors: rendered by mars-theme from ~/stow/theme/palette.toml
+config-file = ?~/.config/mars/theme/ghostty
 
 
 font-family = "GeistMono Nerd Font"

@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────────────────────────────
+#  marsian theme: the ONLY place colors and the wallpaper are defined.
+#
+#  Edit this file, then run `mars-theme` (or SUPER+SHIFT+R for full setup).
+#  It renders theme/templates/* into ~/.config/mars/theme/, and every app
+#  config imports those generated files instead of hardcoding colors.
+#
+#  Values are "#RRGGBB" or "#RRGGBBAA", or the name of another key
+#  (e.g. color1 = "red") to reuse a color.
+# ─────────────────────────────────────────────────────────────────────
+
+wallpaper = "~/Downloads/55.png"
+
+[colors]
+# Base (Nord). Names are roles, not hues, so swapping theme = change values.
+bg         = "#2E3440"   # nord0  bar, panels, terminal background
+bg_alt     = "#3B4252"   # nord1
+surface    = "#434C5E"   # nord2
+overlay    = "#4C566A"   # nord3  dividers, inactive things
+fg         = "#D8DEE9"   # nord4  main text, borders, active workspace pill
+fg_alt     = "#E5E9F0"   # nord5
+fg_bright  = "#ECEFF4"   # nord6
+
+# Accents
+teal       = "#8FBCBB"   # nord7
+accent     = "#88C0D0"   # nord8  highlights, selection, checks
+accent_alt = "#81A1C1"   # nord9
+accent_dim = "#5E81AC"   # nord10
+
+# Semantic
+red        = "#BF616A"
+orange     = "#D08770"
+yellow     = "#EBCB8B"
+green      = "#A3BE8C"
+purple     = "#B48EAD"
+
+# Hyprland window chrome
+border_glow     = "#40FFA9AE"   # 2nd stop of the active-border gradient (fg → glow)
+border_inactive = "#595959AA"
+shadow          = "#1A1A1AEE"
+
+[terminal]
+# ANSI palette for ghostty (matches Ghostty's built-in Nord theme).
+background   = "bg"
+foreground   = "fg"
+cursor       = "fg_bright"
+cursor_text  = "#282828"
+selection_bg = "fg_bright"
+selection_fg = "overlay"
+
+color0  = "bg_alt"
+color1  = "red"
+color2  = "green"
+color3  = "yellow"
+color4  = "accent_alt"
+color5  = "purple"
+color6  = "accent"
+color7  = "fg_alt"
+color8  = "#596377"
+color9  = "red"
+color10 = "green"
+color11 = "yellow"
+color12 = "accent_alt"
+color13 = "purple"
+color14 = "teal"
+color15 = "fg_bright"

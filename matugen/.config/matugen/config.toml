@@ -1,6 +1,6 @@
 [config.wallpaper]
 command = "swaybg"
-arguments = ["-i ~/Downloads/55.png -m fill"]
+arguments = ["-i ~/.config/mars/theme/wallpaper -m fill"]
 set = true
 
 [templates.gtk3]

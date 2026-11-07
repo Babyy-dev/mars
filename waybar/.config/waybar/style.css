@@ -1,5 +1,8 @@
-@define-color foreground #d8dee9;
-@define-color background #2e3440;
+/* colors: rendered by mars-theme from ~/stow/theme/palette.toml */
+@import url("../mars/theme/colors.css");
+
+@define-color foreground @fg;
+@define-color background @bg;
 
 * {
     background-color: @background;

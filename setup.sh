@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
+# Render theme/palette.toml first: the configs stowed below import its output.
+if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
+  echo "$err" >&2
+  notify-send -u critical "setup.sh aborted" "$err"
+  exit 1
+fi
+
 stow zsh
 mars-reset-zsh
 
@@ -16,7 +23,7 @@ stow hypr
 mars-restart-app hypridle
 hyprctl reload
 pkill -x swaybg
-setsid uwsm-app -- swaybg -i ~/Downloads/55.png -m fill >/dev/null 2>&1 &
+setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
 
 stow swaync
 mars-restart-app swaync

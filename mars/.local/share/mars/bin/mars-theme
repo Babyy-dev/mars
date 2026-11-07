@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""mars-theme: render theme/palette.toml into every app's color file.
+
+Usage:
+  mars-theme           render, then live-reload running apps
+  mars-theme render    render only (setup.sh uses this; it restarts apps itself)
+  mars-theme check     validate palette + templates, write nothing
+
+Template placeholders (in theme/templates/*):
+  {{name}}        #RRGGBB
+  {{name.strip}}  RRGGBB
+  {{name.rgba}}   RRGGBBAA            (Hyprland: rgba({{bg.rgba}}))
+  {{name.rgb}}    46, 52, 64
+  {{name.alpha}}  0.68
+  {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
+  {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
+"""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+HOME = Path.home()
+SCRIPT = Path(__file__).resolve()
+# <repo>/mars/.local/share/mars/bin/mars-theme  ->  <repo>
+REPO = Path(os.environ.get("MARS_DOTFILES", SCRIPT.parents[5]))
+THEME_SRC = REPO / "theme"
+OUT_DIR = HOME / ".config/mars/theme"
+WALLPAPER_LINK = OUT_DIR / "wallpaper"
+
+# Templates render to OUT_DIR/<name> unless listed here (apps that only
+# read from their own config dir).
+OUTPUT_OVERRIDES = {
+    "btop.theme": HOME / ".config/btop/themes/mars.theme",
+}
+
+HEX = re.compile(r"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")
+PLACEHOLDER = re.compile(r"\{\{\s*([A-Za-z0-9_]+)(?:\.([a-z]+))?\s*\}\}")
+
+
+class ThemeError(Exception):
+    pass
+
+
+class Color:
+    def __init__(self, rgb: str, alpha: str = "FF"):
+        self.rgb = rgb.upper()
+        self.a = alpha.upper()
+
+    def fmt(self, f: str | None) -> str:
+        r, g, b = (int(self.rgb[i : i + 2], 16) for i in (0, 2, 4))
+        alpha = int(self.a, 16) / 255
+        match f:
+            case None:
+                return f"#{self.rgb}"
+            case "strip":
+                return self.rgb
+            case "rgba":
+                return self.rgb + self.a
+            case "rgb":
+                return f"{r}, {g}, {b}"
+            case "alpha":
+                return f"{alpha:.3g}"
+            case "css":
+                return f"#{self.rgb}" if self.a == "FF" else f"rgba({r}, {g}, {b}, {alpha:.3g})"
+        raise ThemeError(f"unknown filter '.{f}' (use strip, rgba, rgb, alpha, css)")
+
+
+def load_palette() -> tuple[dict[str, Color], Path]:
+    path = THEME_SRC / "palette.toml"
+    try:
+        data = tomllib.loads(path.read_text())
+    except FileNotFoundError:
+        raise ThemeError(f"{path} not found (set MARS_DOTFILES if the repo moved)")
+    except tomllib.TOMLDecodeError as e:
+        raise ThemeError(f"{path}: {e}")
+
+    raw: dict[str, str] = {}
+    for section in ("colors", "terminal"):
+        for key, value in data.get(section, {}).items():
+            if key in raw:
+                raise ThemeError(f"'{key}' is defined twice in palette.toml")
+            if not isinstance(value, str):
+                raise ThemeError(f"[{section}] {key}: expected a string, got {value!r}")
+            raw[key] = value
+
+    def resolve(key: str, seen: tuple[str, ...] = ()) -> Color:
+        if key in seen:
+            raise ThemeError(f"circular reference: {' -> '.join(seen + (key,))}")
+        value = raw[key]
+        if m := HEX.match(value):
+            return Color(m[1], m[2] or "FF")
+        if value in raw:
+            return resolve(value, seen + (key,))
+        raise ThemeError(f"{key} = {value!r}: not a #RRGGBB[AA] color or a known color name")
+
+    colors = {key: resolve(key) for key in raw}
+
+    if "wallpaper" not in data:
+        raise ThemeError("palette.toml: missing top-level 'wallpaper = \"...\"'")
+    wallpaper = Path(os.path.expanduser(data["wallpaper"])).resolve()
+    if not wallpaper.is_file():
+        raise ThemeError(f"wallpaper not found: {wallpaper}")
+    return colors, wallpaper
+
+
+def render(text: str, colors: dict[str, Color], name: str) -> str:
+    def sub(m: re.Match) -> str:
+        key, f = m[1], m[2]
+        if key == "wallpaper" and f is None:
+            return str(WALLPAPER_LINK)
+        if key not in colors:
+            raise ThemeError(f"templates/{name}: unknown color '{key}' in {m[0]}")
+        return colors[key].fmt(f)
+
+    return PLACEHOLDER.sub(sub, text)
+
+
+def build() -> tuple[dict[Path, str], Path]:
+    colors, wallpaper = load_palette()
+    templates = sorted(p for p in (THEME_SRC / "templates").iterdir() if p.is_file())
+    if not templates:
+        raise ThemeError(f"no templates in {THEME_SRC / 'templates'}")
+    outputs = {}
+    for t in templates:
+        dest = OUTPUT_OVERRIDES.get(t.name, OUT_DIR / t.name)
+        outputs[dest] = render(t.read_text(), colors, t.name)
+    return outputs, wallpaper
+
+
+def write_atomic(path: Path, content: str) -> bool:
+    if path.exists() and path.read_text() == content:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(content)
+    os.replace(tmp, path)
+    return True
+
+
+def link_wallpaper(target: Path) -> bool:
+    if WALLPAPER_LINK.is_symlink() and Path(os.readlink(WALLPAPER_LINK)) == target:
+        return False
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = WALLPAPER_LINK.with_name(".wallpaper.tmp")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(target)
+    os.replace(tmp, WALLPAPER_LINK)
+    return True
+
+
+def running(name: str) -> bool:
+    return subprocess.run(["pgrep", "-x", name], stdout=subprocess.DEVNULL).returncode == 0
+
+
+def restart(*cmd: str) -> None:
+    subprocess.run(["pkill", "-x", cmd[0]], stdout=subprocess.DEVNULL)
+    subprocess.Popen(
+        ["setsid", "uwsm-app", "--", *cmd],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+    )
+
+
+def reload_apps(wallpaper_changed: bool) -> list[str]:
+    done = []
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
+        done.append("hyprland")
+    for app in ("waybar", "ghostty", "btop"):  # all reload config on SIGUSR2
+        if running(app):
+            subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
+            done.append(app)
+    if running("swayosd-server"):
+        restart("swayosd-server")
+        done.append("swayosd")
+    if running("anyrun"):
+        restart("anyrun", "daemon")
+        done.append("anyrun")
+    if wallpaper_changed and running("swaybg"):
+        restart("swaybg", "-i", str(WALLPAPER_LINK), "-m", "fill")
+        done.append("swaybg")
+    return done
+
+
+def main() -> int:
+    mode = sys.argv[1] if len(sys.argv) > 1 else "apply"
+    if mode not in ("apply", "render", "check"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        outputs, wallpaper = build()
+    except ThemeError as e:
+        print(f"mars-theme: {e}", file=sys.stderr)
+        return 1
+
+    if mode == "check":
+        print(f"ok: {len(outputs)} templates render, wallpaper {wallpaper}")
+        return 0
+
+    changed = [p for p, text in outputs.items() if write_atomic(p, text)]
+    wallpaper_changed = link_wallpaper(wallpaper)
+    for p in changed:
+        print(f"wrote {str(p).replace(str(HOME), '~')}")
+    if wallpaper_changed:
+        print(f"wallpaper -> {wallpaper}")
+    if not changed and not wallpaper_changed:
+        print("theme unchanged")
+
+    if mode == "apply":
+        reloaded = reload_apps(wallpaper_changed)
+        if reloaded:
+            print("reloaded: " + ", ".join(reloaded))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
