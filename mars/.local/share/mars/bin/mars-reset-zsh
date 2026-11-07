@@ -1,0 +1,4 @@
+for p in /dev/pts/*; do
+  [ -w "$p" ] || continue
+  printf '%s\n' 'zsh' > "$p"
+done

@@ -1,0 +1,11 @@
+Config(
+  prefix: "?",
+  engines: [
+    Google, 
+    DuckDuckGo,
+    Custom(
+      name: "Youtube",
+      url: "youtube.com/results?search_query={}"
+    )
+    ] 
+)

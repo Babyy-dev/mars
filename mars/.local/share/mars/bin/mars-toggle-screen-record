@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+
+DIR="$HOME/Videos/Recordings"
+mkdir -p "$DIR"
+
+PIDFILE="/tmp/wf-recorder.pid"
+CLIPBOARD_FLAG="/tmp/wf-recorder.clipboard"
+
+if [[ -f "$PIDFILE" ]]; then
+    OLD_PID="$(cat "$PIDFILE")"
+    kill -INT "$OLD_PID"
+
+    while kill -0 "$OLD_PID" 2>/dev/null; do
+        sleep 0.1
+    done
+
+    FILE=$(ls -t "$DIR"/*.mp4 | head -n1)
+
+    if [[ -f "$CLIPBOARD_FLAG" ]]; then
+        printf 'file://%s' "$FILE" | wl-copy --type text/uri-list
+        notify-send "Recording saved" "Copied video to clipboard"
+        rm -f "$CLIPBOARD_FLAG"
+    else
+        notify-send "Recording saved" "$FILE"
+    fi
+
+    rm "$PIDFILE"
+    exit
+fi
+
+CLIPBOARD=false
+if [[ "$1" == "--clipboard" ]]; then
+    CLIPBOARD=true
+fi
+
+FILE="$DIR/recording-$(date +%F-%H%M%S).mp4"
+
+REGION=$(slurp)
+
+if [[ -z "$REGION" ]]; then
+    notify-send "Recording cancelled"
+    exit 1
+fi
+
+wf-recorder \
+    --codec h264_vaapi \
+    -g "$REGION" \
+    -f "$FILE" \
+    >/tmp/wf-recorder.log 2>&1 &
+
+WF_PID=$!
+echo "$WF_PID" > "$PIDFILE"
+
+if [[ "$CLIPBOARD" == true ]]; then
+    touch "$CLIPBOARD_FLAG"
+else
+    rm -f "$CLIPBOARD_FLAG"
+fi
+
+sleep 0.5
+if ! kill -0 "$WF_PID" 2>/dev/null; then
+    rm -f "$PIDFILE" "$CLIPBOARD_FLAG"
+    notify-send "Recording failed" "Check /tmp/wf-recorder.log"
+    exit 1
+fi
+
+notify-send "Recording started"

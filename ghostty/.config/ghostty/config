@@ -1,0 +1,31 @@
+# theme colors
+theme = Nord
+
+
+font-family = "GeistMono Nerd Font"
+font-style = Regular
+font-size = 10
+
+
+window-theme = ghostty
+window-padding-x = 14
+window-padding-y = 14
+confirm-close-surface=false
+resize-overlay = never
+gtk-toolbar-style = flat
+
+
+cursor-style = "block"
+cursor-style-blink = false
+shell-integration-features = no-cursor
+
+keybind = performable:ctrl+c=copy_to_clipboard
+keybind = ctrl+v=paste_from_clipboard
+# keybind = rightmouse=paste_from_clipboard
+
+quit-after-last-window-closed = true
+quit-after-last-window-closed-delay = 5m
+
+
+# SSH session terminfo
+shell-integration-features = ssh-env

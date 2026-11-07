@@ -1,0 +1,16 @@
+[Unit]
+Description=Keyboard backlight hotkey fix (one step per press)
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+ConditionPathExists=/sys/class/leds/samsung-galaxybook::kbd_backlight
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=2
+ExecStart=%h/.local/share/mars/bin/mars-kbd-backlight-hotkey
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

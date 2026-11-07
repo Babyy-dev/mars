@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [-a] MINUTES "commit message" [git_flags...]
+  -a    auto-stage all changes (git add -A)
+  MINUTES  positive integer, number of minutes to go back from now
+  git_flags...  additional flags to pass to git commit
+Examples:
+  gctm 30 "fix: typo"
+  gctm -a 120 "chore: bulk formatting"
+  gctm 30 "test commit" -n
+  gctm 60 "amend commit" --amend
+EOF
+  exit 1
+}
+
+AUTO_STAGE=0
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then usage; fi
+if [[ "${1:-}" == "-a" ]]; then
+  AUTO_STAGE=1
+  shift
+fi
+
+if [[ $# -lt 2 ]]; then
+  usage
+fi
+
+MINUTES="$1"
+shift
+MESSAGE="$1"
+shift
+GIT_FLAGS=("$@")
+
+# validate minutes is a non-negative integer
+if ! [[ "$MINUTES" =~ ^[0-9]+$ ]]; then
+  echo "Error: MINUTES must be a non-negative integer (minutes ago)." >&2
+  exit 2
+fi
+
+# ensure we're inside a git repo
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Error: not inside a git repository." >&2
+  exit 3
+fi
+
+# optionally auto-stage
+if [[ "$AUTO_STAGE" -eq 1 ]]; then
+  git add -A
+fi
+
+# check there are staged changes
+if git diff --cached --quiet; then
+  echo "No staged changes to commit. Stage some files or run with -a to auto-stage." >&2
+  exit 4
+fi
+
+# compute RFC-2822 timestamp for "N minutes ago"
+# uses GNU date (available on Arch)
+TIMESTAMP=$(date -d "$MINUTES minutes ago" --rfc-2822)
+
+# perform commit with explicit author + committer date
+# We export only for this command invocation so we don't alter env globally
+GIT_AUTHOR_DATE="$TIMESTAMP" GIT_COMMITTER_DATE="$TIMESTAMP" git commit -m "$MESSAGE" "${GIT_FLAGS[@]}"
+
+# show created commit short info
+echo
+echo "Committed with backdate: $TIMESTAMP"
+git --no-pager log -1 --pretty=format:'%h %ad %s' --date=local

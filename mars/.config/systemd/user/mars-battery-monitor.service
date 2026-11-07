@@ -1,0 +1,16 @@
+[Unit]
+Description=Battery Low Indicator Monitor
+Documentation=man:mars-battery-monitor(1)
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=2
+ExecStart=%h/.local/share/mars/bin/mars-battery-monitor
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

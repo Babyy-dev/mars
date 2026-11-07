@@ -1,0 +1,99 @@
+@define-color selected-text #88C0D0;
+@define-color text #D8DEE9;
+@define-color base #2E3440;
+@define-color border #D8DEE9;
+@define-color foreground #D8DEE9;
+@define-color background #2E3440;
+
+* {
+    font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font', 'monospace', monospace;
+    font-size: 18px;
+    color: @text;
+}
+
+window {
+    background: transparent;
+    padding: 50px;
+}
+
+@keyframes exist-in {
+    0% {
+        opacity: 0.2;
+        transform: scaleY(1.2) scaleX(1.2);
+        filter: blur(8px);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scaleY(0.98) scaleX(0.93);
+    }
+
+    80% {
+        opacity: 1;
+        transform: scaleY(1.03) scaleX(1.05);
+        filter: blur(0);
+    }
+
+    100% {
+        opacity: 1;
+        transform: scaleY(1) scaleX(1);
+        filter: blur(0);
+    }
+}
+
+box.main {
+    animation: exist-in 350ms ease-out;
+    background-color: alpha(@base, 0.85);
+    padding: 10px 20px;
+    border-radius: 34px;
+    border: 1px solid @border;
+    box-shadow: 0 0 10px black;
+}
+
+text {
+    min-height: 30px;
+    padding: 5px;
+    border-radius: 5px;
+}
+
+box.plugin:first-child {
+    margin-top: 5px;
+}
+
+box.plugin.info {
+    min-width: 200px;
+}
+
+label.match.description {
+    font-size: 10px;
+}
+
+label.plugin.info {
+    font-size: 16px;
+}
+
+.plugin {
+    background: transparent;
+}
+
+.matches {
+    background-color: rgba(0, 0, 0, 0);
+    border-radius: 10px;
+}
+
+.match {
+    background: transparent;
+    padding: 5px 1px;
+}
+
+.match:selected {
+    border-left: 4px solid @border;
+    background: transparent;
+    animation: chose 200ms linear;
+}
+
+@keyframes chose {
+    0% {
+        border-left: 1px solid @border;
+    }
+}

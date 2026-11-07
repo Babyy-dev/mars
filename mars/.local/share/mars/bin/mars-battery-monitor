@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Battery low indicator - sends notifications at battery thresholds
+
+# State file to track what notifications we've sent
+STATE_FILE="${XDG_RUNTIME_DIR}/mars-battery-state"
+mkdir -p "$(dirname "$STATE_FILE")"
+
+get_battery_capacity() {
+    cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo "0"
+}
+
+get_charging_status() {
+    cat /sys/class/power_supply/BAT0/status 2>/dev/null || echo "Unknown"
+}
+
+send_notification() {
+    local capacity=$1
+    local urgency=$2
+    local title=$3
+    local message=$4
+
+    notify-send \
+        --urgency="$urgency" \
+        --app-name="Battery Monitor" \
+        --expire-time=0 \
+        "$title" \
+        "$message"
+}
+
+# Main monitoring loop
+while true; do
+    capacity=$(get_battery_capacity)
+    status=$(get_charging_status)
+
+    # Only process if discharging
+    if [ "$status" = "Discharging" ]; then
+        # Critical: <= 10%
+        if [ "$capacity" -le 10 ]; then
+            if [ "$(cat "$STATE_FILE" 2>/dev/null)" != "critical" ]; then
+                send_notification "$capacity" "critical" \
+                    "🪫 CRITICAL BATTERY" \
+                    "Battery at ${capacity}%\nPlug in your charger NOW!"
+                echo "critical" > "$STATE_FILE"
+            fi
+
+        # Low: <= 15%
+        elif [ "$capacity" -le 15 ]; then
+            if [ "$(cat "$STATE_FILE" 2>/dev/null)" != "low" ] && [ "$(cat "$STATE_FILE" 2>/dev/null)" != "critical" ]; then
+                send_notification "$capacity" "critical" \
+                    "⚠️ LOW BATTERY" \
+                    "Battery at ${capacity}%\nConsider charging soon"
+                echo "low" > "$STATE_FILE"
+            fi
+
+        # Warning: <= 20%
+        elif [ "$capacity" -le 20 ]; then
+            if [ "$(cat "$STATE_FILE" 2>/dev/null)" != "warning" ] && [ "$(cat "$STATE_FILE" 2>/dev/null)" != "low" ] && [ "$(cat "$STATE_FILE" 2>/dev/null)" != "critical" ]; then
+                send_notification "$capacity" "normal" \
+                    "🔋 Battery Warning" \
+                    "Battery at ${capacity}%"
+                echo "warning" > "$STATE_FILE"
+            fi
+
+        # Good: > 20%
+        else
+            # Reset state when charging above threshold
+            rm -f "$STATE_FILE"
+        fi
+    else
+        # Charging or plugged in - reset state
+        rm -f "$STATE_FILE"
+    fi
+
+    # Check every 30 seconds
+    sleep 30
+done

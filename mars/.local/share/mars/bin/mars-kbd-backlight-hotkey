@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# Keyboard backlight hotkey fix for the Samsung Galaxy Book.
+#
+# The samsung_galaxybook driver swallows the backlight hotkey and steps the
+# brightness itself, but every press steps it twice (2->3->0, 0->1->2), so it
+# only ever flips between two levels. Nothing reaches userspace as a key event,
+# so instead watch the driver's brightness_hw_changed notifications and, once a
+# press settles, set the level to exactly one step past where it was.
+
+import select
+import subprocess
+
+DEVICE = "samsung-galaxybook::kbd_backlight"
+LED = f"/sys/class/leds/{DEVICE}"
+SETTLE = 150    # ms of quiet that ends a single press
+REFRESH = 2000  # ms between idle re-reads, to follow brightnessctl/hypridle changes
+
+
+def read_level():
+    with open(f"{LED}/brightness") as f:
+        return int(f.read())
+
+
+def drain(hw):
+    # sysfs only re-arms POLLPRI after the attribute is read; it raises ENODATA
+    # until the hotkey has been used once since boot.
+    try:
+        hw.seek(0)
+        hw.read()
+    except OSError:
+        pass
+
+
+def show_osd(level, max_level):
+    subprocess.run([
+        "swayosd-client",
+        "--custom-icon", "keyboard-brightness-symbolic",
+        "--custom-segmented-progress", f"{level}:{max_level}",
+    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+with open(f"{LED}/max_brightness") as f:
+    max_level = int(f.read())
+
+hw = open(f"{LED}/brightness_hw_changed")
+drain(hw)
+poller = select.poll()
+poller.register(hw, select.POLLPRI | select.POLLERR)
+
+level = read_level()
+while True:
+    if not poller.poll(REFRESH):
+        level = read_level()
+        continue
+    drain(hw)
+    while poller.poll(SETTLE):
+        drain(hw)
+
+    level = (level + 1) % (max_level + 1)
+    subprocess.run(["brightnessctl", "-q", "-d", DEVICE, "set", str(level)])
+    show_osd(level, max_level)

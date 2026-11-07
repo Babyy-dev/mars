@@ -1,0 +1,10 @@
+# Changes require a restart to take effect.
+
+export MARS_PATH=$HOME/.local/share/mars
+export PATH=$MARS_PATH/bin/:$PATH
+
+# deafult apps
+export TERMINAL=ghostty
+export EDITOR="code --wait"
+
+# todo mise

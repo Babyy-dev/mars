@@ -1,0 +1,43 @@
+
+/* Nord palette (official) */
+@define-color nord0  #2E3440;
+@define-color nord1  #3B4252;
+@define-color nord2  #434C5E;
+@define-color nord3  #4C566A;
+@define-color nord4  #D8DEE9;
+@define-color nord5  #E5E9F0;
+@define-color nord6  #ECEFF4;
+@define-color nord7  #8FBCBB;
+@define-color nord8  #88C0D0; /* cyan/blue accent */
+@define-color nord9  #81A1C1;
+@define-color nord10 #5E81AC;
+@define-color nord11 #BF616A;
+@define-color nord12 #D08770;
+@define-color nord13 #EBCB8B;
+@define-color nord14 #A3BE8C;
+@define-color nord15 #B48EAD;
+
+/* Your GTK variables remapped to Nord */
+@define-color accent_color        @nord8;
+@define-color accent_fg_color     @nord0;    /* dark foreground for accent */
+@define-color accent_bg_color     @nord8;
+
+@define-color window_bg_color     @nord0;
+@define-color window_fg_color     @nord6;
+
+@define-color headerbar_bg_color  @nord0;
+@define-color headerbar_fg_color  @nord6;
+
+@define-color popover_bg_color    @nord1;
+@define-color popover_fg_color    @nord6;
+
+@define-color view_bg_color       @nord1;
+@define-color view_fg_color       @nord6;
+
+@define-color card_bg_color       @nord1;
+@define-color card_fg_color       @nord6;
+
+@define-color sidebar_bg_color    @window_bg_color;
+@define-color sidebar_fg_color    @window_fg_color;
+@define-color sidebar_border_color @nord2;
+@define-color sidebar_backdrop_color @window_bg_color;

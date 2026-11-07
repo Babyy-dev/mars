@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# anyrun-clip-handler.sh
+# Reads anyrun's stdout (selected line like " 3: preview" or "3<TAB>preview"),
+# decodes using cliphist, and hands it to wl-copy --foreground so the selection
+# remains available for pasting. Optionally synthesizes Ctrl+V if "autopaste" given.
+
+set -euo pipefail
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"
+PID_FILE="$CACHE_DIR/anyrun-clip-wlpid"
+TMPFILE="$(mktemp "$CACHE_DIR/anyrun-clip.XXXXXX")"
+
+echo aal;
+# read the selected line from stdin
+selected="$(cat -)"
+echo $selected;
+
+# Extract an index from common formats:
+# - " 3: preview"  -> index is before ':'
+# - "3<TAB>preview" -> index is before tab
+# If it doesn't look like a number, we'll assume the whole line is the payload.
+index=""
+if [[ "$selected" =~ ^[[:space:]]*([0-9]+)\: ]]; then
+  index="${BASH_REMATCH[1]}"
+elif [[ "$selected" =~ ^([0-9]+)[[:space:]] ]]; then
+  index="${BASH_REMATCH[1]}"
+elif [[ "$selected" =~ ^([0-9]+)$ ]]; then
+  index="${BASH_REMATCH[1]}"
+fi
+
+# Decode into tempfile
+if [[ -n "$index" ]]; then
+  # cliphist decode <index> -> original content
+  cliphist decode "$index" > "$TMPFILE"
+else
+  # If no index, treat the selected text as preview text; write it directly.
+  printf '%s' "$selected" > "$TMPFILE"
+fi
+
+# kill previous wl-copy owner (if any) to avoid orphaned processes piling up
+if [[ -f "$PID_FILE" ]]; then
+  prevpid="$(cat "$PID_FILE")"
+  if kill -0 "$prevpid" 2>/dev/null; then
+    kill "$prevpid" 2>/dev/null || true
+  fi
+fi
+
+# Run wl-copy in foreground so it owns the clipboard until replaced.
+# Redirect stderr to a small logfile in case of errors.
+wl-copy --foreground < "$TMPFILE" 2>> "$CACHE_DIR/anyrun-clip.log" &
+wlpid=$!
+echo "$wlpid" > "$PID_FILE"
+
+# Optional: auto-paste
+if [[ "${1:-}" = "autopaste" ]]; then
+  # small delay to let wl-copy register ownership
+  sleep 0.06
+  # send Ctrl+V (wtype must be installed)
+  wtype --key ctrl+v || true
+fi
+
+# cleanup tempfile (wl-copy already read it)
+rm -f "$TMPFILE"
