@@ -13,12 +13,19 @@
         "hyprland/workspaces"
     ],
     "modules-right": [
+        "custom/screenrecording-indicator",
         "network",
         "pulseaudio",
         "bluetooth",
         "cpu",
         "battery"
     ],
+    // Hidden until a recording starts (Shift+Print), then a red pill with the time; click stops it
+    "custom/screenrecording-indicator": {
+        "exec": "mars-toggle-screen-record waybar",
+        "return-type": "json",
+        "on-click": "mars-toggle-screen-record"
+    },
     "custom/logo": {
         "format": "",
         "on-click": "swaync-client -t -sw",

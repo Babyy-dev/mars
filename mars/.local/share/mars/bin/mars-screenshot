@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Screenshot with the screen frozen while you pick.
 #
-#   mars-screenshot [region|window] [--clipboard]
+#   mars-screenshot [region|window|screen] [--clipboard]
 #
+# - screen: the whole focused monitor, right away (nothing to pick, so no freeze).
 # - The screen stops while you select, and the image saved is that frozen frame, not
 #   whatever the screen shows a moment later (hyprshot --freeze unfreezes before grim).
 # - Only one at a time: pressing the key again while picking cancels it.
@@ -11,9 +12,9 @@
 mode=region clipboard=0
 for arg; do
   case $arg in
-    region | window) mode=$arg ;;
+    region | window | screen) mode=$arg ;;
     --clipboard) clipboard=1 ;;
-    *) echo "usage: mars-screenshot [region|window] [--clipboard]" >&2; exit 2 ;;
+    *) echo "usage: mars-screenshot [region|window|screen] [--clipboard]" >&2; exit 2 ;;
   esac
 done
 
@@ -24,30 +25,36 @@ if ! flock -n 9; then
   exit 0
 fi
 
-# hyprpicker -r -z -d is just a frozen copy of the screen (no colour picker, no zoom lens).
-# Children close fd 9 so a stray one can't keep the lock.
-hyprpicker -r -z -d 9>&- &
-freeze=$!
-trap 'kill "$freeze" 2>/dev/null' EXIT
-trap 'exit 1' INT TERM
-for _ in $(seq 50); do # wait until it covers the screen, at most 1s
-  hyprctl layers 2>/dev/null | grep -q 'namespace: hyprpicker' && break
-  sleep 0.02
-done
-
-window_boxes() { # windows on the visible workspaces, as slurp boxes
-  local ws
-  ws=$(hyprctl -j monitors | jq -c '[.[].activeWorkspace.id]')
-  hyprctl -j clients | jq -r --argjson ws "$ws" \
-    '.[] | select(.workspace.id as $w | $ws | index($w)) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"'
-}
-
-if [ "$mode" = window ]; then
-  geometry=$(window_boxes | slurp -r 9>&-)
+if [ "$mode" = screen ]; then
+  target=(-o "$(hyprctl -j monitors | jq -r '.[] | select(.focused) | .name')")
 else
-  geometry=$(slurp -d 9>&-)
+  # hyprpicker -r -z -d is just a frozen copy of the screen (no colour picker, no zoom lens).
+  # Children close fd 9 so a stray one can't keep the lock.
+  hyprpicker -r -z -d 9>&- &
+  freeze=$!
+  trap 'kill "$freeze" 2>/dev/null' EXIT
+  trap 'exit 1' INT TERM
+  for _ in $(seq 50); do # wait until it covers the screen, at most 1s
+    hyprctl layers 2>/dev/null | grep -q 'namespace: hyprpicker' && break
+    sleep 0.02
+  done
+
+  window_boxes() { # windows on the visible workspaces, as slurp boxes
+    local ws
+    ws=$(hyprctl -j monitors | jq -c '[.[].activeWorkspace.id]')
+    hyprctl -j clients | jq -r --argjson ws "$ws" \
+      '.[] | select(.workspace.id as $w | $ws | index($w)) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"'
+  }
+
+  if [ "$mode" = window ]; then
+    geometry=$(window_boxes | slurp -r 9>&-)
+  else
+    geometry=$(slurp -d 9>&-)
+  fi
+  [ -n "$geometry" ] || exit 0 # Esc or cancelled
+  target=(-g "$geometry")
+  sleep 0.03 # one frame for slurp's overlay to leave the screen
 fi
-[ -n "$geometry" ] || exit 0 # Esc or cancelled
 
 if [ "$clipboard" = 1 ]; then
   file="$run/mars-screenshot.png" # kept only for the notification thumbnail
@@ -57,12 +64,11 @@ else
   file="$dir/$(date +%Y-%m-%d-%H%M%S)_screenshot.png"
 fi
 
-sleep 0.03 # one frame for slurp's overlay to leave the screen
-if ! grim -g "$geometry" "$file"; then
-  notify-send -u critical "Screenshot failed" "grim -g $geometry"
+if ! grim "${target[@]}" "$file"; then
+  notify-send -u critical "Screenshot failed" "grim ${target[*]}"
   exit 1
 fi
-kill "$freeze" 2>/dev/null
+[ -n "$freeze" ] && kill "$freeze" 2>/dev/null
 exec 9>&- # done: the next press can start a new one
 
 wl-copy --type image/png <"$file"
