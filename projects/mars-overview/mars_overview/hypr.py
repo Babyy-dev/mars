@@ -36,7 +36,7 @@ class Window:
     stable_id: str
     title: str
     cls: str
-    x: float  # logical px, relative to the workspace's work area (below the bar)
+    x: float  # logical px, relative to the monitor's top-left
     y: float
     w: float
     h: float
@@ -56,11 +56,12 @@ class Workspace:
 @dataclass
 class Model:
     monitor: str        # connector, e.g. eDP-1
-    work_w: float       # work area (monitor minus the bar), logical px
-    work_h: float
-    mon_w: float        # whole monitor, logical px (the wallpaper covers this)
-    mon_h: float
-    reserved: tuple     # left, top, right, bottom
+    x: float            # the monitor in the layout, logical px (for grim -g)
+    y: float
+    width: float        # the monitor, logical px: a card is the whole screen
+    height: float
+    px_width: int       # the monitor, physical px
+    reserved: tuple     # left, top, right, bottom: the bar's strip
     active: int         # workspace shown on the monitor now
     focused: str | None  # address of the focused window
     workspaces: list[Workspace]
@@ -89,8 +90,7 @@ def load() -> Model:
     if mon.get("transform", 0) % 2:
         mon_w, mon_h = mon_h, mon_w
     res = tuple(mon.get("reserved", (0, 0, 0, 0)))
-    work_w, work_h = mon_w - res[0] - res[2], mon_h - res[1] - res[3]
-    ox, oy = mon["x"] + res[0], mon["y"] + res[1]
+    ox, oy = mon["x"], mon["y"]
     active = mon["activeWorkspace"]["id"]
 
     labels, default = waybar_labels()
@@ -120,4 +120,4 @@ def load() -> Model:
     new_id = max(spaces) + 1
     out = [*spaces.values(), Workspace(new_id, "+", new=True)]
     focused = query("activewindow").get("address")
-    return Model(mon["name"], work_w, work_h, mon_w, mon_h, res, active, focused, out)
+    return Model(mon["name"], ox, oy, mon_w, mon_h, mon["width"], res, active, focused, out)

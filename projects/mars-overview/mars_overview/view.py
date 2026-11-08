@@ -53,16 +53,23 @@ def inside(x, y, r) -> bool:
 
 
 class Overview(Gtk.Widget):
-    def __init__(self, model, wall, textures, colors, rounding, on_choose, on_move, on_close):
+    def __init__(self, model, wall, shot, textures, colors, rounding, on_choose, on_move, on_close,
+                 on_opened=None):
         super().__init__()
         self.model = model
         self.wall = wall
+        # The screen as it was: the current workspace's card shows this (exact at the start of
+        # the zoom: bar, borders, shadows) until a window is dragged out of it.
+        self.shot = shot
+        self.composed = shot is None
         self.textures = textures      # address -> Gdk.Texture (None: capture failed)
         self.c = colors
         self.rounding = rounding      # Hyprland's window corner radius, logical px
         self.on_choose = on_choose    # (workspace id, window address | None)
         self.on_move = on_move        # (window, workspace id): dropped on another card
         self.on_close = on_close      # the closing zoom finished
+        self.on_opened = on_opened    # the opening zoom finished
+        self.live = set()             # windows with a picture from this overview (not last time's)
         self.set_focusable(True)
         self.set_can_focus(True)
 
@@ -97,17 +104,32 @@ class Overview(Gtk.Widget):
         self.ticking = False
         self.painted = False
 
+    def release(self):
+        """Let go of everything once closed. The input handlers are this widget's own methods,
+        a cycle through GTK that Python's GC can't see, so the widget (and every picture it
+        holds) would otherwise live on: ~90MB per overview."""
+        controllers = self.observe_controllers()
+        for c in [controllers.get_item(i) for i in range(controllers.get_n_items())]:
+            self.remove_controller(c)
+        self.textures = {}
+        self.shot = self.wall = self.backdrop = None
+        self.anim = self.drag = self.press = None
+        self.on_choose = self.on_move = self.on_close = self.on_opened = None
+
     # ---- model ------------------------------------------------------------
 
     def set_model(self, model):
         self.model = model
+        self.composed = True  # windows moved: the screenshot is out of date
         self._layout = None
         if self.sel is not None and not model.workspace(self.sel):
             self.sel = model.active
         self.queue_draw()
 
-    def add_textures(self, textures):
-        self.textures.update(textures)
+    def add_textures(self, textures, live=False):
+        self.textures.update({a: t for a, t in textures.items() if t})
+        if live:
+            self.live.update(a for a, t in textures.items() if t)
         self.queue_draw()
 
     # ---- layout -----------------------------------------------------------
@@ -119,7 +141,7 @@ class Overview(Gtk.Widget):
             return self._layout[1], self._layout[2]
         spaces = self.model.workspaces
         n = len(spaces)
-        aspect = self.model.work_w / self.model.work_h
+        aspect = self.model.width / self.model.height
         best = None
         for cols in range(1, n + 1):
             rows = math.ceil(n / cols)
@@ -153,7 +175,7 @@ class Overview(Gtk.Widget):
 
     def window_rects(self, ws, card):
         x, y, w, _h = card
-        f = w / self.model.work_w
+        f = w / self.model.width
         for win in ws.windows:
             yield win, (x + win.x * f, y + win.y * f, win.w * f, win.h * f)
 
@@ -180,7 +202,7 @@ class Overview(Gtk.Widget):
         self.queue_draw()
 
     def open(self):
-        self.animate(1.0, OPEN_MS, ease_out)
+        self.animate(1.0, OPEN_MS, ease_out, lambda: self.on_opened and self.on_opened())
 
     def close_to(self, ws_id):
         """Zoom into ws_id, then on_close. The caller switches workspace first."""
@@ -213,11 +235,13 @@ class Overview(Gtk.Widget):
         t = min(1.0, (now - start) / 1000 / ms)
         self.p = a + (b - a) * easing(t)
         self.queue_draw()
-        if t >= 1.0:
-            self.anim = None
-            if done:
-                done()
-        return True
+        if t < 1.0:
+            return True
+        self.anim = None
+        self.ticking = False  # off before done(): it may start another animation
+        if done:
+            done()
+        return False
 
     # ---- input ------------------------------------------------------------
 
@@ -255,6 +279,8 @@ class Overview(Gtk.Widget):
             rects, _ = self.layout()
             r = next(r for w, r in self.window_rects(self.model.workspace(ws_id), rects[ws_id]) if w is win)
             self.drag = {"win": win, "from": ws_id, "grab": (x0 - r[0], y0 - r[1]), "size": (r[2], r[3])}
+            if ws_id == self.model.active:
+                self.composed = True  # the screenshot can't leave the dragged window out
         if self.drag:
             target, _ = self.hit(*self.pointer)
             self.set_hover(target, None)
@@ -356,7 +382,7 @@ class Overview(Gtk.Widget):
         if not native or not native.get_renderer():
             return
         snap = Gtk.Snapshot()
-        for tex in [self.wall, *self.textures.values()]:
+        for tex in [self.wall, self.shot, *self.textures.values()]:
             if tex:
                 snap.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(0, 0, 16, 10))
         node = snap.to_node()
@@ -375,15 +401,18 @@ class Overview(Gtk.Widget):
         # The card drawn past the edges, so the blur doesn't fade them to black.
         m = BACKDROP_BLUR * 2
         cw = w + 2 * m
-        ch = cw * self.model.work_h / self.model.work_w
+        ch = cw * self.model.height / self.model.width
         card = (-m, (h - ch) / 2, cw, ch)
         snap = Gtk.Snapshot()
         snap.push_blur(BACKDROP_BLUR)
         snap.push_clip(rect(*card))
-        self.draw_wallpaper(snap, card[0], card[1], cw / self.model.work_w)
-        for win, r in self.window_rects(ws, card):
-            if tex := self.textures.get(win.address):
-                snap.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(*r))
+        if self.shot:
+            snap.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(*card))
+        else:
+            self.draw_wallpaper(snap, card[0], card[1], cw / self.model.width)
+            for win, r in self.window_rects(ws, card):
+                if tex := self.textures.get(win.address):
+                    snap.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(*r))
         snap.pop()
         snap.pop()
         node = snap.to_node()
@@ -394,15 +423,32 @@ class Overview(Gtk.Widget):
 
     def draw_card(self, s, ws, card, e):
         x, y, w, h = card
-        f = w / self.model.work_w
+        f = w / self.model.width
         radius = RADIUS * e            # square at e=0, where the card is the screen
         s.push_rounded_clip(rounded_rect(x, y, w, h, radius))
-        self.draw_wallpaper(s, x, y, f)
-        dragged = self.drag["win"] if self.drag else None
-        for win, r in self.window_rects(ws, card):
-            if win is dragged:
-                continue
-            self.draw_window(s, win, r, f, hovered=e >= 0.999 and win.address == self.hover_win)
+        live = all(win.address in self.live for win in ws.windows)
+        if ws.id == self.model.active and not self.composed:
+            # The screenshot, exact at the ends of the zoom (bar, borders, shadows); in the grid,
+            # once its windows have live pictures, those over it, so the card keeps up too.
+            s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+            top = self.model.reserved[1] * f
+            if live and e > 0:
+                s.push_opacity(e)
+                self.draw_windows(s, ws, card, f, e)
+                s.pop()
+            elif top > 0 and e > 0:
+                # The bar belongs on the card while it is the screen, not in the grid (no other
+                # card has one): cover its strip with the drawn-up picture as the zoom goes out.
+                s.push_clip(rect(x, y, w, top))
+                s.push_opacity(e)
+                self.draw_windows(s, ws, card, f, e)
+                s.pop()
+                s.pop()
+            for win, r in self.window_rects(ws, card):  # hover marks only; the shot has the pictures
+                if not live and e >= 0.999 and win.address == self.hover_win:
+                    self.draw_window(s, win, r, f, hovered=True, picture=False)
+        else:
+            self.draw_windows(s, ws, card, f, e)
         if ws.new:
             s.append_color(alpha(self.c["bg"], 0.55 * e), rect(x, y, w, h))
             self.draw_text(s, "+", x + w / 2, y + h / 2, alpha(self.c["fg"], 0.8 * e), size=28)
@@ -432,10 +478,17 @@ class Overview(Gtk.Widget):
         else:
             self.draw_text(s, label, lx, ly, alpha(self.c["fg"], (0.9 if target or selected else 0.6) * e), size=13)
 
+    def draw_windows(self, s, ws, card, f, e):
+        """The card drawn up from parts: wallpaper, then each window's picture where it sits."""
+        self.draw_wallpaper(s, card[0], card[1], f)
+        dragged = self.drag["win"] if self.drag else None
+        for win, r in self.window_rects(ws, card):
+            if win is not dragged:
+                self.draw_window(s, win, r, f, hovered=e >= 0.999 and win.address == self.hover_win)
+
     def draw_wallpaper(self, s, x, y, f):
-        m = self.model
-        mx, my = x - m.reserved[0] * f, y - m.reserved[1] * f  # the wallpaper covers the whole monitor
-        mw, mh = m.mon_w * f, m.mon_h * f
+        mx, my = x, y  # the card is the whole monitor, which the wallpaper covers
+        mw, mh = self.model.width * f, self.model.height * f
         if not self.wall:
             s.append_color(self.c["bg_alt"], rect(mx, my, mw, mh))
             return
@@ -444,12 +497,14 @@ class Overview(Gtk.Widget):
         s.append_scaled_texture(self.wall, Gsk.ScalingFilter.TRILINEAR,
                                 rect(mx + (mw - tw * z) / 2, my + (mh - th * z) / 2, tw * z, th * z))
 
-    def draw_window(self, s, win, r, f, hovered=False):
+    def draw_window(self, s, win, r, f, hovered=False, picture=True):
         x, y, w, h = r
         rr = rounded_rect(x, y, w, h, self.rounding * f)
         s.push_rounded_clip(rr)
         tex = self.textures.get(win.address)
-        if tex:
+        if not picture:
+            pass
+        elif tex:
             s.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
         else:  # not captured (yet): a plain card with the app's name
             s.append_color(self.c["bg_alt"], rect(x, y, w, h))

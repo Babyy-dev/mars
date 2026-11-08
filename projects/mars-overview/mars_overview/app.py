@@ -1,12 +1,25 @@
-"""Window and wiring: read Hyprland, capture every window, show the grid; act on picks."""
+"""Window and wiring. The app runs in the background, hidden, between overviews (started at
+login, or by the first swipe), so opening one is only capturing and drawing: no Python or
+GTK start-up. The launcher toggles it with SIGUSR1.
+
+Memory: GTK's GPU renderer keeps what one overview used (~100MB) for as long as the process
+lives, so a little while after closing, the app re-executes itself: same pid, back to ~43MB.
+"""
+
+import os
+import signal
+import sys
+from concurrent.futures import ThreadPoolExecutor, wait
+from pathlib import Path
 
 from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 from . import capture, hypr, theme
-from .config import APP_ID, CAPTURE_WAIT_S, NAMESPACE
+from .config import APP_ID, CAPTURE_WAIT_S, NAMESPACE, RESPAWN_S
 from .view import Overview
 
+PIDFILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-overview.pid"
 CSS = """
 window.overview {
   background: transparent;  /* the view draws its own blurred backdrop (see view.make_backdrop) */
@@ -15,40 +28,23 @@ window.overview {
 
 
 class OverviewApp(Gtk.Application):
-    def __init__(self):
+    def __init__(self, open_now=True):
         super().__init__(application_id=APP_ID)
+        self.open_now = open_now  # False with --daemon: start hidden, wait for the first swipe
         self.win = None
         self.view = None
-        self.captures = None
+        self.live = None
+        self.provider = None
+        self.wallpaper = capture.Wallpaper()
+        self.pool = ThreadPoolExecutor(max_workers=8)
+        self.respawn_timer = 0
 
-    def do_activate(self):
-        if self.win:  # launched again (key or swipe) while open: zoom back and close
-            self.view.cancel()
-            return
-        try:
-            model = hypr.load()
-        except (OSError, KeyError, ValueError) as e:
-            print(f"mars-overview: can't read Hyprland: {e}")
-            return
-        # Captures run in threads while the wallpaper decodes and GTK sets up.
-        # The current workspace's windows first: its card is the only one on screen when the
-        # zoom starts. The others arrive while it plays (their cards start off screen).
-        current = model.workspace(model.active)
-        self.captures = capture.Captures(
-            current.windows if current else [],
-            [w for ws in model.workspaces if ws is not current for w in ws.windows])
-        wall = capture.wallpaper()
-        try:
-            rounding = hypr.query("getoption decoration:rounding").get("int", 0)
-        except (OSError, ValueError):
-            rounding = 0
-        colors_css, colors = theme.load()
-        textures = self.captures.collect(CAPTURE_WAIT_S)
-
-        provider = Gtk.CssProvider()
-        provider.load_from_string(colors_css + CSS)
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()  # keep running with no window shown
+        self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gdk.Display.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         win = self.win = Gtk.ApplicationWindow(application=self)
         win.add_css_class("overview")
@@ -56,28 +52,140 @@ class OverviewApp(Gtk.Application):
         LayerShell.set_namespace(win, NAMESPACE)
         LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
         LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
-        # Exclusive zone 0: stay below the bar, so the window is exactly the work area and
-        # the current workspace's card can start out covering it 1:1.
-        LayerShell.set_exclusive_zone(win, 0)
+        # The whole screen, bar included: on a workspace with a fullscreen window the top
+        # strip is that window, which would otherwise stay there, sharp, above the grid.
+        LayerShell.set_exclusive_zone(win, -1)
         for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
             LayerShell.set_anchor(win, edge, True)
+
+        self.wallpaper.get()  # decode it now rather than on the first swipe
+        GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.on_signal)
+        for sig in (signal.SIGTERM, signal.SIGINT):  # quit properly: the pidfile goes too
+            GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, lambda: (self.quit(), False)[1])
+        # A respawn blocks USR1 across exec, so a swipe in between waits instead of killing
+        # us; it arrives now that the handler exists.
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
+        PIDFILE.write_text(f"{os.getpid()}\n")
+        self.connect("shutdown", lambda *_: self.forget_pid())
+
+    def forget_pid(self):
+        try:
+            if PIDFILE.read_text().strip() == str(os.getpid()):
+                PIDFILE.unlink()
+        except OSError:
+            pass
+
+    def do_activate(self):
+        # Our own start (unless --daemon), or another launch that found no pidfile.
+        if self.open_now:
+            self.toggle()
+        self.open_now = True
+
+    def on_signal(self):
+        self.toggle()
+        return True
+
+    def toggle(self):
+        if self.view:
+            self.view.cancel()  # zoom back, then hide
+        else:
+            self.show_overview()
+
+    # ---- open -------------------------------------------------------------
+
+    def show_overview(self):
+        if self.respawn_timer:
+            GLib.source_remove(self.respawn_timer)
+            self.respawn_timer = 0
+        try:
+            model = hypr.load()
+        except (OSError, KeyError, ValueError) as e:
+            print(f"mars-overview: can't read Hyprland: {e}", file=sys.stderr)
+            return
+        current = model.workspace(model.active)
+        windows = [(ws, w) for ws in model.workspaces for w in ws.windows if w.stable_id]
+        capture.prune_thumbs({w.stable_id for _, w in windows})
+        # Only the screen is captured before showing (~35ms): the zoom starts on it. Meanwhile
+        # the other cards get last time's pictures; live ones follow once the zoom is done.
+        shot_job = self.pool.submit(capture.grab, ["-o", model.monitor])
+        thumb_jobs = {w.address: self.pool.submit(capture.load_thumb, w.stable_id)
+                      for ws, w in windows if ws is not current}
+        try:
+            rounding = hypr.query("getoption decoration:rounding").get("int", 0)
+        except (OSError, ValueError):
+            rounding = 0
+        colors_css, colors = theme.load()
+        self.provider.load_from_string(colors_css + CSS)
+        wall = self.wallpaper.get()
+        wait([shot_job, *thumb_jobs.values()], timeout=CAPTURE_WAIT_S)
+        shot = capture.texture(shot_job.result()) if shot_job.done() else None
+        textures = {a: capture.texture(f.result()) for a, f in thumb_jobs.items() if f.done()}
+
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
             if monitors.get_item(i).get_connector() == model.monitor:
-                LayerShell.set_monitor(win, monitors.get_item(i))
+                LayerShell.set_monitor(self.win, monitors.get_item(i))
 
-        self.view = Overview(model, wall, textures, colors, rounding,
-                             self.on_choose, self.on_move, self.quit)
-        win.set_child(self.view)
-        win.present()
+        self.view = Overview(model, wall, shot, {a: t for a, t in textures.items() if t}, colors, rounding,
+                             self.on_choose, self.on_move, self.on_closed, on_opened=self.start_live)
+        self.win.set_child(self.view)
+        self.win.present()
         self.view.grab_focus()
         self.view.open()
-        if self.captures.pending:
-            GLib.timeout_add(16, self.poll_captures)
 
-    def poll_captures(self):
-        self.view.add_textures(self.captures.poll())
-        return bool(self.captures.pending)
+    def live_jobs(self, model):
+        # Other workspaces' windows are only ever small; the current one's are full size
+        # (closing zooms back into them).
+        half = model.px_width // 2
+        return [(w.address, w.stable_id, 0 if ws.id == model.active else half)
+                for ws in model.workspaces for w in ws.windows if w.stable_id]
+
+    def start_live(self):
+        """The zoom is done: from now on keep the cards' pictures fresh."""
+        if not self.view:
+            return
+        self.live = capture.Live(self.deliver, self.view.model.px_width // 2)
+        self.live.set_jobs(self.live_jobs(self.view.model))
+        self.live.start()
+
+    def deliver(self, address, raw):
+        if self.view:
+            self.view.add_textures({address: capture.texture(raw)}, live=True)
+        return False
+
+    # ---- close ------------------------------------------------------------
+
+    def on_closed(self):
+        # From idle: hiding inside a frame (where the zoom ends) upsets GTK's frame clock.
+        GLib.idle_add(self.hide_overview)
+
+    def hide_overview(self):
+        if self.live:
+            self.live.stop.set()
+            self.live = None
+        self.win.set_visible(False)
+        self.win.set_child(None)
+        if self.view:
+            self.view.release()
+        self.view = None
+        self.respawn_timer = GLib.timeout_add(int(RESPAWN_S * 1000), self.respawn)
+        return False
+
+    def respawn(self):
+        """Start over as a fresh process (same pid, so the launcher still finds us)."""
+        self.respawn_timer = 0
+        if self.view:
+            return False
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGUSR1})
+        args = [sys.executable, "-m", "mars_overview", "--daemon"]
+        try:
+            os.execv(sys.executable, args)
+        except OSError as e:  # stay as we are
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
+            print(f"mars-overview: respawn failed: {e}", file=sys.stderr)
+        return False
+
+    # ---- actions ----------------------------------------------------------
 
     def on_choose(self, ws_id, address):
         """Switch now, while the closing zoom covers the screen: it ends on the real thing."""
@@ -88,22 +196,19 @@ class OverviewApp(Gtk.Application):
 
     def on_move(self, win, ws_id):
         hypr.dispatch("movetoworkspacesilent", f"{ws_id},address:{win.address}")
-        GLib.timeout_add(120, self.reload)
-        # Its new size only exists once the app redraws for it: capture it again after that.
-        GLib.timeout_add(400, self.recapture, win)
+        GLib.timeout_add(120, self.reload)  # the live captures pick up its new size
 
     def reload(self):
-        try:
-            self.view.set_model(hypr.load())
-        except (OSError, KeyError, ValueError):
-            pass
-        return False
-
-    def recapture(self, win):
-        self.captures = capture.Captures([win])
-        GLib.timeout_add(16, self.poll_captures)
+        if self.view:
+            try:
+                model = hypr.load()
+            except (OSError, KeyError, ValueError):
+                return False
+            self.view.set_model(model)
+            if self.live:
+                self.live.set_jobs(self.live_jobs(model))
         return False
 
 
 def main():
-    return OverviewApp().run(None)
+    return OverviewApp(open_now="--daemon" not in sys.argv).run(None)
