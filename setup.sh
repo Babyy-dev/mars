@@ -33,7 +33,6 @@ stow mars
 systemctl --user daemon-reload
 systemctl --user enable mars-battery-monitor.service
 systemctl --user enable --now mars-kbd-backlight-hotkey.service
-systemctl --user enable --now mars-overview.service
 
 stow swayosd
 mars-restart-app swayosd-server
