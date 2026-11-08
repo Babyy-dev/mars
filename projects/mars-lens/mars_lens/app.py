@@ -446,9 +446,8 @@ class LensApp(Gtk.Application):
             jobs.background(self._translate, self.job, text, self.lang[0])
             GLib.idle_add(self.update_pan)
         elif name == "lens":
-            self.sheet.meta.set_label("uploading to Google Lens…")
-            self.busy(True)
-            jobs.background(self._lens, self.job, self.image)
+            actions.open_lens(self.image)
+            self.quit()
 
     def _translate(self, job, text, lang):
         try:
@@ -471,21 +470,6 @@ class LensApp(Gtk.Application):
         else:
             self.sheet.set_translation(f"{result.source} → {result.target}", result.text)
         GLib.idle_add(self.update_pan)
-
-    def _lens(self, job, image):
-        try:
-            url, err = actions.lens_url(image), None
-        except Exception as e:  # noqa: BLE001
-            url, err = None, str(e)
-        GLib.idle_add(self.lens_done, job, url, err)
-
-    def lens_done(self, job, url, err):
-        self.busy(False)
-        if url:
-            actions.open_url(url)
-            self.quit()
-        elif job == self.job:
-            self.sheet.meta.set_label(err)
 
     # ---- keys -------------------------------------------------------------
 

@@ -72,6 +72,6 @@ Only what you ask for:
 
 - **Translate** sends the text to Google Translate through translate-shell (`trans`), which uses Google's free web endpoint, so no API key. A whole-screen translation packs all paragraphs into a few requests: one request per paragraph gets you rate-limited by Google (HTTP 429). Japanese and Chinese need a CJK font (`noto-fonts-cjk`) to show up in place.
 - **Search** opens a Google search.
-- **Lens** uploads the selected image to Google Lens. It uses an unofficial endpoint (`lens.google.com/v3/upload`), so it may break without warning.
+- **Lens** opens the selection in Google Lens. The browser does the upload (mars-lens writes a self-submitting page to `~/.cache/mars-lens/` and opens it), because the results link only works with the cookie Google sets on that upload. It uses an unofficial endpoint (`lens.google.com/v3/upload`), so it may break without warning.
 
 OCR, QR reading and everything else runs locally.

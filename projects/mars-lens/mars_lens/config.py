@@ -20,8 +20,9 @@ TRANSLATE_TO = os.environ.get("MARS_LENS_TRANSLATE_TO", TRANSLATE_LANGS[0][0])
 
 SEARCH_URL = "https://www.google.com/search?q={}"
 # Unofficial: answers a multipart upload with a redirect to the results page.
+# The browser posts to it (see actions.open_lens), never us.
 LENS_UPLOAD_URL = "https://lens.google.com/v3/upload"
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mars-lens"
 
 # Same folder hyprshot uses (HYPRSHOT_DIR in hypr/envs.conf is relative to ~).
 SAVE_DIR = Path.home() / os.environ.get("HYPRSHOT_DIR", "Pictures/screenshots")

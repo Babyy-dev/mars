@@ -15,7 +15,7 @@ from urllib.parse import quote_plus
 from PIL import Image
 
 from . import jobs
-from .config import LENS_UPLOAD_URL, SAVE_DIR, SEARCH_URL, USER_AGENT
+from .config import CACHE_DIR, LENS_UPLOAD_URL, SAVE_DIR, SEARCH_URL
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -116,21 +116,37 @@ def same_text(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
-def lens_url(image: Image.Image) -> str:
-    """Blocking. Uploads the image to Google Lens and returns the results URL."""
-    with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
-        tmp.write(png_bytes(image))
-        tmp.flush()
-        res = jobs.run([
-            "curl", "-sS", "--max-time", "20", "-o", "/dev/null", "-w", "%{http_code} %{redirect_url}",
-            "-A", USER_AGENT, "-F", f"encoded_image=@{tmp.name};type=image/png",
-            f"{LENS_UPLOAD_URL}?hl=en&st={int(datetime.now().timestamp() * 1000)}",
-        ], timeout=25)
-    status, _, url = res.stdout.decode().strip().partition(" ")
-    if res.returncode != 0 or not url.startswith("https://"):
-        detail = res.stderr.decode(errors="replace").strip() or f"HTTP {status}"
-        raise RuntimeError(f"Google Lens upload failed ({detail})")
-    return url
+LENS_PAGE = """<!doctype html><meta charset="utf-8"><title>Google Lens</title>
+<body style="background:#111;color:#aaa;font:14px sans-serif">uploading to Google Lens…
+<form id="f" method="POST" enctype="multipart/form-data" action="{action}">
+<input type="file" name="encoded_image" id="i" hidden></form>
+<script>
+const bin = atob("{data}");
+const bytes = new Uint8Array(bin.length);
+for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+const dt = new DataTransfer();
+dt.items.add(new File([bytes], "image.png", {{type: "image/png"}}));
+document.getElementById("i").files = dt.files;
+document.getElementById("f").submit();
+</script>
+"""
+LENS_MAX_SIDE = 2000  # Lens downsizes anyway; keeps the page small for full-screen 4K grabs
+
+
+def open_lens(image: Image.Image) -> None:
+    """Google Lens on the image, in the browser. The browser has to do the upload itself:
+    the results URL is bound to the session cookie Google sets on the upload response, so a
+    URL fetched by curl opens as "expired visual" in a browser that never saw that cookie.
+    So: a local page that builds the file in JS and auto-submits the upload form."""
+    if max(image.size) > LENS_MAX_SIDE:
+        image = image.copy()
+        image.thumbnail((LENS_MAX_SIDE, LENS_MAX_SIDE))
+    action = f"{LENS_UPLOAD_URL}?hl=en&st={int(datetime.now().timestamp() * 1000)}"
+    page = LENS_PAGE.format(action=action, data=base64.b64encode(png_bytes(image)).decode())
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path = CACHE_DIR / "lens-upload.html"  # overwritten each time; the browser reads it once
+    path.write_text(page)
+    open_url(path.as_uri())
 
 
 def find_codes(image: Image.Image) -> list[tuple[str, tuple[int, int, int, int]]]:
