@@ -20,6 +20,7 @@ RADIUS = 14       # card corners
 DRAG_START = 8    # px a press moves before it becomes a drag
 BACKDROP_SCALE = 0.25  # the blurred backdrop is rendered this small (blur hides it), once
 BACKDROP_BLUR = 10     # px at that scale
+FOLLOW_RATE = 25.0     # 1/s: how fast the zoom catches up with the fingers (63% in 40ms)
 SHADOW = Gdk.RGBA()
 SHADOW.parse("rgba(0, 0, 0, 0.45)")
 
@@ -103,6 +104,9 @@ class Overview(Gtk.Widget):
         self.add_controller(keys)
         self.ticking = False
         self.painted = False
+        self.follow = None            # while fingers drive it: the p they're at (see track)
+        self.last_frame = None
+        self._dscale = 1.0
 
     def release(self):
         """Let go of everything once closed. The input handlers are this widget's own methods,
@@ -195,6 +199,7 @@ class Overview(Gtk.Widget):
     # ---- animation --------------------------------------------------------
 
     def animate(self, to, ms, easing, done=None):
+        self.follow = None
         self.anim = (None, ms, self.p, to, easing, done)
         if not self.ticking:  # the frame clock runs only while something moves
             self.ticking = True
@@ -205,14 +210,19 @@ class Overview(Gtk.Widget):
         self.animate(1.0, OPEN_MS, ease_out, lambda: self.on_opened and self.on_opened())
 
     def track(self, p):
-        """Follow the fingers: the zoom at p, directly. Past the grid it gives a little."""
+        """Follow the fingers to p. Not directly: the overview appears ~0.1s into a swipe, by
+        when the fingers are already a way in, and jumping there shows as a jolt. It eases
+        after them instead (most of the way in ~40ms). Past the grid it gives a little."""
         if self.closing:
             return
         self.anim = None
         if p > 1:
             p = 1 + (p - 1) * 0.25
-        self.p = max(0.0, min(1.12, p))
-        self.queue_draw()
+        self.follow = max(0.0, min(1.12, p))
+        if not self.ticking:
+            self.ticking = True
+            self.last_frame = None
+            self.add_tick_callback(self.on_tick)
 
     def settle(self, opened_before: bool):
         """Fingers off, staying open: finish the zoom out from wherever it is."""
@@ -239,6 +249,16 @@ class Overview(Gtk.Widget):
             self.close_to(self.model.active)
 
     def on_tick(self, _widget, clock):
+        if self.follow is not None:
+            now = clock.get_frame_time()
+            if not self.painted:  # the first frame is the screen itself, exactly
+                self.queue_draw()
+                return True
+            dt = 0.0 if self.last_frame is None else min(0.05, (now - self.last_frame) / 1e6)
+            self.last_frame = now
+            self.p += (self.follow - self.p) * (1 - math.exp(-dt * FOLLOW_RATE))
+            self.queue_draw()
+            return True
         if not self.anim:
             self.ticking = False
             return False
@@ -375,6 +395,9 @@ class Overview(Gtk.Widget):
         e = self.p
         k, dx, dy = self.camera(e)
         rects, _ = self.layout()
+        native = self.get_native()
+        surface = native and native.get_surface()
+        self._dscale = surface.get_scale() if surface else 1.0
         # Backdrop: the current workspace, blurred and dimmed. GTK's backdrop-filter re-blurs the
         # screen every frame (~40ms here), so this is drawn once and reused as a texture.
         if self.backdrop is None:
@@ -383,17 +406,23 @@ class Overview(Gtk.Widget):
         if self.backdrop:
             s.append_scaled_texture(self.backdrop, Gsk.ScalingFilter.LINEAR, rect(0, 0, W, H))
         s.append_color(alpha(self.c["bg"], 0.55 if self.backdrop else 0.92), rect(0, 0, W, H))
-        s.save()
-        s.translate(Graphene.Point().init(dx, dy))
-        s.scale(k, k)
-        # Draw the zoom card last so it's on top while it covers the screen.
-        order = sorted(self.model.workspaces, key=lambda ws: ws.id == self.zoom_ws)
+        # The camera is applied to each card's rect, not as a transform on the snapshot: under a
+        # scale transform GTK can render a rounded clip's contents offscreen at the unscaled
+        # (grid) size and stretch that, which blurred the zoomed-in card to mush.
+        order = sorted(self.model.workspaces, key=lambda ws: ws.id == self.zoom_ws)  # zoom card on top
         for ws in order:
-            self.draw_card(s, ws, rects[ws.id], e)
-        s.restore()
+            cx, cy, cw, ch = rects[ws.id]
+            self.draw_card(s, ws, (cx * k + dx, cy * k + dy, cw * k, ch * k), e, k)
         if self.drag:
             self.draw_drag(s)
         self.painted = True
+
+    def filter(self, tex, w):
+        """Plain linear down to half size, mipmaps (trilinear) only below. Trilinear between
+        1x and 0.5x blends in the half-size copy, which visibly softens text: most of all at
+        the start of a swipe, where the card is nearly the screen."""
+        ratio = w * self._dscale / max(1, tex.get_width())
+        return Gsk.ScalingFilter.LINEAR if ratio >= 0.5 else Gsk.ScalingFilter.TRILINEAR
 
     def warm_up(self):
         """Upload every picture (and its mipmaps) now, in one small offscreen render, instead
@@ -441,10 +470,11 @@ class Overview(Gtk.Widget):
         except Exception:  # noqa: BLE001 - no backdrop is fine: a plain dim instead
             return None
 
-    def draw_card(self, s, ws, card, e):
+    def draw_card(self, s, ws, card, e, k=1.0):
+        """card: its rect on screen; k: the camera's zoom (labels and corners scale with it)."""
         x, y, w, h = card
         f = w / self.model.width
-        radius = RADIUS * e            # square at e=0, where the card is the screen
+        radius = RADIUS * e * k        # square at e=0, where the card is the screen
         s.push_rounded_clip(rounded_rect(x, y, w, h, radius))
         live = all(win.address in self.live for win in ws.windows)
         top = self.model.reserved[1] * f
@@ -456,13 +486,13 @@ class Overview(Gtk.Widget):
             if top > 0 and e < 1:
                 s.push_clip(rect(x, y, w, top))
                 s.push_opacity(1 - e)
-                s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+                s.append_scaled_texture(self.shot, self.filter(self.shot, w), rect(x, y, w, h))
                 s.pop()
                 s.pop()
         elif ws.id == self.model.active and not self.composed:
             # Before its live pictures arrive: the screenshot, exact at the start of the zoom
             # (bar, borders, shadows).
-            s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+            s.append_scaled_texture(self.shot, self.filter(self.shot, w), rect(x, y, w, h))
             if top > 0 and e > 0:
                 # The bar belongs on the card while it is the screen, not in the grid (no other
                 # card has one): cover its strip with the drawn-up picture as the zoom goes out.
@@ -493,17 +523,20 @@ class Overview(Gtk.Widget):
 
         # Label under the card, styled like the bar: the current one as a filled pill.
         label = "new" if ws.new else ws.label
-        lx, ly = x + w / 2, y + h + LABEL_H / 2 + 2
+        if e <= 0.01:
+            return  # labels are invisible at the screen end of the zoom
+        lx, ly = x + w / 2, y + h + (LABEL_H / 2 + 2) * k
+        size = 13 * k
         if ws.id == self.model.active:
-            layout = self.text_layout(label, 13)
-            tw = max(layout.get_pixel_size()[0] + 30, 44)
-            pill = rounded_rect(lx - tw / 2, ly - 11, tw, 22, 11)
+            layout = self.text_layout(label, size)
+            tw = max(layout.get_pixel_size()[0] + 30 * k, 44 * k)
+            pill = rounded_rect(lx - tw / 2, ly - 11 * k, tw, 22 * k, 11 * k)
             s.push_rounded_clip(pill)
             s.append_color(alpha(self.c["fg"], e), pill.bounds)
             s.pop()
-            self.draw_text(s, label, lx, ly, alpha(self.c["bg"], e), size=13)
+            self.draw_text(s, label, lx, ly, alpha(self.c["bg"], e), size=size)
         else:
-            self.draw_text(s, label, lx, ly, alpha(self.c["fg"], (0.9 if target or selected else 0.6) * e), size=13)
+            self.draw_text(s, label, lx, ly, alpha(self.c["fg"], (0.9 if target or selected else 0.6) * e), size=size)
 
     def draw_windows(self, s, ws, card, f, e):
         """The card drawn up from parts: wallpaper, then each window's picture where it sits."""
@@ -521,7 +554,7 @@ class Overview(Gtk.Widget):
             return
         tw, th = self.wall.get_width(), self.wall.get_height()
         z = max(mw / tw, mh / th)  # swaybg -m fill: cover, centered
-        s.append_scaled_texture(self.wall, Gsk.ScalingFilter.TRILINEAR,
+        s.append_scaled_texture(self.wall, self.filter(self.wall, tw * z),
                                 rect(mx + (mw - tw * z) / 2, my + (mh - th * z) / 2, tw * z, th * z))
 
     def draw_window(self, s, win, r, f, hovered=False, picture=True):
@@ -532,7 +565,7 @@ class Overview(Gtk.Widget):
         if not picture:
             pass
         elif tex:
-            s.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+            s.append_scaled_texture(tex, self.filter(tex, w), rect(x, y, w, h))
         else:  # not captured (yet): a plain card with the app's name
             s.append_color(self.c["bg_alt"], rect(x, y, w, h))
             self.draw_text(s, win.cls, x + w / 2, y + h / 2, alpha(self.c["fg"], 0.7), size=max(8, min(14, w / 12)))
@@ -557,8 +590,8 @@ class Overview(Gtk.Widget):
 
     def text_layout(self, text, size) -> Pango.Layout:
         layout = self.create_pango_layout(text)
-        desc = Pango.FontDescription.from_string(f"GeistMono Nerd Font Propo {size}px")
-        desc.set_absolute_size(size * Pango.SCALE)
+        desc = Pango.FontDescription.from_string("GeistMono Nerd Font Propo")
+        desc.set_absolute_size(size * Pango.SCALE)  # px, any size (labels scale with the zoom)
         layout.set_font_description(desc)
         return layout
 
