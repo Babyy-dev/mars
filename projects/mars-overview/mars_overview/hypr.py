@@ -5,16 +5,15 @@ import json
 import os
 import re
 import socket
-from dataclasses import dataclass, field
-from pathlib import Path
+from types import SimpleNamespace
 
 from .config import PERSISTENT, WAYBAR_CONFIG
 
 
 def request(cmd: str) -> str:
-    path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / os.environ["HYPRLAND_INSTANCE_SIGNATURE"] / ".socket.sock"
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/hypr/{os.environ['HYPRLAND_INSTANCE_SIGNATURE']}/.socket.sock"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.connect(str(path))
+        s.connect(path)
         s.sendall(cmd.encode())
         chunks = []
         while chunk := s.recv(65536):
@@ -30,40 +29,26 @@ def dispatch(*args) -> bool:
     return request("dispatch " + " ".join(map(str, args))).strip() == "ok"
 
 
-@dataclass
-class Window:
-    address: str
-    stable_id: str
-    title: str
-    cls: str
-    x: float  # logical px, relative to the monitor's top-left
-    y: float
-    w: float
-    h: float
-    floating: bool
-    fullscreen: bool
-    age: int  # focusHistoryID: 0 = focused most recently
+# Records are SimpleNamespaces, built by keyword: like dataclasses (fields compare equal), but
+# importing dataclasses would cost the app ~1MB for as long as it waits in the background.
+
+class Window(SimpleNamespace):
+    """address, stable_id, title, cls; x, y, w, h: logical px, relative to the monitor's
+    top-left; floating, fullscreen; age: focusHistoryID, 0 = focused most recently."""
 
 
-@dataclass
-class Workspace:
-    id: int
-    label: str
-    windows: list[Window] = field(default_factory=list)
-    new: bool = False  # the empty "+" tile: a workspace that doesn't exist yet
+class Workspace(SimpleNamespace):
+    """id, label, windows; new: the empty "+" tile, a workspace that doesn't exist yet."""
+
+    def __init__(self, id, label, new=False):
+        super().__init__(id=id, label=label, windows=[], new=new)
 
 
-@dataclass
-class Model:
-    monitor: str        # connector, e.g. eDP-1
-    x: float            # the monitor in the layout, logical px (for grim -g)
-    y: float
-    width: float        # the monitor, logical px: a card is the whole screen
-    height: float
-    px_width: int       # the monitor, physical px
-    reserved: tuple     # left, top, right, bottom: the bar's strip
-    active: int         # workspace shown on the monitor now
-    workspaces: list[Workspace]
+class Model(SimpleNamespace):
+    """monitor: connector, e.g. eDP-1; x, y: the monitor in the layout, logical px (for
+    grim -g); width, height: the monitor, logical px (a card is the whole screen); px_width:
+    physical px; reserved: left, top, right, bottom, the bar's strip; active: workspace shown
+    on the monitor now; workspaces."""
 
     def workspace(self, ws_id: int) -> Workspace | None:
         return next((ws for ws in self.workspaces if ws.id == ws_id), None)
@@ -72,7 +57,8 @@ class Model:
 def waybar_labels() -> tuple[dict[str, str], str | None]:
     """The bar's workspace labels (hyprland/workspaces format-icons), so tiles read the same."""
     try:
-        text = WAYBAR_CONFIG.read_text()
+        with open(WAYBAR_CONFIG) as f:
+            text = f.read()
         text = re.sub(r'^\s*//.*$', "", text, flags=re.M)        # jsonc comments
         text = re.sub(r",(\s*[}\]])", r"\1", text)               # trailing commas
         icons = json.loads(text).get("hyprland/workspaces", {}).get("format-icons", {})
@@ -109,13 +95,14 @@ def load() -> Model:
         if not ws or not c.get("mapped", True) or c.get("hidden"):
             continue  # other monitors / special workspaces; background tabs of a group
         ws.windows.append(Window(
-            c["address"], str(c.get("stableId", "")), c["title"], c["class"],
-            c["at"][0] - ox, c["at"][1] - oy, c["size"][0], c["size"][1],
-            c["floating"], bool(c.get("fullscreen")), c.get("focusHistoryID", 99)))
+            address=c["address"], stable_id=str(c.get("stableId", "")), title=c["title"], cls=c["class"],
+            x=c["at"][0] - ox, y=c["at"][1] - oy, w=c["size"][0], h=c["size"][1],
+            floating=c["floating"], fullscreen=bool(c.get("fullscreen")), age=c.get("focusHistoryID", 99)))
     for ws in spaces.values():
         # Bottom to top: tiled under floating, older under newer; a fullscreen one covers the rest.
         ws.windows.sort(key=lambda w: (w.fullscreen, w.floating, -w.age))
 
     new_id = max(spaces) + 1
     out = [*spaces.values(), Workspace(new_id, "+", new=True)]
-    return Model(mon["name"], ox, oy, mon_w, mon_h, mon["width"], res, active, out)
+    return Model(monitor=mon["name"], x=ox, y=oy, width=mon_w, height=mon_h, px_width=mon["width"],
+                 reserved=res, active=active, workspaces=out)

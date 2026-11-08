@@ -9,39 +9,31 @@ texture until it's done drawing it; its destroy callback hands the buffer back."
 import os
 import socket
 import struct
-import subprocess
-from dataclasses import dataclass
-from pathlib import Path
+from types import SimpleNamespace
 
 from gi.repository import Gdk, GLib
 
 from . import config
 from .capture import CHILD_ENV
 
-HELPER = Path(__file__).resolve().parent.parent / "capture/build/mars-overview-capture"
+HELPER = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                      "capture/build/mars-overview-capture")
 MSG = struct.Struct("<8IQ8I")   # struct msg in mars-overview-capture.c
 REPLY = struct.Struct("<3I")    # struct reply
 BUFFER, FRAME, GONE, DROP = 1, 2, 3, 4
 RELEASE = 1
 
 
-@dataclass
-class Buf:
-    width: int
-    height: int
-    fourcc: int
-    modifier: int
-    strides: tuple
-    offsets: tuple
-    fds: list
-    lent: bool = False      # a texture of it is alive
-    dropped: bool = False   # the helper let go of it (resized, or done): close once not lent
+class Buf(SimpleNamespace):
+    """One GPU buffer: width, height, fourcc, modifier; strides, offsets, fds per plane;
+    lent: a texture of it is alive; dropped: the helper let go of it (resized, or done), so
+    it's closed once not lent. (A SimpleNamespace: see hypr.Window.)"""
 
 
 class GpuLive:
     @staticmethod
     def available() -> bool:
-        return HELPER.is_file() and os.access(HELPER, os.X_OK)
+        return os.path.isfile(HELPER) and os.access(HELPER, os.X_OK)
 
     def __init__(self, windows, deliver, on_gone):
         """windows: [(address, stable_id)]. deliver(address, texture) for each new frame;
@@ -52,8 +44,9 @@ class GpuLive:
         self.closed = False
         self.last_shown: dict[int, float] = {}  # window -> when its last frame went to GTK
         self.held: dict[int, int] = {}          # window -> a frame waiting for its turn (LIVE_FPS)
+        import subprocess  # only while open: see capture.grab
         parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-        self.proc = subprocess.Popen([str(HELPER), str(child.fileno()), *[s for _, s in windows]],
+        self.proc = subprocess.Popen([HELPER, str(child.fileno()), *[s for _, s in windows]],
                                      pass_fds=(child.fileno(),), env=CHILD_ENV, stdin=subprocess.DEVNULL)
         child.close()
         parent.setblocking(False)
@@ -75,7 +68,8 @@ class GpuLive:
                 break  # the helper exited
             typ, win, buf, w, h, fourcc, _n, _pad, mod, *rest = MSG.unpack(data)
             if typ == BUFFER:
-                self.bufs[(win, buf)] = Buf(w, h, fourcc, mod, tuple(rest[:4]), tuple(rest[4:]), list(fds))
+                self.bufs[(win, buf)] = Buf(width=w, height=h, fourcc=fourcc, modifier=mod, strides=tuple(rest[:4]),
+                                              offsets=tuple(rest[4:]), fds=list(fds), lent=False, dropped=False)
             elif typ == FRAME:
                 self.pace(win, buf)
             elif typ == DROP:

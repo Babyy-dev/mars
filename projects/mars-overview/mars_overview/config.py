@@ -1,6 +1,7 @@
-"""Settings. Plain constants: one place, tracked in git."""
+"""Settings. Plain constants: one place, tracked in git. Paths are plain strings: pathlib
+would cost the app ~0.7MB while it waits in the background."""
 
-from pathlib import Path
+import os
 
 APP_ID = "dev.marsian.overview"
 NAMESPACE = "mars-overview"  # layer-shell namespace (hyprland layerrules match on it)
@@ -8,16 +9,16 @@ NAMESPACE = "mars-overview"  # layer-shell namespace (hyprland layerrules match 
 # Shown even while empty, like the bar's persistent-workspaces.
 PERSISTENT = range(1, 6)
 
-COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
-WALLPAPER = Path.home() / ".config/mars/theme/wallpaper"
-WAYBAR_CONFIG = Path.home() / ".config/waybar/config.jsonc"
+COLORS_CSS = os.path.expanduser("~/.config/mars/theme/colors.css")
+WALLPAPER = os.path.expanduser("~/.config/mars/theme/wallpaper")
+WAYBAR_CONFIG = os.path.expanduser("~/.config/waybar/config.jsonc")
 
 OPEN_MS = 260   # zoom out from the current workspace
 CLOSE_MS = 240  # zoom into the chosen one
 CAPTURE_WAIT_S = 0.3  # show the overview by then even if the screen capture hasn't answered
 LIVE_CYCLE_S = 0.3    # without the GPU helper: how often grim refreshes the current windows
 LIVE_FPS = 30         # with it: the most frames a second a live window gets
-RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~27MB)
+RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~21MB)
 
 # Four-finger swipes (read from the touchpad, see touch.py)
 TRAVEL_MM = 30.0   # finger travel up for the whole zoom out (the touchpad is ~80mm tall)

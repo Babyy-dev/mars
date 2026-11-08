@@ -19,7 +19,8 @@ FALLBACK = {
 
 def load() -> tuple[str, dict[str, Gdk.RGBA]]:
     try:
-        css = COLORS_CSS.read_text()
+        with open(COLORS_CSS) as f:
+            css = f.read()
     except OSError:
         css = "".join(f"@define-color {k} {v};\n" for k, v in FALLBACK.items())
     values = dict(FALLBACK)

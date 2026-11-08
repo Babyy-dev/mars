@@ -18,7 +18,6 @@ import os
 import struct
 import threading
 import time
-from pathlib import Path
 
 from gi.repository import GLib
 
@@ -67,14 +66,15 @@ def fingers_now(fd) -> tuple[dict[int, list], int] | None:
 def find_touchpad() -> tuple[str, float, float] | None:
     """(device path, x units per mm, y units per mm) of the first touchpad that reports four
     fingers, or None."""
-    for sys_dev in sorted(Path("/sys/class/input").glob("event*")):
+    for dev in sorted(d for d in os.listdir("/sys/class/input") if d.startswith("event")):
         try:
-            name = (sys_dev / "device/name").read_text()
+            with open(f"/sys/class/input/{dev}/device/name") as f:
+                name = f.read()
         except OSError:
             continue
         if "touchpad" not in name.lower():
             continue
-        path = f"/dev/input/{sys_dev.name}"
+        path = f"/dev/input/{dev}"
         try:
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         except OSError:

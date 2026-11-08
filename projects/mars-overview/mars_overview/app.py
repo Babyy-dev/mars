@@ -4,16 +4,15 @@ GTK start-up. The launcher toggles it with SIGUSR1.
 
 Memory: GTK's GPU renderer keeps what one overview used (~100MB) for as long as the process
 lives, so a little while after closing, the app re-executes itself: same pid, back to its
-starting ~28MB. Nothing an overview needs (wallpaper, pictures, PIL) is kept in between.
+starting ~21MB. Nothing an overview needs (wallpaper, pictures, PIL) is kept in between.
 """
 
 import os
 import signal
-import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor, wait
-from pathlib import Path
+import threading
 
+from gi.module import get_introspection_module
 from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
@@ -22,12 +21,52 @@ from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, NAMESPACE, OP
                      SHOT_MM, TRAVEL_MM)
 from .view import Overview
 
-PIDFILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-overview.pid"
+PIDFILE = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-overview.pid"
 CSS = """
 window.overview {
   background: transparent;  /* the view draws its own blurred backdrop (see view.make_backdrop) */
 }
 """
+
+
+class Jobs:
+    """Calls run on up to `threads` threads, starting now; results() waits for them. Threads
+    only live while there's work: unlike a concurrent.futures pool, whose import alone costs
+    the waiting app ~1MB."""
+
+    def __init__(self, calls, threads=8):
+        self.out = [None] * len(calls)
+        self.todo = iter(enumerate(calls))
+        self.left = len(calls)
+        self.lock = threading.Lock()
+        self.done = threading.Event()
+        if not calls:
+            self.done.set()
+        for _ in range(min(threads, len(calls))):
+            threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        while True:
+            with self.lock:
+                i, call = next(self.todo, (None, None))
+            if call is None:
+                return
+            try:
+                result = call()
+            except Exception as e:  # noqa: BLE001 (a worker mustn't die silently)
+                print(f"mars-overview: {e!r}", file=sys.stderr)
+                result = None
+            with self.lock:
+                self.out[i] = result
+                self.left -= 1
+                if not self.left:
+                    self.done.set()
+
+    def results(self, timeout):
+        """Each call's result; None for any that failed or hasn't finished within `timeout` s."""
+        self.done.wait(timeout)
+        with self.lock:
+            return list(self.out)
 
 
 class OverviewApp(Gtk.Application):
@@ -40,7 +79,6 @@ class OverviewApp(Gtk.Application):
         self.gpu = None
         self.gpu_served = set()  # windows the GPU helper has delivered frames for
         self.provider = None
-        self.pool = ThreadPoolExecutor(max_workers=8)  # threads start with the first overview
         self.respawn_timer = 0
         self.swipe = None  # what the four fingers on the touchpad are doing: open/close/shot
 
@@ -69,14 +107,18 @@ class OverviewApp(Gtk.Application):
         # A respawn blocks USR1 across exec, so a swipe in between waits instead of killing
         # us; it arrives now that the handler exists.
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
-        PIDFILE.write_text(f"{os.getpid()}\n")
+        with open(PIDFILE, "w") as f:
+            f.write(f"{os.getpid()}\n")
         touch.Swipes(self.swipe_begin, self.swipe_update, self.swipe_end).start()
+        capture.drop_orphans()
         self.connect("shutdown", lambda *_: self.forget_pid())
 
     def forget_pid(self):
         try:
-            if PIDFILE.read_text().strip() == str(os.getpid()):
-                PIDFILE.unlink()
+            with open(PIDFILE) as f:
+                mine = f.read().strip() == str(os.getpid())
+            if mine:
+                os.unlink(PIDFILE)
         except OSError:
             pass
 
@@ -125,9 +167,13 @@ class OverviewApp(Gtk.Application):
         v = self.view
         if kind == "shot":
             if dy <= -SHOT_MM:
-                shot = subprocess.Popen(["mars-screenshot", "screen"], env=capture.CHILD_ENV,
-                                        stdin=subprocess.DEVNULL, start_new_session=True)
-                GLib.child_watch_add(GLib.PRIORITY_DEFAULT, shot.pid, lambda *_: shot.poll())  # reap it
+                # posix_spawn, not subprocess: no respawn follows to drop that import again
+                try:
+                    pid = os.posix_spawnp("mars-screenshot", ["mars-screenshot", "screen"], capture.CHILD_ENV,
+                                          setsid=True, file_actions=[(os.POSIX_SPAWN_OPEN, 0, os.devnull, os.O_RDONLY, 0)])
+                    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, lambda *_: None)  # GLib reaps it
+                except OSError as e:
+                    print(f"mars-overview: can't take the screenshot: {e}", file=sys.stderr)
         elif kind == "open" and v:
             if vy > FLICK_MM_S or (v.p >= OPEN_AT and vy > -FLICK_MM_S):
                 v.settle(opened_before=False)
@@ -156,20 +202,19 @@ class OverviewApp(Gtk.Application):
         capture.prune_thumbs({w.stable_id for _, w in windows})
         # Only the screen is captured before showing (~35ms): the zoom starts on it. Meanwhile
         # the other cards get last time's pictures; live ones follow once the zoom is done.
-        shot_job = self.pool.submit(capture.grab, ["-o", model.monitor])
-        wall_job = self.pool.submit(capture.wallpaper)
-        thumb_jobs = {w.address: self.pool.submit(capture.load_thumb, w.stable_id)
-                      for ws, w in windows if ws is not current}
+        others = [w for ws, w in windows if ws is not current]
+        jobs = Jobs([lambda: capture.grab(["-o", model.monitor]), capture.wallpaper,
+                     *[lambda sid=w.stable_id: capture.load_thumb(sid) for w in others]])
+        # meanwhile, on this thread:
         try:
             rounding = hypr.query("getoption decoration:rounding").get("int", 0)
         except (OSError, ValueError):
             rounding = 0
         colors_css, colors = theme.load()
         self.provider.load_from_string(colors_css + CSS)
-        wait([shot_job, wall_job, *thumb_jobs.values()], timeout=CAPTURE_WAIT_S)
-        shot = capture.texture(shot_job.result()) if shot_job.done() else None
-        wall = wall_job.result() if wall_job.done() else None
-        textures = {a: capture.texture(f.result()) for a, f in thumb_jobs.items() if f.done()}
+        raw_shot, wall, *thumbs = jobs.results(CAPTURE_WAIT_S)
+        shot = capture.texture(raw_shot)
+        textures = {w.address: capture.texture(raw) for w, raw in zip(others, thumbs)}
 
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
@@ -254,7 +299,7 @@ class OverviewApp(Gtk.Application):
         if self.view:
             return False
         signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGUSR1})
-        args = [sys.executable, "-m", "mars_overview", "--daemon"]
+        args = [sys.executable, "-S", "-m", "mars_overview", "--daemon"]  # -S: see __main__
         try:
             os.execv(sys.executable, args)
         except OSError as e:  # stay as we are
@@ -288,4 +333,7 @@ class OverviewApp(Gtk.Application):
 
 
 def main():
-    return OverviewApp(open_now="--daemon" not in sys.argv).run(None)
+    app = OverviewApp(open_now="--daemon" not in sys.argv)
+    # GApplication's own run, not PyGObject's wrapper of it, which loads asyncio (see
+    # __main__) to let Python signal handlers run; do_startup handles its signals in GLib.
+    return get_introspection_module("Gio").Application.run(app, None)

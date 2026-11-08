@@ -4,21 +4,19 @@ Python reads a 15MB pipe noticeably slower."""
 
 import itertools
 import os
-import subprocess
-import tempfile
 import threading
 import time
-from pathlib import Path
 
 from gi.repository import Gdk, GLib
 
 from .config import LIVE_CYCLE_S, WALLPAPER
 
-# PIL is imported where it's used, in worker threads while the overview is open: the app
-# sits in the background between overviews and shouldn't carry it there (~1.4MB).
+# PIL and subprocess are imported where they're used, in worker threads while the overview
+# is open: the app sits in the background between overviews and shouldn't carry them there
+# (~1.4MB and ~0.5MB). subprocess costs that first grim ~1.5ms, against grim's ~35ms.
 
-RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
-THUMBS = RUN_DIR / "mars-overview"  # last picture of each window, between overviews (RAM, per login)
+RUN_DIR = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+THUMBS = f"{RUN_DIR}/mars-overview"  # last picture of each window, between overviews (RAM, per login)
 # Without our LD_PRELOAD (gtk4-layer-shell): with it, every grim would load GTK first (~15ms).
 CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
 _seq = itertools.count()  # next() on it is atomic: safe from the worker threads
@@ -26,14 +24,19 @@ _seq = itertools.count()  # next() on it is atomic: safe from the worker threads
 
 def grab(args, max_w=0):
     """(width, height, RGB bytes) from `grim <args>`, shrunk to max_w if wider; None on failure."""
-    path = RUN_DIR / f"mars-overview-{os.getpid()}-{next(_seq)}.ppm"
+    import subprocess
+    path = f"{RUN_DIR}/mars-overview-{os.getpid()}-{next(_seq)}.ppm"
     try:
-        subprocess.run(["grim", "-t", "ppm", *args, str(path)], capture_output=True, timeout=3, env=CHILD_ENV)
-        out = path.read_bytes()
+        subprocess.run(["grim", "-t", "ppm", *args, path], capture_output=True, timeout=3, env=CHILD_ENV)
+        with open(path, "rb") as f:
+            out = f.read()
     except (OSError, subprocess.TimeoutExpired):
         return None
     finally:
-        path.unlink(missing_ok=True)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
     # P6\n<w> <h>\n255\n<rgb...>
     parts = out.split(b"\n", 3)
     if len(parts) < 4 or parts[0] != b"P6":
@@ -61,7 +64,7 @@ def texture(raw) -> Gdk.Texture | None:
 def load_thumb(stable_id: str):
     from PIL import Image
     try:
-        with Image.open(THUMBS / f"{stable_id}.jpg") as img:
+        with Image.open(f"{THUMBS}/{stable_id}.jpg") as img:
             img = img.convert("RGB")
             return img.width, img.height, img.tobytes()
     except (OSError, ValueError):
@@ -74,17 +77,30 @@ def save_thumb(stable_id: str, raw, max_w: int):
     img = Image.frombuffer("RGB", (w, h), data, "raw", "RGB", 0, 1)
     if w > max_w:
         img = img.reduce(-(-w // max_w))
-    THUMBS.mkdir(mode=0o700, exist_ok=True)
-    tmp = THUMBS / f".{stable_id}.jpg"
-    img.save(tmp, quality=85)
-    tmp.replace(THUMBS / f"{stable_id}.jpg")  # whole or not at all
+    os.makedirs(THUMBS, mode=0o700, exist_ok=True)
+    tmp = f"{THUMBS}/.{stable_id}.jpg"
+    img.save(tmp, "JPEG", quality=85)
+    os.replace(tmp, f"{THUMBS}/{stable_id}.jpg")  # whole or not at all
+
+
+def drop_orphans():
+    """grab()'s files of processes that ended mid-capture (killed, crashed, or this one
+    before a respawn: same pid, but nothing of it runs any more). 16MB each, in RAM."""
+    for name in os.listdir(RUN_DIR):
+        if name.startswith("mars-overview-") and name.endswith(".ppm"):
+            pid = name.split("-")[2]
+            if pid == str(os.getpid()) or not os.path.exists(f"/proc/{pid}"):
+                try:
+                    os.unlink(f"{RUN_DIR}/{name}")
+                except OSError:
+                    pass
 
 
 def prune_thumbs(alive: set[str]):
     try:
-        for f in THUMBS.glob("*.jpg"):
-            if f.stem not in alive:
-                f.unlink(missing_ok=True)
+        for name in os.listdir(THUMBS):
+            if name.endswith(".jpg") and not name.startswith(".") and name[:-4] not in alive:
+                os.unlink(f"{THUMBS}/{name}")
     except OSError:
         pass
 
@@ -140,6 +156,6 @@ def wallpaper() -> Gdk.Texture | None:
     and dropped with it: kept between overviews it was 15MB of the background footprint.
     GdkTexture loading is threadsafe."""
     try:
-        return Gdk.Texture.new_from_filename(str(WALLPAPER))
+        return Gdk.Texture.new_from_filename(WALLPAPER)
     except GLib.Error:
         return None
