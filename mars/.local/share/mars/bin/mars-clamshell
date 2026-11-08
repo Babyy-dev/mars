@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""mars-clamshell: close the lid with an external monitor plugged in and keep working.
+
+  mars-clamshell lid     run by both lid-switch binds (bindings/media.conf)
+  mars-clamshell watch   exec-once: settle the state at login, then follow
+                         monitor hotplug
+
+Lid closed + external monitor   laptop screen off, external made standalone
+Lid closed, no external         suspend (hypridle locks first)
+Lid open                        monitors.conf re-applied (laptop screen back,
+                                mirroring restored)
+External unplugged while shut   laptop screen back on, then suspend
+
+Scale is picked per monitor from its pixel density (EDID physical size): an
+external that monitors.conf only mirrors, or doesn't list at all, gets
+ppi / 110 (ppi / 150 for the laptop panel, which sits closer), snapped to a
+scale that divides the resolution evenly. 27" 4K -> 1.5, 32" 4K -> 1.25,
+27" 1440p -> 1. An explicit scale on a standalone monitors.conf line wins.
+
+The lid's real state comes from /proc/acpi/button/lid, so it doesn't matter
+which of switch:on / switch:off fires. autostart.conf holds a
+handle-lid-switch inhibitor so logind leaves all of this to us.
+Monitor lines come from monitors.conf (nwg-displays), read fresh every time.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+MONITORS_CONF = Path.home() / ".config/hypr/monitors.conf"
+LID = Path("/proc/acpi/button/lid")
+SETTLE = 2.0  # s: hotplug comes in bursts, and our own changes echo back as events
+REFERENCE_PPI = {"internal": 150, "external": 110}  # comfortable density at each viewing distance
+
+
+def lid_closed() -> bool:
+    for state in LID.glob("*/state"):
+        return "closed" in state.read_text()
+    return False
+
+
+def hyprctl(*args: str) -> str:
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True).stdout
+
+
+def monitors() -> list[dict]:
+    try:
+        return json.loads(hyprctl("monitors", "all", "-j"))
+    except ValueError:
+        return []
+
+
+def internal(name: str) -> bool:
+    return name.startswith(("eDP", "LVDS", "DSI"))
+
+
+def conf_lines() -> dict[str, str]:
+    """monitor name -> its monitor= rule from monitors.conf, in file order."""
+    rules = {}
+    try:
+        lines = MONITORS_CONF.read_text().splitlines()
+    except OSError:
+        return rules
+    for line in lines:
+        key, _, value = line.partition("=")
+        if key.strip() == "monitor" and value.strip():
+            rule = value.split("#")[0].strip()
+            rules[rule.split(",")[0].strip()] = rule
+    return rules
+
+
+def auto_scale(mon: dict, resolution: tuple[int, int] | None = None) -> float:
+    w, h = resolution or (mon["width"], mon["height"])
+    mm = mon.get("physicalWidth") or 0
+    if 0 < mm < 1000:  # TVs and projectors report nonsense (or nothing)
+        ideal = w / (mm / 25.4) / REFERENCE_PPI["internal" if internal(mon["name"]) else "external"]
+    else:
+        ideal = 1.5 if w >= 3840 else 1.0
+    ideal = min(3.0, max(1.0, ideal))
+    # Hyprland wants a whole-pixel logical size
+    fits = [s / 20 for s in range(20, 61)
+            if abs(w * 20 / s - round(w * 20 / s)) < 1e-6 and abs(h * 20 / s - round(h * 20 / s)) < 1e-6]
+    return min(fits or [1.0], key=lambda s: abs(s - ideal))
+
+
+def fmt_scale(scale: float) -> str:
+    return f"{scale:g}"
+
+
+def standalone(rule: str, mon: dict | None = None) -> str:
+    """Drop a 'mirror,<output>' pair (the output it mirrors is about to go
+    dark). A mirror's scale never mattered, so pick one for the monitor."""
+    fields = [f.strip() for f in rule.split(",")]
+    mirrored = "mirror" in fields
+    while "mirror" in fields:
+        i = fields.index("mirror")
+        del fields[i:i + 2]
+    if mon and len(fields) >= 4 and (mirrored or fields[3] == "auto"):
+        res = fields[1].split("@")[0].split("x")
+        resolution = (int(res[0]), int(res[1])) if len(res) == 2 and all(r.isdigit() for r in res) else None
+        fields[3] = fmt_scale(auto_scale(mon, resolution))
+    return ",".join(fields)
+
+
+def batch(rules: list[str]) -> None:
+    hyprctl("--batch", " ; ".join(f"keyword monitor {r}" for r in rules))
+
+
+def clamshell_on(laptop: list[dict], externals: list[dict]) -> None:
+    rules = conf_lines()
+    # configure the externals first: disabling the panel they mirror would
+    # leave them with nothing to show
+    batch([standalone(rules.get(m["name"], f"{m['name']},preferred,auto,auto"), m) for m in externals]
+          + [f"{m['name']},disable" for m in laptop if not m.get("disabled")])
+
+
+def restore() -> None:
+    rules = conf_lines()
+    batch(list(rules.values()) if rules else [f"{m['name']},preferred,auto,auto" for m in monitors()])
+
+
+def suspend() -> None:
+    subprocess.run(["systemctl", "suspend"])
+
+
+def settle(event: bool) -> None:
+    """Bring the monitors in line with the lid. event: a lid/unplug just happened,
+    so a shut lid with no external screen means suspend."""
+    mons = monitors()
+    laptop = [m for m in mons if internal(m["name"])]
+    externals = [m for m in mons if not internal(m["name"]) and not m.get("disabled")]
+    laptop_off = any(m.get("disabled") for m in laptop)
+
+    if not lid_closed():
+        if laptop_off:
+            restore()
+        rules = conf_lines()
+        # monitors nwg-displays has never seen: scale them for their density
+        unknown = [m for m in externals if m["name"] not in rules and m.get("mirrorOf", "none") == "none"
+                   and abs(m["scale"] - auto_scale(m)) > 0.01]
+        if unknown:
+            batch([f"{m['name']},preferred,auto,{fmt_scale(auto_scale(m))}" for m in unknown])
+    elif externals:
+        if not laptop_off or any(m.get("mirrorOf", "none") != "none" for m in externals):
+            clamshell_on(laptop, externals)
+    else:
+        if laptop_off:
+            restore()  # so there's a screen when it wakes up
+        if event:
+            suspend()
+
+
+def watch() -> int:
+    settle(event=False)
+    path = f"{os.environ['XDG_RUNTIME_DIR']}/hypr/{os.environ['HYPRLAND_INSTANCE_SIGNATURE']}/.socket2.sock"
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.connect(path)
+    buf = b""
+    pending = None  # (deadline, saw an external unplug)
+    while True:
+        sock.settimeout(max(0.0, pending[0] - time.monotonic()) if pending else None)
+        try:
+            chunk = sock.recv(4096)
+        except TimeoutError:
+            settle(event=pending[1] and lid_closed())
+            pending = None
+            continue
+        if not chunk:
+            return 1  # Hyprland went away
+        buf += chunk
+        *lines, buf = buf.split(b"\n")
+        for line in lines:
+            event, _, data = line.decode(errors="replace").partition(">>")
+            if event not in ("monitoraddedv2", "monitorremovedv2"):
+                continue
+            name = data.split(",")[1] if "," in data else data
+            if internal(name):
+                continue  # our own doing
+            unplugged = event == "monitorremovedv2" or (pending is not None and pending[1])
+            pending = (time.monotonic() + SETTLE, unplugged)
+
+
+def main(args: list[str]) -> int:
+    if args == ["lid"]:
+        time.sleep(0.2)  # let the ACPI lid state catch up with the input event
+        settle(event=True)
+        return 0
+    if args == ["watch"]:
+        return watch()
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
