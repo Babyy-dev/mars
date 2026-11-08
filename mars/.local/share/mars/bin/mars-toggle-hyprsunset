@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Toggle hyprsunset's blue-light filter off (identity) and back on.
+#
+# hyprsunset's IPC keeps reporting the last temperature/gamma even while in
+# identity mode, so it can't tell us whether the filter is on. Remember what we
+# last did in a flag file instead. Turning it back on re-applies the values
+# hyprsunset still holds (i.e. the active profile), falling back to $1 or
+# 4500K if that would be a no-op (daytime identity profile).
+
+STATE="${XDG_RUNTIME_DIR:-/tmp}/mars-hyprsunset-off"
+FALLBACK_TEMP="${1:-4500}"
+
+if [[ -e "$STATE" ]]; then
+  temp=$(hyprctl hyprsunset temperature 2>/dev/null)
+  gamma=$(hyprctl hyprsunset gamma 2>/dev/null)
+  [[ -z "$temp" || "$temp" == "6500" ]] && temp="$FALLBACK_TEMP"
+
+  hyprctl hyprsunset temperature "$temp" >/dev/null
+  [[ -n "$gamma" ]] && hyprctl hyprsunset gamma "$gamma" >/dev/null
+  rm -f "$STATE"
+  msg="Night light on (${temp}K)"
+else
+  hyprctl hyprsunset identity >/dev/null
+  touch "$STATE"
+  msg="Night light off"
+fi
+
+notify-send -a hyprsunset -t 1500 \
+  -h string:x-canonical-private-synchronous:hyprsunset "$msg"
