@@ -8,6 +8,7 @@ lives, so a little while after closing, the app re-executes itself: same pid, ba
 
 import os
 import signal
+import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
@@ -15,8 +16,9 @@ from pathlib import Path
 from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
-from . import capture, hypr, theme
-from .config import APP_ID, CAPTURE_WAIT_S, NAMESPACE, RESPAWN_S
+from . import capture, hypr, theme, touch
+from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, NAMESPACE, OPEN_AT, RESPAWN_S,
+                     SHOT_MM, TRAVEL_MM)
 from .view import Overview
 
 PIDFILE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-overview.pid"
@@ -38,6 +40,7 @@ class OverviewApp(Gtk.Application):
         self.wallpaper = capture.Wallpaper()
         self.pool = ThreadPoolExecutor(max_workers=8)
         self.respawn_timer = 0
+        self.swipe = None  # what the four fingers on the touchpad are doing: open/close/shot
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -66,6 +69,7 @@ class OverviewApp(Gtk.Application):
         # us; it arrives now that the handler exists.
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
         PIDFILE.write_text(f"{os.getpid()}\n")
+        touch.Swipes(self.swipe_begin, self.swipe_update, self.swipe_end).start()
         self.connect("shutdown", lambda *_: self.forget_pid())
 
     def forget_pid(self):
@@ -91,9 +95,52 @@ class OverviewApp(Gtk.Application):
         else:
             self.show_overview()
 
+    # ---- four-finger swipes -------------------------------------------------
+
+    def swipe_begin(self, dy):
+        if self.view is None:
+            if dy > 0:  # up: the overview, following the fingers
+                self.swipe = "open"
+                self.show_overview(tracking=True)
+                if not self.view:
+                    self.swipe = None
+            else:       # down: a screenshot of the whole screen, once they're done
+                self.swipe = "shot"
+        elif dy < 0 and self.view.interactive():  # down while it's open: close it, following
+            self.swipe = "close"
+        else:
+            self.swipe = None
+        return False
+
+    def swipe_update(self, dy):
+        if self.view and self.swipe == "open":
+            self.view.track(dy / TRAVEL_MM)
+        elif self.view and self.swipe == "close":
+            self.view.track(1 + dy / TRAVEL_MM)
+        return False
+
+    def swipe_end(self, dy, vy):
+        kind, self.swipe = self.swipe, None
+        v = self.view
+        if kind == "shot":
+            if dy <= -SHOT_MM:
+                subprocess.Popen(["mars-screenshot", "screen"], env=capture.CHILD_ENV,
+                                 stdin=subprocess.DEVNULL, start_new_session=True)
+        elif kind == "open" and v:
+            if vy > FLICK_MM_S or (v.p >= OPEN_AT and vy > -FLICK_MM_S):
+                v.settle(opened_before=False)
+            else:
+                v.cancel(released=True)
+        elif kind == "close" and v:
+            if vy < -FLICK_MM_S or (v.p <= CLOSE_AT and vy < FLICK_MM_S):
+                v.cancel(released=True)
+            else:
+                v.settle(opened_before=True)
+        return False
+
     # ---- open -------------------------------------------------------------
 
-    def show_overview(self):
+    def show_overview(self, tracking=False):
         if self.respawn_timer:
             GLib.source_remove(self.respawn_timer)
             self.respawn_timer = 0
@@ -131,7 +178,8 @@ class OverviewApp(Gtk.Application):
         self.win.set_child(self.view)
         self.win.present()
         self.view.grab_focus()
-        self.view.open()
+        if not tracking:  # a swipe moves it itself
+            self.view.open()
 
     def live_jobs(self, model):
         # Other workspaces' windows are only ever small; the current one's are full size

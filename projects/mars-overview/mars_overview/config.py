@@ -17,3 +17,10 @@ CLOSE_MS = 240  # zoom into the chosen one
 CAPTURE_WAIT_S = 0.3  # show the overview by then even if the screen capture hasn't answered
 LIVE_CYCLE_S = 0.3    # while open, each window's picture is refreshed about this often
 RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~43MB)
+
+# Four-finger swipes (read from the touchpad, see touch.py)
+TRAVEL_MM = 30.0   # finger travel up for the whole zoom out (the touchpad is ~80mm tall)
+FLICK_MM_S = 100.0 # a release faster than this goes the way it's moving, however far it got
+OPEN_AT = 0.35     # otherwise: let go past this much of the zoom and it opens
+CLOSE_AT = 0.65    # ...and closing: let go below this and it closes
+SHOT_MM = 10.0     # four fingers down this far (overview closed): screenshot of the screen

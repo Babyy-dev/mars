@@ -3,7 +3,7 @@
 All your workspaces at once, for Hyprland. It does what the hyprexpo plugin did, but it's an ordinary app, not a plugin: if it breaks, it just closes, and Hyprland updates can't break it.
 
 **Swipe up with four fingers** (or press **SUPER+Esc**):
-- The current workspace zooms out into a grid of cards, one per workspace. Each card shows that workspace's windows on your wallpaper, and they stay live (each refreshes about 3–4 times a second). Behind the grid is your screen, blurred.
+- The current workspace shrinks under your fingers into a grid of cards, one per workspace, while the others slide in. Let go and it finishes the way you were going: past about a third of the way, or with a quick flick, it opens; otherwise it falls back. **Swipe down** drags it closed the same way, and with it closed, four fingers down takes a screenshot of the screen. Each card shows that workspace's windows on your wallpaper, and they stay live (each refreshes about 3–4 times a second). Behind the grid is your screen, blurred.
 - Cards are labelled like the bar, and the current one has the bar's filled pill.
 - The empty card at the end (**new**) is a fresh workspace.
 
@@ -12,12 +12,13 @@ All your workspaces at once, for Hyprland. It does what the hyprexpo plugin did,
 | click a card | go to that workspace (it zooms into it) |
 | click a window in a card | go to it and focus that window |
 | drag a window onto another card | move it there (you stay where you are) |
-| swipe up again, SUPER+Esc, Esc, right-click, or click the background | close, zooming back into where you were |
+| swipe down, SUPER+Esc, Esc, right-click, or click the background | close, zooming back into where you were |
 | arrows / hjkl / Tab, then Enter | pick a card with the keyboard |
 | 1–9 | go to the workspace with that label |
 
 ## How it works
 
+- **Swipes that follow the fingers.** Hyprland's gesture binds only fire once a swipe is over, so `touch.py` reads the touchpad's evdev device directly (your user is in the `input` group). It doesn't grab the device, and it sleeps in `read()` when the touchpad isn't touched. Four fingers moving mostly up or down past 3 mm become a swipe, and 30 mm of travel is the whole zoom (`TRAVEL_MM`). On release, the speed over the last 80 ms decides the result. The thresholds are in `config.py`.
 - **Always running, hidden.** It starts hidden at login (`mars-overview --daemon` in `hypr/autostart.conf`). The launcher just sends it SIGUSR1 (about 10 ms), so a swipe doesn't wait for Python or GTK to start. Once the swipe arrives, the screen appears in about 60 ms and the zoom starts in about 130–200 ms.
 - **Memory.** It idles at about 43 MB (PSS). An open overview uses about 250 MB for its window pictures and GPU state, and GTK keeps most of that until the process ends. So 2 seconds after closing, the app re-executes itself (same pid) and is back to about 43 MB. SIGUSR1 stays blocked across the exec, so a swipe that arrives during the restart opens it instead of killing it.
 - **Pictures.** `grim -T <stableId>` captures one window, even on a workspace that isn't shown.

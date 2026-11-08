@@ -204,7 +204,22 @@ class Overview(Gtk.Widget):
     def open(self):
         self.animate(1.0, OPEN_MS, ease_out, lambda: self.on_opened and self.on_opened())
 
-    def close_to(self, ws_id):
+    def track(self, p):
+        """Follow the fingers: the zoom at p, directly. Past the grid it gives a little."""
+        if self.closing:
+            return
+        self.anim = None
+        if p > 1:
+            p = 1 + (p - 1) * 0.25
+        self.p = max(0.0, min(1.12, p))
+        self.queue_draw()
+
+    def settle(self, opened_before: bool):
+        """Fingers off, staying open: finish the zoom out from wherever it is."""
+        done = None if opened_before else (lambda: self.on_opened and self.on_opened())
+        self.animate(1.0, max(120, OPEN_MS * min(1.0, abs(1 - self.p) * 1.5)), ease_out, done)
+
+    def close_to(self, ws_id, ms=CLOSE_MS, easing=ease_in_out):
         """Zoom into ws_id, then on_close. The caller switches workspace first."""
         if self.closing:
             return
@@ -213,10 +228,15 @@ class Overview(Gtk.Widget):
         # Picking another workspace only happens from the grid (p=1), where every target
         # gives the same picture, so retargeting the camera there doesn't jump.
         self.zoom_ws = ws_id
-        self.animate(0.0, CLOSE_MS, ease_in_out, self.on_close)
+        self.animate(0.0, ms, easing, self.on_close)
 
-    def cancel(self):
-        self.close_to(self.model.active)
+    def cancel(self, released=False):
+        """Close, back into the current workspace. released: fingers just let go mid-zoom,
+        so carry on from there at that pace instead of a fresh, slow-starting zoom."""
+        if released:
+            self.close_to(self.model.active, max(120, CLOSE_MS * min(1.0, self.p * 1.5)), ease_out)
+        else:
+            self.close_to(self.model.active)
 
     def on_tick(self, _widget, clock):
         if not self.anim:
@@ -427,16 +447,23 @@ class Overview(Gtk.Widget):
         radius = RADIUS * e            # square at e=0, where the card is the screen
         s.push_rounded_clip(rounded_rect(x, y, w, h, radius))
         live = all(win.address in self.live for win in ws.windows)
-        if ws.id == self.model.active and not self.composed:
-            # The screenshot, exact at the ends of the zoom (bar, borders, shadows); in the grid,
-            # once its windows have live pictures, those over it, so the card keeps up too.
-            s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
-            top = self.model.reserved[1] * f
-            if live and e > 0:
-                s.push_opacity(e)
-                self.draw_windows(s, ws, card, f, e)
+        top = self.model.reserved[1] * f
+        if ws.id == self.model.active and not self.composed and live:
+            # Live pictures (a playing video keeps playing). The screenshot only for the bar's
+            # strip, fading in as the card becomes the screen: blending the whole screenshot
+            # in would double up anything that moved since it was taken.
+            self.draw_windows(s, ws, card, f, e)
+            if top > 0 and e < 1:
+                s.push_clip(rect(x, y, w, top))
+                s.push_opacity(1 - e)
+                s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
                 s.pop()
-            elif top > 0 and e > 0:
+                s.pop()
+        elif ws.id == self.model.active and not self.composed:
+            # Before its live pictures arrive: the screenshot, exact at the start of the zoom
+            # (bar, borders, shadows).
+            s.append_scaled_texture(self.shot, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+            if top > 0 and e > 0:
                 # The bar belongs on the card while it is the screen, not in the grid (no other
                 # card has one): cover its strip with the drawn-up picture as the zoom goes out.
                 s.push_clip(rect(x, y, w, top))
@@ -445,7 +472,7 @@ class Overview(Gtk.Widget):
                 s.pop()
                 s.pop()
             for win, r in self.window_rects(ws, card):  # hover marks only; the shot has the pictures
-                if not live and e >= 0.999 and win.address == self.hover_win:
+                if e >= 0.999 and win.address == self.hover_win:
                     self.draw_window(s, win, r, f, hovered=True, picture=False)
         else:
             self.draw_windows(s, ws, card, f, e)
