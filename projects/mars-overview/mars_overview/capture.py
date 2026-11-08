@@ -86,26 +86,36 @@ def prune_thumbs(alive: set[str]):
 
 
 class Live(threading.Thread):
-    """While the overview is open: capture its windows again, one at a time (they slow each
-    other down), so the cards keep up with what's on them: each about every LIVE_CYCLE_S.
-    Pictures go to deliver(address, raw) on the main loop. The first one of each window is
-    also kept as a thumbnail for next time."""
+    """While the overview is open: capture its windows with grim, one at a time (they slow
+    each other down). Every window once (fresh pictures, and thumbnails for next time), then
+    the ones in `loop` again and again, each about every LIVE_CYCLE_S: the current
+    workspace's when the GPU helper (gpu.py) can't do them. Pictures go to
+    deliver(address, raw) on the main loop."""
 
     def __init__(self, deliver, thumb_w: int):
         super().__init__(daemon=True)
         self.deliver = deliver
         self.thumb_w = thumb_w
         self.jobs = []        # [(address, stable_id, max_w)], replaced whole by set_jobs
+        self.loop = set()     # addresses to keep refreshing after the first pass
         self.stop = threading.Event()
         self.saved = set()
 
-    def set_jobs(self, jobs):
+    def set_jobs(self, jobs, loop=None):
         self.jobs = list(jobs)
+        if loop is not None:
+            self.loop = set(loop)
 
     def run(self):
+        first = True
         while not self.stop.is_set():
             start = time.monotonic()
-            for address, stable_id, max_w in self.jobs:
+            jobs = self.jobs if first else [j for j in self.jobs if j[0] in self.loop]
+            first = False
+            if not jobs:
+                self.stop.wait(LIVE_CYCLE_S)
+                continue
+            for address, stable_id, max_w in jobs:
                 if self.stop.is_set():
                     return
                 raw = grab(["-T", stable_id], max_w)

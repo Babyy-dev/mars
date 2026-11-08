@@ -16,7 +16,7 @@ from pathlib import Path
 from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
-from . import capture, hypr, theme, touch
+from . import capture, gpu, hypr, theme, touch
 from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, NAMESPACE, OPEN_AT, RESPAWN_S,
                      SHOT_MM, TRAVEL_MM)
 from .view import Overview
@@ -36,6 +36,8 @@ class OverviewApp(Gtk.Application):
         self.win = None
         self.view = None
         self.live = None
+        self.gpu = None
+        self.gpu_served = set()  # windows the GPU helper has delivered frames for
         self.provider = None
         self.wallpaper = capture.Wallpaper()
         self.pool = ThreadPoolExecutor(max_workers=8)
@@ -189,17 +191,37 @@ class OverviewApp(Gtk.Application):
                 for ws in model.workspaces for w in ws.windows if w.stable_id]
 
     def start_live(self):
-        """The zoom is done: from now on keep the cards' pictures fresh."""
+        """The zoom is done: from now on keep the cards' pictures fresh. The current
+        workspace's windows live, through the GPU helper (or grim, again and again, without
+        it); every other window once."""
         if not self.view:
             return
-        self.live = capture.Live(self.deliver, self.view.model.px_width // 2)
-        self.live.set_jobs(self.live_jobs(self.view.model))
+        model = self.view.model
+        current = model.workspace(model.active)
+        mine = [(w.address, w.stable_id) for w in (current.windows if current else []) if w.stable_id]
+        self.gpu_served = set()
+        if mine and gpu.GpuLive.available():
+            self.gpu = gpu.GpuLive(mine, self.deliver_texture, self.gpu_gone)
+        self.live = capture.Live(self.deliver, model.px_width // 2)
+        self.live.set_jobs(self.live_jobs(model), loop=set() if self.gpu else {a for a, _ in mine})
         self.live.start()
 
     def deliver(self, address, raw):
-        if self.view:
+        # grim's picture of a window the GPU helper already shows live would be older
+        if self.view and address not in self.gpu_served:
             self.view.add_textures({address: capture.texture(raw)}, live=True)
         return False
+
+    def deliver_texture(self, address, texture):
+        if self.view:
+            self.gpu_served.add(address)
+            self.view.add_textures({address: texture}, live=True)
+
+    def gpu_gone(self, address):
+        """The helper can't do this window: grim keeps it fresh instead."""
+        self.gpu_served.discard(address)
+        if self.live:
+            self.live.loop.add(address)
 
     # ---- close ------------------------------------------------------------
 
@@ -211,6 +233,9 @@ class OverviewApp(Gtk.Application):
         if self.live:
             self.live.stop.set()
             self.live = None
+        if self.gpu:
+            self.gpu.stop()
+            self.gpu = None
         self.win.set_visible(False)
         self.win.set_child(None)
         if self.view:

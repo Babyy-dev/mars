@@ -43,6 +43,10 @@ stow uwsm
 stow waybar
 mars-restart-app waybar
 
+# mars-overview's live window capture (C). Optional: without it the overview uses grim.
+make -s -C projects/mars-overview/capture ||
+  echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
+
 stow vscode
 
 # stow icons
