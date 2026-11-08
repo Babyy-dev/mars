@@ -2,6 +2,7 @@
 workspace that isn't shown. Raw PPM into a file in XDG_RUNTIME_DIR (RAM), read in one go:
 Python reads a 15MB pipe noticeably slower."""
 
+import itertools
 import os
 import subprocess
 import tempfile
@@ -10,22 +11,22 @@ import time
 from pathlib import Path
 
 from gi.repository import Gdk, GLib
-from PIL import Image
 
 from .config import LIVE_CYCLE_S, WALLPAPER
+
+# PIL is imported where it's used, in worker threads while the overview is open: the app
+# sits in the background between overviews and shouldn't carry it there (~1.4MB).
 
 RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir())
 THUMBS = RUN_DIR / "mars-overview"  # last picture of each window, between overviews (RAM, per login)
 # Without our LD_PRELOAD (gtk4-layer-shell): with it, every grim would load GTK first (~15ms).
 CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
-_seq = iter(range(1 << 62))
-_seq_lock = threading.Lock()
+_seq = itertools.count()  # next() on it is atomic: safe from the worker threads
 
 
 def grab(args, max_w=0):
     """(width, height, RGB bytes) from `grim <args>`, shrunk to max_w if wider; None on failure."""
-    with _seq_lock:
-        path = RUN_DIR / f"mars-overview-{os.getpid()}-{next(_seq)}.ppm"
+    path = RUN_DIR / f"mars-overview-{os.getpid()}-{next(_seq)}.ppm"
     try:
         subprocess.run(["grim", "-t", "ppm", *args, str(path)], capture_output=True, timeout=3, env=CHILD_ENV)
         out = path.read_bytes()
@@ -44,6 +45,7 @@ def grab(args, max_w=0):
     if max_w and w > max_w:
         # Only ever shown small: shrink here (a worker thread) so there's less to upload to
         # the GPU. reduce() is a box filter, fast and clean for text.
+        from PIL import Image
         img = Image.frombuffer("RGB", (w, h), data, "raw", "RGB", 0, 1).reduce(-(-w // max_w))
         w, h, data = img.width, img.height, img.tobytes()
     return w, h, data
@@ -57,6 +59,7 @@ def texture(raw) -> Gdk.Texture | None:
 
 
 def load_thumb(stable_id: str):
+    from PIL import Image
     try:
         with Image.open(THUMBS / f"{stable_id}.jpg") as img:
             img = img.convert("RGB")
@@ -66,6 +69,7 @@ def load_thumb(stable_id: str):
 
 
 def save_thumb(stable_id: str, raw, max_w: int):
+    from PIL import Image
     w, h, data = raw
     img = Image.frombuffer("RGB", (w, h), data, "raw", "RGB", 0, 1)
     if w > max_w:
@@ -131,23 +135,11 @@ class Live(threading.Thread):
             self.stop.wait(max(0.05, LIVE_CYCLE_S - (time.monotonic() - start)))
 
 
-class Wallpaper:
-    """The wallpaper texture, kept while running, reloaded when it changes."""
-
-    def __init__(self):
-        self.key = None
-        self.texture = None
-
-    def get(self) -> Gdk.Texture | None:
-        try:
-            st = WALLPAPER.stat()  # follows the symlink mars-theme points at the image
-            key = (str(WALLPAPER.resolve()), st.st_mtime_ns, st.st_size)
-        except OSError:
-            return None
-        if key != self.key:
-            try:
-                self.texture = Gdk.Texture.new_from_filename(str(WALLPAPER))
-                self.key = key
-            except GLib.Error:
-                self.texture = None
-        return self.texture
+def wallpaper() -> Gdk.Texture | None:
+    """Loaded for each overview, in a worker thread alongside the screen capture (both ~35ms),
+    and dropped with it: kept between overviews it was 15MB of the background footprint.
+    GdkTexture loading is threadsafe."""
+    try:
+        return Gdk.Texture.new_from_filename(str(WALLPAPER))
+    except GLib.Error:
+        return None

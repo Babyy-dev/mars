@@ -161,6 +161,14 @@ static bool alloc_buf(struct win *w, struct buf *b) {
 	struct zwp_linux_buffer_params_v1 *params = zwp_linux_dmabuf_v1_create_params(dmabuf);
 	for (int i = 0; i < n; i++) {
 		fds[i] = gbm_bo_get_fd_for_plane(b->bo, i);
+		if (fds[i] < 0) {
+			for (int j = 0; j < i; j++)
+				close(fds[j]);
+			zwp_linux_buffer_params_v1_destroy(params);
+			gbm_bo_destroy(b->bo);
+			memset(b, 0, sizeof *b);
+			return false;
+		}
 		m.strides[i] = gbm_bo_get_stride_for_plane(b->bo, i);
 		m.offsets[i] = gbm_bo_get_offset(b->bo, i);
 		zwp_linux_buffer_params_v1_add(params, fds[i], i, m.offsets[i], m.strides[i], mod >> 32, mod & 0xffffffff);
@@ -274,6 +282,12 @@ static void session_dmabuf_format(void *data, struct ext_image_copy_capture_sess
 static void session_done(void *data, struct ext_image_copy_capture_session_v1 *s) {
 	struct win *w = data;
 	w->batch_fresh = true;
+	// A frame still in flight would be filling a buffer about to go: cancel it first.
+	if (w->frame) {
+		ext_image_copy_capture_frame_v1_destroy(w->frame);
+		w->frame = NULL;
+		w->capturing = NULL;
+	}
 	// New constraints: buffers the overview still shows wait in `old` for their release.
 	for (int i = 0; i < NBUF; i++) {
 		struct buf *b = &w->bufs[i];
@@ -333,6 +347,7 @@ static void handle_identifier(void *data, struct ext_foreign_toplevel_handle_v1 
 			wins[i].handle = h;
 			return;
 		}
+	ext_foreign_toplevel_handle_v1_destroy(h);  // not one of ours
 }
 
 static const struct ext_foreign_toplevel_handle_v1_listener handle_listener = {

@@ -3,7 +3,8 @@ login, or by the first swipe), so opening one is only capturing and drawing: no 
 GTK start-up. The launcher toggles it with SIGUSR1.
 
 Memory: GTK's GPU renderer keeps what one overview used (~100MB) for as long as the process
-lives, so a little while after closing, the app re-executes itself: same pid, back to ~43MB.
+lives, so a little while after closing, the app re-executes itself: same pid, back to its
+starting ~28MB. Nothing an overview needs (wallpaper, pictures, PIL) is kept in between.
 """
 
 import os
@@ -39,8 +40,7 @@ class OverviewApp(Gtk.Application):
         self.gpu = None
         self.gpu_served = set()  # windows the GPU helper has delivered frames for
         self.provider = None
-        self.wallpaper = capture.Wallpaper()
-        self.pool = ThreadPoolExecutor(max_workers=8)
+        self.pool = ThreadPoolExecutor(max_workers=8)  # threads start with the first overview
         self.respawn_timer = 0
         self.swipe = None  # what the four fingers on the touchpad are doing: open/close/shot
 
@@ -63,7 +63,6 @@ class OverviewApp(Gtk.Application):
         for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
             LayerShell.set_anchor(win, edge, True)
 
-        self.wallpaper.get()  # decode it now rather than on the first swipe
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGUSR1, self.on_signal)
         for sig in (signal.SIGTERM, signal.SIGINT):  # quit properly: the pidfile goes too
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, lambda: (self.quit(), False)[1])
@@ -126,8 +125,9 @@ class OverviewApp(Gtk.Application):
         v = self.view
         if kind == "shot":
             if dy <= -SHOT_MM:
-                subprocess.Popen(["mars-screenshot", "screen"], env=capture.CHILD_ENV,
-                                 stdin=subprocess.DEVNULL, start_new_session=True)
+                shot = subprocess.Popen(["mars-screenshot", "screen"], env=capture.CHILD_ENV,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+                GLib.child_watch_add(GLib.PRIORITY_DEFAULT, shot.pid, lambda *_: shot.poll())  # reap it
         elif kind == "open" and v:
             if vy > FLICK_MM_S or (v.p >= OPEN_AT and vy > -FLICK_MM_S):
                 v.settle(opened_before=False)
@@ -157,6 +157,7 @@ class OverviewApp(Gtk.Application):
         # Only the screen is captured before showing (~35ms): the zoom starts on it. Meanwhile
         # the other cards get last time's pictures; live ones follow once the zoom is done.
         shot_job = self.pool.submit(capture.grab, ["-o", model.monitor])
+        wall_job = self.pool.submit(capture.wallpaper)
         thumb_jobs = {w.address: self.pool.submit(capture.load_thumb, w.stable_id)
                       for ws, w in windows if ws is not current}
         try:
@@ -165,9 +166,9 @@ class OverviewApp(Gtk.Application):
             rounding = 0
         colors_css, colors = theme.load()
         self.provider.load_from_string(colors_css + CSS)
-        wall = self.wallpaper.get()
-        wait([shot_job, *thumb_jobs.values()], timeout=CAPTURE_WAIT_S)
+        wait([shot_job, wall_job, *thumb_jobs.values()], timeout=CAPTURE_WAIT_S)
         shot = capture.texture(shot_job.result()) if shot_job.done() else None
+        wall = wall_job.result() if wall_job.done() else None
         textures = {a: capture.texture(f.result()) for a, f in thumb_jobs.items() if f.done()}
 
         monitors = Gdk.Display.get_default().get_monitors()
@@ -184,10 +185,12 @@ class OverviewApp(Gtk.Application):
             self.view.open()
 
     def live_jobs(self, model):
-        # Other workspaces' windows are only ever small; the current one's are full size
-        # (closing zooms back into them).
+        # Other workspaces' windows are only ever small. The current one's are full size
+        # (closing zooms back into them), unless the GPU helper shows those: then grim's
+        # picture is only the thumbnail for next time.
         half = model.px_width // 2
-        return [(w.address, w.stable_id, 0 if ws.id == model.active else half)
+        full = 0 if not self.gpu else half
+        return [(w.address, w.stable_id, full if ws.id == model.active else half)
                 for ws in model.workspaces for w in ws.windows if w.stable_id]
 
     def start_live(self):
@@ -220,7 +223,8 @@ class OverviewApp(Gtk.Application):
     def gpu_gone(self, address):
         """The helper can't do this window: grim keeps it fresh instead."""
         self.gpu_served.discard(address)
-        if self.live:
+        if self.live:  # full size again: it's the current card, not just a thumbnail
+            self.live.set_jobs([(a, sid, 0 if a == address else w) for a, sid, w in self.live.jobs])
             self.live.loop.add(address)
 
     # ---- close ------------------------------------------------------------

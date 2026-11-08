@@ -10,7 +10,7 @@ import os
 import socket
 import struct
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from gi.repository import Gdk, GLib
@@ -36,7 +36,6 @@ class Buf:
     fds: list
     lent: bool = False      # a texture of it is alive
     dropped: bool = False   # the helper let go of it (resized, or done): close once not lent
-    extra: dict = field(default_factory=dict)
 
 
 class GpuLive:
@@ -51,7 +50,6 @@ class GpuLive:
         self.deliver, self.on_gone = deliver, on_gone
         self.bufs: dict[tuple[int, int], Buf] = {}
         self.closed = False
-        self.frames = 0
         self.last_shown: dict[int, float] = {}  # window -> when its last frame went to GTK
         self.held: dict[int, int] = {}          # window -> a frame waiting for its turn (LIVE_FPS)
         parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
@@ -138,7 +136,6 @@ class GpuLive:
             self.release(win, buf)
             return
         b.lent = True
-        self.frames += 1
         self.deliver(self.addresses[win], texture)
 
     def release(self, win, buf):

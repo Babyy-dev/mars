@@ -63,7 +63,6 @@ class Model:
     px_width: int       # the monitor, physical px
     reserved: tuple     # left, top, right, bottom: the bar's strip
     active: int         # workspace shown on the monitor now
-    focused: str | None  # address of the focused window
     workspaces: list[Workspace]
 
     def workspace(self, ws_id: int) -> Workspace | None:
@@ -119,5 +118,4 @@ def load() -> Model:
 
     new_id = max(spaces) + 1
     out = [*spaces.values(), Workspace(new_id, "+", new=True)]
-    focused = query("activewindow").get("address")
-    return Model(mon["name"], ox, oy, mon_w, mon_h, mon["width"], res, active, focused, out)
+    return Model(mon["name"], ox, oy, mon_w, mon_h, mon["width"], res, active, out)

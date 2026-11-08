@@ -1,0 +1,18 @@
+[Unit]
+Description=Workspace overview (four-finger swipe up), waiting hidden
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# It re-executes itself after each overview (same pid) to drop back to its idle memory; if
+# that or anything else ever crashes, come back, or the swipes would do nothing until login.
+# on-failure, not always: a clean exit (one is already running) is no reason to retry.
+Restart=on-failure
+RestartSec=2
+ExecStart=%h/.local/share/mars/bin/mars-overview --daemon
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

@@ -3,7 +3,9 @@
 Hyprland's gesture binds only fire once a swipe is over; following the fingers needs the
 raw touch events. This reads the touchpad's evdev device (you're in the `input` group),
 without grabbing it, so Hyprland still gets everything. A thread blocks on read(), which
-costs nothing while the touchpad isn't touched.
+costs nothing while the touchpad isn't touched; with fewer than four fingers down it only
+looks for "four fingers down" in each batch of events (one bytes.find), so ordinary pointer
+use costs next to nothing too.
 
 Calls back (on the GLib main loop):
   on_begin(dy)       four fingers moved mostly vertically past DIRECTION_MM; dy: mm, up > 0
@@ -26,10 +28,40 @@ BTN_TOOL_QUADTAP = 0x14F
 ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 0x2F, 0x35, 0x36, 0x39
 DIRECTION_MM = 3.0   # how far before deciding it's a vertical swipe (and not ours otherwise)
 VELOCITY_S = 0.08    # release speed: measured over this much of the end of the swipe
+RETRY_S = 30         # no touchpad (yet): look again this often
+# The type, code and value of "four fingers down", as they sit at the end of an event
+QUAD_DOWN = struct.pack("HHi", EV_KEY, BTN_TOOL_QUADTAP, 1)
+QUAD_AT = EVENT.size - len(QUAD_DOWN)
 
 
 def _ioc_read(nr, size):
     return (2 << 30) | (size << 16) | (ord("E") << 8) | nr
+
+
+def find_quad_down(data: bytes) -> int:
+    """Offset of the "four fingers down" event in data, or -1."""
+    i = data.find(QUAD_DOWN)
+    while i >= 0 and (i - QUAD_AT) % EVENT.size:  # only where an event's tail really is
+        i = data.find(QUAD_DOWN, i + 1)
+    return i - QUAD_AT if i >= 0 else -1
+
+
+def fingers_now(fd) -> tuple[dict[int, list], int] | None:
+    """The fingers on the touchpad right now ({slot: [x, y]}, current slot), straight from
+    the kernel (EVIOCGMTSLOTS): the events that put them there were skipped. None if the
+    device can't say (not a real one)."""
+    try:
+        n = struct.unpack("6i", fcntl.ioctl(fd, _ioc_read(0x40 + ABS_MT_SLOT, 24), bytes(24)))
+        slot, count = n[0], n[2] + 1
+        values = {}
+        for code in (ABS_MT_TRACKING_ID, ABS_MT_POSITION_X, ABS_MT_POSITION_Y):
+            buf = struct.pack("I", code) + bytes(4 * count)
+            values[code] = struct.unpack(f"I{count}i", fcntl.ioctl(fd, _ioc_read(0x0A, len(buf)), buf))[1:]
+    except OSError:
+        return None
+    slots = {i: [values[ABS_MT_POSITION_X][i], values[ABS_MT_POSITION_Y][i]]
+             for i in range(count) if values[ABS_MT_TRACKING_ID][i] >= 0}
+    return slots, slot
 
 
 def find_touchpad() -> tuple[str, float, float] | None:
@@ -76,7 +108,7 @@ class Swipes(threading.Thread):
                     self.read(*found)
                 except OSError:
                     pass  # unplugged / resumed: look again
-            time.sleep(5)
+            time.sleep(RETRY_S)
 
     def read(self, path, xres, yres):
         slots: dict[int, list] = {}  # slot -> [x, y] while a finger is on it
@@ -90,6 +122,15 @@ class Swipes(threading.Thread):
                 data = f.read(EVENT.size * 64)
                 if not data:
                     raise OSError("touchpad gone")
+                if not four:
+                    # Fewer than four fingers: nothing of ours unless four just landed.
+                    i = find_quad_down(data)
+                    if i < 0:
+                        continue
+                    now = fingers_now(f.fileno())
+                    if now is not None:  # who's down and where, then the rest of the batch
+                        slots, slot = now
+                        data = data[i:]
                 for _s, _us, typ, code, value in EVENT.iter_unpack(data[:len(data) - len(data) % EVENT.size]):
                     if typ == EV_ABS:
                         if code == ABS_MT_SLOT:

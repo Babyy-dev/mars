@@ -36,9 +36,8 @@ def rounded_rect(x, y, w, h, r) -> Gsk.RoundedRect:
 
 
 def outline(s, x, y, w, h, r, width, color):
-    b = Gsk.PathBuilder.new()
-    b.add_rounded_rect(rounded_rect(x, y, w, h, r))
-    s.append_stroke(b.to_path(), Gsk.Stroke.new(width), color)
+    """A border inside the rect (a native border node: cheaper than stroking a path)."""
+    s.append_border(rounded_rect(x, y, w, h, r), [width] * 4, [color] * 4)
 
 
 def ease_out(t):     # opening: fast start, soft landing (like Hyprland's easeOutQuint)
@@ -72,7 +71,6 @@ class Overview(Gtk.Widget):
         self.on_opened = on_opened    # the opening zoom finished
         self.live = set()             # windows with a picture from this overview (not last time's)
         self.set_focusable(True)
-        self.set_can_focus(True)
 
         self.p = 0.0                  # 0: zoomed into self.zoom_ws (= the screen), 1: the grid
         self.zoom_ws = model.active
@@ -107,6 +105,11 @@ class Overview(Gtk.Widget):
         self.follow = None            # while fingers drive it: the p they're at (see track)
         self.last_frame = None
         self._dscale = 1.0
+        # While the grid is still, everything but the current card is one cached render node:
+        # a live frame then redraws only that card (see do_snapshot).
+        self._static = None
+        self._static_key = None
+        self._static_gen = 0
 
     def release(self):
         """Let go of everything once closed. The input handlers are this widget's own methods,
@@ -116,7 +119,7 @@ class Overview(Gtk.Widget):
         for c in [controllers.get_item(i) for i in range(controllers.get_n_items())]:
             self.remove_controller(c)
         self.textures = {}
-        self.shot = self.wall = self.backdrop = None
+        self.shot = self.wall = self.backdrop = self._static = None
         self.anim = self.drag = self.press = None
         self.on_choose = self.on_move = self.on_close = self.on_opened = None
 
@@ -126,14 +129,20 @@ class Overview(Gtk.Widget):
         self.model = model
         self.composed = True  # windows moved: the screenshot is out of date
         self._layout = None
+        self._static_gen += 1
         if self.sel is not None and not model.workspace(self.sel):
             self.sel = model.active
         self.queue_draw()
 
     def add_textures(self, textures, live=False):
-        self.textures.update({a: t for a, t in textures.items() if t})
+        textures = {a: t for a, t in textures.items() if t}
+        self.textures.update(textures)
         if live:
-            self.live.update(a for a, t in textures.items() if t)
+            self.live.update(textures)
+        current = self.model.workspace(self.model.active)
+        mine = {w.address for w in current.windows} if current else set()
+        if any(a not in mine for a in textures):
+            self._static_gen += 1  # a picture on another card changed: redraw the cached grid
         self.queue_draw()
 
     # ---- layout -----------------------------------------------------------
@@ -286,7 +295,7 @@ class Overview(Gtk.Widget):
     # ---- input ------------------------------------------------------------
 
     def interactive(self) -> bool:
-        return not self.closing and self.p >= 0.999 and self.anim is None
+        return not self.closing and self.p >= 0.999 and self.anim is None and self.follow is None
 
     def set_hover(self, ws_id, address):
         if (ws_id, address) != (self.hover, self.hover_win):
@@ -398,24 +407,46 @@ class Overview(Gtk.Widget):
         native = self.get_native()
         surface = native and native.get_surface()
         self._dscale = surface.get_scale() if surface else 1.0
-        # Backdrop: the current workspace, blurred and dimmed. GTK's backdrop-filter re-blurs the
-        # screen every frame (~40ms here), so this is drawn once and reused as a texture.
         if self.backdrop is None:
             self.backdrop = self.make_backdrop(W, H) or False
             self.warm_up()
-        if self.backdrop:
-            s.append_scaled_texture(self.backdrop, Gsk.ScalingFilter.LINEAR, rect(0, 0, W, H))
-        s.append_color(alpha(self.c["bg"], 0.55 if self.backdrop else 0.92), rect(0, 0, W, H))
         # The camera is applied to each card's rect, not as a transform on the snapshot: under a
         # scale transform GTK can render a rounded clip's contents offscreen at the unscaled
         # (grid) size and stretch that, which blurred the zoomed-in card to mush.
-        order = sorted(self.model.workspaces, key=lambda ws: ws.id == self.zoom_ws)  # zoom card on top
-        for ws in order:
-            cx, cy, cw, ch = rects[ws.id]
-            self.draw_card(s, ws, (cx * k + dx, cy * k + dy, cw * k, ch * k), e, k)
+        cards = [(ws, rects[ws.id]) for ws in self.model.workspaces if ws.id != self.zoom_ws]
+        top = [(ws, rects[ws.id]) for ws in self.model.workspaces if ws.id == self.zoom_ws]  # on top
+
+        def place(r):  # a grid rect, through the camera
+            return r[0] * k + dx, r[1] * k + dy, r[2] * k, r[3] * k
+
+        if e >= 1 and self.anim is None and self.follow is None and not self.drag:
+            # The grid, still: only the current card changes from frame to frame (live). The
+            # rest is the same node as last frame, so GTK neither rebuilds nor repaints it.
+            key = (W, H, self.hover, self.hover_win, self.sel, self._static_gen)
+            if key != self._static_key:
+                snap = Gtk.Snapshot()
+                self.draw_background(snap, W, H)
+                for ws, r in cards:
+                    self.draw_card(snap, ws, place(r), e, k)
+                self._static, self._static_key = snap.to_node(), key
+            if self._static:
+                s.append_node(self._static)
+        else:
+            self.draw_background(s, W, H)
+            for ws, r in cards:
+                self.draw_card(s, ws, place(r), e, k)
+        for ws, r in top:
+            self.draw_card(s, ws, place(r), e, k)
         if self.drag:
             self.draw_drag(s)
         self.painted = True
+
+    def draw_background(self, s, W, H):
+        """The current workspace, blurred and dimmed. GTK's backdrop-filter re-blurs the screen
+        every frame (~40ms here), so the blur is made once (make_backdrop) and reused."""
+        if self.backdrop:
+            s.append_scaled_texture(self.backdrop, Gsk.ScalingFilter.LINEAR, rect(0, 0, W, H))
+        s.append_color(alpha(self.c["bg"], 0.55 if self.backdrop else 0.92), rect(0, 0, W, H))
 
     def filter(self, tex, w):
         """Plain linear down to half size, mipmaps (trilinear) only below. Trilinear between

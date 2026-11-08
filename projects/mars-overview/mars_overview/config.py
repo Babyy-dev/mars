@@ -16,8 +16,8 @@ OPEN_MS = 260   # zoom out from the current workspace
 CLOSE_MS = 240  # zoom into the chosen one
 CAPTURE_WAIT_S = 0.3  # show the overview by then even if the screen capture hasn't answered
 LIVE_CYCLE_S = 0.3    # without the GPU helper: how often grim refreshes the current windows
-LIVE_FPS = 60         # with it: the most frames a second a live window gets
-RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~43MB)
+LIVE_FPS = 30         # with it: the most frames a second a live window gets
+RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~27MB)
 
 # Four-finger swipes (read from the touchpad, see touch.py)
 TRAVEL_MM = 30.0   # finger travel up for the whole zoom out (the touchpad is ~80mm tall)
