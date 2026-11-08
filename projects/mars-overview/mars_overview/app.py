@@ -22,6 +22,7 @@ from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, NAMESPACE, OP
 from .view import Overview
 
 PIDFILE = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-overview.pid"
+TOUCHPAD_OFF = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-touchpad-off"
 CSS = """
 window.overview {
   background: transparent;  /* the view draws its own blurred backdrop (see view.make_backdrop) */
@@ -141,7 +142,9 @@ class OverviewApp(Gtk.Application):
     # ---- four-finger swipes -------------------------------------------------
 
     def swipe_begin(self, dy):
-        if self.view is None:
+        if os.path.exists(TOUCHPAD_OFF):  # turned off with Fn+F5 (mars-toggle-touchpad)
+            self.swipe = None
+        elif self.view is None:
             if dy > 0:  # up: the overview, following the fingers
                 self.swipe = "open"
                 self.show_overview(tracking=True)
