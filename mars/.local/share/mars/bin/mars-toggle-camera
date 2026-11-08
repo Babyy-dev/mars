@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Turn the camera off and back on (Fn+F11, via mars-fn-keys).
+#
+# Apps reach the IPU7 camera through camera-relay, which feeds /dev/video0
+# ("Camera Relay") on demand. Stopping that service cuts the feed, mid-call
+# included; starting it brings the camera back. Like mic mute, it's back on
+# after a reboot (the service is enabled).
+#
+# Stopping/starting the relay takes about a second, so show the OSD first and
+# queue the job with --no-block. A press while a job is still running goes by
+# where the service is heading (activating = on, deactivating = off), so quick
+# presses still alternate.
+
+SERVICE=camera-relay.service
+
+state=$(systemctl --user is-active "$SERVICE")
+if [[ $state == active || $state == activating || $state == reloading ]]; then
+  action=stop icon=camera-disabled-symbolic msg="Camera off"
+else
+  action=start icon=camera-web-symbolic msg="Camera on"
+fi
+
+swayosd-client \
+  --monitor "$(hyprctl monitors -j | jq -r '.[] | select(.focused == true).name')" \
+  --custom-icon "$icon" --custom-message "$msg" &
+
+systemctl --user --no-block "$action" "$SERVICE"
+wait

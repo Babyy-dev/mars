@@ -1,0 +1,16 @@
+[Unit]
+Description=Fn-key actions the Galaxy Book only reports over ACPI (camera, lock)
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+ConditionPathExists=/run/acpid.socket
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=2
+ExecStart=%h/.local/share/mars/bin/mars-fn-keys
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

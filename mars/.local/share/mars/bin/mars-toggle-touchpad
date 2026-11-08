@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Turn the touchpad off and back on (Fn+F5, bindings/media.conf), with an OSD.
+#
+#   mars-toggle-touchpad           flip it
+#   mars-toggle-touchpad restore   reapply the current state (Hyprland forgets
+#                                  it on a config reload: input.conf runs this)
+#
+# The flag file is the state, and also tells mars-overview (which reads the
+# touchpad itself) to ignore four-finger swipes. It lives in the runtime dir,
+# so the touchpad is back on after logging in again.
+
+FLAG=$XDG_RUNTIME_DIR/mars-touchpad-off
+
+set_enabled() {
+  hyprctl devices -j | jq -r '.mice[].name | select(test("touchpad"))' |
+    while read -r dev; do
+      hyprctl -q keyword "device[$dev]:enabled" "$1"
+    done
+}
+
+if [[ $1 == restore ]]; then
+  [[ -e $FLAG ]] && set_enabled false
+  exit 0
+fi
+
+if [[ -e $FLAG ]]; then
+  rm -f "$FLAG"
+  set_enabled true
+  icon=input-touchpad-symbolic msg="Touchpad on"
+else
+  touch "$FLAG"
+  set_enabled false
+  icon=touchpad-disabled-symbolic msg="Touchpad off"
+fi
+
+swayosd-client \
+  --monitor "$(hyprctl monitors -j | jq -r '.[] | select(.focused == true).name')" \
+  --custom-icon "$icon" --custom-message "$msg"

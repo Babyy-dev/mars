@@ -39,6 +39,7 @@ stow mars
 systemctl --user daemon-reload
 systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
+systemctl --user enable --now mars-fn-keys.service
 
 # System files that can't be stowed into $HOME (udev wants them root-owned).
 # Only asks for sudo when one is missing or out of date.
@@ -50,6 +51,26 @@ for src in root/etc/udev/rules.d/*.rules; do
     sudo udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=platform-profile --subsystem-match=powercap &&
     sudo udevadm trigger --action=bind --subsystem-match=platform --property-match=DRIVER=samsung-galaxybook
 done
+
+# hwdb: Fn+F5 as F21, so it gets through keyd (root/etc/udev/hwdb.d).
+for src in root/etc/udev/hwdb.d/*.hwdb; do
+  dst="/${src#root/}"
+  cmp -s "$src" "$dst" && continue
+  sudo install -Dm644 "$src" "$dst" &&
+    sudo systemd-hwdb update &&
+    sudo udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
+done
+
+# keyd turns the Copilot key back into Right Ctrl (root/etc/keyd). Install it
+# once with `sudo pacman -S keyd`; until then this is skipped.
+if command -v keyd >/dev/null; then
+  systemctl is-enabled -q keyd || sudo systemctl enable --now keyd
+  for src in root/etc/keyd/*.conf; do
+    dst="/${src#root/}"
+    cmp -s "$src" "$dst" && continue
+    sudo install -Dm644 "$src" "$dst" && sudo keyd reload
+  done
+fi
 
 stow swayosd
 mars-restart-app swayosd-server
