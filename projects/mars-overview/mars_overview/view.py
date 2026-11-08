@@ -1,0 +1,489 @@
+"""The overview: every workspace as a card in a grid. It opens by zooming out of the
+current workspace and closes by zooming into the one you pick, so the cards line up with
+the real screen at both ends.
+
+Drawn by hand (one widget, GSK nodes): each card is the wallpaper plus every window's
+capture at its real position, scaled down.
+"""
+
+import math
+
+from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
+
+from .config import CLOSE_MS, OPEN_MS
+from .theme import alpha
+
+PAD = 64          # around the grid
+GAP = 40          # between cards
+LABEL_H = 40      # the workspace label under each card
+RADIUS = 14       # card corners
+DRAG_START = 8    # px a press moves before it becomes a drag
+BACKDROP_SCALE = 0.25  # the blurred backdrop is rendered this small (blur hides it), once
+BACKDROP_BLUR = 10     # px at that scale
+SHADOW = Gdk.RGBA()
+SHADOW.parse("rgba(0, 0, 0, 0.45)")
+
+
+def rect(x, y, w, h) -> Graphene.Rect:
+    return Graphene.Rect().init(x, y, w, h)
+
+
+def rounded_rect(x, y, w, h, r) -> Gsk.RoundedRect:
+    rr = Gsk.RoundedRect()
+    rr.init_from_rect(rect(x, y, w, h), max(0, min(r, w / 2, h / 2)))
+    return rr
+
+
+def outline(s, x, y, w, h, r, width, color):
+    b = Gsk.PathBuilder.new()
+    b.add_rounded_rect(rounded_rect(x, y, w, h, r))
+    s.append_stroke(b.to_path(), Gsk.Stroke.new(width), color)
+
+
+def ease_out(t):     # opening: fast start, soft landing (like Hyprland's easeOutQuint)
+    return 1 - (1 - t) ** 4
+
+
+def ease_in_out(t):  # closing: picks up, then settles exactly on the screen
+    return 4 * t ** 3 if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+def inside(x, y, r) -> bool:
+    return r[0] <= x <= r[0] + r[2] and r[1] <= y <= r[1] + r[3]
+
+
+class Overview(Gtk.Widget):
+    def __init__(self, model, wall, textures, colors, rounding, on_choose, on_move, on_close):
+        super().__init__()
+        self.model = model
+        self.wall = wall
+        self.textures = textures      # address -> Gdk.Texture (None: capture failed)
+        self.c = colors
+        self.rounding = rounding      # Hyprland's window corner radius, logical px
+        self.on_choose = on_choose    # (workspace id, window address | None)
+        self.on_move = on_move        # (window, workspace id): dropped on another card
+        self.on_close = on_close      # the closing zoom finished
+        self.set_focusable(True)
+        self.set_can_focus(True)
+
+        self.p = 0.0                  # 0: zoomed into self.zoom_ws (= the screen), 1: the grid
+        self.zoom_ws = model.active
+        self.anim = None              # (start µs, duration ms, from p, to p, easing, done)
+        self.hover = None             # workspace id under the pointer
+        self.hover_win = None         # window address under the pointer
+        self.sel = None               # keyboard selection (workspace id); None until a key moves it
+        self.press = None             # (x, y, workspace id, window) of a press
+        self.drag = None              # dict while a window is being dragged
+        self.pointer = (0.0, 0.0)
+        self.closing = False
+        self._layout = None
+        self.backdrop = None          # the current workspace, blurred: rendered once, see make_backdrop
+
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self.on_motion)
+        motion.connect("leave", lambda *_: self.set_hover(None, None))
+        self.add_controller(motion)
+        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        drag.connect("drag-begin", self.on_press)
+        drag.connect("drag-update", self.on_drag_update)
+        drag.connect("drag-end", self.on_release)
+        self.add_controller(drag)
+        right = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        right.connect("released", lambda *_: self.cancel())
+        self.add_controller(right)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        self.add_controller(keys)
+        self.ticking = False
+        self.painted = False
+
+    # ---- model ------------------------------------------------------------
+
+    def set_model(self, model):
+        self.model = model
+        self._layout = None
+        if self.sel is not None and not model.workspace(self.sel):
+            self.sel = model.active
+        self.queue_draw()
+
+    def add_textures(self, textures):
+        self.textures.update(textures)
+        self.queue_draw()
+
+    # ---- layout -----------------------------------------------------------
+
+    def layout(self) -> tuple[dict[int, tuple], int]:
+        """Card rects (in the widget, grid zoom) by workspace id, and the column count."""
+        W, H = self.get_width(), self.get_height()
+        if self._layout and self._layout[0] == (W, H):
+            return self._layout[1], self._layout[2]
+        spaces = self.model.workspaces
+        n = len(spaces)
+        aspect = self.model.work_w / self.model.work_h
+        best = None
+        for cols in range(1, n + 1):
+            rows = math.ceil(n / cols)
+            tw = min((W - 2 * PAD - (cols - 1) * GAP) / cols,
+                     (H - 2 * PAD - rows * LABEL_H - (rows - 1) * GAP) / rows * aspect)
+            if best is None or tw > best[0] + 0.5:
+                best = (tw, cols, rows)
+        tw, cols, rows = best
+        th = tw / aspect
+        y0 = (H - (rows * (th + LABEL_H) + (rows - 1) * GAP)) / 2
+        rects = {}
+        for i, ws in enumerate(spaces):
+            r, c = divmod(i, cols)
+            in_row = min(cols, n - r * cols)  # the last row is centered too
+            x0 = (W - (in_row * tw + (in_row - 1) * GAP)) / 2
+            rects[ws.id] = (x0 + c * (tw + GAP), y0 + r * (th + LABEL_H + GAP), tw, th)
+        self._layout = ((W, H), rects, cols)
+        return rects, cols
+
+    def camera(self, e):
+        """(scale, dx, dy) that puts the zoom card over the whole screen at e=0, the grid at e=1."""
+        rects, _ = self.layout()
+        R = rects.get(self.zoom_ws)
+        if not R:
+            return 1.0, 0.0, 0.0
+        W, H = self.get_width(), self.get_height()
+        cx, cy = R[0] * e, R[1] * e                       # lerp from (0, 0, W, H) to R
+        cw = W + (R[2] - W) * e
+        k = cw / R[2]
+        return k, cx - R[0] * k, cy - R[1] * k
+
+    def window_rects(self, ws, card):
+        x, y, w, _h = card
+        f = w / self.model.work_w
+        for win in ws.windows:
+            yield win, (x + win.x * f, y + win.y * f, win.w * f, win.h * f)
+
+    def hit(self, x, y):
+        """(workspace id, window) at a widget point, grid zoom."""
+        rects, _ = self.layout()
+        for ws in self.model.workspaces:
+            card = rects[ws.id]
+            if inside(x, y, card) or inside(x, y, (card[0], card[1] + card[3], card[2], LABEL_H)):
+                win = None
+                for w, r in self.window_rects(ws, card):
+                    if inside(x, y, r):
+                        win = w  # last match: windows are bottom to top
+                return ws.id, win
+        return None, None
+
+    # ---- animation --------------------------------------------------------
+
+    def animate(self, to, ms, easing, done=None):
+        self.anim = (None, ms, self.p, to, easing, done)
+        if not self.ticking:  # the frame clock runs only while something moves
+            self.ticking = True
+            self.add_tick_callback(self.on_tick)
+        self.queue_draw()
+
+    def open(self):
+        self.animate(1.0, OPEN_MS, ease_out)
+
+    def close_to(self, ws_id):
+        """Zoom into ws_id, then on_close. The caller switches workspace first."""
+        if self.closing:
+            return
+        self.closing = True
+        self.drag = self.press = None
+        # Picking another workspace only happens from the grid (p=1), where every target
+        # gives the same picture, so retargeting the camera there doesn't jump.
+        self.zoom_ws = ws_id
+        self.animate(0.0, CLOSE_MS, ease_in_out, self.on_close)
+
+    def cancel(self):
+        self.close_to(self.model.active)
+
+    def on_tick(self, _widget, clock):
+        if not self.anim:
+            self.ticking = False
+            return False
+        start, ms, a, b, easing, done = self.anim
+        now = clock.get_frame_time()
+        if start is None:
+            if not self.painted:
+                # The first frame uploads every picture to the GPU (slow, ~80ms) while the card
+                # still sits exactly on the screen; the clock starts after it, so no frame skips.
+                self.queue_draw()
+                return True
+            start = now
+            self.anim = (start, ms, a, b, easing, done)
+        t = min(1.0, (now - start) / 1000 / ms)
+        self.p = a + (b - a) * easing(t)
+        self.queue_draw()
+        if t >= 1.0:
+            self.anim = None
+            if done:
+                done()
+        return True
+
+    # ---- input ------------------------------------------------------------
+
+    def interactive(self) -> bool:
+        return not self.closing and self.p >= 0.999 and self.anim is None
+
+    def set_hover(self, ws_id, address):
+        if (ws_id, address) != (self.hover, self.hover_win):
+            self.hover, self.hover_win = ws_id, address
+            self.queue_draw()
+
+    def on_motion(self, _ctl, x, y):
+        if self.press:
+            return  # a press or drag is in progress: the drag gesture tracks the pointer
+        self.pointer = (x, y)
+        if not self.interactive():
+            return
+        ws_id, win = self.hit(x, y)
+        self.set_hover(ws_id, win.address if win else None)
+        if ws_id is not None:
+            self.sel = None  # the mouse took over
+
+    def on_press(self, _g, x, y):
+        if not self.interactive():
+            return
+        ws_id, win = self.hit(x, y)
+        self.press = (x, y, ws_id, win)
+
+    def on_drag_update(self, _g, dx, dy):
+        if not self.press:
+            return
+        x0, y0, ws_id, win = self.press
+        self.pointer = (x0 + dx, y0 + dy)
+        if self.drag is None and win and math.hypot(dx, dy) > DRAG_START:
+            rects, _ = self.layout()
+            r = next(r for w, r in self.window_rects(self.model.workspace(ws_id), rects[ws_id]) if w is win)
+            self.drag = {"win": win, "from": ws_id, "grab": (x0 - r[0], y0 - r[1]), "size": (r[2], r[3])}
+        if self.drag:
+            target, _ = self.hit(*self.pointer)
+            self.set_hover(target, None)
+            self.queue_draw()
+
+    def on_release(self, _g, dx, dy):
+        press, drag = self.press, self.drag
+        self.press = self.drag = None
+        if not press:
+            return
+        x0, y0, ws_id, win = press
+        if drag:
+            target, _ = self.hit(x0 + dx, y0 + dy)
+            if target is not None and target != drag["from"]:
+                # Show it in the new card right away; on_move re-reads Hyprland for its real place.
+                self.model.workspace(drag["from"]).windows.remove(drag["win"])
+                self.model.workspace(target).windows.append(drag["win"])
+                self.on_move(drag["win"], target)
+            self.queue_draw()
+            return
+        if ws_id is None:
+            self.cancel()  # a click on the empty background
+        else:
+            self.choose(ws_id, win)
+
+    def choose(self, ws_id, win=None):
+        if self.closing:
+            return
+        self.on_choose(ws_id, win.address if win else None)
+        self.close_to(ws_id)
+
+    def on_key(self, _ctl, keyval, _code, state):
+        name = Gdk.keyval_name(keyval) or ""
+        if name == "Escape":
+            self.cancel()
+            return True
+        if not self.interactive():
+            return True
+        spaces = self.model.workspaces
+        ids = [ws.id for ws in spaces]
+        cur = self.sel if self.sel in ids else (self.hover if self.hover in ids else self.model.active)
+        i = ids.index(cur) if cur in ids else 0
+        _, cols = self.layout()
+        moves = {"Left": -1, "h": -1, "Right": 1, "l": 1, "Up": -cols, "k": -cols, "Down": cols, "j": cols,
+                 "Tab": 1, "ISO_Left_Tab": -1}
+        if name in moves:
+            j = i + moves[name]
+            if name in ("Tab", "ISO_Left_Tab"):
+                j %= len(ids)
+            if 0 <= j < len(ids):
+                self.sel = ids[j]
+                self.hover, self.hover_win = None, None
+                self.queue_draw()
+            return True
+        if name in ("Return", "KP_Enter", "space"):
+            self.choose(cur)
+            return True
+        ch = Gdk.keyval_to_unicode(keyval)
+        if ch:  # a workspace's label, as the bar shows it (1, 2, ...)
+            ws = next((w for w in spaces if w.label == chr(ch)), None)
+            if ws:
+                self.choose(ws.id)
+            return True
+        return False
+
+    # ---- drawing ----------------------------------------------------------
+
+    def do_snapshot(self, s):
+        W, H = self.get_width(), self.get_height()
+        if W <= 0 or H <= 0:
+            return
+        e = self.p
+        k, dx, dy = self.camera(e)
+        rects, _ = self.layout()
+        # Backdrop: the current workspace, blurred and dimmed. GTK's backdrop-filter re-blurs the
+        # screen every frame (~40ms here), so this is drawn once and reused as a texture.
+        if self.backdrop is None:
+            self.backdrop = self.make_backdrop(W, H) or False
+            self.warm_up()
+        if self.backdrop:
+            s.append_scaled_texture(self.backdrop, Gsk.ScalingFilter.LINEAR, rect(0, 0, W, H))
+        s.append_color(alpha(self.c["bg"], 0.55 if self.backdrop else 0.92), rect(0, 0, W, H))
+        s.save()
+        s.translate(Graphene.Point().init(dx, dy))
+        s.scale(k, k)
+        # Draw the zoom card last so it's on top while it covers the screen.
+        order = sorted(self.model.workspaces, key=lambda ws: ws.id == self.zoom_ws)
+        for ws in order:
+            self.draw_card(s, ws, rects[ws.id], e)
+        s.restore()
+        if self.drag:
+            self.draw_drag(s)
+        self.painted = True
+
+    def warm_up(self):
+        """Upload every picture (and its mipmaps) now, in one small offscreen render, instead
+        of one by one as the cards slide into view during the zoom."""
+        native = self.get_native()
+        if not native or not native.get_renderer():
+            return
+        snap = Gtk.Snapshot()
+        for tex in [self.wall, *self.textures.values()]:
+            if tex:
+                snap.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(0, 0, 16, 10))
+        node = snap.to_node()
+        try:
+            if node:
+                native.get_renderer().render_texture(node, rect(0, 0, 16, 10))
+        except Exception:  # noqa: BLE001 - only an optimisation
+            pass
+
+    def make_backdrop(self, W, H):
+        ws = self.model.workspace(self.model.active)
+        native = self.get_native()
+        if not ws or not native or not native.get_renderer():
+            return None
+        w, h = max(1, round(W * BACKDROP_SCALE)), max(1, round(H * BACKDROP_SCALE))
+        # The card drawn past the edges, so the blur doesn't fade them to black.
+        m = BACKDROP_BLUR * 2
+        cw = w + 2 * m
+        ch = cw * self.model.work_h / self.model.work_w
+        card = (-m, (h - ch) / 2, cw, ch)
+        snap = Gtk.Snapshot()
+        snap.push_blur(BACKDROP_BLUR)
+        snap.push_clip(rect(*card))
+        self.draw_wallpaper(snap, card[0], card[1], cw / self.model.work_w)
+        for win, r in self.window_rects(ws, card):
+            if tex := self.textures.get(win.address):
+                snap.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(*r))
+        snap.pop()
+        snap.pop()
+        node = snap.to_node()
+        try:
+            return node and native.get_renderer().render_texture(node, rect(0, 0, w, h))
+        except Exception:  # noqa: BLE001 - no backdrop is fine: a plain dim instead
+            return None
+
+    def draw_card(self, s, ws, card, e):
+        x, y, w, h = card
+        f = w / self.model.work_w
+        radius = RADIUS * e            # square at e=0, where the card is the screen
+        s.push_rounded_clip(rounded_rect(x, y, w, h, radius))
+        self.draw_wallpaper(s, x, y, f)
+        dragged = self.drag["win"] if self.drag else None
+        for win, r in self.window_rects(ws, card):
+            if win is dragged:
+                continue
+            self.draw_window(s, win, r, f, hovered=e >= 0.999 and win.address == self.hover_win)
+        if ws.new:
+            s.append_color(alpha(self.c["bg"], 0.55 * e), rect(x, y, w, h))
+            self.draw_text(s, "+", x + w / 2, y + h / 2, alpha(self.c["fg"], 0.8 * e), size=28)
+        s.pop()
+
+        # Outline: the current workspace solid, hovered / selected / drop target fainter.
+        target = self.hover == ws.id and (not self.drag or ws.id != self.drag["from"])
+        selected = self.sel == ws.id
+        if ws.id == self.model.active:
+            outline(s, x, y, w, h, radius, 2.5, alpha(self.c["fg"], e))
+        elif target or selected:
+            outline(s, x, y, w, h, radius, 2, alpha(self.c["fg"], 0.55 * e))
+        else:
+            outline(s, x, y, w, h, radius, 1, alpha(self.c["fg"], 0.12 * e))
+
+        # Label under the card, styled like the bar: the current one as a filled pill.
+        label = "new" if ws.new else ws.label
+        lx, ly = x + w / 2, y + h + LABEL_H / 2 + 2
+        if ws.id == self.model.active:
+            layout = self.text_layout(label, 13)
+            tw = max(layout.get_pixel_size()[0] + 30, 44)
+            pill = rounded_rect(lx - tw / 2, ly - 11, tw, 22, 11)
+            s.push_rounded_clip(pill)
+            s.append_color(alpha(self.c["fg"], e), pill.bounds)
+            s.pop()
+            self.draw_text(s, label, lx, ly, alpha(self.c["bg"], e), size=13)
+        else:
+            self.draw_text(s, label, lx, ly, alpha(self.c["fg"], (0.9 if target or selected else 0.6) * e), size=13)
+
+    def draw_wallpaper(self, s, x, y, f):
+        m = self.model
+        mx, my = x - m.reserved[0] * f, y - m.reserved[1] * f  # the wallpaper covers the whole monitor
+        mw, mh = m.mon_w * f, m.mon_h * f
+        if not self.wall:
+            s.append_color(self.c["bg_alt"], rect(mx, my, mw, mh))
+            return
+        tw, th = self.wall.get_width(), self.wall.get_height()
+        z = max(mw / tw, mh / th)  # swaybg -m fill: cover, centered
+        s.append_scaled_texture(self.wall, Gsk.ScalingFilter.TRILINEAR,
+                                rect(mx + (mw - tw * z) / 2, my + (mh - th * z) / 2, tw * z, th * z))
+
+    def draw_window(self, s, win, r, f, hovered=False):
+        x, y, w, h = r
+        rr = rounded_rect(x, y, w, h, self.rounding * f)
+        s.push_rounded_clip(rr)
+        tex = self.textures.get(win.address)
+        if tex:
+            s.append_scaled_texture(tex, Gsk.ScalingFilter.TRILINEAR, rect(x, y, w, h))
+        else:  # not captured (yet): a plain card with the app's name
+            s.append_color(self.c["bg_alt"], rect(x, y, w, h))
+            self.draw_text(s, win.cls, x + w / 2, y + h / 2, alpha(self.c["fg"], 0.7), size=max(8, min(14, w / 12)))
+        if hovered:
+            s.append_color(alpha(self.c["fg"], 0.10), rect(x, y, w, h))
+        s.pop()
+        if hovered:
+            outline(s, x, y, w, h, self.rounding * f, 1.5, alpha(self.c["fg"], 0.7))
+
+    def draw_drag(self, s):
+        d = self.drag
+        px, py = self.pointer
+        gx, gy = d["grab"]
+        w, h = d["size"]
+        x, y = px - gx, py - gy
+        f = w / d["win"].w
+        rr = rounded_rect(x, y, w, h, self.rounding * f)
+        s.append_outset_shadow(rr, SHADOW, 0, 8, 0, 24)
+        s.push_opacity(0.92)
+        self.draw_window(s, d["win"], (x, y, w, h), f)
+        s.pop()
+
+    def text_layout(self, text, size) -> Pango.Layout:
+        layout = self.create_pango_layout(text)
+        desc = Pango.FontDescription.from_string(f"GeistMono Nerd Font Propo {size}px")
+        desc.set_absolute_size(size * Pango.SCALE)
+        layout.set_font_description(desc)
+        return layout
+
+    def draw_text(self, s, text, cx, cy, color, size=13):
+        layout = self.text_layout(text, size)
+        tw, th = layout.get_pixel_size()
+        s.save()
+        s.translate(Graphene.Point().init(cx - tw / 2, cy - th / 2))
+        s.append_layout(layout, color)
+        s.restore()
