@@ -25,6 +25,9 @@ killall -SIGUSR2 ghostty
 stow btop
 pkill -SIGUSR2 btop
 
+# mars-press Hyprland plugin (experimental); must exist before the reload below
+make -s -C projects/mars-press install || notify-send -u critical "mars-press failed to build"
+
 stow hypr
 mars-restart-app hypridle
 hyprctl reload
