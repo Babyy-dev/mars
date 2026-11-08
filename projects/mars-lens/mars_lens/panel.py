@@ -15,21 +15,21 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 ICON_COPY, ICON_TRANSLATE, ICON_SEARCH, ICON_LENS = "󰆏", "󰗊", "󰍉", "󰥷"
 ICON_IMAGE, ICON_SAVE, ICON_CODE, ICON_TEXT, ICON_WEB, ICON_CLOSE = "󰋩", "󰆓", "󰐲", "󱄽", "󰖟", "󰅖"
 
-# (action, icon, label, key hint)
+# (action, icon, label, shortcut shown as a keycap on the button)
 ACTIONS = [
-    ("lens", ICON_LENS, "Lens", "l"),
-    ("search", ICON_SEARCH, "Search", "s"),
+    ("lens", ICON_LENS, "Lens", "L"),
+    ("search", ICON_SEARCH, "Search", "S"),
     ("copy", ICON_COPY, "Copy text", "⏎"),
-    ("translate", ICON_TRANSLATE, "Translate", "t"),
-    ("image", ICON_IMAGE, "Copy image", "i"),
-    ("save", ICON_SAVE, "Save", "^s"),
+    ("translate", ICON_TRANSLATE, "Translate", "T"),
+    ("image", ICON_IMAGE, "Copy image", "I"),
+    ("save", ICON_SAVE, "Save", "Ctrl S"),
 ]
 
 CSS = """
 .lens-ui label { color: @fg; font-family: 'GeistMono Nerd Font', monospace; font-size: 14px; }
 .lens-ui .icon { font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font'; font-size: 17px; }
 .lens-ui .dim { color: alpha(@fg, 0.55); font-size: 12px; }
-.lens-ui .key { color: alpha(@fg, 0.45); font-size: 11px; }
+.lens-ui .key { color: alpha(@fg, 0.6); background-color: alpha(@fg, 0.08); font-size: 10px; border-radius: 5px; padding: 0 5px; }
 .lens-ui .error { color: @red; }
 
 .lens-ui button {
