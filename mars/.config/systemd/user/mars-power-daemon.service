@@ -1,14 +1,14 @@
 [Unit]
-Description=Battery Low Indicator Monitor
-Documentation=man:mars-battery-monitor(1)
+Description=Galaxy Book power: AC/battery modes, charge limit, battery saver, sleep report
 After=graphical-session-pre.target
 PartOf=graphical-session.target
+ConditionPathExists=/sys/firmware/acpi/platform_profile
 
 [Service]
 Type=simple
 Restart=always
 RestartSec=2
-ExecStart=%h/.local/share/mars/bin/mars-battery-monitor
+ExecStart=%h/.local/share/mars/bin/mars-power daemon
 StandardOutput=journal
 StandardError=journal
 

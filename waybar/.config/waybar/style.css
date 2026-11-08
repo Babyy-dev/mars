@@ -54,7 +54,7 @@
 }
 
 #cpu,
-#battery,
+#custom-battery,
 #pulseaudio,
 #custom-screenrecording-indicator,
 #custom-update {
@@ -81,7 +81,7 @@
     margin-right: 3px;
 }
 
-#battery {
+#custom-battery {
     margin-left: 2px;
 }
 

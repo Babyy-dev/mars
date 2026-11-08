@@ -18,7 +18,7 @@
         "pulseaudio",
         "bluetooth",
         "cpu",
-        "battery"
+        "custom/battery"
     ],
     // Hidden until a recording starts (Shift+Print), then a red pill with the time; click stops it
     "custom/screenrecording-indicator": {
@@ -105,44 +105,11 @@
         "format": "󰍛",
         "on-click": "$TERMINAL -e btop"
     },
-    "battery": {
-        "format": "{capacity}% {icon}",
-        "format-discharging": "{icon} {capacity}%",
-        "format-charging": "{icon} {capacity}%",
-        "format-plugged": "",
-        "format-icons": {
-            "charging": [
-                "󰢜",
-                "󰂆",
-                "󰂇",
-                "󰂈",
-                "󰢝",
-                "󰂉",
-                "󰢞",
-                "󰂊",
-                "󰂋",
-                "󰂅"
-            ],
-            "default": [
-                "󰁺",
-                "󰁻",
-                "󰁼",
-                "󰁽",
-                "󰁾",
-                "󰁿",
-                "󰂀",
-                "󰂁",
-                "󰂂",
-                "󰁹"
-            ]
-        },
-        "format-full": "󰂅",
-        "tooltip-format-discharging": "{power:>1.0f}W↓ {capacity}%",
-        "tooltip-format-charging": "{power:>1.0f}W↑ {capacity}%",
-        "interval": 5,
-        "states": {
-            "warning": 20,
-            "critical": 10
-        }
+    // mars-power streams this: waybar's own battery module trusts the
+    // firmware's "Charging" while it is really draining down to the limit
+    "custom/battery": {
+        "exec": "mars-power waybar",
+        "return-type": "json",
+        "on-click": "mars-power"
     }
 }
