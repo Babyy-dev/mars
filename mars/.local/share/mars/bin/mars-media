@@ -9,7 +9,9 @@
 
 Any MPRIS player counts: browsers, Spotify, mpv with mpv-mpris. The bar and
 panel show the player that most recently started playing. Picking another in
-the panel's tabs sticks until some player starts playing.
+the panel's tabs sticks until some player starts playing, or the one picked has
+nothing left to show. Players with no track (a browser with nothing playing)
+get no tab.
 That choice is kept in $XDG_RUNTIME_DIR/mars-media-player, so the bar, the
 panel and the commands above all act on the same player.
 
@@ -564,6 +566,19 @@ class Players:
     def all(self) -> list:
         return list(self.manager.props.players)
 
+    def shown(self) -> list:
+        """The players with something to show: a track, playing or paused. Only
+        these can be picked. Browsers and Electron apps keep a player registered
+        while nothing plays (Ferdium's sits Stopped with no track): picking that
+        would leave nothing in the bar and no tabs to pick another with."""
+        return [p for p in self.all() if self.showable(p)]
+
+    def showable(self, player) -> bool:
+        try:
+            return player.props.playback_status in (PLAYING, PAUSED) and bool(track(player)["title"])
+        except GLib.Error:
+            return False
+
     def position(self, player, persist: bool = False) -> float | None:
         """Seconds into the track, or None if the player can't say.
 
@@ -667,13 +682,14 @@ class Players:
         return info
 
     def current(self):
-        players = self.all()
+        players = self.shown()
         for p in players:
             if p.props.player_instance == self.chosen:
                 return p
         if not players:
             return None
-        # chosen one is gone: the most recently started, preferring one that's playing
+        # chosen one is gone or has nothing to show any more (stopped, its tab
+        # closed): the most recently started, preferring one that's playing
         best = max(players, key=lambda p: (p.props.playback_status == PLAYING,
                                            self.started.get(p.props.player_instance, 0)))
         self.choose(best.props.player_instance, notify=False)
@@ -708,7 +724,7 @@ class Players:
     def on_choice_file(self, *_):
         instance = read_choice()
         if instance and instance != self.chosen and any(
-                p.props.player_instance == instance for p in self.all()):
+                p.props.player_instance == instance for p in self.shown()):
             self.chosen = instance
             self.on_change()
 
@@ -2519,7 +2535,9 @@ class Panel(Gtk.Application):
         self.stack.add_named(Gtk.Label(label="Nothing playing", css_classes=["empty"]), "empty")
         self.stack.add_named(self.build_player(), "player")
 
-        keys = Gtk.EventControllerKey()
+        # Capture: ahead of the focused widget. A button keeps focus after it's
+        # clicked, and would take Space for itself (skip again, not pause).
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self.on_key)
         win.add_controller(keys)
 
@@ -2691,7 +2709,7 @@ class Panel(Gtk.Application):
             self.set_lyrics_for(key, info)
 
     def refresh_tabs(self, current):
-        players = self.players.all()
+        players = self.players.shown()
         shape = [(p.props.player_instance, p is current) for p in players]
         if shape == self.tabs_shape:  # nothing to redo
             return
@@ -2703,9 +2721,12 @@ class Panel(Gtk.Application):
         self.tabs.set_visible(len(players) > 1)
         if len(players) < 2:
             return
-        for p in players:
+        names = [identity(p) for p in players]
+        for p, name in zip(players, names):
             instance = p.props.player_instance
-            pill = Gtk.Button(css_classes=["pill"], label=identity(p))
+            if names.count(name) > 1:  # two Chromium windows: tell them apart by what's on
+                name = clip(display_names(self.players.track(p))[0], 18)
+            pill = Gtk.Button(css_classes=["pill"], label=name)
             if p is current:
                 pill.add_css_class("active")
             pill.connect("clicked", lambda _b, i=instance: self.players.choose(i))
