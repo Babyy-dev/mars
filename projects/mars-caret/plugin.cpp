@@ -2,10 +2,10 @@
 // global logical px. Read-only: it hooks nothing and changes nothing.
 //
 //   {"active": true, "x": 6620, "y": 4010, "w": 2, "h": 20}   caret known
-//   {"active": true}                                          text field focused, app sends no caret
+//   {"active": true, "why": "no caret sent", ...}             text field focused, but no caret: "why" says why
 //   {"active": false}                                         no text field focused
 //
-// Apps report the caret to the compositor over text-input-v3, but Hyprland only
+// Apps report the caret to the compositor over text-input (v3, or v1 for Chromium), but Hyprland only
 // collects it while an input method is registered; the mars-caret program
 // (main.c) registers a do-nothing one for that. mars-emoji reads this to open
 // next to the caret, like Windows' Win+. panel.
@@ -40,15 +40,20 @@ namespace {
         if (!ti || !ti->isEnabled())
             return R"({"active": false})";
         const auto resource = ti->focusedSurface();
-        if (!resource || !ti->hasCursorRectangle())
-            return R"({"active": true})";
+        if (!resource)
+            return R"({"active": true, "why": "no surface"})";
+        // Every refocus (e.g. mars-emoji closing) resets hasCursorRectangle(). GTK resends
+        // the caret straight away, Chromium/Electron only once it moves, so until then use
+        // the last one sent, which Hyprland keeps: the caret rarely moves while unfocused.
+        const CBox c = ti->cursorBox();  // surface-local
+        if (!ti->hasCursorRectangle() && c.w == 0 && c.h == 0 && c.x == 0 && c.y == 0)
+            return std::format(R"({{"active": true, "why": "no caret sent", "v3": {}}})", ti->isV3());
         const auto surface = Desktop::View::CWLSurface::fromResource(resource);
         if (!surface)
-            return R"({"active": true})";
+            return std::format(R"({{"active": true, "why": "unknown surface", "cx": {}, "cy": {}}})", c.x, c.y);
         const auto box = surface->getSurfaceBoxGlobal();
         if (!box)
-            return R"({"active": true})";
-        const CBox c = ti->cursorBox();  // surface-local
+            return std::format(R"({{"active": true, "why": "surface not placed", "cx": {}, "cy": {}}})", c.x, c.y);
         return std::format(R"({{"active": true, "x": {}, "y": {}, "w": {}, "h": {}}})", (int)(box->x + c.x), (int)(box->y + c.y),
                            (int)c.w, (int)c.h);
     }
