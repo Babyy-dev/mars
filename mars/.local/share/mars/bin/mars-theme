@@ -34,9 +34,16 @@ WALLPAPER_LINK = OUT_DIR / "wallpaper"
 
 # Templates render to OUT_DIR/<name> unless listed here (apps that only
 # read from their own config dir).
+# VS Code registers it on its own. The "_" keeps the id off the Marketplace (no
+# publisher can have one), so VS Code never "updates" it with someone else's extension.
+VSCODE_EXT = HOME / ".vscode/extensions/local_mars.mars-theme"
 OUTPUT_OVERRIDES = {
     "btop.theme": HOME / ".config/btop/themes/mars.theme",
     "anyrun.css": HOME / ".config/anyrun/style.css",
+    # the "Mars" color theme, plus the stylesheet /etc/mars/vscode-patch loads
+    "vscode-package.json": VSCODE_EXT / "package.json",
+    "vscode-theme.json": VSCODE_EXT / "themes/mars-color-theme.json",
+    "vscode.css": VSCODE_EXT / "workbench.css",
 }
 
 HEX = re.compile(r"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")

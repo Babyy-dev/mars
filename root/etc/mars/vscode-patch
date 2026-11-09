@@ -1,0 +1,136 @@
+#!/usr/bin/python3
+"""Give VS Code the mars look: add a tiny loader script to its workbench page.
+
+The loader links ~/.vscode/extensions/local_mars.mars-theme/workbench.css, which mars-theme
+renders from palette.toml, so changing the look never needs root; only a VS Code update
+does (it replaces workbench.html), and /etc/pacman.d/hooks/mars-vscode.hook reruns this
+after every one. VS Code's Content-Security-Policy stays intact: the loader is a file
+next to workbench.html ('self'), and the stylesheet it links is same-origin too
+(vscode-file://, which serves ~/.vscode/extensions).
+
+  vscode-patch check   print what's pending, exit 1 if anything is (any user)
+  vscode-patch         apply it (root: root/apply.sh, or the pacman hook)
+"""
+
+import base64
+import hashlib
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path("/usr/share/code")  # visual-studio-code-bin
+APP = ROOT / "resources/app"
+PAGE = "vs/code/electron-browser/workbench/workbench.html"
+HTML = APP / "out" / PAGE
+LOADER = HTML.with_name("mars.js")
+PRODUCT = APP / "product.json"
+TAG = '<script src="./mars.js"></script>'
+# The be5invis.vscode-custom-css extension's patch, which this replaces.
+OLD_MARKER = "VSCODE-CUSTOM-CSS"
+
+LOADER_JS = """\
+// Added by /etc/mars/vscode-patch (reapplied after every VS Code update).
+// Links the stylesheet mars-theme renders from ~/stow/theme/palette.toml.
+(() => {
+  const home = globalThis.vscode?.process?.env?.HOME;
+  if (!home) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "vscode-file://vscode-app" +
+    encodeURI(home + "/.vscode/extensions/local_mars.mars-theme/workbench.css");
+  document.head.append(link);
+})();
+"""
+
+
+def checksum(data: bytes) -> str:
+    # product.json's format: unpadded base64 of the sha256
+    return base64.b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+
+
+def recorded_checksum(product: str) -> str | None:
+    return json.loads(product).get("checksums", {}).get(PAGE)
+
+
+def patched(html: str) -> str:
+    if TAG in html:
+        return html
+    return html.replace("</head>", f"\t{TAG}\n\t</head>", 1)
+
+
+def foreign_owned() -> bool:
+    return any(p.stat().st_uid != 0 for p in (ROOT, APP, HTML, HTML.parent))
+
+
+def pending() -> list[str]:
+    todo = []
+    html = HTML.read_text()
+    if foreign_owned():
+        todo.append(f"give {ROOT} back to root")
+    if OLD_MARKER in html:
+        todo.append("remove the vscode-custom-css patch")
+    if TAG not in html:
+        todo.append("add the mars loader to VS Code")
+    if not LOADER.is_file() or LOADER.read_text() != LOADER_JS:
+        todo.append("write VS Code's mars.js")
+    current = recorded_checksum(PRODUCT.read_text())
+    if current and current != checksum(patched(html).encode()):
+        todo.append("update VS Code's checksum")
+    return todo
+
+
+def apply() -> None:
+    if foreign_owned():
+        # it was chown'd so the custom-css extension could write here
+        for d, dirs, files in os.walk(ROOT):
+            for name in [d, *(os.path.join(d, n) for n in dirs + files)]:
+                os.lchown(name, 0, 0)
+                if not os.path.islink(name):
+                    os.chmod(name, os.stat(name).st_mode & ~0o022)
+
+    html = HTML.read_text()
+    if OLD_MARKER in html:
+        backups = sorted(HTML.parent.glob("workbench.*.bak-custom-css"))
+        clean = [b for b in backups if OLD_MARKER not in b.read_text()]
+        if not clean:
+            sys.exit(f"vscode-patch: {HTML} carries the vscode-custom-css patch and its "
+                     "backup is gone; reinstall visual-studio-code-bin")
+        shutil.copyfile(clean[-1], HTML)
+        for b in backups:
+            b.unlink()
+        html = HTML.read_text()
+
+    if "</head>" not in html:
+        sys.exit(f"vscode-patch: no </head> in {HTML}; VS Code changed its page")
+    LOADER.write_text(LOADER_JS)
+    LOADER.chmod(0o644)
+    new = patched(html)
+    if new != html:
+        HTML.write_text(new)
+
+    # VS Code checks its files against product.json and calls itself corrupt on a
+    # mismatch, so record the patched page's checksum there.
+    product = PRODUCT.read_text()
+    current, want = recorded_checksum(product), checksum(new.encode())
+    if current and current != want:
+        PRODUCT.write_text(product.replace(f'"{current}"', f'"{want}"', 1))
+
+
+def main() -> int:
+    if not HTML.is_file():
+        return 0  # VS Code isn't installed
+    if sys.argv[1:] == ["check"]:
+        todo = pending()
+        for line in todo:
+            print(line)
+        return 1 if todo else 0
+    if os.geteuid() != 0:
+        sys.exit("vscode-patch: run as root (root/apply.sh does)")
+    apply()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

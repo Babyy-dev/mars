@@ -1,17 +1,12 @@
 {
-    "github.copilot.nextEditSuggestions.enabled": true,
     "workbench.iconTheme": "vscode-icons",
-    "workbench.colorTheme": "Nord",
-    "editor.fontFamily": "'GeistMono Nerd Font Propo', 'monospace', monospace",
-    "[typescript]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode"
-    },
+    "workbench.colorTheme": "Mars",
+    "editor.fontFamily": "'GeistMono Nerd Font', monospace",
     "workbench.activityBar.location": "bottom",
     "workbench.statusBar.visible": false,
     "editor.copyWithSyntaxHighlighting": false,
     "editor.padding.top": 16,
     "diffEditor.ignoreTrimWhitespace": false,
-    // "editor.emptySelectionClipboard": false,
     "workbench.editor.enablePreview": false,
     "files.trimTrailingWhitespace": true,
     "diffEditor.renderSideBySide": false,
@@ -22,32 +17,17 @@
     "editor.formatOnSave": true,
     "editor.lineNumbers": "relative",
     "editor.guides.indentation": false,
-    "vscode_custom_css.imports": [
-        "file://${userHome}/.config/Code/User/style.css",
-        "file://${userHome}/.config/Code/User/script.js"
-    ],
     "editor.cursorSmoothCaretAnimation": "on",
     "editor.smoothScrolling": true,
     "editor.cursorBlinking": "smooth",
+    // telemetry and the other things that phone home on their own
+    "telemetry.telemetryLevel": "off",
     "telemetry.feedback.enabled": false,
-    "telemetry.telemetryLevel": "all",
-    "telemetry.enableCrashReporter": false,
-    "telemetry.enableTelemetry": false,
+    "workbench.enableExperiments": false,
+    "workbench.settings.enableNaturalLanguageSearch": false,
+    "typescript.surveys.enabled": false,
+    "update.mode": "none",
     "window.customTitleBarVisibility": "windowed",
-    "chat.agent.maxRequests": 69,
-    "[json]": {
-        "editor.defaultFormatter": "vscode.json-language-features"
-    },
-    "[jsonc]": {
-        "editor.defaultFormatter": "biomejs.biome"
-    },
-    "[typescriptreact]": {
-        "editor.defaultFormatter": "esbenp.prettier-vscode"
-    },
-    "[css]": {
-        "editor.defaultFormatter": "vscode.css-language-features"
-    },
-    "chat.viewSessions.orientation": "stacked",
     "json.schemaDownload.trustedDomains": {
         "https://schemastore.azurewebsites.net/": true,
         "https://raw.githubusercontent.com/": true,
@@ -57,31 +37,18 @@
         "https://biomejs.dev": true
     },
     "workbench.editor.empty.hint": "hidden",
+    // formatters: Biome (what the projects in ~/dev use) wherever it can, Prettier for HTML
+    "[javascript][javascriptreact][typescript][typescriptreact][json][jsonc][css]": {
+        "editor.defaultFormatter": "biomejs.biome"
+    },
     "[latex]": {
         "editor.defaultFormatter": "James-Yu.latex-workshop"
     },
     "claudeCode.preferredLocation": "panel",
-    "chat.tools.urls.autoApprove": {
-        "https://code.visualstudio.com": true,
-        "https://github.com/microsoft/vscode/wiki/*": true,
-        "https://github.com": {
-            "approveRequest": false,
-            "approveResponse": true
-        },
-        "https://raw.githubusercontent.com": {
-            "approveRequest": false,
-            "approveResponse": true
-        },
-        "https://html.duckduckgo.com": {
-            "approveRequest": true,
-            "approveResponse": false
-        }
-    },
     "claudeCode.hideOnboarding": true,
-    "tabnine.experimentalAutoImports": true,
-    "github.copilot.completions.chat.enabled": true,
     "[html]": {
         "editor.defaultFormatter": "esbenp.prettier-vscode"
     },
-    "workbench.sideBar.location": "right"
+    "workbench.sideBar.location": "right",
+    "chat.disableAIFeatures": true
 }

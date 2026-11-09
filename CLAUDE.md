@@ -5,7 +5,9 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
 (`setup.sh`) and nothing else, so each change must work through that path alone:
 
 - **New package dependency** → add it to `packages.txt`. `root/apply.sh` installs it with
-  one password prompt. Never rely on something only installed by hand here.
+  one password prompt. Never rely on something only installed by hand here. AUR packages
+  go on an `aur: <pkg>` line: `setup.sh` builds them with makepkg, and `root/apply.sh`
+  installs the result in that same prompt.
 - **New root-owned file** → put it under `root/etc/...` and handle it in `root/apply.sh`
   (both its `check` and `apply` modes).
 - **No hardcoded `/home/u`** or `marsian` paths. Use `~`, `$HOME`, or `$HOME/...`

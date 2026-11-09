@@ -11,16 +11,36 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 # everything a change needs has to happen here: packages, system files, builds,
 # links, services, daemons. Per-machine files stay untracked (monitors.conf).
 
+# AUR packages (packages.txt "aur:" lines) that aren't installed: pacman can't fetch
+# them, so build them here as you (makepkg won't run as root). root/apply.sh installs
+# the result below, in the same password prompt. -d skips makepkg's dependency check:
+# pacman -U installs the dependencies from the repos.
+aur_cache=${XDG_CACHE_HOME:-$HOME/.cache}/mars/aur
+aur_built=()
+for pkg in $(sed -n 's/^aur:[[:space:]]*//p' packages.txt); do
+  pacman -T "$pkg" >/dev/null && continue
+  mkdir -p "$aur_cache"
+  if [ -d "$aur_cache/$pkg/.git" ]; then
+    git -C "$aur_cache/$pkg" pull -q --ff-only
+  else
+    git clone -q "https://aur.archlinux.org/$pkg.git" "$aur_cache/$pkg"
+  fi && (cd "$aur_cache/$pkg" && makepkg -df --noconfirm) >"$aur_cache/$pkg.log" 2>&1 ||
+    { notify-send -u critical "setup.sh: $pkg (AUR) failed to build" "see $aur_cache/$pkg.log"; continue; }
+  while read -r f; do
+    [ -f "$f" ] && aur_built+=("$f")
+  done < <(cd "$aur_cache/$pkg" && makepkg --packagelist)
+done
+
 # System half first (root/apply.sh): missing packages.txt packages, root/etc files.
 # Asks for a password only when something is pending: a polkit dialog when run from
 # the keybind, sudo in a terminal.
-if ! pending=$(root/apply.sh check); then
+if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
   notify-send "setup.sh needs your password" "$pending"
   hypr_before=$(pacman -Q hyprland 2>/dev/null)
   if [ -t 0 ]; then
-    sudo root/apply.sh apply
+    sudo root/apply.sh apply "${aur_built[@]}"
   else
-    pkexec "$PWD/root/apply.sh" apply >"${XDG_CACHE_HOME:-$HOME/.cache}/mars-setup-root.log" 2>&1
+    pkexec "$PWD/root/apply.sh" apply "${aur_built[@]}" >"${XDG_CACHE_HOME:-$HOME/.cache}/mars-setup-root.log" 2>&1
   fi
   case $? in
     0) ;;

@@ -26,6 +26,7 @@ teal       = "#8FBCBB"   # nord7
 accent     = "#88C0D0"   # nord8  highlights, selection, checks
 accent_alt = "#81A1C1"   # nord9
 accent_dim = "#5E81AC"   # nord10
+comment    = "#7184AA"   # code comments (VS Code); Nord's #616E88, a little brighter
 
 # Semantic
 red        = "#BF616A"

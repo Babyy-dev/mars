@@ -1,6 +1,8 @@
 # Arch packages these dotfiles need. setup.sh installs any that are missing
 # (one password prompt), so a new dependency only has to be added here.
 # Not listed: anyrun and ghostty, whose builds differ per machine (cargo / -git).
+# "aur: <pkg>" lines are AUR packages: setup.sh builds them (makepkg, as you) and
+# root/apply.sh installs the result in the same password prompt.
 
 # session
 hyprland uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
@@ -10,6 +12,8 @@ waybar swaync cliphist wl-clipboard libnotify
 wireplumber brightnessctl
 # dotfiles plumbing
 stow python
+# fonts (GeistMono Nerd Font: terminal, VS Code, anyrun)
+otf-geist-mono-nerd
 # screenshots, recording, overview fallback
 grim slurp
 # GTK apps (mars-media, mars-overview, mars-emoji, mars-power, mars-lens, ...)
@@ -22,3 +26,5 @@ tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture)
 base-devel pkgconf wayland wayland-protocols
+# editor (its look: root/etc/mars/vscode-patch + mars-theme)
+aur: visual-studio-code-bin

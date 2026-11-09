@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
 # The system-wide half of setup.sh: packages.txt and the root-owned files under root/etc.
-#   root/apply.sh check   as the user: prints what's pending, exits 1 if anything is
-#   root/apply.sh apply   as root (setup.sh runs it through pkexec, or sudo in a terminal)
+#   root/apply.sh check [pkg-file...]   as the user: prints what's pending, exits 1 if anything is
+#   root/apply.sh apply [pkg-file...]   as root (setup.sh runs it through pkexec, or sudo in a terminal)
+# pkg-files are AUR packages setup.sh just built (packages.txt "aur:" lines), to install.
 # Everything is idempotent, so setup.sh only asks for a password when check finds work.
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
+mode=${1:-check}
+shift
+aur_built=("$@")
 
-packages=$(grep -v '^[[:space:]]*#' packages.txt)
+packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' packages.txt)
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
 changed() { ! cmp -s "$1" "/${1#root/}"; }
 shopt -s nullglob
 
-if [ "${1:-check}" = check ]; then
+if [ "$mode" = check ]; then
   pending=()
   [ -n "${missing// }" ] && pending+=("install: $missing")
-  for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf; do
+  [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
+  for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
+    root/etc/pacman.d/hooks/*.hook root/etc/mars/*; do
     changed "$f" && pending+=("${f#root}")
   done
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
+  mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   [ ${#pending[@]} -eq 0 ] && exit 0
   printf '%s\n' "${pending[@]}"
   exit 1
@@ -26,12 +33,31 @@ fi
 [ "$EUID" -eq 0 ] || { echo "apply runs as root (setup.sh does this)" >&2; exit 1; }
 set -e
 
+# pacman hooks and the scripts they run (root/etc/pacman.d/hooks, root/etc/mars), in place
+# before the installs below so their hooks fire
+for src in root/etc/mars/*; do
+  changed "$src" && install -Dm755 "$src" "/${src#root/}"
+done
+for src in root/etc/pacman.d/hooks/*.hook; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
+
+# Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
+# everything else anyway, and exit 1 at the end so setup.sh reports it.
+pkg_failed=0
 # -Syu, not -S: installing against a stale package db 404s, and -Sy alone is a
 # partial upgrade, which Arch doesn't support.
 if [ -n "${missing// }" ]; then
   # shellcheck disable=SC2086
-  pacman -Syu --needed --noconfirm $missing
+  pacman -Syu --needed --noconfirm $missing || pkg_failed=1
 fi
+# AUR packages setup.sh built; -U pulls their dependencies from the repos
+if [ ${#aur_built[@]} -gt 0 ]; then
+  pacman -U --needed --noconfirm "${aur_built[@]}" || pkg_failed=1
+fi
+
+# VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
+/etc/mars/vscode-patch
 
 # udev: power/charge-limit permissions for mars-power (root/etc/udev/rules.d)
 rules=0
@@ -61,4 +87,4 @@ for src in root/etc/keyd/*.conf; do
 done
 systemctl is-enabled -q keyd || systemctl enable --now keyd
 [ $keyd = 1 ] && keyd reload
-exit 0
+exit $pkg_failed
