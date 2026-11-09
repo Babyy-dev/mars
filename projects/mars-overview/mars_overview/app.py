@@ -17,8 +17,8 @@ from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 from . import capture, gpu, hypr, theme, touch
-from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, NAMESPACE, OPEN_AT, RESPAWN_S,
-                     SHOT_MM, TRAVEL_MM)
+from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, LIVE_OTHERS, LIVE_OTHERS_FPS, NAMESPACE,
+                     OPEN_AT, RESPAWN_S, SHOT_MM, TRAVEL_MM)
 from .view import Overview
 
 PIDFILE = os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-overview.pid"
@@ -78,7 +78,9 @@ class OverviewApp(Gtk.Application):
         self.view = None
         self.live = None
         self.gpu = None
+        self.gpu_others = None  # other workspaces' windows (LIVE_OTHERS)
         self.gpu_served = set()  # windows the GPU helper has delivered frames for
+        self.gpu_lost = set()    # windows it can't do (grim keeps those fresh instead)
         self.provider = None
         self.respawn_timer = 0
         self.swipe = None  # what the four fingers on the touchpad are doing: open/close/shot
@@ -204,7 +206,8 @@ class OverviewApp(Gtk.Application):
         windows = [(ws, w) for ws in model.workspaces for w in ws.windows if w.stable_id]
         capture.prune_thumbs({w.stable_id for _, w in windows})
         # Only the screen is captured before showing (~35ms): the zoom starts on it. Meanwhile
-        # the other cards get last time's pictures; live ones follow once the zoom is done.
+        # the other cards get last time's pictures. The current card goes live as soon as it
+        # shows (start_gpu); grim's fresh pictures follow once the zoom is done (start_live).
         others = [w for ws, w in windows if ws is not current]
         jobs = Jobs([lambda: capture.grab(["-o", model.monitor]), capture.wallpaper,
                      *[lambda sid=w.stable_id: capture.load_thumb(sid) for w in others]])
@@ -229,6 +232,7 @@ class OverviewApp(Gtk.Application):
         self.win.set_child(self.view)
         self.win.present()
         self.view.grab_focus()
+        self.start_gpu()
         if not tracking:  # a swipe moves it itself
             self.view.open()
 
@@ -241,21 +245,40 @@ class OverviewApp(Gtk.Application):
         return [(w.address, w.stable_id, full if ws.id == model.active else half)
                 for ws in model.workspaces for w in ws.windows if w.stable_id]
 
+    def current_windows(self, model):
+        current = model.workspace(model.active)
+        return [(w.address, w.stable_id) for w in (current.windows if current else []) if w.stable_id]
+
+    def start_gpu(self):
+        """The current workspace's windows live through the GPU helper from the moment the
+        overview shows, so they already play while the fingers drag it open (as they do
+        while dragging it closed). It's cheap (~0.5% of a core); grim waits for start_live."""
+        self.gpu_served = set()
+        self.gpu_lost = set()
+        mine = self.current_windows(self.view.model)
+        if mine and gpu.GpuLive.available():
+            self.gpu = gpu.GpuLive(mine, self.deliver_texture, self.gpu_gone)
+
     def start_live(self):
-        """The zoom is done: from now on keep the cards' pictures fresh. The current
-        workspace's windows live, through the GPU helper (or grim, again and again, without
-        it); every other window once."""
+        """The zoom is done: from now on keep the cards' pictures fresh with grim: every
+        window once, and again and again the current workspace's windows the GPU helper
+        can't show (all of them, without it). Grim waits until now because captures slow
+        each other down and would make the zoom stutter."""
         if not self.view:
             return
         model = self.view.model
-        current = model.workspace(model.active)
-        mine = [(w.address, w.stable_id) for w in (current.windows if current else []) if w.stable_id]
-        self.gpu_served = set()
-        if mine and gpu.GpuLive.available():
-            self.gpu = gpu.GpuLive(mine, self.deliver_texture, self.gpu_gone)
+        mine = {a for a, _ in self.current_windows(model)}
         self.live = capture.Live(self.deliver, model.px_width // 2)
-        self.live.set_jobs(self.live_jobs(model), loop=set() if self.gpu else {a for a, _ in mine})
+        jobs = self.live_jobs(model)
+        if self.gpu_lost:  # gone before grim started: full size, like gpu_gone does
+            jobs = [(a, sid, 0 if a in self.gpu_lost else w) for a, sid, w in jobs]
+        self.live.set_jobs(jobs, loop=(mine & self.gpu_lost) if self.gpu else mine)
         self.live.start()
+        others = [(w.address, w.stable_id) for ws in model.workspaces if ws.id != model.active
+                  for w in ws.windows if w.stable_id]
+        if LIVE_OTHERS and others and gpu.GpuLive.available():
+            # one that can't be captured this way keeps grim's picture from the pass above
+            self.gpu_others = gpu.GpuLive(others, self.deliver_texture, lambda _a: None, LIVE_OTHERS_FPS)
 
     def deliver(self, address, raw):
         # grim's picture of a window the GPU helper already shows live would be older
@@ -271,6 +294,7 @@ class OverviewApp(Gtk.Application):
     def gpu_gone(self, address):
         """The helper can't do this window: grim keeps it fresh instead."""
         self.gpu_served.discard(address)
+        self.gpu_lost.add(address)
         if self.live:  # full size again: it's the current card, not just a thumbnail
             self.live.set_jobs([(a, sid, 0 if a == address else w) for a, sid, w in self.live.jobs])
             self.live.loop.add(address)
@@ -285,9 +309,10 @@ class OverviewApp(Gtk.Application):
         if self.live:
             self.live.stop.set()
             self.live = None
-        if self.gpu:
-            self.gpu.stop()
-            self.gpu = None
+        for g in (self.gpu, self.gpu_others):
+            if g:
+                g.stop()
+        self.gpu = self.gpu_others = None
         self.win.set_visible(False)
         self.win.set_child(None)
         if self.view:

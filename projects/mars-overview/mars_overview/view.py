@@ -105,11 +105,15 @@ class Overview(Gtk.Widget):
         self.follow = None            # while fingers drive it: the p they're at (see track)
         self.last_frame = None
         self._dscale = 1.0
-        # While the grid is still, everything but the current card is one cached render node:
-        # a live frame then redraws only that card (see do_snapshot).
-        self._static = None
+        # While the grid is still, the background and each other card are cached render nodes:
+        # a live frame redraws only its own card (see do_snapshot). _static_gen invalidates
+        # them all; _card_gen[ws id] one card, when a picture on it changes.
+        self._static_bg = None
+        self._static_cards = {}       # ws id -> (its _card_gen, node)
         self._static_key = None
         self._static_gen = 0
+        self._card_gen = {}
+        self._owner = None            # window address -> ws id, for the current model
 
     def release(self):
         """Let go of everything once closed. The input handlers are this widget's own methods,
@@ -119,7 +123,8 @@ class Overview(Gtk.Widget):
         for c in [controllers.get_item(i) for i in range(controllers.get_n_items())]:
             self.remove_controller(c)
         self.textures = {}
-        self.shot = self.wall = self.backdrop = self._static = None
+        self.shot = self.wall = self.backdrop = self._static_bg = None
+        self._static_cards = {}
         self.anim = self.drag = self.press = None
         self.on_choose = self.on_move = self.on_close = self.on_opened = None
 
@@ -130,6 +135,7 @@ class Overview(Gtk.Widget):
         self.composed = True  # windows moved: the screenshot is out of date
         self._layout = None
         self._static_gen += 1
+        self._owner = None
         if self.sel is not None and not model.workspace(self.sel):
             self.sel = model.active
         self.queue_draw()
@@ -139,10 +145,12 @@ class Overview(Gtk.Widget):
         self.textures.update(textures)
         if live:
             self.live.update(textures)
-        current = self.model.workspace(self.model.active)
-        mine = {w.address for w in current.windows} if current else set()
-        if any(a not in mine for a in textures):
-            self._static_gen += 1  # a picture on another card changed: redraw the cached grid
+        if self._owner is None:
+            self._owner = {w.address: ws.id for ws in self.model.workspaces for w in ws.windows}
+        for a in textures:  # a picture on another card changed: redraw that card's cache
+            ws_id = self._owner.get(a)
+            if ws_id is not None and ws_id != self.model.active:
+                self._card_gen[ws_id] = self._card_gen.get(ws_id, 0) + 1
         self.queue_draw()
 
     # ---- layout -----------------------------------------------------------
@@ -420,18 +428,32 @@ class Overview(Gtk.Widget):
             return r[0] * k + dx, r[1] * k + dy, r[2] * k, r[3] * k
 
         if e >= 1 and self.anim is None and self.follow is None and not self.drag:
-            # The grid, still: only the current card changes from frame to frame (live). The
-            # rest is the same node as last frame, so GTK neither rebuilds nor repaints it.
-            key = (W, H, self.hover, self.hover_win, self.sel, self._static_gen)
+            # The grid, still: only cards with a new live frame change from frame to frame. The
+            # rest are the same nodes as last frame, so GTK neither rebuilds nor repaints them.
+            key = (W, H, self.hover, self.hover_win, self.sel, self.zoom_ws, self._static_gen)
             if key != self._static_key:
+                self._static_bg, self._static_cards, self._static_key = None, {}, key
+            if self._static_bg is None:
                 snap = Gtk.Snapshot()
                 self.draw_background(snap, W, H)
-                for ws, r in cards:
+                self._static_bg = snap.to_node() or False
+            if self._static_bg:
+                s.append_node(self._static_bg)
+            for ws, r in cards:
+                gen = self._card_gen.get(ws.id, 0)
+                cached = self._static_cards.get(ws.id)
+                if not cached or cached[0] != gen:
+                    snap = Gtk.Snapshot()
                     self.draw_card(snap, ws, place(r), e, k)
-                self._static, self._static_key = snap.to_node(), key
-            if self._static:
-                s.append_node(self._static)
+                    cached = self._static_cards[ws.id] = (gen, snap.to_node())
+                if cached[1]:
+                    s.append_node(cached[1])
         else:
+            # Moving: drop the cache. Its nodes hold old live frames, and a window's GPU
+            # buffers come back only once nothing holds them (gpu.release), so a kept node
+            # would stall that window's capture until the grid stands still again.
+            if self._static_key is not None:
+                self._static_bg, self._static_cards, self._static_key = None, {}, None
             self.draw_background(s, W, H)
             for ws, r in cards:
                 self.draw_card(s, ws, place(r), e, k)

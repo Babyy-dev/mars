@@ -1,13 +1,15 @@
 """Hyprland over its socket (no hyprctl process per call), and the overview's model:
 which workspaces to show and where each window sits in them."""
 
-import json
 import os
 import re
 import socket
 from types import SimpleNamespace
 
 from .config import PERSISTENT, WAYBAR_CONFIG
+
+# json is imported where it's used, only while an overview opens: the waiting app would carry
+# it for nothing. (re and socket cost nothing here: PyGObject's GLib loads them anyway.)
 
 
 def request(cmd: str) -> str:
@@ -22,6 +24,7 @@ def request(cmd: str) -> str:
 
 
 def query(what: str):
+    import json
     return json.loads(request(f"j/{what}"))
 
 
@@ -56,6 +59,7 @@ class Model(SimpleNamespace):
 
 def waybar_labels() -> tuple[dict[str, str], str | None]:
     """The bar's workspace labels (hyprland/workspaces format-icons), so tiles read the same."""
+    import json
     try:
         with open(WAYBAR_CONFIG) as f:
             text = f.read()

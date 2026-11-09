@@ -35,15 +35,16 @@ class GpuLive:
     def available() -> bool:
         return os.path.isfile(HELPER) and os.access(HELPER, os.X_OK)
 
-    def __init__(self, windows, deliver, on_gone):
+    def __init__(self, windows, deliver, on_gone, fps=config.LIVE_FPS):
         """windows: [(address, stable_id)]. deliver(address, texture) for each new frame;
         on_gone(address) when a window can't be captured this way (closed, no format...)."""
         self.addresses = [a for a, _ in windows]
         self.deliver, self.on_gone = deliver, on_gone
+        self.min_gap_s = 1 / fps
         self.bufs: dict[tuple[int, int], Buf] = {}
         self.closed = False
         self.last_shown: dict[int, float] = {}  # window -> when its last frame went to GTK
-        self.held: dict[int, int] = {}          # window -> a frame waiting for its turn (LIVE_FPS)
+        self.held: dict[int, int] = {}          # window -> a frame waiting for its turn (fps)
         import subprocess  # only while open: see capture.grab
         parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.proc = subprocess.Popen([HELPER, str(child.fileno()), *[s for _, s in windows]],
@@ -83,9 +84,9 @@ class GpuLive:
         return False
 
     def pace(self, win, buf):
-        """At most LIVE_FPS frames a second per window: a frame that comes sooner waits for
+        """At most `fps` frames a second per window: a frame that comes sooner waits for
         its turn (and the helper with it: it has no free buffer until then)."""
-        wait_s = 1 / config.LIVE_FPS - (GLib.get_monotonic_time() / 1e6 - self.last_shown.get(win, 0))
+        wait_s = self.min_gap_s - (GLib.get_monotonic_time() / 1e6 - self.last_shown.get(win, 0))
         if wait_s <= 0:
             self.frame(win, buf)
             return

@@ -18,6 +18,11 @@ CLOSE_MS = 240  # zoom into the chosen one
 CAPTURE_WAIT_S = 0.3  # show the overview by then even if the screen capture hasn't answered
 LIVE_CYCLE_S = 0.3    # without the GPU helper: how often grim refreshes the current windows
 LIVE_FPS = 30         # with it: the most frames a second a live window gets
+# Other workspaces' windows live too (experimental), through a second helper started once
+# the zoom is done. Hyprland redraws a hidden window for every capture, changed or not, so
+# each costs compositor and GPU time while the overview is open (never while it's closed).
+LIVE_OTHERS = True
+LIVE_OTHERS_FPS = 20  # they're small cards: a lower rate is plenty
 RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~21MB)
 
 # Four-finger swipes (read from the touchpad, see touch.py)
