@@ -1,11 +1,36 @@
 #!/usr/bin/env bash
 # Run as yourself, not with sudo: everything here is per-user (~, systemctl --user,
-# the Hyprland session). The few system files below ask for sudo on their own.
+# the Hyprland session). The system half (root/apply.sh) asks for a password itself.
 if [ "$EUID" -eq 0 ]; then
   echo "setup.sh: run it as your user, without sudo (it asks for sudo itself when needed)" >&2
   exit 1
 fi
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
+# Keeping a second machine current is `git pull` + SUPER+SHIFT+R (this script), so
+# everything a change needs has to happen here: packages, system files, builds,
+# links, services, daemons. Per-machine files stay untracked (monitors.conf).
+
+# System half first (root/apply.sh): missing packages.txt packages, root/etc files.
+# Asks for a password only when something is pending: a polkit dialog when run from
+# the keybind, sudo in a terminal.
+if ! pending=$(root/apply.sh check); then
+  notify-send "setup.sh needs your password" "$pending"
+  hypr_before=$(pacman -Q hyprland 2>/dev/null)
+  if [ -t 0 ]; then
+    sudo root/apply.sh apply
+  else
+    pkexec "$PWD/root/apply.sh" apply >"${XDG_CACHE_HOME:-$HOME/.cache}/mars-setup-root.log" 2>&1
+  fi
+  case $? in
+    0) ;;
+    126|127) notify-send "setup.sh: skipped system changes" "$pending" ;;
+    *) notify-send -u critical "setup.sh: system changes failed" \
+         "see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log" ;;
+  esac
+  [ "$(pacman -Q hyprland 2>/dev/null)" != "$hypr_before" ] &&
+    notify-send -u critical "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
+fi
 
 # Render theme/palette.toml first: the configs stowed below import its output.
 if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
@@ -14,21 +39,21 @@ if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
   exit 1
 fi
 
-stow zsh
+stow -R zsh
 mars-reset-zsh
 
-stow anyrun
+stow -R anyrun
 
 # systemd ignores a drop-in dir that is itself a symlink, so make it real and let
 # stow link just the .conf inside (see ghostty/.config/systemd/user/*.service.d).
 d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
-stow ghostty
+stow -R ghostty
 systemctl --user daemon-reload
 killall -SIGUSR2 ghostty
 
-stow btop
+stow -R btop
 pkill -SIGUSR2 btop
 
 # mars-press Hyprland plugin (experimental); must exist before the reload below
@@ -36,17 +61,38 @@ make -s -C projects/mars-press install || notify-send -u critical "mars-press fa
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 make -s -C projects/mars-caret install || notify-send -u critical "mars-caret failed to build"
 
-stow hypr
+# monitors.conf is per machine (nwg-displays writes it; untracked). Start new
+# machines on a plain default.
+[ -e hypr/.config/hypr/monitors.conf ] ||
+  printf '%s\n' '# Per machine, not in git. nwg-displays overwrites this.' 'monitor = , preferred, auto, auto' \
+    >hypr/.config/hypr/monitors.conf
+stow -R hypr
 mars-restart-app hypridle
 hyprctl reload
+# exec-once only runs at login, so start mars daemons that autostart.conf gained
+# since then. "--daemon" launchers are single-instance; others are checked first.
+grep -oP '^exec-once\s*=\s*uwsm-app -- \Kmars-.*' hypr/.config/hypr/autostart.conf | while read -r cmd; do
+  name=${cmd%% *}
+  case $cmd in
+    *--daemon*) ;;
+    *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
+  esac
+  hyprctl dispatch exec "uwsm-app -- $cmd" >/dev/null
+done
 pkill -x swaybg
 setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
 
-stow swaync
+stow -R swaync
 mars-restart-app swaync
 mars-restart-app swaync-client
 
-stow mars
+stow -R mars
+# A service deleted upstream leaves its enable link (absolute, into this repo) dangling:
+# stop it and drop the link.
+find ~/.config/systemd/user -xtype l -lname "$PWD/*" | while read -r l; do
+  systemctl --user stop "${l##*/}" 2>/dev/null
+  rm "$l"
+done
 systemctl --user daemon-reload
 systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
@@ -61,51 +107,20 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
-# System files that can't be stowed into $HOME (udev wants them root-owned).
-# Only asks for sudo when one is missing or out of date.
-for src in root/etc/udev/rules.d/*.rules; do
-  dst="/${src#root/}"
-  cmp -s "$src" "$dst" && continue
-  sudo install -Dm644 "$src" "$dst" &&
-    sudo udevadm control --reload &&
-    sudo udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=platform-profile --subsystem-match=powercap &&
-    sudo udevadm trigger --action=bind --subsystem-match=platform --property-match=DRIVER=samsung-galaxybook
-done
-
-# hwdb: Fn+F5 as F21, so it gets through keyd (root/etc/udev/hwdb.d).
-for src in root/etc/udev/hwdb.d/*.hwdb; do
-  dst="/${src#root/}"
-  cmp -s "$src" "$dst" && continue
-  sudo install -Dm644 "$src" "$dst" &&
-    sudo systemd-hwdb update &&
-    sudo udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
-done
-
-# keyd turns the Copilot key back into Right Ctrl (root/etc/keyd). Install it
-# once with `sudo pacman -S keyd`; until then this is skipped.
-if command -v keyd >/dev/null; then
-  systemctl is-enabled -q keyd || sudo systemctl enable --now keyd
-  for src in root/etc/keyd/*.conf; do
-    dst="/${src#root/}"
-    cmp -s "$src" "$dst" && continue
-    sudo install -Dm644 "$src" "$dst" && sudo keyd reload
-  done
-fi
-
-stow swayosd
+stow -R swayosd
 mars-restart-app swayosd-server
 
-stow uwsm
+stow -R uwsm
 ./uwsm/.config/uwsm/env
 
-stow waybar
+stow -R waybar
 mars-restart-app waybar
 
 # mars-overview's live window capture (C). Optional: without it the overview uses grim.
 make -s -C projects/mars-overview/capture ||
   echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
 
-stow vscode
-stow electron
+stow -R vscode
+stow -R electron
 
 # stow icons
