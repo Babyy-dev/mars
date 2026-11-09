@@ -1,6 +1,8 @@
 [Unit]
 Description=Fn-key actions the Galaxy Book only reports over ACPI (camera, lock)
-After=graphical-session-pre.target
+# graphical-session.target, not -pre: only then has uwsm exported WAYLAND_DISPLAY,
+# which hyprlock (Fn+F12) needs. Started earlier, it aborts and nothing locks.
+After=graphical-session.target
 PartOf=graphical-session.target
 ConditionPathExists=/run/acpid.socket
 
