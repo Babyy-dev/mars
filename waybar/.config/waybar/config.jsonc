@@ -7,7 +7,8 @@
     "height": 30,
     "modules-left": [
         "custom/logo",
-        "clock"
+        "clock",
+        "custom/media"
     ],
     "modules-center": [
         "hyprland/workspaces"
@@ -25,6 +26,15 @@
         "exec": "mars-toggle-screen-record waybar",
         "return-type": "json",
         "on-click": "mars-toggle-screen-record"
+    },
+    // What's playing (mars-media); hidden when nothing is. Click: panel, middle: play/pause, scroll: skip
+    "custom/media": {
+        "exec": "mars-media waybar",
+        "return-type": "json",
+        "on-click": "mars-media",
+        "on-click-middle": "mars-media play-pause",
+        "on-scroll-down": "mars-media next",
+        "on-scroll-up": "mars-media previous"
     },
     "custom/logo": {
         "format": "",

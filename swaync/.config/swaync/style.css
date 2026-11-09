@@ -24,11 +24,8 @@
 /* Approx rgba(255, 255, 255, 0.09) */
 @define-color icon_primary @theme_fg;
 @define-color icon_secondary rgba(215, 220, 225, 0.88);
-@define-color slider_trough_bg rgba(50, 55, 65, 0.35);
-@define-color slider_thumb_bg white;
 @define-color close_button_bg rgba(110, 110, 115, 0.15);
 @define-color close_button_hover_bg rgba(130, 130, 135, 0.30);
-@define-color mpris_player_bg rgba(0, 0, 0, 0.5);
 
 /* ── Base Reset ───────────────────────────────────────────────────── */
 * {
@@ -57,9 +54,6 @@
 }
 
 /* ── 3. Widget Modules ───────────────────────────────────────────── */
-.widget-mpris,
-.widget-volume,
-.widget-backlight,
 .widget-buttons-grid,
 .control-center-list>box>*:not(.widget-title) {
     background-color: @module_bg;
@@ -67,11 +61,6 @@
     padding: 18px;
     margin-bottom: 14px;
     border: 1px solid @border_medium;
-}
-
-.widget-volume,
-.widget-backlight {
-    padding: 14px 18px;
 }
 
 .widget-buttons-grid {
@@ -115,107 +104,7 @@
     background-color: @button_hover_bg;
 }
 
-/* ── 4. MPRIS Widget ────────────────────────────────────────────── */
-.widget-mpris {
-    padding: 0;
-    border: none;
-
-    border-radius: 18px;
-    background: transparent;
-}
-
-.widget-mpris .widget-mpris-player {
-    background-color: @mpris_player_bg;
-    border-radius: 12px;
-    border: 1px solid @border_medium;
-    padding: 16px;
-}
-
-.widget-mpris .widget-mpris-album-art {
-    background: none;
-    min-width: 60px;
-    min-height: 60px;
-    border-radius: 16px;
-    margin-right: 12px;
-}
-
-.widget-mpris .widget-mpris-title {
-    font-size: 20px;
-    font-weight: 600;
-    color: @theme_fg;
-    margin-bottom: 4px;
-    background: none;
-}
-
-.widget-mpris .widget-mpris-subtitle {
-    font-size: 16px;
-    color: @theme_fg_secondary;
-    background: none;
-}
-
-.widget-mpris .widget-mpris-player button {
-    all: unset;
-    background: transparent;
-    border-radius: 50%;
-    padding: 7px;
-    color: @icon_secondary;
-    font-size: 16px;
-    min-width: 34px;
-    min-height: 34px;
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.widget-mpris .widget-mpris-player button:hover {
-    background-color: @button_hover_bg;
-    color: @icon_primary;
-}
-
-.widget-mpris .widget-mpris-player button:disabled {
-    color: alpha(@icon_secondary, 0.3);
-}
-
-/* ── 5. Sliders (Volume, Backlight) ─────────────────────────────── */
-.widget-volume label,
-.widget-backlight label {
-    font-size: 24px;
-    color: @icon_primary;
-    min-width: 24px;
-    margin-right: 14px;
-}
-
-scale trough {
-    min-height: 12px;
-    border-radius: 6px;
-    background-color: @slider_trough_bg;
-}
-
-scale trough progress {
-    min-height: 12px;
-    border-radius: 6px;
-    background-color: @accent_color;
-    transition: background-color 0.15s ease;
-}
-
-scale:hover trough progress {
-    background-color: @accent_color;
-}
-
-trough highlight {
-    padding: 5px;
-    background: @accent_color;
-    border-radius: 20px;
-    box-shadow: 0 0 5px rgba(0, 0, 0, .5);
-    transition: all 0.7s ease;
-}
-
-scale slider {
-    min-width: 14px;
-    min-height: 14px;
-    border-radius: 7px;
-    background-color: @slider_thumb_bg;
-}
-
-/* ── 6. Button Grid ─────────────────────────────────────────────── */
+/* ── 4. Button Grid ─────────────────────────────────────────────── */
 .widget-buttons-grid>flowbox {
     padding: 0;
     background: none;
@@ -250,7 +139,7 @@ scale slider {
     background-color: @accent_color_hover;
 }
 
-/* ── 7. Notification Center ─────────────────────────────────────── */
+/* ── 5. Notification Center ─────────────────────────────────────── */
 .control-center-list {
     padding-bottom: 1px;
     background-color: transparent;
@@ -322,7 +211,7 @@ scale slider {
     /* <<< THIS LINE controls the rounding */
 }
 
-/* ── 8. Floating Notifications ─────────────────────────────────── */
+/* ── 6. Floating Notifications ─────────────────────────────────── */
 .floating-notifications .notification-row {
     margin-bottom: 12px;
 }

@@ -38,18 +38,6 @@
       "clear-all-button": true,
       "button-text": "Clear"
     },
-    "mpris": {
-      "image-size": 80,
-      "image-radius": 10
-    },
-    "volume": {
-      "label": "",
-      "step": 5
-    },
-    "backlight": {
-      "label": "󰃞",
-      "step": 5
-    },
     "buttons-grid": {
       "actions": [
         {

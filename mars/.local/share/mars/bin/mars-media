@@ -1,0 +1,2649 @@
+#!/usr/bin/env python3
+"""mars-media: what's playing, in the bar and in a panel under it.
+
+  mars-media                 toggle the panel
+  mars-media waybar          stream the bar module as JSON
+  mars-media play-pause | next | previous
+                             act on the player the bar shows (a burst of
+                             scroll events on the bar skips only once)
+
+Any MPRIS player counts: browsers, Spotify, mpv with mpv-mpris. The bar and
+panel show the player that most recently started playing. Picking another in
+the panel's tabs sticks until some player starts playing.
+That choice is kept in $XDG_RUNTIME_DIR/mars-media-player, so the bar, the
+panel and the commands above all act on the same player.
+
+Panel: art, title, seek bar, controls; the art's colour tints it. With cava
+installed, soft hills rise from the seek line with the music (One UI's Now Bar).
+  Space  play/pause     ←/→  seek 5 s     Esc / click outside  close
+
+Lock screen: One UI's Now Bar, a pill that a click opens into a card. The
+bar feed keeps ~/.cache/mars-media/lock/ drawn for hyprlock.conf, and pokes a
+running hyprlock (SIGUSR2) to reread it when the music changes.
+  mars-media lock-click WHAT   what hyprlock runs when it's clicked
+
+Album art: Firefox/Zen hand over a local file. Spotify and Chromium hand over
+a URL, which is downloaded once into ~/.cache/mars-media.
+"""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
+CHOICE = RUNTIME / "mars-media-player"    # instance name of the player shown
+KNOWN = RUNTIME / "mars-media-tracks.json"  # per player: art/length its current track had
+CLOCK = RUNTIME / "mars-media-clock.json"   # per player: our own clock for its position
+OFFSET = RUNTIME / "mars-media-offset.json"  # the current song's lyrics shift, so reopening (or the lock screen) keeps it
+FROZEN_AFTER = 1.5  # s a playing player's position may stand still before we stop believing it
+SKIP_STAMP = RUNTIME / "mars-media-skip"  # mtime = last skip, for the scroll debounce
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mars-media"
+CACHE_KEEP = 40      # downloaded covers kept
+LOCK = CACHE / "lock"  # the lock screen's Now Bar, drawn for hyprlock.conf (see LockScreen)
+LOCK_STATE = LOCK / "state"  # "closed": the pill; "open": the card; "lyrics": the card, flipped
+LOCK_CLICKED = LOCK / "clicked"  # mtime = when a click last landed on one of its widgets
+LOCK_CLICK_OWNED = 0.4  # s after a click changed LOCK_STATE that other clicks are ignored
+LOOKUPS_KEEP = 500   # cached lyrics / SponsorBlock answers kept, each
+SKIP_DEBOUNCE = 0.7  # s; a touchpad scroll is a burst of events
+BAR_CHARS = 32
+APP_ID = "dev.marsian.media"
+GLYPH = "\U000F075A"  # 󰝚
+ICON_PREV, ICON_NEXT = "\U000F045F", "\U000F0211"  # 󰑟 󰈑, Apple's double triangles
+ICON_PLAY, ICON_PAUSE = "\U000F040A", "\U000F03E4"  # 󰐊 󰏤
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def read_choice() -> str:
+    try:
+        return CHOICE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def clip(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def control(cmd: str) -> int:
+    """play-pause / next / previous on the shown player, through the playerctl CLI
+    (no need to load the library for a one-shot command)."""
+    if cmd in ("next", "previous"):
+        try:
+            if time.time() - SKIP_STAMP.stat().st_mtime < SKIP_DEBOUNCE:
+                return 0
+        except OSError:
+            pass
+        SKIP_STAMP.touch()
+    name = read_choice()
+    if name and subprocess.run(["playerctl", "-p", name, cmd], capture_output=True).returncode == 0:
+        return 0
+    return subprocess.run(["playerctl", cmd], capture_output=True).returncode
+
+
+if __name__ == "__main__" and sys.argv[1:2] and sys.argv[1] in ("play-pause", "next", "previous"):
+    sys.exit(control(sys.argv[1]))
+
+
+def set_lock_state(state: str):
+    LOCK.mkdir(parents=True, exist_ok=True)
+    tmp = LOCK / "state.part"
+    tmp.write_text(state)
+    tmp.rename(LOCK_STATE)
+
+
+def lock_click(what: str) -> int:
+    """A click on the lock screen's Now Bar. hyprlock runs the onclick of every
+    widget under the pointer, the hidden state's too (they're transparent, not
+    gone), and the backdrop's, which is under everything. So: act only for the
+    shown state's widgets; ignore everything for a moment after a click switched
+    states (that click was this one); and the backdrop acts only if nothing
+    else did, after waiting to see.
+      open                     the pill's cover or title: open the card
+      card                     the card's cover: flip it between the cover and the lyrics
+      outside                  the backdrop: shut the card
+      card-seek                the seek bar: nothing, but it's not outside
+      [card-]play-pause | next | previous   the pill's or the card's controls"""
+    try:
+        state, changed = LOCK_STATE.read_text().strip(), LOCK_STATE.stat().st_mtime
+    except OSError:
+        state, changed = "closed", 0.0
+    if time.time() - changed < LOCK_CLICK_OWNED:
+        return 0
+    on_card = what == "outside" or what.startswith("card")
+    if on_card == (state not in ("open", "lyrics")):
+        return 0
+    if what == "outside":
+        start = time.time()
+        time.sleep(LOCK_CLICK_OWNED / 2)
+        try:
+            if LOCK_CLICKED.stat().st_mtime > start - LOCK_CLICK_OWNED:
+                return 0  # it was on something
+        except OSError:
+            pass
+        set_lock_state("closed")
+        return 0
+    LOCK_CLICKED.touch()
+    if what == "open":
+        set_lock_state("open")
+    elif what == "card":
+        set_lock_state("lyrics" if state == "open" else "open")
+    elif what != "card-seek":
+        return control(what.removeprefix("card-"))
+    return 0
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["lock-click"] and len(sys.argv) == 3:
+    sys.exit(lock_click(sys.argv[2]))
+
+
+import gi  # noqa: E402
+
+gi.require_version("Playerctl", "2.0")
+from gi.repository import Gio, GLib, Playerctl  # noqa: E402
+
+PLAYING = Playerctl.PlaybackStatus.PLAYING
+PAUSED = Playerctl.PlaybackStatus.PAUSED
+
+
+def track(player) -> dict:
+    """The current track's metadata, flattened."""
+    try:
+        meta = player.props.metadata
+        d = meta.unpack() if meta else {}
+    except GLib.Error:
+        d = {}
+    artist = d.get("xesam:artist") or []
+    artist = ", ".join(artist) if isinstance(artist, list) else str(artist)
+    title = d.get("xesam:title") or ""
+    if not title and d.get("xesam:url"):  # a bare file in a video player
+        title = unquote(Path(urlparse(d["xesam:url"]).path).name)
+    try:
+        length = int(d.get("mpris:length") or 0) / 1e6
+    except (TypeError, ValueError):
+        length = 0.0
+    return {"title": title, "artist": artist, "album": d.get("xesam:album") or "",
+            "length": length, "art": d.get("mpris:artUrl") or "", "url": d.get("xesam:url") or ""}
+
+
+def youtube_id(url: str) -> str:
+    u = urlparse(url)
+    host = u.hostname or ""
+    if host == "youtu.be":
+        vid = u.path.strip("/")
+    elif host.endswith("youtube.com"):
+        vid = (parse_qs(u.query).get("v") or [""])[0]
+    else:
+        return ""
+    return vid if re.fullmatch(r"[\w-]{6,20}", vid) else ""
+
+
+def youtube_thumb(url: str) -> str:
+    """The video's thumbnail, for a YouTube page that never said what its art is."""
+    vid = youtube_id(url)
+    return f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg" if vid else ""
+
+
+_identities: dict[str, str] = {}
+
+
+def identity(player) -> str:
+    """The player's own name for itself ("Spotify", "Mozilla Zen"), else its bus name."""
+    instance = player.props.player_instance
+    if instance not in _identities:
+        name = player.props.player_name.capitalize()
+        try:
+            proxy = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SESSION,
+                Gio.DBusProxyFlags.DO_NOT_AUTO_START | Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS,
+                None, f"org.mpris.MediaPlayer2.{instance}", "/org/mpris/MediaPlayer2",
+                "org.mpris.MediaPlayer2", None)
+            value = proxy.get_cached_property("Identity")
+            if value and value.unpack():
+                name = value.unpack()
+        except GLib.Error:
+            pass
+        name = re.sub(r"^Mozilla\s+", "", name)  # Zen calls itself "Mozilla zen"
+        _identities[instance] = name[:1].upper() + name[1:]
+    return _identities[instance]
+
+
+def download(url: str) -> bytes:
+    import urllib.request  # here: it pulls in ssl, ~4 MB the always-on bar feed never needs
+    req = urllib.request.Request(url, headers={"User-Agent": "mars-media/1.0"})
+    with urllib.request.urlopen(req, timeout=8) as res:
+        return res.read(8 << 20)
+
+
+def art_file(url: str, fetch: bool = True) -> Path | None:
+    """A local path for an mpris:artUrl, downloading (blocking) web covers once."""
+    if url.startswith("file://"):
+        path = Path(unquote(urlparse(url).path))
+        return path if path.is_file() else None
+    if not url.startswith(("https://", "http://")):
+        return None
+    path = CACHE / hashlib.sha1(url.encode()).hexdigest()
+    if path.exists() or not fetch:
+        return path if path.exists() else None
+    try:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        try:
+            data = download(url)
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or "/maxresdefault.jpg" not in url:
+                raise
+            data = download(url.replace("/maxresdefault.jpg", "/mqdefault.jpg"))  # older videos
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.rename(path)
+    except OSError as e:
+        log(f"mars-media: cover download failed: {e}")
+        return None
+    prune(CACHE, CACHE_KEEP)
+    return path
+
+
+def fmt_time(s: float) -> str:
+    s = max(0, int(s))
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def prune(folder: Path, keep: int):
+    """Keep only the newest `keep` files in folder (its subfolders are left alone)."""
+    try:
+        files = sorted((p for p in folder.iterdir() if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in files[keep:]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def coalesced(fn):
+    """A function that runs fn once, when the main loop is next idle, however
+    many times it's called before then: a burst of player signals is one update."""
+    pending = False
+
+    def run():
+        nonlocal pending
+        pending = False
+        fn()
+        return GLib.SOURCE_REMOVE
+
+    def request(*_):
+        nonlocal pending
+        if not pending:
+            pending = True
+            GLib.idle_add(run)
+
+    return request
+
+
+# ── non-music sections (SponsorBlock) ────────────────────────────────────────
+
+SPONSORBLOCK = "https://sponsor.ajay.app/api/skipSegments/"
+NON_MUSIC = CACHE / "nonmusic"
+NON_MUSIC_TTL = 6 * 3600  # s; segments get submitted over time
+# Used only when a video has no "music_offtopic" segments. Leaves out "filler" (a
+# music video's dance break) and "interaction"/"preview" (they sit over music).
+FALLBACK_CUTS = ("intro", "outro", "selfpromo", "sponsor")
+
+
+def non_music(url: str) -> list[tuple[float, float]]:
+    """Blocking. The non-music stretches of a YouTube music video (a label's intro
+    like Saregama's Carvaan jingle, a skit, the outro) as sorted, merged (start,
+    end) pairs. They're SponsorBlock's crowd-sourced "music_offtopic" segments,
+    the ones YouTube Music skippers and Morphe/ReVanced use, else the video's
+    intro/outro/self-promotion/sponsor segments. Asked for by the first
+    4 hex digits of the video ID's SHA-256, so SponsorBlock never learns which
+    video it is."""
+    vid = youtube_id(url)
+    if not vid:
+        return []
+    cached = NON_MUSIC / f"{vid}.json"
+    try:
+        hit = json.loads(cached.read_text())
+        if time.time() - hit["at"] < NON_MUSIC_TTL:
+            return [tuple(seg) for seg in hit["segments"]]
+    except (OSError, ValueError, KeyError):
+        pass
+    prefix = hashlib.sha256(vid.encode()).hexdigest()[:4]
+    query = urllib.parse.urlencode({"categories": json.dumps(["music_offtopic", *FALLBACK_CUTS])})
+    try:
+        videos = json.loads(download(f"{SPONSORBLOCK}{prefix}?{query}"))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:  # 404: nothing for any video with this prefix
+            log(f"mars-media: SponsorBlock: {e}")
+            return []
+        videos = []
+    except (OSError, ValueError) as e:
+        log(f"mars-media: SponsorBlock: {e}")
+        return []  # offline: don't cache
+    segs = [seg for v in videos if v.get("videoID") == vid for seg in v.get("segments", [])]
+    picked = [seg for seg in segs if seg.get("category") == "music_offtopic"]
+    if not picked:  # nobody filed it as non-music; a label's jingle often goes in as "selfpromo"
+        picked = [seg for seg in segs if seg.get("category") in FALLBACK_CUTS]
+    spans = sorted(tuple(seg["segment"]) for seg in picked)
+    merged: list[list[float]] = []
+    for a, b in spans:  # several people's submissions can overlap
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    try:
+        NON_MUSIC.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps({"at": time.time(), "segments": merged}))
+    except OSError:
+        pass
+    prune(NON_MUSIC, LOOKUPS_KEEP)
+    return [tuple(seg) for seg in merged]
+
+
+def to_song(t: float, cuts: list) -> float:
+    """Video time -> time into the music, leaving the non-music sections out."""
+    cut = 0.0
+    for a, b in cuts:
+        if t <= a:
+            break
+        cut += min(t, b) - a
+    return t - cut
+
+
+def to_video(t: float, cuts: list) -> float:
+    """Time into the music -> video time: the inverse of to_song."""
+    for a, b in cuts:
+        if t >= a:
+            t += b - a
+    return t
+
+
+# ── lyrics (LRCLIB: free, no key) ─────────────────────────────────────────────
+
+LRCLIB = "https://lrclib.net/api/"
+LYRICS = CACHE / "lyrics"
+LYRICS_LEAD = 0.25   # s; light a line up this early, it reads as on time
+LYRICS_SLACK = 4         # s a version may run longer/shorter than what's playing and still be synced
+LYRICS_RETRY = 24 * 3600  # s before asking again about a track LRCLIB didn't have
+NOISE = (r"official|video|audio|lyrics?|lyrical|letra|visuali[sz]er|m/?v|hd|4k|hq|remaster(?:ed)?"
+         r"|colou?r coded|explicit|clean")
+# A label's "Song - Lyrical (Full Version) | Film | Singers": what follows the dash is
+# the upload's kind, not the song (nor is the part before it an artist).
+UPLOAD_KIND = (r"\s+-\s+(?:lyrical|lyrics?(?:\s+video)?|full\s+(?:version|song|video|audio)"
+               r"|(?:official\s+)?(?:lyric(?:al)?\s+)?(?:video|audio)\s+song|title\s+track"
+               r"|from\s+[\"“'])\b.*$")
+
+
+UPLOAD_LEAD = (r"^(?:official\s+)?(?:lyrical|lyrics?|full|video|audio)(?:\s+(?:video|song|audio))?"
+               r"\s*[:|\-–]\s+")  # "Lyrical : Song", "Full Video - Song"
+UPLOAD_TAIL = r"\s+(?:(?:full|video|audio|title|lyrical)\s+)?song$"  # "Song Full Song", "Song Video Song"
+
+
+def clean_title(title: str) -> str:
+    """A YouTube upload's song name without what the upload calls itself:
+    "(Official Video)", " - Lyrical", "Lyrical : ", " Video Song"."""
+    title = re.sub(rf"\s*[(\[][^)\]]*\b(?:{NOISE})\b[^)\]]*[)\]]", "", title, flags=re.I)
+    title = re.sub(UPLOAD_KIND, "", title, flags=re.I)
+    title = re.sub(UPLOAD_LEAD, "", title.strip(), flags=re.I)
+    return re.sub(UPLOAD_TAIL, "", title, flags=re.I).strip()
+
+
+def title_parts(title: str, channel: str) -> tuple[list[str], bool]:
+    """A YouTube title's " | "-separated parts, and whether a show's were dropped:
+    "Show | Season 2 | Song | Singers" from the channel "Show Official" is
+    ["Song", "Singers"], True."""
+    parts = re.split(r"\s+[|｜]\s+", title)
+    if len(parts) > 2:
+        channel = channel.strip().lower()
+        song = [x for x in parts if not re.fullmatch(r"(?:season|series|episode|ep\.?)\s*\d+", x.strip(), re.I)
+                and not (channel and x.strip().lower() in channel)]
+        if 2 <= len(song) < len(parts):
+            return song, True
+    return parts, False
+
+
+def lyrics_query(info: dict) -> tuple[str, str]:
+    """(artist, title) to look up. YouTube titles carry the artist ("Artist - Song
+    (Official Video) | Show"), and the channel is no artist ("artistVEVO")."""
+    title, artist = info["title"], info["artist"]
+    youtube = bool(youtube_thumb(info["url"]))
+    parts, show = title_parts(title, artist)
+    title = parts[0]
+    if show:  # the show's channel is no artist; its singers are
+        artist = re.split(r"\s+(?:x|&|and|feat\.?|ft\.?)\s+|\s*,\s*", parts[1], flags=re.I)[0]
+    title = clean_title(title) if youtube else re.sub(
+        rf"\s*[(\[][^)\]]*\b(?:{NOISE})\b[^)\]]*[)\]]", "", title, flags=re.I)
+    if youtube and " - " in title:
+        artist, title = title.split(" - ", 1)
+    elif not youtube:  # "Song - Remastered 2011"
+        title = re.sub(r"\s+-\s+[^-]*\b(?:remaster(?:ed)?|version|edit|mix|live|mono)\b.*$", "", title, flags=re.I)
+    artist = re.sub(r"(?:vevo|\s+-\s+topic|\s+official)$", "", artist.split(",")[0].strip(), flags=re.I)
+    title = re.sub(r"\s*[(\[]?\b(?:ft|feat)\b\.?\s.*$", "", title, flags=re.I)
+    return artist.strip(), title.strip(" -")
+
+
+def display_names(info: dict) -> tuple[str, str]:
+    """(title, subtitle) the way a music app would show them. YouTube's
+    "Artist - Song (Official Video)" by "ArtistVEVO" becomes "Song" / "Artist";
+    "Song | Film | Singers" by a label's channel, "Song" / "Film · Singers"."""
+    title, artist, album = info["title"], info["artist"], info["album"]
+    if youtube_thumb(info["url"]):
+        parts, _show = title_parts(title, artist)
+        title = clean_title(parts[0])
+        if len(parts) > 1:  # a label's "Song - Version | Film | Singers": no artist in the title
+            artist = " · ".join(parts[1:])
+        elif " - " in title:
+            artist, title = title.split(" - ", 1)
+        artist = re.sub(r"(?:vevo|\s+-\s+topic)$", "", artist.strip(), flags=re.I)
+    sub = " · ".join(x for x in (artist.strip(), album.strip()) if x)
+    return title.strip(" -") or info["title"], sub
+
+
+def lrclib(path: str, **query) -> list | dict | None:
+    url = LRCLIB + path + "?" + "&".join(f"{k}={urllib.parse.quote(str(v))}" for k, v in query.items())
+    try:
+        return json.loads(download(url))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def parse_lrc(text: str) -> list[tuple[float, str]]:
+    lines = []
+    for raw in text.splitlines():
+        stamps = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", raw)
+        words = re.sub(r"\[[^\]]*\]", "", raw).strip()
+        lines += [(int(m) * 60 + float(s), words) for m, s in stamps]
+    return sorted(lines)
+
+
+def lyric_markup(words: str, small: str = "smaller") -> str:
+    """A line as Pango markup. Some LRCLIB uploads tack a translation on with a
+    caret, "original^translation": that goes on a line of its own, below,
+    smaller and not bold."""
+    original, _, translation = words.partition("^")
+    esc = GLib.markup_escape_text
+    markup = esc(original.strip() or "♪")
+    if translation.strip():
+        markup += f'\n<span size="{small}" weight="normal">{esc(translation.strip())}</span>'
+    return markup
+
+
+def fetch_lyrics(info: dict, music: float | None = None) -> dict | None:
+    """Blocking. {"synced": [(t, line), ...], "duration": s}, {"plain": [line, ...]},
+    or None. Cached, misses too.
+
+    Synced only from a version whose length matches what's playing, or `music`
+    (the video minus its non-music sections), so the lines can land on time;
+    other versions' lyrics come back plain. Whether the lines are timed to the
+    video or to the music alone is for timed_to_video() to judge."""
+    artist, title = lyrics_query(info)
+    if not title:
+        return None
+    length = info["length"]
+    said = f"{info['title']} {info['artist']}".lower()
+
+    def named(r) -> bool:  # one of its artists is in the video's title (or is its channel)
+        return any(len(name) > 3 and name in said
+                   for name in re.split(r"\s*(?:,|&|\band\b)\s*", (r.get("artistName") or "").lower()))
+
+    key = hashlib.sha1(f"{artist}\n{title}\n{round(length / 5)}\n{round((music or 0) / 5)}"
+                       .lower().encode()).hexdigest()
+    cached = LYRICS / f"{key}.json"
+    try:
+        hit = json.loads(cached.read_text())
+        if hit.get("lyrics") or time.time() - hit.get("at", 0) < LYRICS_RETRY:
+            return hit.get("lyrics")
+    except (OSError, ValueError):
+        pass
+    try:
+        results = lrclib("search", track_name=title, artist_name=artist) if artist else []
+        if not results and artist:  # "BAD BUNNY x DRAKE": the first one is enough
+            first = re.split(r"\s+(?:x|&|and|feat\.?|ft\.?)\s+", artist, flags=re.I)[0]
+            if first != artist:
+                results = lrclib("search", track_name=title, artist_name=first)
+        if not results:
+            results = lrclib("search", q=f"{artist} {title}".strip())
+        if not results and artist:
+            # "Song | Film | Singers" from a label's channel ("Saregama Music"): the
+            # "artist" is no artist. Search the title alone, and keep only the same
+            # song: its length matches, or its artist is named in the video's title.
+            results = [r for r in lrclib("search", track_name=title) or []
+                       if any(abs((r.get("duration") or 0) - t) <= LYRICS_SLACK for t in (length, music) if t)
+                       or named(r)]
+    except (OSError, ValueError) as e:
+        log(f"mars-media: lyrics lookup failed: {e}")
+        return None  # offline: don't cache, try again next time
+    results = results or []
+    synced = [r for r in results if r.get("syncedLyrics")]
+    targets = [t for t in (length, music) if t]
+
+    def miss(r) -> float:  # how far its length is from what's playing (or its music)
+        return min((abs((r.get("duration") or 0) - t) for t in targets), default=0)
+
+    # two songs of one name can both fit the length: the one by whom the title names wins
+    fits = sorted((r for r in synced if miss(r) <= LYRICS_SLACK), key=lambda r: (not named(r), miss(r)))
+    lyrics = None
+    if fits:
+        lyrics = {"synced": parse_lrc(fits[0]["syncedLyrics"]), "duration": fits[0].get("duration") or 0}
+    else:
+        plain = next((r["plainLyrics"] for r in sorted(results, key=lambda r: not named(r))
+                      if r.get("plainLyrics")), "")
+        if plain.strip():
+            lyrics = {"plain": plain.strip().splitlines()}
+    try:
+        LYRICS.mkdir(parents=True, exist_ok=True)
+        cached.write_text(json.dumps({"lyrics": lyrics, "at": time.time()}))
+    except OSError:
+        pass
+    prune(LYRICS, LOOKUPS_KEEP)
+    return lyrics
+
+
+def load_offset(key: str) -> float:
+    try:
+        saved = json.loads(OFFSET.read_text())
+        return float(saved["offset"]) if saved.get("key") == key else 0.0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0.0
+
+
+def timed_to_video(lyrics: dict, length: float, cuts: list) -> bool:
+    """Are these synced lyrics timed to the video itself (someone synced them
+    against this upload, intro and all), or to the music alone (an album version,
+    to be read through to_song)? A length match proves little: LRCLIB has album
+    LRCs filed under a video's length. So: timed to the video only if no line is
+    sung inside its intro, the last line fits in the video, and the version isn't
+    simply as long as the music."""
+    if not cuts:
+        return True
+    music = length - sum(min(b, length) - a for a, b in cuts if a < length)
+    sung = [t for t, words in lyrics["synced"] if words]
+    if not sung:
+        return True
+    intro_end = cuts[0][1] if cuts[0][0] <= 1 else 0
+    duration = lyrics.get("duration") or 0
+    is_music_length = abs(duration - music) <= LYRICS_SLACK < abs(duration - length)
+    return sung[0] >= intro_end - 0.5 and sung[-1] <= length + 1 and not is_music_length
+
+
+class Players:
+    """Every MPRIS player, and which one to show. Calls on_change() after anything
+    about them changes (players coming and going, track, play state).
+    keep_clock: write the position clock to CLOCK on every change. Only the bar
+    feed does, as it's always running; a panel reads it once, at its first look."""
+
+    def __init__(self, on_change, keep_clock: bool = False):
+        self.on_change = on_change
+        self.keep_clock = keep_clock
+        self.known, self.known_loaded = {}, False  # see track()
+        self.clocks = None  # see position()
+        self.started: dict[str, float] = {}  # instance -> when it last started playing
+        self.chosen = read_choice()
+        self.manager = Playerctl.PlayerManager()
+        self.manager.connect("name-appeared", lambda _m, name: self.manage(name, new=True))
+        self.manager.connect("player-vanished", self.on_vanished)
+        for name in self.manager.props.player_names:
+            self.manage(name, new=False)
+        # the panel's tabs write CHOICE; whoever else is running follows it
+        self.monitor = Gio.File.new_for_path(str(CHOICE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+        self.monitor.connect("changed", self.on_choice_file)
+
+    def manage(self, name, new: bool):
+        """new: it appeared while we were running. One that shows up already playing
+        (a player just launched with a file) counts as starting to play."""
+        try:
+            player = Playerctl.Player.new_from_name(name)
+        except GLib.Error:
+            return
+        player.connect("playback-status", self.on_status)
+        player.connect("metadata", self.on_metadata)
+        self.manager.manage_player(player)
+        if player.props.playback_status == PLAYING:
+            self.started[player.props.player_instance] = time.monotonic()
+            if new:
+                self.choose(player.props.player_instance, notify=False)
+        self.on_change()
+
+    def all(self) -> list:
+        return list(self.manager.props.players)
+
+    def position(self, player, persist: bool = False) -> float | None:
+        """Seconds into the track, or None if the player can't say.
+
+        Firefox/Zen sometimes stop reporting it (after a replay, or a pause and
+        resume): Position stands still, usually at 0, while the video plays on.
+        Once a playing player's position stands still for FROZEN_AFTER, keep time
+        ourselves from the last position it did report, until it moves again.
+        The bar feed samples this on every play/pause and track change and keeps
+        it in CLOCK, so a panel opened later picks up where it stands."""
+        info = self.track(player)
+        try:
+            reported = player.get_position() / 1e6
+        except GLib.Error:
+            reported = None
+        if self.clocks is None:
+            try:
+                self.clocks = json.loads(CLOCK.read_text())
+            except (OSError, ValueError):
+                self.clocks = {}
+        instance = player.props.player_instance
+        playing = player.props.playback_status == PLAYING
+        now = time.time()
+        key = f"{info['title']}\n{info['url']}"
+        c = self.clocks.get(instance)
+        if not c or c.get("key") != key:  # a new track: start fresh
+            c = {"key": key, "pos": reported or 0.0, "at": now, "playing": playing,
+                 "rep": reported, "rep_at": now, "lost": False}
+        estimate = c["pos"] + (now - c["at"] if c["playing"] else 0)
+        length = info["length"]
+        moved = reported is not None and (c["rep"] is None or abs(reported - c["rep"]) > 0.05)
+        if playing and not c["playing"] and length and c["pos"] >= length - 2:
+            pos = 0.0  # played again from the end
+            c.update(rep=reported, rep_at=now, lost=False)
+        elif reported is None:
+            if not length:
+                return None
+            pos = estimate
+        elif moved and reported < 0.5 and estimate > 2:
+            # dropped to 0 from well into the track: that's Firefox losing track
+            # (a real jump back to the start shows itself by counting up from there)
+            c.update(rep=reported, rep_at=now, lost=True)
+            pos = estimate
+        elif moved:
+            c.update(rep=reported, rep_at=now, lost=False)
+            pos = reported
+        else:
+            if playing and c["playing"] and not c["lost"] and now - c["rep_at"] > FROZEN_AFTER:
+                c["lost"] = True  # it's been playing all along: count from when it last moved
+                estimate = c["rep"] + (now - c["rep_at"])
+            pos = estimate if c["lost"] else reported
+        if length:
+            pos = min(pos, length)
+        c.update(pos=pos, at=now, playing=playing)
+        self.clocks[instance] = c
+        if persist:
+            try:
+                CLOCK.write_text(json.dumps(self.clocks))
+            except OSError:
+                pass
+        return pos
+
+    def seeked(self, player, pos: float):
+        """We just asked the player to go to pos: our clock goes there too, in case
+        the player still isn't reporting."""
+        c = (self.clocks or {}).get(player.props.player_instance)
+        if c:
+            c.update(pos=pos, at=time.time())
+
+    def track(self, player) -> dict:
+        """track(), with what the player has since forgotten filled back in.
+        Firefox/Zen drop mpris:artUrl and mpris:length from a track's metadata
+        (after a pause and resume, say), so remember them per track. The memory
+        is a runtime file: the bar feed is always running, so a panel opened
+        later still knows."""
+        info = track(player)
+        key = f"{info['title']}\n{info['url']}"
+        if not self.known_loaded:
+            try:
+                self.known = json.loads(KNOWN.read_text())
+            except (OSError, ValueError):
+                self.known = {}
+            self.known_loaded = True
+        instance = player.props.player_instance
+        seen = self.known.get(instance, {})
+        if seen.get("key") != key:
+            seen = {"key": key}
+        before = dict(seen)
+        for field in ("art", "length"):
+            if info[field]:
+                seen[field] = info[field]
+            elif seen.get(field):
+                info[field] = seen[field]
+        if not info["art"]:
+            info["art"] = youtube_thumb(info["url"])
+        if seen != before or instance not in self.known:
+            self.known[instance] = seen
+            try:
+                KNOWN.write_text(json.dumps(self.known))
+            except OSError:
+                pass
+        return info
+
+    def current(self):
+        players = self.all()
+        for p in players:
+            if p.props.player_instance == self.chosen:
+                return p
+        if not players:
+            return None
+        # chosen one is gone: the most recently started, preferring one that's playing
+        best = max(players, key=lambda p: (p.props.playback_status == PLAYING,
+                                           self.started.get(p.props.player_instance, 0)))
+        self.choose(best.props.player_instance, notify=False)
+        return best
+
+    def choose(self, instance: str, notify: bool = True):
+        if instance == self.chosen:
+            return
+        self.chosen = instance
+        try:
+            CHOICE.write_text(instance)
+        except OSError:
+            pass
+        if notify:
+            self.on_change()
+
+    def on_metadata(self, player, _meta):
+        self.position(player, persist=self.keep_clock)
+        self.on_change()
+
+    def on_status(self, player, status):
+        self.position(player, persist=self.keep_clock)
+        if status == PLAYING:
+            self.started[player.props.player_instance] = time.monotonic()
+            self.choose(player.props.player_instance, notify=False)
+        self.on_change()
+
+    def on_vanished(self, _manager, player):
+        self.started.pop(player.props.player_instance, None)
+        self.on_change()
+
+    def on_choice_file(self, *_):
+        instance = read_choice()
+        if instance and instance != self.chosen and any(
+                p.props.player_instance == instance for p in self.all()):
+            self.chosen = instance
+            self.on_change()
+
+
+# ── bar ───────────────────────────────────────────────────────────────────────
+
+def bar_label(info: dict) -> str:
+    """"Song · Artist", as cleaned up for the panel."""
+    title, sub = display_names(info)
+    who = sub.split(" · ")[0]
+    return f"{title} · {who}" if who else title
+
+
+def bar_state(players: Players) -> dict:
+    player = players.current()
+    status = player.props.playback_status if player else None
+    info = players.track(player) if player else None
+    if not info or not info["title"] or status not in (PLAYING, PAUSED):
+        return {"text": "", "class": "none", "tooltip": ""}  # empty text hides the module
+    esc = GLib.markup_escape_text
+    second = " · ".join(x for x in (info["artist"], info["album"]) if x)
+    tooltip = esc(info["title"]) + (f"\n{esc(second)}" if second else "") + f"\n<small>{esc(identity(player))}</small>"
+    return {"text": f"{GLYPH} {esc(clip(bar_label(info), BAR_CHARS))}",
+            "class": "playing" if status == PLAYING else "paused", "tooltip": tooltip}
+
+
+# ── lock screen ───────────────────────────────────────────────────────────────
+# One UI's Now Bar on the lock screen. Shut, a pill tinted from the cover: the
+# cover in a circle at its left, the title over the controls. A click on its
+# cover or title opens it into the card: a big cover with the title on it, a
+# seek bar, bigger controls, the wallpaper darkened under it. A click on the
+# card's cover flips it to the lyrics and back; a click outside it shuts it.
+# hyprlock.conf has both states' widgets at once, drawn
+# from LOCK's files; the hidden state's are transparent dots. hyprlock can't
+# animate them, so the switch is instant. Sizes are the screen's own pixels,
+# as hyprlock counts them, and match its widgets'.
+
+LOCK_PILL = (576, 150)
+LOCK_ART_PX = 172       # twice the circle hyprlock draws the pill's cover in
+LOCK_CHARS = 30         # of title (and artist) that fit beside it
+LOCK_BUTTON = 96        # px square each of the pill's controls is drawn in; all of it is clickable
+LOCK_CARD = 520         # px square of the card's cover
+LOCK_CARD_BUTTON = 120  # ...and of each of its controls
+LOCK_SEEK = (520, 76)   # the card's seek bar, with the times under it
+LOCK_ZONE = (400, 40)   # the strip over the pill's controls that opens it, like its cover
+LOCK_TINT = 80          # the pill's brightest channel at its top...
+LOCK_TINT_FALL = 0.42   # ...and how much of that is left at its bottom
+LOCK_LYRICS_DIM = 0.55  # black over the flipped card's blurred cover, for the lines to read on
+LOCK_DIM = 0.55         # how dark the open card's backdrop gets at the bottom of the screen
+LOCK_TICK_S = 1         # the open card's seek bar refresh
+
+
+def write_png(surface, dst: Path):
+    tmp = dst.with_suffix(".part")
+    surface.write_to_png(str(tmp))
+    tmp.rename(dst)  # whole, at once: hyprlock reloads it when its mtime changes
+
+
+def blank_png(dst: Path, w: int = 1, h: int = 1):
+    """Transparent: hides a widget without hyprlock noticing (w×h for one whose
+    size, and so clickable area, comes from its picture's shape)."""
+    import cairo
+    write_png(cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h), dst)
+
+
+def cover_surface(src: Path, px: int):
+    """src's centre square (a 16:9 video thumbnail too), px×px, as a cairo surface."""
+    import io
+    import cairo
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    pb = GdkPixbuf.Pixbuf.new_from_file(str(src))
+    pb = pb.apply_embedded_orientation() or pb
+    w, h = pb.get_width(), pb.get_height()
+    side = min(w, h)
+    pb = pb.new_subpixbuf((w - side) // 2, (h - side) // 2, side, side)
+    pb = pb.scale_simple(px, px, GdkPixbuf.InterpType.HYPER)
+    ok, data = pb.save_to_bufferv("png", [], [])
+    return cairo.ImageSurface.create_from_png(io.BytesIO(data))
+
+
+def mean_colour(surface) -> tuple[float, float, float]:
+    import cairo
+    one = cairo.ImageSurface(cairo.FORMAT_RGB24, 1, 1)
+    cr = cairo.Context(one)
+    cr.scale(1 / surface.get_width(), 1 / surface.get_height())
+    cr.set_source_surface(surface)
+    cr.get_source().set_filter(cairo.FILTER_GOOD)  # averages when shrinking
+    cr.paint()
+    b, g, r = bytes(one.get_data())[:3]
+    return r / 255, g / 255, b / 255
+
+
+def pill_png(cover, dst: Path):
+    """The pill: a gradient in the cover's colour, dark, like the Now Bar's. Its
+    round ends are drawn in (hyprlock squares them off, given a picture this wide)."""
+    import cairo
+    mean = mean_colour(cover)
+    top = [c * LOCK_TINT / 255 / max(max(mean), 1e-3) for c in mean] if max(mean) > 0.03 else [0.19] * 3
+    w, h = LOCK_PILL
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(surface)
+    r = h / 2
+    cr.arc(r, r, r, 0.5 * 3.14159265, 1.5 * 3.14159265)
+    cr.arc(w - r, r, r, -0.5 * 3.14159265, 0.5 * 3.14159265)
+    cr.close_path()
+    grad = cairo.LinearGradient(0, 0, 0, h)
+    grad.add_color_stop_rgb(0, *top)
+    grad.add_color_stop_rgb(1, *[c * LOCK_TINT_FALL for c in top])
+    cr.set_source(grad)
+    cr.fill()
+    write_png(surface, dst)
+
+
+def text_layout(cr, markup: str, font: str, width: float, align: str = "left"):
+    """A Pango layout for cr: markup in font, ellipsized to width px."""
+    gi.require_version("Pango", "1.0")
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Pango, PangoCairo
+    layout = PangoCairo.create_layout(cr)
+    layout.set_font_description(Pango.FontDescription.from_string(font))
+    layout.set_width(int(width * Pango.SCALE))
+    layout.set_ellipsize(Pango.EllipsizeMode.END)
+    layout.set_alignment(Pango.Alignment.CENTER if align == "center" else Pango.Alignment.LEFT)
+    layout.set_markup(markup, -1)
+    return layout
+
+
+def show_text(cr, layout, x: float, y: float):
+    gi.require_version("PangoCairo", "1.0")
+    from gi.repository import PangoCairo
+    cr.move_to(x, y)
+    PangoCairo.show_layout(cr, layout)
+
+
+def card_png(cover, title: str, sub: str, dst: Path):
+    """The open card's cover, darkened at its foot under its title, like One UI's
+    (hyprlock rounds its corners)."""
+    import cairo
+    n = LOCK_CARD
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, n, n)
+    cr = cairo.Context(surface)
+    cr.set_source_surface(cover)
+    cr.paint()
+    shade = cairo.LinearGradient(0, n * 0.5, 0, n)
+    shade.add_color_stop_rgba(0, 0, 0, 0, 0)
+    shade.add_color_stop_rgba(1, 0, 0, 0, 0.6)
+    cr.set_source(shade)
+    cr.paint()
+    pad = 28
+    esc = GLib.markup_escape_text
+    cr.set_source_rgb(1, 1, 1)
+    y = n - pad
+    lines = [(f'<span alpha="75%">{esc(sub)}</span>', "Geist 17px")] if sub else []
+    for markup, font in lines + [(f"<b>{esc(title)}</b>", "Geist 26px")]:  # bottom up
+        layout = text_layout(cr, markup, font, n - 2 * pad, "center")
+        y -= layout.get_pixel_size()[1]
+        show_text(cr, layout, pad, y)
+        y -= 4
+    write_png(surface, dst)
+
+
+_blurred: tuple = (None, None)  # (cover, its blur): the last one, kept for the next line
+
+
+def blurred(cover):
+    """cover, softly blurred: down to a few pixels, then back up in doublings."""
+    global _blurred
+    import cairo
+    if _blurred[0] is not cover:
+        last, small = cover, cover.get_width()
+        for step in (8, 16, 32, 64, 128, 256, small):  # so little is left of it that the lines read over it
+            tmp = cairo.ImageSurface(cairo.FORMAT_RGB24, step, step)
+            tc = cairo.Context(tmp)
+            tc.scale(step / small, step / small)
+            tc.set_source_surface(last)
+            tc.get_source().set_filter(cairo.FILTER_GOOD)
+            tc.get_source().set_extend(cairo.EXTEND_PAD)
+            tc.paint()
+            last, small = tmp, step
+        _blurred = (cover, last)
+    return _blurred[1]
+
+
+def lyrics_card_png(cover, lines: list[str] | None, now: int, dst: Path):
+    """The card flipped: its cover blurred and darkened, the lines over it as
+    Apple Music sets them, bold, the one being sung bright and the rest faint, a
+    line of the past above it. now = -1: none sung yet. lines None: none found;
+    []: still looking; a "plain" list (unsynced), now = -2: from the top, all bright."""
+    import cairo
+    gi.require_version("Pango", "1.0")
+    from gi.repository import Pango
+    n = LOCK_CARD
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, n, n)
+    cr = cairo.Context(surface)
+    cr.set_source_surface(blurred(cover))
+    cr.paint()
+    cr.set_source_rgba(0, 0, 0, LOCK_LYRICS_DIM)
+    cr.paint()
+    pad = 36
+    if lines == []:
+        write_png(surface, dst)
+        return
+    cr.set_source_rgb(1, 1, 1)
+    if lines is None:
+        layout = text_layout(cr, '<span alpha="60%">No lyrics for this one</span>', "Geist Bold 24px", n - 2 * pad, "center")
+        layout.set_ellipsize(Pango.EllipsizeMode.NONE)
+        show_text(cr, layout, pad, (n - layout.get_pixel_size()[1]) / 2)
+        write_png(surface, dst)
+        return
+
+    def block(i: int):
+        bright = now == -2 or i == now
+        layout = text_layout(cr, f'<span alpha="{100 if bright else 45}%">{lyric_markup(lines[i] or "")}</span>',
+                             "Geist Bold 28px", n - 2 * pad)
+        layout.set_ellipsize(Pango.EllipsizeMode.NONE)
+        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
+        return layout
+
+    gap = 14
+    cr.push_group()  # the lines, to be faded out at the card's top and bottom edges
+    cr.set_source_rgb(1, 1, 1)
+    first = max(now, 0) if now != -2 else 0
+    y = n * 0.36 if now >= 0 else pad  # the sung line a little above the middle, as in the panel
+    i = first
+    while i < len(lines) and y < n:  # it and what follows, down
+        layout = block(i)
+        show_text(cr, layout, pad, y)
+        y += layout.get_pixel_size()[1] + gap
+        i += 1
+    y = n * 0.36
+    i = first - 1
+    while now >= 0 and i >= 0 and y > 0:  # what came before, up
+        layout = block(i)
+        y -= layout.get_pixel_size()[1] + gap
+        show_text(cr, layout, pad, y)
+        i -= 1
+    cr.pop_group_to_source()
+    fade = cairo.LinearGradient(0, 0, 0, n)
+    for at, a in ((0, 0), (0.12, 1), (0.84, 1), (1, 0)):
+        fade.add_color_stop_rgba(at, 0, 0, 0, a)
+    cr.mask(fade)
+    write_png(surface, dst)
+
+
+def seek_png(pos: float, length: float, dst: Path):
+    """The open card's seek bar: played white, the rest faint, a knob at the
+    playhead; the elapsed and remaining time under its ends."""
+    import cairo
+    w, h = LOCK_SEEK
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(surface)
+    knob, line, y = 8, 5, 14
+    x0, x1 = knob, w - knob
+    at = x0 + (x1 - x0) * (min(pos / length, 1.0) if length else 0.0)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_width(line)
+    cr.set_source_rgba(1, 1, 1, 0.25)
+    cr.move_to(x0, y)
+    cr.line_to(x1, y)
+    cr.stroke()
+    cr.set_source_rgb(1, 1, 1)
+    cr.move_to(x0, y)
+    cr.line_to(at, y)
+    cr.stroke()
+    cr.arc(at, y, knob, 0, 6.2832)
+    cr.fill()
+    for text, right in ((fmt_time(pos), False), ("-" + fmt_time(max(0.0, length - pos)) if length else "", True)):
+        layout = text_layout(cr, f'<span alpha="70%">{text}</span>', "Geist 16px", w / 2)
+        show_text(cr, layout, w - layout.get_pixel_size()[0] if right else 0, y + knob + 10)
+    write_png(surface, dst)
+
+
+def dim_png(dst: Path):
+    """Under the open card, the wallpaper darkening towards the bottom of the
+    screen. Small: hyprlock stretches it over the screen, which a gradient survives."""
+    import cairo
+    w, h = 288, 180
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(surface)
+    grad = cairo.LinearGradient(0, 0, 0, h)
+    grad.add_color_stop_rgba(0, 0, 0, 0, LOCK_DIM * 0.35)
+    grad.add_color_stop_rgba(1, 0, 0, 0, LOCK_DIM)
+    cr.set_source(grad)
+    cr.paint()
+    write_png(surface, dst)
+
+
+def control_png(kind: str | None, dst: Path, n: int):
+    """One of the Now Bar's controls, white, its corners rounded like One UI's,
+    in an n×n square: "previous" / "next" (a triangle against a bar), "play",
+    "pause"; None, nothing."""
+    import cairo
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, n, n)
+    cr = cairo.Context(surface)
+    cr.set_source_rgb(1, 1, 1)  # opaque: a rounded triangle is its outline and its fill, overlapping
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    c = n / 2
+    cr.translate(c, c)
+    cr.scale(n / LOCK_BUTTON, n / LOCK_BUTTON)  # drawn for the pill's size
+
+    def triangle(tip_x, back_x, half):  # rounded by stroking its outline as wide as the rounding
+        cr.move_to(tip_x, 0)
+        cr.line_to(back_x, -half)
+        cr.line_to(back_x, half)
+        cr.close_path()
+        cr.set_line_width(5)
+        cr.stroke_preserve()
+        cr.fill()
+
+    def bar(x, w, h):
+        cr.set_line_width(w)
+        cr.move_to(x, -h / 2 + w / 2)
+        cr.line_to(x, h / 2 - w / 2)
+        cr.stroke()
+
+    if kind == "pause":
+        bar(-10, 10, 36)
+        bar(10, 10, 36)
+    elif kind == "play":
+        triangle(15, -12, 17)
+    elif kind in ("previous", "next"):
+        d = -1 if kind == "previous" else 1
+        triangle(d * 11, -d * 10, 13)
+        bar(d * 15, 6, 28)
+    write_png(surface, dst)
+
+
+def hyprlock_running() -> bool:
+    return subprocess.run(["pidof", "-q", "hyprlock"]).returncode == 0
+
+
+class LockScreen:
+    """Keeps LOCK in step with what the bar shows, and with LOCK_STATE, which
+    hyprlock's clicks set (lock_click); all blank when nothing plays. Each file is
+    redrawn only when what it shows changed; then hyprlock is poked to reread."""
+
+    def __init__(self, players: Players, retry):
+        self.players = players
+        self.retry = retry  # called once a cover being downloaded has arrived
+        self.shown: dict[str, object] = {}  # file -> what it was last drawn for
+        self.covers: dict = {}  # art key -> (pill-sized, card-sized) surfaces of the current cover
+        self.fetching: set[str] = set()
+        self.ticking = self.line_timer = 0
+        self.lyrics_key = None
+        self.lyrics = None  # (lyrics, cuts, offset) for lyrics_key, once looked up
+        LOCK.mkdir(parents=True, exist_ok=True)
+        self.monitor = Gio.File.new_for_path(str(LOCK)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+        self.monitor.connect("changed", lambda _m, f, _o, _e: f.get_basename() == "state" and retry())
+
+    def state(self) -> str:
+        try:
+            return LOCK_STATE.read_text().strip()
+        except OSError:
+            return "closed"
+
+    def is_open(self) -> bool:
+        return self.state() in ("open", "lyrics")
+
+    def shut(self):
+        if self.is_open():
+            set_lock_state("closed")
+
+    def update(self):
+        player = self.players.current()
+        status = player.props.playback_status if player else None
+        info = self.players.track(player) if player else None
+        live = bool(info and info["title"] and status in (PLAYING, PAUSED))
+        if not live:
+            self.shut()
+        state = self.state() if live else "closed"
+        opened = state in ("open", "lyrics")
+        flipped = state == "lyrics"
+        shut = live and not opened
+        title = sub = markup = ""
+        art = None
+        if live:
+            title, sub = display_names(info)
+            who = sub.split(" · ")[0]
+            name = clip(title, LOCK_CHARS)
+            esc = GLib.markup_escape_text
+            markup = f'<span weight="600">{esc(name)}</span>'
+            room = LOCK_CHARS - len(name) - 3
+            if who and room >= 6:
+                markup += f'<span alpha="60%"> · {esc(clip(who, room))}</span>'
+            art = art_file(info["art"], fetch=False)
+            if art is None and info["art"].startswith(("https://", "http://")):
+                self.fetch(info["art"])
+        art_key = (str(art), art.stat().st_mtime) if art else None
+        cover = self.cover(art, art_key)
+        pos = self.players.position(player) if opened else None
+        length = info["length"] if info else 0.0
+        play = "pause" if status == PLAYING else "play"
+        drawn = cover is not None
+        if opened:
+            self.look_up_lyrics(info)  # on opening, so a flip finds them there
+        lines, now = self.lyric_lines(pos or 0.0, status == PLAYING) if flipped else ([], -1)
+        card_what = (("lyrics", art_key, self.lyrics_key, self.lyrics is not None, now) if flipped
+                     else (art_key, title, sub))
+
+        files = {  # file: (what it shows, or None for hidden; how to draw it)
+            "pill.png": (art_key if shut and drawn else None, lambda d: pill_png(cover[0], d)),
+            "art.png": (art_key if shut and drawn else None, lambda d: write_png(cover[0], d)),
+            "zone.png": (None, None),  # always transparent, but pill-shaped: see LOCK_ZONE
+            "previous.png": ("previous" if shut else None, lambda d: control_png("previous", d, LOCK_BUTTON)),
+            "play.png": (play if shut else None, lambda d: control_png(play, d, LOCK_BUTTON)),
+            "next.png": ("next" if shut else None, lambda d: control_png("next", d, LOCK_BUTTON)),
+            "card.png": (card_what if opened and drawn else None,
+                         lambda d: lyrics_card_png(cover[1], lines, now, d) if flipped
+                         else card_png(cover[1], title, sub, d)),
+            "seek.png": ((int(pos or 0), length) if opened else None, lambda d: seek_png(pos or 0.0, length, d)),
+            "card-previous.png": ("previous" if opened else None,
+                                  lambda d: control_png("previous", d, LOCK_CARD_BUTTON)),
+            "card-play.png": (play if opened else None, lambda d: control_png(play, d, LOCK_CARD_BUTTON)),
+            "card-next.png": ("next" if opened else None, lambda d: control_png("next", d, LOCK_CARD_BUTTON)),
+            "dim.png": (True if opened else None, dim_png),
+        }
+        changed = False
+        try:
+            for name, (what, draw) in files.items():
+                if name in self.shown and self.shown[name] == what:
+                    continue
+                if what is None:
+                    blank_png(LOCK / name, *(LOCK_ZONE if name == "zone.png" else
+                                            LOCK_SEEK if name == "seek.png" else (1, 1)))
+                else:
+                    draw(LOCK / name)
+                self.shown[name] = what
+                changed = True
+            text = markup if shut else ""
+            if self.shown.get("title") != text:
+                tmp = LOCK / "title.part"
+                tmp.write_text(text)
+                tmp.rename(LOCK / "title")
+                self.shown["title"] = text
+                changed = True
+        except (OSError, GLib.Error) as e:
+            log(f"mars-media: lock screen: {e}")
+        if changed:
+            # USR2 = reread. (Never USR1: that unlocks.)
+            subprocess.run(["pkill", "-USR2", "-x", "hyprlock"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if opened and not self.ticking:
+            self.ticking = GLib.timeout_add_seconds(LOCK_TICK_S, self.tick)
+
+    def tick(self) -> bool:
+        """While the card is open: move its seek bar on, and shut it once the
+        screen is unlocked, so the next lock starts with the pill."""
+        if not hyprlock_running():
+            self.shut()
+        if not self.is_open():
+            self.ticking = 0
+            self.retry()
+            return GLib.SOURCE_REMOVE
+        self.update()
+        return GLib.SOURCE_CONTINUE
+
+    def look_up_lyrics(self, info: dict):
+        """The panel's lyrics, the same way (the same key: its sync nudges hold)."""
+        key = f"{info['title']}\n{info['url']}\n{round(info['length'])}"
+        if key == self.lyrics_key:
+            return
+        self.lyrics_key, self.lyrics = key, None
+        offset = load_offset(key)
+
+        def work():
+            cuts = non_music(info["url"])
+            music = info["length"] - sum(min(b, info["length"]) - a for a, b in cuts if a < info["length"])
+            lyrics = fetch_lyrics(info, music if cuts else None)
+            if not lyrics or "synced" not in lyrics or timed_to_video(lyrics, info["length"], cuts):
+                cuts = []  # timed to this very video: its intro is already in the timings
+            GLib.idle_add(self.got_lyrics, key, (lyrics, cuts, offset))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_lyrics(self, key: str, found):
+        if key == self.lyrics_key:
+            self.lyrics = found
+            self.retry()
+        return GLib.SOURCE_REMOVE
+
+    def lyric_lines(self, pos: float, playing: bool) -> tuple[list[str] | None, int]:
+        """(lines, the one being sung) for lyrics_card_png, and a wake-up for the next."""
+        import bisect
+        if self.line_timer:
+            GLib.source_remove(self.line_timer)
+            self.line_timer = 0
+        if self.lyrics is None:
+            return [], -1
+        lyrics, cuts, offset = self.lyrics
+        if not lyrics:
+            return None, -1
+        if "synced" not in lyrics:
+            return lyrics["plain"], -2
+        times = [t for t, _ in lyrics["synced"]]
+        now = bisect.bisect_right(times, to_song(pos, cuts) - offset + LYRICS_LEAD) - 1
+        if playing and now + 1 < len(times):
+            wait = to_video(times[now + 1] + offset - LYRICS_LEAD, cuts) - pos
+            self.line_timer = GLib.timeout_add(max(30, int(wait * 1000) + 20), self.next_line)
+        return [words for _, words in lyrics["synced"]], now
+
+    def next_line(self) -> bool:
+        self.line_timer = 0
+        self.update()
+        return GLib.SOURCE_REMOVE
+
+    def cover(self, art: Path | None, key):
+        """The cover at the pill's and the card's sizes, loaded once per cover."""
+        if not art:
+            return None
+        if key not in self.covers:
+            try:
+                self.covers = {key: (cover_surface(art, LOCK_ART_PX), cover_surface(art, LOCK_CARD))}
+            except (GLib.Error, OSError) as e:
+                log(f"mars-media: lock screen art: {e}")
+                self.covers = {key: None}
+        return self.covers[key]
+
+    def fetch(self, url: str):
+        """Download a cover the panel hasn't yet, off the main loop."""
+        if url in self.fetching:
+            return
+        self.fetching.add(url)
+
+        def run():
+            art_file(url)
+            GLib.idle_add(self.retry)
+
+        threading.Thread(target=run, daemon=True).start()
+
+
+def waybar() -> int:
+    loop = GLib.MainLoop()
+    last = None
+
+    def emit():
+        nonlocal last
+        lock.update()
+        out = json.dumps(bar_state(players), ensure_ascii=False)
+        if out != last:
+            try:
+                print(out, flush=True)
+            except BrokenPipeError:
+                loop.quit()
+            last = out
+
+    update = coalesced(emit)
+    players = Players(update, keep_clock=True)
+    lock = LockScreen(players, update)
+    emit()
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__" and sys.argv[1:]:
+    if sys.argv[1:] == ["waybar"]:
+        sys.exit(waybar())
+    log(__doc__.split("\n\n")[1])
+    sys.exit(2)
+
+
+# ── panel ─────────────────────────────────────────────────────────────────────
+
+# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
+# means LD_PRELOAD. Re-exec once with it set.
+LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
+if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+
+import bisect  # noqa: E402
+import colorsys  # noqa: E402
+import functools  # noqa: E402
+import math  # noqa: E402
+import shutil  # noqa: E402
+import threading  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("PangoCairo", "1.0")
+gi.require_version("Gsk", "4.0")
+gi.require_version("Graphene", "1.0")
+from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango, PangoCairo  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+from PIL import Image, ImageEnhance, ImageFilter, ImageStat  # noqa: E402
+
+COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
+FALLBACK_COLORS = "@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
+WAYBAR_CONFIG = Path.home() / ".config/waybar/config.jsonc"
+# keep in sync with waybar/style.css (see module_span)
+WAYBAR_FONT = "GeistMono Nerd Font Propo"
+WAYBAR_MARGIN = 15        # .modules-left margin-left
+WAYBAR_CLOCK_MARGIN = 6   # #clock margin-left
+WAYBAR_MEDIA_MARGIN = 20  # #custom-media margin-left
+WAYBAR_HEIGHT = 30   # panel hangs just below the bar...
+GAP = 8              # ...with this much air above and to the left
+WIDTH = 360
+ART_PX = 72
+BACKDROP_MAX = 0.35  # mean luminance the backdrop may reach (dark theme)
+# The backdrop's copies of the cover (see Backdrop): size against the card's
+# longer side, spin in degrees/s, how far its centre wanders, phase. The first
+# covers the whole card even turned; the rest swirl over it.
+BACKDROP_LAYERS = ((1.6, 2.5, 0.05, 0.0), (0.95, -4.0, 0.22, 2.1), (0.65, 6.0, 0.3, 4.2), (0.4, -8.0, 0.35, 5.5))
+BACKDROP_SOURCE = 160  # px: the cover is shrunk to this, then...
+BACKDROP_BLUR = 22     # px: ...blurred this much, once, when it loads, so only colour
+                       # fields are left to scale up. Then...
+BACKDROP_LIVE_BLUR = 30  # px: ...the moving copies are blurred together on the GPU, as
+                         # Apple does, so they melt into one another. Only on frames
+                         # that are drawn: while it flows, ANIMATION_FPS; paused, none.
+BACKDROP_FADE = 1.2  # s for a new cover to blend in
+BACKDROP_EASE = 0.8  # s for its drift to settle when the music pauses, or pick up again
+# Everything that moves (backdrop, wave, title) steps on one shared timer (see
+# Beat): each redraw is the whole card, so they redraw together, and GTK's
+# frame clock (the screen's 120 Hz) isn't kept running.
+ANIMATION_FPS = 20  # each frame costs GTK ~3.5 ms of CPU, whatever moved
+TICK_MS = 250        # seek bar refresh while open
+SEEK_DEBOUNCE_MS = 150
+SEEK_HOLD = 1.0      # s the bar ignores the player after a drag (it reports the old spot)
+SEEK_STEP = 5        # s, ←/→
+CLOSE_MS = 150       # .main.closing's animation
+LYRICS_HEIGHT = 200  # px of the expanded lyrics
+LYRICS_FADE = 36     # px over which they fade out at its top and bottom
+LYRICS_GLIDE = 0.45  # s for the lyrics to glide to the next line
+LYRICS_FREE = 3.0    # s auto-scroll waits after you scroll the lyrics yourself
+LYRICS_NUDGE = 0.5   # s per [ / ]
+# The seek line doubles as a visualizer, like One UI's media player: soft
+# hills rise from the played part of it with the music.
+WAVE_HEIGHT = 20     # px the hills may rise above the seek line
+WAVE_ALPHA = 0.7
+WAVE_STEP = 2        # px between the points of a hill's outline
+# One hill per cava band: (centre, width) as fractions of the line, and how
+# fast it drifts sideways. Bass in the middle, where the line lets it stand tallest.
+WAVE_HILLS = ((0.50, 0.13, 0.31), (0.34, 0.10, 0.43), (0.65, 0.10, 0.37),
+              (0.22, 0.08, 0.53), (0.79, 0.08, 0.47))
+WAVE_DRIFT = 0.07    # how far (fraction of the line) a hill wanders
+WAVE_RISE, WAVE_FALL = 18.0, 6.0  # 1/s; hills jump up to a beat and sink back slower
+CAVA_CONFIG = RUNTIME / "mars-media-cava.conf"
+CAVA = f"""[general]
+bars = {len(WAVE_HILLS)}
+framerate = 20
+[input]
+method = pipewire
+source = auto
+[output]
+method = raw
+raw_target = /dev/stdout
+data_format = ascii
+channels = mono
+ascii_max_range = 1000
+bar_delimiter = 59
+frame_delimiter = 10
+"""
+MARQUEE_REST = 2.5   # s a too-long title rests before scrolling
+MARQUEE_SPEED = 28   # px/s
+MARQUEE_GAP = 40     # px between the title and its following copy
+MARQUEE_FADE = 18    # px over which it fades at the edges
+ICON_LYRICS = "\U000F1022"  # 󱀢, a quote bubble like Apple Music's
+STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mars/media.json"
+
+CSS = """
+window { background: transparent; }
+
+/* Opens the way a macOS menu-bar popover does: it drops out of the bar,
+   unfolding mostly downward from where you clicked (the transform-origin, set
+   per open by Panel.place) on a soft spring with the barest overshoot, while
+   it fades in quickly. Its content settles in a beat later out of a slight
+   blur. Closing is a quick fade with only a hint of shrink, as Apple's are. */
+@keyframes pop-scale {
+  from { transform: scale(0.94, 0.86); }
+  to   { transform: none; }
+}
+@keyframes pop-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes content-in {
+  from { opacity: 0; filter: blur(6px); transform: translateY(-4px); }
+  to   { opacity: 1; filter: none; transform: none; }
+}
+@keyframes pop-out {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: scale(0.97, 0.94); }
+}
+
+* { font-family: 'GeistMono Nerd Font', monospace; color: @fg; }
+
+.main {
+  animation: pop-scale 420ms cubic-bezier(0.25, 1.1, 0.4, 1), pop-fade 160ms ease-out;
+  background-color: alpha(@bg, 0.85);
+  backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect) */
+  border: 1px solid alpha(@fg, 0.22);
+  border-radius: 24px;
+  box-shadow: 0 12px 36px alpha(black, 0.45), 0 2px 6px alpha(black, 0.25);
+}
+.main.closing { animation: pop-out 150ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+
+.backdrop { opacity: 0.6; }
+.content  { padding: 18px 18px 14px; animation: content-in 340ms cubic-bezier(0.2, 0.9, 0.3, 1) 60ms backwards; }
+
+/* Apple Music's cover: lifted on a soft shadow while playing, settling back
+   smaller when paused. */
+.art        { border-radius: 14px; background-color: alpha(@fg, 0.08);
+              box-shadow: 0 8px 22px alpha(black, 0.4);
+              transition: transform 650ms cubic-bezier(0.2, 1.35, 0.4, 1), box-shadow 650ms ease; }
+.art.paused { transform: scale(0.86); box-shadow: 0 3px 8px alpha(black, 0.25); }
+.art-empty  { font-size: 28px; color: alpha(@fg, 0.35); }
+/* Words in Geist, like a music app's; numbers and glyphs stay GeistMono. */
+.title, .artist, .empty, button.lyric label, .lyrics .plain, button.pill label {
+  font-family: 'Geist', 'GeistMono Nerd Font', sans-serif;
+}
+.title      { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; }
+.artist     { font-size: 13px; color: alpha(@fg, 0.65); margin-top: 2px; }
+.time       { font-size: 10px; font-weight: 500; color: alpha(@fg, 0.5); margin-top: 2px; }
+.empty      { font-size: 12px; color: alpha(@fg, 0.55); padding: 10px 0; }
+
+/* Apple's scrubber: a thin line with no knob that swells under the pointer.
+   The padding gives way as it does, so nothing below it moves. The top
+   padding is the wave's room (WAVE_HEIGHT). */
+scale { padding: 24px 0 4px; outline: none;
+        transition: padding 220ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+scale:hover, scale:active { padding: 22px 0 2px; }
+scale trough, scale highlight {
+  border: none; border-radius: 99px; min-height: 4px;
+  transition: min-height 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+scale trough    { background: alpha(@fg, 0.16); }
+scale highlight { background: alpha(@fg, 0.9); margin: 0; }
+scale:hover trough, scale:hover highlight, scale:active trough, scale:active highlight { min-height: 8px; }
+scale slider { background: none; border: none; box-shadow: none; outline: none;
+               min-width: 0; min-height: 0; margin: 0; padding: 0; }
+
+.controls { margin-top: 8px; }
+button.ctl {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  border-radius: 99px; min-width: 44px; min-height: 44px; padding: 0;
+}
+button.ctl:hover    { background: alpha(@fg, 0.08); }
+button.ctl:active   { background: alpha(@fg, 0.16); }
+button.ctl:disabled label { color: alpha(@fg, 0.25); }
+/* icons in the Propo face: its glyphs keep their own width, so they centre
+   (the Mono face crams them into a cell, off to one side) */
+button.ctl label, button.toggle label { font-family: 'GeistMono Nerd Font Propo'; }
+button.ctl label    { font-size: 24px; }
+button.play         { min-width: 56px; min-height: 56px; }
+button.play label   { font-size: 36px; }
+
+.tabs { margin-top: 12px; }
+button.pill {
+  background: transparent; border: 1px solid alpha(@fg, 0.22); box-shadow: none; outline: none;
+  border-radius: 99px; padding: 1px 10px; min-height: 0; font-size: 11px;
+}
+button.pill:hover  { background: alpha(@fg, 0.08); }
+button.pill.active { background: @fg; border-color: @fg; }
+button.pill.active label { color: @bg; }
+
+/* Press feedback, the way iOS buttons feel: they sink quickly under the
+   finger and spring back past their size when let go. */
+button.ctl, button.pill {
+  transition: transform 520ms cubic-bezier(0.2, 2.2, 0.35, 1), background-color 150ms ease;
+}
+button.ctl:active, button.pill:active {
+  transform: scale(0.82);
+  transition: transform 120ms cubic-bezier(0.3, 0, 0.5, 1), background-color 60ms ease;
+}
+button.pill:active { transform: scale(0.9); }
+
+/* skip arrows dart the way they point; the play/pause glyph pops in */
+@keyframes nudge-next { 0% { transform: none; } 35% { transform: translateX(7px); } 100% { transform: none; } }
+@keyframes nudge-prev { 0% { transform: none; } 35% { transform: translateX(-7px); } 100% { transform: none; } }
+@keyframes glyph-pop  { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+button.nudge-next label { animation: nudge-next 380ms cubic-bezier(0.3, 0, 0.3, 1); }
+button.nudge-prev label { animation: nudge-prev 380ms cubic-bezier(0.3, 0, 0.3, 1); }
+button.pop label        { animation: glyph-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1); }
+
+/* the lyrics toggle: a quiet glyph, a filled tile while they're showing (Apple's) */
+button.toggle {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  border-radius: 9px; min-width: 34px; min-height: 30px; padding: 0;
+  transition: transform 520ms cubic-bezier(0.2, 2.2, 0.35, 1), background-color 200ms ease;
+}
+button.toggle:hover  { background: alpha(@fg, 0.1); }
+button.toggle:active { transform: scale(0.85); transition: transform 120ms ease; }
+button.toggle label  { font-size: 18px; color: alpha(@fg, 0.7); transition: color 200ms ease; }
+button.toggle:disabled label { color: alpha(@fg, 0.2); }
+button.toggle.on       { background: alpha(@fg, 0.9); }
+button.toggle.on label { color: @bg; }
+
+.lyrics { margin-top: 12px; }
+button.lyric {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  border-radius: 10px; padding: 4px 8px; min-height: 0;
+}
+button.lyric:hover { background: alpha(@fg, 0.06); }
+button.lyric label { font-size: 16px; font-weight: bold; color: alpha(@fg, 0.28);
+                     transition: color 350ms ease; }
+button.lyric.past label { color: alpha(@fg, 0.42); }
+button.lyric.now label  { color: @fg; }
+.lyrics .plain { font-size: 13px; color: alpha(@fg, 0.8); padding: 0 8px; }
+
+"""
+
+
+def module_span(text: str) -> tuple[int, int] | None:
+    """(left edge, width) of the bar's media module showing `text` (its markup).
+    Waybar can't say where its modules are, so lay out what's left of it the way
+    waybar does: the logo and clock text (from its config) measured in its font,
+    plus its margins and spacing. Matches a screenshot of the bar to the pixel."""
+    try:
+        conf = json.loads(strip_jsonc(WAYBAR_CONFIG.read_text()))
+        order = conf["modules-left"]
+        ctx = PangoCairo.FontMap.get_default().create_context()
+
+        def width(text: str, size: int, markup: bool = False) -> int:
+            layout = Pango.Layout.new(ctx)
+            layout.set_font_description(Pango.FontDescription.from_string(f"{WAYBAR_FONT} {size}px"))
+            (layout.set_markup if markup else layout.set_text)(text, -1)
+            return layout.get_pixel_extents()[1].width
+
+        x = WAYBAR_MARGIN
+        for name in order[: order.index("custom/media")]:
+            if name == "custom/logo":
+                x += width(conf[name]["format"], 18)
+            elif name == "clock":
+                fmt = conf[name]["format"].removeprefix("{:").removesuffix("}")
+                x += WAYBAR_CLOCK_MARGIN + width(time.strftime(fmt), 12)
+            else:
+                return None  # something we don't know how to measure
+            x += conf.get("spacing", 0)
+        return x + WAYBAR_MEDIA_MARGIN, width(text, 12, markup=True)
+    except (OSError, ValueError, KeyError, TypeError, GLib.Error):
+        return None
+
+
+def strip_jsonc(text: str) -> str:
+    """Drop // comments (outside strings) so json can read waybar's config."""
+    out, i, in_str = [], 0, False
+    while i < len(text):
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\":
+                out.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+            out.append(c)
+        elif text.startswith("//", i):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))  # trailing commas
+
+
+def save_offset(key: str, offset: float):
+    try:
+        OFFSET.write_text(json.dumps({"key": key, "offset": offset}))
+    except OSError:
+        pass
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(**changes):
+    state = load_state() | changes
+    try:
+        STATE.parent.mkdir(parents=True, exist_ok=True)
+        STATE.write_text(json.dumps(state))
+    except OSError:
+        pass
+
+
+def hyprctl(what: str) -> str:
+    return subprocess.run(["hyprctl", "-j", what], capture_output=True, text=True, timeout=1).stdout
+
+
+def luminance(hex_color: str) -> float:
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def accent_of(img: Image.Image, dark: bool) -> str | None:
+    """The cover's most characteristic colour, nudged so it reads on the panel.
+    None for grey covers: the theme's foreground does better than a muddy grey."""
+    small = img.convert("RGB").resize((48, 48))
+    quant = small.quantize(colors=8, method=Image.Quantize.MEDIANCUT)
+    palette = quant.getpalette()
+    best, best_score = None, 0.0
+    for count, idx in quant.getcolors():
+        r, g, b = (c / 255 for c in palette[idx * 3: idx * 3 + 3])
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        score = count * (0.1 + s) * (0.25 if l < 0.12 or l > 0.92 else 1)
+        if s >= 0.18 and score > best_score:
+            best, best_score = (h, l, s), score
+    if not best:
+        return None
+    h, l, s = best
+    l = max(l, 0.68) if dark else min(l, 0.40)
+    s = min(max(s, 0.35), 0.75)
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
+
+
+def texture(img: Image.Image) -> Gdk.Texture:
+    img = img.convert("RGBA")
+    return Gdk.MemoryTexture.new(img.width, img.height, Gdk.MemoryFormat.R8G8B8A8,
+                                 GLib.Bytes.new(img.tobytes()), img.width * 4)
+
+
+def load_art(url: str, dark: bool, scale: int):
+    """Blocking (worker thread): (art texture, backdrop texture, accent) or None."""
+    path = art_file(url)
+    if not path:
+        return None
+    try:
+        with Image.open(path) as src:
+            if src.mode.startswith("I"):  # 16-bit grey: convert() would clip it to white
+                src = src.convert("I").point(lambda v: v / 256)
+            img = src.convert("RGB")
+    except (OSError, ValueError) as e:
+        log(f"mars-media: can't read cover {path}: {e}")
+        return None
+    side = min(img.size)  # centre square: YouTube thumbnails are 16:9
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    square = img.crop((left, top, left + side, top + side)).resize((ART_PX * scale,) * 2, Image.LANCZOS)
+    return texture(square), tuple(map(texture, backdrop_images(img, dark))), accent_of(img, dark)
+
+
+def backdrop_images(img: Image.Image, dark: bool) -> tuple[Image.Image, Image.Image]:
+    """The cover as the backdrop's source: small, richer than it is, blurred,
+    and capped in brightness (darkness, on a light theme) so a pale cover can't
+    drown the text. Two of it: whole, for the layer that fills the card, and a
+    round soft-edged one for the layers swirling over it, so no edge ever shows."""
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    small = img.crop((left, top, left + side, top + side)).resize((BACKDROP_SOURCE,) * 2, Image.LANCZOS)
+    small = ImageEnhance.Color(small).enhance(1.6).filter(ImageFilter.GaussianBlur(BACKDROP_BLUR))
+    mean = luminance("#%02x%02x%02x" % tuple(round(c) for c in ImageStat.Stat(small).mean[:3]))
+    if dark and mean > BACKDROP_MAX:
+        small = Image.eval(small, lambda v: round(v * BACKDROP_MAX / mean))
+    elif not dark and mean < 1 - BACKDROP_MAX:
+        small = Image.eval(small, lambda v: round(255 - (255 - v) * BACKDROP_MAX / (1 - mean)))
+    # radial_gradient: 0 at the centre, 181 at the middle of an edge, 255 in a
+    # corner. Solid a third of the way out, fading to nothing by the edge.
+    mask = Image.radial_gradient("L").resize(small.size).point(
+        lambda v: round(255 * min(1.0, max(0.0, (181 - v) / 121)) ** 1.5))
+    soft = small.convert("RGBA")
+    soft.putalpha(mask)
+    return small, soft
+
+
+class Beat:
+    """One timer driving everything that moves, ANIMATION_FPS times a second.
+    They all step on the same tick, so the card is redrawn once for all of
+    them; and as none of them hooks the frame clock, GTK only runs a frame
+    when there's something to draw, not at the screen's 120 Hz.
+    A stepper is fn(now) -> bool, now in µs (monotonic); False drops it."""
+
+    def __init__(self, fps: int):
+        self.interval = round(1000 / fps)
+        self.steppers = []
+        self.timer = 0
+
+    def join(self, fn):
+        if fn not in self.steppers:
+            self.steppers.append(fn)
+        if not self.timer:
+            self.timer = GLib.timeout_add(self.interval, self.step)
+
+    def leave(self, fn):
+        if fn in self.steppers:
+            self.steppers.remove(fn)
+
+    def step(self):
+        now = GLib.get_monotonic_time()
+        self.steppers = [fn for fn in self.steppers if fn(now)]
+        if self.steppers:
+            return GLib.SOURCE_CONTINUE
+        self.timer = 0
+        return GLib.SOURCE_REMOVE
+
+
+BEAT = Beat(ANIMATION_FPS)
+
+
+class Backdrop(Gtk.Widget):
+    """The card's background, Apple Music's way: copies of the cover at
+    different sizes, each turning slowly about its own drifting point, blurred
+    so only its colours are left, flowing. It flows with the music: settling
+    to a stop when it pauses (and then costing nothing), picking up when it
+    plays. A new cover crossfades in. The blur is done once, on the small
+    source, not on every frame."""
+
+    def __init__(self):
+        super().__init__(css_classes=["backdrop"], can_target=False, overflow=Gtk.Overflow.HIDDEN)
+        self.cover = None  # (whole, soft-edged) textures, see backdrop_images()
+        self.old = None    # the one fading out
+        self.changed = 0.0
+        self.playing = False
+        self.clock = 0.0   # the drift's own time: runs at `rate` times real time
+        self.rate = 0.0
+        self.last = 0
+        self.moving = False
+
+    def blending(self) -> bool:
+        return time.monotonic() - self.changed < BACKDROP_FADE
+
+    def wake(self):
+        if not self.moving:
+            self.moving, self.last = True, 0
+            BEAT.join(self.step)
+
+    def set_playing(self, playing: bool):
+        self.playing = playing
+        self.wake()
+
+    def set_cover(self, textures):
+        if textures is self.cover:
+            return
+        self.old, self.cover, self.changed = self.cover, textures, time.monotonic()
+        self.wake()
+
+    def step(self, now: int) -> bool:
+        dt = (now - self.last) / 1e6 if self.last else 0.0
+        self.last = now
+        self.rate += ((1.0 if self.playing else 0.0) - self.rate) * min(1.0, dt / BACKDROP_EASE)
+        self.clock += self.rate * dt
+        self.queue_draw()
+        if not self.playing and self.rate < 0.01 and not self.blending():  # settled: draw nothing more
+            self.rate, self.moving = 0.0, False
+            return False
+        return True
+
+    def layers(self, snapshot, textures):
+        w, h = self.get_width(), self.get_height()
+        side, t = max(w, h), self.clock
+        for i, (size, spin, orbit, phase) in enumerate(BACKDROP_LAYERS):
+            snapshot.save()
+            snapshot.translate(Graphene.Point().init(
+                w / 2 + orbit * w * math.sin(t * 0.07 * (i + 1) + phase),
+                h / 2 + orbit * h * math.cos(t * 0.05 * (i + 1) + phase)))
+            snapshot.rotate(phase * 60 + t * spin)
+            d = side * size
+            snapshot.append_scaled_texture(textures[min(i, 1)], Gsk.ScalingFilter.TRILINEAR,
+                                           Graphene.Rect().init(-d / 2, -d / 2, d, d))
+            snapshot.restore()
+
+    def do_snapshot(self, snapshot):
+        if not (self.cover or self.old) or self.get_width() <= 0:
+            return
+        p = min(1.0, (time.monotonic() - self.changed) / BACKDROP_FADE)
+        if p >= 1:
+            self.old = None
+        snapshot.push_blur(BACKDROP_LIVE_BLUR)
+        if self.old:  # under the new one; fading itself only if nothing replaces it
+            snapshot.push_opacity(1.0 if self.cover else 1 - p)
+            self.layers(snapshot, self.old)
+            snapshot.pop()
+        if self.cover:
+            snapshot.push_opacity(p)
+            self.layers(snapshot, self.cover)
+            snapshot.pop()
+        snapshot.pop()
+
+
+class FadeEdges(Gtk.Widget):
+    """Its child, fading out toward its top and bottom edges, so lyrics scrolling
+    past dissolve instead of being cut off mid-line."""
+
+    def __init__(self, child: Gtk.Widget, fade: float):
+        super().__init__(layout_manager=Gtk.BinLayout())
+        self.fade = fade
+        child.set_parent(self)
+
+    def do_snapshot(self, snapshot):
+        w, h = self.get_width(), self.get_height()
+        if h <= 0:
+            return
+        f = min(self.fade / h, 0.5)
+        stops = []
+        for offset, alpha in ((0, 0), (f, 1), (1 - f, 1), (1, 0)):
+            stop = Gsk.ColorStop()
+            stop.offset, stop.color = offset, Gdk.RGBA(red=0, green=0, blue=0, alpha=alpha)
+            stops.append(stop)
+        snapshot.push_mask(Gsk.MaskMode.ALPHA)
+        snapshot.append_linear_gradient(Graphene.Rect().init(0, 0, w, h), Graphene.Point().init(0, 0),
+                                        Graphene.Point().init(0, h), stops)
+        snapshot.pop()
+        self.snapshot_child(self.get_first_child(), snapshot)
+        snapshot.pop()
+
+
+class Marquee(Gtk.Widget):
+    """One line of text that, when it doesn't fit, scrolls sideways the way
+    Apple's Now Playing does: it rests, glides left until a second copy has
+    taken its place, then rests again. The edge it's sliding past fades out."""
+
+    def __init__(self, css_class: str):
+        super().__init__(hexpand=True, overflow=Gtk.Overflow.HIDDEN)
+        self.copies = [Gtk.Label(css_classes=[css_class], xalign=0) for _ in range(2)]
+        for label in self.copies:
+            label.set_parent(self)
+        self.text_w = 0
+        self.offset = 0.0
+        self.since = None   # frame time this glide began
+        self.gliding = False
+        self.rest = 0       # timeout while resting
+
+    def set_label(self, text: str):
+        if text == self.copies[0].get_label():
+            return
+        for label in self.copies:
+            label.set_label(text)
+        self.halt()
+        self.queue_resize()
+
+    def halt(self):
+        BEAT.leave(self.step)
+        if self.rest:
+            GLib.source_remove(self.rest)
+        self.gliding, self.rest = False, 0
+        self.offset = 0.0
+
+    def rest_then_glide(self):
+        self.rest = GLib.timeout_add(int(MARQUEE_REST * 1000), self.glide)
+
+    def glide(self):
+        self.rest, self.since, self.gliding = 0, None, True
+        BEAT.join(self.step)
+        return GLib.SOURCE_REMOVE
+
+    def overflows(self) -> bool:
+        return self.text_w > self.get_width() > 0
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return 0, 0, -1, -1  # takes the width it's given; never widens the card
+        mn, nat, _, _ = self.copies[0].measure(orientation, -1)
+        return mn, nat, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        self.text_w = self.copies[0].measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        for i, label in enumerate(self.copies):
+            x = -self.offset + i * (self.text_w + MARQUEE_GAP)
+            label.allocate(max(self.text_w, width), height, baseline,
+                           Gsk.Transform().translate(Graphene.Point().init(x, 0)))
+        overflow = self.text_w > width
+        self.copies[1].set_child_visible(overflow)
+        if overflow and not (self.gliding or self.rest):
+            self.rest_then_glide()
+        elif not overflow and (self.gliding or self.rest):
+            self.halt()
+
+    def step(self, now: int) -> bool:
+        if self.since is None:
+            self.since = now
+        self.offset = (now - self.since) / 1e6 * MARQUEE_SPEED
+        if self.offset >= self.text_w + MARQUEE_GAP:  # the copy now sits where the text began
+            self.offset, self.gliding = 0.0, False
+            self.queue_allocate()
+            self.rest_then_glide()
+            return False
+        self.queue_allocate()
+        return True
+
+    def do_snapshot(self, snapshot):
+        w, h = self.get_width(), self.get_height()
+        if not self.overflows():
+            for label in self.copies:
+                self.snapshot_child(label, snapshot)
+            return
+        fade = min(MARQUEE_FADE / w, 0.5)
+        left = fade if self.offset > 0 else 0  # the left edge fades only while text slides past it
+        stops = []
+        for offset, alpha in ((0, 0 if left else 1), (left, 1), (1 - fade, 1), (1, 0)):
+            stop = Gsk.ColorStop()
+            stop.offset, stop.color = offset, Gdk.RGBA(red=0, green=0, blue=0, alpha=alpha)
+            stops.append(stop)
+        snapshot.push_mask(Gsk.MaskMode.ALPHA)
+        snapshot.append_linear_gradient(Graphene.Rect().init(0, 0, w, h), Graphene.Point().init(0, 0),
+                                        Graphene.Point().init(w, 0), stops)
+        snapshot.pop()
+        for label in self.copies:
+            self.snapshot_child(label, snapshot)
+        snapshot.pop()
+
+
+def shades(hex_color: str) -> list[Gdk.RGBA]:
+    """Three neighbours of a colour, for hills that overlap without merging."""
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    out = []
+    for dh, dl in ((0, 0), (-0.04, 0.1), (0.04, -0.06)):
+        r, g, b = colorsys.hls_to_rgb((h + dh) % 1, min(max(l + dl, 0), 1), s)
+        out.append(Gdk.RGBA(red=r, green=g, blue=b, alpha=WAVE_ALPHA))
+    return out
+
+
+def spawn_cava() -> subprocess.Popen | None:
+    """cava, printing one line of band levels (0..1000) per frame. If we die
+    first, its next write hits a closed pipe and SIGPIPE takes it down too."""
+    if not shutil.which("cava"):
+        return None
+    try:
+        CAVA_CONFIG.write_text(CAVA)
+        return subprocess.Popen(["cava", "-p", str(CAVA_CONFIG)], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    except OSError as e:
+        log(f"mars-media: cava: {e}")
+        return None
+
+
+@functools.lru_cache(maxsize=8)
+def taper(steps: int) -> tuple[float, ...]:
+    """The wave's envelope over `steps` steps: flat at both ends, full mid-way."""
+    return tuple(max(0.0, math.sin(math.pi * k / steps)) ** 1.2 for k in range(steps + 1))
+
+
+class Wave(Gtk.Widget):
+    """Behind the seek bar: a soft hill per frequency band rising from its line,
+    swelling with the music and drifting sideways, fading out toward both ends.
+    The levels come from cava (all audio; a player doesn't share its own).
+    Without cava, or while paused, the hills settle and the plain line is left."""
+
+    def __init__(self, scale: Gtk.Scale):
+        super().__init__(can_target=False)
+        self.scale = scale
+        self.colors = shades("#ffffff")
+        self.active = False
+        self.cava = None
+        self.targets = [0.0] * len(WAVE_HILLS)
+        self.levels = [0.0] * len(WAVE_HILLS)
+        self.moving = False
+        self.last = 0
+
+    def set_active(self, playing: bool):
+        """cava runs only while the music does; the hills then rise, or sink and stop."""
+        if playing == self.active:
+            return
+        self.active = playing
+        if playing:
+            self.cava = spawn_cava()
+            if self.cava:
+                threading.Thread(target=self.read, args=(self.cava,), daemon=True).start()
+        else:
+            self.stop()
+        if not self.moving:
+            self.moving, self.last = True, 0
+            BEAT.join(self.step)
+
+    def read(self, cava: subprocess.Popen):
+        for line in cava.stdout:
+            bands = re.findall(rb"\d+", line)
+            if len(bands) == len(WAVE_HILLS) and cava is self.cava:
+                # a power under 1 lifts the quiet bands; the loud ones already fill it
+                self.targets = [(min(int(v), 1000) / 1000) ** 0.65 for v in bands]
+        cava.wait()  # reap it, whoever stopped it
+
+    def stop(self):
+        cava, self.cava = self.cava, None
+        self.targets = [0.0] * len(WAVE_HILLS)
+        if cava and cava.poll() is None:
+            cava.terminate()
+
+    def step(self, now: int) -> bool:
+        dt = min((now - self.last) / 1e6, 0.1) if self.last else 0
+        self.last = now
+        for i, level in enumerate(self.levels):
+            target = self.targets[i] if self.cava else 0.0
+            rate = WAVE_RISE if target > level else WAVE_FALL
+            self.levels[i] = level + (target - level) * min(1.0, rate * dt)
+        self.queue_draw()
+        if not self.cava and max(self.levels) < 1e-3:  # settled flat: stop until it plays again
+            self.levels = [0.0] * len(WAVE_HILLS)
+            self.moving = False
+            return False
+        return True
+
+    def trough(self) -> Graphene.Rect | None:
+        child = self.scale.get_first_child()
+        while child and child.get_css_name() != "trough":
+            child = child.get_next_sibling()
+        ok, rect = child.compute_bounds(self) if child else (False, None)
+        return rect if ok else None
+
+    def do_snapshot(self, snapshot):
+        rect = self.trough()
+        if not rect or max(self.levels) < 1e-3:
+            return
+        x0, width = rect.get_x(), rect.get_width()
+        base = rect.get_y() + rect.get_height() / 2
+        adj = self.scale.get_adjustment()
+        full = adj.get_upper() - adj.get_lower()
+        playhead = x0 + width * ((adj.get_value() - adj.get_lower()) / full if full > 0 else 0)
+        t = time.monotonic()
+        span = playhead - x0
+        if span < 2:
+            return
+        # The hills live on what's been played, like One UI's: they ride the
+        # filled part of the line and die out at its start and at the playhead.
+        # Their width follows the line, not the played part, so early in a song
+        # they're few and low rather than squeezed into spikes.
+        reach = max(span, width * 0.4)
+        grow = min(1.0, span / (width * 0.3))  # and they start small, not as a spike
+        steps = max(2, int(span / WAVE_STEP))
+        dx = span / steps
+        envelope = taper(steps)
+        for i, ((centre, sigma, speed), level) in enumerate(zip(WAVE_HILLS, self.levels)):
+            if level < 1e-3:
+                continue
+            c = (centre + WAVE_DRIFT * math.sin(t * speed + i * 1.7)) * span
+            sd = sigma * reach * (1 + 0.15 * math.sin(t * speed * 1.3 + i))
+            # past 3 sd a hill is flat on the line: outline only where it rises
+            lo, hi = max(0, int((c - 3 * sd) / dx)), min(steps, int((c + 3 * sd) / dx) + 1)
+            if lo >= hi:
+                continue
+            amp, inv = level * grow * WAVE_HEIGHT, 1 / sd
+            path = Gsk.PathBuilder.new()
+            path.move_to(x0 + lo * dx, base)
+            for k in range(lo, hi + 1):
+                u = (k * dx - c) * inv
+                path.line_to(x0 + k * dx, base - amp * math.exp(-0.5 * u * u) * envelope[k])
+            path.line_to(x0 + hi * dx, base)
+            path.close()
+            snapshot.append_fill(path.to_path(), Gsk.FillRule.WINDING, self.colors[i % len(self.colors)])
+
+
+class Panel(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.win = None
+        self.players = None
+        self.shown_art = None     # artUrl of the cover on screen
+        self.art_job = 0
+        self.seek_timer = 0
+        self.hold_until = 0.0     # monotonic; ignore the player's position until then
+        self.syncing = False
+        self.flashes = {}         # (widget, css class) -> its pending timeout, see flash()
+        self.lyrics = None        # {"synced": [(t, line)]} / {"plain": [line]} / None
+        self.lyrics_key = None
+        self.lyrics_job = 0
+        self.lyric_rows, self.lyric_now = [], -2
+        self.lyrics_free_until = 0.0  # monotonic; don't auto-scroll before this
+        self.cuts = []            # non-music (start, end)s of the video, see non_music()
+        self.lyrics_offset = 0.0  # s the lyrics are shifted later by ([ ] and right-click)
+        self.last_pos = 0.0
+        self.scroll_anim = 0
+        self.tabs_shape = None    # what the tabs were last built for
+        self.lyric_times = []     # the synced lines' times, for bisect
+
+    # second launch (clicking the bar module again) -> close
+    def do_activate(self):
+        if self.win:
+            self.close()
+            return
+        self.build()
+
+    def build(self):
+        try:
+            colors = COLORS_CSS.read_text()
+        except OSError:  # theme not rendered yet: fall back to Nord
+            colors = FALLBACK_COLORS
+        palette = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9A-Fa-f]{6})", FALLBACK_COLORS + colors))
+        self.dark = luminance(palette["bg"]) < 0.5
+        self.fg = palette["fg"]
+        display = Gdk.Display.get_default()
+        provider = Gtk.CssProvider()
+        provider.load_from_string(colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.accent_css = Gtk.CssProvider()  # the cover's colour, swapped per track
+        Gtk.StyleContext.add_provider_for_display(display, self.accent_css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        self.players = Players(coalesced(self.refresh))
+        left, origin = self.place()
+        origin_css = Gtk.CssProvider()
+        origin_css.load_from_string(f".main {{ transform-origin: {origin}; }}")
+        Gtk.StyleContext.add_provider_for_display(display, origin_css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+
+        # A transparent full-screen layer: the panel sits in its top-left
+        # corner and a click anywhere else closes it, like a popover.
+        win = self.win = Gtk.ApplicationWindow(application=self)
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, "mars-media")
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
+        LayerShell.set_exclusive_zone(win, -1)
+        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(win, edge, True)
+
+        self.root = Gtk.Box()
+        win.set_child(self.root)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", self.on_click)
+        self.root.add_controller(click)
+
+        # The blurred cover fills the card behind the content; the content sets the size.
+        self.main = Gtk.Overlay(css_classes=["main"], overflow=Gtk.Overflow.HIDDEN, width_request=WIDTH,
+                                halign=Gtk.Align.START, valign=Gtk.Align.START,
+                                margin_top=WAYBAR_HEIGHT + GAP, margin_start=left)
+        # (as the overlay's child the picture would size the card: 360 px tall for a square cover)
+        self.main.set_child(Gtk.Box())
+        self.backdrop = Backdrop()
+        self.main.add_overlay(self.backdrop)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["content"])
+        self.main.add_overlay(content)
+        self.main.set_measure_overlay(content, True)
+        self.root.append(self.main)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False,
+                               interpolate_size=True)
+        content.append(self.stack)
+        self.stack.add_named(Gtk.Label(label="Nothing playing", css_classes=["empty"]), "empty")
+        self.stack.add_named(self.build_player(), "player")
+
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        win.add_controller(keys)
+
+        self.refresh()
+        GLib.timeout_add(TICK_MS, self.tick)
+        win.present()
+
+    def place(self) -> tuple[int, str]:
+        """(card's left edge, transform-origin). The card hangs centred under the
+        bar's media module, kept on screen. Opened from the bar, it grows out of the
+        spot you clicked; any other way (a keybind), out of the module's middle."""
+        text = bar_state(self.players)["text"]
+        span = module_span(text) if text else None
+        try:
+            cursor = json.loads(hyprctl("cursorpos"))
+            mon = next(m for m in json.loads(hyprctl("monitors")) if m["focused"])
+            screen = (mon["height"] if mon["transform"] % 2 else mon["width"]) / mon["scale"]
+        except (ValueError, StopIteration, OSError, subprocess.SubprocessError):
+            cursor, mon, screen = None, None, 0
+        if not span:
+            return GAP, "0 0"
+        centre = span[0] + span[1] / 2
+        left = round(centre - WIDTH / 2)
+        if screen:
+            left = min(left, round(screen - WIDTH - GAP))
+        left = max(GAP, left)
+        origin = f"{centre - left:.0f}px {-WAYBAR_HEIGHT / 2 - GAP:.0f}px"
+        if cursor:
+            x, y = cursor["x"] - mon["x"], cursor["y"] - mon["y"]
+            if 0 <= y <= WAYBAR_HEIGHT and 0 <= x <= screen:
+                origin = f"{x - left:.0f}px {y - WAYBAR_HEIGHT - GAP:.0f}px"
+        return left, origin
+
+    def close(self):
+        if not self.main.has_css_class("closing"):
+            self.main.add_css_class("closing")
+            self.wave.stop()
+            GLib.timeout_add(CLOSE_MS, self.quit)
+
+    def build_player(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        row = Gtk.Box(spacing=14)
+        self.art = Gtk.Overlay(css_classes=["art"], overflow=Gtk.Overflow.HIDDEN,
+                               width_request=ART_PX, height_request=ART_PX, valign=Gtk.Align.CENTER)
+        self.art_empty = Gtk.Label(label=GLYPH, css_classes=["art-empty"])
+        self.art.set_child(self.art_empty)
+        self.art_pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+        self.art.add_overlay(self.art_pic)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True)
+        self.title = Marquee("title")
+        self.artist = Marquee("artist")
+        for w in (self.title, self.artist):
+            text.append(w)
+        row.append(self.art)
+        row.append(text)
+        box.append(row)
+        self.build_lyrics(box)  # between the header and the timeline, as Apple lays it out
+
+        self.seek_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.seek = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, draw_value=False, hexpand=True)
+        self.seek.set_range(0, 1)
+        self.seek.connect("change-value", self.on_seek)
+        self.wave = Wave(self.seek)
+        line = Gtk.Overlay(child=self.wave)  # the wave behind, the seek bar sizing it
+        line.add_overlay(self.seek)
+        line.set_measure_overlay(self.seek, True)
+        times = Gtk.Box()
+        self.elapsed = Gtk.Label(css_classes=["time"], xalign=0, hexpand=True)
+        self.total = Gtk.Label(css_classes=["time"], xalign=1)
+        times.append(self.elapsed)
+        times.append(self.total)
+        self.seek_box.append(line)
+        self.seek_box.append(times)
+        box.append(self.seek_box)
+
+        transport = Gtk.Box(spacing=18)
+        self.prev = self.ctl(ICON_PREV, lambda: self.act("previous", self.prev, "nudge-prev"))
+        self.play = self.ctl(ICON_PLAY, lambda: self.act("play_pause"))
+        self.play.add_css_class("play")
+        self.next = self.ctl(ICON_NEXT, lambda: self.act("next", self.next, "nudge-next"))
+        for b in (self.prev, self.play, self.next):
+            b.set_valign(Gtk.Align.CENTER)
+            transport.append(b)
+        # the lyrics toggle sits off to the side of the transport, like Apple's quote bubble
+        self.lyrics_btn = Gtk.Button(css_classes=["toggle"], child=Gtk.Label(label=ICON_LYRICS),
+                                     valign=Gtk.Align.CENTER, sensitive=False, tooltip_text="Lyrics (L)")
+        self.lyrics_btn.connect("clicked", lambda _b: self.show_lyrics(not self.lyrics_reveal.get_reveal_child()))
+        controls = Gtk.CenterBox(css_classes=["controls"], center_widget=transport, end_widget=self.lyrics_btn)
+        box.append(controls)
+
+        self.tabs = Gtk.Box(css_classes=["tabs"], spacing=6, halign=Gtk.Align.CENTER, visible=False)
+        box.append(self.tabs)
+        return box
+
+    def build_lyrics(self, box):
+        # every line, the current one bright and kept a little above the middle
+        self.lyrics_reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
+                                          transition_duration=320)
+        view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["lyrics"])
+        self.lyrics_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                                vscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                                min_content_height=LYRICS_HEIGHT,
+                                                max_content_height=LYRICS_HEIGHT)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        scroll.connect("scroll", self.on_lyrics_scroll)
+        self.lyrics_scroll.add_controller(scroll)
+        # room above the first line and below the last, so neither is stuck in the fade
+        self.lyrics_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=LYRICS_FADE,
+                                  margin_bottom=round(LYRICS_HEIGHT * 0.6))
+        self.lyrics_scroll.set_child(self.lyrics_box)
+        view.append(FadeEdges(self.lyrics_scroll, LYRICS_FADE))
+        self.lyrics_reveal.set_child(view)
+        box.append(self.lyrics_reveal)
+
+    def ctl(self, glyph: str, fn) -> Gtk.Button:
+        button = Gtk.Button(css_classes=["ctl"], child=Gtk.Label(label=glyph))
+        button.connect("clicked", lambda _b: fn())
+        return button
+
+    # ── state → widgets ──
+
+    def refresh(self):
+        player = self.players.current()
+        info = self.players.track(player) if player else None
+        if not info or not info["title"]:
+            self.stack.set_visible_child_name("empty")
+            self.set_art(None)
+            return
+        self.stack.set_visible_child_name("player")
+        title, sub = display_names(info)
+        self.title.set_label(title)
+        self.title.set_tooltip_text(info["title"] if title != info["title"] else None)
+        self.artist.set_label(sub)
+        self.artist.set_visible(bool(sub))
+
+        playing = player.props.playback_status == PLAYING
+        self.wave.set_active(playing)
+        self.backdrop.set_playing(playing)
+        (self.art.remove_css_class if playing else self.art.add_css_class)("paused")
+        glyph = ICON_PAUSE if playing else ICON_PLAY
+        if self.play.get_child().get_label() != glyph:
+            self.play.get_child().set_label(glyph)
+            self.flash(self.play, "pop", 420)
+        self.play.set_sensitive(player.props.can_play or player.props.can_pause)
+        self.prev.set_sensitive(player.props.can_go_previous)
+        self.next.set_sensitive(player.props.can_go_next)
+
+        length = info["length"]
+        self.seek_box.set_visible(length > 0)
+        if length > 0:
+            self.syncing = True
+            self.seek.set_range(0, length)
+            self.syncing = False
+            self.seek.set_sensitive(player.props.can_seek)
+        self.tick()
+
+        self.refresh_tabs(player)
+        if info["art"] != self.shown_art:
+            self.set_art(info["art"])
+        key = f"{info['title']}\n{info['url']}\n{round(length)}"
+        if key != self.lyrics_key:
+            self.set_lyrics_for(key, info)
+
+    def refresh_tabs(self, current):
+        players = self.players.all()
+        shape = [(p.props.player_instance, p is current) for p in players]
+        if shape == self.tabs_shape:  # nothing to redo
+            return
+        self.tabs_shape = shape
+        child = self.tabs.get_first_child()
+        while child:
+            self.tabs.remove(child)
+            child = self.tabs.get_first_child()
+        self.tabs.set_visible(len(players) > 1)
+        if len(players) < 2:
+            return
+        for p in players:
+            instance = p.props.player_instance
+            pill = Gtk.Button(css_classes=["pill"], label=identity(p))
+            if p is current:
+                pill.add_css_class("active")
+            pill.connect("clicked", lambda _b, i=instance: self.players.choose(i))
+            self.tabs.append(pill)
+
+    def tick(self):
+        player = self.players.current() if self.players else None
+        if not player or not self.seek_box.get_visible():
+            return True
+        if time.monotonic() < self.hold_until:  # being dragged: follow the bar, not the player
+            self.follow_lyrics(self.seek.get_value())
+            return True
+        pos = self.players.position(player)
+        if pos is None:  # the player doesn't report a position
+            self.seek_box.set_visible(False)
+            return True
+        self.syncing = True
+        self.seek.set_value(pos)
+        self.syncing = False
+        self.show_times(pos)
+        self.follow_lyrics(pos)
+        return True
+
+    def show_times(self, pos: float):
+        """Elapsed on the left, what's left on the right, as Apple does."""
+        self.elapsed.set_label(fmt_time(pos))
+        self.total.set_label("-" + fmt_time(max(0.0, self.seek.get_adjustment().get_upper() - pos)))
+
+    # ── lyrics ──
+
+    def set_lyrics_for(self, key: str, info: dict):
+        self.lyrics_key = key
+        self.lyrics_job += 1
+        self.show_lyrics_data(self.lyrics_job, None, [])
+        job = self.lyrics_job
+        offset = load_offset(key)
+
+        def work():
+            cuts = non_music(info["url"])
+            music = info["length"] - sum(min(b, info["length"]) - a for a, b in cuts if a < info["length"])
+            lyrics = fetch_lyrics(info, music if cuts else None)
+            if not lyrics or "synced" not in lyrics or timed_to_video(lyrics, info["length"], cuts):
+                cuts = []  # timed to this very video: its intro is already in the timings
+            GLib.idle_add(self.show_lyrics_data, job, lyrics, cuts, offset)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_lyrics_data(self, job, lyrics, cuts, offset: float = 0.0):
+        if job != self.lyrics_job:
+            return False
+        self.lyrics = lyrics
+        self.lyric_times = [t for t, _ in lyrics["synced"]] if lyrics and "synced" in lyrics else []
+        self.cuts, self.lyrics_offset = cuts, offset
+        self.lyric_rows, self.lyric_now = [], -2
+        child = self.lyrics_box.get_first_child()
+        while child:
+            self.lyrics_box.remove(child)
+            child = self.lyrics_box.get_first_child()
+        if lyrics and "synced" in lyrics:
+            for t, words in lyrics["synced"]:
+                row = Gtk.Button(css_classes=["lyric"], child=Gtk.Label(
+                    label=lyric_markup(words), use_markup=True, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                    max_width_chars=1, hexpand=True))
+                row.connect("clicked", lambda _b, t=t: self.seek_to(t))
+                right = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+                right.connect("pressed", lambda *_a, t=t: self.sync_line(t))
+                row.add_controller(right)
+                self.lyrics_box.append(row)
+                self.lyric_rows.append(row)
+            self.lyrics_btn.set_tooltip_text("Lyrics (L) · from LRCLIB")
+        elif lyrics and "plain" in lyrics:
+            plain = "\n".join(lyric_markup(line) if line.strip() else "" for line in lyrics["plain"])
+            self.lyrics_box.append(Gtk.Label(label=plain, use_markup=True, css_classes=["plain"], xalign=0,
+                                              wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=1))
+            self.lyrics_btn.set_tooltip_text("Lyrics (L) · from LRCLIB, not synced to this version")
+        self.lyrics_btn.set_sensitive(bool(lyrics))
+        if not lyrics:
+            self.lyrics_reveal.set_reveal_child(False)
+            self.lyrics_btn.remove_css_class("on")
+        if lyrics and load_state().get("lyrics_open"):
+            self.show_lyrics(True, remember=False)
+        self.tick()
+        return False
+
+    def song_time(self, pos: float) -> float:
+        """Where the lyrics are at video position pos: the non-music sections left
+        out, then your nudges."""
+        return to_song(pos, self.cuts) - self.lyrics_offset
+
+    def follow_lyrics(self, pos: float):
+        self.last_pos = pos
+        if not self.lyrics or "synced" not in self.lyrics:
+            return
+        now = bisect.bisect_right(self.lyric_times, self.song_time(pos) + LYRICS_LEAD) - 1
+        if now == self.lyric_now:
+            return
+        self.lyric_now = now
+        for i, row in enumerate(self.lyric_rows):
+            for cls, on in (("now", i == now), ("past", i < now)):
+                (row.add_css_class if on else row.remove_css_class)(cls)
+        self.scroll_lyrics(animate=True)
+
+    def scroll_lyrics(self, animate: bool):
+        """Keep the current line a little above the middle, gliding there like
+        Apple Music. Paused for a moment after you scroll yourself."""
+        if not self.lyrics_reveal.get_reveal_child() or time.monotonic() < self.lyrics_free_until:
+            return
+        adj = self.lyrics_scroll.get_vadjustment()
+        if 0 <= self.lyric_now < len(self.lyric_rows):
+            ok, bounds = self.lyric_rows[self.lyric_now].compute_bounds(self.lyrics_box)
+            if not ok:
+                return
+            target = bounds.origin.y + bounds.size.height / 2 - adj.get_page_size() * 0.4
+        else:
+            target = 0
+        target = max(0, min(target, adj.get_upper() - adj.get_page_size()))
+        if self.scroll_anim:
+            self.lyrics_scroll.remove_tick_callback(self.scroll_anim)
+            self.scroll_anim = 0
+        if not animate:
+            adj.set_value(target)
+            return
+        start, began = adj.get_value(), None
+
+        def step(_widget, clock):
+            nonlocal began
+            now = clock.get_frame_time() / 1e6
+            began = began or now
+            p = min(1, (now - began) / LYRICS_GLIDE)
+            adj.set_value(start + (target - start) * (1 - (1 - p) ** 3))
+            if p >= 1:
+                self.scroll_anim = 0
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
+
+        self.scroll_anim = self.lyrics_scroll.add_tick_callback(step)
+
+    def show_lyrics(self, show: bool, remember: bool = True):
+        if show and not self.lyrics:
+            return
+        self.lyrics_reveal.set_reveal_child(show)
+        (self.lyrics_btn.add_css_class if show else self.lyrics_btn.remove_css_class)("on")
+        if remember:
+            save_state(lyrics_open=show)
+        if show:  # once laid out, jump to the current line
+            self.lyrics_free_until = 0
+            GLib.timeout_add(30, lambda: self.scroll_lyrics(animate=False) and False)
+
+    def on_lyrics_scroll(self, *_):
+        self.lyrics_free_until = time.monotonic() + LYRICS_FREE
+        if self.scroll_anim:
+            self.lyrics_scroll.remove_tick_callback(self.scroll_anim)
+            self.scroll_anim = 0
+        return False
+
+    def seek_to(self, line_time: float):
+        """Jump to a lyric line (its time in the lyrics)."""
+        t = to_video(line_time + self.lyrics_offset, self.cuts)
+        self.seek.set_value(t)
+        self.lyrics_free_until = 0
+        self.on_seek(self.seek, None, t)
+
+    def nudge_lyrics(self, offset: float):
+        """Shift the lyrics (+ later, - earlier) for this song; kept until it changes."""
+        self.lyrics_offset = round(offset, 2)
+        save_offset(self.lyrics_key, self.lyrics_offset)
+        self.lyric_now = -2  # re-pick the line even if it's the same index
+        self.lyrics_free_until = 0
+        self.follow_lyrics(self.last_pos)
+
+    def sync_line(self, line_time: float):
+        """Right-click on a line: it's the one being sung now."""
+        self.nudge_lyrics(to_song(self.last_pos, self.cuts) - line_time)
+
+    def set_art(self, url):
+        self.shown_art = url
+        self.art_job += 1
+        if not url:
+            self.show_art(self.art_job, None)
+            return
+        job = self.art_job
+        scale = self.win.get_scale_factor() if self.win else 1
+        threading.Thread(target=lambda: GLib.idle_add(self.show_art, job, load_art(url, self.dark, scale)),
+                         daemon=True).start()
+
+    def show_art(self, job, result):
+        if job != self.art_job:
+            return False  # a newer track already
+        art, backdrop, accent = result or (None, None, None)
+        self.art_pic.set_paintable(art)
+        self.art_empty.set_visible(art is None)
+        self.backdrop.set_cover(backdrop)
+        self.wave.colors = shades(accent or self.fg)
+        css = ""
+        if accent:
+            css = f"scale highlight {{ background: {accent}; }}"
+        self.accent_css.load_from_string(css)
+        return False
+
+    # ── handlers ──
+
+    def flash(self, widget, cls: str, ms: int):
+        """Run a one-shot CSS animation, restarting it if it's still going: GTK
+        only starts one when the class appears, so drop it for a frame first."""
+        source = self.flashes.pop((widget, cls), 0)
+        if source:
+            GLib.source_remove(source)
+        widget.remove_css_class(cls)
+
+        def add():
+            widget.add_css_class(cls)
+            self.flashes[(widget, cls)] = GLib.timeout_add(ms, remove)
+            return False
+
+        def remove():
+            widget.remove_css_class(cls)
+            self.flashes.pop((widget, cls), None)
+            return False
+
+        self.flashes[(widget, cls)] = GLib.timeout_add(20, add)
+
+    def act(self, method: str, widget=None, flash: str = ""):
+        if widget:
+            self.flash(widget, flash, 380)
+        player = self.players.current()
+        if player:
+            try:
+                getattr(player, method)()
+            except GLib.Error as e:
+                log(f"mars-media: {method}: {e.message}")
+
+    def on_seek(self, _scale, _scroll, value):
+        if self.syncing:
+            return False
+        self.hold_until = time.monotonic() + SEEK_HOLD
+        self.show_times(value)
+        if self.seek_timer:
+            GLib.source_remove(self.seek_timer)
+        self.seek_timer = GLib.timeout_add(SEEK_DEBOUNCE_MS, self.commit_seek, value)
+        return False
+
+    def commit_seek(self, value):
+        self.seek_timer = 0
+        player = self.players.current()
+        if player:
+            try:
+                player.set_position(int(value * 1e6))
+                self.players.seeked(player, value)
+            except GLib.Error as e:
+                log(f"mars-media: seek: {e.message}")
+        self.hold_until = time.monotonic() + SEEK_HOLD
+        return False
+
+    def on_key(self, _ctrl, keyval, _code, _state):
+        name = Gdk.keyval_name(keyval)
+        if name == "Escape":
+            self.close()
+        elif name == "space":
+            self.act("play_pause")
+        elif name in ("l", "L"):
+            self.show_lyrics(not self.lyrics_reveal.get_reveal_child())
+        elif name in ("bracketleft", "bracketright") and self.lyrics:
+            step = LYRICS_NUDGE if name == "bracketright" else -LYRICS_NUDGE
+            self.nudge_lyrics(self.lyrics_offset + step)
+        elif name in ("Left", "Right") and self.seek_box.get_visible():
+            target = self.seek.get_value() + (SEEK_STEP if name == "Right" else -SEEK_STEP)
+            self.seek.set_value(max(0, min(target, self.seek.get_adjustment().get_upper())))
+            self.on_seek(self.seek, None, self.seek.get_value())
+        else:
+            return False
+        return True
+
+    def on_click(self, _gesture, _n, x, y):
+        if self.root.pick(x, y, Gtk.PickFlags.DEFAULT) is self.root:
+            self.close()
+
+
+if __name__ == "__main__":
+    sys.exit(Panel().run([]))

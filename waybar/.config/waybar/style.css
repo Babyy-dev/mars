@@ -98,6 +98,14 @@ tooltip {
     margin-left: 6px;
 }
 
+#custom-media {
+    margin-left: 20px;
+}
+
+#custom-media.paused {
+    color: alpha(@foreground, 0.5);
+}
+
 .hidden {
     opacity: 0;
 }
