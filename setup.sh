@@ -19,7 +19,13 @@ mars-reset-zsh
 
 stow anyrun
 
+# systemd ignores a drop-in dir that is itself a symlink, so make it real and let
+# stow link just the .conf inside (see ghostty/.config/systemd/user/*.service.d).
+d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
+[ -L "$d" ] && rm "$d"
+mkdir -p "$d"
 stow ghostty
+systemctl --user daemon-reload
 killall -SIGUSR2 ghostty
 
 stow btop
