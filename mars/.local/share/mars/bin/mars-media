@@ -1780,6 +1780,11 @@ TICK_MS = 250        # seek bar refresh while open
 SEEK_DEBOUNCE_MS = 150
 SEEK_HOLD = 1.0      # s the bar ignores the player after a drag (it reports the old spot)
 SEEK_STEP = 5        # s, ←/→
+SEEK_HEIGHT = 34     # px; fixed, whatever the bar is doing
+SEEK_Y = 25          # px down to the line; above it is the wave's room (WAVE_HEIGHT)
+SEEK_LINE = (4, 7)   # px thick: resting, under the pointer
+SEEK_KNOB = (0, 6.5, 8.5)  # px radius of the dot: resting (none), under the pointer, held
+SEEK_EASE = 20.0     # 1/s; how quickly it swells and settles
 CLOSE_MS = 150       # .main.closing's animation
 LYRICS_HEIGHT = 200  # px of the expanded lyrics
 LYRICS_FADE = 36     # px over which they fade out at its top and bottom
@@ -1847,22 +1852,6 @@ window { background: transparent; }
 .artist     { font-size: 13px; color: alpha(@fg, 0.65); margin-top: 2px; }
 .time       { font-size: 10px; font-weight: 500; color: alpha(@fg, 0.5); margin-top: 2px; }
 .empty      { font-size: 12px; color: alpha(@fg, 0.55); padding: 10px 0; }
-
-/* Apple's scrubber: a thin line with no knob that swells under the pointer.
-   The padding gives way as it does, so nothing below it moves. The top
-   padding is the wave's room (WAVE_HEIGHT). */
-scale { padding: 24px 0 4px; outline: none;
-        transition: padding 220ms cubic-bezier(0.2, 0.9, 0.3, 1); }
-scale:hover, scale:active { padding: 22px 0 2px; }
-scale trough, scale highlight {
-  border: none; border-radius: 99px; min-height: 4px;
-  transition: min-height 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-scale trough    { background: alpha(@fg, 0.16); }
-scale highlight { background: alpha(@fg, 0.9); margin: 0; }
-scale:hover trough, scale:hover highlight, scale:active trough, scale:active highlight { min-height: 8px; }
-scale slider { background: none; border: none; box-shadow: none; outline: none;
-               min-width: 0; min-height: 0; margin: 0; padding: 0; }
 
 .controls { margin-top: 8px; }
 button.ctl {
@@ -2346,9 +2335,9 @@ class Wave(Gtk.Widget):
     The levels come from cava (all audio; a player doesn't share its own).
     Without cava, or while paused, the hills settle and the plain line is left."""
 
-    def __init__(self, scale: Gtk.Scale):
+    def __init__(self, seek: "Seek"):
         super().__init__(can_target=False)
-        self.scale = scale
+        self.seek = seek
         self.colors = shades("#ffffff")
         self.active = False
         self.cava = None
@@ -2400,22 +2389,13 @@ class Wave(Gtk.Widget):
             return False
         return True
 
-    def trough(self) -> Graphene.Rect | None:
-        child = self.scale.get_first_child()
-        while child and child.get_css_name() != "trough":
-            child = child.get_next_sibling()
-        ok, rect = child.compute_bounds(self) if child else (False, None)
-        return rect if ok else None
-
     def do_snapshot(self, snapshot):
-        rect = self.trough()
-        if not rect or max(self.levels) < 1e-3:
+        ok, rect = self.seek.compute_bounds(self)
+        if not ok or max(self.levels) < 1e-3:
             return
         x0, width = rect.get_x(), rect.get_width()
-        base = rect.get_y() + rect.get_height() / 2
-        adj = self.scale.get_adjustment()
-        full = adj.get_upper() - adj.get_lower()
-        playhead = x0 + width * ((adj.get_value() - adj.get_lower()) / full if full > 0 else 0)
+        base = rect.get_y() + SEEK_Y
+        playhead = x0 + width * self.seek.fraction()
         t = time.monotonic()
         span = playhead - x0
         if span < 2:
@@ -2449,6 +2429,139 @@ class Wave(Gtk.Widget):
             snapshot.append_fill(path.to_path(), Gsk.FillRule.WINDING, self.colors[i % len(self.colors)])
 
 
+def rgba(hex_color: str, alpha: float) -> Gdk.RGBA:
+    color = Gdk.RGBA()
+    color.parse(hex_color)
+    color.alpha = alpha
+    return color
+
+
+class Seek(Gtk.Widget):
+    """The seek bar: a line that fills as it plays. Under the pointer it
+    thickens and a dot grows out of the playhead to grab, as on YouTube; the
+    dot grows more while it's held. All of it is drawn, at a fixed size, so
+    nothing around it moves. A drag moves only the dot, the times and the
+    lyrics; the player seeks once, on release, so it doesn't stutter along.
+    on_scrub(value, done) runs on every move, then once more with done=True."""
+
+    def __init__(self, on_scrub):
+        super().__init__(hexpand=True, height_request=SEEK_HEIGHT)
+        self.on_scrub = on_scrub
+        self.upper, self.value = 1.0, 0.0
+        self.hovered = self.held = False
+        self.hover = self.grab = 0.0  # 0..1, eased toward hovered and held
+        self.anim, self.last, self.start_x = 0, 0, 0.0
+        self.set_color("#ffffff")
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", lambda *_: self.set_hovered(True))
+        motion.connect("leave", lambda *_: self.set_hovered(False))
+        self.add_controller(motion)
+        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        drag.connect("drag-begin", self.on_begin)
+        drag.connect("drag-update", lambda _g, dx, _dy: self.scrub(self.start_x + dx))
+        drag.connect("drag-end", self.on_end)
+        self.add_controller(drag)
+
+    def set_color(self, hex_color: str):
+        """The played part and the dot: the cover's colour, or the theme's."""
+        self.fill, self.knob = rgba(hex_color, 0.9), rgba(hex_color, 1.0)
+        self.track = rgba(hex_color, 0.16)
+        self.queue_draw()
+
+    def set_range(self, upper: float):
+        self.upper = max(upper, 1e-6)
+        self.queue_draw()
+
+    def set_value(self, value: float):
+        if not self.held:  # the player's position doesn't pull the dot from under the pointer
+            self.value = min(max(value, 0.0), self.upper)
+            self.queue_draw()
+
+    def get_value(self) -> float:
+        return self.value
+
+    def get_upper(self) -> float:
+        return self.upper
+
+    def fraction(self) -> float:
+        return self.value / self.upper
+
+    # ── the pointer ──
+
+    def set_hovered(self, on: bool):
+        self.hovered = on
+        self.animate()
+
+    def on_begin(self, gesture, x, _y):
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self.held, self.start_x = True, x
+        self.animate()
+        self.scrub(x)  # a click jumps there
+
+    def on_end(self, _gesture, dx, _dy):
+        if not self.held:
+            return
+        self.scrub(self.start_x + dx)
+        self.held = False
+        self.animate()
+        self.on_scrub(self.value, True)
+
+    def scrub(self, x: float):
+        width = self.get_width()
+        if width <= 0 or not self.held:
+            return
+        self.value = min(max(x / width, 0.0), 1.0) * self.upper
+        self.queue_draw()
+        self.on_scrub(self.value, False)
+
+    # ── drawing ──
+
+    def animate(self):
+        """Ease the swell on the frame clock, only while it's changing."""
+        if not self.anim:
+            self.last = 0
+            self.anim = self.add_tick_callback(self.step)
+
+    def step(self, _widget, clock) -> bool:
+        now = clock.get_frame_time()
+        dt = min((now - self.last) / 1e6, 0.05) if self.last else 1 / 120
+        self.last = now
+        k = 1 - math.exp(-SEEK_EASE * dt)
+        hover = 1.0 if self.hovered or self.held else 0.0
+        grab = 1.0 if self.held else 0.0
+        self.hover += (hover - self.hover) * k
+        self.grab += (grab - self.grab) * k
+        self.queue_draw()
+        if abs(hover - self.hover) < 1e-3 and abs(grab - self.grab) < 1e-3:
+            self.hover, self.grab, self.anim = hover, grab, 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def do_snapshot(self, snapshot):
+        width = self.get_width()
+        if width <= 0:
+            return
+        thick = lerp(SEEK_LINE[0], SEEK_LINE[1], self.hover)
+        line = Gsk.RoundedRect()
+        line.init_from_rect(Graphene.Rect().init(0, SEEK_Y - thick / 2, width, thick), thick / 2)
+        snapshot.push_rounded_clip(line)
+        snapshot.append_color(self.track, line.bounds)
+        x = width * self.fraction()
+        snapshot.append_color(self.fill, Graphene.Rect().init(0, SEEK_Y - thick / 2, x, thick))
+        snapshot.pop()
+        if not self.is_sensitive():  # the player can't seek: no dot to grab
+            return
+        r = lerp(lerp(SEEK_KNOB[0], SEEK_KNOB[1], self.hover), SEEK_KNOB[2], self.grab)
+        if r < 0.5:  # not hovered: no dot
+            return
+        dot = Gsk.RoundedRect()
+        dot.init_from_rect(Graphene.Rect().init(x - r, SEEK_Y - r, 2 * r, 2 * r), r)
+        snapshot.append_outset_shadow(dot, rgba("#000000", 0.28), 0, 1, 0, 4)
+        snapshot.push_rounded_clip(dot)
+        snapshot.append_color(self.knob, dot.bounds)
+        snapshot.pop()
+
+
 class Panel(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID)
@@ -2458,7 +2571,6 @@ class Panel(Gtk.Application):
         self.art_job = 0
         self.seek_timer = 0
         self.hold_until = 0.0     # monotonic; ignore the player's position until then
-        self.syncing = False
         self.flashes = {}         # (widget, css class) -> its pending timeout, see flash()
         self.lyrics = None        # {"synced": [(t, line)]} / {"plain": [line]} / None
         self.lyrics_key = None
@@ -2491,8 +2603,6 @@ class Panel(Gtk.Application):
         provider = Gtk.CssProvider()
         provider.load_from_string(colors + CSS)
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
-        self.accent_css = Gtk.CssProvider()  # the cover's colour, swapped per track
-        Gtk.StyleContext.add_provider_for_display(display, self.accent_css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         self.players = Players(coalesced(self.refresh))
         left, origin = self.place()
         origin_css = Gtk.CssProvider()
@@ -2598,9 +2708,8 @@ class Panel(Gtk.Application):
         self.build_lyrics(box)  # between the header and the timeline, as Apple lays it out
 
         self.seek_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.seek = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, draw_value=False, hexpand=True)
-        self.seek.set_range(0, 1)
-        self.seek.connect("change-value", self.on_seek)
+        self.seek = Seek(self.on_scrub)
+        self.seek.set_color(self.fg)
         self.wave = Wave(self.seek)
         line = Gtk.Overlay(child=self.wave)  # the wave behind, the seek bar sizing it
         line.add_overlay(self.seek)
@@ -2695,9 +2804,7 @@ class Panel(Gtk.Application):
         length = info["length"]
         self.seek_box.set_visible(length > 0)
         if length > 0:
-            self.syncing = True
-            self.seek.set_range(0, length)
-            self.syncing = False
+            self.seek.set_range(length)
             self.seek.set_sensitive(player.props.can_seek)
         self.tick()
 
@@ -2736,16 +2843,14 @@ class Panel(Gtk.Application):
         player = self.players.current() if self.players else None
         if not player or not self.seek_box.get_visible():
             return True
-        if time.monotonic() < self.hold_until:  # being dragged: follow the bar, not the player
+        if self.seek.held or time.monotonic() < self.hold_until:  # just sought: follow the bar, not the player
             self.follow_lyrics(self.seek.get_value())
             return True
         pos = self.players.position(player)
         if pos is None:  # the player doesn't report a position
             self.seek_box.set_visible(False)
             return True
-        self.syncing = True
         self.seek.set_value(pos)
-        self.syncing = False
         self.show_times(pos)
         self.follow_lyrics(pos)
         return True
@@ -2753,7 +2858,7 @@ class Panel(Gtk.Application):
     def show_times(self, pos: float):
         """Elapsed on the left, what's left on the right, as Apple does."""
         self.elapsed.set_label(fmt_time(pos))
-        self.total.set_label("-" + fmt_time(max(0.0, self.seek.get_adjustment().get_upper() - pos)))
+        self.total.set_label("-" + fmt_time(max(0.0, self.seek.get_upper() - pos)))
 
     # ── lyrics ──
 
@@ -2887,7 +2992,7 @@ class Panel(Gtk.Application):
         t = to_video(line_time + self.lyrics_offset, self.cuts)
         self.seek.set_value(t)
         self.lyrics_free_until = 0
-        self.on_seek(self.seek, None, t)
+        self.on_seek(t)
 
     def nudge_lyrics(self, offset: float):
         """Shift the lyrics (+ later, - earlier) for this song; kept until it changes."""
@@ -2920,10 +3025,7 @@ class Panel(Gtk.Application):
         self.art_empty.set_visible(art is None)
         self.backdrop.set_cover(backdrop)
         self.wave.colors = shades(accent or self.fg)
-        css = ""
-        if accent:
-            css = f"scale highlight {{ background: {accent}; }}"
-        self.accent_css.load_from_string(css)
+        self.seek.set_color(accent or self.fg)
         return False
 
     # ── handlers ──
@@ -2958,15 +3060,25 @@ class Panel(Gtk.Application):
             except GLib.Error as e:
                 log(f"mars-media: {method}: {e.message}")
 
-    def on_seek(self, _scale, _scroll, value):
-        if self.syncing:
-            return False
+    def on_seek(self, value):
+        """A jump from the keys or a lyric line: the player follows shortly, once they settle."""
         self.hold_until = time.monotonic() + SEEK_HOLD
         self.show_times(value)
         if self.seek_timer:
             GLib.source_remove(self.seek_timer)
         self.seek_timer = GLib.timeout_add(SEEK_DEBOUNCE_MS, self.commit_seek, value)
         return False
+
+    def on_scrub(self, value: float, done: bool):
+        """The seek bar, dragged: the times and lyrics follow the dot, and the
+        player seeks once it's let go."""
+        if self.seek_timer:
+            GLib.source_remove(self.seek_timer)
+            self.seek_timer = 0
+        self.show_times(value)
+        self.follow_lyrics(value)
+        if done:
+            self.commit_seek(value)
 
     def commit_seek(self, value):
         self.seek_timer = 0
@@ -2991,10 +3103,10 @@ class Panel(Gtk.Application):
         elif name in ("bracketleft", "bracketright") and self.lyrics:
             step = LYRICS_NUDGE if name == "bracketright" else -LYRICS_NUDGE
             self.nudge_lyrics(self.lyrics_offset + step)
-        elif name in ("Left", "Right") and self.seek_box.get_visible():
+        elif name in ("Left", "Right") and self.seek_box.get_visible() and self.seek.get_sensitive():
             target = self.seek.get_value() + (SEEK_STEP if name == "Right" else -SEEK_STEP)
-            self.seek.set_value(max(0, min(target, self.seek.get_adjustment().get_upper())))
-            self.on_seek(self.seek, None, self.seek.get_value())
+            self.seek.set_value(max(0, min(target, self.seek.get_upper())))
+            self.on_seek(self.seek.get_value())
         else:
             return False
         return True
