@@ -52,6 +52,15 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
 systemctl --user enable --now mars-fn-keys.service
 
+# localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
+# source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;
+# Nautilus still searches everywhere else, just without the index.
+want="['&DESKTOP', '&DOCUMENTS', '&DOWNLOAD', '&MUSIC', '&PICTURES', '&VIDEOS']"
+if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-directories)" != "$want" ]; then
+  gsettings set org.freedesktop.Tracker3.Miner.Files index-recursive-directories "$want"
+  localsearch reset --filesystem
+fi
+
 # System files that can't be stowed into $HOME (udev wants them root-owned).
 # Only asks for sudo when one is missing or out of date.
 for src in root/etc/udev/rules.d/*.rules; do

@@ -1,0 +1,3 @@
+[Desktop Entry]
+# Disabled: Gtk.StatusIcon needs a tray and waybar has none; mars-toggle-camera toggles the relay.
+Hidden=true

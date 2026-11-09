@@ -229,6 +229,7 @@ def load_history(hours: float = HISTORY_HOURS) -> list[dict]:
 
 def trim_history() -> None:
     keep = load_history(2 * HISTORY_HOURS)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)  # first run on a fresh machine
     tmp = HISTORY.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(s) + "\n" for s in keep))
     tmp.replace(HISTORY)
