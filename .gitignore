@@ -25,3 +25,6 @@ mars/.local/share/mars/plugins/mars-caret.so
 # per machine: nwg-displays writes these; setup.sh creates a default monitors.conf
 hypr/.config/hypr/monitors.conf
 hypr/.config/hypr/monitors.lua
+
+# Hyprland version stamps (projects/*/Makefile)
+.hyprland-version.h

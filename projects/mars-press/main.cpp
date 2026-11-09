@@ -20,10 +20,17 @@
 #include <hyprland/src/includes.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+// Hyprland 0.57 moved Window.hpp into view/window/ and dropped desktop/Workspace.hpp.
+#if __has_include(<hyprland/src/desktop/view/window/Window.hpp>)
+#include <hyprland/src/desktop/view/window/Window.hpp>
+#else
 #include <hyprland/src/desktop/view/Window.hpp>
+#endif
 #include <hyprland/src/desktop/state/ViewState.hpp>
 #include <hyprland/src/desktop/state/ViewHitTester.hpp>
+#if __has_include(<hyprland/src/desktop/Workspace.hpp>)
 #include <hyprland/src/desktop/Workspace.hpp>
+#endif
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
@@ -34,6 +41,18 @@
 #include <hyprland/src/config/values/types/BoolValue.hpp>
 #include <hyprland/src/config/values/types/FloatValue.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+
+// Hyprland 0.57 passes the render state around as a CRenderContext instead of
+// keeping it in the renderer (m_renderData/m_renderPass), and moved window
+// offsets into presentation(). Both versions build from this file: the
+// differences are kept to the small helpers below.
+#if __has_include(<hyprland/src/render/Context.hpp>)
+#define MARS_HL057 1
+#include <hyprland/src/render/Context.hpp>
+#include <hyprland/src/render/WindowRenderPresentation.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/input/Keys.hpp>
+#endif
 
 #include <linux/input-event-codes.h>
 #include <chrono>
@@ -46,6 +65,62 @@ using Render::GL::g_pHyprOpenGL;
 namespace {
 
     using Clock = std::chrono::steady_clock;
+
+    // ------------------------------------------------------------ 0.56 / 0.57
+#ifdef MARS_HL057
+    using RenderCtx = Render::CRenderContext;
+    auto& renderData(RenderCtx& ctx) {
+        return ctx.m_data;
+    }
+    void scissorTo(RenderCtx& ctx, const CBox& box) {
+        g_pHyprOpenGL->scissor(ctx, box);
+    }
+    void scissorOff(RenderCtx& ctx) {
+        g_pHyprOpenGL->scissor(ctx, (const pixman_box32*)nullptr);
+    }
+    Mat3x3 projectToTarget(RenderCtx& ctx, const CBox& box) {
+        return g_pHyprRenderer->projectBoxToTarget(ctx, box);
+    }
+    auto bindTempFB(RenderCtx& ctx, SP<IFramebuffer> fb) {
+        return g_pHyprRenderer->bindTempFB(ctx, std::move(fb));
+    }
+    // The renderer's own context is protected; reach it the standard way, via a
+    // member pointer named from a subclass (never instantiated).
+    struct SRendererAccess : Render::IHyprRenderer {
+        static RenderCtx& context() {
+            return (*g_pHyprRenderer).*(&SRendererAccess::m_context);
+        }
+    };
+    CRenderPass& renderPass() {
+        return SRendererAccess::context().m_pass;
+    }
+    bool superHeld() {
+        return static_cast<bool>(g_pInputManager->getModsFromAllKBs() & Input::ModifierMask{Input::HL_MODIFIER_META});
+    }
+#else
+    struct RenderCtx {}; // 0.56: render state is global to the renderer
+    auto& renderData(RenderCtx&) {
+        return g_pHyprRenderer->m_renderData;
+    }
+    void scissorTo(RenderCtx&, const CBox& box) {
+        g_pHyprOpenGL->scissor(box);
+    }
+    void scissorOff(RenderCtx&) {
+        g_pHyprOpenGL->scissor(nullptr);
+    }
+    Mat3x3 projectToTarget(RenderCtx&, const CBox& box) {
+        return g_pHyprRenderer->projectBoxToTarget(box);
+    }
+    auto bindTempFB(RenderCtx&, SP<IFramebuffer> fb) {
+        return g_pHyprRenderer->bindTempFB(std::move(fb));
+    }
+    CRenderPass& renderPass() {
+        return g_pHyprRenderer->m_renderPass;
+    }
+    bool superHeld() {
+        return g_pInputManager->getModsFromAllKBs() & HL_MODIFIER_META;
+    }
+#endif
 
     HANDLE PHANDLE = nullptr;
 
@@ -105,9 +180,15 @@ namespace {
     // floating offset included), in global logical coords. Both drawing and
     // damage use this, so they always agree.
     CBox drawnBox(const PHLWINDOW& w) {
+#ifdef MARS_HL057
+        // already accounts for pinned windows (no workspace offset)
+        const auto PRES = w->presentation().renderPresentation();
+        Vector2D   pos  = w->positionAnimation()->value() + PRES.floatingOffset + PRES.workspaceOffset;
+#else
         Vector2D pos = w->positionAnimation()->value() + w->m_floatingOffset;
         if (w->m_workspace && !w->m_pinned)
             pos += w->m_workspace->m_renderOffset->value();
+#endif
         return {pos, w->sizeAnimation()->value()};
     }
 
@@ -240,8 +321,21 @@ void main() {
       public:
         CDentElement(const Vector2D& center, const CBox& window, double amount) : m_center(center), m_window(window), m_amount(amount) {}
 
+#ifdef MARS_HL057
+        std::vector<UP<IPassElement>> draw(RenderCtx& ctx) override {
+            drawDent(ctx);
+            return {};
+        }
+        bool needsLiveBlur(RenderCtx&) override {
+            return false;
+        }
+        bool needsPrecomputeBlur(RenderCtx&) override {
+            return false;
+        }
+#else
         std::vector<UP<IPassElement>> draw() override {
-            drawDent();
+            RenderCtx ctx;
+            drawDent(ctx);
             return {};
         }
         bool needsLiveBlur() override {
@@ -250,6 +344,7 @@ void main() {
         bool needsPrecomputeBlur() override {
             return false;
         }
+#endif
         const char* passName() override {
             return DENT_PASS_NAME;
         }
@@ -262,13 +357,13 @@ void main() {
         CBox     m_window; // px in the frame
         double   m_amount;
 
-        void     drawPass(const SP<ITexture>& tex, const Vector2D& fb, const CBox& scissor, double amount, double radius) {
+        void     drawPass(RenderCtx& ctx, const SP<ITexture>& tex, const Vector2D& fb, const CBox& scissor, double amount, double radius) {
             const bool BLEND = glIsEnabled(GL_BLEND);
             g_pHyprOpenGL->blend(false); // replace pixels, don't composite over them
-            g_pHyprOpenGL->scissor(scissor);
+            scissorTo(ctx, scissor);
 
             auto shader = g_pHyprOpenGL->useShader(g_shader);
-            shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_TRUE, g_pHyprRenderer->projectBoxToTarget(CBox{0, 0, fb.x, fb.y}).getMatrix());
+            shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_TRUE, projectToTarget(ctx, CBox{0, 0, fb.x, fb.y}).getMatrix());
             shader->setUniformInt(SHADER_TEX, 0);
             glUniform2f(g_loc.fbSize, fb.x, fb.y);
             glUniform2f(g_loc.center, m_center.x, m_center.y);
@@ -285,12 +380,12 @@ void main() {
             glBindVertexArray(0);
             tex->unbind();
 
-            g_pHyprOpenGL->scissor(nullptr);
+            scissorOff(ctx);
             g_pHyprOpenGL->blend(BLEND);
         }
 
-        void drawDent() {
-            auto& rd  = g_pHyprRenderer->m_renderData;
+        void drawDent(RenderCtx& ctx) {
+            auto& rd  = renderData(ctx);
             auto  mon = rd.pMonitor.lock();
             auto  cur = rd.currentFB;
             if (!mon || !cur || !cur->getTexture() || !ensureShader())
@@ -311,17 +406,17 @@ void main() {
 
             // 1. snapshot the dent's box of the frame (can't read the frame while drawing into it)
             {
-                auto guard = g_pHyprRenderer->bindTempFB(snap);
-                drawPass(cur->getTexture(), FB, DENT, 0.0, R);
+                auto guard = bindTempFB(ctx, snap);
+                drawPass(ctx, cur->getTexture(), FB, DENT, 0.0, R);
             }
             // 2. draw it back, bent
-            drawPass(snap->getTexture(), FB, DENT, m_amount, R);
+            drawPass(ctx, snap->getTexture(), FB, DENT, m_amount, R);
         }
     };
 
     // ------------------------------------------------------------ driving
 
-    void queueDent(const PHLWINDOW& w, const PHLMONITOR& m) {
+    void queueDent([[maybe_unused]] RenderCtx& ctx, const PHLWINDOW& w, const PHLMONITOR& m) {
         // The math assumes an unrotated output; on a rotated/flipped one the
         // dent would land in the wrong place, so leave those alone.
         if (m->m_transform != WL_OUTPUT_TRANSFORM_NORMAL)
@@ -344,7 +439,11 @@ void main() {
             const CBox     WIN    = BOX.copy().translate(-m->m_position).scale(m->m_scale);
             const Vector2D CENTER = (BOX.pos() + p.rel * BOX.size() - m->m_position) * m->m_scale;
 
+#ifdef MARS_HL057
+            Render::IHyprRenderer::addPassElement(ctx, makeUnique<CDentElement>(CENTER, WIN, A));
+#else
             g_pHyprRenderer->addPassElement(makeUnique<CDentElement>(CENTER, WIN, A));
+#endif
             return;
         }
     }
@@ -367,16 +466,18 @@ void main() {
             });
     }
 
-    void onRenderStage(eRenderStage stage) {
+    void onRenderStage(eRenderStage stage, RenderCtx* ctx) {
         switch (stage) {
             case RENDER_BEGIN: g_frame++; break;
             case RENDER_POST: afterFrame(); break;
             case RENDER_POST_WINDOW: {
-                auto& rd = g_pHyprRenderer->m_renderData;
+                if (!ctx)
+                    break;
+                auto& rd = renderData(*ctx);
                 auto  w  = rd.currentWindow.lock();
                 auto  m  = rd.pMonitor.lock();
                 if (w && m && !g_presses.empty())
-                    queueDent(w, m);
+                    queueDent(*ctx, w, m);
                 break;
             }
             default: break;
@@ -403,7 +504,16 @@ void main() {
         }
 
         if (!g_stageListener)
-            g_stageListener = Event::bus()->m_events.render.stage.listen([](eRenderStage stage) { onRenderStage(stage); });
+#ifdef MARS_HL057
+            g_stageListener = Event::bus()->m_events.render.stage.listen([](const Event::SRenderStageEvent& e) {
+                onRenderStage(e.stage, e.context ? &e.context->get() : nullptr);
+            });
+#else
+            g_stageListener = Event::bus()->m_events.render.stage.listen([](eRenderStage stage) {
+                RenderCtx ctx;
+                onRenderStage(stage, &ctx);
+            });
+#endif
 
         for (auto const& p : g_presses)
             damageDent(p); // kicks off the first frame
@@ -420,12 +530,16 @@ void main() {
         if (e.button != BTN_LEFT && !(e.button == BTN_RIGHT && cfg.rightClick->value()))
             return;
         // SUPER+drag moves/resizes windows; don't dent those
-        if (g_pInputManager->getModsFromAllKBs() & HL_MODIFIER_META)
+        if (superHeld())
             return;
 
         Vector2D   mouse;
         const auto W = windowUnderCursor(mouse);
+#ifdef MARS_HL057
+        if (!W || !W->mapped() || W->isHidden())
+#else
         if (!W || !W->m_isMapped || W->isHidden())
+#endif
             return;
         if (cfg.skipFullscreen->value() && Fullscreen::controller()->isFullscreen(W))
             return;
@@ -486,7 +600,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     // The render pass is only cleared when the *next* frame begins, so the last
     // frame's dent elements are still in it. Their code is about to be unmapped;
     // destroying them later would crash Hyprland.
-    g_pHyprRenderer->m_renderPass.removeAllOfType(DENT_PASS_NAME);
+    renderPass().removeAllOfType(DENT_PASS_NAME);
 
     for (auto const& p : g_presses)
         damageDent(p); // repaint any dent still on screen

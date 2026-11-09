@@ -18,13 +18,20 @@ DEST     = $(HOME)/.local/share/mars/plugins
 
 all: mars-press.so
 
-mars-press.so: main.cpp Makefile $(wildcard /usr/include/hyprland/src/version.h)
+# Rebuild whenever Hyprland changes. Not by version.h's mtime: pacman keeps the
+# package's file dates, so an updated header can look older than the last build.
+# The stamp is a copy of version.h, refreshed (new mtime) only when its contents differ.
+HYPR_VERSION_H = /usr/include/hyprland/src/version.h
+HYPR_STAMP     = .hyprland-version.h
+$(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
+
+mars-press.so: main.cpp Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-press.so
 	install -Dm755 mars-press.so $(DEST)/mars-press.so
 
 clean:
-	rm -f mars-press.so
+	rm -f mars-press.so $(HYPR_STAMP)
 
 .PHONY: all install clean

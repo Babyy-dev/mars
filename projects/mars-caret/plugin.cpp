@@ -19,11 +19,21 @@
 #include <format>
 #include <stdexcept>
 
-namespace {
-    HANDLE                PHANDLE = nullptr;
-    SP<SHyprCtlCommand>   command;
+// Hyprland 0.57 moved hyprctl commands to IPC::Socket1 (SCommand/SRequest/SResponse).
+// Build against either, so a machine a version ahead or behind still gets the plugin.
+#if __has_include(<hyprland/src/ipc/s1/S1.hpp>)
+#define MARS_IPC_S1 1
+#endif
 
-    std::string caret(eHyprCtlOutputFormat, std::string) {
+namespace {
+    HANDLE PHANDLE = nullptr;
+#ifdef MARS_IPC_S1
+    SP<IPC::Socket1::SCommand> command;
+#else
+    SP<SHyprCtlCommand> command;
+#endif
+
+    std::string caret() {
         if (!g_pInputManager)
             return R"({"active": false})";
         CTextInput* ti = g_pInputManager->m_relay.getFocusedTextInput();
@@ -55,7 +65,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
                                      CHyprColor{1.0, 0.2, 0.2, 1.0}, 8000);
         throw std::runtime_error("[mars-caret] version mismatch");
     }
-    command = HyprlandAPI::registerHyprCtlCommand(PHANDLE, SHyprCtlCommand{.name = "marscaret", .exact = true, .fn = caret});
+#ifdef MARS_IPC_S1
+    command = HyprlandAPI::registerHyprCtlCommand(
+        PHANDLE, IPC::Socket1::SCommand{.name    = "marscaret",
+                                        .match   = IPC::Socket1::COMMAND_MATCH_EXACT,
+                                        .handler = [](const IPC::Socket1::SRequest&) -> IPC::Socket1::SResponse { return caret(); }});
+#else
+    command = HyprlandAPI::registerHyprCtlCommand(
+        PHANDLE, SHyprCtlCommand{.name = "marscaret", .exact = true, .fn = [](eHyprCtlOutputFormat, std::string) { return caret(); }});
+#endif
     return {"mars-caret", "hyprctl marscaret: where the text caret is (for mars-emoji)", "marsian", "0.1"};
 }
 

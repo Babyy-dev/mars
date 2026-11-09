@@ -31,7 +31,14 @@ input-method-unstable-v2-protocol.c: input-method-unstable-v2.xml
 mars-caret: main.c input-method-unstable-v2-protocol.c input-method-unstable-v2-client-protocol.h Makefile
 	$(CC) $(CFLAGS) -I. main.c input-method-unstable-v2-protocol.c -o $@ `pkg-config --cflags --libs wayland-client`
 
-mars-caret.so: plugin.cpp Makefile $(wildcard /usr/include/hyprland/src/version.h)
+# Rebuild whenever Hyprland changes. Not by version.h's mtime: pacman keeps the
+# package's file dates, so an updated header can look older than the last build.
+# The stamp is a copy of version.h, refreshed (new mtime) only when its contents differ.
+HYPR_VERSION_H = /usr/include/hyprland/src/version.h
+HYPR_STAMP     = .hyprland-version.h
+$(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
+
+mars-caret.so: plugin.cpp Makefile $(wildcard $(HYPR_STAMP))
 	$(CXX) $(CXXFLAGS) plugin.cpp -o $@ `pkg-config --cflags $(PKGS)`
 
 install: mars-caret mars-caret.so
@@ -39,6 +46,6 @@ install: mars-caret mars-caret.so
 	install -Dm755 mars-caret.so $(PLUGINS)/mars-caret.so
 
 clean:
-	rm -f mars-caret mars-caret.so input-method-unstable-v2-client-protocol.h input-method-unstable-v2-protocol.c
+	rm -f $(HYPR_STAMP) mars-caret mars-caret.so input-method-unstable-v2-client-protocol.h input-method-unstable-v2-protocol.c
 
 .PHONY: all install clean
