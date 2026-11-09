@@ -1,0 +1,65 @@
+// mars-caret.so: `hyprctl marscaret` -> where the focused text field's caret is, in
+// global logical px. Read-only: it hooks nothing and changes nothing.
+//
+//   {"active": true, "x": 6620, "y": 4010, "w": 2, "h": 20}   caret known
+//   {"active": true}                                          text field focused, app sends no caret
+//   {"active": false}                                         no text field focused
+//
+// Apps report the caret to the compositor over text-input-v3, but Hyprland only
+// collects it while an input method is registered; the mars-caret program
+// (main.c) registers a do-nothing one for that. mars-emoji reads this to open
+// next to the caret, like Windows' Win+. panel.
+
+#include <hyprland/src/includes.hpp>
+#include <hyprland/src/plugins/PluginAPI.hpp>
+#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/managers/input/TextInput.hpp>
+#include <hyprland/src/desktop/view/WLSurface.hpp>
+
+#include <format>
+#include <stdexcept>
+
+namespace {
+    HANDLE                PHANDLE = nullptr;
+    SP<SHyprCtlCommand>   command;
+
+    std::string caret(eHyprCtlOutputFormat, std::string) {
+        if (!g_pInputManager)
+            return R"({"active": false})";
+        CTextInput* ti = g_pInputManager->m_relay.getFocusedTextInput();
+        if (!ti || !ti->isEnabled())
+            return R"({"active": false})";
+        const auto resource = ti->focusedSurface();
+        if (!resource || !ti->hasCursorRectangle())
+            return R"({"active": true})";
+        const auto surface = Desktop::View::CWLSurface::fromResource(resource);
+        if (!surface)
+            return R"({"active": true})";
+        const auto box = surface->getSurfaceBoxGlobal();
+        if (!box)
+            return R"({"active": true})";
+        const CBox c = ti->cursorBox();  // surface-local
+        return std::format(R"({{"active": true, "x": {}, "y": {}, "w": {}, "h": {}}})", (int)(box->x + c.x), (int)(box->y + c.y),
+                           (int)c.w, (int)c.h);
+    }
+} // namespace
+
+APICALL EXPORT std::string PLUGIN_API_VERSION() {
+    return HYPRLAND_API_VERSION;
+}
+
+APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+    PHANDLE = handle;
+    if (std::string{__hyprland_api_get_hash()} != std::string{__hyprland_api_get_client_hash()}) {
+        HyprlandAPI::addNotification(PHANDLE, "[mars-caret] built for a different Hyprland, run: make -C ~/stow/projects/mars-caret install",
+                                     CHyprColor{1.0, 0.2, 0.2, 1.0}, 8000);
+        throw std::runtime_error("[mars-caret] version mismatch");
+    }
+    command = HyprlandAPI::registerHyprCtlCommand(PHANDLE, SHyprCtlCommand{.name = "marscaret", .exact = true, .fn = caret});
+    return {"mars-caret", "hyprctl marscaret: where the text caret is (for mars-emoji)", "marsian", "0.1"};
+}
+
+APICALL EXPORT void PLUGIN_EXIT() {
+    if (command)
+        HyprlandAPI::unregisterHyprCtlCommand(PHANDLE, command);
+}

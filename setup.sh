@@ -27,6 +27,8 @@ pkill -SIGUSR2 btop
 
 # mars-press Hyprland plugin (experimental); must exist before the reload below
 make -s -C projects/mars-press install || notify-send -u critical "mars-press failed to build"
+# mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
+make -s -C projects/mars-caret install || notify-send -u critical "mars-caret failed to build"
 
 stow hypr
 mars-restart-app hypridle
@@ -89,5 +91,6 @@ make -s -C projects/mars-overview/capture ||
   echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
 
 stow vscode
+stow electron
 
 # stow icons

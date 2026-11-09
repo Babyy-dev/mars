@@ -13,3 +13,10 @@ mars/.local/share/mars/plugins/mars-press.so
 
 # built by setup.sh (make -C projects/mars-overview/capture)
 projects/mars-overview/capture/build/
+
+# built by projects/mars-caret/Makefile
+projects/mars-caret/mars-caret
+projects/mars-caret/mars-caret.so
+projects/mars-caret/input-method-unstable-v2-client-protocol.h
+projects/mars-caret/input-method-unstable-v2-protocol.c
+mars/.local/share/mars/plugins/mars-caret.so
