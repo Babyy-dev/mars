@@ -325,7 +325,7 @@ def panel_open() -> bool:
 
 def osd(profile: str) -> None:
     label, _, icon, _ = MODES[profile]
-    quiet(["swayosd-client", "--custom-icon", icon, "--custom-message", label])
+    quiet(["mars-osd", "show", icon, label])
 
 
 def drain(f) -> None:

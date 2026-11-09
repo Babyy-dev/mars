@@ -33,6 +33,4 @@ else
   icon=touchpad-disabled-symbolic msg="Touchpad off"
 fi
 
-swayosd-client \
-  --monitor "$(hyprctl monitors -j | jq -r '.[] | select(.focused == true).name')" \
-  --custom-icon "$icon" --custom-message "$msg"
+mars-osd show "$icon" "$msg"

@@ -9,4 +9,4 @@ max=$(brightnessctl -d "$DEVICE" m)
 next=$(( (current + 1) % (max + 1) ))
 
 brightnessctl -q -d "$DEVICE" s "$next"
-swayosd-client --custom-icon keyboard-brightness-symbolic --custom-segmented-progress "$next:$max" >/dev/null 2>&1
+mars-osd level keyboard-brightness-symbolic "$next" "$max"

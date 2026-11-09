@@ -5,7 +5,9 @@
 # session
 hyprland uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
 # bar, notifications, osd, clipboard
-waybar swaync swayosd cliphist wl-clipboard libnotify
+waybar swaync cliphist wl-clipboard libnotify
+# volume/brightness keys (mars-osd)
+wireplumber brightnessctl
 # dotfiles plumbing
 stow python
 # screenshots, recording, overview fallback

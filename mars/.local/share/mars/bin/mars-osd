@@ -1,0 +1,865 @@
+#!/usr/bin/env python3
+"""mars-osd: the volume / brightness pop-up, and the other little status pills.
+
+  mars-osd --daemon                       the pop-up itself (autostart.conf)
+  mars-osd volume up|down|+N|-N|mute      speaker volume (up/down: 5%)
+  mars-osd mic mute                       turn the microphone off/on
+  mars-osd brightness up|down|+N|-N       screen brightness (up/down: 5%)
+  mars-osd player next|previous|play-pause
+  mars-osd show ICON TEXT                 a theme icon and a line of text
+  mars-osd level ICON N MAX               a level in steps (keyboard backlight)
+
+A key sends its action to the daemon, which does it and shows the result, so a held
+key's repeats happen in order. Without the daemon the action still happens, with no
+pop-up.
+
+The pill is a piece of the media panel's glass near the bottom of the screen, and
+everything in it moves on springs, as Apple's do:
+  - the bar and its number glide to a new level and settle without overshooting;
+    holding a key, they follow smoothly instead of stepping
+  - pushing past 0% or 100% stretches the pill toward the push, and it springs back
+  - the speaker's waves light up and the sun's rays grow with the level; muting draws
+    a slash through the speaker and dims the bar. Camera, microphone and touchpad
+    turning off draw the same slash through their icon (and pull it back for on)
+It can be touched, too: drag or tap the bar (or scroll on it) to set the level,
+dragging past the end stretches the pill like the keys do; tap the speaker to mute.
+The bar thickens under the pointer, and the pill stays while it's there.
+Hyprland pops the pill in and out (windows.conf's layerrule, looknfeel.conf's
+layersIn/layersOut curves), so appearing and leaving cost the pill nothing.
+"""
+
+import os
+import queue
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+SOCKET = RUNTIME / "mars-osd.sock"
+STEP = 5        # % per up/down press
+SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
+BACKLIGHT = Path("/sys/class/backlight")
+
+
+# ---- actions: done by the daemon (or by the client when there's no daemon) ----
+
+def run(*cmd: str) -> str:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def step_of(arg: str) -> tuple[bool, int]:
+    """'up' / 'down' / '+N' / '-N' -> (up?, percent)"""
+    if arg in ("up", "down"):
+        return arg == "up", STEP
+    return not arg.startswith("-"), abs(int(arg))
+
+
+def read_volume(target: str) -> tuple[float, bool]:
+    out = run("wpctl", "get-volume", target).split()  # "Volume: 0.45 [MUTED]"
+    try:
+        return float(out[1]), "[MUTED]" in out
+    except (IndexError, ValueError):
+        return 0.0, False
+
+
+def volume(arg: str):
+    before, muted = read_volume(SINK)
+    push = 0
+    if arg == "mute":
+        run("wpctl", "set-mute", SINK, "toggle")
+    else:
+        up, pct = step_of(arg)
+        if up and before >= 0.995:
+            push = 1
+        elif not up and before <= 0.005:
+            push = -1
+        else:
+            run("wpctl", "set-volume", "-l", "1.0", SINK, f"{pct}%{'+' if up else '-'}")
+        if up and muted:  # raising the volume unmutes, as on a phone
+            run("wpctl", "set-mute", SINK, "0")
+    value, muted = read_volume(SINK)
+    yield {"kind": "level", "icon": "speaker", "value": value, "before": before,
+           "muted": muted, "push": push, "number": True, "control": "volume"}
+
+
+def mic(_arg: str = "mute"):
+    run("wpctl", "set-mute", SOURCE, "toggle")
+    _, muted = read_volume(SOURCE)
+    yield {"kind": "message", "icon": "microphone-disabled-symbolic" if muted else "audio-input-microphone-symbolic",
+           "text": "Microphone off" if muted else "Microphone on"}
+
+
+def backlight() -> Path | None:
+    devices = sorted(BACKLIGHT.iterdir()) if BACKLIGHT.is_dir() else []
+    return devices[0] if devices else None
+
+
+def read_brightness(dev: Path) -> tuple[int, int]:
+    return int((dev / "brightness").read_text()), int((dev / "max_brightness").read_text())
+
+
+def brightness(arg: str):
+    dev = backlight()
+    if not dev:
+        return
+    now, top = read_brightness(dev)
+    floor = max(1, round(top * 0.01))  # never all the way off
+    up, pct = step_of(arg)
+    push = 0
+    if up and now >= top:
+        push = 1
+    elif not up and now <= floor:
+        push = -1
+    else:
+        run("brightnessctl", "-q", "-d", dev.name, f"--min-value={floor}", "set",
+            f"+{pct}%" if up else f"{pct}%-")
+    after, _ = read_brightness(dev)
+    yield {"kind": "level", "icon": "sun", "value": after / top, "before": now / top,
+           "muted": False, "push": push, "number": True, "control": "brightness"}
+
+
+def set_level(control: str, value: float, unmute: bool = False) -> None:
+    """Set volume or brightness to value (0..1): dragging the pill's bar."""
+    value = min(1.0, max(0.0, value))
+    if control == "volume":
+        run("wpctl", "set-volume", SINK, f"{value:.3f}")
+        if unmute:
+            run("wpctl", "set-mute", SINK, "0")
+    elif control == "brightness" and (dev := backlight()):
+        _, top = read_brightness(dev)
+        floor = max(1, round(top * 0.01))
+        run("brightnessctl", "-q", "-d", dev.name, "set", str(max(floor, round(value * top))))
+
+
+PLAYER = {
+    "next": ("media-skip-forward-symbolic", "Next"),
+    "previous": ("media-skip-backward-symbolic", "Previous"),
+}
+
+
+def player(arg: str):
+    run("playerctl", arg)
+    if arg == "play-pause":
+        time.sleep(0.05)
+        playing = run("playerctl", "status").strip() == "Playing"
+        icon = "media-playback-start-symbolic" if playing else "media-playback-pause-symbolic"
+        yield {"kind": "message", "icon": icon, "text": title() or ("Playing" if playing else "Paused")}
+        return
+    icon, label = PLAYER.get(arg, ("media-playback-start-symbolic", arg))
+    yield {"kind": "message", "icon": icon, "text": label}
+    time.sleep(0.3)  # the player takes a moment to report the new track
+    if name := title():
+        yield {"kind": "message", "icon": icon, "text": name}
+
+
+def title() -> str:
+    return run("playerctl", "metadata", "--format", "{{title}}").strip()
+
+
+def show(icon: str, *text: str):
+    yield {"kind": "message", "icon": icon, "text": " ".join(text)}
+
+
+def level(icon: str, n: str, top: str):
+    n, top = int(n), max(1, int(top))
+    yield {"kind": "level", "icon": icon, "value": n / top, "before": None, "muted": False,
+           "push": 0, "number": False, "steps": top if top <= 12 else 0}
+
+
+ACTIONS = {"volume": volume, "mic": mic, "brightness": brightness, "player": player,
+           "show": show, "level": level}
+
+
+def act(args: list[str]):
+    """The pop-ups an action asks for, as it does it (an iterator)."""
+    try:
+        yield from ACTIONS[args[0]](*args[1:])
+    except (KeyError, TypeError, ValueError, OSError) as e:
+        print(f"mars-osd: {' '.join(args)}: {e}", file=sys.stderr)
+
+
+def client(args: list[str]) -> int:
+    if not args or args[0] not in ACTIONS:
+        print(__doc__.strip().split("\n\n")[0], file=sys.stderr)
+        return 2
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        s.sendto("\0".join(args).encode(), str(SOCKET))
+    except OSError:  # no daemon: still do it, without the pop-up
+        for _ in act(args):
+            pass
+    return 0
+
+
+if __name__ == "__main__" and sys.argv[1:2] != ["--daemon"]:
+    sys.exit(client(sys.argv[1:]))
+
+
+# ---- the daemon ----
+
+# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
+# means LD_PRELOAD. Re-exec once with it set.
+LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
+if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+
+import math  # noqa: E402
+import re  # noqa: E402
+
+import cairo  # noqa: E402
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Graphene", "1.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+gi.require_version("Gsk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango, PangoCairo  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+APP_ID = "dev.marsian.osd"
+COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
+FALLBACK = {"bg": "#2E3440", "fg": "#D8DEE9"}
+
+PILL = (264, 50)     # the pill at rest, logical px
+SLACK = (26, 8)      # room around it to stretch into
+BOTTOM = 112         # from the screen's bottom edge to the pill's
+HOLD = 1.5           # s it stays after the last change
+ICON = 22
+FONT = "Geist Semi-Bold"
+
+# springs: (stiffness, damping) for a unit mass
+GLIDE = (300, 34)    # bar and number: critically damped, no overshoot
+STRETCH = (520, 17)  # the rubber band: bouncy on the way back
+STRETCH_KICK = 230   # px/s each push past the end adds
+STRETCH_MAX = 16     # px the pill can stretch, however hard it's pushed
+SOFT = (420, 40)     # mute slash, content fading in, the bar thickening
+TRACK = (1400, 75)   # the bar under a finger: follows it closely, still not a jump
+BAR_X0, BAR_END = 54, 62  # bar's left edge; room right of it for the number
+ICON_HIT = 46        # px from the left that count as tapping the icon
+SCROLL = 0.03        # level per scroll step
+
+# an "off" icon -> the "on" icon it's drawn as, with a slash through it (so on and
+# off are visibly the same thing); and "on" icons drawn as another one
+SLASHED = {
+    "camera-disabled-symbolic": "camera-photo-symbolic",
+    "touchpad-disabled-symbolic": "input-touchpad-symbolic",
+    "microphone-disabled-symbolic": "audio-input-microphone-symbolic",
+}
+ALIAS = {"camera-web-symbolic": "camera-photo-symbolic"}
+# icons drawn here rather than taken from the theme, so they follow the level
+DRAWN = {"speaker": "speaker", "sun": "sun", "keyboard-brightness-symbolic": "keyboard_light"}
+
+CSS = """
+window { background: transparent; }
+.pill {
+  border-radius: 999px;
+  background: alpha(@bg, 0.72);
+  backdrop-filter: blur(20px);  /* GTK 4.24 has Hyprland blur behind it (ext-background-effect) */
+  border: 1px solid alpha(@fg, 0.16);
+}
+"""
+
+
+class Spring:
+    """A value pulled toward a target, overshooting as its damping allows."""
+
+    def __init__(self, stiffness: float, damping: float, value: float = 0.0):
+        self.k, self.c = stiffness, damping
+        self.value = self.target = value
+        self.speed = 0.0
+
+    def jump(self, value: float) -> None:
+        self.value = self.target = value
+        self.speed = 0.0
+
+    def step(self, dt: float) -> bool:
+        """Advance; False once it has come to rest on its target."""
+        n = max(1, int(dt / 0.004))  # small steps: a stiff spring stays stable
+        h = dt / n
+        for _ in range(n):
+            self.speed += (self.k * (self.target - self.value) - self.c * self.speed) * h
+            self.value += self.speed * h
+        if abs(self.target - self.value) < 1e-3 and abs(self.speed) < 1e-2:
+            self.value, self.speed = self.target, 0.0
+            return False
+        return True
+
+
+def smoothstep(a: float, b: float, x: float) -> float:
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def read_colors() -> tuple[str, dict]:
+    try:
+        css = COLORS_CSS.read_text()
+    except OSError:
+        css = "".join(f"@define-color {k} {v};" for k, v in FALLBACK.items())
+    found = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", css))
+    return css, {k: found.get(k, v) for k, v in FALLBACK.items()}
+
+
+def rgba(hexcolor: str) -> tuple[float, float, float]:
+    return tuple(int(hexcolor[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+class Pill(Gtk.Widget):
+    """The pill's contents; its glass is CSS (.pill), drawn by GTK underneath."""
+
+    def __init__(self, osd: "Osd"):
+        super().__init__(css_classes=["pill"])
+        self.osd = osd
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        self.osd.draw(snapshot, self.get_width(), self.get_height())
+
+
+class Osd(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.win = None
+        self.state = None
+        self.hide_at = 0.0
+        self.hide_id = 0
+        self.tick_id = 0
+        self.last_frame = None
+        self.bar = Spring(*GLIDE)
+        self.stretch = Spring(*STRETCH)  # px past rest, toward push_dir (+1 right, -1 left)
+        self.push_dir = 1
+        self.mute = Spring(*SOFT)
+        self.fade = Spring(*SOFT, value=1.0)
+        self.slash = Spring(*SOFT)
+        self.grow = Spring(*SOFT)
+        self.hovered = False
+        self.drag = None  # {"x": start x, "icon": began on the icon, "moved": bool}
+        self.wanted = None  # (control, value, unmute) the bar was dragged to, for the worker
+        self.wanted_lock = threading.Lock()
+        self.icons = {}
+        self.colors_mtime = None
+        self.provider = Gtk.CssProvider()
+        self.jobs = queue.Queue()
+
+    # a second `mars-osd --daemon` just finds this one running
+    def do_activate(self):
+        if self.win:
+            return
+        self.hold()
+        self.load_colors()
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.build()
+        self.listen()
+        threading.Thread(target=self.worker, daemon=True).start()
+
+    def load_colors(self) -> None:
+        try:
+            mtime = COLORS_CSS.stat().st_mtime
+        except OSError:
+            mtime = None
+        if mtime == self.colors_mtime and self.colors_mtime is not None:
+            return
+        self.colors_mtime = mtime
+        css, colors = read_colors()
+        self.fg, self.bg = rgba(colors["fg"]), rgba(colors["bg"])
+        self.provider.load_from_string(css + CSS)
+        self.icons.clear()
+
+    def build(self) -> None:
+        win = self.win = Gtk.ApplicationWindow(application=self)
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, "mars-osd")
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.NONE)
+        LayerShell.set_exclusive_zone(win, -1)
+        LayerShell.set_anchor(win, LayerShell.Edge.BOTTOM, True)
+        LayerShell.set_margin(win, LayerShell.Edge.BOTTOM, BOTTOM - SLACK[1])
+        # no monitor set: Hyprland puts it on the focused one each time it appears
+
+        stage = Gtk.Box()
+        stage.set_size_request(PILL[0] + 2 * SLACK[0], PILL[1] + 2 * SLACK[1])
+        self.pill = Pill(self)
+        self.pill.set_halign(Gtk.Align.START)
+        self.pill.set_valign(Gtk.Align.CENTER)
+        self.pill.set_vexpand(True)
+        stage.append(self.pill)
+        win.set_child(stage)
+
+        hover = Gtk.EventControllerMotion()
+        hover.connect("enter", lambda *_: self.on_hover(True))
+        hover.connect("leave", lambda *_: self.on_hover(False))
+        self.pill.add_controller(hover)
+        drag = Gtk.GestureDrag()  # mouse and touch alike
+        drag.connect("drag-begin", self.on_drag_begin)
+        drag.connect("drag-update", self.on_drag_update)
+        drag.connect("drag-end", self.on_drag_end)
+        self.pill.add_controller(drag)
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        scroll.connect("scroll", self.on_scroll)
+        self.pill.add_controller(scroll)
+        self.place()
+        win.connect("map", self.on_map)
+
+    def on_map(self, win) -> None:
+        # the pill takes the pointer; the room around it lets clicks through
+        if surface := win.get_surface():
+            surface.set_input_region(cairo.Region(cairo.RectangleInt(SLACK[0], SLACK[1], *PILL)))
+
+    # ---- input ----
+
+    def listen(self) -> None:
+        try:
+            SOCKET.unlink()
+        except FileNotFoundError:
+            pass
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.bind(str(SOCKET))
+        GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IOCondition.IN, self.on_message)
+
+    def on_message(self, *_):
+        try:
+            data = self.sock.recv(4096)
+        except OSError:
+            return True
+        self.jobs.put(data.decode(errors="replace").split("\0"))
+        return True
+
+    def worker(self) -> None:
+        done = None
+        while True:
+            args = self.jobs.get()
+            if args is None:  # the bar was dragged: set only its latest level
+                with self.wanted_lock:
+                    wanted = self.wanted
+                if wanted and wanted != done:
+                    set_level(*wanted)
+                    done = wanted
+                continue
+            done = None
+            for state in act(args):
+                GLib.idle_add(self.show, state)
+
+    # ---- touch ----
+
+    def control(self) -> str | None:
+        return self.state.get("control") if self.state and self.win.get_visible() else None
+
+    def on_hover(self, inside: bool) -> None:
+        self.hovered = inside
+        if not self.drag:
+            self.grow.target = 0.5 if inside and self.control() else 0.0
+            self.animate()
+        if not inside:
+            self.keep()
+
+    def level_at(self, x: float) -> tuple[float, float]:
+        """The level at x on the bar, and how far past either end x is (px, signed)."""
+        x0, x1 = BAR_X0, self.pill.get_width() - BAR_END
+        if x < x0:
+            return 0.0, x - x0
+        if x > x1:
+            return 1.0, x - x1
+        return (x - x0) / (x1 - x0), 0.0
+
+    def on_drag_begin(self, _gesture, x: float, _y: float) -> None:
+        if not self.control():
+            self.drag = None
+            return
+        self.drag = {"x": x, "icon": x < ICON_HIT, "moved": False}
+        self.grow.target = 1.0
+        self.animate()
+        if not self.drag["icon"]:
+            self.bar.k, self.bar.c = TRACK
+            self.drag_to(x)
+
+    def on_drag_update(self, _gesture, dx: float, _dy: float) -> None:
+        if not self.drag:
+            return
+        if abs(dx) > 4:
+            self.drag["moved"] = True
+        if not self.drag["icon"] or self.drag["moved"]:
+            if self.drag["icon"]:  # began on the icon but slid onto the bar
+                self.drag["icon"] = False
+                self.bar.k, self.bar.c = TRACK
+            self.drag_to(self.drag["x"] + dx)
+
+    def on_drag_end(self, _gesture, _dx: float, _dy: float) -> None:
+        drag, self.drag = self.drag, None
+        if not drag:
+            return
+        if drag["icon"] and not drag["moved"] and self.control() == "volume":
+            self.jobs.put(["volume", "mute"])
+        self.bar.k, self.bar.c = GLIDE
+        self.stretch.target = 0.0  # let go past the end: it springs back
+        self.grow.target = 0.5 if self.hovered else 0.0
+        self.animate()
+        self.keep()
+
+    def drag_to(self, x: float) -> None:
+        value, past = self.level_at(x)
+        if past:  # held past the end: the pill stretches after the pointer, resisting
+            self.push_dir = 1 if past > 0 else -1
+            self.stretch.jump(abs(past) * 0.45)
+        else:
+            self.stretch.target = 0.0
+        self.set_bar(value)
+
+    def on_scroll(self, _ctrl, _dx: float, dy: float) -> bool:
+        if not self.control():
+            return False
+        value = self.bar.target - dy * SCROLL
+        if value > 1 or value < 0:  # scrolled past the end: the same stretch as a key
+            direction = 1 if value > 1 else -1
+            if direction != self.push_dir:
+                self.stretch.jump(0.0)
+            self.push_dir = direction
+            self.stretch.speed += STRETCH_KICK * min(1.0, abs(dy))
+        self.set_bar(min(1.0, max(0.0, value)))
+        self.keep()
+        return True
+
+    def set_bar(self, value: float) -> None:
+        st = self.state
+        unmute = bool(st.get("muted")) and value > 0
+        if unmute:  # dragging the volume up unmutes, as on a phone
+            st["muted"] = False
+            self.mute.target = 0.0
+        st["value"] = self.bar.target = value
+        with self.wanted_lock:
+            self.wanted = (st["control"], value, unmute)
+        self.jobs.put(None)
+        self.animate()
+
+    def keep(self) -> None:
+        """Stay for HOLD from now."""
+        self.hide_at = time.monotonic() + HOLD
+        if not self.hide_id and self.win.get_visible():
+            self.hide_id = GLib.timeout_add(int(HOLD * 1000), self.maybe_hide)
+
+    # ---- showing ----
+
+    def show(self, state: dict) -> bool:
+        if self.drag and self.state and state.get("control") == self.state.get("control"):
+            return False  # the finger has the bar
+        appearing = not self.win.get_visible()
+        old = self.state
+        if state["kind"] == "message":
+            icon = state["icon"]
+            state["base"] = SLASHED.get(icon) or ALIAS.get(icon, icon)
+            state["slashed"] = icon in SLASHED
+        else:
+            state["base"] = state["icon"]
+        self.state = state
+        if appearing:
+            self.load_colors()
+        same = old is not None and not appearing and (old["kind"], old["base"]) == (state["kind"], state["base"])
+
+        if state["base"] in SLASHED.values():  # the slash draws in for off, pulls back for on
+            target = 1.0 if state["slashed"] else 0.0
+            if not same:
+                self.slash.jump(1.0 - target)
+            self.slash.target = target
+
+        if state["kind"] == "level":
+            if not same:  # appear at where it was, then glide to where it is
+                before = state.get("before")
+                self.bar.jump(before if before is not None else state["value"])
+            self.bar.target = state["value"]
+            if not same:
+                self.mute.jump(1.0 if state["muted"] else 0.0)
+            self.mute.target = 1.0 if state["muted"] else 0.0
+            if state["push"]:
+                if state["push"] != self.push_dir:
+                    self.stretch.jump(0.0)
+                self.push_dir = state["push"]
+                self.stretch.speed += STRETCH_KICK
+        if not same and not appearing:  # a different pill's contents: fade them in
+            self.fade.jump(0.0)
+            self.fade.target = 1.0
+        elif appearing:
+            self.fade.jump(1.0)
+            self.stretch.jump(0.0)
+
+        if appearing:
+            self.win.set_visible(True)
+        self.animate()
+        self.pill.queue_draw()
+        self.keep()
+        return False
+
+    def maybe_hide(self) -> bool:
+        if self.hovered or self.drag:  # it's being used: stay
+            self.hide_at = time.monotonic() + HOLD
+        left = self.hide_at - time.monotonic()
+        if left > 0.02:
+            self.hide_id = GLib.timeout_add(int(left * 1000) + 1, self.maybe_hide)
+            return False
+        self.hide_id = 0
+        self.hovered = False
+        self.grow.jump(0.0)
+        self.win.set_visible(False)  # Hyprland fades and shrinks it away
+        return False
+
+    # ---- motion ----
+
+    def animate(self) -> None:
+        if not self.tick_id:
+            self.last_frame = None
+            self.tick_id = self.pill.add_tick_callback(self.tick)
+
+    def tick(self, widget, clock) -> bool:
+        now = clock.get_frame_time() / 1e6
+        dt = min(0.05, now - self.last_frame) if self.last_frame else 1 / 60
+        self.last_frame = now
+        moving = False
+        for spring in (self.bar, self.stretch, self.mute, self.fade, self.slash, self.grow):
+            moving |= spring.step(dt)
+        self.place()
+        widget.queue_draw()
+        if not moving:
+            self.tick_id = 0
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def place(self) -> None:
+        """Size and place the pill for the current stretch: longer toward the push and
+        a little thinner, like a rubber band; its far end stays put, and the bounce
+        back squashes it a touch rather than stretching it the other way."""
+        s = STRETCH_MAX * math.tanh(self.stretch.value / STRETCH_MAX)
+        w = PILL[0] + s
+        h = PILL[1] - 0.18 * s
+        x = SLACK[0] if self.push_dir > 0 else SLACK[0] - s
+        self.pill.set_size_request(round(w), round(h))
+        self.pill.set_margin_start(round(x))
+
+    # ---- drawing ----
+
+    def draw(self, snapshot: Gtk.Snapshot, w: int, h: int) -> None:
+        st = self.state
+        if not st:
+            return
+        fade = min(1.0, max(0.0, self.fade.value))
+        if fade < 1:
+            snapshot.push_opacity(fade)
+        iy = (h - ICON) / 2
+        if st["icon"] in DRAWN:
+            cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, w, h))
+            cr.translate(18, iy)
+            getattr(self, DRAWN[st["icon"]])(cr, self.bar.value)
+        elif st["base"] in SLASHED.values():
+            self.slashed_icon(snapshot, st["base"], 18, iy, min(1.0, max(0.0, self.slash.value)))
+        else:
+            self.theme_icon(snapshot, st["base"], 18, iy)
+
+        cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, w, h))
+        if st["kind"] == "level":
+            self.draw_level(cr, st, w, h)
+        else:
+            self.draw_text(cr, st["text"], 54, w - 22, h, align_right=False, alpha=0.9)
+        if fade < 1:
+            snapshot.pop()
+
+    def draw_level(self, cr, st: dict, w: int, h: int) -> None:
+        value = min(1.0, max(0.0, self.bar.value))
+        muted = min(1.0, max(0.0, self.mute.value))
+        x0, x1 = BAR_X0, w - (BAR_END if st["number"] else 22)
+        thick, y = 5.0 + 3.0 * max(0.0, self.grow.value), h / 2
+        r, g, b = self.fg
+        steps = st.get("steps") or 0
+        if steps:
+            gap = 4.0
+            seg = (x1 - x0 - gap * (steps - 1)) / steps
+            for i in range(steps):
+                sx = x0 + i * (seg + gap)
+                cr.set_source_rgba(r, g, b, 0.18)
+                self.capsule(cr, sx, y - thick / 2, seg, thick)
+                cr.fill()
+                lit = min(1.0, max(0.0, value * steps - i))
+                self.fill_bar(cr, sx, y - thick / 2, seg * lit, thick, 1.0)
+        else:
+            cr.set_source_rgba(r, g, b, 0.18)
+            self.capsule(cr, x0, y - thick / 2, x1 - x0, thick)
+            cr.fill()
+            self.fill_bar(cr, x0, y - thick / 2, (x1 - x0) * value, thick, 1.0 - 0.6 * muted)
+        if st["number"]:
+            self.draw_text(cr, str(round(value * 100)), x1, w - 20, h, align_right=True,
+                           alpha=0.85 - 0.45 * muted, tnum=True)
+
+    @staticmethod
+    def capsule(cr, x, y, w, h) -> None:
+        r = h / 2
+        w = max(w, h)
+        cr.new_sub_path()
+        cr.arc(x + w - r, y + r, r, -math.pi / 2, math.pi / 2)
+        cr.arc(x + r, y + r, r, math.pi / 2, 3 * math.pi / 2)
+        cr.close_path()
+
+    def fill_bar(self, cr, x, y, w, h, alpha) -> None:
+        """A fill of w px: a capsule, fading in rather than shrinking past its round end."""
+        if w <= 0:
+            return
+        cr.set_source_rgba(*self.fg, alpha * min(1.0, w / h))
+        self.capsule(cr, x, y, w, h)
+        cr.fill()
+
+    def draw_text(self, cr, text: str, x0: float, x1: float, h: int, align_right: bool,
+                  alpha: float, tnum: bool = False) -> None:
+        layout = PangoCairo.create_layout(cr)
+        desc = Pango.FontDescription.from_string(FONT)
+        desc.set_absolute_size(13 * Pango.SCALE)
+        layout.set_font_description(desc)
+        if tnum:  # the number keeps its width as it counts
+            attrs = Pango.AttrList()
+            attrs.insert(Pango.attr_font_features_new("tnum 1"))
+            layout.set_attributes(attrs)
+        layout.set_text(text, -1)
+        layout.set_width(int((x1 - x0) * Pango.SCALE))
+        layout.set_ellipsize(Pango.EllipsizeMode.END)
+        layout.set_alignment(Pango.Alignment.RIGHT if align_right else Pango.Alignment.LEFT)
+        _, logical = layout.get_pixel_extents()
+        r, g, b = self.fg
+        cr.set_source_rgba(r, g, b, alpha)
+        cr.move_to(x0, (h - logical.height) / 2)
+        PangoCairo.show_layout(cr, layout)
+
+    def theme_icon(self, snapshot: Gtk.Snapshot, name: str, x: float, y: float) -> None:
+        paintable = self.icons.get(name)
+        if paintable is None:
+            theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+            paintable = self.icons[name] = theme.lookup_icon(
+                name, None, ICON, self.pill.get_scale_factor(), Gtk.TextDirection.NONE,
+                Gtk.IconLookupFlags.FORCE_SYMBOLIC)
+        fg = Gdk.RGBA()
+        fg.red, fg.green, fg.blue, fg.alpha = (*self.fg, 1.0)
+        snapshot.save()
+        snapshot.translate(Graphene.Point().init(x, y))
+        paintable.snapshot_symbolic(snapshot, ICON, ICON, [fg])
+        snapshot.restore()
+
+    @staticmethod
+    def slash_path(cr, t: float) -> None:
+        cr.move_to(3.5, 3.5)
+        cr.line_to(3.5 + 16 * t, 3.5 + 16 * t)
+
+    def slashed_icon(self, snapshot: Gtk.Snapshot, name: str, x: float, y: float, t: float) -> None:
+        """A theme icon with a slash drawn t of the way through it, a gap either side."""
+        if t <= 0.01:
+            self.theme_icon(snapshot, name, x, y)
+            return
+        box = Graphene.Rect().init(x - 2, y - 2, ICON + 4, ICON + 4)
+        snapshot.push_mask(Gsk.MaskMode.INVERTED_ALPHA)
+        cr = snapshot.append_cairo(box)  # the mask: where the icon is cut away
+        cr.translate(x, y)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(4.6)
+        self.slash_path(cr, t)
+        cr.stroke()
+        snapshot.pop()
+        self.theme_icon(snapshot, name, x, y)
+        snapshot.pop()
+        cr = snapshot.append_cairo(box)
+        cr.translate(x, y)
+        cr.set_source_rgb(*self.fg)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(1.8)
+        self.slash_path(cr, t)
+        cr.stroke()
+
+    def speaker(self, cr, level: float) -> None:
+        """A speaker whose three waves light up with the level; muting fades them and
+        draws a slash through it."""
+        r, g, b = self.fg
+        muted = min(1.0, max(0.0, self.mute.value))
+        cr.push_group()
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.move_to(2.5, 8.6)
+        cr.line_to(6.2, 8.6)
+        cr.line_to(10.6, 4.6)
+        cr.line_to(10.6, 17.4)
+        cr.line_to(6.2, 13.4)
+        cr.line_to(2.5, 13.4)
+        cr.close_path()
+        cr.set_source_rgb(r, g, b)
+        cr.set_line_width(1.4)
+        cr.fill_preserve()
+        cr.stroke()
+        cr.set_line_width(1.8)
+        for i, radius in enumerate((3.6, 6.6, 9.6)):
+            lit = smoothstep(i / 3 - 0.02, i / 3 + 0.14, level) if level > 0.004 else 0.0
+            alpha = (0.22 + 0.78 * lit) * (1 - muted)
+            if alpha <= 0.01:
+                continue
+            cr.set_source_rgba(r, g, b, alpha)
+            span = 0.78 - 0.06 * i
+            cr.arc(11.2, 11, radius, -span, span)
+            cr.stroke()
+        if muted > 0.01:
+            cr.set_operator(cairo.OPERATOR_DEST_OUT)  # a gap either side of the slash
+            cr.set_line_width(4.6)
+            self.slash_path(cr, muted)
+            cr.stroke()
+            cr.set_operator(cairo.OPERATOR_OVER)
+            cr.set_source_rgb(r, g, b)
+            cr.set_line_width(1.8)
+            self.slash_path(cr, muted)
+            cr.stroke()
+        cr.pop_group_to_source()
+        cr.paint()
+
+    def sun(self, cr, level: float) -> None:
+        """A sun whose rays grow and brighten with the level."""
+        r, g, b = self.fg
+        level = min(1.0, max(0.0, level))
+        cx = cy = ICON / 2
+        cr.set_source_rgb(r, g, b)
+        cr.arc(cx, cy, 3.4 + 0.8 * level, 0, 2 * math.pi)
+        cr.fill()
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(1.8)
+        inner, length = 6.6, 1.2 + 2.8 * level
+        cr.set_source_rgba(r, g, b, 0.45 + 0.55 * level)
+        for i in range(8):
+            a = i * math.pi / 4
+            cr.move_to(cx + inner * math.cos(a), cy + inner * math.sin(a))
+            cr.line_to(cx + (inner + length) * math.cos(a), cy + (inner + length) * math.sin(a))
+        cr.stroke()
+
+
+    def keyboard_light(self, cr, level: float) -> None:
+        """A half sun rising over a row of keys; its rays grow and brighten with the
+        level, like the screen's sun."""
+        r, g, b = self.fg
+        level = min(1.0, max(0.0, level))
+        cx, cy = ICON / 2, 13.2
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_source_rgb(r, g, b)
+        cr.arc(cx, cy, 2.8 + 0.7 * level, math.pi, 2 * math.pi)  # the half sun
+        cr.close_path()
+        cr.fill()
+        cr.set_line_width(1.8)
+        for x0, x1 in ((3.5, 6.5), (9.5, 12.5), (15.5, 18.5)):  # the keys
+            cr.move_to(x0, 18.4)
+            cr.line_to(x1, 18.4)
+        cr.stroke()
+        inner, length = 5.6, 1.0 + 2.6 * level
+        cr.set_source_rgba(r, g, b, 0.35 + 0.65 * level)
+        for i in range(5):
+            a = math.pi + i * math.pi / 4  # left, up-left, up, up-right, right
+            cr.move_to(cx + inner * math.cos(a), cy + inner * math.sin(a))
+            cr.line_to(cx + (inner + length) * math.cos(a), cy + (inner + length) * math.sin(a))
+        cr.stroke()
+
+
+if __name__ == "__main__":
+    sys.exit(Osd().run(sys.argv[:1]))

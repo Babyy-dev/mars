@@ -17,12 +17,10 @@ state=$(systemctl --user is-active "$SERVICE")
 if [[ $state == active || $state == activating || $state == reloading ]]; then
   action=stop icon=camera-disabled-symbolic msg="Camera off"
 else
-  action=start icon=camera-web-symbolic msg="Camera on"
+  action=start icon=camera-photo-symbolic msg="Camera on"
 fi
 
-swayosd-client \
-  --monitor "$(hyprctl monitors -j | jq -r '.[] | select(.focused == true).name')" \
-  --custom-icon "$icon" --custom-message "$msg" &
+mars-osd show "$icon" "$msg" &
 
 systemctl --user --no-block "$action" "$SERVICE"
 wait

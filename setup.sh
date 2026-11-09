@@ -101,6 +101,9 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
 systemctl --user enable --now mars-fn-keys.service
 systemctl --user enable --now mars-lockcanvas.path
+# enable --now leaves a running service on its old code: restart the ones whose scripts
+# change (they show pop-ups through mars-osd)
+systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service
 
 # localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
 # source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;
@@ -111,8 +114,11 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
-stow -R swayosd
-mars-restart-app swayosd-server
+# swayosd was replaced by mars-osd (autostart.conf starts it above): stop it, and drop
+# the links its stow package left behind
+pkill -x swayosd-server
+find ~/.config/swayosd -xtype l -delete 2>/dev/null
+rmdir ~/.config/swayosd 2>/dev/null
 
 stow -R uwsm
 ./uwsm/.config/uwsm/env

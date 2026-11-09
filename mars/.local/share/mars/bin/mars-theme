@@ -175,9 +175,6 @@ def reload_apps(wallpaper_changed: bool) -> list[str]:
         if running(app):
             subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
             done.append(app)
-    if running("swayosd-server"):
-        restart("swayosd-server")
-        done.append("swayosd")
     if running("anyrun"):
         restart("anyrun", "daemon")
         done.append("anyrun")

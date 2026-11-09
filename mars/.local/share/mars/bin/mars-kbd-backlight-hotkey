@@ -32,11 +32,8 @@ def drain(hw):
 
 
 def show_osd(level, max_level):
-    subprocess.run([
-        "swayosd-client",
-        "--custom-icon", "keyboard-brightness-symbolic",
-        "--custom-segmented-progress", f"{level}:{max_level}",
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["mars-osd", "level", "keyboard-brightness-symbolic", str(level), str(max_level)],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 with open(f"{LED}/max_brightness") as f:
