@@ -1,8 +1,27 @@
-workspace_id=$(hyprctl activeworkspace -j | jq -r .id)
-gaps=$(hyprctl workspacerules -j | jq -r ".[] | select(.workspaceString==\"$workspace_id\") | .gapsOut[0] // 0")
+#!/usr/bin/env bash
+# Toggle gaps and borders on the active workspace (SUPER+SHIFT+BACKSPACE).
+# Off: no gaps, no border. On: back to general:gaps_out / gaps_in / border_size.
+#
+# Hyprland caches each window's border size and only re-reads it on focus, so a
+# workspace rule set at runtime relays windows out with the stale border and they
+# keep the old size until focus moves. Re-focusing every window on the workspace
+# (least recent first, current last, so focus history is unchanged) refreshes
+# them; cursor warps are off meanwhile so the pointer doesn't jump.
 
-if [[ $gaps == "0" ]]; then
-  hyprctl keyword "workspace $workspace_id, gapsout:10, gapsin:5, bordersize:2"
-else \
-  hyprctl keyword "workspace $workspace_id, gapsout:0, gapsin:0, bordersize:0"
-fi
+state=$(hyprctl -j --batch "activeworkspace; workspacerules; clients; getoption cursor:no_warps;
+  getoption general:gaps_out; getoption general:gaps_in; getoption general:border_size") || exit 1
+
+cmds=$(jq -rs '
+  . as [$active, $rules, $clients, $warps, $gaps_out, $gaps_in, $border]
+  | $active.id as $ws
+  | ($rules | map(select(.workspaceString == ($ws | tostring))) | first | .gapsOut[0]?) as $current
+  | (if $current == 0
+     then "gapsout:\($gaps_out.custom), gapsin:\($gaps_in.custom), bordersize:\($border.int)"
+     else "gapsout:0, gapsin:0, bordersize:0" end) as $rule
+  | ["keyword workspace \($ws), \($rule)", "keyword cursor:no_warps 1"]
+    + ($clients | map(select(.workspace.id == $ws)) | sort_by(-.focusHistoryID)
+       | map("dispatch focuswindow address:\(.address)"))
+    + ["keyword cursor:no_warps \($warps.int)"]
+  | join("; ")' <<<"$state") || exit 1
+
+hyprctl --batch "$cmds" >/dev/null
