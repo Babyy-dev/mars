@@ -36,6 +36,7 @@ WALLPAPER_LINK = OUT_DIR / "wallpaper"
 # read from their own config dir).
 OUTPUT_OVERRIDES = {
     "btop.theme": HOME / ".config/btop/themes/mars.theme",
+    "anyrun.css": HOME / ".config/anyrun/style.css",
 }
 
 HEX = re.compile(r"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")
