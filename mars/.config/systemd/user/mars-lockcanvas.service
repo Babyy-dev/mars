@@ -1,0 +1,9 @@
+[Unit]
+Description=Build hyprlock with the canvas widget (projects/mars-lockcanvas)
+After=network-online.target
+
+[Service]
+Type=oneshot
+# pacman may still be writing: let it finish
+ExecStartPre=/bin/sleep 20
+ExecStart=%h/stow/projects/mars-lockcanvas/build.sh

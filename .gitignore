@@ -26,5 +26,8 @@ mars/.local/share/mars/plugins/mars-caret.so
 hypr/.config/hypr/monitors.conf
 hypr/.config/hypr/monitors.lua
 
+# built by projects/mars-lockcanvas/build.sh
+mars/.local/share/mars/plugins/hyprlock/
+
 # Hyprland version stamps (projects/*/Makefile)
 .hyprland-version.h

@@ -60,6 +60,9 @@ pkill -SIGUSR2 btop
 make -s -C projects/mars-press install || notify-send -u critical "mars-press failed to build"
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 make -s -C projects/mars-caret install || notify-send -u critical "mars-caret failed to build"
+# hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
+# rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile)
+projects/mars-lockcanvas/build.sh || true
 
 # monitors.conf is per machine (nwg-displays writes it; untracked). Start new
 # machines on a plain default.
@@ -97,6 +100,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
 systemctl --user enable --now mars-fn-keys.service
+systemctl --user enable --now mars-lockcanvas.path
 
 # localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
 # source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;
