@@ -1459,4 +1459,9 @@ class Picker(Gtk.Application):
 
 
 if __name__ == "__main__":
-    sys.exit(Picker(start_hidden="--daemon" in sys.argv).run([]))
+    app = Picker(start_hidden="--daemon" in sys.argv)
+    # A --daemon start that raced the first one past the launcher's pidfile check (login +
+    # SUPER+SHIFT+R in the same second) would forward "activate", which opens the picker.
+    if app.start_hidden and app.register(None) and app.get_is_remote():
+        sys.exit(0)
+    sys.exit(app.run([]))

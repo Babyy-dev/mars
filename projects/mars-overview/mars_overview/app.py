@@ -362,6 +362,10 @@ class OverviewApp(Gtk.Application):
 
 def main():
     app = OverviewApp(open_now="--daemon" not in sys.argv)
+    # A --daemon start that raced the first one past the launcher's pidfile check (login +
+    # SUPER+SHIFT+R in the same second) would forward "activate", which opens the overview.
+    if not app.open_now and app.register(None) and app.get_is_remote():
+        os._exit(0)  # skip GApplication teardown and its "did not unregister" warning
     # GApplication's own run, not PyGObject's wrapper of it, which loads asyncio (see
     # __main__) to let Python signal handlers run; do_startup handles its signals in GLib.
     return get_introspection_module("Gio").Application.run(app, None)
