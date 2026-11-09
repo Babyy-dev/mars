@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Turn the touchpad off and back on (Fn+F5, bindings/media.conf), with an OSD.
+# Turn the touchpad off and back on (Fn+F5, bindings/media.lua), with an OSD.
 #
 #   mars-toggle-touchpad           flip it
 #   mars-toggle-touchpad restore   reapply the current state (Hyprland forgets
-#                                  it on a config reload: input.conf runs this)
+#                                  it on a config reload: bindings/media.lua runs this)
 #
 # The flag file is the state, and also tells mars-overview (which reads the
 # touchpad itself) to ignore four-finger swipes. It lives in the runtime dir,
@@ -14,7 +14,7 @@ FLAG=$XDG_RUNTIME_DIR/mars-touchpad-off
 set_enabled() {
   hyprctl devices -j | jq -r '.mice[].name | select(test("touchpad"))' |
     while read -r dev; do
-      hyprctl -q keyword "device[$dev]:enabled" "$1"
+      hyprctl -q eval "hl.device({ name = \"$dev\", enabled = $1 })"
     done
 }
 

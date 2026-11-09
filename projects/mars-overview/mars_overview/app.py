@@ -340,12 +340,12 @@ class OverviewApp(Gtk.Application):
     def on_choose(self, ws_id, address):
         """Switch now, while the closing zoom covers the screen: it ends on the real thing."""
         if address:
-            hypr.dispatch("focuswindow", f"address:{address}")
+            hypr.dispatch(f"hl.dsp.focus({{ window = 'address:{address}' }})")
         elif ws_id != self.view.model.active:
-            hypr.dispatch("workspace", ws_id)
+            hypr.dispatch(f"hl.dsp.focus({{ workspace = '{ws_id}' }})")
 
     def on_move(self, win, ws_id):
-        hypr.dispatch("movetoworkspacesilent", f"{ws_id},address:{win.address}")
+        hypr.dispatch(f"hl.dsp.window.move({{ window = 'address:{win.address}', workspace = '{ws_id}', follow = false }})")
         GLib.timeout_add(120, self.reload)  # the live captures pick up its new size
 
     def reload(self):

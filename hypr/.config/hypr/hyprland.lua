@@ -1,0 +1,55 @@
+-- Hyprland 0.57+ reads only Lua (hyprlock, hypridle and hyprsunset keep their .conf).
+-- Each part lives in its own file next to this one. source() runs a file the way
+-- hyprlang's source= did: a broken file lands in the error bar, and the rest still loads.
+
+local dir = os.getenv("HOME") .. "/.config/hypr/"
+local errors = {}
+
+function source(name)
+    local ok, err = pcall(dofile, dir .. name .. ".lua")
+    if not ok then
+        errors[#errors + 1] = tostring(err)
+    end
+end
+
+-- per machine, not in git: nwg-displays writes it, setup.sh starts new machines on a default
+source("monitors")
+source("input")
+source("bindings")
+
+source("envs")
+source("looknfeel")
+
+source("windows")
+
+source("autostart")
+
+-- experimental: windows dent where you click (projects/mars-press)
+source("mars-press")
+-- hyprctl marscaret: where the text caret is, for mars-emoji (projects/mars-caret)
+source("mars-caret")
+
+-------------------
+--- PERMISSIONS ---
+-------------------
+
+-- See https://wiki.hypr.land/configuring/core/advanced-configuration/permissions/
+-- Please note permission changes here require a Hyprland restart and are not applied on-the-fly
+-- for security reasons
+
+-- hl.config({ ecosystem = { enforce_permissions = true } })
+
+-- hl.permission({ binary = "/usr/(bin|local/bin)/grim", type = "screencopy", mode = "allow" })
+-- hl.permission({ binary = "/usr/(lib|libexec|lib64)/xdg-desktop-portal-hyprland", type = "screencopy", mode = "allow" })
+-- hl.permission({ binary = "/usr/(bin|local/bin)/hyprpm", type = "plugin", mode = "allow" })
+
+
+-- Per-device config, see https://wiki.hypr.land/configuring/core/devices/
+hl.device({
+    name = "lenovo-bluetooth-mouse",
+    sensitivity = 1.0, -- the maximum (hyprlang took 1.5 and clamped it)
+})
+
+if #errors > 0 then
+    error(table.concat(errors, "\n"), 0)
+end

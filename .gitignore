@@ -22,7 +22,8 @@ projects/mars-caret/input-method-unstable-v2-client-protocol.h
 projects/mars-caret/input-method-unstable-v2-protocol.c
 mars/.local/share/mars/plugins/mars-caret.so
 
-# per machine: nwg-displays writes these; setup.sh creates a default monitors.conf
+# per machine: nwg-displays writes these; setup.sh creates a default monitors.lua
+# (monitors.conf is from before Hyprland 0.57 moved to Lua)
 hypr/.config/hypr/monitors.conf
 hypr/.config/hypr/monitors.lua
 

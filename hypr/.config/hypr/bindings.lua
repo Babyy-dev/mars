@@ -1,0 +1,24 @@
+-- Deprecated bindings file. New installations include everything directly.
+
+local terminal = "ghostty"
+local fileManager = "nautilus -w"
+local menu = "anyrun"
+local browser = "zen-browser"
+
+hl.bind("SUPER + RETURN", hl.dsp.exec_cmd(terminal), { description = "Terminal" })
+hl.bind("SUPER + F", hl.dsp.exec_cmd(fileManager), { description = "File manager" })
+hl.bind("SUPER + B", hl.dsp.exec_cmd(browser), { description = "Web browser" })
+hl.bind("SUPER + C", hl.dsp.exec_cmd("ferdium"), { description = "Ferdium" })
+hl.bind("SUPER + X", hl.dsp.exec_cmd("bitwarden-desktop"), { description = "Bitwarden" })
+
+-- hl.bind("SUPER + M", hl.dsp.exec_cmd(music), { description = "Music player" })
+-- hl.bind("SUPER + N", hl.dsp.exec_cmd(terminal .. " -e nvim"), { description = "Neovim" })
+-- hl.bind("SUPER + T", hl.dsp.exec_cmd(terminal .. " -e btop"), { description = "Top" })
+-- hl.bind("SUPER + D", hl.dsp.exec_cmd(terminal .. " -e lazydocker"), { description = "Lazy Docker" })
+-- hl.bind("SUPER + G", hl.dsp.exec_cmd(messenger), { description = "Messenger" })
+-- hl.bind("SUPER + O", hl.dsp.exec_cmd("obsidian -disable-gpu"), { description = "Obsidian" })
+-- hl.bind("SUPER + SLASH", hl.dsp.exec_cmd(passwordManager), { description = "Password manager" })
+
+source("bindings/media")
+source("bindings/tiling")
+source("bindings/utilities")

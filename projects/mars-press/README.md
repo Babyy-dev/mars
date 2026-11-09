@@ -34,16 +34,16 @@ fullscreen windows (games, videos) are skipped; set `skip_fullscreen = false` to
 
 ## Tuning
 
-Edit `hypr/.config/hypr/mars-press.conf`, or try values live:
+Edit `hypr/.config/hypr/mars-press.lua`, or try values live:
 
-    hyprctl keyword plugin:mars_press:dent 0.04      # subtler (default 0.06)
-    hyprctl keyword plugin:mars_press:radius 220     # wider bend (default 160)
-    hyprctl keyword plugin:mars_press:shade 0.03     # darken the dent a little (default 0)
-    hyprctl keyword plugin:mars_press:speed 1.4      # snappier
-    hyprctl keyword plugin:mars_press:enabled false  # off until the next reload
+    hyprctl eval 'hl.config({ plugin = { mars_press = { dent = 0.04 } } })'       # subtler (default 0.06)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { radius = 220 } } })'      # wider bend (default 160)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { shade = 0.03 } } })'      # darken the dent a little (default 0)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { speed = 1.4 } } })'       # snappier
+    hyprctl eval 'hl.config({ plugin = { mars_press = { enabled = false } } })'   # off until the next reload
 
 Debugging: `debug_hold = 0.8` freezes the effect at 80% strength, and
-`hyprctl dispatch mars-press:poke` presses the window under the cursor.
+`hyprctl eval 'hl.plugin.mars_press.poke()'` presses the window under the cursor.
 
 ## After a Hyprland update
 
@@ -63,16 +63,16 @@ Hyprland keeps the already-loaded copy. Run:
 
 New files:
 - `projects/mars-press/` (this folder)
-- `hypr/.config/hypr/mars-press.conf` (plus its stow symlink `~/.config/hypr/mars-press.conf`)
+- `hypr/.config/hypr/mars-press.lua` (plus its stow symlink `~/.config/hypr/mars-press.lua`)
 - `~/.local/share/mars/plugins/mars-press.so` (the built plugin). That folder is stowed, so it
   lands in `mars/.local/share/mars/plugins/` in the repo, git-ignored
 
 Lines added to existing files:
-- `hypr/.config/hypr/hyprland.conf`: the `# experimental: windows dent ...` comment and
-  `source = ~/.config/hypr/mars-press.conf`
+- `hypr/.config/hypr/hyprland.lua`: the `-- experimental: windows dent ...` comment and
+  `source("mars-press")`
 - `setup.sh`: the `# mars-press Hyprland plugin ...` comment and the
   `make -s -C projects/mars-press install || notify-send ...` line, just before `stow hypr`
 - `.gitignore`: `# built by projects/mars-press/Makefile` and the two `mars-press.so` lines under it
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
-unloads the plugin) and `rm ~/.config/hypr/mars-press.conf` if the symlink remains.
+unloads the plugin) and `rm ~/.config/hypr/mars-press.lua` if the symlink remains.

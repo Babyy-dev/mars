@@ -9,7 +9,7 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
 # Keeping a second machine current is `git pull` + SUPER+SHIFT+R (this script), so
 # everything a change needs has to happen here: packages, system files, builds,
-# links, services, daemons. Per-machine files stay untracked (monitors.conf).
+# links, services, daemons. Per-machine files stay untracked (monitors.lua).
 
 # AUR packages (packages.txt "aur:" lines) that aren't installed: pacman can't fetch
 # them, so build them here as you (makepkg won't run as root). root/apply.sh installs
@@ -84,24 +84,55 @@ make -s -C projects/mars-caret install || notify-send -u critical "mars-caret fa
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile)
 projects/mars-lockcanvas/build.sh || true
 
-# monitors.conf is per machine (nwg-displays writes it; untracked). Start new
-# machines on a plain default.
-[ -e hypr/.config/hypr/monitors.conf ] ||
-  printf '%s\n' '# Per machine, not in git. nwg-displays overwrites this.' 'monitor = , preferred, auto, auto' \
-    >hypr/.config/hypr/monitors.conf
+# monitors.lua is per machine (nwg-displays writes it; untracked). A machine set up before
+# Hyprland 0.57 has its monitor= lines in monitors.conf instead: carry them over. Otherwise
+# start on a plain default.
+if [ ! -e hypr/.config/hypr/monitors.lua ]; then
+  python3 - hypr/.config/hypr/monitors.conf >hypr/.config/hypr/monitors.lua <<'EOF'
+import sys
+print("-- Per machine, not in git. nwg-displays overwrites this.")
+rules = []
+try:
+    for line in open(sys.argv[1]):
+        key, _, value = line.split("#")[0].partition("=")
+        if key.strip() == "monitor" and value.strip():
+            rules.append([f.strip() for f in value.split(",")])
+except OSError:
+    pass
+for f in rules or [["", "preferred", "auto", "auto"]]:
+    if len(f) > 1 and f[1] == "disable":
+        print(f'hl.monitor({{ output = "{f[0]}", disabled = true }})')
+        continue
+    fields = dict(zip(["output", "mode", "position", "scale"], f[:4]))
+    fields.update(zip(f[4::2], f[5::2]))  # trailing key, value pairs: vrr, mirror, transform, ...
+    def lua(v):
+        try:
+            float(v)
+            return v
+        except ValueError:
+            return f'"{v}"'
+    print("hl.monitor({ " + ", ".join(f"{k} = {lua(v)}" for k, v in fields.items()) + " })")
+EOF
+fi
 stow -R hypr
 mars-restart-app hypridle
-hyprctl reload
-# exec-once only runs at login, so start mars daemons that autostart.conf gained
-# since then. "--daemon" launchers are single-instance; others are checked first.
-grep -oP '^exec-once\s*=\s*uwsm-app -- \Kmars-.*' hypr/.config/hypr/autostart.conf | while read -r cmd; do
-  name=${cmd%% *}
-  case $cmd in
-    *--daemon*) ;;
-    *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
-  esac
-  hyprctl dispatch exec "uwsm-app -- $cmd" >/dev/null
-done
+# Right after an update the session still runs the old Hyprland (the notification above
+# says to log out): don't hand it a config written for the new one.
+running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
+installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
+if [ "$running" = "$installed" ]; then
+  hyprctl reload
+  # autostart.lua only runs at login, so start mars daemons it gained since then.
+  # "--daemon" launchers are single-instance; others are checked first.
+  grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
+    name=${cmd%% *}
+    case $cmd in
+      *--daemon*) ;;
+      *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
+    esac
+    hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
+  done
+fi
 pkill -x swaybg
 setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
 
@@ -134,7 +165,7 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
-# swayosd was replaced by mars-osd (autostart.conf starts it above): stop it, and drop
+# swayosd was replaced by mars-osd (autostart.lua starts it above): stop it, and drop
 # the links its stow package left behind
 pkill -x swayosd-server
 find ~/.config/swayosd -xtype l -delete 2>/dev/null

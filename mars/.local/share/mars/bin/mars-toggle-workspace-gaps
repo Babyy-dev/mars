@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Toggle gaps and borders on the active workspace (SUPER+SHIFT+BACKSPACE).
-# Off: no gaps, no border. On: back to general:gaps_out / gaps_in / border_size.
+# Off: no gaps, no border. On: back to general.gaps_out / gaps_in / border_size.
 #
 # Hyprland caches each window's border size and only re-reads it on focus, so a
 # workspace rule set at runtime relays windows out with the stale border and they
@@ -8,20 +8,25 @@
 # (least recent first, current last, so focus history is unchanged) refreshes
 # them; cursor warps are off meanwhile so the pointer doesn't jump.
 
-state=$(hyprctl -j --batch "activeworkspace; workspacerules; clients; getoption cursor:no_warps;
-  getoption general:gaps_out; getoption general:gaps_in; getoption general:border_size") || exit 1
+# Is the active workspace's rule the gapless one? (Lua can't read workspace rules.)
+off=$(hyprctl -j --batch "activeworkspace; workspacerules" | jq -rs '
+  . as [$active, $rules]
+  | $rules | map(select(.workspaceString == ($active.id | tostring))) | first | .gapsOut[0]? == 0') || exit 1
 
-cmds=$(jq -rs '
-  . as [$active, $rules, $clients, $warps, $gaps_out, $gaps_in, $border]
-  | $active.id as $ws
-  | ($rules | map(select(.workspaceString == ($ws | tostring))) | first | .gapsOut[0]?) as $current
-  | (if $current == 0
-     then "gapsout:\($gaps_out.custom), gapsin:\($gaps_in.custom), bordersize:\($border.int)"
-     else "gapsout:0, gapsin:0, bordersize:0" end) as $rule
-  | ["keyword workspace \($ws), \($rule)", "keyword cursor:no_warps 1"]
-    + ($clients | map(select(.workspace.id == $ws)) | sort_by(-.focusHistoryID)
-       | map("dispatch focuswindow address:\(.address)"))
-    + ["keyword cursor:no_warps \($warps.int)"]
-  | join("; ")' <<<"$state") || exit 1
-
-hyprctl --batch "$cmds" >/dev/null
+hyprctl -q eval "
+local ws = hl.get_active_workspace()
+if $off then
+    hl.workspace_rule({ workspace = tostring(ws.id), gaps_out = hl.get_config('general.gaps_out'),
+        gaps_in = hl.get_config('general.gaps_in'), border_size = hl.get_config('general.border_size') })
+else
+    hl.workspace_rule({ workspace = tostring(ws.id), gaps_out = 0, gaps_in = 0, border_size = 0 })
+end
+local warps = hl.get_config('cursor.no_warps')
+hl.config({ cursor = { no_warps = true } })
+local windows = hl.get_workspace_windows(ws)
+table.sort(windows, function(a, b) return a.focus_history_id > b.focus_history_id end)
+for _, w in ipairs(windows) do
+    hl.dispatch(hl.dsp.focus({ window = 'address:' .. w.address }))
+end
+hl.config({ cursor = { no_warps = warps } })
+"

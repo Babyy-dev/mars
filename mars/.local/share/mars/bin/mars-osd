@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mars-osd: the volume / brightness pop-up, and the other little status pills.
 
-  mars-osd --daemon                       the pop-up itself (autostart.conf)
+  mars-osd --daemon                       the pop-up itself (autostart.lua)
   mars-osd volume up|down|+N|-N|mute      speaker volume (up/down: 5%)
   mars-osd mic mute                       turn the microphone off/on
   mars-osd brightness up|down|+N|-N       screen brightness (up/down: 5%)
@@ -24,7 +24,7 @@ everything in it moves on springs, as Apple's do:
 It can be touched, too: drag or tap the bar (or scroll on it) to set the level,
 dragging past the end stretches the pill like the keys do; tap the speaker to mute.
 The bar thickens under the pointer, and the pill stays while it's there.
-Hyprland pops the pill in and out (windows.conf's layerrule, looknfeel.conf's
+Hyprland pops the pill in and out (windows.lua's layer rule, looknfeel.lua's
 layersIn/layersOut curves), so appearing and leaving cost the pill nothing.
 """
 

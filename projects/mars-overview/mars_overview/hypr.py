@@ -28,8 +28,9 @@ def query(what: str):
     return json.loads(request(f"j/{what}"))
 
 
-def dispatch(*args) -> bool:
-    return request("dispatch " + " ".join(map(str, args))).strip() == "ok"
+def dispatch(dispatcher: str) -> bool:
+    """dispatcher: Lua, e.g. "hl.dsp.focus({ workspace = '3' })" (Hyprland 0.57+)."""
+    return request("dispatch " + dispatcher).strip() == "ok"
 
 
 # Records are SimpleNamespaces, built by keyword: like dataclasses (fields compare equal), but

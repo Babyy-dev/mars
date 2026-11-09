@@ -4,8 +4,8 @@
 # "aur: <pkg>" lines are AUR packages: setup.sh builds them (makepkg, as you) and
 # root/apply.sh installs the result in the same password prompt.
 
-# session
-hyprland uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
+# session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
+hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
 # bar, notifications, osd, clipboard
 waybar swaync cliphist wl-clipboard libnotify
 # volume/brightness keys (mars-osd)

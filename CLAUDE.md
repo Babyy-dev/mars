@@ -10,19 +10,24 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
   installs the result in that same prompt.
 - **New root-owned file** → put it under `root/etc/...` and handle it in `root/apply.sh`
   (both its `check` and `apply` modes).
-- **No hardcoded `/home/u`** or `marsian` paths. Use `~`, `$HOME`, or `$HOME/...`
-  in Hyprland (hyprlang expands env vars). anyrun CSS can't, so it's rendered by mars-theme.
+- **No hardcoded `/home/u`** or `marsian` paths. Use `~` or `$HOME` in shell, and
+  `os.getenv("HOME")` in Hyprland's Lua. anyrun CSS can't, so it's rendered by mars-theme.
 - **Built things** (Hyprland plugins, C helpers) → build them from `setup.sh`, and
   gitignore the outputs.
 - **New stow package** → add `stow -R <pkg>` to `setup.sh`. `-R` prunes links to files
   deleted upstream.
 - **New user service** → `systemctl --user enable --now` it in `setup.sh`. Deleted
   services are cleaned up automatically.
-- **New autostart daemon** → `exec-once = uwsm-app -- mars-...` in autostart.conf.
+- **New autostart daemon** → `hl.exec_cmd("uwsm-app -- mars-...")` in autostart.lua.
   `setup.sh` starts ones added since login. Make `--daemon` launchers single-instance.
-- **Per-machine files stay untracked**: `hypr/.config/hypr/monitors.conf` (and `.lua`).
+- **Per-machine files stay untracked**: `hypr/.config/hypr/monitors.lua`.
   Anything else that must differ per machine works the same way: gitignore it, and
   have `setup.sh` create a default.
 - **Generated files** (mars-theme output, caches) → gitignored, never committed.
+
+Hyprland (0.57+) is configured in Lua: `hypr/.config/hypr/hyprland.lua` and the files it
+`source()`s. Scripts talk to it in Lua too: `hyprctl dispatch 'hl.dsp...'` and `hyprctl eval`
+(the old `dispatch <name> <args>` and `keyword` are gone). hyprlock, hypridle and hyprsunset
+still use hyprlang `.conf` files.
 
 Changes reach her only once they're committed and pushed. Uncommitted work stays here.

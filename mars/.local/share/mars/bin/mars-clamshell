@@ -1,37 +1,38 @@
 #!/usr/bin/env python3
 """mars-clamshell: close the lid with an external monitor plugged in and keep working.
 
-  mars-clamshell lid     run by both lid-switch binds (bindings/media.conf)
+  mars-clamshell lid     run by both lid-switch binds (bindings/media.lua)
   mars-clamshell watch   exec-once: settle the state at login, then follow
                          monitor hotplug
 
 Lid closed + external monitor   laptop screen off, external made standalone
 Lid closed, no external         suspend (hypridle locks first)
-Lid open                        monitors.conf re-applied (laptop screen back,
+Lid open                        monitors.lua re-applied (laptop screen back,
                                 mirroring restored)
 External unplugged while shut   laptop screen back on, then suspend
 
 Scale is picked per monitor from its pixel density (EDID physical size): an
-external that monitors.conf only mirrors, or doesn't list at all, gets
+external that monitors.lua only mirrors, or doesn't list at all, gets
 ppi / 110 (ppi / 150 for the laptop panel, which sits closer), snapped to a
 scale that divides the resolution evenly. 27" 4K -> 1.5, 32" 4K -> 1.25,
-27" 1440p -> 1. An explicit scale on a standalone monitors.conf line wins.
+27" 1440p -> 1. An explicit scale on a standalone monitors.lua monitor wins.
 
 The lid's real state comes from /proc/acpi/button/lid, so it doesn't matter
-which of switch:on / switch:off fires. autostart.conf holds a
+which of switch:on / switch:off fires. autostart.lua holds a
 handle-lid-switch inhibitor so logind leaves all of this to us.
-Monitor lines come from monitors.conf (nwg-displays), read fresh every time.
+Monitor rules come from monitors.lua (nwg-displays), read fresh every time.
 """
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-MONITORS_CONF = Path.home() / ".config/hypr/monitors.conf"
+MONITORS_LUA = Path.home() / ".config/hypr/monitors.lua"
 LID = Path("/proc/acpi/button/lid")
 SETTLE = 2.0  # s: hotplug comes in bursts, and our own changes echo back as events
 REFERENCE_PPI = {"internal": 150, "external": 110}  # comfortable density at each viewing distance
@@ -58,19 +59,24 @@ def internal(name: str) -> bool:
     return name.startswith(("eDP", "LVDS", "DSI"))
 
 
-def conf_lines() -> dict[str, str]:
-    """monitor name -> its monitor= rule from monitors.conf, in file order."""
+def conf_lines() -> dict[str, dict]:
+    """monitor name -> its hl.monitor({...}) fields from monitors.lua, in file order.
+    nwg-displays writes one call per monitor, one plain `key = value` per field."""
     rules = {}
     try:
-        lines = MONITORS_CONF.read_text().splitlines()
+        text = re.sub(r"--[^\n]*", "", MONITORS_LUA.read_text())
     except OSError:
         return rules
-    for line in lines:
-        key, _, value = line.partition("=")
-        if key.strip() == "monitor" and value.strip():
-            rule = value.split("#")[0].strip()
-            rules[rule.split(",")[0].strip()] = rule
+    for body in re.findall(r"hl\.monitor\(\s*\{(.*?)\}\s*\)", text, re.S):
+        rule = {k: (q if q or v.startswith('"') else v.strip())
+                for k, v, q in ((m[0], m[1], m[2]) for m in re.findall(r'(\w+)\s*=\s*("([^"]*)"|[^,\n]+)', body))}
+        if "output" in rule:
+            rules[rule["output"]] = rule
     return rules
+
+
+def default(name: str) -> dict:
+    return {"output": name, "mode": "preferred", "position": "auto", "scale": "auto"}
 
 
 def auto_scale(mon: dict, resolution: tuple[int, int] | None = None) -> float:
@@ -91,36 +97,46 @@ def fmt_scale(scale: float) -> str:
     return f"{scale:g}"
 
 
-def standalone(rule: str, mon: dict | None = None) -> str:
-    """Drop a 'mirror,<output>' pair (the output it mirrors is about to go
-    dark). A mirror's scale never mattered, so pick one for the monitor."""
-    fields = [f.strip() for f in rule.split(",")]
-    mirrored = "mirror" in fields
-    while "mirror" in fields:
-        i = fields.index("mirror")
-        del fields[i:i + 2]
-    if mon and len(fields) >= 4 and (mirrored or fields[3] == "auto"):
-        res = fields[1].split("@")[0].split("x")
+def standalone(rule: dict, mon: dict | None = None) -> dict:
+    """Drop the mirror (the output it mirrors is about to go dark). A mirror's
+    scale never mattered, so pick one for the monitor."""
+    rule = dict(rule)
+    mirrored = rule.pop("mirror", None) is not None
+    if mon and (mirrored or rule.get("scale", "auto") == "auto"):
+        res = str(rule.get("mode", "")).split("@")[0].split("x")
         resolution = (int(res[0]), int(res[1])) if len(res) == 2 and all(r.isdigit() for r in res) else None
-        fields[3] = fmt_scale(auto_scale(mon, resolution))
-    return ",".join(fields)
+        rule["scale"] = auto_scale(mon, resolution)
+    return rule
 
 
-def batch(rules: list[str]) -> None:
-    hyprctl("--batch", " ; ".join(f"keyword monitor {r}" for r in rules))
+def lua(value) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return fmt_scale(value)
+    try:
+        float(value)
+        return value  # a number as nwg-displays wrote it
+    except ValueError:
+        return json.dumps(value)  # a Lua string literal, for what nwg-displays writes
+
+
+def batch(rules: list[dict]) -> None:
+    hyprctl("eval", "\n".join("hl.monitor({ " + ", ".join(f"{k} = {lua(v)}" for k, v in r.items()) + " })"
+                               for r in rules))
 
 
 def clamshell_on(laptop: list[dict], externals: list[dict]) -> None:
     rules = conf_lines()
     # configure the externals first: disabling the panel they mirror would
     # leave them with nothing to show
-    batch([standalone(rules.get(m["name"], f"{m['name']},preferred,auto,auto"), m) for m in externals]
-          + [f"{m['name']},disable" for m in laptop if not m.get("disabled")])
+    batch([standalone(rules.get(m["name"], default(m["name"])), m) for m in externals]
+          + [{"output": m["name"], "disabled": True} for m in laptop if not m.get("disabled")])
 
 
 def restore() -> None:
     rules = conf_lines()
-    batch(list(rules.values()) if rules else [f"{m['name']},preferred,auto,auto" for m in monitors()])
+    batch(list(rules.values()) if rules else [default(m["name"]) for m in monitors()])
 
 
 def suspend() -> None:
@@ -143,7 +159,7 @@ def settle(event: bool) -> None:
         unknown = [m for m in externals if m["name"] not in rules and m.get("mirrorOf", "none") == "none"
                    and abs(m["scale"] - auto_scale(m)) > 0.01]
         if unknown:
-            batch([f"{m['name']},preferred,auto,{fmt_scale(auto_scale(m))}" for m in unknown])
+            batch([default(m["name"]) | {"scale": auto_scale(m)} for m in unknown])
     elif externals:
         if not laptop_off or any(m.get("mirrorOf", "none") != "none" for m in externals):
             clamshell_on(laptop, externals)

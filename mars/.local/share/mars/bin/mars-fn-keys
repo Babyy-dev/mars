@@ -10,7 +10,7 @@
 #                        alternates the two codes, so both mean "lock".
 #
 # Fn+F10 (mic mute) also sends 0x6e, but it arrives as XF86AudioMicMute too and
-# Hyprland handles it (bindings/media.conf).
+# Hyprland handles it (bindings/media.lua).
 
 import socket
 import subprocess

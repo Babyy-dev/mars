@@ -7,14 +7,14 @@ pgrep -f "ghostty --class Screensaver" && exit 0
 focused=$(hyprctl monitors -j | jq -r '.[] | select(.focused == true).name')
 
 for m in $(hyprctl monitors -j | jq -r '.[] | .name'); do
-    hyprctl dispatch focusmonitor $m
+    hyprctl dispatch "hl.dsp.focus({ monitor = '$m' })"
 
     # screensaver_in_focus() {
     #     hyprctl activewindow -j | jq -e '.class == "Screensaver"' >/dev/null 2>&1
     # }
 
     exit_screensaver() {
-        hyprctl keyword cursor:invisible false
+        hyprctl eval 'hl.config({ cursor = { invisible = false } })'
         pkill -x asciiquarium 2>/dev/null
         pkill -f "ghostty --fullscreen" 2>/dev/null
         exit 0
@@ -22,8 +22,8 @@ for m in $(hyprctl monitors -j | jq -r '.[] | .name'); do
 
     trap exit_screensaver SIGINT SIGTERM SIGHUP SIGQUIT
 
-    hyprctl keyword cursor:invisible true &>/dev/null
-    hyprctl dispatch 'exec [fullscreen] ghostty'
+    hyprctl eval 'hl.config({ cursor = { invisible = true } })' &>/dev/null
+    hyprctl dispatch "hl.dsp.exec_cmd('ghostty', { fullscreen = true })"
 
     # while true; do
     # effect=$(tte 2>&1 | grep -oP '{\K[^}]+' | tr ',' ' ' | tr ' ' '\n' | sed -n '/^beams$/,$p' | sort -u | shuf -n1)
@@ -40,4 +40,4 @@ for m in $(hyprctl monitors -j | jq -r '.[] | .name'); do
 done
     # --config-file ~/.local/share/omarchy/default/ghostty/screensaver.toml \
 
-hyprctl dispatch focusmonitor $focused
+hyprctl dispatch "hl.dsp.focus({ monitor = '$focused' })"

@@ -576,14 +576,12 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     for (const auto& v : std::initializer_list<SP<IValue>>{cfg.enabled, cfg.rightClick, cfg.skipFullscreen, cfg.dent, cfg.radius, cfg.shade, cfg.speed, cfg.debugHold})
         HyprlandAPI::addConfigValueV2(PHANDLE, v);
 
-    // `hyprctl dispatch mars-press:poke`: press the window under the cursor, as if clicked
-    HyprlandAPI::addDispatcherV2(PHANDLE, "mars-press:poke", [](std::string) -> SDispatchResult {
+    // `hyprctl eval 'hl.plugin.mars_press.poke()'`: press the window under the cursor, as if clicked
+    HyprlandAPI::addLuaFunction(PHANDLE, "mars_press", "poke", [](lua_State*) -> int {
         Vector2D   mouse;
-        const auto W = windowUnderCursor(mouse);
-        if (!W)
-            return {.success = false, .error = "no window under the cursor"};
-        startPress(W, mouse);
-        return {};
+        if (const auto W = windowUnderCursor(mouse))
+            startPress(W, mouse);
+        return 0;
     });
 
     g_buttonListener = Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) { onButton(e); });
@@ -595,7 +593,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     g_buttonListener.reset();
     g_stageListener.reset();
     g_unsubscribe.reset(); // cancel a pending deferred call into code that's about to be unmapped
-    HyprlandAPI::removeDispatcher(PHANDLE, "mars-press:poke");
+    HyprlandAPI::removeLuaFunction(PHANDLE, "mars_press", "poke");
 
     // The render pass is only cleared when the *next* frame begins, so the last
     // frame's dent elements are still in it. Their code is about to be unmapped;
