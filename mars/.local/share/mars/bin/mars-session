@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""mars-session: power menu (CTRL+ALT+DEL).
+
+  mars-session    toggle the menu
+
+Lock, Sleep, Log out, Restart, Shut down. Nothing happens until one is picked,
+so a stray CTRL+ALT+DEL can't end the session any more.
+  ←/→ or Tab   move        Enter   pick        1-5   pick directly
+  Esc / click outside / CTRL+ALT+DEL again   close
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
+# means LD_PRELOAD. Re-exec once with it set.
+LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
+if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, Gtk  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+APP_ID = "dev.marsian.session"
+COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
+FALLBACK_COLORS = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
+                   "@define-color green #A3BE8C; @define-color red #BF616A;")
+
+# (label, glyph, command); Lock first so Enter on open is the harmless choice
+ACTIONS = [
+    ("Lock",      "\U000F033E", ["loginctl", "lock-session"]),
+    ("Sleep",     "\U000F0904", ["systemctl", "suspend"]),
+    ("Log out",   "\U000F0343", ["uwsm", "stop"]),
+    ("Restart",   "\U000F0709", ["systemctl", "reboot"]),
+    ("Shut down", "\U000F0425", ["systemctl", "poweroff"]),
+]
+
+CSS = """
+window { background: transparent; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+* { font-family: 'GeistMono Nerd Font', monospace; color: @fg; }
+
+.scrim { background-color: alpha(black, 0.35); animation: fade-in 160ms ease-out; }
+
+.main {
+  animation: pop-in 180ms ease-out;
+  background-color: alpha(@bg, 0.85);
+  backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect) */
+  border: 1px solid @fg;
+  border-radius: 28px;
+  box-shadow: 0 0 10px black;
+  padding: 18px;
+}
+
+button.action {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  padding: 0; min-width: 84px;
+}
+button.action .tile {
+  background: alpha(@fg, 0.05); border-radius: 20px;
+  min-width: 64px; min-height: 64px;
+  transition: background-color 150ms ease;
+}
+button.action .glyph { font-size: 26px; }
+button.action .name  { font-size: 11px; margin-top: 8px; color: alpha(@fg, 0.55); }
+button.action:focus .tile        { background: @fg; }
+button.action:focus .tile .glyph { color: @bg; }
+button.action:focus .name        { color: @fg; }
+"""
+
+
+class Menu(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.win = None
+        self.command = None
+
+    # second launch (CTRL+ALT+DEL again) -> close
+    def do_activate(self):
+        if self.win:
+            self.quit()
+            return
+        self.build()
+
+    def build(self):
+        try:
+            colors = COLORS_CSS.read_text()
+        except OSError:  # theme not rendered yet: fall back to Nord
+            colors = FALLBACK_COLORS
+        provider = Gtk.CssProvider()
+        provider.load_from_string(colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+
+        win = self.win = Gtk.ApplicationWindow(application=self)
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, "mars-session")
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
+        LayerShell.set_exclusive_zone(win, -1)
+        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(win, edge, True)
+
+        self.root = Gtk.Box(css_classes=["scrim"])
+        win.set_child(self.root)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", self.on_click)
+        self.root.add_controller(click)
+
+        main = Gtk.Box(css_classes=["main"], spacing=4, hexpand=True,
+                       halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, vexpand=True)
+        self.root.append(main)
+
+        self.buttons = []
+        for label, glyph, command in ACTIONS:
+            button = Gtk.Button(css_classes=["action"])
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            tile = Gtk.Box(css_classes=["tile"], halign=Gtk.Align.CENTER)
+            tile.append(Gtk.Label(label=glyph, css_classes=["glyph"], hexpand=True))
+            box.append(tile)
+            box.append(Gtk.Label(label=label, css_classes=["name"]))
+            button.set_child(box)
+            button.connect("clicked", lambda _b, c=command: self.pick(c))
+            hover = Gtk.EventControllerMotion()  # the mouse moves the one highlight, not a second one
+            hover.connect("enter", lambda _c, _x, _y, b=button: b.grab_focus())
+            button.add_controller(hover)
+            main.append(button)
+            self.buttons.append(button)
+
+        keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self.on_key)
+        win.add_controller(keys)
+
+        win.present()
+        self.buttons[0].grab_focus()
+
+    def pick(self, command):
+        self.command = command
+        self.quit()
+
+    def on_key(self, _ctrl, keyval, _code, _state):
+        name = Gdk.keyval_name(keyval) or ""
+        if name == "Escape":
+            self.quit()
+            return True
+        if name.isdigit() and 1 <= int(name) <= len(self.buttons):
+            self.buttons[int(name) - 1].activate()
+            return True
+        step = {"Left": -1, "h": -1, "ISO_Left_Tab": -1, "Right": 1, "l": 1, "Tab": 1}.get(name)
+        if step:
+            current = next((i for i, b in enumerate(self.buttons) if b.has_focus()), 0)
+            self.buttons[(current + step) % len(self.buttons)].grab_focus()
+            return True
+        return False
+
+    def on_click(self, _gesture, _n, x, y):
+        if self.root.pick(x, y, Gtk.PickFlags.DEFAULT) is self.root:
+            self.quit()
+
+
+def main() -> int:
+    menu = Menu()
+    status = menu.run(sys.argv[:1])
+    # act only after the overlay is gone, so hyprlock / the shutdown screen isn't drawn under it
+    if menu.command:
+        subprocess.Popen(menu.command, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
