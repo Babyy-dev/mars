@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Idle dimming for hypridle, paired so a resume only restores what a dim saved.
+#
+#   mars-idle-dim dim DEVICE VALUE   save DEVICE's level (once), then set VALUE
+#   mars-idle-dim undim              put back every saved level, forget them
+#
+# brightnessctl's own -s/-r can't do this: when a dim is skipped (media
+# playing) the resume still runs -r and restores a stale level from hours ago.
+# A second dim before a resume also mustn't save the already-dimmed level.
+
+STATE="${XDG_RUNTIME_DIR:-/tmp}/mars-idle-dim"
+
+case "$1" in
+dim)
+    device=$2 value=$3
+    playerctl -a status 2>/dev/null | grep -q Playing && exit 0
+    mkdir -p "$STATE"
+    [[ -e "$STATE/$device" ]] || brightnessctl -d "$device" g >"$STATE/$device"
+    brightnessctl -q -d "$device" set "$value"
+    ;;
+undim)
+    for saved in "$STATE"/*; do
+        [[ -e "$saved" ]] || continue
+        brightnessctl -q -d "${saved##*/}" set "$(<"$saved")"
+        rm -f "$saved"
+    done
+    ;;
+*)
+    echo "usage: mars-idle-dim dim DEVICE VALUE | undim" >&2
+    exit 2
+    ;;
+esac
