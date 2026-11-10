@@ -1,6 +1,6 @@
 local dsp = hl.dsp
 
-hl.bind("SUPER + W", dsp.window.close())
+hl.bind("SUPER + W", dsp.window.close(), { description = "Close window" })
 hl.bind("CTRL + ALT + DELETE", dsp.exec_cmd("mars-shell toggle session"), { description = "Power menu" })
 
 hl.bind("SUPER + SLASH", dsp.layout("togglesplit"), { description = "Toggle split" }) -- dwindle
@@ -26,8 +26,9 @@ end
 -- code:10..19 are the 1..0 keys, by position (so they work on any layout)
 for i = 1, 10 do
     local code = "code:" .. (i == 1 and 19 or i + 8)
-    hl.bind("SUPER + " .. code, dsp.focus({ workspace = i }))
-    hl.bind("SUPER + SHIFT + " .. code, dsp.window.move({ workspace = i }))
+    hl.bind("SUPER + " .. code, dsp.focus({ workspace = i }), { description = "Go to workspace " .. i })
+    hl.bind("SUPER + SHIFT + " .. code, dsp.window.move({ workspace = i }),
+        { description = "Move window to workspace " .. i })
 end
 
 hl.bind("SUPER + TAB", dsp.focus({ workspace = "e+1" }), { description = "Next workspace" })
@@ -35,10 +36,10 @@ hl.bind("SUPER + SHIFT + TAB", dsp.focus({ workspace = "e-1" }), { description =
 -- hl.bind("SUPER + CTRL + TAB", dsp.focus({ workspace = "previous" }), { description = "Former workspace" })
 
 for _, d in ipairs(directions) do
-    hl.bind("SUPER + SHIFT + " .. d.arrow, dsp.window.swap({ direction = d.dir }))
+    hl.bind("SUPER + SHIFT + " .. d.arrow, dsp.window.swap({ direction = d.dir }), { description = "Swap window " .. d.dir })
 end
 for _, d in ipairs(directions) do
-    hl.bind("SUPER + SHIFT + " .. d.vim, dsp.window.swap({ direction = d.dir }))
+    hl.bind("SUPER + SHIFT + " .. d.vim, dsp.window.swap({ direction = d.dir }), { description = "Swap window " .. d.dir })
 end
 
 -- Cycle like ms windwos, revealing the window on top

@@ -334,3 +334,10 @@ plugins are replaced by `panels/launcher`: the same card, place and keys, in the
   critical notification (through Do Not Disturb) with Snooze, and the freedesktop alarm
   sound. Ambiguous times follow fixed rules, said back in the row: "at 5" is 17:00, "at
   9" whichever 9 comes next, an alarm's "7" is the morning, a bare 12 is noon.
+- Key bindings by what they do (2026-11-11): "close window", "screenshot", "how do i
+  float a window". A row is a binding's description with its keys; Enter runs it, 150 ms
+  after the launcher closes, so it acts on the window you were in. `hyprctl binds` gives
+  the keys and descriptions but no way to run one, so hypr/shortcuts.lua (sourced before
+  the bindings) wraps hl.bind to keep each action under its keys, and the launcher calls
+  mars_run_binding(keys) over Hyprland's socket (`eval`). A binding needs a description
+  to show; the ones without got one.

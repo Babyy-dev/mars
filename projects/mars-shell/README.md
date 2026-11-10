@@ -39,7 +39,7 @@ mars_shell/
                  click-outside, the bar's height
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
                  audio_endpoints.py names its nodes for people
-    hypr.py      Hyprland's sockets: queries, dispatches, its events (the bar, the
+    hypr.py      Hyprland's sockets: queries, dispatches, Lua (eval), its events (the bar, the
                  launcher), no GTK
     spawn.py     starting programs (apps in their own scope, through uwsm-app), copying
     frecency.py  how often and lately something was used (the launcher's apps)

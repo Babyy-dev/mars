@@ -50,6 +50,16 @@ def dispatch(lua: str) -> None:
         log(f"dispatch: {e}")
 
 
+def eval(lua: str) -> None:
+    """Lua run in Hyprland's config state (Hyprland 0.57+), as `hyprctl eval` does."""
+    try:
+        reply = request(f"eval {lua}")
+        if reply.strip() != "ok":
+            log(f"eval: {reply.strip()}")
+    except OSError as e:
+        log(f"eval: {e}")
+
+
 class Events:
     """Hyprland's event socket (socket2): on_event(name, data) for each line, on the main
     loop. Reconnects if Hyprland goes away and comes back."""

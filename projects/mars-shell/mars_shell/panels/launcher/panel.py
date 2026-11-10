@@ -15,7 +15,7 @@ from mars_shell.shared.motion import Grow, Presence
 from mars_shell.shared.tokens import BODY, DISPLAY, FONT_TEXT, PILL, SHADOW_ROOM
 from mars_shell.shared.window import layer_window, on_click_outside
 
-from . import calc, extras, lookup, things, timers
+from . import calc, extras, lookup, shortcuts, things, timers
 from .apps import Apps
 from .settings import Settings
 
@@ -48,6 +48,7 @@ class LauncherPanel(Panel):
         self.apps = Apps()
         self.settings = Settings(host)
         self.things = []      # the settings and devices, as they are this time it opened
+        self.shortcuts = []   # the key bindings, read when it opens
         self.results = []
         self.slow_results = []
         self.text = ""
@@ -106,6 +107,7 @@ class LauncherPanel(Panel):
         self.presence.set_margin_top(int(height * TOP) + 50 - SHADOW_ROOM[1])  # where anyrun's card was
         self.apps.refresh()
         self.things = self.settings.things() + timers.things()
+        self.shortcuts = shortcuts.load()
         self.search.set_text("")
         self.update()
         self.grow.settle()
@@ -117,7 +119,7 @@ class LauncherPanel(Panel):
         self.search.set_text("")
         self.listbox.remove_all()
         self.results = self.slow_results = []
-        self.things = []
+        self.things = self.shortcuts = []
 
     # ── searching ──
 
@@ -141,6 +143,7 @@ class LauncherPanel(Panel):
             found = calc.results(text) + self.apps.results(words)
             found += things.match(self.things, things.parse(words))
             found += timers.results(text, converting=bool(calc.CONVERT.search(text)))
+            found += shortcuts.match(self.shortcuts, words)
             found += extras.results(text, words, len(found) + len(self.slow_results))
         found += self.slow_results
         found.sort(key=lambda r: -r.score)

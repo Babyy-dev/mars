@@ -17,6 +17,8 @@ source("hdr")
 -- per machine, not in git: nwg-displays writes it, setup.sh starts new machines on a default
 source("monitors")
 source("input")
+-- before the bindings: lets the launcher find a binding by what it does, and run it
+source("shortcuts")
 source("bindings")
 
 source("envs")

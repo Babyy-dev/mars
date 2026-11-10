@@ -17,6 +17,9 @@ icon: Enter goes to its window, Shift+Enter opens another.
   tomorrow 9am dentist before Enter sets it. "timers" lists the ones set ("cancel tea":
                        Enter twice). systemd keeps them (timers.py), so they cost nothing
                        while they wait and ring after a reboot or sleep (late, saying so)
+  close window,        a key binding, by what it does (its keys at the row's right; Enter
+  screenshot, how do   runs it on the window you were in). "shortcuts" lists them all.
+  i float a window     Bindings with a description show (hypr's bindings/*.lua)
   2^10, 15% of 80      the answer (Enter copies it); 5 km to mi, 20 usd in inr: qalc
   #88c0d0, rgb(...)    the color
   right arrow, degree  a symbol, by its Unicode name (Enter copies it)
@@ -34,6 +37,7 @@ It replaced anyrun and its plugins: the same card, place and keys, in the host.
   settings.py the settings and devices, from what the host already follows
   when.py     reading a length or a time out of words, and saying it back
   timers.py   timers and reminders: their rows, systemd timers, ringing (__main__.py)
+  shortcuts.py key bindings, from `hyprctl binds`; run through hypr/shortcuts.lua
   calc.py     arithmetic (here) and conversions (qalc)
   extras.py   the web, the shell, colors, symbols
   lookup.py   the dictionary and translation (the network, on a thread)
