@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mars-shell: the one resident process the panels live in (projects/mars-shell).
-#   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, wifi
+#   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, wifi, vpn
 #   mars-shell --daemon                  start it with nothing open (autostart.lua)
 #   mars-shell cli PANEL [ARGS...]       a panel's command line (its daemon, bar feed,
 #                                        actions), run on its own, without GTK
