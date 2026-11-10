@@ -27,6 +27,9 @@ window {{ background: transparent; font-size: {BODY}px; }}  /* sizes inherit fro
 .glyph, .mono {{ font-family: {FONT_MONO}; }}
 .num {{ font-feature-settings: "tnum"; }}  /* figures of one width: a changing number holds still */
 scrolledwindow, viewport {{ background: transparent; }}
+/* GTK's overshoot (a dark band and a glow at a list's end) is gone: elastic.py stretches instead */
+scrolledwindow > overshoot.top, scrolledwindow > overshoot.bottom,
+scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background: none; }}
 
 /* ── glass: every floating surface ──
    Opaque enough to read on any wallpaper, blurred behind (the compositor's, through

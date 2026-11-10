@@ -31,6 +31,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.window import layer_window, set_margin
 from mars_shell.panel import Panel
@@ -211,7 +212,7 @@ class ClipboardPanel(Panel):
             propagate_natural_height=True,
             child=self.listbox,
         )
-        main.append(self.scroller)
+        main.append(elastic(self.scroller))
         main.append(Gtk.Box(css_classes=["divider"]))
 
         footer = Gtk.Box(css_classes=["footer"])

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import END, Group, Row, box, label
 from mars_shell.shared.spinner import Spinner
@@ -96,7 +97,7 @@ class BluetoothPanel(Pages, Actions, Panel):
         self.lists = box(True)
         self.scroll = Gtk.ScrolledWindow(child=self.lists, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                          propagate_natural_height=True, max_content_height=LIST_MAX)
-        page.append(self.scroll)
+        page.append(elastic(self.scroll))
         self.mine_head = label("My Devices", "header")
         self.lists.append(self.mine_head)
         self.mine = box(True)

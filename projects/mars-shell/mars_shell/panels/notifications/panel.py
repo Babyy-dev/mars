@@ -16,6 +16,7 @@ import subprocess
 from gi.repository import Gdk, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.tokens import CONTROL, FILL, HOVER, INNER, PILL, SECONDARY_ALPHA
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
@@ -120,7 +121,7 @@ class NotificationsPanel(Panel):
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["list"])
         self.scroller = Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                            propagate_natural_height=True, max_content_height=CENTER_HEIGHT)
-        main.append(self.scroller)
+        main.append(elastic(self.scroller))
         self.nothing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["nothing"])
         self.nothing.append(Gtk.Label(label=GLYPH_BELL, css_classes=["glyph"]))
         self.nothing.append(Gtk.Label(label="No Notifications", css_classes=["meta"]))

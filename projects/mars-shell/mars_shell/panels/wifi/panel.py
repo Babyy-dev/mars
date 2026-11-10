@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import END, Group, Row, box, label
 from mars_shell.shared.spinner import Spinner
@@ -133,7 +134,7 @@ class WifiPanel(Pages, Actions, Panel):
         self.list = box(True)
         self.scroll = Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                          propagate_natural_height=True, max_content_height=LIST_MAX)
-        page.append(self.scroll)
+        page.append(elastic(self.scroll))
 
         # the password field a join asks for: one, moved under whichever row asks
         self.ask = box(True, "ask")

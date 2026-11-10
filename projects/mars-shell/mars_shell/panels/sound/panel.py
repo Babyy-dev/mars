@@ -9,6 +9,7 @@ import subprocess
 from gi.repository import Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
@@ -54,8 +55,8 @@ class SoundPanel(Panel):
         self.main.append(self.apps_head)
         self.apps_box = box(True)
         self.apps_group = Group(self.apps_box)
-        self.main.append(Gtk.ScrolledWindow(child=self.apps_box, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                            propagate_natural_height=True, max_content_height=APPS_MAX))
+        self.main.append(elastic(Gtk.ScrolledWindow(child=self.apps_box, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                                    propagate_natural_height=True, max_content_height=APPS_MAX)))
 
         self.missing = label("Sound isn't available: PipeWire or WirePlumber isn't running.", "footer",
                              wrap=True, max_width_chars=40, visible=False)

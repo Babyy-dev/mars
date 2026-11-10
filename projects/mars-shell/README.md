@@ -19,6 +19,7 @@ mars_shell/
     motion.py    Presence (a panel's way in and out), and the rules
     rows.py      settings-style groups of rows (Group, Row)
     spinner.py   the "working on it" arc (use it, not Gtk.Spinner: see its docstring)
+    elastic.py   elastic(scroller): a list stretches at its ends and springs back (GTK's overshoot is hidden)
     window.py    layer-shell windows, click-outside, the bar's height
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
                  audio_endpoints.py names its nodes for people

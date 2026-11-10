@@ -18,6 +18,7 @@ import time
 from gi.repository import Gio, GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
@@ -171,9 +172,9 @@ class VpnPanel(Lists, Panel):
         """What's below a sub-page's navigation bar: scrolls within the shared height."""
         content = box(True, "gutter-in")
         fits = max(80, height - used)
-        page.append(Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                       css_classes=["gutter"], min_content_height=fits,
-                                       max_content_height=fits))
+        page.append(elastic(Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                               css_classes=["gutter"], min_content_height=fits,
+                                               max_content_height=fits)))
         return content
 
     def go(self, name: str):

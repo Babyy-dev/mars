@@ -2,6 +2,7 @@
 
 from gi.repository import Gtk
 
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.rows import Group, Row, box, label
 
 from .iwd import ago, band, duration, quality, rate, security
@@ -74,8 +75,9 @@ class Pages:
     def build_saved(self):
         page = self.page("saved", "Saved Networks")
         content = box(True)
-        page.append(Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                       propagate_natural_height=True, max_content_height=LIST_MAX + 120))
+        page.append(elastic(Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                               propagate_natural_height=True,
+                                               max_content_height=LIST_MAX + 120)))
         self.saved_group = Group(content)
         content.append(label("Wi-Fi joins these by itself when they're in range, unless Auto-Join is "
                              "off. Forgetting one deletes its password.", "footer", wrap=True,

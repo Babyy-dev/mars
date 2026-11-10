@@ -13,6 +13,7 @@ import cairo
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from mars_shell.panel import Panel
+from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.window import layer_window, set_keyboard, set_margin, set_monitor
 
@@ -120,7 +121,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         list_overlay.add_overlay(self.scrollbar)
         self.empty = Gtk.Label(css_classes=["empty"])
         self.body = Gtk.Stack()
-        self.body.add_named(list_overlay, "list")
+        self.body.add_named(elastic(self.scroller, around=list_overlay), "list")
         self.body.add_named(self.empty, "empty")
         content.append(self.body)
 
