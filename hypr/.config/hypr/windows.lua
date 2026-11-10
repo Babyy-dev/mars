@@ -63,7 +63,7 @@ hl.window_rule({ match = { class = "steam", title = "Friends List" }, size = { 4
 -- hl.window_rule({ match = { float = true }, animation = "slide" })
 hl.window_rule({ match = { tag = "floating-window" }, float = true, center = true, size = { 800, 600 } })
 
-hl.window_rule({ match = { class = "(blueberry.py|org.pulseaudio.pavucontrol)" }, tag = "+floating-window" })
+hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+floating-window" })
 hl.window_rule({
     match = {
         class = "(xdg-desktop-portal-gtk|org.gnome.Nautilus)",

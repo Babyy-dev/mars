@@ -1,8 +1,10 @@
 # mars-shell: one resident GTK host for the panels
 
 Status (2026-11-10): phases 1-3 done and most of 4. In the host: session, power,
-clipboard, emoji, osd, media, wifi, vpn, notifications (swaync gone), the polkit agent
-(polkit-kde no longer started); sound and Bluetooth panels in progress. The kit became
+clipboard, emoji, osd, media, wifi, Bluetooth (blueberry gone), sound (pavucontrol only
+behind Sound Settings…; the OSD's volume keys use the same in-process WirePlumber
+client), vpn, notifications (swaync gone), the polkit agent (polkit-kde no longer
+started). The kit became
 shared/ (README.md has the layout and the design rules); panels are packages under
 mars_shell/panels/ and the bin/ scripts are shims. Still to do from phase 4: the
 launcher (low priority) and the bar (last). Results and lessons are at the end; the
@@ -164,6 +166,9 @@ PSS of every GTK process), then commit on its own.
      object manager (signals, no polling), the panel is iwd's agent for joins it starts
      (password asked in the row), details, saved networks, hidden/WPS, captive-portal
      check. Rows/groups moved into `kit/rows.py` for mars-vpn to share. Next: hotspot.
+     **Bluetooth and sound: done** (2026-11-10): BlueZ through an object manager, the
+     panel BlueZ's agent only while it pairs; sound through `shared/audio.py`, a
+     WirePlumber (`Wp`) client the OSD shares (key to frame 2-4 ms, was 18-35).
    - **launcher**: anyrun (69 / 21 MB) already waits as a daemon and is fast; moving it
      in would mostly unify its look. Low priority.
    - **the bar** (last, biggest): waybar (60 / 27 MB) plus the processes feeding it

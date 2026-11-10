@@ -19,11 +19,14 @@ mars_shell/
     motion.py    Presence (a panel's way in and out), and the rules
     rows.py      settings-style groups of rows (Group, Row)
     window.py    layer-shell windows, click-outside, the bar's height
+    audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
+                 audio_endpoints.py names its nodes for people
   panels/
     session.py   one file when a panel is small (also clipboard)
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
-                 (also emoji, osd, media, wifi, vpn)
+                 (also emoji, osd, media, wifi, bluetooth, sound, vpn,
+                 notifications, polkit)
 ```
 
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel

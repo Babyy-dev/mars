@@ -44,6 +44,12 @@ separator.sep.indent {{ margin-left: 48px; }}  /* row padding 10 + lead 28 + its
 
 .header {{ margin: 14px 10px 6px; }}
 .header.first {{ margin-top: 0; }}
+/* a list's header with something at its right (a spinner while it searches) */
+.headerbox {{ margin: 14px 10px 6px; min-height: 24px; }}
+.headerbox .header {{ margin: 0; }}
+spinner {{ min-width: 14px; min-height: 14px; color: alpha(@fg, 0.55); }}
+.headerbox spinner {{ margin-right: 5px; }}
+.row spinner {{ margin-left: 8px; }}
 .footer {{ font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin: 6px 10px 0; }}
 
 /* sub-page navigation */

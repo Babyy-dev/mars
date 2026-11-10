@@ -30,12 +30,7 @@ def battery(percent: int) -> str:
 CSS = """
 .main { padding: 10px; }  /* a shared .glass; rows, fields, buttons, switches are shared */
 
-/* a list's header carries the discovery spinner at its right */
-.headerbox { margin: 14px 10px 6px; min-height: 24px; }
-.headerbox .header { margin: 0; }
-spinner { min-width: 14px; min-height: 14px; color: alpha(@fg, 0.55); }
-.headerbox spinner { margin-right: 5px; }
-.row spinner { margin-left: 8px; }
+/* the list's header (shared .headerbox) carries the discovery spinner at its right */
 
 /* a pairing's code, opened under its device's row (in line with its name) */
 .ask { padding: 0 10px 10px 48px; }

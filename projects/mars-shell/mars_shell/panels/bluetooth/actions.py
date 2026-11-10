@@ -256,3 +256,29 @@ class Actions:
             self.bluez.call(path, DEVICE, "CancelPairing", None, lambda _r, _e: None)
         self.listed = None
         self.refresh()
+
+    # ── from the command line ──
+
+    def on_command(self, args):
+        """mars-shell send bluetooth connect|disconnect|pair|forget <name or address>: what
+        a click on its row (or on Forget) does, for keybindings and scripts. A device that
+        isn't paired is only known while something is discovering (the panel, open)."""
+        if len(args) < 2 or args[0] not in ("connect", "disconnect", "pair", "forget"):
+            log("send bluetooth connect|disconnect|pair|forget <name or address>")
+            return
+        self.ensure_built()
+        verb, who = args[0], " ".join(args[1:]).lower()
+        d = next((d for d in self.read().devices if who in (d.address.lower(), d.name.lower())), None)
+        if d is None:
+            log(f"no device {who!r}")
+        elif d.path in self.busy:
+            log(f"{d.name} is busy: {self.busy[d.path]}")
+        elif verb == "forget":
+            self.detail = self.armed = d.path  # (the second click)
+            self.on_forget()
+        elif verb == "pair":
+            self.pair(d.path)
+        elif verb == "connect" and not d.connected:
+            self.connect(d.path)
+        elif verb == "disconnect" and d.connected:
+            self.disconnect(d.path)

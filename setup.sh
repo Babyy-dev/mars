@@ -176,13 +176,9 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
-# blueberry (the bar's Bluetooth click) starts blueberry-tray every time it opens, and the
-# tray then stays running (~60 MB) with no tray in waybar to show it. Its autostart is
-# already off (mars/.config/autostart); this is the in-app setting.
-if [ "$(gsettings get org.blueberry tray-enabled 2>/dev/null)" = true ]; then
-  gsettings set org.blueberry tray-enabled false
-  pkill -x blueberry-tray
-fi
+# blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
+# autostart is off (mars/.config/autostart): stop one an old blueberry window left running
+pkill -x blueberry-tray
 
 # iwgtk was replaced by the Wi-Fi panel (mars-wifi, in mars-shell); its tray indicator's
 # autostart is off (mars/.config/autostart): stop the one running since login

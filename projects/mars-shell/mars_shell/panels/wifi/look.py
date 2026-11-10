@@ -13,10 +13,7 @@ CSS = """
 .main { padding: 10px; }  /* a shared .glass; rows, fields, buttons, switches are shared */
 .lock { font-size: 12px; color: alpha(@fg, 0.45); margin-left: 8px; }
 
-/* the list's header carries the scan spinner / rescan button at its right */
-.headerbox { margin: 14px 10px 6px; min-height: 24px; }
-.headerbox .header { margin: 0; }
-spinner { min-width: 14px; min-height: 14px; margin-right: 5px; color: alpha(@fg, 0.55); }
+/* the list's header (shared .headerbox) carries the scan spinner at its right */
 
 /* the password a join asks for, opened under its network's row (in line with its name) */
 .ask { padding: 2px 10px 10px 48px; }
