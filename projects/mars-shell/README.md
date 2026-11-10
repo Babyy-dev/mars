@@ -1,14 +1,22 @@
 # mars-shell
 
-One resident GTK process that every mars panel lives in, so a panel opens in a frame or
-two instead of the 400-800 ms of a cold Python + GTK start. PLAN.md has the phases and
-the measurements.
+One resident GTK process that the bar and every mars panel live in, so a panel opens in a
+frame or two instead of the 400-800 ms of a cold Python + GTK start. PLAN.md has the
+phases and the measurements.
+
+It runs as a systemd user service, `mars-shell.service` (mars/.config/systemd/user): a
+crash restarts it, and so does a hung main loop (the host tells systemd's watchdog it's
+alive from the loop). If it can't stay up (four failures in a minute), systemd starts
+`mars-bar-fallback.service`, which is waybar, so there's always a bar; starting
+mars-shell again (setup.sh does) stops waybar. Its output is in
+`journalctl --user -u mars-shell`.
 
 ## Layout
 
 ```
 mars_shell/
-  host.py        the process: socket, panel registry (PANELS), memory trimming
+  host.py        the process: socket, panel registry (PANELS), memory trimming, the
+                 systemd watchdog
   panel.py       Panel, the base class: build / on_show / on_hide / on_key
   css.py         scopes a panel's CSS to its own window
   shared/        the design system: everything two panels would otherwise both write
@@ -16,25 +24,37 @@ mars_shell/
     theme.py     the shared CSS, built from tokens: glass, text roles, rows, fields,
                  buttons, tiles, sliders, switches
     spring.py    springs and the named feels (ENTER, LEAVE, POP, ...), no GTK
-    motion.py    Presence (a panel's way in and out), and the rules
-    rows.py      settings-style groups of rows (Group, Row)
+    motion.py    Presence (a panel's way in and out), Ticker (the one frame loop), Nudge
+                 (a child shifted/scaled/turned on springs), press(), Glide, Grow (a list
+                 whose height springs to its rows), and the rules
+    rows.py      settings-style groups of rows (Group, Row), badges, Pages (sub-pages)
     spinner.py   the "working on it" arc (use it, not Gtk.Spinner: see its docstring)
+    marquee.py   one line of text that scrolls through itself when it's too long (the
+                 bar's song title)
+    loader.py    the "this takes a while" dots, ending in a check or a "!" (the setup sheet)
     elastic.py   elastic(scroller): a list stretches at its ends and springs back (GTK's overshoot is hidden)
-    window.py    layer-shell windows, click-outside, the bar's height
+    swipe.py     Swipe(card, on_away): swiped sideways (touchpad, drag) it flies off and is
+                 gone, or springs back; collapse=True closes its room in a list
+    window.py    layer-shell windows, popover() (the usual card under the bar),
+                 click-outside, the bar's height
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
                  audio_endpoints.py names its nodes for people
+    hypr.py      Hyprland's sockets: queries, dispatches, its events (the bar, the
+                 launcher), no GTK
+    spawn.py     starting programs (apps in their own scope, through uwsm-app), copying
+    frecency.py  how often and lately something was used (the launcher's apps)
   panels/
-    session.py   one file when a panel is small (also clipboard)
+    session.py   one file when a panel is small (also clipboard, setup)
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
-                 (also emoji, osd, media, wifi, bluetooth, sound, vpn,
-                 notifications, polkit)
+                 (also bar, launcher, emoji, osd, media, wifi, bluetooth, sound,
+                 vpn, notifications, polkit)
 ```
 
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel
 (`mars-shell toggle <name>`), anything else runs the panel's command line
 (`mars-shell cli <name> ARGS`, i.e. `python3 -m mars_shell.panels.<name>`, without GTK),
-which is what systemd units and waybar call.
+which is what systemd units (and waybar, when it stands in for the bar) call.
 
 Rules for a panel:
 
@@ -49,23 +69,46 @@ Rules for a panel:
 
 ## Design rules
 
-The look is defined once, in `shared/`. A panel's own CSS adds only what is truly its
-own (a chart's colors, a tile's size). If two panels would write the same rule, it goes
-into `shared/theme.py`.
+The look and the behavior are defined once, in `shared/`. A panel's own CSS adds only
+what is truly its own (a chart's colors, a tile's size). If two panels would write the
+same rule, it goes into `shared/` first and both use it. A value in a panel that equals a
+token is written as the token; a new kind of thing becomes a token or a class, never a
+one-off. When one panel needs something new (a lighter shadow, a pressed button), add
+it to `shared/` as a variant and let the panel opt in.
 
 - **Material:** every floating surface is `.glass`: @bg at 85%, 20 px blur, a 1 px
   hairline, one soft shadow. Nothing is see-through enough to make text hard to read.
+  `.glass.packed` is the lighter shadow for small cards stacked close (toasts).
+  `.glass.moves` is glass that slides inside its window: GTK's blur would trail it, so
+  its layer takes Hyprland's blur instead (add the layer to that list in windows.lua).
+  `.glass.padded` is the usual 10 px padding. `.scrim` is the frosted full-screen
+  backdrop behind a sheet. Shadows are tokens (SHADOW, SHADOW_PACKED, SHADOW_ART), and
+  the room a card leaves for one comes from SHADOW_ROOM / SHADOW_PACKED_ROOM.
 - **Corners nest:** a card is 24 px; what sits near its corner is 24 minus the gap
   (rows, groups, tiles: 14 px inside a 10 px padding); fields and buttons 10, icon
   buttons and thumbnails 6; pills are round. Nothing else (no 34 px sheets).
 - **Type:** Geist for text and numbers (`.num` turns on tabular figures), GeistMono for
   glyphs and code. Sizes 11 caption, 12 secondary, 13 body, 14 title, 16 headline, 26
-  display. Section headers are Title Case, 12 px semibold, secondary color.
+  display; glyphs 16, 30 for one standing in for an empty list (`.glyph.vacant`), and
+  `.minor` for a small quiet one beside text. Nothing else (no 10 px). Section headers
+  are Title Case, 12 px semibold, secondary color.
 - **Color:** selection and focus are a soft tint of @fg. @accent means "on" (switches,
-  checks, a connected badge, a primary button, the caret).
-- **Motion:** only `shared/motion.py`: springs with named feels and Presence for a
-  panel's way in and out. No per-panel CSS keyframes, and no overshooting bezier curves.
-  Hyprland fades the panel's layer so the compositor's blur fades with it (windows.lua).
-- **Components:** use the shared classes (`glass`, `title`, `meta`, `heading`, `num`,
-  `divider`, `rows`, `search-hero`, `search-field`, `field`, `pill`, `primary`, `icon`,
-  `plain`, `tile`, Group/Row) before writing new CSS.
+  checks, a connected badge, a primary button, the caret). The tints are tokens: HOVER
+  (added to a resting fill), HOVER_BARE (a bare control), FILL, SELECTED (chosen, or
+  pressed), TRACK_ALPHA (a level's empty part), QUIET_ALPHA (disabled, vacant).
+- **Motion:** only `shared/motion.py`: springs with named feels (spring.py; never raw
+  stiffness numbers) and Presence for a panel's way in and out. Anything that moves runs
+  on a `Ticker` (never a panel's own `add_tick_callback` loop); `Nudge` shifts, scales or
+  turns a widget, `press()` makes a button sink, `Glide` scrolls something into view,
+  `Grow` springs a list's height to its rows, `Swipe` (swipe.py) lets a card be swiped away.
+  CSS transitions are for state only (a tint, a color), STATE_MS long; never for
+  movement (no `transition: transform`), and no CSS keyframes or bezier curves. GTK's
+  own slides (Stack pages, Revealers) all last SLIDE_MS. Hyprland fades the panel's
+  layer so the compositor's blur fades with it (windows.lua); a panel that leaves
+  that way waits LAYER_FADE_MS.
+- **Components:** use the shared pieces before writing new CSS: classes `glass`,
+  `padded`, `packed`, `moves`, `scrim`, `title`, `meta`, `heading`, `num`, `minor`,
+  `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
+  chrome: never write the reset in a panel), `pill`, `primary`, `icon`, `plain`
+  (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round
+  toggle), `ask`; and `popover()` (the card under the bar), Group/Row, Pages.

@@ -22,18 +22,23 @@ hl.window_rule({ match = { class = "zen" }, opacity = "1 0.92" })
 
 -- Remove 1px border around screenshots (slurp's selection layer)
 hl.layer_rule({ match = { namespace = "selection" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "anyrun" }, animation = "fade" })  -- the blur fades with it (anyrun.css)
 hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- mars-shell's panels: Hyprland fades their layers in and out, which takes the
 -- compositor's blur behind their glass with it (a GTK fade can't reach it); the cards
 -- themselves spring in and out on their own (mars_shell/shared/motion.py, Presence)
-for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-media", "mars-notifications", "mars-toasts", "mars-polkit" }) do
+for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-media", "mars-notifications", "mars-toasts", "mars-polkit", "mars-setup", "mars-launcher" }) do
     hl.layer_rule({ match = { namespace = panel }, animation = "fade" })
 end
--- anyrun / mars-clipboard blur comes from `backdrop-filter` in their CSS: GTK 4.24 controls
+-- mars-shell's panels' blur comes from `backdrop-filter` in their CSS: GTK 4.24 controls
 -- blur itself (ext-background-effect), so Hyprland blur layer rules have no effect on them.
+-- Except glass that moves inside its window (.glass.moves in mars-shell's theme.py): GTK's
+-- blur rectangle trails a frame behind it, so it draws none and Hyprland blurs the layer
+-- instead, wherever it's opaque enough to be glass (ignore_alpha: not the shadow around it).
+for _, layer in ipairs({ "mars-toasts" }) do
+    hl.layer_rule({ match = { namespace = layer }, blur = true, ignore_alpha = 0.5 })
+end
 
 -- Float LocalSend and fzf file picker
 hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center = true })

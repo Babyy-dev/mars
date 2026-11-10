@@ -2,7 +2,6 @@
 
 local terminal = "ghostty"
 local fileManager = "nautilus -w"
-local menu = "anyrun"
 local browser = "zen-browser"
 
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd(terminal), { description = "Terminal" })

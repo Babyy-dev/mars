@@ -1,0 +1,25 @@
+"""mars-launcher: SUPER+SPACE. Type, and what matches shows under the field, best first;
+Enter opens it, Shift+Enter does a row's other thing (shown at its right).
+
+  firefox, vsc, frfx   apps (by name, keywords, initials, scattered letters), ranked by
+                       how often and lately you open each; an app's own actions when the
+                       query names them ("firefox private"); with nothing typed, the ones
+                       you open most
+  a window's title     its window, wherever it is (Enter goes to it)
+  2^10, 15% of 80      the answer (Enter copies it); 5 km to mi, 20 usd in inr: qalc
+  #88c0d0, rgb(...)    the color
+  right arrow, degree  a symbol, by its Unicode name (Enter copies it)
+  ?query               search the web (also offered when nothing else matches)
+  :sh command          run it (Shift+Enter: in a terminal)
+  :def word            its definitions
+  :de text, :en>fr t   a translation
+
+It replaced anyrun and its plugins: the same card, place and keys, in the host.
+
+  panel.py    the window: the field, the rows, the keys
+  results.py  what a source returns (Result) and how text is matched
+  apps.py     apps and open windows
+  calc.py     arithmetic (here) and conversions (qalc)
+  extras.py   the web, the shell, colors, symbols
+  lookup.py   the dictionary and translation (the network, on a thread)
+"""

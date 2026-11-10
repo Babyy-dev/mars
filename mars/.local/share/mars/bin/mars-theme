@@ -39,7 +39,6 @@ WALLPAPER_LINK = OUT_DIR / "wallpaper"
 VSCODE_EXT = HOME / ".vscode/extensions/local_mars.mars-theme"
 OUTPUT_OVERRIDES = {
     "btop.theme": HOME / ".config/btop/themes/mars.theme",
-    "anyrun.css": HOME / ".config/anyrun/style.css",
     # the "Mars" color theme, plus the stylesheet /etc/mars/vscode-patch loads
     "vscode-package.json": VSCODE_EXT / "package.json",
     "vscode-theme.json": VSCODE_EXT / "themes/mars-color-theme.json",
@@ -182,9 +181,6 @@ def reload_apps(wallpaper_changed: bool) -> list[str]:
         if running(app):
             subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
             done.append(app)
-    if running("anyrun"):
-        restart("anyrun", "daemon")
-        done.append("anyrun")
     if wallpaper_changed and running("swaybg"):
         restart("swaybg", "-i", str(WALLPAPER_LINK), "-m", "fill")
         done.append("swaybg")

@@ -1,14 +1,14 @@
 # mars-shell: one resident GTK host for the panels
 
-Status (2026-11-10): phases 1-3 done and most of 4. In the host: session, power,
-clipboard, emoji, osd, media, wifi, Bluetooth (blueberry gone), sound (pavucontrol only
-behind Sound Settings…; the OSD's volume keys use the same in-process WirePlumber
-client), vpn, notifications (swaync gone), the polkit agent (polkit-kde no longer
-started). The kit became
+Status (2026-11-10): phases 1-4 done. In the host: the bar (waybar
+gone; it only stands in if the host can't run), the launcher (anyrun gone), session, power, clipboard, emoji, osd,
+media (and the lock screen's Now Bar), wifi, Bluetooth (blueberry gone), sound
+(pavucontrol only behind Sound Settings…; the OSD's volume keys use the same in-process
+WirePlumber client), vpn, notifications (swaync gone), the polkit agent (polkit-kde no
+longer started). The host is a systemd user service with a watchdog. The kit became
 shared/ (README.md has the layout and the design rules); panels are packages under
-mars_shell/panels/ and the bin/ scripts are shims. Still to do from phase 4: the
-launcher (low priority) and the bar (last). Results and lessons are at the end; the
-original plan below is kept as written.
+mars_shell/panels/ and the bin/ scripts are shims. Results and lessons are at the end;
+the original plan below is kept as written.
 
 ## Why
 
@@ -161,7 +161,7 @@ PSS of every GTK process), then commit on its own.
      elsewhere.
    - **audio / Bluetooth / Wi-Fi panels**: today the bar opens pavucontrol, blueberry
      and iwgtk windows. Quick panels in the host (WirePlumber; BlueZ and iwd over D-Bus),
-     like Control Center: output and input device, per-app volume, pair and connect.
+     output and input device, per-app volume, pair and connect.
      **Wi-Fi: done** (2026-11-10, `mars-wifi`, replaced iwgtk): iwd over D-Bus through an
      object manager (signals, no polling), the panel is iwd's agent for joins it starts
      (password asked in the row), details, saved networks, hidden/WPS, captive-portal
@@ -268,3 +268,61 @@ IconToggle) arrive as phase 2 needs them; mars-vpn's panel joins once its sessio
 - **Notifications** honour replace-ids and the x-canonical-private-synchronous hint (the
   vpn daemon's reconnect status), and a user D-Bus service file makes D-Bus start
   mars-shell, not swaync, for an early notification.
+
+## The bar (2026-11-10)
+
+waybar and what fed it are gone: waybar itself, `mars-power waybar`, `mars-media waybar`
+(which also drew the lock screen's Now Bar: that moved into the host with it), a
+`tail -F` of the VPN daemon's file and the recording pill's shell loop. The VPN and power
+daemons stay their own processes (the VPN's kill switch mustn't depend on the UI).
+
+- Memory, measured fresh (host started, 25 s, PSS): the host with the bar 142 MB, without
+  it 132 MB, so the bar costs ~10 MB in the host. What it replaced was ~38 MB
+  (PSS + swapped: waybar 13, the media feed 17, the power feed 7, tail and the
+  recording loop ~1): ~28 MB less.
+- Nothing polls. Hyprland's event socket for workspaces; iwd's signal-level agent (iwd
+  says when the signal crosses a band; waybar read it every 3 s); BlueZ, WirePlumber
+  and MPRIS signals; the VPN daemon's file (inotify); kernel power uevents, with a
+  battery read every 15 s for the slow creep of the percentage (waybar's feed: 5 s).
+- The song title scrolls when it's too long (shared/marquee.py). At 60 frames a second
+  with a masked fade it cost the host ~7% of a core and Hyprland ~5% while scrolling;
+  it now steps whole device pixels on a timer (~45 a second at a 1.6 scale) with
+  gradient fades: ~1.25% of a core in the host while it scrolls, ~0.25% at rest, and
+  under 1% more in Hyprland (measured over 20 s each). It rests while the screen is
+  locked.
+- Failsafe: mars-shell.service restarts the host on a crash (tested: SIGSEGV, back in
+  ~2 s) and on a hung main loop (WatchdogSec=15; tested with SIGSTOP: replaced after
+  15 s). RestartMode=direct keeps a single restart from passing through "failed", which
+  would start the fallback. After four failures in a minute it gives up and
+  mars-bar-fallback.service runs waybar (tested); starting mars-shell stops it again.
+- KillMode=process: a restart takes only the host, not what its panels started.
+- The pill follows a three-finger workspace swipe while the fingers move (Hyprland only
+  reports the switch once they lift): swipe.py reads the touchpad through its own
+  libinput (ctypes) with Hyprland's pointer speed, so its distance is Hyprland's,
+  acceleration included. A raw sum of the deltas drifted (back and forth past the cap,
+  a quick flick), so it replays Hyprland 0.57's own rules update by update (the 5-unit
+  start, the one-workspace cap, the direction lock, the ends, the commit by distance or
+  speed) and knows on release where Hyprland goes; the workspaces are read again
+  200 ms later in case the two ever disagree. ~0.4% of a core while the touchpad is in use, nothing at rest. Needs the
+  `input` group (as mars-overview's swipes do).
+
+## The launcher (2026-11-10)
+
+anyrun (its daemon, ~21 MB PSS idle, and a provider process per open) and its seven
+plugins are replaced by `panels/launcher`: the same card, place and keys, in the host.
+
+- What anyrun's plugins did, by the same prefixes: apps with their actions, a calculator
+  (arithmetic in-process; units and currencies through qalc, `libqalculate`, where rink
+  was), symbols by Unicode name, `?` web search, `:sh`, `:def` (dictionaryapi.dev, which
+  answers ~1 request in 3 with a 502: retried), `:xx` translation.
+- New: apps ranked by frecency (shared/frecency.py), the most used suggested with
+  nothing typed; open windows by title (Enter goes to the window); colors; the web
+  search offered when nothing matches; Shift+Enter for a row's other action.
+- A keystroke's search takes ~3 ms over ~100 apps, the windows and the symbols; the app
+  list is read at startup (20 ms) and again only when an app is installed or removed.
+- The card grows and shrinks with its results on a spring (motion.Grow). Its layer
+  covers the screen (transparent but for the card) because GTK won't shrink a layer
+  window, and a layer resized every frame would cost more anyway; a click outside the
+  card closes it.
+- The host measured 150 MB PSS with the launcher built, against 142 MB earlier with
+  only the bar (not a clean A/B: other changes landed in between).

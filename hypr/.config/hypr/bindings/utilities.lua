@@ -1,7 +1,7 @@
 local dsp = hl.dsp
 
 -- hl.bind("XF86Calculator", dsp.exec_cmd("gnome-calculator"), { description = "Calculator" })
-hl.bind("SUPER + SPACE", dsp.exec_cmd("anyrun"), { description = "Launch apps" })
+hl.bind("SUPER + SPACE", dsp.exec_cmd("mars-shell toggle launcher"), { description = "Launch apps" })
 
 hl.bind("SUPER + BACKSPACE", dsp.window.set_prop({ prop = "opaque", value = "toggle" }),
     { description = "Toggle window transparency" })

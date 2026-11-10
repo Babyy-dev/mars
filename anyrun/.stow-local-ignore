@@ -1,6 +1,0 @@
-# Each machine keeps its own anyrun plugins: they must match that machine's anyrun
-# build (here, ~/.cargo/bin/anyrun; a packaged anyrun links /usr/lib/anyrun/*.so).
-# Stow skips them so the two never conflict. Listing anything here replaces
-# stow's default ignore list, so this file ignores itself too.
-^/\.stow-local-ignore$
-^/\.config/anyrun/plugins$

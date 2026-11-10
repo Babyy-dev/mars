@@ -4,9 +4,8 @@
 __pycache__/
 *.pyc
 
-# rendered by mars-theme (source: theme/templates/btop.theme, anyrun.css)
+# rendered by mars-theme (source: theme/templates/btop.theme)
 btop/.config/btop/themes/mars.theme
-anyrun/.config/anyrun/style.css
 
 # built by projects/mars-press/Makefile
 projects/mars-press/mars-press.so

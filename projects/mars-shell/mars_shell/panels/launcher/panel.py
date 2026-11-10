@@ -1,0 +1,262 @@
+"""The launcher's window: a search field and, under it, what matches, best first. The
+card grows and shrinks with the results (shared Grow), so the list never jumps.
+
+Every source answers as you type (apps.py, calc.py, extras.py); the ones that need the
+network or a slow program (lookup.py, qalc) answer a moment after typing stops, on a
+thread, and their rows join the list when they come."""
+
+import threading
+
+from gi.repository import Gdk, GLib, Gtk, Pango
+
+from mars_shell.panel import Panel
+from mars_shell.shared import hypr
+from mars_shell.shared.motion import Grow, Presence
+from mars_shell.shared.tokens import BODY, DISPLAY, FONT_TEXT, PILL, SHADOW_ROOM
+from mars_shell.shared.window import layer_window, on_click_outside
+
+from . import calc, extras, lookup
+from .apps import Apps
+
+WIDTH = 800 + 2 * SHADOW_ROOM[0]  # an 800 px card (anyrun's) and its shadow's room
+SHOWN = 8           # rows at most
+SLOW_AFTER_MS = 250  # typing stopped this long: ask the slow sources
+ICON = 28           # px, a row's icon
+TOP = 0.2           # the card's top, as a fraction of the screen's height (anyrun's)
+PROSE_LINES = 3     # a definition's lines before it's cut short
+
+CSS = f"""
+.main  {{ margin: {SHADOW_ROOM[1]}px {SHADOW_ROOM[0]}px {SHADOW_ROOM[2]}px; }}
+.lead-slot .glyph {{ min-width: 0; }}
+.lead-slot .glyph.symbol {{ font-family: {FONT_TEXT}; font-size: {DISPLAY}px; color: @fg; }}  /* the row is the symbol */
+.swatch {{ min-width: 20px; min-height: 20px; border-radius: {PILL}px; }}
+.results .divider {{ margin-top: 0; }}
+.prose {{ font-size: {BODY}px; }}
+"""
+
+
+class LauncherPanel(Panel):
+    name = "launcher"
+    css = CSS
+
+    def __init__(self, host):
+        super().__init__(host)
+        self.apps = Apps()
+        self.results = []
+        self.slow_results = []
+        self.text = ""
+        self.gen = 0          # bumped on every keystroke: a slow answer to an old query is dropped
+        self.slow_timer = 0
+
+    # ── building ──
+
+    def build(self):
+        # the whole screen, transparent but for the card: the card grows and shrinks inside
+        # it (a layer that resized every frame would cost more, and GTK won't shrink one),
+        # and a click anywhere else closes it
+        win = self.win = layer_window(self.host, "launcher")
+        root = Gtk.Box()
+        win.set_child(root)
+        on_click_outside(root, self.hide)
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded", "main"])
+        main.set_size_request(WIDTH, -1)
+        self.presence = Presence(main, origin=(0.5, 0.0))
+        self.presence.set_hexpand(True)
+        self.presence.set_halign(Gtk.Align.CENTER)
+        self.presence.set_valign(Gtk.Align.START)
+        root.append(self.presence)
+
+        # search_delay 0: GTK otherwise holds each keystroke back 150 ms (the search itself
+        # takes 1-10 ms)
+        self.search = Gtk.SearchEntry(css_classes=["search-hero"], hexpand=True, search_delay=0,
+                                      placeholder_text="Search apps, windows, or the web")
+        self.search.connect("search-changed", self.on_search)
+        self.search.connect("activate", lambda *_: self.activate(alt=False))
+        main.append(self.search)
+
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["results"], visible=False)
+        self.body.append(Gtk.Box(css_classes=["divider"]))
+        self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, css_classes=["rows"])
+        self.listbox.connect("row-activated", lambda _lb, row: self.activate(alt=False, row=row))
+        self.body.append(self.listbox)
+        self.grow = Grow(self.body)
+        main.append(self.grow)
+
+    def on_preload(self):
+        self.apps.refresh()
+
+    # ── opening and closing ──
+
+    def on_show(self, args):
+        monitors = hypr.query("monitors") or []
+        focused = next((m for m in monitors if m.get("focused")), None)
+        height = int(focused["height"] / focused["scale"]) if focused else 1080
+        self.presence.set_margin_top(int(height * TOP) + 50 - SHADOW_ROOM[1])  # where anyrun's card was
+        self.apps.refresh()
+        self.search.set_text("")
+        self.update()
+        self.grow.settle()
+        self.win.set_focus(self.search)
+
+    def on_hide(self):
+        self.gen += 1
+        self.cancel_slow()
+        self.search.set_text("")
+        self.listbox.remove_all()
+        self.results = self.slow_results = []
+
+    # ── searching ──
+
+    def on_search(self, entry):
+        self.text = entry.get_text()
+        self.gen += 1
+        self.slow_results = []
+        self.update()
+        self.cancel_slow()
+        if self.text.strip() and (lookup.prefixed(self.text) or calc.CONVERT.search(self.text)):
+            self.slow_timer = GLib.timeout_add(SLOW_AFTER_MS, self.ask_slow, self.gen, self.text)
+
+    def update(self, keep_selection: bool = False) -> None:
+        text = self.text
+        words = text.lower().split()
+        if lookup.prefixed(text):
+            found = []  # its answer comes from the slow side
+        elif extras.prefixed(text):
+            found = extras.results(text, words, 0)
+        else:
+            found = calc.results(text) + self.apps.results(words)
+            found += extras.results(text, words, len(found) + len(self.slow_results))
+        found += self.slow_results
+        found.sort(key=lambda r: -r.score)
+        self.show_results(found[:SHOWN], keep_selection)
+
+    def cancel_slow(self) -> None:
+        if self.slow_timer:
+            GLib.source_remove(self.slow_timer)
+            self.slow_timer = 0
+
+    def ask_slow(self, gen: int, text: str) -> bool:
+        self.slow_timer = 0
+
+        def work():
+            found = lookup.slow(text) if lookup.prefixed(text) else calc.slow(text)
+            GLib.idle_add(self.got_slow, gen, found)
+        threading.Thread(target=work, name="launcher-lookup", daemon=True).start()
+        return GLib.SOURCE_REMOVE
+
+    def got_slow(self, gen: int, found) -> bool:
+        if gen == self.gen and self.shown and found:
+            self.slow_results = found
+            self.update(keep_selection=not lookup.prefixed(self.text))
+        return GLib.SOURCE_REMOVE
+
+    # ── rows ──
+
+    def show_results(self, results, keep_selection: bool) -> None:
+        selected = self.listbox.get_selected_row()
+        keep = selected.result.key if keep_selection and selected else None
+        self.results = results
+        self.listbox.remove_all()
+        first = chosen = None
+        for result in results:
+            row = self.make_row(result)
+            self.listbox.append(row)
+            first = first or row
+            if keep and result.key == keep:
+                chosen = row
+        self.body.set_visible(bool(results))
+        if chosen or first:
+            self.listbox.select_row(chosen or first)
+
+    def make_row(self, result) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        row.result = result
+        box = Gtk.Box(spacing=12)
+        box.append(self.lead(result))
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
+        # max_width_chars=1: a label asks only for a sliver and fills what the card gives it
+        # (asked for its whole text, a long one widened the card past the screen's middle)
+        if result.prose:  # a sentence: wrapped, up to PROSE_LINES, in the body's weight
+            title = Gtk.Label(label=result.title, css_classes=["prose"], xalign=0, wrap=True,
+                              wrap_mode=Pango.WrapMode.WORD_CHAR, lines=PROSE_LINES,
+                              ellipsize=Pango.EllipsizeMode.END, max_width_chars=1)
+        else:
+            title = Gtk.Label(label=result.title, css_classes=["title"], xalign=0, max_width_chars=1,
+                              ellipsize=Pango.EllipsizeMode.END, single_line_mode=True)
+        text.append(title)
+        if result.sub:
+            text.append(Gtk.Label(label=result.sub, css_classes=["meta"], xalign=0, max_width_chars=1,
+                                  ellipsize=Pango.EllipsizeMode.END, single_line_mode=True))
+        box.append(text)
+        kind = result.kind + (f"   ⇧↵ {result.alt_hint}" if result.alt and result.alt_hint else "")
+        if kind:
+            box.append(Gtk.Label(label=kind, css_classes=["caption"], valign=Gtk.Align.CENTER))
+        row.set_child(box)
+        return row
+
+    @staticmethod
+    def lead(result) -> Gtk.Widget:
+        slot = Gtk.Box(css_classes=["lead-slot"], valign=Gtk.Align.CENTER, hexpand=False)
+        slot.set_size_request(ICON, ICON)  # (hexpand=False: a centred child mustn't widen it)
+        if result.gicon is not None:
+            slot.append(Gtk.Image(gicon=result.gicon, pixel_size=ICON))
+        elif result.swatch:
+            rgba = Gdk.RGBA()
+            rgba.parse(result.swatch)
+            dot = Gtk.DrawingArea(css_classes=["swatch"], halign=Gtk.Align.CENTER,
+                                  valign=Gtk.Align.CENTER, hexpand=True, vexpand=True)
+            dot.set_draw_func(draw_swatch, rgba)
+            slot.append(dot)
+        else:
+            classes = ["glyph", "symbol"] if result.kind == "Symbol" else ["glyph"]
+            slot.append(Gtk.Label(label=result.glyph, css_classes=classes, hexpand=True,
+                                  halign=Gtk.Align.CENTER))
+        return slot
+
+    # ── keys ──
+
+    def on_key(self, name, state):
+        ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        if name in ("Down", "Tab") or (ctrl and name in ("j", "n")):
+            self.move(+1)
+        elif name in ("Up", "ISO_Left_Tab") or (ctrl and name in ("k", "p")):
+            self.move(-1)
+        elif name in ("Return", "KP_Enter"):
+            self.activate(alt=bool(state & Gdk.ModifierType.SHIFT_MASK))
+        else:
+            return False
+        return True
+
+    def move(self, step: int) -> None:
+        rows = list(self.rows())
+        if not rows:
+            return
+        current = self.listbox.get_selected_row()
+        i = rows.index(current) if current in rows else -1
+        self.listbox.select_row(rows[max(0, min(len(rows) - 1, i + step))])
+
+    def rows(self):
+        child = self.listbox.get_first_child()
+        while child:
+            if isinstance(child, Gtk.ListBoxRow):
+                yield child
+            child = child.get_next_sibling()
+
+    def activate(self, alt: bool, row=None) -> None:
+        row = row or self.listbox.get_selected_row()
+        if row is None:
+            return
+        result = row.result
+        if result.key == "note":
+            return
+        (result.alt if alt and result.alt else result.run)()
+        self.hide()
+
+
+def draw_swatch(_area, cr, w, h, rgba):
+    cr.arc(w / 2, h / 2, min(w, h) / 2, 0, 6.2832)
+    cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
+    cr.fill_preserve()
+    cr.set_source_rgba(1, 1, 1, 0.35)
+    cr.set_line_width(1)
+    cr.stroke()
