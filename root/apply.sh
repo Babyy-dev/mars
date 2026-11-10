@@ -63,7 +63,7 @@ done
 # Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
 # everything else anyway, and exit 1 at the end so setup.sh reports it.
 pkg_failed=0
-# -Syu, not -S: installing against a stale package db 404s, and -Sy alone is a
+# -Sy then -Su, not -S: installing against a stale package db 404s, and -Sy alone is a
 # partial upgrade, which Arch doesn't support.
 if [ -n "${missing// }" ]; then
   # systemd-resolvconf (wg-quick's DNS = through resolved) conflicts with openresolv, and
@@ -71,8 +71,15 @@ if [ -n "${missing// }" ]; then
   if [[ " $missing " == *" systemd-resolvconf "* ]] && pacman -Q openresolv >/dev/null 2>&1; then
     pacman -Rdd --noconfirm openresolv || pkg_failed=1
   fi
-  # shellcheck disable=SC2086
-  pacman -Syu --needed --noconfirm $missing || pkg_failed=1
+  # A name the repos don't have (an AUR package listed without "aur:", a rename) would make
+  # pacman refuse the whole list: sync first, then install the rest and report it.
+  pacman -Sy --noconfirm || pkg_failed=1
+  known=() unknown=()
+  for p in $missing; do
+    if pacman -Si "${p%%[<>=]*}" >/dev/null 2>&1; then known+=("$p"); else unknown+=("$p"); fi
+  done
+  [ ${#unknown[@]} -gt 0 ] && { echo "not in the repos: ${unknown[*]}" >&2; pkg_failed=1; }
+  pacman -Su --needed --noconfirm "${known[@]}" || pkg_failed=1
 fi
 # AUR packages setup.sh built; -U pulls their dependencies from the repos
 if [ ${#aur_built[@]} -gt 0 ]; then
