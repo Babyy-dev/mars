@@ -1,291 +1,201 @@
-@define-color theme_fg rgba(248, 248, 252, 0.98);
-/* Primary Text */
-@define-color theme_fg_secondary rgba(215, 220, 225, 0.78);
-/* Secondary Text */
-@define-color theme_bg rgba(22, 22, 28, 0.22);
-/* Panel/Background */
-@define-color popup_bg rgba(20, 25, 25, 0.5);
-/* Floating Notification Background */
-@define-color module_bg rgba(20, 20, 20, 0.46);
-/* Default Module Background */
-@define-color module_hover_bg rgba(210, 215, 225, 0.35);
-/* Module Hover */
-@define-color button_bg rgba(130, 135, 145, 0.28);
-/* Button Default */
-@define-color button_hover_bg rgba(150, 155, 165, 0.40);
-/* Button Hover */
-@define-color accent_color rgba(10, 132, 255, 0.8);
-/* Accent Active */
-@define-color accent_color_hover #198de5;
-/* Accent Hover */
-@define-color border_light rgba(255, 255, 255, 0.18);
-@define-color border_dark rgba(0, 0, 0, 0.06);
-@define-color border_medium alpha(@border_light, 0.5);
-/* Approx rgba(255, 255, 255, 0.09) */
-@define-color icon_primary @theme_fg;
-@define-color icon_secondary rgba(215, 220, 225, 0.88);
-@define-color close_button_bg rgba(110, 110, 115, 0.15);
-@define-color close_button_hover_bg rgba(130, 130, 135, 0.30);
+/* swaync: notifications and the notification center, in the mars look.
+ * Colors come from the palette (mars-theme renders colors.css); the numbers mirror
+ * mars-shell's design system (projects/mars-shell/mars_shell/shared/tokens.py: one
+ * glass at 85% with a hairline and one shadow, 24px cards with corners nesting inside,
+ * Geist text, a soft tint for hover, @accent only for "on"). Change them there, then here.
+ * Replaced by mars-shell's own notifications later (projects/mars-shell/PLAN.md, phase 4). */
+@import url("../mars/theme/colors.css");
 
-/* ── Base Reset ───────────────────────────────────────────────────── */
 * {
-    font-family: "GeistMono Nerd Font", "SF Pro Text", sans-serif;
-    font-size: 17px;
-    color: @theme_fg;
+    font-family: 'Geist', 'GeistMono Nerd Font Propo', sans-serif;
+    font-size: 13px;
+    color: @fg;
     border: none;
-    border-radius: 0;
-    background: none;
-    padding: 0;
-    margin: 0;
     box-shadow: none;
     text-shadow: none;
     outline: none;
 }
 
-/* ── 2. Control Center Container ─────────────────────────────────── */
+/* ── the notification center: one glass card under the bar ── */
 .control-center {
-    background-color: @theme_bg;
-    border: 1px solid @border_medium;
-    border-top-color: @border_light;
-    border-bottom-color: @border_dark;
-    border-radius: 0px;
-    padding: 28px;
-    min-width: 380px;
+    background-color: alpha(@bg, 0.85);
+    backdrop-filter: blur(20px);
+    border: 1px solid alpha(@fg, 0.16);
+    border-radius: 24px;
+    box-shadow: 0 12px 36px alpha(black, 0.45), 0 2px 6px alpha(black, 0.25);
+    margin: 38px 20px 20px 8px;  /* under the bar (30 + 8); the rest is the shadow's room */
+    padding: 10px;
 }
 
-/* ── 3. Widget Modules ───────────────────────────────────────────── */
-.widget-buttons-grid,
-.control-center-list>box>*:not(.widget-title) {
-    background-color: @module_bg;
-    border-radius: 18px;
-    padding: 18px;
-    margin-bottom: 14px;
-    border: 1px solid @border_medium;
+.control-center-list {
+    background: transparent;
 }
 
-.widget-buttons-grid {
-    padding: 12px;
-}
-
-.control-center>box>*:last-child {
-    margin-bottom: 0;
-}
-
-/* Widget Titles */
+/* title row: "Notifications" and Clear */
 .widget-title {
     background: transparent;
-    border: none;
-    padding: 4px 6px 12px 6px;
-    margin-bottom: 8px;
+    padding: 6px 6px 10px 10px;
 }
-
-.widget-title label {
-    font-family: 'GeistMono Nerd Font';
-    font-size: 17px;
-    font-weight: 500;
-    color: @theme_fg_secondary;
-    margin-left: 4px;
-    background: none;
-}
-
-.widget-title button {
-    font-family: inherit;
+.widget-title > label {
     font-size: 16px;
-    color: @theme_fg;
-    background-color: @button_bg;
-    border: none;
-    border-radius: 10px;
-    padding: 7px 16px;
-    transition: background-color 0.15s ease;
-}
-
-.widget-title button:hover,
-.widget-title button:active {
-    background-color: @button_hover_bg;
-}
-
-/* ── 4. Button Grid ─────────────────────────────────────────────── */
-.widget-buttons-grid>flowbox {
-    padding: 0;
-    background: none;
-}
-
-.widget-buttons-grid>flowbox>flowboxchild {
-    padding: 3px;
-    background: none;
-}
-
-.widget-buttons-grid>flowbox>flowboxchild>button {
-    background-color: rgba(0, 0, 0, 0.7);
-    border-radius: 66px;
-    padding: 14px;
-    min-width: 24px;
-    min-height: 24px;
-    color: @icon_secondary;
-    transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.widget-buttons-grid>flowbox>flowboxchild>button:hover {
-    background-color: rgba(20, 20, 20, 0.45);
-    color: @icon_primary;
-}
-
-.widget-buttons-grid>flowbox>flowboxchild>button.toggle:checked {
-    background-color: @accent_color;
-    color: white;
-}
-
-.widget-buttons-grid>flowbox>flowboxchild>button.toggle:checked:hover {
-    background-color: @accent_color_hover;
-}
-
-/* ── 5. Notification Center ─────────────────────────────────────── */
-.control-center-list {
-    padding-bottom: 1px;
-    background-color: transparent;
-}
-
-.control-center .notification-row {
-    margin-bottom: 12px;
-}
-
-.control-center .notification-background {
-    background-color: @module_bg;
-    border: 1px solid @border_medium;
-    padding: 16px;
-    border-radius: 18px;
-    transition: background-color 0.15s ease;
-}
-
-.control-center .notification-row:hover .notification-background {
-
-    border-radius: 18px;
-    background-color: @module_hover_bg;
-}
-
-.control-center .notification .summary {
     font-weight: 600;
-    color: @theme_fg;
-    margin-bottom: 5px;
+}
+.widget-title > button {
+    background-color: alpha(@fg, 0.07);
+    border-radius: 99px;
+    padding: 2px 12px;
+    min-height: 0;
+    transition: background-color 150ms ease;
+}
+.widget-title > button label { font-size: 12px; }
+.widget-title > button:hover { background-color: alpha(@fg, 0.12); }
+
+/* notifications inside it: rows of the card, corners nesting (24 - 10 = 14) */
+.control-center .notification-row {
+    background: transparent;
+    margin-bottom: 6px;
+}
+.control-center .notification-background {
+    background-color: alpha(@fg, 0.07);
+    border-radius: 14px;
+    padding: 12px;
+    transition: background-color 150ms ease;
+}
+.control-center .notification-row:hover .notification-background {
+    background-color: alpha(@fg, 0.10);
+}
+.control-center .notification-row:focus .notification-background {
+    background-color: alpha(@fg, 0.12);
 }
 
-.control-center .notification .body {
-
-    color: @theme_fg_secondary;
+/* the buttons along the bottom: round toggles, the accent fill only when on */
+.widget-buttons-grid {
+    background: transparent;
+    padding: 10px 0 0;
+    margin-top: 6px;
+    border-top: 1px solid alpha(@fg, 0.10);
+}
+.widget-buttons-grid > flowbox > flowboxchild {
+    background: none;
+    padding: 2px;
+}
+.widget-buttons-grid > flowbox > flowboxchild > button {
+    background-color: alpha(@fg, 0.07);
+    border-radius: 99px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    transition: background-color 150ms ease;
+}
+.widget-buttons-grid > flowbox > flowboxchild > button label {
+    font-family: 'GeistMono Nerd Font Propo', monospace;
+    font-size: 17px;
+    color: alpha(@fg, 0.8);
+}
+.widget-buttons-grid > flowbox > flowboxchild > button:hover {
+    background-color: alpha(@fg, 0.12);
+}
+.widget-buttons-grid > flowbox > flowboxchild > button.toggle:checked {
+    background-color: @accent;
+}
+.widget-buttons-grid > flowbox > flowboxchild > button.toggle:checked label {
+    color: @bg;
 }
 
-.control-center .notification .time {
-    font-size: 15px;
-    font-weight: 500;
-    color: @theme_fg_secondary;
-    margin-left: 12px;
+/* ── a notification popping up: its own glass card ── */
+.floating-notifications {
+    background: transparent;
 }
-
-.control-center .close-button {
-    background-color: @close_button_bg;
-    border-radius: 50%;
-    min-width: 24px;
-    min-height: 24px;
-    transition: background-color 0.15s ease;
-}
-
-.control-center .close-button:hover {
-    background-color: @close_button_hover_bg;
-}
-
-.control-center .close-button image {
-    margin-right: 12px;
-    /* Adjust this value for desired spacing */
-    color: @icon_secondary;
-}
-
-.control-center .notification image {
-    margin-right: 12px;
-    /* Space between image and text */
-    min-width: 36px;
-    /* Define a minimum width */
-    min-height: 36px;
-    /* Define a minimum height */
-    /* Add or adjust the border-radius property here */
-    border-radius: 8px;
-    /* <<< THIS LINE controls the rounding */
-}
-
-/* ── 6. Floating Notifications ─────────────────────────────────── */
 .floating-notifications .notification-row {
-    margin-bottom: 12px;
+    background: transparent;
 }
-
 .floating-notifications .notification-background {
-    background-color: @popup_bg;
-    border: 1px solid @border_light;
-    border-radius: 18px;
-    padding: 18px;
-    margin: 8px 14px;
-    transition: background-color 0.15s ease;
+    /* nearly opaque: swaync's pop-up window gets no blur behind it (neither GTK's
+       backdrop-filter nor a Hyprland layer rule takes), and an unblurred 85% shows the
+       text underneath crisply enough to read, which is the Tahoe mistake */
+    background-color: alpha(@bg, 0.96);
+    border: 1px solid alpha(@fg, 0.16);
+    border-radius: 24px;
+    box-shadow: 0 12px 36px alpha(black, 0.45), 0 2px 6px alpha(black, 0.25);
+    padding: 14px;
+    margin: 8px 20px 20px 8px;  /* room for the shadow */
 }
 
-.floating-notifications .notification-row:hover .notification-background {
-    background-color: alpha(@popup_bg, 1.1);
+/* ── inside any notification ── */
+.notification {
+    background: transparent;
 }
-
-.floating-notifications .notification .summary {
-    font-weight: 700;
-    color: @theme_fg;
+.notification .summary {
+    font-size: 14px;
+    font-weight: 600;
 }
-
-.floating-notifications .notification .body {
-    color: @theme_fg;
+.notification .body {
+    color: alpha(@fg, 0.75);
 }
-
-.floating-notifications .notification .time {
-    font-size: 15px;
-    color: @icon_secondary;
-    margin-left: 10px;
+.notification .time {
+    font-size: 12px;
+    color: alpha(@fg, 0.45);
+    margin-left: 8px;
 }
-
-.floating-notifications .notification image {
-    min-width: 48px;
-    min-height: 48px;
-    margin-right: 14px;
+.notification .image {
     border-radius: 10px;
-}
-
-.floating-notifications .close-button {
-    background-color: @close_button_bg;
-    border-radius: 50%;
-    min-width: 28px;
-    min-height: 28px;
-    transition: background-color 0.15s ease;
-}
-
-.floating-notifications .close-button:hover {
-    background-color: @close_button_hover_bg;
-}
-
-.floating-notifications .close-button image {
     margin-right: 12px;
-    /* Adjust this value for desired spacing */
-    color: @icon_secondary;
+}
+.notification .body-image {
+    border-radius: 10px;
+    margin-top: 8px;
+}
+.notification.critical .summary {
+    color: @red;
 }
 
-.floating-notifications .notification-alt-actions {
-    margin-top: 16px;
-    padding-top: 16px;
-    border-top: 1px solid @border_medium;
+.close-button {
+    background-color: alpha(@fg, 0.10);
+    border-radius: 99px;
+    min-width: 22px;
+    min-height: 22px;
+    padding: 0;
+    margin: 2px;
+    transition: background-color 150ms ease;
+}
+.close-button:hover {
+    background-color: alpha(@fg, 0.18);
+}
+.close-button image {
+    color: alpha(@fg, 0.75);
 }
 
-.floating-notifications .notification-action button,
-.floating-notifications .notification-alt-actions button {
-    font-size: 16px;
-    color: @theme_fg;
-    background-color: @button_bg;
-    border-radius: 12px;
-    padding: 8px 18px;
-    transition: background-color 0.15s ease;
+.notification-action,
+.notification-alt-actions {
+    background: transparent;
+}
+.notification-action button,
+.notification-alt-actions button {
+    background-color: alpha(@fg, 0.07);
+    border-radius: 10px;
+    padding: 6px 14px;
+    margin: 8px 3px 0;
+    transition: background-color 150ms ease;
+}
+.notification-action button:hover,
+.notification-alt-actions button:hover {
+    background-color: alpha(@fg, 0.12);
 }
 
-.floating-notifications .notification-action button:hover,
-.floating-notifications .notification-alt-actions button:hover {
-    background-color: @button_hover_bg;
+progressbar trough {
+    background-color: alpha(@fg, 0.15);
+    border-radius: 99px;
+    min-height: 4px;
+}
+progressbar progress {
+    background-color: @fg;
+    border-radius: 99px;
+    min-height: 4px;
+}
+
+scrollbar { background: transparent; }
+scrollbar slider {
+    min-width: 3px;
+    background-color: alpha(@fg, 0.35);
+    border-radius: 99px;
 }
