@@ -87,6 +87,7 @@ entry.search-field:focus-within, entry.field:focus-within {{
   border-color: alpha(@accent, 0.55); background-color: alpha(@fg, 0.09);
 }}
 entry.search-field > image, entry.field > image {{ color: alpha(@fg, 0.5); }}
+entry.search-field > text {{ transform: translateY(0.5px); }}  /* same half pixel as rows.py's */
 entry placeholder {{ color: alpha(@fg, {TERTIARY_ALPHA}); }}
 
 /* ── buttons ── */

@@ -37,6 +37,10 @@ separator.sep.indent {{ margin-left: 48px; }}  /* row padding 10 + lead 28 + its
 .chev   {{ min-width: 12px; margin-left: 6px; font-family: {FONT_MONO}; font-size: 12px; color: alpha(@fg, 0.4); }}
 .check  {{ min-width: 16px; margin-left: 8px; font-family: {FONT_MONO}; font-size: 14px; color: @accent; }}
 .trail  {{ margin-left: 10px; }}
+/* Geist's 13 px line box is 17 px tall (title + sub: 33): centred in an even row (32/36/48)
+   the half pixel left over is floored, and text sits ~0.5 px high. Measured back to ~0. */
+.row > box > label, .row > .value, .row > .check, .row > .lead:not(.badge):not(.flag),
+.row .chev {{ transform: translateY(0.5px); }}
 
 .header {{ margin: 14px 10px 6px; }}
 .header.first {{ margin-top: 0; }}
