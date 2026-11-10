@@ -9,25 +9,36 @@ import cairo
 from gi.repository import GLib, Gtk
 
 from mars_shell.shared.motion import Presence
-from mars_shell.shared.window import WAYBAR_HEIGHT, layer_window, set_margin
+from mars_shell.shared.tokens import SHADOW_PACKED_ROOM, SLIDE_MS
+from mars_shell.shared.window import LIFT, WAYBAR_HEIGHT, layer_window, set_margin
 
 from .card import Card
 
 MAX = 3
 WIDTH = 360
-REFLOW_MS = 220      # the others moving down / closing up (a Revealer: no overshoot)
+REFLOW_MS = SLIDE_MS  # the others moving down / closing up (a Revealer: no overshoot)
 HOLD_AFTER_HOVER = 1500  # ms a toast still stays once the pointer leaves, at least
+
+
+def card(note, handlers) -> Card:
+    """A toast's card: small glass (the stack's tighter shadow) that moves (its blur is
+    the layer's: theme.py)."""
+    return Card(note, handlers, glass=True, lines=3, classes=("packed", "moves"))
 
 
 class Toast:
     def __init__(self, note, handlers):
         self.note = note
         self.holder = Gtk.Box()  # the card inside can be swapped (replaces_id)
-        self.card = Card(note, handlers, glass=True, lines=3)
+        self.card = card(note, handlers)
         self.holder.append(self.card)
-        self.presence = Presence(self.holder, origin=(0.0, 0.0), lift=-8)
+        self.presence = Presence(self.holder, origin=(0.0, 0.0), lift=LIFT)
         self.revealer = Gtk.Revealer(child=self.presence, reveal_child=False, transition_duration=REFLOW_MS,
                                      transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN)
+        # a Revealer clips to its box, which cut each card's shadow off in a hard
+        # rectangle. Unclipped is safe: only the newest opens (at the top, where the
+        # window's edge clips it the same), and one closes only once its card has left
+        self.revealer.set_overflow(Gtk.Overflow.VISIBLE)
         self.timer = 0
         self.left = 0  # ms still to show (while held by the pointer)
         self.leaving = False
@@ -35,7 +46,7 @@ class Toast:
     def replace(self, note, handlers):
         self.note = note
         self.holder.remove(self.card)
-        self.card = Card(note, handlers, glass=True, lines=3)
+        self.card = card(note, handlers)
         self.holder.append(self.card)
 
 
@@ -48,7 +59,7 @@ class Toasts:
         self.win.add_css_class("mars-notifications")  # the panel's CSS styles the toasts too
         set_margin(self.win, "t", WAYBAR_HEIGHT)
         self.stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["toasts"],
-                             width_request=WIDTH + 28, valign=Gtk.Align.START)
+                             width_request=WIDTH + 8 + SHADOW_PACKED_ROOM[0], valign=Gtk.Align.START)
         self.win.set_child(self.stack)
         self.items: dict[int, Toast] = {}
         self.held = False
@@ -102,7 +113,10 @@ class Toasts:
             else:
                 self.update_region()
             return GLib.SOURCE_REMOVE
-        toast.presence.leave(gone)
+        if toast.card.going:  # swiped off: it's already out of sight
+            gone()
+        else:
+            toast.presence.leave(gone)
 
     def clear(self):
         for note_id in list(self.items):

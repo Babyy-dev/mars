@@ -1,15 +1,18 @@
 """One notification as a card, the same in a toast and in the center:
 
-    [icon]  App · 2m ago                  (x on hover)
+    [icon]  App                       2m ago   (an x in its place on hover)
             Summary
             Body, up to a few lines
             [Action] [Action] [Copy 123456]
 
-Clicking it is the app's default action; right-clicking dismisses it."""
+Clicking it is the app's default action; swiping it sideways, its x or a right-click
+dismisses it."""
 
 import re
 
 from gi.repository import GdkPixbuf, GLib, Gdk, Gtk, Pango
+
+from mars_shell.shared.swipe import Swipe
 
 from .model import CRITICAL, Note, ago
 
@@ -56,24 +59,32 @@ def markup(body: str) -> str:
         return GLib.markup_escape_text(re.sub(r"<[^>]+>", "", text))
 
 
-class Card(Gtk.Overlay):
+class Card(Swipe):
     """handlers: an object with activate(note), action(note, key), copy_code(note),
-    dismiss(note)."""
+    dismiss(note). A toast's goes off toward the screen's edge only; the center's either
+    way, and its room in the list closes up after it."""
 
-    def __init__(self, note: Note, handlers, glass: bool, lines: int = 4):
-        super().__init__(css_classes=["note", "glass" if glass else "fill"])
+    def __init__(self, note: Note, handlers, glass: bool, lines: int = 4, classes=()):
+        self.box = Gtk.Box(spacing=12, css_classes=["note", "glass" if glass else "fill", *classes])
+        super().__init__(self.box, on_away=lambda: handlers.dismiss(note), collapse=not glass,
+                         ways=(-1,) if glass else (-1, 1))
         self.note, self.handlers = note, handlers
         if note.urgency == CRITICAL:
-            self.add_css_class("critical")
+            self.box.add_css_class("critical")
 
-        row = Gtk.Box(spacing=12)
-        row.append(self.lead(note))
+        self.box.append(self.lead(note))
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
         top = Gtk.Box(spacing=6)
         top.append(Gtk.Label(label=note.app, css_classes=["caption"], xalign=0, hexpand=True,
                              ellipsize=Pango.EllipsizeMode.END))
-        self.when = Gtk.Label(label=ago(note.at), css_classes=["caption", "num"], xalign=1)
-        top.append(self.when)
+        # the time, and over it the x (a shared button.icon) that takes its place on hover
+        self.when = Gtk.Label(label=ago(note.at), css_classes=["caption", "num", "when"], xalign=1)
+        corner = Gtk.Overlay(child=self.when)
+        close = Gtk.Button(label=GLYPH_CLOSE, css_classes=["icon", "close"], halign=Gtk.Align.END,
+                           valign=Gtk.Align.CENTER, tooltip_text="Dismiss")
+        close.connect("clicked", lambda _b: handlers.dismiss(note))
+        corner.add_overlay(close)
+        top.append(corner)
         text.append(top)
         if note.summary:
             text.append(Gtk.Label(label=note.summary, css_classes=["summary"], xalign=0, wrap=True,
@@ -95,13 +106,7 @@ class Card(Gtk.Overlay):
                 b.connect("clicked", lambda _b: handlers.copy_code(note))
                 actions.append(b)
             text.append(actions)
-        row.append(text)
-        self.set_child(row)
-
-        close = Gtk.Button(label=GLYPH_CLOSE, css_classes=["close"], halign=Gtk.Align.START,
-                           valign=Gtk.Align.START, tooltip_text="Dismiss")
-        close.connect("clicked", lambda _b: handlers.dismiss(note))
-        self.add_overlay(close)
+        self.box.append(text)
 
         click = Gtk.GestureClick(button=0)
         click.connect("released", self.on_click)
@@ -121,6 +126,8 @@ class Card(Gtk.Overlay):
                          valign=Gtk.Align.START)
 
     def on_click(self, gesture, _n, _x, _y):
+        if self.dragged or self.going:
+            return
         if gesture.get_current_button() == 3:
             self.handlers.dismiss(self.note)
         elif gesture.get_current_button() == 1:

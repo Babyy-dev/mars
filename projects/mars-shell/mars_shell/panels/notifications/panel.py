@@ -9,17 +9,18 @@ the center is open), kept in the history, and acted on.
   mars-shell send notifications clear             empty the history
 
 In the center: Esc or a click outside closes it. A card: click for the app's default
-action, right-click or its x to dismiss it."""
+action; swipe it sideways, right-click it or hover and click its x to dismiss it."""
 
 import subprocess
 
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, Gtk, Pango
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.tokens import CONTROL, FILL, HOVER, INNER, PILL, SECONDARY_ALPHA
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.rows import box, label
+from mars_shell.shared.tokens import (CARD, CONTROL, FILL, HOVER, INNER, PAD, SHADOW_PACKED_ROOM,
+                                     STATE_MS)
+from mars_shell.shared.window import popover
 
 from .card import GLYPH_BELL, Card
 from .model import CRITICAL, HISTORY_MAX, load_dnd, save_dnd
@@ -31,27 +32,21 @@ GLYPH_CLEAR = "\U000F0156"
 CENTER_HEIGHT = 640  # px, most the list takes before it scrolls
 
 CSS = f"""
-/* the center */
-.main {{ padding: 10px; }}  /* a shared .glass */
-.head {{ padding: 4px 4px 8px 8px; }}
-.head .headline {{ margin-right: 8px; }}
-button.icon.dnd {{ min-width: 28px; min-height: 28px; border-radius: {PILL}px; }}
-button.icon.dnd label {{ font-size: 15px; }}
-button.icon.dnd.on {{ background-color: @accent; }}
-button.icon.dnd.on label {{ color: @bg; }}
-.dnd-note {{ padding: 0 8px 8px; }}
-.dnd-note .glyph {{ color: @accent; font-size: 13px; min-width: 0; margin-right: 6px; }}
-.app-head {{ padding: 10px 8px 4px; }}
-.app-head button.plain {{ padding: 0 6px; min-height: 20px; }}
-.app-head button.plain label {{ font-size: 11px; color: alpha(@fg, {SECONDARY_ALPHA}); }}
-.list {{ padding-bottom: 2px; }}
-.nothing {{ padding: 48px 0 52px; }}
-.nothing .glyph {{ font-size: 30px; min-width: 0; color: alpha(@fg, 0.3); margin-bottom: 8px; }}
+/* the center: a shared .glass.padded; a headline with Do Not Disturb as a shared
+   button.pill (filled when on, like the media panel's tabs), each app a shared .headerbox,
+   the empty state .glyph.vacant */
+.head {{ padding: 2px 0 0 10px; }}  /* the headline in line with the headers' text */
+.head button.pill label.mono {{ margin-right: 5px; }}
+.headerbox button.plain {{ padding: 0 8px; min-height: 24px; }}  /* Clear, on the header's line */
+button.clear-all {{ margin-top: 8px; }}
 
-/* a notification, in a toast (.glass) or in the list (.fill): corners nest (24 - 10) */
-.note {{ padding: 12px 14px 12px 12px; border-radius: {INNER}px; }}
-.note.glass {{ border-radius: 24px; padding: 14px 16px 14px 14px; }}
-.note.fill  {{ background-color: alpha(@fg, {FILL}); margin-top: 6px; transition: background-color 150ms ease; }}
+/* a notification, in a toast (.glass) or in the list (.fill): corners nest (24 - 10).
+   Each is a shared Swipe (.swipe), so the gap between them is on the card inside: it
+   folds away with the card's room when one is swiped off */
+.note {{ border-radius: {INNER}px; padding: 12px 14px 12px 12px; }}
+.note.glass {{ border-radius: {CARD}px; padding: 14px 16px 14px 14px; }}
+.note.fill  {{ background-color: alpha(@fg, {FILL}); transition: background-color {STATE_MS}ms ease; }}
+.swipe + .swipe > .note.fill {{ margin-top: 6px; }}
 .note.fill:hover {{ background-color: alpha(@fg, {FILL + HOVER}); }}
 .note.critical .summary {{ color: @red; }}
 .note .summary {{ font-weight: 600; margin-top: 1px; }}
@@ -60,17 +55,17 @@ button.icon.dnd.on label {{ color: @bg; }}
 .note .bell {{ font-size: 22px; min-width: 0; color: alpha(@fg, 0.5); }}
 .note .actions {{ margin-top: 8px; }}
 .note .actions button.pill {{ padding: 2px 12px; }}
-.note button.close {{
-  background-color: alpha(@bg, 0.9); border: 1px solid alpha(@fg, 0.16); box-shadow: none; outline: none;
-  border-radius: {PILL}px; min-width: 20px; min-height: 20px; padding: 0; margin: -4px 0 0 -4px;
-  opacity: 0; transition: opacity 120ms ease;
-}}
-.note button.close label {{ font-family: 'GeistMono Nerd Font Propo'; font-size: 10px; color: alpha(@fg, 0.8); }}
+/* the x: a shared button.icon in the time's place, the two crossfading on hover. Its
+   negative margins keep the caption line's height (and the glyph over the time's end) */
+.note .when, .note button.close {{ transition: opacity {STATE_MS}ms ease; }}
+.note button.close {{ opacity: 0; margin: -5px -6px -5px 0; }}
+.note:hover .when {{ opacity: 0; }}
 .note:hover button.close {{ opacity: 1; }}
-.note button.close:hover {{ background-color: @bg; }}
 
-/* the toasts' stack: room for each card's shadow */
-.toasts revealer > * {{ padding: 8px 20px 4px 8px; }}
+/* the toasts' stack: 12px between cards, and room for their shadow (.glass.packed) to the
+   right and below (the revealers don't clip: toasts.py) */
+.toasts {{ padding-bottom: {SHADOW_PACKED_ROOM[2] - 4}px; }}
+.toasts revealer > * {{ padding: 8px {SHADOW_PACKED_ROOM[0]}px 4px 8px; }}
 """
 
 
@@ -96,42 +91,31 @@ class NotificationsPanel(Panel):
     # ── the center ──
 
     def build(self):
-        win = self.win = layer_window(self.host, "notifications")
-        root = Gtk.Box()
-        win.set_child(root)
-        on_click_outside(root, self.hide)
-
-        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"], width_request=WIDTH + 20)
-        head = Gtk.Box(css_classes=["head"], spacing=6)
-        head.append(Gtk.Label(label="Notifications", css_classes=["headline"], xalign=0, hexpand=True))
-        self.dnd_button = Gtk.Button(label=GLYPH_MOON, css_classes=["icon", "dnd"], valign=Gtk.Align.CENTER)
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded"],
+                       width_request=WIDTH + 2 * PAD)
+        head = box(False, "head")
+        head.append(label("Notifications", "headline", hexpand=True, valign=Gtk.Align.CENTER))
+        inner = box(False)
+        inner.append(label(GLYPH_MOON, "mono"))
+        inner.append(label("Do Not Disturb"))
+        self.dnd_button = Gtk.Button(child=inner, css_classes=["pill"], valign=Gtk.Align.CENTER)
         self.dnd_button.connect("clicked", lambda _b: self.set_dnd(not self.dnd))
         head.append(self.dnd_button)
-        self.clear_button = Gtk.Button(label="Clear All", css_classes=["plain"], valign=Gtk.Align.CENTER)
-        self.clear_button.connect("clicked", lambda _b: self.clear())
-        head.append(self.clear_button)
         main.append(head)
 
-        self.dnd_note = Gtk.Box(css_classes=["dnd-note"])
-        self.dnd_note.append(Gtk.Label(label=GLYPH_MOON, css_classes=["glyph"]))
-        self.dnd_note.append(Gtk.Label(label="Do Not Disturb is on: new ones arrive here quietly",
-                                       css_classes=["meta"], xalign=0, wrap=True))
-        main.append(self.dnd_note)
-
-        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["list"])
+        self.list = box(True)
         self.scroller = Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                            propagate_natural_height=True, max_content_height=CENTER_HEIGHT)
         main.append(elastic(self.scroller))
-        self.nothing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["nothing"])
-        self.nothing.append(Gtk.Label(label=GLYPH_BELL, css_classes=["glyph"]))
-        self.nothing.append(Gtk.Label(label="No Notifications", css_classes=["meta"]))
-        main.append(self.nothing)
+        self.clear_button = Gtk.Button(label="Clear All", css_classes=["plain", "filled", "clear-all"])
+        self.clear_button.connect("clicked", lambda _b: self.clear())
+        main.append(self.clear_button)
 
-        self.presence = Presence(main, origin=(0.0, 0.0), lift=-8)
-        for prop, value in (("halign", Gtk.Align.START), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-start", GAP)):
-            self.presence.set_property(prop, value)
-        root.append(self.presence)
+        self.nothing = box(True)
+        self.nothing.append(label(GLYPH_BELL, "glyph", "vacant", xalign=0.5, margin_top=36, margin_bottom=6))
+        self.nothing.append(label("No Notifications", "meta", xalign=0.5, margin_bottom=36))
+        main.append(self.nothing)
+        popover(self, main, side="start")
 
     def on_show(self, _args):
         if self.toasts:
@@ -152,19 +136,17 @@ class NotificationsPanel(Panel):
         if not self.built:
             return
         self.empty_list()
-        self.dnd_note.set_visible(self.dnd)
-        (self.dnd_button.add_css_class if self.dnd else self.dnd_button.remove_css_class)("on")
-        self.dnd_button.set_tooltip_text("Turn off Do Not Disturb" if self.dnd else "Do Not Disturb")
+        (self.dnd_button.add_css_class if self.dnd else self.dnd_button.remove_css_class)("active")
+        self.dnd_button.set_tooltip_text("On: new ones arrive here quietly" if self.dnd else None)
         groups: dict[str, list] = {}
         for note in self.history:
             groups.setdefault(note.app_id or note.app, []).append(note)
         for key, notes in groups.items():
-            head = Gtk.Box(css_classes=["app-head"])
-            head.append(Gtk.Label(label=notes[0].app, css_classes=["heading"], xalign=0, hexpand=True))
-            if len(groups) > 1:
-                clear = Gtk.Button(label="Clear", css_classes=["plain"])
-                clear.connect("clicked", lambda _b, k=key: self.clear(k))
-                head.append(clear)
+            head = box(False, "headerbox")
+            head.append(label(notes[0].app, "header", hexpand=True, ellipsize=Pango.EllipsizeMode.END))
+            clear = Gtk.Button(label="Clear", css_classes=["plain"], valign=Gtk.Align.CENTER)
+            clear.connect("clicked", lambda _b, k=key: self.clear(k))
+            head.append(clear)
             self.list.append(head)
             for note in notes:
                 card = Card(note, self, glass=False)
@@ -172,7 +154,7 @@ class NotificationsPanel(Panel):
                 self.list.append(card)
         self.scroller.set_visible(bool(self.history))
         self.nothing.set_visible(not self.history)
-        self.clear_button.set_visible(bool(self.history))
+        self.clear_button.set_visible(len(groups) > 1)  # one app: its own Clear is all of them
 
     # ── arriving and leaving ──
 
