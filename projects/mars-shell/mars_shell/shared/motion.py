@@ -134,6 +134,12 @@ class Presence(Gtk.Widget):
         leaving = self.alpha.target == 0.0
         if leaving and self.alpha.value < 0.02:  # gone enough: don't wait out the tail
             moving = False
+        elif not leaving and moving and self.in_place():
+            # arrived to the eye: the springs' numeric tail would keep the (softer) picture
+            # up for another ~300 ms, so jump the last sub-pixel and draw the live child
+            for spring in (self.scale, self.lift, self.alpha):
+                spring.jump(spring.target)
+            moving = False
         if moving:
             return GLib.SOURCE_CONTINUE
         self.tick = None
@@ -143,23 +149,41 @@ class Presence(Gtk.Widget):
             self.finish_leave()
         return GLib.SOURCE_REMOVE
 
-    def render_picture(self):
-        """The child drawn once into a texture at the output's scale -> (texture, rect)."""
+    def in_place(self) -> bool:
+        """Entering, and what's left of the motion is under half a pixel and slow."""
+        size = max(self.get_width(), self.get_height(), 1)
+        off = abs(self.scale.value - 1) * size + abs(self.lift.value)
+        speed = abs(self.scale.speed) * size + abs(self.lift.speed)  # px/s
+        return off < 0.5 and speed < 30 and self.alpha.value > 0.99
+
+    def surface_scale(self) -> float | None:
         native = self.get_native()
         surface = native.get_surface() if native else None
-        if surface is None:
+        return surface.get_scale() if surface else None
+
+    def render_picture(self):
+        """The child drawn once into a texture at the output's scale -> (texture, rect, scale).
+        Its pixels sit on the screen's pixels (at a fractional scale this widget rarely
+        starts on a whole device pixel), so near the end it's a copy, not a resampling."""
+        f = self.surface_scale()  # device px per logical px (fractional scaling too)
+        if f is None:
             return None
-        f = surface.get_scale()  # device px per logical px (fractional scaling too)
+        native = self.get_native()
+        ok, p = self.compute_point(native, Graphene.Point().init(0, 0))
+        sx, sy = native.get_surface_transform()
+        dx, dy = ((p.x + sx) * f % 1, (p.y + sy) * f % 1) if ok else (0.0, 0.0)
         shot = Gtk.Snapshot()
+        shot.translate(Graphene.Point().init(dx, dy))
         shot.scale(f, f)
         self.snapshot_child(self.child, shot)
         node = shot.to_node()
         if node is None:
             return None
-        b = node.get_bounds()
+        b = node.get_bounds().round_extents()
         texture = native.get_renderer().render_texture(node, b)
-        rect = Graphene.Rect().init(b.origin.x / f, b.origin.y / f, b.size.width / f, b.size.height / f)
-        return texture, rect
+        rect = Graphene.Rect().init((b.origin.x - dx) / f, (b.origin.y - dy) / f,
+                                    b.size.width / f, b.size.height / f)
+        return texture, rect, f
 
     def do_snapshot(self, snap) -> None:
         alpha = min(1.0, max(0.0, self.alpha.value))
@@ -179,6 +203,10 @@ class Presence(Gtk.Widget):
             snap.translate(Graphene.Point().init(-ox, -oy))
         if alpha < 1:
             snap.push_opacity(alpha)
+        if self.picture is not None and self.picture[2] != self.surface_scale():
+            # a never-shown window's first frames are drawn at a guessed scale (2 on a 1.6
+            # output) until the compositor says; a picture made then would be off-grid
+            self.picture = None
         if self.cache and self.tick is not None and self.picture is None:
             # rendered here, where the child is laid out (GDK logs a harmless frame-timing
             # warning for it; rendering from the tick instead met unallocated children and
