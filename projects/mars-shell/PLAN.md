@@ -1,8 +1,12 @@
 # mars-shell: one resident GTK host for the panels
 
-Status: phase 1 built (2026-11-10): the host, the kit's motion/theme/window, and
-mars-session, mars-power, mars-clipboard. Results and what changed from the plan are at
-the end.
+Status (2026-11-10): phases 1-3 done and most of 4. In the host: session, power,
+clipboard, emoji, osd, media, wifi, vpn, notifications (swaync gone), the polkit agent
+(polkit-kde no longer started); sound and Bluetooth panels in progress. The kit became
+shared/ (README.md has the layout and the design rules); panels are packages under
+mars_shell/panels/ and the bin/ scripts are shims. Still to do from phase 4: the
+launcher (low priority) and the bar (last). Results and lessons are at the end; the
+original plan below is kept as written.
 
 ## Why
 
@@ -239,3 +243,23 @@ What changed from the plan, and why:
 
 Still to do in phase 1's spirit: the kit widgets (TileButton, KeyList, LevelBar,
 IconToggle) arrive as phase 2 needs them; mars-vpn's panel joins once its session is done.
+
+## Phases 2-4: what changed from the plan (2026-11-10)
+
+- **Panels stay built, and are packages, not imported scripts.** Splitting each script
+  by concern (system/daemon/bar feed/panel) made the GTK-free parts runnable on their
+  own (`mars-shell cli NAME`), so systemd units and waybar call the same code without
+  GTK. kit/ became shared/, with tokens.py the one place the design's numbers live.
+- **Presence animates a picture of the card**, rendered once per animation. Scaling the
+  live widget made GSK keep glyphs at every intermediate scale: the host grew ~4-5 MB
+  every ten opens; with the picture it's flat. The OSD opts out (its bar moves while
+  it enters).
+- **PRELOAD** builds the OSD, emoji, notifications and polkit at startup: their first
+  show must be instant, and notifications/polkit must own their bus names from login.
+- **The polkit agent implements polkit's D-Bus agent interface itself**: returning an
+  error from PolkitAgent.Listener's async vfunc crashes PyGObject. Testing an agent by
+  cancelling or failing PAM conversations counts toward pam_faillock (3 lock the
+  account for 10 minutes); don't.
+- **Notifications** honour replace-ids and the x-canonical-private-synchronous hint (the
+  vpn daemon's reconnect status), and a user D-Bus service file makes D-Bus start
+  mars-shell, not swaync, for an early notification.
