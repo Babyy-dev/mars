@@ -87,12 +87,12 @@ class Group:
 
 class Row:
     """lead | title over sub | value | check | extra | trail | chevron. Parts left as None
-    aren't there."""
+    aren't there. value_cls: extra classes for the value ("num" for one that changes)."""
 
     def __init__(self, title: str = "", *, lead: str | None = None, lead_cls: str = "", sub: str | None = None,
                  value: str | None = None, trail: Gtk.Widget | None = None, chevron: bool = False,
                  check: bool = False, extra: Gtk.Widget | None = None, size: str = "",
-                 title_cls: tuple = (), on_click=None):
+                 title_cls: tuple = (), value_cls: tuple = (), on_click=None):
         self.widget = box(False, "row", *([size] if size else []))
         self.lead = None
         if lead is not None:
@@ -109,7 +109,7 @@ class Row:
         self.widget.append(text)
         self.value = None
         if value is not None:
-            self.value = label(value, "value", xalign=1, ellipsize=END, max_width_chars=22,
+            self.value = label(value, "value", *value_cls, xalign=1, ellipsize=END, max_width_chars=22,
                                valign=Gtk.Align.CENTER)
             self.widget.append(self.value)
         self.check = None

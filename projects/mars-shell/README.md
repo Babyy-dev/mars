@@ -22,7 +22,6 @@ mars_shell/
     session.py   one file when a panel is small
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
-  kit/           old name of shared/, aliases only; goes once nothing imports it
 ```
 
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel
