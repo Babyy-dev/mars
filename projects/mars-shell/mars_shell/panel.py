@@ -25,7 +25,7 @@ class Panel:
     def __init__(self, host):
         self.host = host
         self.win: Gtk.Window | None = None
-        self.presence = None  # kit.motion.Presence around the card, if it animates
+        self.presence = None  # shared.motion.Presence around the card, if it animates
         self.built = False
         self.shown = False
         self.timers: list[int] = []
@@ -33,7 +33,7 @@ class Panel:
     # ── for subclasses ──
 
     def build(self) -> None:
-        """Create self.win (kit.window.layer_window) and its contents, hidden."""
+        """Create self.win (shared.window.layer_window) and its contents, hidden."""
         raise NotImplementedError
 
     def on_show(self, args: list[str]) -> None:

@@ -18,6 +18,7 @@ MARS_SHELL_DEBUG=1 prints how long each open takes, message to first frame.
 
 import ctypes
 import gc
+import importlib
 import importlib.machinery
 import importlib.util
 import os
@@ -35,7 +36,7 @@ gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import css  # noqa: E402
-from .kit.theme import Theme  # noqa: E402
+from .shared.theme import Theme  # noqa: E402
 
 APP_ID = "dev.marsian.shell"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
@@ -46,11 +47,12 @@ DEBUG = bool(os.environ.get("MARS_SHELL_DEBUG"))
 
 REPO = Path(__file__).resolve().parents[3]
 BIN = REPO / "mars/.local/share/mars/bin"
-# panel name -> (script in BIN that defines it, its Panel subclass)
+# panel name -> "module:Class" (a panel in mars_shell/panels), or (script in BIN, Class)
+# for one that hasn't moved into the package yet
 PANELS = {
-    "session": ("mars-session", "SessionPanel"),
-    "power": ("mars-power", "PowerPanel"),
-    "clipboard": ("mars-clipboard", "ClipboardPanel"),
+    "session": "mars_shell.panels.session:SessionPanel",
+    "power": "mars_shell.panels.power.panel:PowerPanel",
+    "clipboard": "mars_shell.panels.clipboard:ClipboardPanel",
     "wifi": ("mars-wifi", "WifiPanel"),
 }
 
@@ -145,9 +147,14 @@ class Host(Gtk.Application):
         if name not in PANELS:
             log(f"no panel called {name!r}")
             return None
-        script, cls = PANELS[name]
+        where = PANELS[name]
         try:
-            module = self.modules.get(script) or self.load_module(script)
+            if isinstance(where, str):
+                module_name, cls = where.split(":")
+                module = importlib.import_module(module_name)
+            else:
+                script, cls = where
+                module = self.modules.get(script) or self.load_module(script)
             panel = getattr(module, cls)(self)
         except Exception as e:  # a broken panel mustn't take the host down
             log(f"loading {name}: {e!r}")
@@ -161,6 +168,7 @@ class Host(Gtk.Application):
         return panel
 
     def load_module(self, script: str):
+        """A panel still living in a bin/ script (not yet moved into mars_shell/panels)."""
         path = BIN / script
         loader = importlib.machinery.SourceFileLoader(f"mars_panel_{script.replace('-', '_')}", str(path))
         spec = importlib.util.spec_from_loader(loader.name, loader)

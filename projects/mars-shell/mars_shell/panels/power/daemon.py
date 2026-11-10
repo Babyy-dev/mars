@@ -1,0 +1,235 @@
+"""The background half (mars-power-daemon.service): the power mode follows the charger,
+the charge limit is kept, battery saver and warnings, slow-charger and sleep reports,
+and the history the panel graphs. See the package docstring.
+"""
+
+import os
+import select
+import subprocess
+import time
+from datetime import date
+from pathlib import Path
+
+from .system import (
+    AC_PROFILE, CRITICAL_AT, HEALTH_LOG, HISTORY, KBD_LED, MODES, PROFILE, SAMPLE_EVERY,
+    SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
+    fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event,
+    profile_choices, read, remember_profile, save_state, sync_epp, trim_history, uevents,
+    write)
+
+
+# ── daemon ────────────────────────────────────────────────────────────────────
+
+def quiet(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+
+def notify(title: str, body: str, icon: str, urgency: str = "normal", tag: str = "mars-power") -> None:
+    quiet(["notify-send", "-a", "Power", "-u", urgency, "-i", icon,
+           "-h", f"string:x-canonical-private-synchronous:{tag}", title, body])
+
+
+def panel_open() -> bool:
+    # mars-shell keeps this file while the panel is showing
+    return (Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-shell/power.open").exists()
+
+
+def osd(profile: str) -> None:
+    label, _, icon, _ = MODES[profile]
+    quiet(["mars-osd", "show", icon, label])
+
+
+def drain(f) -> None:
+    # sysfs re-arms POLLPRI only after the attribute has been read again
+    f.seek(0)
+    f.read()
+
+
+class Daemon:
+    def __init__(self):
+        self.ac = on_ac()
+        self.forced = None          # (profile, osd) we just set ourselves
+        mono = time.monotonic()
+        self.clock = (mono, time.clock_gettime(time.CLOCK_BOOTTIME))
+        self.snapshot = None        # last battery reading before a possible suspend
+        self.pending_sleep = None   # (snapshot, seconds asleep, resumed at)
+        self.last_sample = -SAMPLE_EVERY
+        self.health_day = (load_jsonl(HEALTH_LOG)[-1:] or [{}])[0].get("d")
+        self.saver_fired = bool(load_state().get("saver"))
+        self.critical_fired = False
+        self.plugged(mono)
+
+    def plugged(self, mono: float) -> None:
+        self.plugged_at, self.charger_checked = mono, False
+        self.drain_since, self.keepup_warned = None, False
+
+    def set_mode(self, profile: str, show_osd: bool) -> None:
+        if profile not in profile_choices() or read(PROFILE) == profile:
+            return
+        try:
+            write(PROFILE, profile)
+            self.forced = (profile, show_osd)
+        except OSError as e:
+            log(f"set profile {profile}: {e}")
+
+    def apply_power_source(self, show_osd: bool) -> None:
+        """Performance on AC; the remembered battery mode (default balanced) on battery."""
+        self.set_mode(AC_PROFILE if self.ac else load_state().get("profile", "balanced"), show_osd)
+
+    def start(self) -> None:
+        state, path = load_state(), limit_path()
+        if state.get("full_once") and not self.ac:  # unplugged while we weren't running
+            save_state(full_once=None)
+            state.pop("full_once")
+        if path and isinstance(state.get("charge_limit"), int):
+            want = 100 if state.get("full_once") else state["charge_limit"]
+            if num(path) != want:
+                try:
+                    write(path, want)
+                except OSError as e:
+                    log(f"restore charge limit: {e}")
+        self.apply_power_source(show_osd=False)
+        sync_epp(read(PROFILE))
+        trim_history()
+
+    def on_power_source(self) -> None:
+        if self.ac:
+            self.plugged(time.monotonic())
+            self.saver_fired = self.critical_fired = False
+            save_state(saver=None)
+        else:
+            state, path = load_state(), limit_path()
+            if state.get("full_once") and path:
+                try:
+                    write(path, state.get("charge_limit", 100))
+                except OSError as e:
+                    log(f"restore charge limit: {e}")
+                save_state(full_once=None)
+        self.apply_power_source(show_osd=True)
+        self.sample(force=True)
+
+    def on_profile_change(self, profile: str) -> None:
+        sync_epp(profile)
+        forced, show_osd = self.forced or (None, True)
+        self.forced = None
+        if profile != forced:
+            remember_profile(profile)
+        if show_osd and not panel_open():  # the panel shows the change itself
+            osd(profile)
+
+    def sample(self, force: bool = False) -> None:
+        mono = time.monotonic()
+        if not force and mono - self.last_sample < SAMPLE_EVERY:
+            return
+        info = battery_info()
+        if not info:
+            return
+        self.last_sample = mono
+        append_jsonl(HISTORY, {"t": int(time.time()), "c": info["capacity"],
+                               "ac": int(self.ac), "chg": int(info["charging"])})
+        today = date.today().isoformat()
+        if self.health_day != today and info["full"]:
+            self.health_day = today
+            append_jsonl(HEALTH_LOG, {"d": today, "full": info["full"],
+                                      "design": info["design"], "cycles": info["cycles"]})
+            trim_history()
+
+    def battery_saver(self, info: dict) -> None:
+        self.saver_fired = True
+        save_state(saver=True)
+        self.set_mode("low-power", show_osd=False)
+        quiet(["brightnessctl", "-q", "-d", KBD_LED, "set", "0"])
+        screen = quiet(["brightnessctl", "-m", "-c", "backlight"]).stdout.split(",")
+        if len(screen) > 3 and int(screen[3].rstrip("%") or 0) > SAVER_SCREEN:
+            quiet(["brightnessctl", "-q", "-c", "backlight", "set", f"{SAVER_SCREEN}%"])
+        notify("Battery saver on", f"{info['capacity']}% left · Low power mode, screen and keyboard dimmed",
+               "battery-level-20-symbolic")
+
+    def report_sleep(self, before: dict, slept: float, after: dict) -> None:
+        if not after["full"] or after["now"] > before["now"]:
+            return  # charged while asleep
+        lost = 100 * (before["now"] - after["now"]) / after["full"]
+        hours = slept / 3600
+        rate = lost / hours
+        save_state(last_sleep={"t": int(time.time()), "hours": round(hours, 2), "lost": round(lost, 1)})
+        title = "Battery drained in sleep" if rate > 1.5 else f"Slept {fmt_hours(hours)}"
+        notify(title, f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)} · {rate:.1f}%/h",
+               "weather-clear-night-symbolic", tag="mars-power-sleep")
+
+    def tick(self) -> None:
+        mono, boot = time.monotonic(), time.clock_gettime(time.CLOCK_BOOTTIME)
+        # CLOCK_MONOTONIC stops in suspend, CLOCK_BOOTTIME doesn't: the
+        # difference since the last tick is how long we were asleep.
+        slept = (boot - self.clock[1]) - (mono - self.clock[0])
+        self.clock = (mono, boot)
+        if slept > SLEEP_REPORT_MIN and self.snapshot and not self.snapshot[1]:
+            self.pending_sleep = (self.snapshot[0], slept, mono)
+
+        if on_ac() != self.ac:
+            self.ac = not self.ac
+            self.on_power_source()
+        info = battery_info()
+        if not info:
+            return
+        if self.pending_sleep:
+            # give the battery driver a few seconds to refresh after resume
+            if mono - self.pending_sleep[2] >= 10:
+                before, slept, _ = self.pending_sleep
+                self.pending_sleep = None
+                if not self.ac:
+                    self.report_sleep(before, slept, info)
+        else:
+            self.snapshot = (info, self.ac)
+
+        cap = info["capacity"]
+        if not self.ac and info["status"] == "Discharging":
+            if cap <= CRITICAL_AT and not self.critical_fired:
+                self.critical_fired = True
+                notify("Battery critical", f"{cap}% left · plug in now", "battery-level-10-symbolic",
+                       urgency="critical")
+            if cap <= SAVER_AT and not self.saver_fired:
+                self.battery_saver(info)
+        if cap > SAVER_AT + 5:
+            self.saver_fired = self.critical_fired = False
+
+        if self.ac:
+            if not self.charger_checked and mono - self.plugged_at > 5:
+                self.charger_checked = True
+                c = charger()
+                if c and not c["pd"]:
+                    notify("Slow charger", f"{c['label']} · not enough to run the laptop, it may still drain",
+                           "ac-adapter-symbolic")
+            # Really discharging on AC (not the firmware's drain to the limit)
+            if info["status"] == "Discharging" and cap <= info["limit"]:
+                self.drain_since = self.drain_since or mono
+                if mono - self.drain_since > 60 and not self.keepup_warned:
+                    self.keepup_warned = True
+                    notify("Charger can't keep up",
+                           f"Draining at {info['watts']:.0f} W while plugged in · try a stronger charger",
+                           "ac-adapter-symbolic")
+            else:
+                self.drain_since = None
+        self.sample()
+
+    def run(self) -> int:
+        self.start()
+        last = read(PROFILE)
+        prof = open(PROFILE)
+        drain(prof)
+        udev = uevents()
+        poller = select.poll()
+        poller.register(prof, select.POLLPRI | select.POLLERR)
+        poller.register(udev, select.POLLIN)
+        while True:
+            # Fn+F11 is handled inside the driver, which notifies the attribute.
+            # The timeout keeps sampling, sleep detection and the saver going.
+            for fd, _ in poller.poll(10_000):
+                if fd == prof.fileno():
+                    drain(prof)
+                else:
+                    power_event(udev)  # any uevent: just re-read below
+            self.tick()
+            profile = read(PROFILE)
+            if profile != last and profile in MODES:
+                last = profile
+                self.on_profile_change(profile)
