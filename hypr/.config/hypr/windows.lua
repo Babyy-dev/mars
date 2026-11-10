@@ -30,11 +30,10 @@ hl.layer_rule({ match = { namespace = "anyrun" }, animation = "fade" })  -- the 
 hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "mars-media" }, no_anim = true })
 -- mars-shell's panels: Hyprland fades their layers in and out, which takes the
 -- compositor's blur behind their glass with it (a GTK fade can't reach it); the cards
 -- themselves spring in and out on their own (mars_shell/shared/motion.py, Presence)
-for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-vpn", "mars-osd" }) do
+for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-vpn", "mars-osd", "mars-media" }) do
     hl.layer_rule({ match = { namespace = panel }, animation = "fade" })
 end
 -- anyrun / mars-clipboard blur comes from `backdrop-filter` in their CSS: GTK 4.24 controls
