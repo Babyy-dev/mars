@@ -58,7 +58,7 @@ if git diff --cached --quiet; then
 fi
 
 # compute RFC-2822 timestamp for "N minutes ago"
-# GNU date (Linux) understands -d; BSD date (macOS) needs -v
+# GNU date understands -d; BSD date needs -v
 if date -d "1 minute ago" >/dev/null 2>&1; then
   TIMESTAMP=$(date -d "$MINUTES minutes ago" --rfc-2822)
 else
@@ -67,7 +67,7 @@ fi
 
 # perform commit with explicit author + committer date
 # We export only for this command invocation so we don't alter env globally
-# (the ${arr[@]+...} form keeps macOS's bash 3.2 happy with an empty array under set -u)
+# (the ${arr[@]+...} form keeps bash 3.2 happy with an empty array under set -u)
 GIT_AUTHOR_DATE="$TIMESTAMP" GIT_COMMITTER_DATE="$TIMESTAMP" git commit -m "$MESSAGE" ${GIT_FLAGS[@]+"${GIT_FLAGS[@]}"}
 
 # show created commit short info
