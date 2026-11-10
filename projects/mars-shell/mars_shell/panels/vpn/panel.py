@@ -19,11 +19,11 @@ from gi.repository import Gio, GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.motion import Presence
-from mars_shell.shared.rows import Row, box, label
+from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
 
 from .files import import_files, remove_profiles
-from .lists import GLYPH_EARTH, GLYPH_HOME, NAV, Group, Lists
+from .lists import GLYPH_EARTH, GLYPH_HOME, NAV, Lists
 from .network import EXIT_FRESH, current_wifi, remember_exit
 from .places import (GET, fetch_places, flag, key_title, place, profile, profiles, resolve,
                      target)
@@ -39,16 +39,20 @@ GLYPH_BACK, GLYPH_OUT = "\U000F0141", "\U000F03CC"
 
 CSS = """
 .main { padding: 10px; }  /* the card is the shared .glass; rows, switches, fields too */
-.lead.flag { font-size: 18px; color: @fg; min-width: 26px; padding-left: 2px; }  /* emoji sit 1 px left */
-separator.sep.indent { margin-left: 48px; }  /* under a lead column: from the text on */
+.lead.flag { font-size: 18px; color: @fg; transform: translateX(0.5px); }  /* a flag's ink: on the badge's centre */
 .footer + .header { margin-top: 10px; }      /* the footer's line box already adds air */
 
 /* the disclosure column: a chevron button, or an empty box holding its width */
 .spacer, button.icon.disclose { min-width: 24px; margin-right: -6px; }
 button.icon.open label { transform: rotate(90deg); }
-button.icon.minus { margin-right: -5px; }
+button.icon.minus { margin-right: -6px; }  /* centred on the chevrons' line, like .disclose */
 button.icon.minus label { font-size: 16px; color: @red; }
 button.plain.remove { margin-right: -8px; padding: 2px 8px; }
+
+/* the search field's icon on the lead column, its text where row titles start (81), and
+   its clear button on the chevrons' line */
+entry.search-field { padding-left: 15px; padding-right: 7px; }
+entry.search-field > image:first-child { margin-right: 10px; transform: translateX(0.5px); }  /* + GTK's own 6 */
 
 /* sub-page lists: the scrollbar rides in the card's padding, not on the groups' edge */
 scrolledwindow.gutter { margin-right: -10px; }

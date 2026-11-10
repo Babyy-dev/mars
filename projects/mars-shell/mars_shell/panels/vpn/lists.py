@@ -5,8 +5,7 @@ import json
 
 from gi.repository import Gtk
 
-from mars_shell.shared import rows
-from mars_shell.shared.rows import Row, box, label
+from mars_shell.shared.rows import Group, Row, box, label
 
 from .places import endpoint_host, flag, locations
 from .tunnel import set_trusted
@@ -15,15 +14,6 @@ SEARCH_FROM = 8      # places before a search field earns its space
 NAV = 28 + 10        # a sub-page's navigation bar and the air under it
 GLYPH_HOME, GLYPH_EARTH = "\U000F02DC", "\U000F059F"
 GLYPH_CHECK, GLYPH_NEXT, GLYPH_MINUS = "\U000F012C", "\U000F0142", "\U000F0376"
-
-
-class Group(rows.Group):
-    def add(self, widget: Gtk.Widget, indent: bool = False) -> Gtk.Widget:
-        """indent: the hairline above starts at the text, for rows with a lead column."""
-        super().add(widget)
-        if indent and self.count > 1:
-            widget.get_prev_sibling().add_css_class("indent")
-        return widget
 
 
 class Lists:
@@ -61,7 +51,7 @@ class Lists:
                 expanded = many and (c["key"] in self.open or bool(query and cities and not hit))
                 if many:
                     disclose = Gtk.Button(child=label(GLYPH_NEXT, xalign=0.5), css_classes=["icon", "disclose"],
-                                          tooltip_text="Cities")
+                                          tooltip_text="Cities", valign=Gtk.Align.CENTER)
                     if expanded:
                         disclose.add_css_class("open")
                     disclose.connect("clicked", lambda _b, k=c["key"]: self.toggle_cities(k))
