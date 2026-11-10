@@ -6,6 +6,7 @@
   :en>fr good morning  from one language into another
 """
 
+import functools
 import json
 import re
 import urllib.error
@@ -26,6 +27,8 @@ GLYPH_TRANSLATE = "\U000F05CA"  # a translation
 TRANSLATE = re.compile(r"^:(?:([a-z]{2,3}(?:-[A-Za-z]{2,4})?)>)?([a-z]{2,3}(?:-[A-Za-z]{2,4})?)\s+(.+)$")
 DEFINE_URL = "https://api.dictionaryapi.dev/api/v2/entries/en/{}"
 TRANSLATE_URL = "https://translate.googleapis.com/translate_a/single?client=gtx&sl={}&tl={}&dt=t&q={}"
+# the same service through another client, rate-limited apart: asked when the first says 429
+FALLBACK_URL = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl={}&tl={}&q={}"
 HEADERS = {"User-Agent": "mars-shell launcher"}
 
 
@@ -89,11 +92,26 @@ def define(word: str) -> list[Result]:
 
 
 def translate(source: str, target: str, text: str) -> list[Result]:
-    data = get(TRANSLATE_URL.format(source, target, urllib.parse.quote(text)))
-    translated = "".join(part[0] for part in data[0] if part and part[0])
-    found = data[2] if len(data) > 2 and isinstance(data[2], str) else source
+    translated, found = translated_text(source, target, text)
     if not translated:
         return []
     return [Result(title=translated, kind="Translation", sub=f"{found} → {target}",
                    glyph=GLYPH_TRANSLATE, score=100, run=lambda: copy(translated), prose=True,
                    key="translate")]
+
+
+@functools.lru_cache(maxsize=64)  # typing back to an earlier query doesn't ask again
+def translated_text(source: str, target: str, text: str) -> tuple[str, str]:
+    """(the translation, the language it was found to be in)."""
+    q = urllib.parse.quote(text)
+    try:
+        data = get(TRANSLATE_URL.format(source, target, q))
+    except urllib.error.HTTPError as e:
+        if e.code != 429:
+            raise
+        # ["texto"] with a source given, [["texto", "en"]] with auto
+        first = get(FALLBACK_URL.format(source, target, q))[0]
+        return (first[0], first[1]) if isinstance(first, list) else (first, source)
+    translated = "".join(part[0] for part in data[0] if part and part[0])
+    found = data[2] if len(data) > 2 and isinstance(data[2], str) else source
+    return translated, found
