@@ -31,7 +31,7 @@ bluez
 wireguard-tools nftables systemd-resolvconf
 # Copilot key -> Right Ctrl (root/etc/keyd)
 keyd
-# building projects/* (mars-press, mars-caret, mars-overview capture)
-base-devel pkgconf wayland wayland-protocols
+# building projects/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
+base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
