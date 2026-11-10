@@ -49,9 +49,11 @@ def texture(note: Note):
 
 def markup(body: str) -> str:
     """The body as Pango markup: the spec's <b> <i> <u> <a href>; anything else, or
-    text that isn't valid markup, shown as plain text."""
+    text that isn't valid markup, shown as plain text. Line breaks become spaces: a
+    label's line cap counts per paragraph, so a many-paragraph body would grow unbounded."""
     text = re.sub(r"<img[^>]*>", "", body, flags=re.I)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I).strip()
+    text = re.sub(r"\s*\n\s*", " ", text)
     try:
         Pango.parse_markup(text, -1, "\0")
         return text
@@ -87,7 +89,7 @@ class Card(Swipe):
         top.append(corner)
         text.append(top)
         if note.summary:
-            text.append(Gtk.Label(label=note.summary, css_classes=["summary"], xalign=0, wrap=True,
+            text.append(Gtk.Label(label=" ".join(note.summary.split()), css_classes=["summary"], xalign=0, wrap=True,
                                   wrap_mode=Pango.WrapMode.WORD_CHAR, lines=2,
                                   ellipsize=Pango.EllipsizeMode.END, max_width_chars=1))
         if note.body:
