@@ -46,6 +46,7 @@ class Server:
         self.conn = None
         self.next_id = 1
         self.live: set[int] = set()  # ids the apps may still refer to
+        self.sync: dict[str, int] = {}  # x-canonical-private-synchronous key -> its id
         self.owner = None
 
     def start(self) -> None:
@@ -63,7 +64,12 @@ class Server:
         try:
             if method == "Notify":
                 replaces = params.get_child_value(1).get_uint32()
+                key = self.sync_key(params)
+                if replaces not in self.live and key and self.sync.get(key) in self.live:
+                    replaces = self.sync[key]  # same key: one notification, updated in place
                 note_id = replaces if replaces in self.live else self.take_id()
+                if key:
+                    self.sync[key] = note_id
                 note = parse(note_id, params)
                 self.live.add(note_id)
                 invocation.return_value(GLib.Variant("(u)", (note_id,)))
@@ -84,6 +90,17 @@ class Server:
             log(f"{method}: {e!r}")
             invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed", str(e))
 
+    @staticmethod
+    def sync_key(params: GLib.Variant) -> str | None:
+        """The x-canonical-private-synchronous (or "synchronous") hint: notifications
+        sharing one replace each other (a status that changes: VPN reconnecting -> back)."""
+        hints = params.get_child_value(6)
+        for name in ("x-canonical-private-synchronous", "synchronous", "x-dunst-stack-tag"):
+            v = hints.lookup_value(name, None)
+            if v is not None and v.get_type_string() == "s" and v.get_string():
+                return f"{name}:{v.get_string()}"
+        return None
+
     def take_id(self) -> int:
         note_id = self.next_id
         self.next_id = self.next_id % 0xFFFFFFFF + 1
@@ -97,6 +114,8 @@ class Server:
         """Tell the app its notification is gone (and forget its id)."""
         if note_id in self.live:
             self.live.discard(note_id)
+            for key in [k for k, v in self.sync.items() if v == note_id]:
+                del self.sync[key]
             self.emit("NotificationClosed", "(uu)", note_id, reason)
 
     def invoke(self, note_id: int, key: str, token: str | None = None) -> None:
