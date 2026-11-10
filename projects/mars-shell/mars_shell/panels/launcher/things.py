@@ -25,6 +25,7 @@ from .results import Result, best
 VERBS = {
     "on": "on", "enable": "on", "start": "on", "activate": "on",
     "off": "off", "disable": "off", "stop": "off", "deactivate": "off",
+    "cancel": "off", "delete": "off", "remove": "off",
     "connect": "connect", "join": "connect", "pair": "connect",
     "disconnect": "disconnect", "leave": "disconnect", "unpair": "disconnect",
     "mute": "mute", "silence": "mute", "unmute": "unmute",

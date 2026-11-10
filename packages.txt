@@ -36,8 +36,9 @@ wireguard-tools nftables systemd-resolvconf
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
 base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
-# the launcher (mars-shell's): qalc, for its unit and currency conversions
-libqalculate
+# the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
+# timer rings with
+libqalculate sound-theme-freedesktop
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed

@@ -97,8 +97,12 @@ def parse(note_id: int, params: GLib.Variant) -> Note:
     entry = hints.get("desktop-entry") or ""
     info = desktop_app(entry) or desktop_app(app_name)
     icon = ""
+    # image-path may be an icon's name too (the spec allows it; notify-send -i sends it there)
+    named = hints.get("image-path") or hints.get("image_path") or ""
     if app_icon and not (app_icon.startswith("/") or app_icon.startswith("file://")):
         icon = app_icon
+    elif isinstance(named, str) and named and not (named.startswith("/") or named.startswith("file://")):
+        icon = named
     elif info and info.get_icon():
         icon = info.get_icon().to_string() or ""
     pairs = list(zip(actions[::2], actions[1::2]))

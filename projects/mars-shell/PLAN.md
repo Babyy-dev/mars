@@ -326,3 +326,11 @@ plugins are replaced by `panels/launcher`: the same card, place and keys, in the
   card closes it.
 - The host measured 150 MB PSS with the launcher built, against 142 MB earlier with
   only the bar (not a clean A/B: other changes landed in between).
+- Timers and reminders (2026-11-11): "tea 10m", "call judy at 5", "tomorrow 9am
+  dentist". The row says what it read (the day, the time, how long until) before Enter.
+  Each is a transient systemd user timer (OnCalendar, so a laptop asleep at the time
+  rings on waking); `~/.local/state/mars/timers.json` lists the unrung ones, so the host
+  sets them again after a reboot. Nothing of ours runs while one waits; ringing is a
+  critical notification (through Do Not Disturb) with Snooze, and the freedesktop alarm
+  sound. Ambiguous times follow fixed rules, said back in the row: "at 5" is 17:00, "at
+  9" whichever 9 comes next, an alarm's "7" is the morning, a bare 12 is noon.

@@ -15,7 +15,7 @@ from mars_shell.shared.motion import Grow, Presence
 from mars_shell.shared.tokens import BODY, DISPLAY, FONT_TEXT, PILL, SHADOW_ROOM
 from mars_shell.shared.window import layer_window, on_click_outside
 
-from . import calc, extras, lookup, things
+from . import calc, extras, lookup, things, timers
 from .apps import Apps
 from .settings import Settings
 
@@ -94,6 +94,8 @@ class LauncherPanel(Panel):
 
     def on_preload(self):
         self.apps.refresh()
+        # timers set before a reboot: systemd forgot them, timers.json didn't
+        threading.Thread(target=timers.rearm, name="timer-rearm", daemon=True).start()
 
     # ── opening and closing ──
 
@@ -103,7 +105,7 @@ class LauncherPanel(Panel):
         height = int(focused["height"] / focused["scale"]) if focused else 1080
         self.presence.set_margin_top(int(height * TOP) + 50 - SHADOW_ROOM[1])  # where anyrun's card was
         self.apps.refresh()
-        self.things = self.settings.things()
+        self.things = self.settings.things() + timers.things()
         self.search.set_text("")
         self.update()
         self.grow.settle()
@@ -138,6 +140,7 @@ class LauncherPanel(Panel):
         else:
             found = calc.results(text) + self.apps.results(words)
             found += things.match(self.things, things.parse(words))
+            found += timers.results(text, converting=bool(calc.CONVERT.search(text)))
             found += extras.results(text, words, len(found) + len(self.slow_results))
         found += self.slow_results
         found.sort(key=lambda r: -r.score)

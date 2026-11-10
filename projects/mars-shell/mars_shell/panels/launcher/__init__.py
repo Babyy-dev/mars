@@ -12,6 +12,11 @@ icon: Enter goes to its window, Shift+Enter opens another.
   bright 40, vpn sweden  "connect airpods", "mute", "pause", "dnd", "restart" (Enter twice).
                        Each row says what Enter will do, from how things are right now
                        (things.py reads the words, settings.py knows the things)
+  tea 10m, timer 25,   a timer or a reminder: a length or a time, in any order, the rest
+  call judy at 5,      its name; the row says when it rings ("Today at 17:00 · in 3 h")
+  tomorrow 9am dentist before Enter sets it. "timers" lists the ones set ("cancel tea":
+                       Enter twice). systemd keeps them (timers.py), so they cost nothing
+                       while they wait and ring after a reboot or sleep (late, saying so)
   2^10, 15% of 80      the answer (Enter copies it); 5 km to mi, 20 usd in inr: qalc
   #88c0d0, rgb(...)    the color
   right arrow, degree  a symbol, by its Unicode name (Enter copies it)
@@ -27,6 +32,8 @@ It replaced anyrun and its plugins: the same card, place and keys, in the host.
   apps.py     apps and open windows
   things.py   reading a query as nouns, verbs and a number; matching Things
   settings.py the settings and devices, from what the host already follows
+  when.py     reading a length or a time out of words, and saying it back
+  timers.py   timers and reminders: their rows, systemd timers, ringing (__main__.py)
   calc.py     arithmetic (here) and conversions (qalc)
   extras.py   the web, the shell, colors, symbols
   lookup.py   the dictionary and translation (the network, on a thread)
