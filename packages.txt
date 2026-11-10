@@ -24,6 +24,8 @@ playerctl cava
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 # Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)
 iwd
+# Bluetooth (mars-bluetooth talks to bluetoothd over D-Bus; blueberry is no longer used)
+bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
 # through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
 wireguard-tools nftables systemd-resolvconf
