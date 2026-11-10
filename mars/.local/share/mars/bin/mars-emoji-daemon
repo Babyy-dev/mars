@@ -18,7 +18,10 @@ Firefox/Zen, Ghostty, Electron with --enable-wayland-ime). Otherwise next to the
 mouse pointer when it's over the focused window, else centered on that window.
 The open/close animation is Hyprland's (layer rule popin in windows.lua): the
 compositor scales the finished frame, where GTK would redraw every emoji per frame.
-Enter types with `wtype`, so the clipboard is left alone (unlike Ctrl+V pasting).
+Enter types it through mars-caret, the input method (`commit_string`, which the app's text
+field takes as plain UTF-8), else with `wtype`; either way the clipboard is left alone
+(unlike Ctrl+V pasting). Not `wtype` first: Chromium/Electron keep a key's text as one UTF-16
+unit, so an emoji above U+FFFF (most) arrives cut to a private-use character, drawn as a box.
 Usage counts (for Frequently Used) and each emoji's skin tone live in
 ~/.local/state/mars/emoji.json. Colors: ~/.config/mars/theme/colors.css (mars-theme).
 
@@ -206,6 +209,7 @@ PAD_L, PAD_T = 32, 24
 EDGE = 10            # min gap between the popover and the screen edge
 GAP = 8              # gap between the caret (or pointer) and the popover
 TYPE_DELAY_MS = 60   # after hiding: let focus return to the app before typing
+CARET_SOCK = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-caret.sock"
 # Open/close, like a macOS popover: it grows out of the caret on a spring and fades out a
 # little smaller. Drawn by GTK (see Scaler); Hyprland's popin only moves a layer, never scales it.
 OPEN_FROM = 0.88       # scale it grows from
@@ -1439,8 +1443,29 @@ class Picker(Gtk.Application):
             subprocess.run(["wl-copy", "--", text], env=CHILD_ENV)  # wl-copy forks and keeps serving it
             self.hide()
         else:
-            self.hide(then=lambda: subprocess.run(["wtype", "--", text], env=CHILD_ENV) and False)
+            self.type_text(text)
+            self.hide()
 
+    def type_text(self, text: str):
+        """Ask mars-caret to commit `text` into the app's text field once focus is back on
+        it (it answers "ok", or "no" if no field activates soon); else type it with wtype,
+        no sooner than the picker has closed."""
+        ready = time.monotonic() + CLOSE_S + TYPE_DELAY_MS / 1000 + 0.05
+
+        def run():
+            try:
+                with socketlib.socket(socketlib.AF_UNIX, socketlib.SOCK_STREAM) as s:
+                    s.settimeout(2)
+                    s.connect(str(CARET_SOCK))
+                    s.sendall(text.encode())
+                    s.shutdown(socketlib.SHUT_WR)
+                    if s.recv(8).startswith(b"ok"):
+                        return
+            except OSError:
+                pass
+            time.sleep(max(0.0, ready - time.monotonic()))
+            subprocess.run(["wtype", "--", text], env=CHILD_ENV)
+        threading.Thread(target=run, daemon=True).start()
 
     def paste_sticker(self, mix: Mix, copy: bool):
         """Stickers are images: put the PNG on the clipboard and paste it (Ctrl+V), the way

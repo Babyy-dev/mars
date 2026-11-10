@@ -3,8 +3,8 @@
 // Wayland doesn't let one program see another app's caret. Apps do send it to the
 // compositor (text-input-v3: GTK, Qt, Firefox/Zen, Ghostty; text-input-v1: Electron/Chromium
 // with --enable-wayland-ime --wayland-text-input-version=1, as its v3 never sends it), but Hyprland only asks for it while an input method is
-// registered. So this registers as one (input-method-v2) and does nothing an IME
-// normally does: no keyboard grab, never types or edits text. Its only output is
+// registered. So this registers as one (input-method-v2) and does little an IME
+// normally does: no keyboard grab, and it types only what mars-emoji asks (below). It writes
 //
 //   $XDG_RUNTIME_DIR/mars-caret   "<active> <x> <y> <w> <h>\n"
 //
@@ -13,16 +13,29 @@
 // (the box an IME would draw its candidate list in); ours is an empty 1x1
 // transparent one that ignores the pointer.
 //
+// It also types for mars-emoji, on $XDG_RUNTIME_DIR/mars-caret.sock: a client sends
+// UTF-8 text and shuts down its write side, then reads "ok" or "no". The text is
+// committed (commit_string) into the next text field to activate within WAIT_MS, i.e.
+// the app's, once the picker closes and focus returns to it; "no" if none does (an app
+// without text-input: X11, a non-text widget), and mars-emoji types it with wtype.
+// That's needed for Chromium/Electron: they keep a key event's text as one UTF-16 unit,
+// so wtype's keysym for an emoji above U+FFFF (most of them) arrives cut to its low 16
+// bits, a private-use character drawn as a box. A commit is plain UTF-8.
+//
 // Only one input method can be registered at a time: with fcitx5/ibus running this
-// exits ("unavailable"), and mars-emoji falls back to the pointer.
+// exits ("unavailable"), and mars-emoji falls back to the pointer and wtype.
 
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 
@@ -33,10 +46,31 @@ static struct wl_shm *shm;
 static struct wl_seat *seat;
 static struct zwp_input_method_manager_v2 *manager;
 
-static int pending_active, active;
+#define WAIT_MS 400  // for the app's text field to activate once the picker closes
+
+static struct zwp_input_method_v2 *im;
+static int pending_active, active, deactivated;
+static uint32_t serial;  // done events so far; commit() echoes it
+static int waiting_fd = -1;  // a client whose text goes to the next activation
+static char waiting_text[4096];
+static long long waiting_until;
 static int rect[4];
 static char path[4096], tmp_path[4112];
 static int unavailable;
+
+static long long now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+
+static void reply(const char *answer) {
+    if (waiting_fd < 0)
+        return;
+    if (write(waiting_fd, answer, strlen(answer)) < 0) {}
+    close(waiting_fd);
+    waiting_fd = -1;
+}
 
 static void write_state(void) {
     FILE *f = fopen(tmp_path, "w");
@@ -55,6 +89,7 @@ static void im_activate(void *data, struct zwp_input_method_v2 *im) {
 static void im_deactivate(void *data, struct zwp_input_method_v2 *im) {
     (void)data; (void)im;
     pending_active = 0;
+    deactivated = 1;
 }
 static void im_surrounding_text(void *data, struct zwp_input_method_v2 *im, const char *text, uint32_t cursor,
                                 uint32_t anchor) {
@@ -66,11 +101,20 @@ static void im_text_change_cause(void *data, struct zwp_input_method_v2 *im, uin
 static void im_content_type(void *data, struct zwp_input_method_v2 *im, uint32_t hint, uint32_t purpose) {
     (void)data; (void)im; (void)hint; (void)purpose;
 }
-static void im_done(void *data, struct zwp_input_method_v2 *im) {
-    (void)data; (void)im;
+static void im_done(void *data, struct zwp_input_method_v2 *im_) {
+    (void)data; (void)im_;
+    serial++;
+    // a field (newly) activated: not one that was already active, e.g. the picker's search
+    int fresh = pending_active && (!active || deactivated);
+    deactivated = 0;
     if (pending_active != active) {
         active = pending_active;
         write_state();
+    }
+    if (fresh && waiting_fd >= 0) {
+        zwp_input_method_v2_commit_string(im, waiting_text);
+        zwp_input_method_v2_commit(im, serial);
+        reply("ok\n");
     }
 }
 static void im_unavailable(void *data, struct zwp_input_method_v2 *im) {
@@ -96,6 +140,45 @@ static void popup_rectangle(void *data, struct zwp_input_popup_surface_v2 *popup
 static const struct zwp_input_popup_surface_v2_listener popup_listener = {
     .text_input_rectangle = popup_rectangle,
 };
+
+// ── requests (mars-emoji) ──────────────────────────────────────────────
+static int listen_socket(const char *sock_path) {
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    if (fd < 0 || strlen(sock_path) >= sizeof addr.sun_path)
+        return -1;
+    strcpy(addr.sun_path, sock_path);
+    unlink(sock_path);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof addr) < 0 || listen(fd, 4) < 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void accept_request(int lfd) {
+    int fd = accept4(lfd, NULL, NULL, SOCK_CLOEXEC);
+    if (fd < 0)
+        return;
+    char text[sizeof waiting_text];
+    size_t len = 0;
+    struct pollfd p = {fd, POLLIN, 0};
+    while (len < sizeof text - 1 && poll(&p, 1, 200) > 0) {  // the client sends it at once
+        ssize_t n = read(fd, text + len, sizeof text - 1 - len);
+        if (n <= 0)
+            break;
+        len += n;
+    }
+    text[len] = 0;
+    if (!len) {
+        close(fd);
+        return;
+    }
+    reply("no\n");  // superseded
+    memcpy(waiting_text, text, len + 1);
+    waiting_fd = fd;
+    waiting_until = now_ms() + WAIT_MS;
+}
 
 // ── globals ────────────────────────────────────────────────────────────
 static void registry_global(void *data, struct wl_registry *reg, uint32_t name, const char *iface, uint32_t ver) {
@@ -149,7 +232,7 @@ int main(void) {
         return 1;
     }
 
-    struct zwp_input_method_v2 *im = zwp_input_method_manager_v2_get_input_method(manager, seat);
+    im = zwp_input_method_manager_v2_get_input_method(manager, seat);
     zwp_input_method_v2_add_listener(im, &im_listener, NULL);
 
     struct wl_surface *surface = wl_compositor_create_surface(compositor);
@@ -163,9 +246,42 @@ int main(void) {
         wl_surface_attach(surface, buf, 0, 0);
     wl_surface_commit(surface);
 
+    char sock_path[4112];
+    snprintf(sock_path, sizeof sock_path, "%s.sock", path);
+    int lfd = listen_socket(sock_path);
+    if (lfd < 0)
+        fprintf(stderr, "mars-caret: can't listen on %s: %s\n", sock_path, strerror(errno));
+
     write_state();
-    while (!unavailable && wl_display_dispatch(display) != -1)
-        ;
+    int wl_fd = wl_display_get_fd(display);
+    while (!unavailable) {
+        while (wl_display_prepare_read(display) != 0)
+            if (wl_display_dispatch_pending(display) < 0)
+                goto out;
+        if (wl_display_flush(display) < 0 && errno != EAGAIN) {
+            wl_display_cancel_read(display);
+            break;
+        }
+        struct pollfd p[2] = {{wl_fd, POLLIN, 0}, {lfd, POLLIN, 0}};
+        long long wait = waiting_fd < 0 ? -1 : waiting_until - now_ms();
+        int n = poll(p, lfd < 0 ? 1 : 2, wait < 0 && waiting_fd >= 0 ? 0 : (int)wait);
+        if (n > 0 && p[0].revents) {
+            if (wl_display_read_events(display) < 0)
+                break;
+        } else {
+            wl_display_cancel_read(display);
+        }
+        if (wl_display_dispatch_pending(display) < 0)
+            break;
+        if (lfd >= 0 && n > 0 && (p[1].revents & POLLIN))
+            accept_request(lfd);
+        if (waiting_fd >= 0 && now_ms() >= waiting_until)
+            reply("no\n");
+    }
+out:
+    reply("no\n");
+    if (lfd >= 0)
+        unlink(sock_path);
     if (unavailable)
         fprintf(stderr, "mars-caret: another input method is running (fcitx5/ibus?)\n");
     active = 0;

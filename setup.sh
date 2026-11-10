@@ -83,6 +83,11 @@ make -s -C projects/mars-caret install || notify-send -u critical "mars-caret fa
 # mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
 # work, through Python, ~30 ms slower)
 make -s -C projects/mars-shell install || notify-send -u critical "mars-shell-send failed to build"
+# A rebuilt mars-caret replaces the file the running one was started from: stop that one,
+# and the autostart loop below starts the new one.
+for pid in $(pgrep -x mars-caret); do
+  case $(readlink "/proc/$pid/exe") in *" (deleted)") kill "$pid" ;; esac
+done
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile)
 projects/mars-lockcanvas/build.sh || true
