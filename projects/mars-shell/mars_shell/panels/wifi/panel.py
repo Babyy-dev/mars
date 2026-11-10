@@ -15,6 +15,7 @@ from mars_shell.shared.spinner import Spinner
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
 
 from .actions import Actions
+from .hotspot_page import HotspotPage
 from .iwd import (ADAPTER, DEVICE, DIAG, KNOWN, NETWORK, OFFLINE, STATION, Iwd, addresses, band, bars,
                   captive, prop, quality, rate, security)
 from .look import CSS, GLYPH_BACK, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REFRESH, HIDDEN_NOTE, LINK_MS, \
@@ -22,9 +23,10 @@ from .look import CSS, GLYPH_BACK, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REF
 from .pages import Pages
 
 
-class WifiPanel(Pages, Actions, Panel):
-    """Pages builds and draws the sub-pages, Actions does what clicks and iwd's agent
-    calls ask; this is the rest: building, opening, reading iwd, the main page."""
+class WifiPanel(Pages, HotspotPage, Actions, Panel):
+    """Pages builds and draws the sub-pages (HotspotPage the hotspot's), Actions does
+    what clicks and iwd's agent calls ask; this is the rest: building, opening, reading
+    iwd, the main page."""
     name = "wifi"
     css = CSS
 
@@ -55,6 +57,7 @@ class WifiPanel(Pages, Actions, Panel):
         self.primed = False      # scanned and asked for levels since this open (iwd may come up late)
         self.want_details = False
         self.current_path = self.current_known = None
+        self.init_hotspot()
 
     # ── building ──
 
@@ -78,6 +81,7 @@ class WifiPanel(Pages, Actions, Panel):
         self.build_details()
         self.build_other()
         self.build_saved()
+        self.build_hotspot()
         self.iwd = Iwd(self.refresh, self.on_agent)
 
     def page(self, name: str, title: str | None = None) -> Gtk.Box:
@@ -154,6 +158,9 @@ class WifiPanel(Pages, Actions, Panel):
         self.more = box(True, margin_top=14)
         page.append(self.more)
         g = Group(self.more)
+        self.hotspot_row = Row("Personal Hotspot", value="Off", value_cls=("num",), chevron=True,
+                               on_click=lambda: self.go("hotspot"))
+        g.add(self.hotspot_row.widget)
         g.add(Row("Other Network…", chevron=True, on_click=lambda: self.go("other")).widget)
         self.saved_row = Row("Saved Networks", value="", value_cls=("num",), chevron=True,
                              on_click=lambda: self.go("saved"))
@@ -166,7 +173,7 @@ class WifiPanel(Pages, Actions, Panel):
 
     def on_show(self, args):
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        page = args[0] if args and args[0] in ("other", "saved", "details") else "main"
+        page = args[0] if args and args[0] in ("other", "saved", "details", "hotspot") else "main"
         self.want_details = page == "details"  # the joined network's, once iwd has been read
         self.stack.set_visible_child_name("main" if self.want_details else page)
         self.armed = None
@@ -176,6 +183,8 @@ class WifiPanel(Pages, Actions, Panel):
         self.refresh()  # (scans once iwd is there: on the first open the manager may still be coming)
         self.every(LINK_MS, self.link)
         self.every(1000, self.expire)
+        self.poll_hotspot()
+        self.every(LINK_MS, self.poll_hotspot)
 
     def on_hide(self):
         self.cancel_ask()
@@ -184,6 +193,7 @@ class WifiPanel(Pages, Actions, Panel):
         self.hidden_msg.set_label(HIDDEN_NOTE)
         self.hidden_msg.remove_css_class("error")
         self.diag = None
+        self.on_hide_hotspot()
 
     def on_key(self, name, _state):
         if name != "Escape":
@@ -191,6 +201,8 @@ class WifiPanel(Pages, Actions, Panel):
         if self.asking:
             self.cancel_ask()
             self.refresh()
+        elif self.hs_edit.get_visible():
+            self.close_edit()
         elif self.stack.get_visible_child_name() != "main":
             self.back()
         else:
@@ -344,6 +356,8 @@ class WifiPanel(Pages, Actions, Panel):
                 self.draw_saved(s)
             elif page == "other":
                 self.draw_other(s)
+            elif page == "hotspot":
+                self.draw_hotspot()
         finally:
             self.syncing = False
 
@@ -397,6 +411,7 @@ class WifiPanel(Pages, Actions, Panel):
         self.spinner.set_spinning(s.scanning)
         self.rescan.set_visible(not s.scanning)
         self.saved_row.value.set_label(str(len(s.known)) if s.known else "None")
+        self.hotspot_row.value.set_label(self.hotspot_summary())
         if lists:
             self.draw_list(s)
 

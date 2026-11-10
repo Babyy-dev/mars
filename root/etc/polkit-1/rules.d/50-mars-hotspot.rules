@@ -1,0 +1,13 @@
+// mars-hotspot: wheel users turn their own hotspot (mars-hotspot@USER.service, which reads
+// the name and password from their ~/.config/mars/hotspot.json) on and off without a password.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") return polkit.Result.NOT_HANDLED;
+    var unit = action.lookup("unit") || "";
+    var verb = action.lookup("verb") || "";
+    if (unit === "mars-hotspot@" + subject.user + ".service" &&
+        ["start", "stop", "restart", "try-restart"].indexOf(verb) >= 0 &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NOT_HANDLED;
+});

@@ -24,6 +24,8 @@ playerctl cava pipewire-pulse
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 # Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)
 iwd
+# Wi-Fi hotspot (mars-wifi's Hotspot page; root/etc/mars/hotspot runs them) and its QR code
+hostapd dnsmasq qrencode
 # Bluetooth (mars-bluetooth talks to bluetoothd over D-Bus; blueberry is no longer used)
 bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS

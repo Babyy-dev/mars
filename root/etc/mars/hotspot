@@ -1,0 +1,498 @@
+#!/usr/bin/python3 -I
+"""mars-hotspot's root half: a Wi-Fi hotspot beside the laptop's own Wi-Fi connection.
+
+  hotspot run USER [SECONDS]   run it until stopped (mars-hotspot@USER.service); SECONDS stops
+                               it by itself, for a test run outside the unit
+  hotspot clean                undo whatever a run left behind (the unit's ExecStopPost)
+
+The card can run an access point (on a second interface, ap0) while it stays connected, but
+only on the channel its connection is on: so the hotspot follows that channel, and gets out
+of the way (stops beaconing) whenever the connection drops, so it can never stop the laptop
+from joining a network on another channel. It comes back once the laptop has rejoined.
+
+Clients get addresses from dnsmasq (10.42.0.0/24, DNS through systemd-resolved) and are
+NATed out of whatever the laptop's route is: through the VPN's tunnel when one is up, and the
+VPN's kill switch blocks them like the laptop when it's down. Docker's FORWARD drop gets a
+hole for ap0 while it runs. Stopped, nothing is left: no ap0, no rules, no processes.
+
+Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
+  {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...]}
+It's re-read when it changes; a change restarts the access point. State for the panel is
+STATE (world-readable), clients' names are dnsmasq's LEASES.
+"""
+
+import json
+import os
+import pwd
+import re
+import selectors
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+AP = "ap0"                      # not wl*: systemd-networkd's 20-wlan.network would take it
+ADDR, NET = "10.42.0.1", "10.42.0.0/24"
+RUN = Path("/run/mars-hotspot")
+STATE, LEASES, FORWARD = RUN / "state.json", RUN / "leases", RUN / "ip_forward"
+CONF, DENY = RUN / "hostapd.conf", RUN / "deny"
+TABLE = "mars_hotspot"
+DOCKER = [["-i", AP, "-j", "ACCEPT"],
+          ["-o", AP, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"]]
+COUNTRY = "IN"                  # fallback when the kernel's regdomain can't be read
+START_S = 12                    # for hostapd to bring the AP up before that attempt counts as failed
+MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+os.environ["PATH"] = "/usr/bin"
+
+
+class Lines:
+    """A child's output, line by line, for a selector: read raw, so a line that came in
+    the same read as the one before isn't left waiting in a buffer the selector can't see."""
+
+    def __init__(self, proc: subprocess.Popen, on_line, on_eof):
+        self.proc, self.on_line, self.on_eof, self.buf = proc, on_line, on_eof, b""
+        os.set_blocking(proc.stdout.fileno(), False)
+
+    def readable(self) -> None:
+        try:
+            chunk = os.read(self.proc.stdout.fileno(), 65536)
+        except BlockingIOError:
+            return
+        if not chunk:
+            self.on_eof()
+            return
+        self.buf += chunk
+        *lines, self.buf = self.buf.split(b"\n")
+        for line in lines:
+            self.on_line(line.decode(errors="replace").rstrip())
+
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def sh(*cmd: str, check: bool = False) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, check=check)
+
+
+# ── the station side: which interface, and where it is ──
+
+def station() -> tuple[str, str] | None:
+    """(interface, phy) of the managed interface (iwd's)."""
+    phy = name = None
+    for line in sh("iw", "dev").stdout.splitlines():
+        line = line.strip()
+        if line.startswith("phy#"):
+            phy = "phy" + line[4:]
+        elif line.startswith("Interface "):
+            name = line.split()[1]
+        elif line == "type managed" and name != AP:
+            return name, phy
+    return None
+
+
+def channel(ifname: str) -> dict | None:
+    """Where ifname is connected: {freq, chan, width, center}, or None if it isn't."""
+    if "Connected to" not in sh("iw", "dev", ifname, "link").stdout:
+        return None
+    m = re.search(r"channel (\d+) \((\d+)(?:\.\d+)? MHz\)(?:, width: (\d+) MHz)?(?:, center1: (\d+) MHz)?",
+                  sh("iw", "dev", ifname, "info").stdout)
+    if not m:
+        return None
+    chan, freq = int(m[1]), int(m[2])
+    return {"chan": chan, "freq": freq, "width": int(m[3] or 20), "center": int(m[4] or freq)}
+
+
+def country() -> str:
+    m = re.search(r"country ([A-Z]{2})", sh("iw", "reg", "get").stdout)
+    return m[1] if m and m[1] != "00" else COUNTRY
+
+
+# ── settings ──
+
+def settings(user: str) -> tuple[dict | None, str]:
+    """The user's settings, validated: (settings, "") or (None, why not). Read as root out of
+    a home the user controls, so: no symlink, theirs, a plain small file."""
+    try:
+        pw = pwd.getpwnam(user)
+    except KeyError:
+        return None, f"no user {user}"
+    path = os.path.join(pw.pw_dir, ".config/mars/hotspot.json")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None, "No hotspot settings yet"
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != pw.pw_uid or st.st_size > 65536:
+            return None, "The settings file isn't the user's own"
+        data = json.loads(os.read(fd, 65536))
+    except (OSError, ValueError):
+        return None, "The settings file doesn't parse"
+    finally:
+        os.close(fd)
+    name, password = data.get("name"), data.get("password")
+    if not isinstance(name, str) or not 1 <= len(name.encode()) <= 32 or any(ord(c) < 32 for c in name):
+        return None, "The hotspot's name must be 1-32 bytes"
+    if not isinstance(password, str) or not re.fullmatch(r"[\x20-\x7e]{8,63}", password):
+        return None, "The password must be 8-63 plain characters"
+    blocked = [m.lower() for m in data.get("blocked", []) if isinstance(m, str) and MAC.fullmatch(m.lower())]
+    return {"name": name, "password": password, "blocked": sorted(set(blocked))}, ""
+
+
+# ── hostapd's config, from the most capable mode down ──
+
+def attempts(where: dict) -> list[dict]:
+    """What to try, best first: the station's width (the AP has to share its channel
+    context, so the same width is the safest bet), then narrower, WPA3 before WPA2-only."""
+    five = where["freq"] > 4000
+    wide = where["width"] if five else 20
+    out = []
+    for mode in (["ax", "ac", "n"] if five else ["ax", "n"]):
+        out.append({"mode": mode, "width": wide if mode != "n" else min(wide, 40), "sae": True})
+    if wide > 20:
+        out.append({"mode": "n", "width": 20, "sae": True})
+    out.append({"mode": "n", "width": 20, "sae": False})
+    seen, unique = set(), []
+    for a in out:
+        key = tuple(a.items())
+        if key not in seen:
+            seen.add(key)
+            unique.append(a)
+    return unique
+
+
+def hostapd_conf(s: dict, where: dict, a: dict) -> str:
+    chan, freq = where["chan"], where["freq"]
+    five = freq > 4000
+    lines = [
+        f"interface={AP}", "driver=nl80211", f"ctrl_interface={RUN}/hostapd", "ctrl_interface_group=0",
+        f"ssid2={s['name'].encode().hex()}", "utf8_ssid=1", f"country_code={country()}", "ieee80211d=1",
+        f"hw_mode={'a' if five else 'g'}", f"channel={chan}", "wmm_enabled=1", "ieee80211n=1",
+        "macaddr_acl=0", f"deny_mac_file={DENY}",
+        "wpa=2", "rsn_pairwise=CCMP", f"wpa_passphrase={s['password']}",
+    ]
+    if a["sae"]:  # WPA3 for whoever has it, WPA2 for the rest
+        lines += ["wpa_key_mgmt=WPA-PSK SAE", "ieee80211w=1", "sae_require_mfp=1", "sae_pwe=2"]
+    else:
+        lines += ["wpa_key_mgmt=WPA-PSK"]
+    width = a["width"]
+    if width >= 40:
+        # HT40+ if the primary channel is the lower of its 40 MHz pair
+        upper_band = chan >= 149
+        first = ((chan - (149 if upper_band else 36)) // 4) % 2 == 0
+        lines.append(f"ht_capab=[HT40{'+' if first else '-'}]")
+    if five and a["mode"] in ("ac", "ax"):
+        lines.append("ieee80211ac=1")
+        if width >= 80:
+            seg0 = (where["center"] - 5000) // 5
+            lines += [f"vht_oper_chwidth={1 if width == 80 else 2}", f"vht_oper_centr_freq_seg0_idx={seg0}"]
+    if a["mode"] == "ax":
+        lines.append("ieee80211ax=1")
+        if five and width >= 80:
+            seg0 = (where["center"] - 5000) // 5
+            lines += [f"he_oper_chwidth={1 if width == 80 else 2}", f"he_oper_centr_freq_seg0_idx={seg0}"]
+    return "\n".join(lines) + "\n"
+
+
+# ── the network side: ap0, NAT, forwarding, Docker ──
+
+def make_ap(phy: str) -> None:
+    if not Path(f"/sys/class/net/{AP}").exists():
+        sh("iw", "phy", phy, "interface", "add", AP, "type", "__ap", check=True)
+    # a stable address of its own: the card's permanent one, made local, last byte flipped
+    perm = Path(f"/sys/class/ieee80211/{phy}/macaddress").read_text().strip().split(":")
+    perm[0] = f"{(int(perm[0], 16) | 0x02) & 0xFE:02x}"
+    perm[5] = f"{int(perm[5], 16) ^ 0x01:02x}"
+    sh("ip", "link", "set", AP, "address", ":".join(perm))
+    sh("ip", "addr", "replace", f"{ADDR}/24", "dev", AP)
+
+
+def firewall() -> None:
+    rules = f"""
+table inet {TABLE}
+delete table inet {TABLE}
+table inet {TABLE} {{
+  chain forward {{
+    type filter hook forward priority filter - 5; policy accept;
+    iifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
+    oifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
+  }}
+  chain postrouting {{
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr {NET} oifname != "{AP}" masquerade
+  }}
+}}
+"""
+    subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
+
+
+def forwarding_on() -> None:
+    proc = Path("/proc/sys/net/ipv4/ip_forward")
+    if proc.read_text().strip() == "0":
+        FORWARD.write_text("0\n")  # put back by clean()
+        proc.write_text("1\n")
+
+
+def docker() -> None:
+    """Let ap0 through Docker's FORWARD drop, if Docker is there (it may start later: this
+    runs every few seconds, and costs one iptables -C when the holes are in place)."""
+    if sh("iptables", "-n", "-L", "DOCKER-USER").returncode != 0:
+        return
+    for rule in DOCKER:
+        tagged = rule[:-2] + ["-m", "comment", "--comment", "mars-hotspot"] + rule[-2:]
+        if sh("iptables", "-C", "DOCKER-USER", *tagged).returncode != 0:
+            sh("iptables", "-I", "DOCKER-USER", *tagged)
+
+
+def clean() -> None:
+    sh("nft", "delete", "table", "inet", TABLE)
+    if sh("iptables", "-n", "-L", "DOCKER-USER").returncode == 0:
+        for rule in DOCKER:
+            tagged = rule[:-2] + ["-m", "comment", "--comment", "mars-hotspot"] + rule[-2:]
+            while sh("iptables", "-D", "DOCKER-USER", *tagged).returncode == 0:
+                pass
+    if Path(f"/sys/class/net/{AP}").exists():
+        sh("iw", "dev", AP, "del")
+    try:
+        if FORWARD.read_text().strip() == "0":
+            Path("/proc/sys/net/ipv4/ip_forward").write_text("0\n")
+        FORWARD.unlink()
+    except OSError:
+        pass
+    shutil.rmtree(RUN, ignore_errors=True)
+
+
+# ── running ──
+
+class Hotspot:
+    def __init__(self, user: str, seconds: float | None):
+        self.user = user
+        self.until = time.monotonic() + seconds if seconds else None
+        self.sel = selectors.DefaultSelector()
+        self.stop = False
+        self.ap = self.dhcp = self.events = None
+        self.ifname = self.phy = None
+        self.settings, self.why = None, ""
+        self.settings_key = None    # (mtime, size) of the settings file last read
+        self.where = None           # the station's channel the AP is on / is being started on
+        self.tries, self.attempt = [], None
+        self.good = {}              # freq -> the attempt that worked there (restarts go straight to it)
+        self.deadline = 0.0
+        self.failed_for = None      # (where, settings) that nothing worked for: don't loop on it
+        self.state = {}
+        self.next_docker = 0.0
+
+    # state for the panel
+    def publish(self, state: str, detail: str = "") -> None:
+        new = {"state": state, "detail": detail, "user": self.user}
+        if self.settings:
+            new["name"] = self.settings["name"]
+        if self.where and state in ("starting", "on"):
+            new.update(freq=self.where["freq"], channel=self.where["chan"])
+            if self.attempt:
+                new.update(width=self.attempt["width"], mode=self.attempt["mode"],
+                           security="WPA3/WPA2" if self.attempt["sae"] else "WPA2")
+        if new == {k: v for k, v in self.state.items() if k != "since"}:
+            return
+        new["since"] = self.state["since"] if self.state.get("state") == state else time.time()
+        self.state = new
+        tmp = STATE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(new))
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, STATE)
+        log(f"state: {state} {detail}".rstrip())
+
+    def read_settings(self) -> bool:
+        """Re-read the settings if the file changed; True if they did."""
+        path = os.path.join(pwd.getpwnam(self.user).pw_dir, ".config/mars/hotspot.json")
+        try:
+            st = os.lstat(path)
+            key = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except OSError:
+            key = None
+        if key == self.settings_key:
+            return False
+        self.settings_key = key
+        new, why = settings(self.user)
+        changed = new != self.settings
+        self.settings, self.why = new, why
+        if new:
+            DENY.write_text("".join(f"{m}\n" for m in new["blocked"]))
+        return changed
+
+    def run(self) -> int:
+        RUN.mkdir(mode=0o755, exist_ok=True)
+        os.chmod(RUN, 0o755)
+        found = station()
+        if not found:
+            self.publish("error", "No Wi-Fi adapter")
+            return 1
+        self.ifname, self.phy = found
+        self.read_settings()
+        try:
+            make_ap(self.phy)
+            firewall()
+            forwarding_on()
+        except (subprocess.CalledProcessError, OSError) as e:
+            self.publish("error", f"Couldn't set up {AP}: {e}")
+            return 1
+        self.start_dhcp()
+        self.events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE)
+        self.sel.register(self.events.stdout, selectors.EVENT_READ,
+                          Lines(self.events, self.on_event, lambda: self.sel.unregister(self.events.stdout)))
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: setattr(self, "stop", True))
+        try:
+            while not self.stop:
+                self.tick()
+                for key, _ in self.sel.select(timeout=1.0):
+                    key.data.readable()
+                if self.until and time.monotonic() > self.until:
+                    break
+        finally:
+            self.stop_ap()
+            for p in (self.dhcp, self.events):
+                if p and p.poll() is None:
+                    p.terminate()
+                    try:
+                        p.wait(3)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+        return 0
+
+    def start_dhcp(self) -> None:
+        self.dhcp = subprocess.Popen([
+            "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--pid-file=", "--user=dnsmasq",
+            f"--interface={AP}", "--bind-dynamic", "--except-interface=lo",
+            "--dhcp-range=10.42.0.10,10.42.0.250,255.255.255.0,12h", "--dhcp-authoritative",
+            f"--dhcp-option=option:router,{ADDR}", f"--dhcp-option=option:dns-server,{ADDR}",
+            f"--dhcp-leasefile={LEASES}", "--no-resolv", "--no-hosts", "--server=127.0.0.53",
+            f"--host-record={os.uname().nodename},{ADDR}", "--log-facility=-", "--quiet-dhcp6",
+        ])
+
+    def tick(self) -> None:
+        """Every second, and after each event: put the AP where it should be."""
+        now = time.monotonic()
+        if now >= self.next_docker:
+            self.next_docker = now + 5
+            docker()
+        if self.dhcp.poll() is not None:
+            log("dnsmasq exited; restarting it")
+            self.start_dhcp()
+        changed = self.read_settings()
+        where = channel(self.ifname)
+        if not self.settings:
+            self.stop_ap()
+            self.publish("error", self.why)
+            return
+        if self.ap and (changed or where is None or self.where is None
+                        or where["freq"] != self.where["freq"] or where["width"] != self.where["width"]):
+            log("restarting the AP: " + ("settings changed" if changed else f"the station moved to {where}"))
+            self.stop_ap()
+        if self.ap:
+            if self.attempt and self.state.get("state") == "starting" and now > self.deadline:
+                self.next_attempt("timed out")
+            return
+        if where is None:
+            self.publish("waiting", "Waiting for Wi-Fi to connect")
+            return
+        if where["freq"] > 5925:
+            self.publish("error", "Your Wi-Fi is on 6 GHz, where a hotspot isn't allowed")
+            return
+        if self.failed_for == (where["freq"], where["width"], repr(self.settings)):
+            return
+        self.where = where
+        good = self.good.get(where["freq"])
+        self.tries = ([good] if good else []) + [a for a in attempts(where) if a != good]
+        self.next_attempt()
+
+    def next_attempt(self, why: str = "") -> None:
+        if self.ap:
+            self.stop_ap(keep_where=True)
+        if why and self.attempt:
+            log(f"hostapd {self.attempt}: {why}")
+        if not self.tries:
+            where = self.where
+            self.failed_for = (where["freq"], where["width"], repr(self.settings))
+            self.attempt = None
+            self.publish("error", f"Can't share channel {where['chan']} ({where['freq']} MHz), "
+                                  f"the one your Wi-Fi is on")
+            return
+        self.attempt = self.tries.pop(0)
+        CONF.write_text(hostapd_conf(self.settings, self.where, self.attempt))
+        os.chmod(CONF, 0o600)
+        self.ap = subprocess.Popen(["hostapd", str(CONF)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.sel.register(self.ap.stdout, selectors.EVENT_READ, Lines(self.ap, self.on_hostapd, self.hostapd_exited))
+        self.deadline = time.monotonic() + START_S
+        self.publish("starting", f"channel {self.where['chan']}")
+
+    def stop_ap(self, keep_where: bool = False) -> None:
+        if self.ap:
+            try:
+                self.sel.unregister(self.ap.stdout)
+            except (KeyError, ValueError):
+                pass
+            if self.ap.poll() is None:
+                self.ap.terminate()
+                try:
+                    self.ap.wait(3)
+                except subprocess.TimeoutExpired:
+                    self.ap.kill()
+                    self.ap.wait()
+            self.ap.stdout.close()
+            self.ap = None
+        if not keep_where:
+            self.where = None
+
+    def hostapd_exited(self) -> None:
+        code = self.ap.wait() if self.ap else None
+        if self.state.get("state") == "starting":
+            self.next_attempt(f"exited ({code})")
+        else:
+            log(f"hostapd exited ({code}) while up; starting it again")
+            self.stop_ap()
+
+    def on_hostapd(self, line: str) -> None:
+        if "AP-ENABLED" in line:
+            self.good[self.where["freq"]] = self.attempt
+            self.failed_for = None
+            self.publish("on")
+        elif "AP-DISABLED" in line and self.state.get("state") == "starting":
+            self.next_attempt("AP-DISABLED")
+        if "AP-" in line or "Could not" in line or "failed" in line.lower() or "rror" in line:
+            log(f"hostapd: {line}")
+
+    def on_event(self, line: str) -> None:
+        if line.startswith(f"{self.ifname} ") and any(
+                w in line for w in ("disconnected", "connected", "ch_switch", "deauth")):
+            if "disconnected" in line or "deauth" in line:
+                self.stop_ap()  # at once: free the channel for whatever the station joins next
+                self.publish("waiting", "Waiting for Wi-Fi to connect")
+            self.tick()
+
+
+def main(args: list[str]) -> int:
+    if os.geteuid() != 0:
+        print("hotspot: runs as root (mars-hotspot@USER.service)", file=sys.stderr)
+        return 1
+    if args == ["clean"]:
+        clean()
+        return 0
+    if len(args) in (2, 3) and args[0] == "run" and re.fullmatch(r"[a-z_][a-z0-9_-]*\$?", args[1]):
+        seconds = float(args[2]) if len(args) == 3 else None
+        hotspot = Hotspot(args[1], seconds)
+        try:
+            return hotspot.run()
+        finally:
+            if seconds:  # a test run outside the unit cleans up after itself
+                clean()
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

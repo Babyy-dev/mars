@@ -1,4 +1,4 @@
 #!/bin/sh
 # Wi-Fi panel (the bar's Wi-Fi click), in mars-shell: projects/mars-shell/mars_shell/panels/wifi
-#   mars-wifi [other|saved|details]   toggle it, opening on that page
+#   mars-wifi [other|saved|details|hotspot]   toggle it, opening on that page
 exec "$(dirname "$(readlink -f "$0")")/mars-shell" toggle wifi "$@"
