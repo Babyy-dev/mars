@@ -76,7 +76,7 @@ run() {
 }
 
 [ "$fancy" = 1 ] && printf '\e[?25l'
-printf '%smars-update%s  %s%s%s\n\n' "$b" "$n" "$d" "$(hostname)" "$n"
+printf '%smars-update%s  %s%s%s\n\n' "$b" "$n" "$d" "$HOSTNAME" "$n"
 
 # One password prompt for everything below; kept fresh while it runs, since nothing
 # below can show a prompt (their output is hidden).
