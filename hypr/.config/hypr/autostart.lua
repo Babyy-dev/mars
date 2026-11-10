@@ -13,6 +13,9 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm-app -- mars-overview --daemon")
     -- Waits hidden too, so the emoji picker (SUPER+.) opens in one frame
     hl.exec_cmd("uwsm-app -- mars-emoji --daemon")
+    -- The panels' one resident process (projects/mars-shell): power menu, battery panel,
+    -- clipboard history open in a frame or two because GTK is already running
+    hl.exec_cmd("uwsm-app -- mars-shell --daemon")
     -- Lets apps report their text caret, so mars-emoji opens under it (projects/mars-caret)
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")

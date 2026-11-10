@@ -1,0 +1,243 @@
+"""mars-shell: the one resident process the panels live in.
+
+  toggle|open|close PANEL [ARGS...]   a panel (see PANELS)
+  ping                                nothing (is it there?)
+  --daemon                            start with nothing open (autostart.lua)
+
+Messages come as NUL-separated words on a datagram socket ($XDG_RUNTIME_DIR/
+mars-shell.sock; mars-shell-send writes one in ~1 ms), or as the command line of a
+second `python3 -m mars_shell` (GApplication hands that to this one).
+
+Panels are built on their first open and stay built (panel.py says why); what a panel
+only needs while open it drops on close, and the host then hands the freed memory back
+to the system (gc + malloc_trim). The host itself never exits: Python and GTK already
+running is what makes an open instant.
+
+MARS_SHELL_DEBUG=1 prints how long each open takes, message to first frame.
+"""
+
+import ctypes
+import gc
+import importlib.machinery
+import importlib.util
+import os
+import socket
+import sys
+import time
+import weakref
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+from . import css  # noqa: E402
+from .kit.theme import Theme  # noqa: E402
+
+APP_ID = "dev.marsian.shell"
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+SOCKET = RUNTIME / "mars-shell.sock"
+PIDFILE = RUNTIME / "mars-shell.pid"
+MARKS = RUNTIME / "mars-shell"  # <panel>.open while it shows (mars-power's daemon reads it)
+DEBUG = bool(os.environ.get("MARS_SHELL_DEBUG"))
+
+REPO = Path(__file__).resolve().parents[3]
+BIN = REPO / "mars/.local/share/mars/bin"
+# panel name -> (script in BIN that defines it, its Panel subclass)
+PANELS = {
+    "session": ("mars-session", "SessionPanel"),
+    "power": ("mars-power", "PowerPanel"),
+    "clipboard": ("mars-clipboard", "ClipboardPanel"),
+}
+
+try:
+    _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim
+except (OSError, AttributeError):
+    _malloc_trim = None
+
+
+def log(msg: str) -> None:
+    print(f"mars-shell: {msg}", file=sys.stderr, flush=True)
+
+
+class Host(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.theme = Theme()
+        self.panels = {}     # name -> Panel, while loaded
+        self.providers = {}  # name -> its scoped Gtk.CssProvider
+        self.modules = {}    # script -> module (code stays imported; it's small)
+        self.unload_timers = {}
+        self.sock = None
+        self.t_message = None
+        self.trim = None  # a pending release_memory() after a close
+
+    # ── lifecycle ──
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        self.hold()  # stay with nothing open
+        self.theme.install()
+        self.listen()
+        PIDFILE.write_text(f"{os.getpid()}\n")
+
+    def do_shutdown(self):
+        for path in (SOCKET, PIDFILE):
+            try:
+                if path != PIDFILE or path.read_text().strip() == str(os.getpid()):
+                    path.unlink()
+            except OSError:
+                pass
+        Gtk.Application.do_shutdown(self)
+
+    def do_command_line(self, command_line) -> int:
+        self.dispatch(command_line.get_arguments()[1:])
+        return 0
+
+    # ── messages ──
+
+    def listen(self) -> None:
+        try:
+            SOCKET.unlink()  # one left by a host that died (GApplication made us the only one)
+        except FileNotFoundError:
+            pass
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC)
+        self.sock.bind(str(SOCKET))
+        self.sock.setblocking(False)
+        GLib.io_add_watch(self.sock.fileno(), GLib.PRIORITY_HIGH, GLib.IOCondition.IN, self.on_socket)
+
+    def on_socket(self, *_) -> bool:
+        while True:
+            try:
+                data = self.sock.recv(4096)
+            except BlockingIOError:
+                return GLib.SOURCE_CONTINUE
+            self.dispatch(data.decode(errors="replace").split("\0"))
+
+    def dispatch(self, words: list[str]) -> None:
+        self.t_message = time.monotonic()
+        if not words or words[0] in ("--daemon", "ping"):
+            return
+        verb, rest = words[0], words[1:]
+        if verb in ("toggle", "open", "close") and rest:
+            panel = self.panel(rest[0])
+            if panel is None:
+                return
+            args = rest[1:]
+            if verb == "toggle":
+                panel.toggle(args)
+            elif verb == "open":
+                panel.show(args)
+            else:
+                panel.hide()
+            return
+        log(f"unknown message: {' '.join(words)}")
+
+    # ── panels ──
+
+    def panel(self, name: str):
+        if name in self.panels:
+            return self.panels[name]
+        if name not in PANELS:
+            log(f"no panel called {name!r}")
+            return None
+        script, cls = PANELS[name]
+        try:
+            module = self.modules.get(script) or self.load_module(script)
+            panel = getattr(module, cls)(self)
+        except Exception as e:  # a broken panel mustn't take the host down
+            log(f"loading {name}: {e!r}")
+            return None
+        provider = Gtk.CssProvider()
+        provider.load_from_string(css.scope(panel.css, name))
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.providers[name] = provider
+        self.panels[name] = panel
+        return panel
+
+    def load_module(self, script: str):
+        path = BIN / script
+        loader = importlib.machinery.SourceFileLoader(f"mars_panel_{script.replace('-', '_')}", str(path))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[loader.name] = module
+        loader.exec_module(module)
+        self.modules[script] = module
+        return module
+
+    def opened(self, panel) -> None:
+        """A panel is showing: it stays loaded, and the theme is current."""
+        timer = self.unload_timers.pop(panel.name, None)
+        if timer:
+            GLib.source_remove(timer)
+        MARKS.mkdir(exist_ok=True)
+        (MARKS / f"{panel.name}.open").touch()
+        self.theme.reload()
+        if DEBUG and self.t_message is not None:
+            t0, self.t_message, name = self.t_message, None, panel.name
+            clock = panel.win.get_frame_clock()
+
+            def painted(clk):  # (holds the name only: holding the panel would keep it loaded)
+                clk.disconnect(handler)
+                log(f"{name}: first frame {1000 * (time.monotonic() - t0):.0f} ms after the message")
+            if clock:
+                handler = clock.connect("after-paint", painted)
+
+    def closed(self, panel) -> None:
+        (MARKS / f"{panel.name}.open").unlink(missing_ok=True)
+        if self.trim is None:  # what the panel dropped on close goes back to the system
+            self.trim = GLib.timeout_add(1500, self.trim_now)
+        if panel.unload_after is not None and panel.name not in self.unload_timers:
+            after = int(os.environ.get("MARS_SHELL_UNLOAD", panel.unload_after))  # (testing)
+            self.unload_timers[panel.name] = GLib.timeout_add_seconds(after, self.unload, panel.name)
+
+    def unload(self, name: str) -> bool:
+        self.unload_timers.pop(name, None)
+        panel = self.panels.get(name)
+        if panel is None or panel.shown:
+            return GLib.SOURCE_REMOVE
+        panel.unload()
+        del self.panels[name]
+        Gtk.StyleContext.remove_provider_for_display(Gdk.Display.get_default(), self.providers.pop(name))
+        alive = weakref.ref(panel)
+        del panel
+        # GTK finishes tearing a destroyed window down from the main loop: collect after that
+        GLib.timeout_add(500, self.after_unload, name, alive)
+        return GLib.SOURCE_REMOVE
+
+    def after_unload(self, name: str, alive) -> bool:
+        self.release_memory()
+        if DEBUG:
+            log(f"{name}: unloaded" + (" (but something still holds it)" if alive() else ""))
+            if alive():
+                for r in gc.get_referrers(alive()):
+                    desc = type(r).__name__
+                    if callable(r) and hasattr(r, "__qualname__"):
+                        desc += f" {r.__qualname__}"
+                    log(f"  held by {desc}")
+        return GLib.SOURCE_REMOVE
+
+    def trim_now(self) -> bool:
+        self.trim = None
+        if not any(p.shown for p in self.panels.values()):
+            self.release_memory()
+        return GLib.SOURCE_REMOVE
+
+    @staticmethod
+    def release_memory() -> None:
+        """Hand freed memory back to the system: Python's cycles first, then glibc's free
+        lists (it otherwise keeps them for reuse, and RSS stays high)."""
+        gc.collect()
+        if _malloc_trim:
+            _malloc_trim(0)
+
+
+def main(args: list[str]) -> int:
+    # layer-shell is loaded by now (the launcher preloads it); keep it out of what panels spawn
+    os.environ.pop("LD_PRELOAD", None)
+    host = Host()
+    return host.run([sys.argv[0], *args])

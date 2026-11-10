@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """mars-clipboard: searchable, scrollable clipboard history (cliphist backend).
+It lives in mars-shell (projects/mars-shell), which imports this file and runs
+ClipboardPanel; `mars-clipboard` asks it to toggle (SUPER+V calls mars-shell directly).
 
   type        filter (all words must match; try "image", "video", "color")
   ↑ ↓ / Tab   move            Enter        paste into the focused window
@@ -7,7 +9,8 @@
   PgUp/PgDn   jump            Delete       remove entry (when search cursor is at end)
   Esc         close
 
-Running it again while it's open closes it, so one key toggles it.
+SUPER+V again while it's open closes it, so one key toggles it.
+The history is read fresh on every open, and dropped (thumbnails too) on close.
 Copied files (e.g. screen recordings) are re-copied as files (text/uri-list),
 images with their image type, so pasting gives the same thing as the original.
 Colors come from ~/.config/mars/theme/colors.css (mars-theme).
@@ -17,32 +20,25 @@ import json
 import os
 import re
 import subprocess
-import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
-# means LD_PRELOAD. Re-exec once with it set; children get a clean env.
-LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
-CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
-if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
-    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
-    os.execv(sys.executable, [sys.executable, *sys.argv])
+if __name__ == "__main__":
+    os.execvp("mars-shell", ["mars-shell", "toggle", "clipboard"])
 
-import gi
+import gi  # noqa: E402
 
-gi.require_version("Gtk", "4.0")
-gi.require_version("Gdk", "4.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Pango", "1.0")
-gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
-from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 
-APP_ID = "dev.marsian.clipboard"
-COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
+from mars_shell.kit.motion import Presence  # noqa: E402
+from mars_shell.kit.window import layer_window, set_margin  # noqa: E402
+from mars_shell.panel import Panel  # noqa: E402
+
+CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
 WIDTH = 840  # includes the 20px CSS margins -> 800px box, same as anyrun
 LIST_HEIGHT = 339  # fixed, so the box is 465px tall like anyrun (126px of it is search/footer)
 THUMB_W, THUMB_H = 320, 140
@@ -63,58 +59,12 @@ ICON_TEXT, ICON_FILE, ICON_FOLDER, ICON_IMAGE = "󰅍", "󰈔", "󰉋", "󰋩"
 # One horizontal inset (16px) for the search icon, row icons and footer, and
 # equal vertical rhythm top and bottom, so everything lines up in one column.
 CSS = """
-window { background: transparent; }
-
-@keyframes exist-in {
-  0%   { opacity: 0.2; transform: scale(1.2); filter: blur(8px); }
-  50%  { opacity: 1;   transform: scaleY(0.98) scaleX(0.93); }
-  80%  { opacity: 1;   transform: scaleY(1.03) scaleX(1.05); filter: blur(0); }
-  100% { opacity: 1;   transform: scale(1);   filter: blur(0); }
-}
-
-.main {
-  animation: exist-in 350ms ease-out;
-  background-color: alpha(@bg, 0.85);
-  backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect); Hyprland rules can't */
-  border: 1px solid @fg;
-  border-radius: 34px;
-  box-shadow: 0 0 10px black;
-  padding: 14px 14px;
-  margin: 20px;
-}
-
-* { font-family: 'GeistMono Nerd Font', monospace; color: @fg; }
-
-entry.search {
-  background: transparent; border: none; box-shadow: none; outline: none;
-  font-size: 18px; min-height: 40px; padding: 0 16px; caret-color: @accent;
-}
-entry.search > image { margin-right: 6px; color: alpha(@fg, 0.7); }
-entry.search placeholder { color: alpha(@fg, 0.45); }
-
-.divider { background-color: alpha(@fg, 0.12); min-height: 1px; margin: 8px 0; }
-
-list, list > row { background: transparent; }
-list > row {
-  padding: 9px 16px 9px 13px; margin: 1px 0;
-  border-left: 3px solid transparent; border-radius: 0 14px 14px 0; outline: none;
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-list > row:hover    { background-color: alpha(@fg, 0.04); }
-list > row:selected { background-color: alpha(@fg, 0.09); border-left-color: @fg; }
-
-.icon       { font-size: 16px; min-width: 22px; color: alpha(@fg, 0.6); }
-.title      { font-size: 15px; }
-.meta       { font-size: 11px; color: alpha(@fg, 0.55); }
-.thumb      { border-radius: 8px; margin-top: 6px; }
-.swatch     { min-width: 16px; min-height: 16px; margin: 0 3px; border-radius: 99px; }
-.empty      { font-size: 14px; color: alpha(@fg, 0.5); padding: 24px; }
+.main   { padding: 14px; margin: 20px; }  /* a .glass.sheet; the margin is the shadow's room */
+.thumb  { border-radius: 8px; margin-top: 6px; }
+.swatch { min-width: 16px; min-height: 16px; margin: 0 3px; border-radius: 99px; }
 
 .footer       { min-height: 22px; padding: 0 16px; }
 .footer label { font-size: 11px; color: alpha(@fg, 0.5); }
-
-scrollbar { background: transparent; }
-scrollbar slider { min-width: 3px; background-color: alpha(@fg, 0.35); border-radius: 99px; }
 """
 
 KEY_HINTS = "↵ paste   ⇧↵ copy   del remove   esc close"
@@ -224,53 +174,34 @@ def thumbnail_bytes(item: Item) -> bytes | None:
     return None
 
 
-class Picker(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID)
-        self.win = None
+class ClipboardPanel(Panel):
+    name = "clipboard"
+    css = CSS
+
+    def __init__(self, host):
+        super().__init__(host)
+        self.items: list[Item] = []
+        self.gen = 0              # bumped on every open/close: stale thumbnail threads stop
         self.query: list[str] = []
         self.scroll_anim = None   # (start, target, t0)
         self.scroll_tick = None
 
-    # second launch -> toggle closed
-    def do_activate(self):
-        if self.win:
-            self.quit()
-            return
-        self.build()
-
     def build(self):
-        provider = Gtk.CssProvider()
-        try:
-            colors = COLORS_CSS.read_text()
-        except OSError:  # theme not rendered yet: fall back to Nord
-            colors = "@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
-        provider.load_from_string(colors + CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
-        )
+        """The window, once; on_show() fills it on every open."""
+        win = self.win = layer_window(self.host, "clipboard", anchors="t")
 
-        win = self.win = Gtk.ApplicationWindow(application=self)
-        LayerShell.init_for_window(win)
-        LayerShell.set_namespace(win, "mars-clipboard")
-        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
-        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
-        LayerShell.set_exclusive_zone(win, -1)
-        LayerShell.set_anchor(win, LayerShell.Edge.TOP, True)
-        # same spot as anyrun: its layer sits at 20% with 50px padding; ours has a 20px CSS margin
-        LayerShell.set_margin(win, LayerShell.Edge.TOP, int(focused_monitor_height() * 0.2) + 50 - 20)
-
-        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["main"])
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "sheet", "main"])
         main.set_size_request(WIDTH, -1)
-        win.set_child(main)
+        self.presence = Presence(main, origin=(0.5, 0.35))
+        win.set_child(self.presence)
 
-        self.search = Gtk.SearchEntry(css_classes=["search"], placeholder_text="Search clipboard…")
+        self.search = Gtk.SearchEntry(css_classes=["search-hero"], placeholder_text="Search clipboard…")
         self.search.connect("search-changed", self.on_search)
         self.search.connect("activate", lambda *_: self.choose(paste=True))
         main.append(self.search)
         main.append(Gtk.Box(css_classes=["divider"]))
 
-        self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE)
+        self.listbox = Gtk.ListBox(selection_mode=Gtk.SelectionMode.BROWSE, css_classes=["rows"])
         self.listbox.set_filter_func(self.matches)
         self.listbox.connect("row-activated", lambda _lb, row: self.choose(paste=True, row=row))
         self.empty = Gtk.Label(css_classes=["empty"])
@@ -292,10 +223,10 @@ class Picker(Gtk.Application):
         footer.append(self.count)
         main.append(footer)
 
-        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", self.on_key)
-        win.add_controller(keys)
-
+    def on_show(self, args):
+        # same spot as anyrun: its layer sits at 20% with 50px padding; ours has a 20px CSS margin
+        set_margin(self.win, "t", int(focused_monitor_height() * 0.2) + 50 - 20)
+        self.query = []
         try:
             self.items = load_items()
             self.empty.set_label("Clipboard is empty")
@@ -304,11 +235,18 @@ class Picker(Gtk.Application):
             self.empty.set_label(f"cliphist failed: {e}")
         for item in self.items:
             self.listbox.append(self.make_row(item))
-        self.refresh()
+        self.win.set_focus(self.search)
+        self.refresh(jump=True)
+        self.gen += 1
+        threading.Thread(target=self.load_thumbnails, args=(self.gen,), daemon=True).start()
 
-        win.present()
-        self.search.grab_focus()
-        threading.Thread(target=self.load_thumbnails, daemon=True).start()
+    def on_hide(self):
+        """Drop the history and its thumbnails: all that waits closed is the empty window."""
+        self.gen += 1
+        self.scroll_anim = None
+        self.search.set_text("")
+        self.listbox.remove_all()
+        self.items = []
 
     # ── rows ──────────────────────────────────────────────────────────
     def make_row(self, item: Item) -> Gtk.ListBoxRow:
@@ -328,7 +266,7 @@ class Picker(Gtk.Application):
             rgba = Gdk.RGBA()
             rgba.parse(item.preview)
             icon.set_draw_func(self.draw_swatch, rgba)
-            slot = Gtk.Box(css_classes=["icon"])
+            slot = Gtk.Box(css_classes=["glyph"])
             slot.append(icon)
             icon = slot
             vbox.append(label(item.preview, "title"))
@@ -345,7 +283,7 @@ class Picker(Gtk.Application):
                 vbox.append(label(f"{kind} · {tilde(item.files[0].parent)}", "meta"))
             else:
                 vbox.append(label(item.preview, "title"))
-            icon = Gtk.Label(label=glyph, css_classes=["icon"], xalign=0, valign=Gtk.Align.START)
+            icon = Gtk.Label(label=glyph, css_classes=["glyph"], xalign=0, valign=Gtk.Align.START)
 
         if item.kind in ("image", "files"):
             row.picture = Gtk.Picture(css_classes=["thumb"], halign=Gtk.Align.START, can_shrink=False, visible=False)
@@ -365,8 +303,10 @@ class Picker(Gtk.Application):
         cr.set_line_width(1)
         cr.stroke()
 
-    def load_thumbnails(self):
+    def load_thumbnails(self, gen: int):
         for row in list(self.rows()):
+            if gen != self.gen:  # closed (or reopened) meanwhile
+                return
             if row.picture is None:
                 continue
             try:
@@ -466,13 +406,10 @@ class Picker(Gtk.Application):
         self.select(visible[max(0, min(len(visible) - 1, i + step))])
 
     # ── keys / actions ────────────────────────────────────────────────
-    def on_key(self, _ctl, keyval, _code, state):
+    def on_key(self, name, state):
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
         shift = state & Gdk.ModifierType.SHIFT_MASK
-        name = Gdk.keyval_name(keyval)
-        if name == "Escape":
-            self.quit()
-        elif name in ("Down", "Tab") or (ctrl and name == "j"):
+        if name in ("Down", "Tab") or (ctrl and name == "j"):
             self.move(+1)
         elif name in ("Up", "ISO_Left_Tab") or (ctrl and name == "k"):
             self.move(-1)
@@ -510,22 +447,15 @@ class Picker(Gtk.Application):
         try:
             data = run(["cliphist", "decode", item.id])
         except subprocess.CalledProcessError:
-            self.quit()
+            self.hide()
             return
         copy = ["wl-copy"] + (["--type", item.mime] if item.mime else [])
-        # wl-copy forks and keeps serving the clipboard after we exit
+        # wl-copy forks and keeps serving the clipboard on its own
         subprocess.run(copy, input=data, env=CHILD_ENV)
-        self.win.set_visible(False)
-        if paste:
-            GLib.timeout_add(PASTE_DELAY_MS, self.paste_and_quit)
-        else:
-            self.quit()
+        # paste once it's gone and focus is back on the app
+        self.hide(then=(lambda: GLib.timeout_add(PASTE_DELAY_MS, self.paste)) if paste else None)
 
-    def paste_and_quit(self):
+    @staticmethod
+    def paste():
         subprocess.run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"], env=CHILD_ENV)
-        self.quit()
         return False
-
-
-if __name__ == "__main__":
-    sys.exit(Picker().run([]))

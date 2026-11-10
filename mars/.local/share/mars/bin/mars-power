@@ -32,8 +32,10 @@ import json
 import os
 import re
 import select
+import socket
 import subprocess
 import sys
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -52,7 +54,6 @@ STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
 STATE = STATE_DIR / "power.json"
 HISTORY = STATE_DIR / "power-history.jsonl"   # {"t", "c" capacity, "ac", "chg"} every SAMPLE_EVERY
 HEALTH_LOG = STATE_DIR / "power-health.jsonl"  # {"d", "full", "design", "cycles"} once a day
-APP_ID = "dev.marsian.power"
 
 # profile -> (label, glyph, OSD icon, intel_pstate energy_performance_preference)
 MODES = {
@@ -123,14 +124,32 @@ def fmt_hours(hours: float) -> str:
     return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
 
 
+def uevent(bat: Path) -> dict[str, str]:
+    """All of a battery's attributes in one read. Each attribute file is its own trip to the
+    embedded controller (8-16 ms, ~110 ms if it has to wake), so 9 of them cost 9 trips."""
+    out = {}
+    for line in read(bat / "uevent").splitlines():
+        key, _, value = line.partition("=")
+        out[key.removeprefix("POWER_SUPPLY_").lower()] = value
+    return out
+
+
 def battery_info() -> dict | None:
     bat = battery()
     if not bat:
         return None
-    capacity, status = num(bat / "capacity"), read(bat / "status", "Unknown")
-    now, full, design = num(bat / "charge_now"), num(bat / "charge_full"), num(bat / "charge_full_design")
-    current, voltage = abs(num(bat / "current_now")), num(bat / "voltage_now")
-    limit = (num(bat / "charge_control_end_threshold") or 100) if limit_path() else 100
+    u = uevent(bat)
+
+    def n(key: str) -> int:
+        try:
+            return int(u.get(key, ""))
+        except ValueError:
+            return 0
+
+    capacity, status = n("capacity"), u.get("status", "Unknown")
+    now, full, design = n("charge_now"), n("charge_full"), n("charge_full_design")
+    current, voltage = abs(n("current_now")), n("voltage_now")
+    limit = (n("charge_control_end_threshold") or 100) if "charge_control_end_threshold" in u else 100
     watts = current * voltage / 1e12
 
     # Above the limit on AC, the firmware runs the laptop off the battery until
@@ -157,7 +176,7 @@ def battery_info() -> dict | None:
     return {
         "capacity": capacity, "status": status, "detail": detail, "limit": limit,
         "charging": charging, "draining": draining, "watts": watts,
-        "now": now, "full": full, "design": design, "cycles": num(bat / "cycle_count"),
+        "now": now, "full": full, "design": design, "cycles": n("cycle_count"),
         "health": round(100 * full / design) if full and design else None,
     }
 
@@ -320,7 +339,8 @@ def notify(title: str, body: str, icon: str, urgency: str = "normal", tag: str =
 
 
 def panel_open() -> bool:
-    return quiet(["busctl", "--user", "status", APP_ID]).returncode == 0
+    # mars-shell keeps this file while the panel is showing
+    return (Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-shell/power.open").exists()
 
 
 def osd(profile: str) -> None:
@@ -334,10 +354,18 @@ def drain(f) -> None:
     f.read()
 
 
-def udev_monitor() -> subprocess.Popen:
-    # power_supply changes (plug/unplug) arrive as uevents, not sysfs notifications
-    return subprocess.Popen(["udevadm", "monitor", "--udev", "--subsystem-match=power_supply"],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+def uevents() -> socket.socket:
+    """power_supply changes (plug/unplug) arrive as kernel uevents, not sysfs notifications.
+    Read them straight off netlink, in the caller's poll loop: no `udevadm monitor` child,
+    which used to outlive us on every restart."""
+    s = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)  # NETLINK_KOBJECT_UEVENT
+    s.bind((0, 1))  # group 1: the kernel's own broadcasts (any user may listen)
+    return s
+
+
+def power_event(s: socket.socket) -> bool:
+    """Read one uevent; whether it was about a power supply."""
+    return b"SUBSYSTEM=power_supply" in s.recv(65536)
 
 
 class Daemon:
@@ -511,18 +539,18 @@ class Daemon:
         last = read(PROFILE)
         prof = open(PROFILE)
         drain(prof)
-        udev = udev_monitor()
+        udev = uevents()
         poller = select.poll()
         poller.register(prof, select.POLLPRI | select.POLLERR)
-        poller.register(udev.stdout, select.POLLIN)
+        poller.register(udev, select.POLLIN)
         while True:
             # Fn+F11 is handled inside the driver, which notifies the attribute.
             # The timeout keeps sampling, sleep detection and the saver going.
             for fd, _ in poller.poll(10_000):
                 if fd == prof.fileno():
                     drain(prof)
-                elif not os.read(fd, 65536):
-                    return 1  # udevadm died; let systemd restart us
+                else:
+                    power_event(udev)  # any uevent: just re-read below
             self.tick()
             profile = read(PROFILE)
             if profile != last and profile in MODES:
@@ -535,9 +563,9 @@ class Daemon:
 def waybar() -> int:
     """Replaces waybar's battery module, which trusts the firmware's "Charging"
     while it's actually draining down to the limit."""
-    udev = udev_monitor()
+    udev = uevents()
     poller = select.poll()
-    poller.register(udev.stdout, select.POLLIN)
+    poller.register(udev, select.POLLIN)
     last = None
     while True:
         info = battery_info()
@@ -558,9 +586,8 @@ def waybar() -> int:
                 except BrokenPipeError:
                     return 0
                 last = out
-        for fd, _ in poller.poll(5_000):
-            if not os.read(fd, 65536):
-                return 1
+        for _ in poller.poll(5_000):  # an event, or 5 s: re-read (it prints only changes)
+            power_event(udev)
 
 
 def cli(args: list[str]) -> int:
@@ -591,27 +618,17 @@ if __name__ == "__main__" and sys.argv[1:]:
 
 # ── panel ─────────────────────────────────────────────────────────────────────
 
-# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
-# means LD_PRELOAD. Re-exec once with it set.
-LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
-if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
-    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
-    os.execv(sys.executable, [sys.executable, *sys.argv])
-os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+# The panel lives in mars-shell (projects/mars-shell), which imports this file and runs
+# PowerPanel; `mars-power` with no arguments asks it to toggle.
+if __name__ == "__main__":
+    os.execvp("mars-shell", ["mars-shell", "toggle", "power"])
 
-import gi  # noqa: E402
-
-gi.require_version("Gtk", "4.0")
-gi.require_version("Gdk", "4.0")
-gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
-from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 
-COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
-FALLBACK_COLORS = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
-                   "@define-color green #A3BE8C; @define-color red #BF616A;")
-WAYBAR_HEIGHT = 30   # panel hangs just below the bar...
-GAP = 8              # ...with this much air above and to the right
+from mars_shell.kit.motion import Presence  # noqa: E402
+from mars_shell.kit.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside  # noqa: E402
+from mars_shell.panel import Panel  # noqa: E402
+
 WRAP = 34            # chars; wrapped labels would otherwise set the panel width
 REFRESH_MS = 2000    # battery numbers / external profile changes
 HISTORY_REFRESH = 60  # s between re-reading the history file
@@ -620,42 +637,16 @@ LIMIT_DEBOUNCE_MS = 300  # don't hammer the EC while the slider is dragged
 CHEVRON = "\U000F0140"
 
 CSS = """
-window { background: transparent; }
-
-@keyframes drop-in {
-  from { opacity: 0; transform: translateY(-10px) scale(0.97); }
-  to   { opacity: 1; transform: none; }
-}
-
-* { font-family: 'GeistMono Nerd Font', monospace; color: @fg; }
-
-.main {
-  animation: drop-in 180ms ease-out;
-  background-color: alpha(@bg, 0.85);
-  backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect) */
-  border: 1px solid @fg;
-  border-radius: 24px;
-  box-shadow: 0 0 10px black;
-  padding: 18px 18px 14px;
-}
-
+.main { padding: 18px 18px 14px; }  /* the card is the kit's .glass; text roles, pills,
+                                       tiles, the slider and switches are the kit's too */
 .batt-glyph { font-size: 34px; min-width: 40px; }
 .big        { font-size: 26px; font-weight: bold; }
-.meta       { font-size: 11px; color: alpha(@fg, 0.55); }
-.heading    { font-size: 11px; color: alpha(@fg, 0.55); letter-spacing: 1px; }
-.value      { font-size: 13px; }
-.small      { font-size: 11px; }
-.title      { font-size: 13px; }
-.glyph      { font-size: 16px; min-width: 22px; color: alpha(@fg, 0.7); }
-.error      { font-size: 11px; color: @red; }
 
 .bar          { color: @fg; min-height: 8px; margin-top: 12px; }
 .bar.charging { color: @green; }
 .bar.low      { color: @red; }
 .chart        { color: @fg; }
 .axis label   { font-size: 10px; color: alpha(@fg, 0.4); }
-
-.divider { background-color: alpha(@fg, 0.12); min-height: 1px; margin: 14px 0 12px; }
 
 button.expander {
   background: transparent; border: none; box-shadow: none; outline: none;
@@ -665,40 +656,9 @@ button.expander:hover .meta { color: alpha(@fg, 0.8); }
 .chevron      { font-size: 12px; color: alpha(@fg, 0.45); transition: transform 200ms ease; }
 .chevron.open { transform: rotate(180deg); }
 
-button.pill {
-  background: transparent; border: 1px solid alpha(@fg, 0.22); box-shadow: none; outline: none;
-  border-radius: 99px; padding: 1px 10px; min-height: 0; font-size: 11px;
-  transition: background-color 150ms ease;
-}
-button.pill:hover  { background: alpha(@fg, 0.08); }
-button.pill.active { background: @fg; border-color: @fg; }
-button.pill.active label { color: @bg; }
-
-button.mode {
-  background: alpha(@fg, 0.05); border: none; box-shadow: none; outline: none;
-  border-radius: 16px; padding: 10px 0 8px;
-  transition: background-color 150ms ease;
-}
-button.mode:hover   { background: alpha(@fg, 0.10); }
-button.mode:checked { background: @fg; }
-button.mode:checked label { color: @bg; }
-button.mode .glyph  { font-size: 20px; color: inherit; }
-button.mode .name   { font-size: 10px; margin-top: 2px; }
-
-scale { padding: 6px 2px 0; outline: none; }
-scale trough    { background: alpha(@fg, 0.15); min-height: 4px; border-radius: 99px; border: none; }
-scale highlight { background: @fg; border-radius: 99px; border: none; margin: 0; min-height: 4px; }
-scale slider {
-  background: @fg; border: none; box-shadow: none; outline: none;
-  min-width: 16px; min-height: 16px; margin: -7px; border-radius: 99px;
-}
-scale marks label  { font-size: 10px; color: alpha(@fg, 0.45); }
-scale indicator    { background: alpha(@fg, 0.3); min-width: 1px; min-height: 4px; }
-
-switch { background: alpha(@fg, 0.15); border: none; border-radius: 99px; box-shadow: none; outline: none; }
-switch:checked { background: @accent; }
-switch slider  { background: @fg; border: none; border-radius: 99px; box-shadow: none; min-width: 18px; min-height: 18px; }
-switch image   { color: transparent; }
+button.mode        { padding: 10px 0 8px; }  /* a kit .tile */
+button.mode .glyph { font-size: 20px; color: inherit; }
+button.mode .name  { font-size: 10px; margin-top: 2px; }
 """
 
 
@@ -708,67 +668,46 @@ def rgba(spec: str) -> Gdk.RGBA:
     return color
 
 
-class Panel(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID)
-        self.win = None
+class PowerPanel(Panel):
+    """The battery panel: hangs under its bar icon and grows out of it (Presence)."""
+    name = "power"
+    css = CSS
+
+    def __init__(self, host):
+        super().__init__(host)
         self.syncing = False   # set while we update widgets from sysfs
         self.limit_timer = 0
         self.history, self.history_at = [], 0.0
         self.energy = None     # (energy_uj, monotonic) for the CPU power reading
-
-    # second launch (clicking the battery icon again) -> close
-    def do_activate(self):
-        if self.win:
-            self.quit()
-            return
-        self.build()
+        self.green = None
+        self.reading = False   # a gather() is out
 
     def build(self):
-        try:
-            colors = COLORS_CSS.read_text()
-        except OSError:  # theme not rendered yet: fall back to Nord
-            colors = FALLBACK_COLORS
-        palette = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9A-Fa-f]{6})", FALLBACK_COLORS + colors))
-        self.green = rgba(palette["green"])
-        provider = Gtk.CssProvider()
-        provider.load_from_string(colors + CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
-        )
-
         # A transparent full-screen layer: the panel sits in its top-right
         # corner and a click anywhere else closes it, like a popover.
-        win = self.win = Gtk.ApplicationWindow(application=self)
-        LayerShell.init_for_window(win)
-        LayerShell.set_namespace(win, "mars-power")
-        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
-        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
-        LayerShell.set_exclusive_zone(win, -1)
-        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
-            LayerShell.set_anchor(win, edge, True)
-
+        win = self.win = layer_window(self.host, "power")
         self.root = Gtk.Box()
         win.set_child(self.root)
-        click = Gtk.GestureClick(button=0)
-        click.connect("pressed", self.on_click)
-        self.root.add_controller(click)
+        on_click_outside(self.root, self.hide)
 
-        self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["main"],
-                            width_request=360, hexpand=True, halign=Gtk.Align.END, valign=Gtk.Align.START,
-                            margin_top=WAYBAR_HEIGHT + GAP, margin_end=GAP)
-        self.root.append(self.main)
+        self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"],
+                            width_request=360)
+        self.presence = Presence(self.main, origin=(1.0, 0.0), lift=-8)
+        for prop, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
+                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
+            self.presence.set_property(prop, value)
+        self.root.append(self.presence)
 
         self.build_battery()
         if profile_choices():
-            self.main.append(Gtk.Box(css_classes=["divider"]))
+            self.main.append(Gtk.Box(css_classes=["divider", "section"]))
             self.build_modes()
         if limit_path():
-            self.main.append(Gtk.Box(css_classes=["divider"]))
+            self.main.append(Gtk.Box(css_classes=["divider", "section"]))
             self.build_limit()
         toggles = [n for n in TOGGLES if (FIRMWARE / n / "current_value").exists()]
         if toggles:
-            self.main.append(Gtk.Box(css_classes=["divider"]))
+            self.main.append(Gtk.Box(css_classes=["divider", "section"]))
             self.build_toggles(toggles)
 
         self.error = Gtk.Label(css_classes=["error"], xalign=0, wrap=True, max_width_chars=WRAP,
@@ -777,14 +716,15 @@ class Panel(Gtk.Application):
         if not os.access(PROFILE, os.W_OK):
             self.show_error(NO_ACCESS)
 
-        keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self.on_key)
-        win.add_controller(keys)
-
+    def on_show(self, args):
+        self.green = self.host.theme.color("green")
+        self.energy = None  # a fresh CPU power reading, not one spanning the time closed
         self.refresh()
-        GLib.timeout_add(700, lambda: self.refresh() and False)  # first CPU power reading
-        GLib.timeout_add(REFRESH_MS, self.refresh)
-        win.present()
+        self.once(700, self.refresh)  # the first CPU power reading
+        self.every(REFRESH_MS, self.refresh)
+
+    def on_hide(self):
+        self.history, self.history_at = [], 0.0
 
     # ── sections ──
 
@@ -856,7 +796,7 @@ class Panel(Gtk.Application):
             inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             inner.append(Gtk.Label(label=glyph, css_classes=["glyph"]))
             inner.append(Gtk.Label(label=label, css_classes=["name"]))
-            button = Gtk.ToggleButton(child=inner, css_classes=["mode"], group=group,
+            button = Gtk.ToggleButton(child=inner, css_classes=["tile", "mode"], group=group,
                                       tooltip_text=f"{label}  ({i})")
             group = group or button
             button.connect("toggled", self.on_mode, profile)
@@ -910,9 +850,36 @@ class Panel(Gtk.Application):
     # ── state ──
 
     def refresh(self):
+        """Read everything on a worker thread, then show it. The battery is a trip to the
+        embedded controller (~110 ms when it has to wake), which mustn't stall mars-shell's
+        main loop (the other panels' animations)."""
+        if self.reading:
+            return
+        self.reading = True
+        details = self.revealer.get_reveal_child()
+        threading.Thread(target=self.gather, args=(details, self.history_at), daemon=True).start()
+
+    def gather(self, details: bool, history_at: float):
+        d = {"state": load_state(), "ac": on_ac(), "info": battery_info(), "profile": read(PROFILE),
+             "limit": saved_limit(), "temp": cpu_temp(),
+             "switches": {n: read(FIRMWARE / n / "current_value") == "1" for n in getattr(self, "switches", {})}}
+        try:
+            d["energy"] = (int(read(RAPL / "energy_uj")), time.monotonic(), num(RAPL / "max_energy_range_uj"))
+        except ValueError:
+            d["energy"] = None  # root-only until the udev rule is updated
+        if details and d["info"]:
+            d["charger"] = charger() if d["ac"] else None
+            d["trend"] = health_trend()
+            if time.monotonic() - history_at > HISTORY_REFRESH:
+                d["history"] = load_history()
+        GLib.idle_add(self.show_data, d)
+
+    def show_data(self, d: dict) -> bool:
+        self.reading = False
+        if not self.built:  # unloaded meanwhile
+            return GLib.SOURCE_REMOVE
         self.syncing = True
-        state, ac = load_state(), on_ac()
-        info = battery_info()
+        state, ac, info = d["state"], d["ac"], d["info"]
         if info:
             level = min(info["capacity"] // 10, 9)
             self.batt_glyph.set_label((GLYPHS_CHARGING if ac else GLYPHS)[level])
@@ -926,34 +893,34 @@ class Panel(Gtk.Application):
                             ("low", info["status"] == "Discharging" and info["capacity"] <= SAVER_AT)):
                 (self.bar.add_css_class if on else self.bar.remove_css_class)(cls)
             self.bar.queue_draw()
-            self.refresh_details(info, state, ac)
+            self.refresh_details(info, state, ac, d)
 
         if hasattr(self, "mode_buttons"):
-            current = read(PROFILE)
+            current = d["profile"]
             note = (f"{MODES[AC_PROFILE][0]} while plugged in" if ac
                     else "Battery saver" if state.get("saver") and current == "low-power" else "")
             self.mode_note.set_label(note)
             for profile, button in self.mode_buttons.items():
                 button.set_active(profile == current)
-            self.cpu_stats.set_label(self.cpu_line())
+            self.cpu_stats.set_label(self.cpu_line(d["energy"], d["temp"]))
 
         if hasattr(self, "limit_scale") and not self.limit_timer:
-            limit, once = saved_limit(), bool(state.get("full_once"))
+            limit, once = d["limit"], bool(state.get("full_once"))
             self.limit_scale.set_value(limit)
             self.show_limit(limit, once)
 
         for name, switch in getattr(self, "switches", {}).items():
-            on = read(FIRMWARE / name / "current_value") == "1"
+            on = d["switches"].get(name, False)
             switch.set_state(on)
             switch.set_active(on)
         self.syncing = False
-        return True
+        return GLib.SOURCE_REMOVE
 
-    def refresh_details(self, info: dict, state: dict, ac: bool):
-        if not self.revealer.get_reveal_child():
+    def refresh_details(self, info: dict, state: dict, ac: bool, d: dict):
+        if not self.revealer.get_reveal_child() or "trend" not in d:
             return
-        if time.monotonic() - self.history_at > HISTORY_REFRESH:
-            self.history, self.history_at = load_history(), time.monotonic()
+        if "history" in d:
+            self.history, self.history_at = d["history"], time.monotonic()
         has_graph = len(self.history) >= 2
         self.chart.set_visible(has_graph)
         self.axis.set_visible(has_graph)
@@ -962,7 +929,7 @@ class Panel(Gtk.Application):
         self.chart.limit = info["limit"]
         self.chart.queue_draw()
 
-        c = charger() if ac else None
+        c = d["charger"]
         sleep = state.get("last_sleep")
         sleep_text = ""
         if sleep and sleep.get("hours"):
@@ -973,7 +940,7 @@ class Panel(Gtk.Application):
         capacity = ""
         if info["full"] and info["design"]:
             capacity = f"{info['full'] / 1e6:.2f} of {info['design'] / 1e6:.2f} Ah"
-            if trend := health_trend():
+            if trend := d["trend"]:
                 capacity += f" · {trend}"
         for key, text in (("charger", c["label"] if c else ""), ("sleep", sleep_text), ("capacity", capacity)):
             k, v = self.rows[key]
@@ -981,20 +948,17 @@ class Panel(Gtk.Application):
             k.set_visible(bool(text))
             v.set_visible(bool(text))
 
-    def cpu_line(self) -> str:
+    def cpu_line(self, reading, temp) -> str:
         parts = []
-        try:
-            energy, now = int(read(RAPL / "energy_uj")), time.monotonic()
-        except ValueError:
-            energy = None  # root-only until the udev rule is updated
-        if energy is not None:
+        if reading is not None:
+            energy, now, wrap = reading
             if self.energy and now - self.energy[1] > 0.3:
                 delta = energy - self.energy[0]
                 if delta < 0:  # counter wrapped
-                    delta += num(RAPL / "max_energy_range_uj")
+                    delta += wrap
                 parts.append(f"{delta / 1e6 / (now - self.energy[1]):.1f} W")
             self.energy = (energy, now)
-        if (temp := cpu_temp()) is not None:
+        if temp is not None:
             parts.append(f"{temp:.0f} °C")
         return f"CPU  {' · '.join(parts)}" if parts else ""
 
@@ -1068,21 +1032,13 @@ class Panel(Gtk.Application):
             switch.set_state(on)
         return True  # state follows the hardware, not the click
 
-    def on_key(self, _ctrl, keyval, _code, _state):
-        name = Gdk.keyval_name(keyval)
-        if name == "Escape":
-            self.quit()
-            return True
+    def on_key(self, name, _state):
         if name and name.isdigit() and hasattr(self, "mode_buttons"):
             buttons = list(self.mode_buttons.values())
             if 1 <= int(name) <= len(buttons):
                 buttons[int(name) - 1].set_active(True)
                 return True
         return False
-
-    def on_click(self, _gesture, _n, x, y):
-        if self.root.pick(x, y, Gtk.PickFlags.DEFAULT) is self.root:
-            self.quit()
 
     # ── drawing ──
 
@@ -1163,6 +1119,3 @@ class Panel(Gtk.Application):
                 cr.line_to(*b)
                 cr.stroke()
 
-
-if __name__ == "__main__":
-    sys.exit(Panel().run([]))

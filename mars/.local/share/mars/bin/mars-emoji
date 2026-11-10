@@ -4,7 +4,8 @@
 #   mars-emoji --daemon   start it hidden (autostart.lua), so the first Super+. is instant too
 # Signalling the running daemon skips Python's startup and GTK's first frame (~0.6s).
 pidfile=${XDG_RUNTIME_DIR:-/tmp}/mars-emoji.pid
-if read -r pid 2>/dev/null <"$pidfile" && grep -qa mars-emoji-daemon "/proc/$pid/cmdline" 2>/dev/null; then
+# (`read` fails at a missing final newline even though it set pid, hence the -n check)
+if { read -r pid || [ -n "$pid" ]; } 2>/dev/null <"$pidfile" && grep -qa mars-emoji-daemon "/proc/$pid/cmdline" 2>/dev/null; then
   [ "$1" = --daemon ] && exit 0  # one is already waiting (a second would toggle it open)
   kill -USR1 "$pid" && exit 0
 fi

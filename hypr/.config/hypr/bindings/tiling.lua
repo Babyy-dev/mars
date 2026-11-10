@@ -1,7 +1,7 @@
 local dsp = hl.dsp
 
 hl.bind("SUPER + W", dsp.window.close())
-hl.bind("CTRL + ALT + DELETE", dsp.exec_cmd("mars-session"), { description = "Power menu" })
+hl.bind("CTRL + ALT + DELETE", dsp.exec_cmd("mars-shell toggle session"), { description = "Power menu" })
 
 hl.bind("SUPER + SLASH", dsp.layout("togglesplit"), { description = "Toggle split" }) -- dwindle
 hl.bind("SUPER + P", dsp.window.pseudo(), { description = "Pseudo window" }) -- dwindle

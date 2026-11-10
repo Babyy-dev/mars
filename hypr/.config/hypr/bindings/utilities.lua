@@ -28,7 +28,7 @@ hl.bind("CTRL + SHIFT + PRINT", dsp.exec_cmd("mars-toggle-screen-record --clipbo
 
 -- hl.bind("SUPER + SHIFT + PRINT", dsp.exec_cmd("mars-toggle-screen-record"))
 
-hl.bind("SUPER + V", dsp.exec_cmd("mars-clipboard"), { description = "Clipboard history" })
+hl.bind("SUPER + V", dsp.exec_cmd("mars-shell toggle clipboard"), { description = "Clipboard history" })
 hl.bind("SUPER + period", dsp.exec_cmd("mars-emoji"), { description = "Emoji picker" })
 hl.bind("SUPER + A", dsp.exec_cmd("mars-lens"), { description = "Circle to search" })
 

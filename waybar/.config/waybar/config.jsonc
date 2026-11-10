@@ -121,6 +121,6 @@
     "custom/battery": {
         "exec": "mars-power waybar",
         "return-type": "json",
-        "on-click": "mars-power"
+        "on-click": "mars-shell toggle power"
     }
 }

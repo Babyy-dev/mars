@@ -1,39 +1,29 @@
 #!/usr/bin/env python3
 """mars-session: power menu (CTRL+ALT+DEL).
 
-  mars-session    toggle the menu
+  mars-session    toggle the menu (it lives in mars-shell: this asks it)
 
 Lock, Sleep, Log out, Restart, Shut down. Nothing happens until one is picked,
 so a stray CTRL+ALT+DEL can't end the session any more.
   ←/→ or Tab   move        Enter   pick        1-5   pick directly
   Esc / click outside / CTRL+ALT+DEL again   close
+
+Behind the menu, the screen is frosted: blurred as well as dimmed. Hyprland fades the
+whole layer in and out (windows.lua), the blur with it; the menu springs up on its own.
 """
 
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
-# means LD_PRELOAD. Re-exec once with it set.
-LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
-if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
-    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
-    os.execv(sys.executable, [sys.executable, *sys.argv])
-os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+if __name__ == "__main__":
+    os.execvp("mars-shell", ["mars-shell", "toggle", "session", *sys.argv[1:]])
 
-import gi  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
-gi.require_version("Gtk", "4.0")
-gi.require_version("Gdk", "4.0")
-gi.require_version("Gtk4LayerShell", "1.0")
-from gi.repository import Gdk, Gtk  # noqa: E402
-from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
-
-APP_ID = "dev.marsian.session"
-COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
-FALLBACK_COLORS = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
-                   "@define-color green #A3BE8C; @define-color red #BF616A;")
+from mars_shell.kit.motion import Presence  # noqa: E402
+from mars_shell.kit.window import layer_window, on_click_outside  # noqa: E402
+from mars_shell.panel import Panel  # noqa: E402
 
 # (label, glyph, command); Lock first so Enter on open is the harmless choice
 ACTIONS = [
@@ -43,90 +33,38 @@ ACTIONS = [
     ("Restart",   "\U000F0709", ["systemctl", "reboot"]),
     ("Shut down", "\U000F0425", ["systemctl", "poweroff"]),
 ]
+FADE_OUT_MS = 160  # Hyprland's layersOut: act once the menu has faded away
 
 CSS = """
-window { background: transparent; }
-
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes pop-in {
-  from { opacity: 0; transform: scale(0.96); }
-  to   { opacity: 1; transform: none; }
+.scrim {
+  background-color: alpha(black, 0.28);
+  backdrop-filter: blur(24px);
 }
-
-* { font-family: 'GeistMono Nerd Font', monospace; color: @fg; }
-
-.scrim { background-color: alpha(black, 0.35); animation: fade-in 160ms ease-out; }
-
-.main {
-  animation: pop-in 180ms ease-out;
-  background-color: alpha(@bg, 0.85);
-  backdrop-filter: blur(20px);  /* GTK 4.24 owns blur (ext-background-effect) */
-  border: 1px solid @fg;
-  border-radius: 28px;
-  box-shadow: 0 0 10px black;
-  padding: 18px;
-}
+.main { padding: 18px; }  /* the kit's .glass */
 
 button.action {
   background: transparent; border: none; box-shadow: none; outline: none;
   padding: 0; min-width: 84px;
 }
-button.action .tile {
-  background: alpha(@fg, 0.05); border-radius: 20px;
-  min-width: 64px; min-height: 64px;
-  transition: background-color 150ms ease;
-}
-button.action .glyph { font-size: 26px; }
+button.action .tile  { min-width: 64px; min-height: 64px; }  /* a kit .tile: .chosen follows focus */
+button.action .glyph { font-size: 26px; min-width: 0; }
 button.action .name  { font-size: 11px; margin-top: 8px; color: alpha(@fg, 0.55); }
-button.action:focus .tile        { background: @fg; }
-button.action:focus .tile .glyph { color: @bg; }
-button.action:focus .name        { color: @fg; }
+button.action:focus .name { color: @fg; }
 """
 
 
-class Menu(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id=APP_ID)
-        self.win = None
-        self.command = None
-
-    # second launch (CTRL+ALT+DEL again) -> close
-    def do_activate(self):
-        if self.win:
-            self.quit()
-            return
-        self.build()
+class SessionPanel(Panel):
+    name = "session"
+    css = CSS
+    animate_leave = False  # Hyprland fades the frosted layer out whole
 
     def build(self):
-        try:
-            colors = COLORS_CSS.read_text()
-        except OSError:  # theme not rendered yet: fall back to Nord
-            colors = FALLBACK_COLORS
-        provider = Gtk.CssProvider()
-        provider.load_from_string(colors + CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
-        )
+        win = self.win = layer_window(self.host, "session")
+        root = Gtk.Box(css_classes=["scrim"])
+        win.set_child(root)
+        on_click_outside(root, self.hide)
 
-        win = self.win = Gtk.ApplicationWindow(application=self)
-        LayerShell.init_for_window(win)
-        LayerShell.set_namespace(win, "mars-session")
-        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
-        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
-        LayerShell.set_exclusive_zone(win, -1)
-        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
-            LayerShell.set_anchor(win, edge, True)
-
-        self.root = Gtk.Box(css_classes=["scrim"])
-        win.set_child(self.root)
-        click = Gtk.GestureClick(button=0)
-        click.connect("pressed", self.on_click)
-        self.root.add_controller(click)
-
-        main = Gtk.Box(css_classes=["main"], spacing=4, hexpand=True,
-                       halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, vexpand=True)
-        self.root.append(main)
-
+        main = Gtk.Box(css_classes=["glass", "main"], spacing=4)
         self.buttons = []
         for label, glyph, command in ACTIONS:
             button = Gtk.Button(css_classes=["action"])
@@ -137,29 +75,31 @@ class Menu(Gtk.Application):
             box.append(Gtk.Label(label=label, css_classes=["name"]))
             button.set_child(box)
             button.connect("clicked", lambda _b, c=command: self.pick(c))
+            button.connect("notify::has-focus",
+                           lambda b, _p, t=tile: (t.add_css_class if b.has_focus() else t.remove_css_class)("chosen"))
             hover = Gtk.EventControllerMotion()  # the mouse moves the one highlight, not a second one
             hover.connect("enter", lambda _c, _x, _y, b=button: b.grab_focus())
             button.add_controller(hover)
             main.append(button)
             self.buttons.append(button)
 
-        keys = Gtk.EventControllerKey()
-        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", self.on_key)
-        win.add_controller(keys)
+        self.presence = Presence(main, origin=(0.5, 0.5))
+        self.presence.set_hexpand(True)
+        self.presence.set_vexpand(True)
+        self.presence.set_halign(Gtk.Align.CENTER)
+        self.presence.set_valign(Gtk.Align.CENTER)
+        root.append(self.presence)
 
-        win.present()
-        self.buttons[0].grab_focus()
+    def on_show(self, args):
+        self.win.set_focus(self.buttons[0])
 
     def pick(self, command):
-        self.command = command
-        self.quit()
+        if not self.shown:  # already on its way out: don't swap the action
+            return
+        # act only after the overlay is gone, so hyprlock / the shutdown screen isn't drawn under it
+        self.hide(then=lambda: GLib.timeout_add(FADE_OUT_MS, run, command))
 
-    def on_key(self, _ctrl, keyval, _code, _state):
-        name = Gdk.keyval_name(keyval) or ""
-        if name == "Escape":
-            self.quit()
-            return True
+    def on_key(self, name, _state):
         if name.isdigit() and 1 <= int(name) <= len(self.buttons):
             self.buttons[int(name) - 1].activate()
             return True
@@ -170,20 +110,8 @@ class Menu(Gtk.Application):
             return True
         return False
 
-    def on_click(self, _gesture, _n, x, y):
-        if self.root.pick(x, y, Gtk.PickFlags.DEFAULT) is self.root:
-            self.quit()
 
-
-def main() -> int:
-    menu = Menu()
-    status = menu.run(sys.argv[:1])
-    # act only after the overlay is gone, so hyprlock / the shutdown screen isn't drawn under it
-    if menu.command:
-        subprocess.Popen(menu.command, start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return status
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+def run(command) -> bool:
+    subprocess.Popen(command, start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return GLib.SOURCE_REMOVE

@@ -80,6 +80,9 @@ pkill -SIGUSR2 btop
 make -s -C projects/mars-press install || notify-send -u critical "mars-press failed to build"
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 make -s -C projects/mars-caret install || notify-send -u critical "mars-caret failed to build"
+# mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
+# work, through Python, ~30 ms slower)
+make -s -C projects/mars-shell install || notify-send -u critical "mars-shell-send failed to build"
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile)
 projects/mars-lockcanvas/build.sh || true
@@ -122,6 +125,11 @@ running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
 installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
 if [ "$running" = "$installed" ]; then
   hyprctl reload
+  # mars-shell holds the panels' code from when it started: stop it (a panel open right
+  # now just closes), wait for it to go, and the loop below starts it on the new code.
+  if read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-shell.pid" && kill "$pid" 2>/dev/null; then
+    for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
+  fi
   # autostart.lua only runs at login, so start mars daemons it gained since then.
   # "--daemon" launchers are single-instance; others are checked first.
   grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
@@ -163,6 +171,14 @@ want="['&DESKTOP', '&DOCUMENTS', '&DOWNLOAD', '&MUSIC', '&PICTURES', '&VIDEOS']"
 if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-directories)" != "$want" ]; then
   gsettings set org.freedesktop.Tracker3.Miner.Files index-recursive-directories "$want"
   localsearch reset --filesystem
+fi
+
+# blueberry (the bar's Bluetooth click) starts blueberry-tray every time it opens, and the
+# tray then stays running (~60 MB) with no tray in waybar to show it. Its autostart is
+# already off (mars/.config/autostart); this is the in-app setting.
+if [ "$(gsettings get org.blueberry tray-enabled 2>/dev/null)" = true ]; then
+  gsettings set org.blueberry tray-enabled false
+  pkill -x blueberry-tray
 fi
 
 # swayosd was replaced by mars-osd (autostart.lua starts it above): stop it, and drop
