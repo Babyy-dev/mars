@@ -17,16 +17,14 @@ class Pages:
         self.link_group = Group(page)
         for key, title in (("signal", "Signal"), ("band", "Band"), ("speed", "Link Speed"),
                            ("security", "Security"), ("time", "Connected For")):
-            self.d[key] = Row(title, value="")
-            self.d[key].value.add_css_class("num")
+            self.d[key] = Row(title, value="", value_cls=("num",))
             self.link_group.add(self.d[key].widget)
         self.addr_header = label("Addresses", "header")
         page.append(self.addr_header)
         self.addr_group = Group(page)
         for key, title in (("ip4", "IP Address"), ("ip6", "IPv6 Address"), ("router", "Router"),
                            ("dns", "DNS"), ("bssid", "Access Point")):
-            self.d[key] = Row(title, value="")
-            self.d[key].value.add_css_class("num")
+            self.d[key] = Row(title, value="", value_cls=("num",))
             self.d[key].value.set_selectable(True)
             self.addr_group.add(self.d[key].widget)
 

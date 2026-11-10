@@ -153,8 +153,8 @@ class WifiPanel(Pages, Actions, Panel):
         page.append(self.more)
         g = Group(self.more)
         g.add(Row("Other Network…", chevron=True, on_click=lambda: self.go("other")).widget)
-        self.saved_row = Row("Saved Networks", value="", chevron=True, on_click=lambda: self.go("saved"))
-        self.saved_row.value.add_css_class("num")
+        self.saved_row = Row("Saved Networks", value="", value_cls=("num",), chevron=True,
+                             on_click=lambda: self.go("saved"))
         g.add(self.saved_row.widget)
 
         self.status = label("", "footer", "error", wrap=True, max_width_chars=40, visible=False)
