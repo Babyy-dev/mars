@@ -55,7 +55,7 @@ PANELS = {
     "session": "mars_shell.panels.session:SessionPanel",
     "power": "mars_shell.panels.power.panel:PowerPanel",
     "clipboard": "mars_shell.panels.clipboard:ClipboardPanel",
-    "wifi": ("mars-wifi", "WifiPanel"),
+    "wifi": "mars_shell.panels.wifi.panel:WifiPanel",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up)
