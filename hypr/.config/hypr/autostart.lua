@@ -35,8 +35,7 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("hyprpm update")
 
 
-    -- hl.exec_cmd("/usr/lib/polkit-1/polkit-agent-helper-1")
-    -- Polkit authentication agent (shows password/fingerprint prompts, e.g. Bitwarden unlock)
-    hl.exec_cmd("uwsm-app -- /usr/lib/polkit-kde-authentication-agent-1")
+    -- (the polkit authentication agent, password/fingerprint prompts, is mars-shell's:
+    -- projects/mars-shell/mars_shell/panels/polkit)
     -- hl.exec_cmd("uwsm-app -- elephant")
 end)
