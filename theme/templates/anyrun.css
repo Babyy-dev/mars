@@ -10,7 +10,9 @@
 @define-color foreground {{fg.css}};
 @define-color background {{bg.css}};
 
-/* Same look as mars-clipboard: one 16px inset, frosted box, tinted selected row. */
+/* Same look as mars-clipboard. anyrun can't load mars-shell's kit, so this mirrors its
+   values (projects/mars-shell/mars_shell/kit/theme.py: .glass.sheet, list.rows,
+   search-hero; motion.py: ENTER): change them there, then here. */
 
 * {
     font-family: 'Symbols Nerd Font', 'GeistMono Nerd Font', 'monospace', monospace;
@@ -23,40 +25,23 @@ window {
     padding: 50px;
 }
 
-@keyframes exist-in {
-    0% {
-        opacity: 0.2;
-        transform: scaleY(1.2) scaleX(1.2);
-        filter: blur(8px);
-    }
-
-    50% {
-        opacity: 1;
-        transform: scaleY(0.98) scaleX(0.93);
-    }
-
-    80% {
-        opacity: 1;
-        transform: scaleY(1.03) scaleX(1.05);
-        filter: blur(0);
-    }
-
-    100% {
-        opacity: 1;
-        transform: scaleY(1) scaleX(1);
-        filter: blur(0);
-    }
+/* the kit's ENTER spring, as keyframes: up from 90% with a hair of overshoot. Hyprland
+   fades the layer (windows.lua), so the blur behind fades with it. */
+@keyframes enter {
+    0%   { opacity: 0; transform: scale(0.9); }
+    45%  { opacity: 1; transform: scale(1.012); }
+    100% { opacity: 1; transform: scale(1); }
 }
 
 box.main {
-    animation: exist-in 350ms ease-out;
+    animation: enter 320ms ease-out;
     background-color: alpha(@base, 0.85);
     /* GTK 4.24 controls blur itself (ext-background-effect); Hyprland layerrules can't */
     backdrop-filter: blur(20px);
     padding: 14px;
     border-radius: 34px;
-    border: 1px solid @border;
-    box-shadow: 0 0 10px black;
+    border: 1px solid alpha(@border, 0.16);
+    box-shadow: 0 12px 36px alpha(black, 0.45), 0 2px 6px alpha(black, 0.25);
 }
 
 text {
@@ -102,18 +87,16 @@ label.match.description {
 
 row.match {
     background: transparent;
-    padding: 7px 16px 7px 13px;
+    padding: 7px 16px;
     margin: 1px 0;
-    border-left: 3px solid transparent;
-    border-radius: 0 14px 14px 0;
-    transition: border-color 150ms ease, background-color 150ms ease;
+    border-radius: 14px;
+    transition: background-color 150ms ease;
 }
 
 row.match:hover {
-    background-color: alpha(@text, 0.04);
+    background-color: alpha(@text, 0.05);
 }
 
 row.match:selected {
-    border-left-color: @border;
-    background-color: alpha(@text, 0.09);
+    background-color: alpha(@text, 0.12);
 }

@@ -26,7 +26,7 @@ hl.layer_rule({ match = { namespace = "swaync-control-center" }, animation = "sl
 
 -- Remove 1px border around screenshots (slurp's selection layer)
 hl.layer_rule({ match = { namespace = "selection" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "anyrun" }, no_anim = true })
+hl.layer_rule({ match = { namespace = "anyrun" }, animation = "fade" })  -- the blur fades with it (anyrun.css)
 -- mars-emoji animates itself (a spring out of the caret, see Scaler): Hyprland's popin
 -- only moves a layer, it never scales it.
 hl.layer_rule({ match = { namespace = "mars-emoji" }, no_anim = true })
