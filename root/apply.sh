@@ -32,7 +32,8 @@ if [ "$mode" = check ]; then
   [ -n "${missing// }" ] && pending+=("install: $missing")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
-    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/*; do
+    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
+    root/etc/systemd/networkd.conf.d/*.conf; do
     changed "$f" && pending+=("${f#root}")
   done
   for f in root/etc/polkit-1/rules.d/*.rules root/etc/sudoers.d/*; do
@@ -135,8 +136,9 @@ for src in root/etc/sudoers.d/*; do
   rm -f "$backup"
 done
 
-# mars-vpn: connect/disconnect without a password (polkit), the kill switch unit, resolved's
-# stub for VPN DNS, and the list of profiles in /etc/wireguard (vpn-helper keeps it current)
+# mars-vpn: connect/disconnect without a password (polkit), the kill switch unit, networkd
+# leaving wg-quick's routing rules alone, resolved's stub for VPN DNS, and the list of
+# profiles in /etc/wireguard (vpn-helper keeps it current)
 for src in root/etc/polkit-1/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
@@ -146,6 +148,12 @@ for src in root/etc/systemd/system/*; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
+# networkd only reads networkd.conf at start; the restart re-asks DHCP (a second's blip)
+networkd=0
+for src in root/etc/systemd/networkd.conf.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
+done
+[ $networkd = 1 ] && systemctl try-restart systemd-networkd
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 /etc/mars/vpn-helper index
 exit $pkg_failed

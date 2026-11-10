@@ -42,6 +42,21 @@ def traffic(name: str) -> tuple[int, int, int, int]:
         return (0, 0, 0, 0)
 
 
+def bypassed(name: str) -> bool:
+    """A tunnel meant to carry everything (a default route of its own, in wg-quick's table)
+    that traffic doesn't take: its routing rules are gone. systemd-networkd deletes rules it
+    didn't make whenever it reconfigures a link (root/etc/systemd/networkd.conf.d stops that);
+    this catches it happening some other way. Split tunnels (no default route) never count."""
+    for family, probe in (("-4", "1.1.1.1"), ("-6", "2606:4700:4700::1111")):
+        full = quiet(["ip", family, "route", "show", "table", "all", "default", "dev", name])
+        if full.returncode or not full.stdout.strip():
+            continue
+        via = quiet(["ip", family, "route", "get", probe])
+        if via.returncode == 0 and f" dev {name} " not in via.stdout.replace("\n", " ") + " ":
+            return True
+    return False
+
+
 def killswitch_owner() -> str | None:
     """The server whose kill switch table is in place, if any."""
     try:
@@ -53,6 +68,7 @@ def killswitch_owner() -> str | None:
 def status() -> dict:
     """{"kind", "name"}; kind is one of
        on          data has come back through the tunnel
+       bypassed    the tunnel is up but traffic goes around it (the daemon is fixing it)
        connecting  the tunnel is up but nothing has come back yet (for VERIFY_FOR s)
        silent      ...and still nothing: the server isn't answering
        blocked     no tunnel, and the kill switch is holding traffic back
@@ -61,6 +77,8 @@ def status() -> dict:
     state = load_state()
     name, intended = tunnel(), state.get("profile")
     if name:
+        if state.get("bypassed") == name:
+            return {"kind": "bypassed", "name": name}
         if traffic(name)[2] > 0:
             return {"kind": "on", "name": name}
         since = state.get("up_since", 0)
@@ -156,7 +174,7 @@ def connect_to(key: str, auto: bool = False) -> str | None:
 
 
 def disconnect() -> str | None:
-    save_state(profile=None, auto_on=None, up_since=None, changed=time.time())
+    save_state(profile=None, auto_on=None, up_since=None, bypassed=None, changed=time.time())
     err = lower_killswitches()
     current = tunnel()
     return (systemctl("stop", wg_unit(current)) if current else None) or err

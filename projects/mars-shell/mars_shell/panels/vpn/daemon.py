@@ -11,7 +11,7 @@ import time
 from .network import current_wifi, remember_exit
 from .places import describe, key_title, profile, target
 from .state import PIDFILE, RUN_DIR, as_daemon, load_state, log, notify, save_state
-from .tunnel import (connect, connect_to, disconnect, killswitch_owner, lower_killswitches,
+from .tunnel import (bypassed, connect, connect_to, disconnect, killswitch_owner, lower_killswitches,
                      raise_killswitch, systemctl, traffic, tunnel, wg_error, wg_unit)
 from .waybar import bar_json, write_bar
 
@@ -21,10 +21,11 @@ TICK_VERIFY = 3      # ...while waiting for the first data back
 RETRY_MIN, RETRY_MAX = 10, 300
 STALL_AFTER = 75     # s of sending with nothing coming back = not responding
 SILENT_RESTART = 45  # s a tunnel may stay silent from the start before it's restarted
+RECHECK_ROUTES = 3   # s between seeing traffic go around the tunnel and believing it
 
 
 class Daemon:
-    """One select() loop. Wakes on: link changes (ip monitor), iwd signals (gdbus monitor),
+    """One select() loop. Wakes on: link and routing rule changes (ip monitor), iwd signals (gdbus monitor),
     SIGUSR1 from the menu/CLI after they change something, finished exit lookups, and its
     own timers. With nothing connected and nothing happening it sleeps indefinitely."""
 
@@ -37,7 +38,7 @@ class Daemon:
         os.set_blocking(self.wake_w, False)
         signal.set_wakeup_fd(self.wake_w)
         signal.signal(signal.SIGUSR1, lambda *_: None)
-        self.links = subprocess.Popen(["ip", "-o", "monitor", "link"], stdout=subprocess.PIPE,
+        self.links = subprocess.Popen(["ip", "-o", "monitor", "link", "rule"], stdout=subprocess.PIPE,
                                       stderr=subprocess.DEVNULL)
         self.iwd = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "net.connman.iwd"],
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -48,6 +49,7 @@ class Daemon:
         self.retry_at, self.backoff = 0.0, RETRY_MIN
         self.counters = None           # (name, since, rx packets, tx packets) for stall checks
         self.silent_told = False
+        self.routes = "check"          # check: links or rules changed; suspect: saw a bypass once
         self.bar = None
 
     def later(self, job: str, delay: float):
@@ -87,6 +89,7 @@ class Daemon:
                     continue
                 # wg-quick adds addresses and routes in a burst; iwd sends a burst per roam
                 if fd == self.links.stdout.fileno():
+                    self.routes = self.routes or "check"
                     self.later("check", 0.4)
                 else:
                     self.later("network", 0.8)
@@ -182,6 +185,8 @@ class Daemon:
                 self.on_dropped(intended, state, now)
                 self.later("check", max(1.0, self.retry_at - now))
         elif intended and name:
+            if self.routes:
+                self.check_routes(name, state, now)
             verified = self.check_stall(name, state, now)
             self.later("check", TICK_ON if verified else TICK_VERIFY)
         else:
@@ -212,6 +217,39 @@ class Daemon:
                     raise_killswitch(intended)
             self.retry_at = now + self.backoff
             self.backoff = min(self.backoff * 2, RETRY_MAX)
+
+    def check_routes(self, name: str, state: dict, now: float):
+        """Traffic should go through the tunnel. If it goes around it (twice, a few seconds
+        apart: wg-quick's own start passes through that state), say so and restart it."""
+        if not bypassed(name):
+            self.routes = None
+            if state.get("bypassed"):
+                save_state(bypassed=None)
+                self.backoff, self.retry_at = RETRY_MIN, 0.0
+                notify("VPN back", describe(name))
+                self.fetch_exit()
+            return
+        if self.routes != "suspect" and state.get("bypassed") != name:
+            self.routes = "suspect"
+            self.later("check", RECHECK_ROUTES)
+            return
+        self.routes = "suspect"
+        self.later("check", RECHECK_ROUTES)
+        if state.get("bypassed") != name:
+            log(f"mars-vpn: traffic is going around {name}; restarting it")
+            save_state(bypassed=name)
+            notify("VPN not protecting you", f"Traffic was going around {describe(name)}. Reconnecting…",
+                   "network-vpn-disconnected-symbolic", "critical")
+        if now < self.retry_at:
+            return
+        if err := systemctl("restart", wg_unit(name)):
+            log(f"mars-vpn: restarting {name}: {wg_error(name, err)}")
+        else:
+            save_state(up_since=now)
+            if killswitch_owner() == name:
+                raise_killswitch(name)
+        self.retry_at = now + self.backoff
+        self.backoff = min(self.backoff * 2, RETRY_MAX)
 
     def check_stall(self, name: str, state: dict, now: float) -> bool:
         """-> whether the tunnel has shown it works (data came back)."""

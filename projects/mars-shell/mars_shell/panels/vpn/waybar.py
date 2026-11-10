@@ -12,7 +12,7 @@ from .tunnel import status
 GLYPH_OFF, GLYPH_ON = "\U000F0499", "\U000F099D"           # shield outline / shield lock
 GLYPH_WAIT, GLYPH_ALERT = "\U000F0780", "\U000F0ECC"       # half shield / shield alert
 GLYPHS = {"on": GLYPH_ON, "off": GLYPH_OFF, "connecting": GLYPH_WAIT, "wait": GLYPH_WAIT,
-          "silent": GLYPH_ALERT, "blocked": GLYPH_ALERT}
+          "silent": GLYPH_ALERT, "bypassed": GLYPH_ALERT, "blocked": GLYPH_ALERT}
 
 
 def bar_json() -> str:
@@ -27,11 +27,13 @@ def bar_json() -> str:
         tip = [f"Connecting to {where}…"]
     elif s["kind"] == "silent":
         tip = [f"{where} isn't responding"]
+    elif s["kind"] == "bypassed":
+        tip = [f"{where} is up, but traffic isn't going through it · reconnecting"]
     elif s["kind"] == "blocked":
         tip = ["VPN disconnected · internet blocked until it's back"]
     else:
         tip = ["VPN off"]
-    cls = {"connecting": "wait", "silent": "blocked"}.get(s["kind"], s["kind"])
+    cls = {"connecting": "wait", "silent": "blocked", "bypassed": "blocked"}.get(s["kind"], s["kind"])
     return json.dumps({"text": GLYPHS[s["kind"]], "class": cls, "alt": s["kind"], "tooltip": "\n".join(tip)},
                       ensure_ascii=False)
 

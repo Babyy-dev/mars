@@ -257,12 +257,12 @@ class VpnPanel(Lists, Panel):
         self.syncing = True
         s, state = status(), load_state()
         kind = "connecting" if self.busy else s["kind"]
-        name = s["name"] if s["kind"] in ("on", "connecting", "silent") else None
+        name = s["name"] if s["kind"] in ("on", "connecting", "silent", "bypassed") else None
         error = self.error if self.error and self.error[1] > time.monotonic() else None
 
         badge = self.hero.lead
         badge.set_label(GLYPH_OFF if self.busy == "" else GLYPHS.get(kind, GLYPH_WAIT))
-        for cls, on in (("on", kind == "on"), ("alert", kind in ("silent", "blocked"))):
+        for cls, on in (("on", kind == "on"), ("alert", kind in ("silent", "bypassed", "blocked"))):
             (badge.add_css_class if on else badge.remove_css_class)(cls)
         if error:
             line = error[0]
@@ -277,13 +277,15 @@ class VpnPanel(Lists, Panel):
             line = "Connecting…"
         elif s["kind"] == "silent":
             line = "Not responding · trying again"
+        elif s["kind"] == "bypassed":
+            line = "Not protected · reconnecting"
         elif s["kind"] == "blocked":
             line = "Disconnected · internet blocked"
         else:
             line = "Not connected"
         self.hero.sub.set_label(line)
         self.hero.sub.set_tooltip_text(error[0] if error else None)
-        (self.hero.sub.add_css_class if error or kind in ("silent", "blocked") else
+        (self.hero.sub.add_css_class if error or kind in ("silent", "bypassed", "blocked") else
          self.hero.sub.remove_css_class)("error")
         on = (s["kind"] != "off" or bool(self.busy)) and self.busy != ""
         self.power.set_state(on)
