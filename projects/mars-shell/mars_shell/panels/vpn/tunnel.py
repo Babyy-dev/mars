@@ -9,7 +9,7 @@ import os
 import time
 
 from .places import fastest, key_title, profile, resolve
-from .state import INDEX, KS_MARK, NET, NO_ACCESS, load_state, quiet, read_json, save_state
+from .state import INDEX, KS_MARK, NET, NO_ACCESS, load_state, log, quiet, read_json, save_state
 
 VERIFY_FOR = 12      # s a fresh tunnel may stay silent before it's "not responding"
 
@@ -177,6 +177,8 @@ def disconnect() -> str | None:
     save_state(profile=None, auto_on=None, up_since=None, bypassed=None, changed=time.time())
     err = lower_killswitches()
     current = tunnel()
+    if current:  # in the journal of whoever asked (panel: mars-shell, bar: waybar, daemon)
+        log(f"mars-vpn: disconnecting {current}")
     return (systemctl("stop", wg_unit(current)) if current else None) or err
 
 

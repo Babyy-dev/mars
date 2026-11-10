@@ -116,7 +116,10 @@ class Daemon:
 
     def network(self):
         ssid = current_wifi()
-        if ssid != self.ssid:
+        # None is a moment between networks, or iwd busy with another interface (a hotspot's
+        # ap0 coming and going): not a network to act on. Coming back to the same one after it
+        # is no change, so a flap can't count as arriving on a trusted network.
+        if ssid is not None and ssid != self.ssid:
             self.ssid = ssid
             self.on_network(ssid)
             self.fetch_exit()
@@ -132,6 +135,7 @@ class Daemon:
             key = target()
             if not key:
                 return
+            log(f"mars-vpn: {ssid} isn't trusted; connecting to {key}")
             err = connect_to(key, auto=True)
             self.up = tunnel()
             if err:
@@ -140,6 +144,8 @@ class Daemon:
             else:
                 notify("VPN on", f"{ssid} isn't a trusted network · {key_title(key)}")
         elif trusted and intended and state.get("auto_on"):
+            log(f"mars-vpn: {ssid} is trusted and {intended} was turned on for an untrusted network; "
+                "disconnecting")
             disconnect()
             self.up = None
             notify("VPN off", f"{ssid} is trusted", "network-vpn-disconnected-symbolic")
