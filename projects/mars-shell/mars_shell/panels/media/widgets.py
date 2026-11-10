@@ -1,6 +1,6 @@
 """The panel's moving parts: the shared Beat they step on, the flowing Backdrop, the
-Marquee title, FadeEdges for the lyrics, and Moving (a child shifted and scaled on
-springs: the skip arrows' dart, the play glyph's pop, the cover settling when paused).
+Marquee title and FadeEdges for the lyrics. (What moves on springs, the skip arrows'
+dart, the play glyph's pop, the cover settling when paused, is shared: motion.Nudge.)
 """
 
 import math
@@ -8,15 +8,13 @@ import time
 
 from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
 
-from mars_shell.shared.motion import GLIDE, Spring
-
 # The backdrop's copies of the cover (see Backdrop): size against the card's longer
 # side, spin in degrees/s, how far its centre wanders, phase. The first covers the
 # whole card even turned; the rest swirl over it.
 BACKDROP_LAYERS = ((1.6, 2.5, 0.05, 0.0), (0.95, -4.0, 0.22, 2.1), (0.65, 6.0, 0.3, 4.2), (0.4, -8.0, 0.35, 5.5))
-BACKDROP_LIVE_BLUR = 30  # px: the moving copies are blurred together on the GPU, as Apple
-                         # does, so they melt into one another. Only on frames that are
-                         # drawn: while it flows, ANIMATION_FPS; paused, none.
+BACKDROP_LIVE_BLUR = 30  # px: the moving copies are blurred together on the GPU, so
+                         # they melt into one another. Only on frames that
+                         # are drawn: while it flows, ANIMATION_FPS; paused, none.
 BACKDROP_FADE = 1.2  # s for a new cover to blend in
 BACKDROP_EASE = 0.8  # s for its drift to settle when the music pauses, or pick up again
 # Everything that flows (backdrop, wave, title) steps on one shared timer (see Beat):
@@ -76,88 +74,8 @@ class Beat:
 BEAT = Beat(ANIMATION_FPS)
 
 
-class Moving(Gtk.Widget):
-    """Its one child, shifted sideways and scaled about its centre on springs (no
-    overshoot: GLIDE), drawn through a snapshot transform so nothing around it moves."""
-
-    __gtype_name__ = "MarsMediaMoving"
-
-    def __init__(self, child: Gtk.Widget, **kw):
-        super().__init__(layout_manager=Gtk.BinLayout(), **kw)
-        child.set_parent(self)
-        self.child = child
-        self.x = Spring.feel(GLIDE, 0.0)
-        self.scale = Spring.feel(GLIDE, 1.0)
-        self.tick = None
-        self.last = None
-
-    def do_dispose(self):
-        self.settle()
-        if self.child is not None:
-            self.child.unparent()
-            self.child = None
-
-    def dart(self, direction: int, px: float = 6.0) -> None:
-        """A quick shove that way and back: with critical damping, a kick of speed
-        v peaks at v / (w e), so this one peaks at px."""
-        self.x.speed += direction * px * math.sqrt(self.x.k) * math.e
-        self.run()
-
-    def pop(self, start: float = 0.72) -> None:
-        """Grow back into place from smaller (a glyph that just changed)."""
-        self.scale.jump(start)
-        self.scale.target = 1.0
-        self.run()
-
-    def set_scale(self, scale: float, animate: bool = True) -> None:
-        if not animate:
-            self.scale.jump(scale)
-            self.queue_draw()
-            return
-        if scale != self.scale.target or self.tick is not None:
-            self.scale.target = scale
-            self.run()
-
-    def settle(self) -> None:
-        """Jump to where it's going (a hidden panel has no frames to finish on)."""
-        if self.tick is not None:
-            self.remove_tick_callback(self.tick)
-            self.tick = None
-        self.x.jump(0.0)
-        self.scale.jump(self.scale.target)
-
-    def run(self) -> None:
-        if self.tick is None:
-            self.last = None
-            self.tick = self.add_tick_callback(self.on_tick)
-
-    def on_tick(self, _widget, clock) -> bool:
-        now = clock.get_frame_time() / 1e6
-        dt = min(0.05, now - self.last) if self.last else 1 / 60
-        self.last = now
-        moving = self.x.step(dt) | self.scale.step(dt)
-        self.queue_draw()
-        if moving:
-            return GLib.SOURCE_CONTINUE
-        self.tick = None
-        return GLib.SOURCE_REMOVE
-
-    def do_snapshot(self, snap) -> None:
-        x, s = self.x.value, self.scale.value
-        if abs(x) < 1e-3 and abs(s - 1) < 1e-4:
-            self.snapshot_child(self.child, snap)
-            return
-        w, h = self.get_width(), self.get_height()
-        snap.save()
-        snap.translate(Graphene.Point().init(w / 2 + x, h / 2))
-        snap.scale(s, s)
-        snap.translate(Graphene.Point().init(-w / 2, -h / 2))
-        self.snapshot_child(self.child, snap)
-        snap.restore()
-
-
 class Backdrop(Gtk.Widget):
-    """The card's background, Apple Music's way: copies of the cover at
+    """The card's background: copies of the cover at
     different sizes, each turning slowly about its own drifting point, blurred
     so only its colours are left, flowing. It flows with the music: settling
     to a stop when it pauses (and then costing nothing), picking up when it
@@ -268,9 +186,9 @@ class FadeEdges(Gtk.Widget):
 
 
 class Marquee(Gtk.Widget):
-    """One line of text that, when it doesn't fit, scrolls sideways the way
-    Apple's Now Playing does: it rests, glides left until a second copy has
-    taken its place, then rests again. The edge it's sliding past fades out."""
+    """One line of text that, when it doesn't fit, scrolls sideways: it
+    rests, glides left until a second copy has taken its place, then rests
+    again. The edge it's sliding past fades out."""
 
     def __init__(self, *css_classes: str):
         super().__init__(hexpand=True, overflow=Gtk.Overflow.HIDDEN)

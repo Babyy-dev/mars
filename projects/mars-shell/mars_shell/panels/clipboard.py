@@ -32,15 +32,15 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
+from mars_shell.shared.motion import Glide, Presence
+from mars_shell.shared.tokens import PILL, SHADOW_ROOM, SMALL
 from mars_shell.shared.window import layer_window, set_margin
 from mars_shell.panel import Panel
 
 CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
-WIDTH = 840  # includes the 20px CSS margins -> 800px box, same as anyrun
-LIST_HEIGHT = 339  # fixed, so the box is 465px tall like anyrun (126px of it is search/footer)
+WIDTH = 800 + 2 * SHADOW_ROOM[0]  # an 800px box, same as the launcher, and its shadow's room (CSS margins)
+LIST_HEIGHT = 339  # fixed: the box is 465px tall (126px of it is search/footer)
 THUMB_W, THUMB_H = 320, 140
-SCROLL_MS = 160       # arrow-key scroll animation
 PASTE_DELAY_MS = 120  # let focus return to the previous window before Ctrl+V
 
 # "[[ binary data 34 KiB png 1200x800 ]]"
@@ -54,15 +54,14 @@ FILE_KINDS = {
 }
 ICON_TEXT, ICON_FILE, ICON_FOLDER, ICON_IMAGE = "󰅍", "󰈔", "󰉋", "󰋩"
 
-# One horizontal inset (16px) for the search icon, row icons and footer, and
+# One horizontal inset (16px) for the search icon, row icons and the key hints, and
 # equal vertical rhythm top and bottom, so everything lines up in one column.
-CSS = """
-.main   { padding: 10px; margin: 20px; }  /* a shared .glass; rows nest in its corners; the margin is the shadow's room */
-.thumb  { border-radius: 6px; margin-top: 6px; }
-.swatch { min-width: 16px; min-height: 16px; margin: 0 3px; border-radius: 99px; }
+CSS = f"""
+.main   {{ margin: {SHADOW_ROOM[1]}px {SHADOW_ROOM[0]}px {SHADOW_ROOM[2]}px; }}  /* a shared .glass.padded; rows nest in its corners; the margin is the shadow's room */
+.thumb  {{ border-radius: {SMALL}px; margin-top: 6px; }}
+.swatch {{ min-width: 16px; min-height: 16px; margin: 0 3px; border-radius: {PILL}px; }}
 
-.footer       { min-height: 22px; padding: 0 16px; margin: 0; }
-.footer label { font-size: 11px; color: alpha(@fg, 0.5); }
+.hint   {{ min-height: 22px; padding: 0 16px; }}  /* its labels are shared .captions */
 """
 
 KEY_HINTS = "↵ paste   ⇧↵ copy   del remove   esc close"
@@ -181,14 +180,12 @@ class ClipboardPanel(Panel):
         self.items: list[Item] = []
         self.gen = 0              # bumped on every open/close: stale thumbnail threads stop
         self.query: list[str] = []
-        self.scroll_anim = None   # (start, target, t0)
-        self.scroll_tick = None
 
     def build(self):
         """The window, once; on_show() fills it on every open."""
         win = self.win = layer_window(self.host, "clipboard", anchors="t")
 
-        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"])
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded", "main"])
         main.set_size_request(WIDTH, -1)
         self.presence = Presence(main, origin=(0.5, 0.35))
         win.set_child(self.presence)
@@ -212,18 +209,20 @@ class ClipboardPanel(Panel):
             propagate_natural_height=True,
             child=self.listbox,
         )
+        self.glide = Glide(self.scroller)  # arrow keys scroll the selection into view
         main.append(elastic(self.scroller))
         main.append(Gtk.Box(css_classes=["divider"]))
 
-        footer = Gtk.Box(css_classes=["footer"])
-        footer.append(Gtk.Label(label=KEY_HINTS, hexpand=True, xalign=0))
-        self.count = Gtk.Label(xalign=1)
-        footer.append(self.count)
-        main.append(footer)
+        hint = Gtk.Box(css_classes=["hint"])
+        hint.append(Gtk.Label(label=KEY_HINTS, css_classes=["caption"], hexpand=True, xalign=0))
+        self.count = Gtk.Label(css_classes=["caption"], xalign=1)
+        hint.append(self.count)
+        main.append(hint)
 
     def on_show(self, args):
-        # same spot as anyrun: its layer sits at 20% with 50px padding; ours has a 20px CSS margin
-        set_margin(self.win, "t", int(focused_monitor_height() * 0.2) + 50 - 20)
+        # same spot as the launcher: 50px under 20% of the screen; ours has the shadow's
+        # room as a CSS margin
+        set_margin(self.win, "t", int(focused_monitor_height() * 0.2) + 50 - SHADOW_ROOM[1])
         self.query = []
         try:
             self.items = load_items()
@@ -241,7 +240,7 @@ class ClipboardPanel(Panel):
     def on_hide(self):
         """Drop the history and its thumbnails: all that waits closed is the empty window."""
         self.gen += 1
-        self.scroll_anim = None
+        self.glide.stop()
         self.search.set_text("")
         self.listbox.remove_all()
         self.items = []
@@ -350,8 +349,7 @@ class ClipboardPanel(Panel):
         visible = self.visible_rows()
         self.update_count(len(visible))
         if jump:  # new search: start at the top without animating
-            self.scroll_anim = None
-            self.scroller.get_vadjustment().set_value(0)
+            self.glide.to(0, animate=False)
         self.select(visible[0] if visible else None)
 
     def select(self, row):
@@ -361,39 +359,8 @@ class ClipboardPanel(Panel):
         self.listbox.select_row(row)
         # keep the selected row in view without moving focus off the search box
         ok, bounds = row.compute_bounds(self.listbox)
-        if not ok:
-            return
-        adj = self.scroller.get_vadjustment()
-        view = self.scroll_anim[1] if self.scroll_anim else adj.get_value()  # where we're heading
-        top, bottom = bounds.origin.y, bounds.origin.y + bounds.size.height
-        if top < view:
-            self.scroll_to(top)
-        elif bottom > view + adj.get_page_size():
-            self.scroll_to(bottom - adj.get_page_size())
-
-    def scroll_to(self, target: float):
-        """Ease the list to `target` (ease-out cubic) instead of jumping."""
-        adj = self.scroller.get_vadjustment()
-        target = max(adj.get_lower(), min(target, adj.get_upper() - adj.get_page_size()))
-        clock = self.scroller.get_frame_clock()
-        if clock is None:
-            adj.set_value(target)
-            return
-        self.scroll_anim = (adj.get_value(), target, clock.get_frame_time())
-        if self.scroll_tick is None:
-            self.scroll_tick = self.scroller.add_tick_callback(self.on_scroll_tick)
-
-    def on_scroll_tick(self, _widget, clock):
-        if self.scroll_anim is None:
-            self.scroll_tick = None
-            return GLib.SOURCE_REMOVE
-        start, target, t0 = self.scroll_anim
-        t = min(1.0, (clock.get_frame_time() - t0) / (SCROLL_MS * 1000))
-        self.scroller.get_vadjustment().set_value(start + (target - start) * (1 - (1 - t) ** 3))
-        if t >= 1.0:
-            self.scroll_anim = self.scroll_tick = None
-            return GLib.SOURCE_REMOVE
-        return GLib.SOURCE_CONTINUE
+        if ok:
+            self.glide.into_view(bounds.origin.y, bounds.origin.y + bounds.size.height)
 
     def move(self, step: int):
         visible = self.visible_rows()

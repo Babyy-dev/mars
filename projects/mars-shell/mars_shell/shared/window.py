@@ -3,6 +3,8 @@
 from gi.repository import Gdk, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
+from .motion import Presence
+
 LAYERS = {"overlay": LayerShell.Layer.OVERLAY, "top": LayerShell.Layer.TOP}
 KEYBOARD = {"exclusive": LayerShell.KeyboardMode.EXCLUSIVE,
             "on-demand": LayerShell.KeyboardMode.ON_DEMAND,
@@ -12,6 +14,9 @@ EDGES = {"t": LayerShell.Edge.TOP, "b": LayerShell.Edge.BOTTOM,
 
 WAYBAR_HEIGHT = 30  # panels hang just below the bar...
 GAP = 8             # ...with this much air above and beside them
+LIFT = -8           # px a card under the bar rises into it as it leaves (Presence's lift)
+LAYER_FADE_MS = 160 # Hyprland's fade of a layer (windows.lua, layersOut): a panel that
+                    # unmaps at once (animate_leave = False) has gone by then
 
 
 def layer_window(app: Gtk.Application, name: str, *, layer: str = "overlay",
@@ -63,3 +68,27 @@ def set_monitor(win: Gtk.Window, connector: str | None) -> None:
         if monitors.get_item(i).get_connector() == connector:
             LayerShell.set_monitor(win, monitors.get_item(i))
             return
+
+
+def popover(panel, card: Gtk.Widget, *, side: str = "end", origin=None) -> Gtk.Box:
+    """The usual panel: a transparent full-screen layer (mars-<panel.name>) with `card`
+    hanging under the bar at its right (side="end") or left ("start") end, growing out of
+    that top corner (origin: another one, as Presence takes it), and a click anywhere
+    else closing it, like a popover. Sets panel.win and panel.presence; returns the root
+    (for something else on the layer)."""
+    win = panel.win = layer_window(panel.host, panel.name)
+    root = Gtk.Box()
+    win.set_child(root)
+    on_click_outside(root, panel.hide)
+    end = side == "end"
+    presence = panel.presence = Presence(card, origin=origin or ((1.0 if end else 0.0), 0.0), lift=LIFT)
+    presence.set_hexpand(True)
+    presence.set_halign(Gtk.Align.END if end else Gtk.Align.START)
+    presence.set_valign(Gtk.Align.START)
+    presence.set_margin_top(WAYBAR_HEIGHT + GAP)
+    if end:
+        presence.set_margin_end(GAP)
+    else:
+        presence.set_margin_start(GAP)
+    root.append(presence)
+    return root

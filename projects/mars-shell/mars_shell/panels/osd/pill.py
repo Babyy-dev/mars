@@ -10,7 +10,7 @@ import gi
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango, PangoCairo  # noqa: E402
 
-from mars_shell.shared.tokens import BODY, FONT_TEXT_NAME  # noqa: E402
+from mars_shell.shared.tokens import BODY, FONT_TEXT_NAME, TRACK_ALPHA  # noqa: E402
 
 from . import icons  # noqa: E402
 from .icons import ICON, capsule  # noqa: E402
@@ -18,7 +18,6 @@ from .icons import ICON, capsule  # noqa: E402
 ICON_X = 18          # the icon's left edge in the pill
 BAR_X0, BAR_END = 54, 62  # bar's left edge; room right of it for the number
 TEXT_END = 22        # room right of a message, or of a bar with no number
-TRACK_ALPHA = 0.18   # the bar's empty part
 
 # an "off" icon -> the "on" icon it's drawn as, with a slash through it (so on and
 # off are visibly the same thing); and "on" icons drawn as another one

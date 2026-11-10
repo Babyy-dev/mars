@@ -4,7 +4,7 @@ WIDTH = 340
 LIST_MAX = 560          # px of devices before the lists scroll
 
 GLYPH_ON, GLYPH_OFF, GLYPH_CONNECTED = "\U000F00AF", "\U000F00B2", "\U000F00B1"
-GLYPH_BACK, GLYPH_INFO = "\U000F0141", "\U000F02FD"
+GLYPH_INFO = "\U000F02FD"
 GLYPH_DEVICE = "\U000F00AF"  # one we can't place
 # Device1.Icon -> its glyph
 GLYPHS = {
@@ -27,13 +27,10 @@ def battery(percent: int) -> str:
     return f"{BATTERY[min(4, (percent + 12) // 25)]}  {percent}%"
 
 
+# The card is a shared .glass.padded; rows, fields, buttons, switches, the sub-pages and the
+# pairing code's box (.ask, under its device's row) are shared too.
 CSS = """
-.main { padding: 10px; }  /* a shared .glass; rows, fields, buttons, switches are shared */
-
-/* the list's header (shared .headerbox) carries the discovery spinner at its right */
-
-/* a pairing's code, opened under its device's row (in line with its name) */
-.ask { padding: 0 10px 10px 48px; }
+/* a pairing's code, in that box */
 .code { letter-spacing: 3px; margin: 2px 0 4px; }
 .ask .buttons { margin-top: 8px; }
 

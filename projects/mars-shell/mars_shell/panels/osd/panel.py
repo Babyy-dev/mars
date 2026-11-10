@@ -17,24 +17,25 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.audio import Audio
-from mars_shell.shared.motion import GLIDE, POP, SNAP, WOBBLE, Presence, Spring
+from mars_shell.shared.motion import GLIDE, POP, SNAP, STRETCH, TRACK, WOBBLE, Presence, Spring, Ticker
+from mars_shell.shared.tokens import SHADOW_ROOM
 from mars_shell.shared.window import layer_window, set_margin
 
 from .actions import ACTIONS, MIXED, act, set_level
 from .pill import BAR_END, BAR_X0, SLASHED, Pill, base_of
 
 PILL_W, PILL_H = 264, 50  # the pill at rest, logical px
-ROOM_X = 52          # around it: room to stretch into (STRETCH_MAX) and for its shadow
-ROOM_TOP, ROOM_BOTTOM = 24, 48  # the shadow falls down (tokens.SHADOW)
+STRETCH_MAX = 16     # px the pill can stretch, however hard it's pushed
+# Its window is just the pill and this room around it: to stretch into (STRETCH_MAX) and
+# for its shadow (what it reaches past the pill: tokens.SHADOW_ROOM)
+ROOM_X = STRETCH_MAX + SHADOW_ROOM[0]
+ROOM_TOP, ROOM_BOTTOM = SHADOW_ROOM[1], SHADOW_ROOM[2]
 BOTTOM = 112         # from the screen's bottom edge to the pill's
 LIFT = 6             # px it rises as it comes in (and sinks as it goes)
 HOLD = 1.5           # s it stays after the last change
 
-# the OSD's own feels, as (response s, damping); the rest are shared.motion's
-STRETCH = (0.275, 0.37)  # the rubber band: bouncy on the way back
-TRACK = (0.168, 1.0)     # the bar under a finger: follows it closely, still not a jump
+# its feels are shared.motion's (the rubber band is STRETCH, the bar under a finger TRACK)
 STRETCH_KICK = 230   # px/s each push past the end adds
-STRETCH_MAX = 16     # px the pill can stretch, however hard it's pushed
 POP_KICK = 4.4       # 1/s: ~11% bigger (on) or smaller (off) at the peak
 WOBBLE_KICK = 2.8    # rad/s: ~4 degrees each way at first
 ICON_HIT = 46        # px from the left that count as tapping the icon
@@ -50,8 +51,7 @@ class OsdPanel(Panel):
         self.colors = None        # the theme's mtime the pill's colors are from
         self.hide_at = 0.0
         self.hide_pending = False
-        self.tick_id = 0
-        self.last_frame = None
+        self.ticker = None        # the springs' frame loop, on the pill (made in build)
         self.bar = Spring.feel(GLIDE)          # the level, 0..1
         self.stretch = Spring.feel(STRETCH)    # px past rest, toward push_dir (+1 right, -1 left)
         self.push_dir = 1
@@ -81,6 +81,7 @@ class OsdPanel(Panel):
         self.pill.set_halign(Gtk.Align.START)
         self.pill.set_valign(Gtk.Align.START)
         stage.append(self.pill)
+        self.ticker = Ticker(self.pill, self.step)
         # it rises out of, and sinks back toward, the middle of its bottom edge
         self.presence = Presence(stage, origin=(0.5, (ROOM_TOP + PILL_H) / height), lift=LIFT,
                                  cache=False)  # its bar keeps gliding while it enters
@@ -114,9 +115,7 @@ class OsdPanel(Panel):
         self.hide_pending = False
         self.hovered = False
         self.drag = None
-        if self.tick_id:  # an unmapped widget gets no more frames: settle now
-            self.pill.remove_tick_callback(self.tick_id)
-            self.tick_id = 0
+        self.ticker.stop()  # an unmapped widget gets no more frames: settle now
         self.grow.target = self.stretch.target = 0.0
         for spring in self.springs():
             spring.jump(spring.target)
@@ -339,14 +338,10 @@ class OsdPanel(Panel):
                 self.pop, self.wobble)
 
     def animate(self) -> None:
-        if not self.tick_id and self.shown:
-            self.last_frame = None
-            self.tick_id = self.pill.add_tick_callback(self.tick)
+        if self.shown:
+            self.ticker.run()
 
-    def tick(self, widget, clock) -> bool:
-        now = clock.get_frame_time() / 1e6
-        dt = min(0.05, now - self.last_frame) if self.last_frame else 1 / 60
-        self.last_frame = now
+    def step(self, dt: float) -> bool:
         moving = False
         for spring in self.springs():
             moving |= spring.step(dt)
@@ -356,11 +351,8 @@ class OsdPanel(Panel):
                 and self.state and self.state["base"] != "padlock"):
             self.slash.jump(0.0)
         self.place()
-        widget.queue_draw()
-        if not moving:
-            self.tick_id = 0
-            return GLib.SOURCE_REMOVE
-        return GLib.SOURCE_CONTINUE
+        self.pill.queue_draw()
+        return moving
 
     def place(self) -> None:
         """Size and place the pill for the current stretch: longer toward the push and

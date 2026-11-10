@@ -27,15 +27,13 @@ def percent(volume: float) -> str:
     return f"{round(volume * 100)}%"
 
 
+# The card is a shared .glass.padded; rows, groups, sliders and the mute badge (a shared
+# button.badge) are shared too.
 CSS = """
-.main { padding: 10px; }  /* a shared .glass; rows, groups, sliders are shared */
-
 /* a level: the mute badge, the slider, the number; the slider sits in the row's middle
    (the shared one has room above for marks, which these don't have) */
 .level scale { padding: 0 6px 0 4px; }
 .level .value { min-width: 38px; margin-left: 2px; }
-.lead.badge.toggle:hover { background-color: alpha(@fg, 0.2); }
-.lead.badge.toggle.on:hover { background-color: shade(@accent, 1.08); }
 
 /* a playing app: its icon, its name and level over its slider */
 .app { padding-top: 7px; padding-bottom: 6px; }

@@ -14,7 +14,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
+from mars_shell.shared.motion import FADE, Glide, Presence
 from mars_shell.shared.window import layer_window, set_keyboard, set_margin, set_monitor
 
 from .data import (ALL, DATA, FREQUENT, GROUPS, KAOMOJI, KAOMOJI_DATA, KITCHEN, USES_KEPT, Emoji, Mix,
@@ -26,7 +26,7 @@ from .style import CSS, LIST_HEIGHT, PAD_L, PAD_T, POP_H, POP_W
 
 CARET_SOCK = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mars-caret.sock"  # projects/mars-caret
 TYPE_DELAY_MS = 60   # after the picker is gone: let focus return to the app before typing
-LEAVE_S = 0.16       # about how long the card takes to leave (shared LEAVE/FADE springs)
+LEAVE_S = FADE[0]    # about how long the card takes to leave: its fade (Presence's FADE spring)
 EVERYWHERE = cairo.Region(cairo.RectangleInt(0, 0, 1 << 15, 1 << 15))
 
 
@@ -85,7 +85,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
 
         # The card: its own surface, sized to fit, placed by margins from the top left.
         win = self.win = layer_window(self.host, "emoji", anchors="tl")
-        pop = self.pop = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"])
+        pop = self.pop = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded", "main"])
         self.presence = Presence(pop)
         win.set_child(self.presence)
         self.overlay = Gtk.Overlay()   # for the skin tone strip
@@ -109,6 +109,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                            vscrollbar_policy=Gtk.PolicyType.EXTERNAL, child=self.listview,
                                            min_content_height=LIST_HEIGHT, max_content_height=LIST_HEIGHT)
+        self.glide = Glide(self.scroller)  # the selection, scrolled into view (grid.py)
         vadj = self.scroller.get_vadjustment()
         vadj.connect("value-changed", self.on_scrolled)
         self.sticky = Gtk.Label(css_classes=["header", "sticky"], xalign=0, valign=Gtk.Align.START,
@@ -139,7 +140,8 @@ class EmojiPanel(Grid, Kitchen, Panel):
         tabs = Gtk.Box(css_classes=["tabs"], homogeneous=True)
         self.tab_buttons = {}
         for key, icon, title in [FREQUENT, ALL, *GROUPS, KAOMOJI, KITCHEN]:
-            b = Gtk.Button(label=icon, tooltip_text=title, can_focus=False, focus_on_click=False)
+            b = Gtk.Button(label=icon, tooltip_text=title, css_classes=["bare"], can_focus=False,
+                           focus_on_click=False)
             if key in ("frequent", "all"):
                 b.add_css_class("sym")
             elif key == "kaomoji":
@@ -150,7 +152,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         content.append(tabs)
 
         # skin tone strip (hidden until asked for)
-        self.strip = Gtk.Box(css_classes=["tones"], halign=Gtk.Align.START, valign=Gtk.Align.START, visible=False)
+        self.strip = Gtk.Box(css_classes=["glass", "packed", "tones"], halign=Gtk.Align.START, valign=Gtk.Align.START, visible=False)
         self.strip_cells = []
         for i in range(6):
             lab = Gtk.Label()

@@ -257,8 +257,8 @@ class LockPaint:
             draw_control(cr, glyph, lerp(x0, x1, t), lerp(y0, y1, t), lerp(1.0, 1.25, u))
 
     def paint_lyrics(self, cr, alpha: float):
-        """On the flipped card (already scaled to CARD): the lines as Apple Music
-        sets them, bold, the one being sung bright, gliding up as they're sung."""
+        """On the flipped card (already scaled to CARD): the lines set bold, the one being
+        sung bright, gliding up as they're sung."""
         import cairo
         n, pad, gap = CARD, 36, 14
         if not self.lyrics:

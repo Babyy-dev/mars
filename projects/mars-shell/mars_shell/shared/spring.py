@@ -38,7 +38,7 @@ class Spring:
 
 
 def stiffness(response: float, damping: float) -> tuple[float, float]:
-    """Apple's way to describe a spring -> (k, c). response: seconds for one undamped
+    """A spring described by response and damping -> (k, c). response: seconds for one undamped
     swing; damping: 1 settles without overshoot, lower overshoots more."""
     w = 2 * math.pi / response
     return w * w, 2 * damping * w
@@ -54,3 +54,8 @@ GLIDE = (0.30, 1.0)    # a value moving (a bar, a number): no overshoot
 SNAP = (0.25, 0.55)    # a toggle's mark (a slash, a shackle): fast, ~15% overshoot
 POP = (0.24, 0.30)     # an icon reacting to a toggle: springy
 WOBBLE = (0.21, 0.20)  # a little head-shake: a few quick, dying swings
+PRESS = (0.15, 1.0)    # a control sinking under the finger and back up (motion.press)
+STRETCH = (0.275, 0.37)  # a rubber band let go (the OSD pulled past its end): bouncy back
+TRACK = (0.168, 1.0)   # a level following a finger: closely, still not a jump
+LEAD = (0.22, 1.0)     # the front edge of a pill sliding to a new place (the bar's workspace)...
+TRAIL = (0.38, 1.0)    # ...and its back edge, behind it: it stretches as it goes, then gathers

@@ -20,6 +20,7 @@ import time
 
 from gi.repository import Gdk, GLib, Graphene, Gtk
 
+from .motion import Ticker
 from .spring import GLIDE, Spring
 
 RESIST = 0.55         # the rubber band: d * (1 - 1 / (x * RESIST / d + 1)) for a pull x, height d
@@ -45,8 +46,7 @@ class Elastic(Gtk.Widget):
         self.spring = Spring.feel(GLIDE)
         self.pull = 0.0        # finger travel past the edge (signed like the offset)
         self.held = False      # being pulled now
-        self.tick = None
-        self.last = None
+        self.ticker = Ticker(self, self.on_step)
         self.let_go_timer = 0
         self.fling_until = 0.0
         self.seen = None       # (value, time) of the scroller's last position, for its speed
@@ -136,14 +136,10 @@ class Elastic(Gtk.Widget):
     # ── motion ──
 
     def run(self):
-        if self.tick is None:
-            self.last = None
-            self.tick = self.add_tick_callback(self.on_tick)
+        self.ticker.run()
 
     def stop(self):
-        if self.tick is not None:
-            self.remove_tick_callback(self.tick)
-            self.tick = None
+        self.ticker.stop()
 
     def settle(self):
         """Back in place at once (it's going away, or being taken over)."""
@@ -154,16 +150,10 @@ class Elastic(Gtk.Widget):
         self.held, self.pull = False, 0.0
         self.spring.jump(0.0)
 
-    def on_tick(self, _widget, clock) -> bool:
-        now = clock.get_frame_time() / 1e6
-        dt = min(0.05, now - self.last) if self.last else 1 / 60
-        self.last = now
+    def on_step(self, dt) -> bool:
         moving = self.spring.step(dt)
         self.queue_draw()
-        if moving:
-            return GLib.SOURCE_CONTINUE
-        self.tick = None
-        return GLib.SOURCE_REMOVE
+        return moving
 
     def do_snapshot(self, snap):
         offset = self.spring.value

@@ -17,7 +17,7 @@ three runs took 20-35). With no mars-shell running the action still happens
 startup and never unloads it, so even the first key press shows at once.
 
 The pill is the shared glass near the bottom of the screen, and everything in it moves
-on springs, as Apple's do:
+on springs:
   - the bar and its number glide to a new level and settle without overshooting;
     holding a key, they follow smoothly instead of stepping
   - pushing past 0% or 100% stretches the pill toward the push, and it springs back

@@ -7,17 +7,20 @@ styled by CSS below, part of the shared look (theme.py).
 
 from gi.repository import Gtk, Pango
 
-from .tokens import CONTROL, DIVIDER, FILL, FONT_MONO, HOVER, INNER, PILL, SECONDARY, SECONDARY_ALPHA, SELECTED
+from .tokens import (BADGE_ALPHA, CONTROL, DIVIDER, FILL, FONT_MONO, HOVER, INNER, PILL, SECONDARY,
+                     SECONDARY_ALPHA, SELECTED, SLIDE_MS, STATE_MS, TERTIARY_ALPHA)
 
 END = Pango.EllipsizeMode.END
 GLYPH_NEXT = "\U000F0142"
+GLYPH_BACK = "\U000F0141"
+TEXT_INDENT = 48  # px from a row's edge to its text, past the lead: row padding 10 + lead 28 + gap 10
 
 # Shared like everything else in the design system: theme.py adds this to BASE, so any
 # panel can use rows without asking for them.
 CSS = f"""
 .group {{ background-color: alpha(@fg, {FILL}); border-radius: {INNER}px; }}
 separator.sep {{ min-height: 1px; background-color: alpha(@fg, {DIVIDER}); margin: 0 10px; }}
-separator.sep.indent {{ margin-left: 48px; }}  /* row padding 10 + lead 28 + its gap 10 */
+separator.sep.indent {{ margin-left: {TEXT_INDENT}px; }}  /* inset hairline, starting at the text */
 .row  {{ padding: 0 10px; min-height: 36px; }}
 .row.tall  {{ min-height: 48px; }}
 .row.short {{ min-height: 32px; }}
@@ -25,16 +28,25 @@ separator.sep.indent {{ margin-left: 48px; }}  /* row padding 10 + lead 28 + its
 .row.pending {{ background-color: alpha(@fg, {SELECTED}); }}
 
 .lead {{ min-width: 28px; margin-right: 10px; font-family: {FONT_MONO}; font-size: 16px; color: alpha(@fg, 0.75); }}
-.lead.badge {{
-  min-height: 28px; border-radius: {PILL}px; font-size: 15px;
-  background-color: alpha(@fg, 0.13); color: alpha(@fg, 0.85);
-  transition: background-color 180ms ease, color 180ms ease;
+/* a badge: a round glyph, filled with @accent when it's on. As a row's lead (a label), or
+   a button of its own (button.badge: a toggle, Do Not Disturb). No background-image: GTK's
+   own theme paints a gradient on every button, over the fill (the "on" accent included). */
+.badge, .lead.badge, button.badge {{
+  min-width: 28px; min-height: 28px; padding: 0; border: none; box-shadow: none; outline: none;
+  background-image: none;
+  border-radius: {PILL}px; font-family: {FONT_MONO}; font-size: 15px;
+  background-color: alpha(@fg, {BADGE_ALPHA}); color: alpha(@fg, 0.85);
+  transition: background-color {STATE_MS}ms ease, color {STATE_MS}ms ease;
 }}
-.lead.badge.on    {{ background-color: @accent; color: @bg; }}
-.lead.badge.alert {{ background-color: @red; color: @bg; }}
+button.badge label {{ font-family: {FONT_MONO}; font-size: 15px; color: alpha(@fg, 0.85); }}
+.badge.on, .lead.badge.on, button.badge.on {{ background-color: @accent; color: @bg; }}
+button.badge.on label {{ color: @bg; }}
+.badge.alert, .lead.badge.alert {{ background-color: @red; color: @bg; }}
+button.badge:hover {{ background-color: alpha(@fg, {BADGE_ALPHA + HOVER}); }}
+button.badge.on:hover {{ background-color: shade(@accent, 1.08); }}
 
 .row .value {{ color: alpha(@fg, {SECONDARY_ALPHA}); margin-left: 8px; }}
-.chev   {{ min-width: 12px; margin-left: 6px; font-family: {FONT_MONO}; font-size: 12px; color: alpha(@fg, 0.4); }}
+.chev   {{ min-width: 12px; margin-left: 6px; font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .check  {{ min-width: 16px; margin-left: 8px; font-family: {FONT_MONO}; font-size: 14px; color: @accent; }}
 .trail  {{ margin-left: 10px; }}
 /* Geist's 13 px line box is 17 px tall (title + sub: 33): centred in an even row (32/36/48)
@@ -51,14 +63,13 @@ spinner {{ min-width: 14px; min-height: 14px; color: alpha(@fg, 0.55); }}
 .headerbox spinner {{ margin-right: 5px; }}
 .row spinner {{ margin-left: 8px; }}
 .footer {{ font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin: 6px 10px 0; }}
+/* something a row asks for, opened under it in line with its text (a Wi-Fi password, a
+   pairing code) */
+.ask {{ padding: 2px 10px 10px {TEXT_INDENT}px; }}
 
-/* sub-page navigation */
+/* sub-page navigation (Pages); button.back's reset and hover are theme.py's */
 .navbar {{ min-height: 28px; margin-bottom: 10px; }}
-button.back {{
-  background: transparent; border: none; box-shadow: none; outline: none;
-  min-height: 28px; padding: 0 8px 0 4px; margin: 0; border-radius: {CONTROL}px;
-}}
-button.back:hover {{ background-color: alpha(@fg, 0.08); }}
+button.back {{ min-height: 28px; padding: 0 8px 0 4px; margin: 0; border-radius: {CONTROL}px; }}
 button.back label {{ color: @accent; }}
 .navtitle {{ font-weight: 600; }}
 """
@@ -85,7 +96,7 @@ class Group:
 
     def add(self, widget: Gtk.Widget, indent: bool = False) -> Gtk.Widget:
         """indent: the hairline above it starts at the text column, past the lead icon
-        (Apple's inset separators, for rows that have one)."""
+        (an inset separator, for rows that have one)."""
         if self.count:
             self.box.append(Gtk.Separator(css_classes=["sep", "indent"] if indent else ["sep"]))
         self.box.append(widget)
@@ -143,3 +154,60 @@ class Row:
             # "released" only comes if no button inside the row took the click
             click.connect("released", lambda *_: on_click())
             self.widget.add_controller(click)
+
+
+class Pages:
+    """A card's pages: "main", and sub-pages that slide in from the right under a navbar
+    (a back button named after the main page, the page's title in the middle). Escape and
+    the back button call on_back(), which decides where back goes (usually go("main")).
+
+        self.pages = Pages(card, "Wi-Fi", self.back)
+        main = self.pages.page("main")
+        saved = self.pages.page("saved", "Saved Networks")   # saved.title, saved.back
+        self.pages.go("saved")       # slides in; go("main") slides back
+        self.pages.jump("main")      # no slide (on open)
+    """
+
+    def __init__(self, parent: Gtk.Box, back_label: str, on_back, *, vhomogeneous: bool = False,
+                 interpolate_size: bool = True):
+        self.back_label, self.on_back = back_label, on_back
+        self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=vhomogeneous,
+                               interpolate_size=interpolate_size, transition_duration=SLIDE_MS)
+        parent.append(self.stack)
+
+    def page(self, name: str, title: str | None = None) -> Gtk.Box:
+        page = box(True, valign=Gtk.Align.START)
+        if title is not None:
+            bar = Gtk.CenterBox(css_classes=["navbar"])
+            back = Gtk.Button(css_classes=["back"], valign=Gtk.Align.CENTER)
+            inner = box(False, spacing=2)
+            inner.append(label(GLYPH_BACK, "glyph", valign=Gtk.Align.CENTER))
+            back.label = label(self.back_label, valign=Gtk.Align.CENTER)
+            inner.append(back.label)
+            back.set_child(inner)
+            back.connect("clicked", lambda _b: self.on_back())
+            bar.set_start_widget(back)
+            page.title = label(title, "navtitle", ellipsize=END, max_width_chars=20)
+            bar.set_center_widget(page.title)
+            page.back = back
+            page.append(bar)
+        self.stack.add_named(page, name)
+        return page
+
+    @property
+    def current(self) -> str:
+        return self.stack.get_visible_child_name()
+
+    def go(self, name: str, forward: bool | None = None) -> None:
+        """Slide to `name`: in from the right (deeper), or back from the left. forward
+        defaults to "not main"."""
+        if forward is None:
+            forward = name != "main"
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if forward
+                                       else Gtk.StackTransitionType.SLIDE_RIGHT)
+        self.stack.set_visible_child_name(name)
+
+    def jump(self, name: str) -> None:
+        """Show `name` without a slide (as the card opens)."""
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.stack.set_visible_child_name(name)

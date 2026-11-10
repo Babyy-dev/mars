@@ -14,7 +14,7 @@ class Pages:
     # ── the details page ──
 
     def build_details(self):
-        page = self.details_page = self.page("details", "")
+        page = self.details_page = self.pages.page("details", "")
         self.d = {}
         self.action_group = Group(page)
         self.d["connect"] = Row("Connect", title_cls=("accent",), on_click=self.on_detail_connect)
@@ -133,12 +133,6 @@ class Pages:
         if not self.ask.get_parent():
             return GLib.SOURCE_REMOVE
         ok, bounds = self.ask.compute_bounds(self.lists)
-        if ok:
-            adj = self.scroll.get_vadjustment()
-            top = bounds.get_y() - 48  # its device's row
-            bottom = bounds.get_y() + bounds.get_height()
-            if bottom > adj.get_value() + adj.get_page_size():
-                adj.set_value(min(top, bottom - adj.get_page_size()))
-            elif top < adj.get_value():
-                adj.set_value(max(0, top))
+        if ok:  # from its device's row (48 px above it) to its bottom
+            self.glide.into_view(bounds.get_y() - 48, bounds.get_y() + bounds.get_height())
         return GLib.SOURCE_REMOVE

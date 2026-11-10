@@ -7,8 +7,9 @@ import time
 from gi.repository import GLib, Gdk, Gtk
 
 from mars_shell.panel import Panel
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.motion import Nudge
+from mars_shell.shared.tokens import CAPTION, DIVIDER, SLIDE_MS, TRACK_ALPHA
+from mars_shell.shared.window import popover
 
 from .system import (
     AC_PROFILE, FIRMWARE, GLYPHS, GLYPHS_CHARGING, HISTORY_HOURS, LIMIT_MIN, LIMIT_STEP,
@@ -25,28 +26,22 @@ NO_ACCESS = "No write access: run setup.sh to install the udev rule."
 LIMIT_DEBOUNCE_MS = 300  # don't hammer the EC while the slider is dragged
 CHEVRON = "\U000F0140"
 
-CSS = """
-.main { padding: 16px; }  /* a shared .glass; text roles, pills, tiles, the slider and
+CSS = f"""
+.main {{ padding: 16px; }}  /* a shared .glass; text roles, pills, tiles, the slider and
                                switches are shared too (mars_shell/shared/theme.py) */
-.batt-glyph { font-size: 34px; min-width: 40px; }
+.batt-glyph {{ font-size: 34px; min-width: 40px; }}
 
-.bar          { color: @fg; min-height: 8px; margin-top: 12px; }
-.bar.charging { color: @green; }
-.bar.low      { color: @red; }
-.chart        { color: @fg; }
-.axis label   { font-size: 10px; color: alpha(@fg, 0.4); }
+.bar          {{ color: @fg; min-height: 8px; margin-top: 12px; }}
+.bar.charging {{ color: @green; }}
+.bar.low      {{ color: @red; }}
+.chart        {{ color: @fg; }}
 
-button.expander {
-  background: transparent; border: none; box-shadow: none; outline: none;
-  padding: 0; margin-top: 8px; min-height: 0;
-}
-button.expander:hover .meta { color: alpha(@fg, 0.8); }
-.chevron      { font-size: 12px; color: alpha(@fg, 0.45); transition: transform 200ms ease; }
-.chevron.open { transform: rotate(180deg); }
+button.expander {{ margin-top: 8px; }}  /* a shared button.bare; its chevron a shared .minor */
+button.expander:hover .meta {{ color: alpha(@fg, 0.8); }}
 
-button.mode        { padding: 10px 0 8px; }  /* a kit .tile */
-button.mode .glyph { font-size: 20px; color: inherit; }
-button.mode .name  { font-size: 10px; margin-top: 2px; }
+button.mode        {{ padding: 10px 0 8px; }}  /* a kit .tile */
+button.mode .glyph {{ font-size: 20px; color: inherit; }}
+button.mode .name  {{ font-size: {CAPTION}px; margin-top: 2px; }}
 """
 
 
@@ -71,20 +66,10 @@ class PowerPanel(Panel):
         self.reading = False   # a gather() is out
 
     def build(self):
-        # A transparent full-screen layer: the panel sits in its top-right
-        # corner and a click anywhere else closes it, like a popover.
-        win = self.win = layer_window(self.host, "power")
-        self.root = Gtk.Box()
-        win.set_child(self.root)
-        on_click_outside(self.root, self.hide)
-
+        # under its bar icon in the top-right corner; a click anywhere else closes it
         self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"],
                             width_request=360)
-        self.presence = Presence(self.main, origin=(1.0, 0.0), lift=-8)
-        for prop, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
-            self.presence.set_property(prop, value)
-        self.root.append(self.presence)
+        popover(self, self.main)
 
         self.build_battery()
         if profile_choices():
@@ -113,6 +98,7 @@ class PowerPanel(Panel):
 
     def on_hide(self):
         self.history, self.history_at = [], 0.0
+        self.chevron.settle()  # a hidden panel has no frames to finish the turn on
 
     # ── sections ──
 
@@ -136,22 +122,23 @@ class PowerPanel(Panel):
         open_ = bool(load_state().get("details_open"))
         line = Gtk.Box()
         self.batt_footer = Gtk.Label(css_classes=["meta"], xalign=0, hexpand=True)
-        self.chevron = Gtk.Label(label=CHEVRON, css_classes=["chevron"] + (["open"] if open_ else []))
+        self.chevron = Nudge(Gtk.Label(label=CHEVRON, css_classes=["minor"]))  # turns over when open
+        self.chevron.set_angle(180 if open_ else 0, animate=False)
         line.append(self.batt_footer)
         line.append(self.chevron)
-        expander = Gtk.Button(child=line, css_classes=["expander"])
+        expander = Gtk.Button(child=line, css_classes=["bare", "expander"])
         expander.connect("clicked", self.on_expand)
         self.main.append(expander)
 
         self.revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
-                                     transition_duration=200, reveal_child=open_)
+                                     transition_duration=SLIDE_MS, reveal_child=open_)
         details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=12)
         self.chart = Gtk.DrawingArea(css_classes=["chart"], content_height=64)
         self.chart.set_draw_func(self.draw_chart)
         details.append(self.chart)
-        self.axis = Gtk.Box(css_classes=["axis"], homogeneous=True, margin_top=4)
+        self.axis = Gtk.Box(homogeneous=True, margin_top=4)
         for text, x in ((f"{HISTORY_HOURS}h ago", 0), (f"{HISTORY_HOURS // 2}h", 0.5), ("now", 1)):
-            self.axis.append(Gtk.Label(label=text, xalign=x))
+            self.axis.append(Gtk.Label(label=text, css_classes=["caption"], xalign=x))
         details.append(self.axis)
         self.chart_empty = Gtk.Label(label="Collecting history · the graph fills in over the day",
                                      css_classes=["meta"], xalign=0, wrap=True, max_width_chars=WRAP)
@@ -382,7 +369,7 @@ class PowerPanel(Panel):
     def on_expand(self, _button):
         open_ = not self.revealer.get_reveal_child()
         self.revealer.set_reveal_child(open_)
-        (self.chevron.add_css_class if open_ else self.chevron.remove_css_class)("open")
+        self.chevron.set_angle(180 if open_ else 0)
         save_state(details_open=open_ or None)
         if open_:
             self.history_at = 0  # reload now
@@ -445,7 +432,7 @@ class PowerPanel(Panel):
             cr.close_path()
             cr.fill()
 
-        cr.set_source_rgba(color.red, color.green, color.blue, 0.15)
+        cr.set_source_rgba(color.red, color.green, color.blue, TRACK_ALPHA)
         pill(0, width)
         cr.set_source_rgba(color.red, color.green, color.blue, 1)
         pill(0, width * capacity / 100)
@@ -472,7 +459,7 @@ class PowerPanel(Panel):
         # quiet guides: 50% and the charge limit
         cr.set_line_width(1)
         cr.set_dash([2, 3])
-        guides = [(50, 0.10)] + ([(area.limit, 0.25)] if getattr(area, "limit", 100) < 100 else [])
+        guides = [(50, DIVIDER)] + ([(area.limit, 0.25)] if getattr(area, "limit", 100) < 100 else [])
         for level, alpha in guides:
             y = round(xy(now, level)[1]) + 0.5
             cr.set_source_rgba(fg.red, fg.green, fg.blue, alpha)

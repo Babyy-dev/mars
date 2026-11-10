@@ -19,9 +19,9 @@ from gi.repository import Gio, GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.rows import Group, Row, box, label
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.rows import Group, Pages, Row, box, label
+from mars_shell.shared.tokens import GLASS_ALPHA, GLYPH, PAD
+from mars_shell.shared.window import popover
 
 from .files import import_files, remove_profiles
 from .lists import GLYPH_EARTH, GLYPH_HOME, NAV, Lists
@@ -36,30 +36,31 @@ WIDTH = 340
 REFRESH_MS = 1000
 ERROR_FOR = 8        # s an error stays in the status line
 PAGES = ("main", "places", "servers", "on-demand")
-GLYPH_BACK, GLYPH_OUT = "\U000F0141", "\U000F03CC"
+GLYPH_OUT = "\U000F03CC"
 
-CSS = """
-.main { padding: 10px; }  /* the card is the shared .glass; rows, switches, fields too */
-.lead.flag { font-size: 18px; color: @fg; transform: translateX(0.5px); }  /* a flag's ink: on the badge's centre */
-.footer + .header { margin-top: 10px; }      /* the footer's line box already adds air */
+# The card is a shared .glass.padded; rows, switches, fields and the sub-pages are shared too.
+CSS = f"""
+.lead.flag {{ font-size: 18px; color: @fg; transform: translateX(0.5px); }}  /* a flag's ink: on the badge's centre */
+.footer + .header {{ margin-top: 10px; }}      /* the footer's line box already adds air */
 
 /* the disclosure column: a chevron button, or an empty box holding its width */
-.spacer, button.icon.disclose { min-width: 24px; margin-right: -6px; }
-button.icon.open label { transform: rotate(90deg); }
-button.icon.minus { margin-right: -6px; }  /* centred on the chevrons' line, like .disclose */
-button.icon.minus label { font-size: 16px; color: @red; }
-button.plain.remove { margin-right: -8px; padding: 2px 8px; }
+.spacer, button.icon.disclose {{ min-width: 24px; margin-right: -6px; }}
+button.icon.open label {{ transform: rotate(90deg); }}  /* a country's cities showing (the list is rebuilt) */
+button.icon.minus {{ margin-right: -6px; }}  /* centred on the chevrons' line, like .disclose */
+button.icon.minus label {{ font-size: {GLYPH}px; color: @red; }}
+button.plain.remove {{ margin-right: -8px; padding: 2px 8px; }}
 
 /* the search field's icon on the lead column, its text where row titles start (81), and
    its clear button on the chevrons' line */
-entry.search-field { padding-left: 15px; padding-right: 7px; }
-entry.search-field > image:first-child { margin-right: 10px; transform: translateX(0.5px); }  /* + GTK's own 6 */
+entry.search-field {{ padding-left: 15px; padding-right: 7px; }}
+entry.search-field > image:first-child {{ margin-right: 10px; transform: translateX(0.5px); }}  /* + GTK's own 6 */
 
 /* sub-page lists: the scrollbar rides in the card's padding, not on the groups' edge */
-scrolledwindow.gutter { margin-right: -10px; }
-.gutter-in { margin-right: 10px; }
-scrolledwindow undershoot.top { background: linear-gradient(to bottom, alpha(@bg, 0.85), alpha(@bg, 0) 12px); }
-scrolledwindow undershoot.bottom { background: linear-gradient(to top, alpha(@bg, 0.85), alpha(@bg, 0) 12px); }
+scrolledwindow.gutter {{ margin-right: -{PAD}px; }}
+.gutter-in {{ margin-right: {PAD}px; }}
+/* the list fades out under the glass's own color at an edge it scrolls past */
+scrolledwindow undershoot.top {{ background: linear-gradient(to bottom, alpha(@bg, {GLASS_ALPHA}), alpha(@bg, 0) 12px); }}
+scrolledwindow undershoot.bottom {{ background: linear-gradient(to top, alpha(@bg, {GLASS_ALPHA}), alpha(@bg, 0) 12px); }}
 """
 
 
@@ -98,30 +99,21 @@ class VpnPanel(Lists, Panel):
     # ── window and pages ──
 
     def build(self):
-        win = self.win = layer_window(self.host, "vpn")
-        root = Gtk.Box()
-        win.set_child(root)
-        on_click_outside(root, self.hide)
-        card = box(True, "glass", "main", width_request=WIDTH)
-        self.presence = Presence(card, origin=(1.0, 0.0), lift=-8)
-        for prop, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
-            self.presence.set_property(prop, value)
-        root.append(self.presence)
-        self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=True, transition_duration=200)
-        card.append(self.stack)
+        card = box(True, "glass", "padded", width_request=WIDTH)
+        popover(self, card)
+        # all pages one height (vhomogeneous), so nothing resizes as they slide
+        self.pages = Pages(card, "VPN", lambda: self.go("main"), vhomogeneous=True, interpolate_size=False)
 
         main = self.build_main()
         # every other page gets exactly the main page's height (their lists scroll inside it)
-        height = main.measure(Gtk.Orientation.VERTICAL, WIDTH - 20)[1]
+        height = main.measure(Gtk.Orientation.VERTICAL, WIDTH - 2 * PAD)[1]
         self.build_places(height)
         self.build_servers(height)
         self.build_on_demand(height)
 
     def on_show(self, args):
         """args: a page to open on (`mars-shell open vpn servers`), else the main one."""
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.stack.set_visible_child_name(args[0] if args and args[0] in PAGES else "main")
+        self.pages.jump(args[0] if args and args[0] in PAGES else "main")
         self.search.set_text("")
         self.open.clear()
         self.armed = None
@@ -144,29 +136,13 @@ class VpnPanel(Lists, Panel):
     def on_key(self, name, _state):
         if name != "Escape":
             return False
-        if self.stack.get_visible_child_name() == "places" and self.search.get_text():
+        if self.pages.current == "places" and self.search.get_text():
             self.search.set_text("")
-        elif self.stack.get_visible_child_name() != "main":
+        elif self.pages.current != "main":
             self.go("main")
         else:
             return False
         return True
-
-    def page(self, name: str, title: str | None = None) -> Gtk.Box:
-        page = box(True, valign=Gtk.Align.START)
-        if title is not None:
-            bar = Gtk.CenterBox(css_classes=["navbar"])
-            back = Gtk.Button(css_classes=["back"], valign=Gtk.Align.CENTER)
-            inner = box(False, spacing=2)
-            inner.append(label(GLYPH_BACK, "glyph", valign=Gtk.Align.CENTER))
-            inner.append(label("VPN", valign=Gtk.Align.CENTER))
-            back.set_child(inner)
-            back.connect("clicked", lambda _b: self.go("main"))
-            bar.set_start_widget(back)
-            bar.set_center_widget(label(title, "navtitle"))
-            page.append(bar)
-        self.stack.add_named(page, name)
-        return page
 
     def body(self, page: Gtk.Box, height: int, used: int) -> Gtk.Box:
         """What's below a sub-page's navigation bar: scrolls within the shared height."""
@@ -179,14 +155,12 @@ class VpnPanel(Lists, Panel):
 
     def go(self, name: str):
         self.armed = None
-        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_RIGHT if name == "main"
-                                       else Gtk.StackTransitionType.SLIDE_LEFT)
-        self.stack.set_visible_child_name(name)
+        self.pages.go(name)
         self.servers_listed = self.trusted_listed = None
         self.refresh()
 
     def build_main(self) -> Gtk.Box:
-        page = self.page("main")
+        page = self.pages.page("main")
         g = Group(page)
         self.power = Gtk.Switch()
         self.power.connect("state-set", self.on_power)
@@ -217,7 +191,7 @@ class VpnPanel(Lists, Panel):
         return page
 
     def build_places(self, height: int):
-        page = self.page("places", "Server")
+        page = self.pages.page("places", "Server")
         self.search = Gtk.SearchEntry(css_classes=["search-field"], placeholder_text="Search", margin_bottom=10)
         self.search.connect("search-changed", self.on_search)
         page.append(self.search)
@@ -225,7 +199,7 @@ class VpnPanel(Lists, Panel):
         self.places = self.body(page, height, NAV + 30 + 10)
 
     def build_servers(self, height: int):
-        page = self.page("servers", "Manage Servers")
+        page = self.pages.page("servers", "Manage Servers")
         content = self.body(page, height, NAV)
         self.servers_group = Group(content)
         content.append(box(True, margin_top=14))
@@ -241,7 +215,7 @@ class VpnPanel(Lists, Panel):
                       on_click=lambda u=url: self.hide(then=lambda: spawn("xdg-open", u))).widget)
 
     def build_on_demand(self, height: int):
-        page = self.page("on-demand", "Connect on Demand")
+        page = self.pages.page("on-demand", "Connect on Demand")
         content = self.body(page, height, NAV)
         g = Group(content)
         self.auto = Gtk.Switch()
@@ -332,7 +306,7 @@ class VpnPanel(Lists, Panel):
         self.on_demand.value.set_label("On" if auto else "Off")
         self.manage.value.set_label(str(len(ps)) if ps else "None")
 
-        page = self.stack.get_visible_child_name()
+        page = self.pages.current
         if page == "places":
             self.fill_places()
             self.mark_places()

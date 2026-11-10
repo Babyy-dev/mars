@@ -3,7 +3,7 @@ there; pavucontrol is still behind Sound Settings…).
 
   mars-sound          toggle the panel
 
-As on a Mac, in Control Center's sound module:
+The panel, top to bottom:
   Output        the default output's level (the badge mutes it) and the outputs to
                 choose from, a check on the one in use; only what's plugged in shows
   Input         the same for the microphone

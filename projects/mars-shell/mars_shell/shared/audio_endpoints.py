@@ -8,7 +8,7 @@ Processors HD Audio Speaker"; anything else by its description (a USB headset's
 product name), its nick, or its node name, in that order.
 
 Availability: a card's node whose port says nothing is plugged in (an HDMI output with
-no monitor that takes sound, an empty headphone jack) isn't offered, as on a Mac. The
+no monitor that takes sound, an empty headphone jack) isn't offered. The
 device's active routes say it: a node of a card's profile device with no active route,
 or with one that's unavailable, isn't there.
 """

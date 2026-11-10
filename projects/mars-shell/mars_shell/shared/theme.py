@@ -14,8 +14,10 @@ from gi.repository import Gdk, Gtk
 
 from .rows import CSS as ROWS
 from .tokens import (BLUR, BODY, CAPTION, CARD, CONTROL, DISPLAY, DIVIDER, FILL, FONT_MONO,
-                     FONT_TEXT, GLASS_ALPHA, HAIRLINE_ALPHA, HEADLINE, HOVER, INNER, PILL,
-                     SECONDARY, SECONDARY_ALPHA, SELECTED, SHADOW, SMALL, TERTIARY_ALPHA, TITLE)
+                     FONT_TEXT, GLASS_ALPHA, GLYPH, GLYPH_ALPHA, GLYPH_VACANT, HAIRLINE_ALPHA,
+                     HEADLINE, HOVER, HOVER_BARE, INNER, PAD, PILL, QUIET_ALPHA, SCRIM_ALPHA,
+                     SCRIM_BLUR, SCROLLBAR_ALPHA, SECONDARY, SECONDARY_ALPHA, SELECTED, SHADOW,
+                     SHADOW_PACKED, SMALL, STATE_MS, TERTIARY_ALPHA, TITLE, TRACK_ALPHA)
 
 COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
 FALLBACK = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
@@ -33,7 +35,7 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
 
 /* ── glass: every floating surface ──
    Opaque enough to read on any wallpaper, blurred behind (the compositor's, through
-   backdrop-filter), a hairline edge and one soft shadow (it needs ~20px of margin). */
+   backdrop-filter), a hairline edge and one soft shadow (it needs SHADOW_ROOM around it). */
 .glass {{
   background-color: alpha(@bg, {GLASS_ALPHA});
   backdrop-filter: blur({BLUR}px);
@@ -42,6 +44,17 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
   box-shadow: {SHADOW};
 }}
 .glass.pill {{ border-radius: {PILL}px; }}
+.glass.padded {{ padding: {PAD}px; }}  /* rows and tiles reach its edges, so their corners nest */
+.glass.packed {{ box-shadow: {SHADOW_PACKED}; }}  /* small cards stacked close together */
+/* glass that moves inside its window (cards sliding in a stack): GTK hands the compositor
+   its blur rectangle a frame late, so the blur trailed the cards. It draws no blur of its
+   own; its layer gets Hyprland's instead, taken from the pixels themselves, so it keeps
+   up (windows.lua, the "glass that moves" list). */
+.glass.moves {{ backdrop-filter: none; }}
+
+/* a frosted full-screen backdrop behind a sheet (the session menu, a password prompt);
+   Hyprland fades its layer in and out whole, blur and all (Panel.animate_leave) */
+.scrim {{ background-color: alpha(black, {SCRIM_ALPHA}); backdrop-filter: blur({SCRIM_BLUR}px); }}
 
 /* ── text roles ── */
 .display  {{ font-size: {DISPLAY}px; font-weight: 700; }}
@@ -52,7 +65,10 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
 .small, .caption {{ font-size: {CAPTION}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .heading, .header {{ font-size: {SECONDARY}px; font-weight: 600; color: alpha(@fg, {SECONDARY_ALPHA}); }}
 .strong   {{ font-weight: 600; }}
-.glyph    {{ font-size: 16px; min-width: 22px; color: alpha(@fg, 0.65); }}
+.glyph    {{ font-size: {GLYPH}px; min-width: 22px; color: alpha(@fg, {GLYPH_ALPHA}); }}
+.glyph.vacant {{ font-size: {GLYPH_VACANT}px; min-width: 0; color: alpha(@fg, {QUIET_ALPHA}); }}  /* stands in for nothing there */
+/* a small, quiet glyph beside text (a lock on a network, a disclosure chevron) */
+.minor    {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .empty    {{ font-size: {TITLE}px; color: alpha(@fg, {TERTIARY_ALPHA}); padding: 24px; }}
 .accent   {{ color: @accent; }}
 .error, .danger {{ color: @red; }}
@@ -65,13 +81,21 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
 list.rows, list.rows > row {{ background: transparent; }}
 list.rows > row {{
   padding: 9px 16px; margin: 1px 0; border-radius: {INNER}px; outline: none;
-  transition: background-color 150ms ease;
+  transition: background-color {STATE_MS}ms ease;
 }}
 list.rows > row:hover    {{ background-color: alpha(@fg, {HOVER}); }}
 list.rows > row:selected {{ background-color: alpha(@fg, {SELECTED}); }}
 
+/* tooltips (the bar's): a small card in the palette, not GTK's black box; opaque, as
+   nothing blurs behind a popup */
+tooltip {{
+  background-color: @bg; border: 1px solid alpha(@fg, {HAIRLINE_ALPHA});
+  border-radius: {CONTROL}px; padding: 5px 9px; box-shadow: none;
+}}
+tooltip label {{ font-size: {SECONDARY}px; color: @fg; }}
+
 scrollbar {{ background: transparent; }}
-scrollbar slider {{ min-width: 3px; background-color: alpha(@fg, 0.35); border-radius: {PILL}px; }}
+scrollbar slider {{ min-width: 3px; background-color: alpha(@fg, {SCROLLBAR_ALPHA}); border-radius: {PILL}px; }}
 
 /* ── text fields: hero (a launcher's big borderless search) and field (filled, compact;
    search or not) ── */
@@ -84,7 +108,7 @@ entry.search-field, entry.field {{
   background-color: alpha(@fg, {FILL});
   border: 1px solid transparent; border-radius: {CONTROL}px; box-shadow: none; outline: none;
   font-size: {BODY}px; min-height: 30px; padding: 0 10px; caret-color: @accent;
-  transition: border-color 150ms ease, background-color 150ms ease;
+  transition: border-color {STATE_MS}ms ease, background-color {STATE_MS}ms ease;
 }}
 entry.search-field:focus-within, entry.field:focus-within {{
   border-color: alpha(@accent, 0.55); background-color: alpha(@fg, 0.09);
@@ -94,17 +118,20 @@ entry.search-field > text {{ transform: translateY(0.5px); }}  /* same half pixe
 entry placeholder {{ color: alpha(@fg, {TERTIARY_ALPHA}); }}
 
 /* ── buttons ── */
-button.pill, button.primary, button.icon, button.plain {{
-  border: none; box-shadow: none; outline: none; min-height: 0;
-  transition: background-color 150ms ease;
+/* bare: no chrome at all, for a button that is its contents (a tile, a cover, a row's
+   part); the others build on the same reset */
+button.bare, button.pill, button.primary, button.icon, button.plain, button.back {{
+  background: transparent; border: none; box-shadow: none; outline: none; min-height: 0;
+  transition: background-color {STATE_MS}ms ease;
 }}
+button.bare {{ padding: 0; min-width: 0; }}
 /* pill: a small outlined choice (a tab, a filter); .active is the chosen one */
 button.pill {{
   background: transparent; border: 1px solid alpha(@fg, 0.22);
   border-radius: {PILL}px; padding: 1px 10px; font-size: {CAPTION}px;
 }}
 button.pill label {{ font-size: {CAPTION}px; }}
-button.pill:hover  {{ background: alpha(@fg, 0.08); }}
+button.pill:hover  {{ background: alpha(@fg, {HOVER_BARE}); }}
 button.pill.active {{ background: @fg; border-color: @fg; }}
 button.pill.active label {{ color: @bg; }}
 /* primary: the one action a sheet is for (Join, Connect) */
@@ -115,30 +142,33 @@ button.primary:disabled {{ opacity: 0.45; }}
 /* icon: a small square glyph button inside a row */
 button.icon {{ background: transparent; border-radius: {SMALL}px; min-width: 24px; min-height: 24px; padding: 0; }}
 button.icon label {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, 0.55); }}
-button.icon:hover {{ background-color: alpha(@fg, 0.10); }}
+button.icon:hover {{ background-color: alpha(@fg, {HOVER_BARE}); }}
 /* plain: text that acts, no chrome until hovered */
 button.plain {{ background: transparent; border-radius: {CONTROL}px; padding: 4px 8px; }}
-button.plain:hover {{ background-color: alpha(@fg, 0.08); }}
+button.plain:hover, button.back:hover {{ background-color: alpha(@fg, {HOVER_BARE}); }}
+button.plain:active, button.back:active {{ background-color: alpha(@fg, {SELECTED}); }}
+button.plain.filled {{ background-color: alpha(@fg, {FILL}); }}  /* a quiet secondary action (Cancel) */
+button.plain.filled:hover {{ background-color: alpha(@fg, {FILL + HOVER}); }}
 
 /* a tile: a soft square that fills solid when it's the one chosen (button.tile:checked,
    or .tile.chosen on a box inside a button) */
 .tile, button.tile {{
   background: alpha(@fg, {HOVER}); border: none; box-shadow: none; outline: none;
-  border-radius: {INNER}px; transition: background-color 150ms ease;
+  border-radius: {INNER}px; transition: background-color {STATE_MS}ms ease;
 }}
-button.tile:hover, button:hover .tile {{ background: alpha(@fg, 0.10); }}
+button.tile:hover, button:hover .tile {{ background: alpha(@fg, {HOVER + HOVER}); }}
 button.tile:checked, .tile.chosen {{ background: @fg; }}
 button.tile:checked label, .tile.chosen label {{ color: @bg; }}
 
 /* ── controls ── */
 scale {{ padding: 6px 2px 0; outline: none; }}
-scale trough    {{ background: alpha(@fg, 0.15); min-height: 4px; border-radius: {PILL}px; border: none; }}
+scale trough    {{ background: alpha(@fg, {TRACK_ALPHA}); min-height: 4px; border-radius: {PILL}px; border: none; }}
 scale highlight {{ background: @fg; border-radius: {PILL}px; border: none; margin: 0; min-height: 4px; }}
 scale slider {{
   background: @fg; border: none; box-shadow: none; outline: none;
   min-width: 16px; min-height: 16px; margin: -7px; border-radius: {PILL}px;
 }}
-scale marks label {{ font-size: 10px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
+scale marks label {{ font-size: {CAPTION}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 scale indicator   {{ background: alpha(@fg, 0.3); min-width: 1px; min-height: 4px; }}
 
 /* a switch: the accent track means on; the knob is white and lifted, like a real one */

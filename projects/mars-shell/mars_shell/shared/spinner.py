@@ -5,12 +5,14 @@ Why not Gtk.Spinner: since GTK 4.20 it is an animated SVG with its own clock, an
 picture Presence renders of a panel while it springs in (shared/motion.py) advances that
 clock off the frame clock; the SVG then sees time go backward ("gtk_svg_advance: time
 went backward") and stops for good, so a spinner that was there as the panel opened sat
-frozen. This one is a stroked arc turned by the widget's own tick callback, which only
-runs while it is spinning and on screen."""
+frozen. This one is a stroked arc turned on the frame clock (motion.Ticker), only while
+it is spinning and on screen."""
 
 import math
 
 from gi.repository import Graphene, Gsk, Gtk
+
+from .motion import Ticker
 
 TURN_S = 0.9     # one full turn
 SWEEP = 0.75     # how much of the circle the arc covers
@@ -23,7 +25,7 @@ class Spinner(Gtk.Widget):
     def __init__(self, spinning: bool = False, **kw):
         super().__init__(**kw)
         self.spinning = False
-        self.tick = None
+        self.ticker = Ticker(self, self.on_step)
         self.angle = 0.0
         self.path = None  # (size, Gsk.Path), rebuilt when the size changes
         self.connect("map", lambda _w: self.sync())
@@ -39,17 +41,16 @@ class Spinner(Gtk.Widget):
 
     def sync(self) -> None:
         want = self.spinning and self.get_mapped()
-        if want and self.tick is None:
-            self.tick = self.add_tick_callback(self.on_tick)
-        elif not want and self.tick is not None:
-            self.remove_tick_callback(self.tick)
-            self.tick = None
+        if want:
+            self.ticker.run()
+        else:
+            self.ticker.stop()
         self.queue_draw()
 
-    def on_tick(self, _w, clock) -> bool:
-        self.angle = (clock.get_frame_time() / 1e6 / TURN_S % 1.0) * 360.0
+    def on_step(self, dt) -> bool:
+        self.angle = (self.angle + dt / TURN_S * 360.0) % 360.0
         self.queue_draw()
-        return True
+        return True  # turns for as long as it spins (sync() stops it)
 
     def arc(self, size: float):
         if self.path is None or self.path[0] != size:

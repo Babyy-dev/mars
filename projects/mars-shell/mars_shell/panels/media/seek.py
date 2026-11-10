@@ -5,9 +5,10 @@ under the pointer (Seek), and soft hills rising from its played part with the mu
 
 import colorsys
 
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
+from gi.repository import Gdk, Graphene, Gsk, Gtk
 
-from mars_shell.shared.motion import GLIDE, Spring
+from mars_shell.shared.motion import GLIDE, Spring, Ticker
+from mars_shell.shared.tokens import TRACK_ALPHA
 
 from .wave import ALPHA, Cava, hills
 from .widgets import BEAT
@@ -116,7 +117,8 @@ class Seek(Gtk.Widget):
         self.hovered = self.held = False
         self.hover = Spring.feel(GLIDE)  # 0..1, toward hovered (or held)
         self.grab = Spring.feel(GLIDE)   # 0..1, toward held
-        self.anim, self.last, self.start_x = 0, 0, 0.0
+        self.ticker = Ticker(self, self.step)
+        self.start_x = 0.0
         self.set_color("#ffffff")
         motion = Gtk.EventControllerMotion()
         motion.connect("enter", lambda *_: self.set_hovered(True))
@@ -131,7 +133,7 @@ class Seek(Gtk.Widget):
     def set_color(self, hex_color: str):
         """The played part and the dot: the cover's colour, or the theme's."""
         self.fill, self.knob = rgba(hex_color, 0.9), rgba(hex_color, 1.0)
-        self.track = rgba(hex_color, 0.16)
+        self.track = rgba(hex_color, TRACK_ALPHA)
         self.shadow = rgba("#000000", 0.28)
         self.queue_draw()
 
@@ -183,9 +185,7 @@ class Seek(Gtk.Widget):
 
     def reset(self):
         """Not hovered, not held, nothing moving (the panel closed under the pointer)."""
-        if self.anim:
-            self.remove_tick_callback(self.anim)
-            self.anim = 0
+        self.ticker.stop()
         self.hovered = self.held = False
         self.hover.jump(0.0)
         self.grab.jump(0.0)
@@ -196,20 +196,12 @@ class Seek(Gtk.Widget):
         """Swell and settle on springs, on the frame clock, only while it's changing."""
         self.hover.target = 1.0 if self.hovered or self.held else 0.0
         self.grab.target = 1.0 if self.held else 0.0
-        if not self.anim:
-            self.last = 0
-            self.anim = self.add_tick_callback(self.step)
+        self.ticker.run()
 
-    def step(self, _widget, clock) -> bool:
-        now = clock.get_frame_time()
-        dt = min((now - self.last) / 1e6, 0.05) if self.last else 1 / 120
-        self.last = now
+    def step(self, dt) -> bool:
         moving = self.hover.step(dt) | self.grab.step(dt)
         self.queue_draw()
-        if moving:
-            return GLib.SOURCE_CONTINUE
-        self.anim = 0
-        return GLib.SOURCE_REMOVE
+        return moving
 
     def do_snapshot(self, snapshot):
         width = self.get_width()

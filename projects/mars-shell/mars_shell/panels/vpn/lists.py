@@ -5,7 +5,7 @@ import json
 
 from gi.repository import Gtk
 
-from mars_shell.shared.rows import Group, Row, box, label
+from mars_shell.shared.rows import GLYPH_NEXT, Group, Row, box, label
 
 from .places import endpoint_host, flag, locations
 from .tunnel import set_trusted
@@ -13,7 +13,7 @@ from .tunnel import set_trusted
 SEARCH_FROM = 8      # places before a search field earns its space
 NAV = 28 + 10        # a sub-page's navigation bar and the air under it
 GLYPH_HOME, GLYPH_EARTH = "\U000F02DC", "\U000F059F"
-GLYPH_CHECK, GLYPH_NEXT, GLYPH_MINUS = "\U000F012C", "\U000F0142", "\U000F0376"
+GLYPH_CHECK, GLYPH_MINUS = "\U000F012C", "\U000F0376"
 
 
 class Lists:
@@ -91,7 +91,7 @@ class Lists:
         self.mark_places()
 
     def on_search(self, _entry):
-        if self.stack.get_visible_child_name() == "places":
+        if self.pages.current == "places":
             self.fill_places(force=True)
 
     def toggle_cities(self, key: str):

@@ -8,14 +8,15 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.rows import END, Group, Row, box, label
+from mars_shell.shared.motion import Glide
+from mars_shell.shared.rows import Group, Row, box, label
+from mars_shell.shared.rows import Pages as PageStack
 from mars_shell.shared.spinner import Spinner
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.window import popover
 
 from .actions import Actions
 from .bluez import ADAPTER, BATTERY, DEVICE, Bluez, error_name, error_text, log, prop
-from .look import CSS, GLYPH_BACK, GLYPH_CONNECTED, GLYPH_INFO, GLYPH_OFF, GLYPH_ON, LIST_MAX, WIDTH, battery, \
+from .look import CSS, GLYPH_CONNECTED, GLYPH_INFO, GLYPH_OFF, GLYPH_ON, LIST_MAX, WIDTH, battery, \
     glyph
 from .pages import Pages
 
@@ -48,45 +49,16 @@ class BluetoothPanel(Pages, Actions, Panel):
     # ── building ──
 
     def build(self):
-        win = self.win = layer_window(self.host, "bluetooth")
-        root = Gtk.Box()
-        win.set_child(root)
-        on_click_outside(root, self.hide)
-
-        self.main = box(True, "glass", "main", width_request=WIDTH)
-        self.presence = Presence(self.main, origin=(1.0, 0.0), lift=-8)
-        for name, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
-            self.presence.set_property(name, value)
-        root.append(self.presence)
-
-        self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=False, interpolate_size=True,
-                               transition_duration=200)
-        self.main.append(self.stack)
+        self.main = box(True, "glass", "padded", width_request=WIDTH)
+        popover(self, self.main)
+        self.pages = PageStack(self.main, "Bluetooth", self.back)
         self.build_main()
         self.build_details()
         self.build_ask()
         self.bluez = Bluez(self.refresh)
 
-    def page(self, name: str, title: str | None = None) -> Gtk.Box:
-        page = box(True, valign=Gtk.Align.START)
-        if title is not None:
-            bar = Gtk.CenterBox(css_classes=["navbar"])
-            back = Gtk.Button(css_classes=["back"], valign=Gtk.Align.CENTER)
-            inner = box(False, spacing=2)
-            inner.append(label(GLYPH_BACK, "glyph", valign=Gtk.Align.CENTER))
-            inner.append(label("Bluetooth", valign=Gtk.Align.CENTER))
-            back.set_child(inner)
-            back.connect("clicked", lambda _b: self.back())
-            bar.set_start_widget(back)
-            page.title = label(title, "navtitle", ellipsize=END, max_width_chars=20)
-            bar.set_center_widget(page.title)
-            page.append(bar)
-        self.stack.add_named(page, name)
-        return page
-
     def build_main(self):
-        page = self.page("main")
+        page = self.pages.page("main")
         g = Group(page)
         self.power = Gtk.Switch()
         self.power.connect("state-set", self.on_power)
@@ -98,6 +70,7 @@ class BluetoothPanel(Pages, Actions, Panel):
         self.scroll = Gtk.ScrolledWindow(child=self.lists, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                          propagate_natural_height=True, max_content_height=LIST_MAX)
         page.append(elastic(self.scroll))
+        self.glide = Glide(self.scroll)  # scrolls a pairing's code box into view
         self.mine_head = label("My Devices", "header")
         self.lists.append(self.mine_head)
         self.mine = box(True)
@@ -125,8 +98,7 @@ class BluetoothPanel(Pages, Actions, Panel):
     # ── open and close ──
 
     def on_show(self, args):
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
-        self.stack.set_visible_child_name("main")
+        self.pages.jump("main")
         self.armed = None
         self.listed = None
         self.order = []
@@ -147,7 +119,7 @@ class BluetoothPanel(Pages, Actions, Panel):
             return False
         if self.prompt or self.pairing:
             self.cancel_pairing()
-        elif self.stack.get_visible_child_name() != "main":
+        elif self.pages.current != "main":
             self.back()
         else:
             return False
@@ -155,9 +127,7 @@ class BluetoothPanel(Pages, Actions, Panel):
 
     def go(self, name: str):
         self.armed = None
-        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if name != "main"
-                                       else Gtk.StackTransitionType.SLIDE_RIGHT)
-        self.stack.set_visible_child_name(name)
+        self.pages.go(name)
         self.listed = None
         self.refresh()
 
@@ -237,7 +207,7 @@ class BluetoothPanel(Pages, Actions, Panel):
             elif s.state != "on":
                 self.discovery = None  # BlueZ stops it with the power
             self.draw_main(s)
-            if self.stack.get_visible_child_name() == "details":
+            if self.pages.current == "details":
                 self.draw_details(s)
         finally:
             self.syncing = False

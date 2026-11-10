@@ -10,9 +10,8 @@ from gi.repository import Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import Group, Row, box, label
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.window import popover
 
 from mars_shell.shared.audio import Audio
 from .look import APPS_MAX, CSS, SETTINGS, WIDTH
@@ -32,17 +31,8 @@ class SoundPanel(Panel):
     # ── building ──
 
     def build(self):
-        win = self.win = layer_window(self.host, "sound")
-        root = Gtk.Box()
-        win.set_child(root)
-        on_click_outside(root, self.hide)
-
-        self.main = box(True, "glass", "main", width_request=WIDTH)
-        self.presence = Presence(self.main, origin=(1.0, 0.0), lift=-8)
-        for name, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
-            self.presence.set_property(name, value)
-        root.append(self.presence)
+        self.main = box(True, "glass", "padded", width_request=WIDTH)
+        popover(self, self.main)
 
         self.sections = {
             "sink": Section(self.main, "Output", False, lambda v: self.on_volume("sink", v),

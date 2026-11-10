@@ -215,7 +215,7 @@ class Actions:
         if not (old and old.path == path and old.kind == kind):
             self.ask_entry.set_text("")
         self.prompt = SimpleNamespace(path=path, kind=kind, code=code, entered=entered, invocation=invocation)
-        if self.stack.get_visible_child_name() != "main":
+        if self.pages.current != "main":
             self.go("main")
         self.listed = None
         self.refresh()

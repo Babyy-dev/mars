@@ -39,11 +39,12 @@ class Level:
     def __init__(self, mic: bool, on_volume, on_mute):
         self.mic = mic
         self.widget = box(False, "row", "tall", "level")
-        self.badge = label("", "lead", "badge", "toggle", xalign=0.5, valign=Gtk.Align.CENTER)
+        # a shared button.badge as the row's lead (it has the hover); not focusable, like
+        # the slider, so it doesn't take the focus as the panel opens
+        self.badge = Gtk.Button(label="", css_classes=["lead", "badge"], valign=Gtk.Align.CENTER,
+                                focusable=False)
         self.badge.set_cursor(Gdk.Cursor.new_from_name("pointer"))
-        click = Gtk.GestureClick()
-        click.connect("released", lambda *_: on_mute())
-        self.badge.add_controller(click)
+        self.badge.connect("clicked", lambda _b: on_mute())
         self.widget.append(self.badge)
         self.scale = slider(on_volume)
         self.widget.append(self.scale)

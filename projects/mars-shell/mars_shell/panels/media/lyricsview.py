@@ -1,4 +1,4 @@
-"""The panel's lyrics, Apple Music's way: every line, the one being sung bright and kept
+"""The panel's lyrics: every line, the one being sung bright and kept
 a little above the middle, gliding there as the song goes. A click on a line jumps to
 it; a right-click says "this is the line being sung now" (as do [ and ], half a second
 at a time), and that shift is kept for the song (lyrics.save_offset).
@@ -14,7 +14,8 @@ import time
 
 from gi.repository import Gdk, GLib, Gtk, Pango
 
-from mars_shell.shared.motion import GLIDE, Spring
+from mars_shell.shared.motion import Glide, Ticker, press
+from mars_shell.shared.tokens import SLIDE_MS
 
 from .common import ICON_LYRICS, STATE
 from .lyrics import LYRICS_LEAD, find_lyrics, load_offset, lyric_markup, lyrics_key, save_offset
@@ -55,15 +56,13 @@ class LyricsView:
         self.cuts = []            # non-music (start, end)s of the video, see sponsorblock
         self.offset = 0.0         # s the lyrics are shifted later by ([ ] and right-click)
         self.last_pos = 0.0
-        self.glide = Spring.feel(GLIDE)  # the scroll position, gliding to the current line
-        self.anim = 0
-        self.last = None
+        self.settle_frames = 0    # frames place_soon() has waited
         self.loading = False
         self.build()
 
     def build(self):
         self.revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
-                                     transition_duration=280)
+                                     transition_duration=SLIDE_MS)
         view = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["lyrics"])
         self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                          vscrollbar_policy=Gtk.PolicyType.EXTERNAL,
@@ -71,6 +70,8 @@ class LyricsView:
         wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         wheel.connect("scroll", self.on_wheel)
         self.scroll.add_controller(wheel)
+        self.glide = Glide(self.scroll)  # gliding to the current line
+        self.settler = Ticker(self.scroll, self.settle_step)  # place_soon()'s wait
         # room above the first line and below the last, so neither is stuck in the fade
         self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=FADE,
                            margin_bottom=round(HEIGHT * 0.6))
@@ -80,15 +81,16 @@ class LyricsView:
         # settle. Otherwise it waits for the next line, and during a non-music section
         # that doesn't come until the music is back.
         self.scroll.get_vadjustment().connect(
-            "changed", lambda _adj: self.anim or self.place(animate=False))
+            "changed", lambda _adj: self.glide.running or self.place(animate=False))
         view.append(FadeEdges(self.scroll, FADE))
         self.revealer.set_child(view)
 
-        # the toggle sits off to the side of the transport, like Apple's quote bubble
-        self.button = Gtk.Button(css_classes=["toggle"], valign=Gtk.Align.CENTER, sensitive=False,
+        # the toggle sits off to the side of the transport, a quote bubble
+        self.button = Gtk.Button(css_classes=["bare", "toggle"], valign=Gtk.Align.CENTER, sensitive=False,
                                  child=Gtk.Label(label=ICON_LYRICS, css_classes=["mono"]),
                                  tooltip_text="Lyrics (L)")
         self.button.connect("clicked", lambda _b: self.toggle())
+        self.sink = press(self.button)
 
     # ── the song ──
 
@@ -122,7 +124,8 @@ class LyricsView:
     def pause(self) -> None:
         """The panel closed: no glide, and a lookup still out is forgotten (the next open
         asks again). Lines already shown stay, so reopening on the same song is instant."""
-        self.stop_glide()
+        self.glide.stop()
+        self.sink.settle()
         if self.loading:
             self.job += 1
             self.key, self.loading = None, False
@@ -143,7 +146,7 @@ class LyricsView:
             self.box.remove(child)
         if lyrics and "synced" in lyrics:
             for t, words in lyrics["synced"]:
-                row = Gtk.Button(css_classes=["lyric"], child=Gtk.Label(
+                row = Gtk.Button(css_classes=["plain", "lyric"], child=Gtk.Label(
                     label=lyric_markup(words), use_markup=True, xalign=0, wrap=True,
                     wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=1, hexpand=True))
                 row.connect("clicked", lambda _b, t=t: self.jump(t))
@@ -155,7 +158,7 @@ class LyricsView:
             self.button.set_tooltip_text("Lyrics (L) · from LRCLIB")
         elif lyrics and "plain" in lyrics:
             plain = "\n".join(lyric_markup(line) if line.strip() else "" for line in lyrics["plain"])
-            self.box.append(Gtk.Label(label=plain, use_markup=True, css_classes=["plain"], xalign=0,
+            self.box.append(Gtk.Label(label=plain, use_markup=True, css_classes=["unsynced"], xalign=0,
                                       wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=1))
             self.button.set_tooltip_text("Lyrics (L) · from LRCLIB, not synced to this version")
         self.button.set_sensitive(bool(lyrics))
@@ -186,44 +189,20 @@ class LyricsView:
         self.place(animate=True)
 
     def place(self, animate: bool) -> None:
-        """Keep the current line a little above the middle, gliding there like Apple
-        Music. Paused for a moment after you scroll yourself."""
+        """Keep the current line a little above the middle, gliding there. Paused for a
+        moment after you scroll yourself."""
         if not self.revealer.get_reveal_child() or time.monotonic() < self.free_until:
             return
-        adj = self.scroll.get_vadjustment()
         if 0 <= self.now < len(self.rows):
             ok, bounds = self.rows[self.now].compute_bounds(self.box)
             if not ok:
                 return
-            target = bounds.origin.y + bounds.size.height / 2 - adj.get_page_size() * 0.4
+            page = self.scroll.get_vadjustment().get_page_size()
+            target = bounds.origin.y + bounds.size.height / 2 - page * 0.4
         else:
             target = 0
-        target = max(0, min(target, adj.get_upper() - adj.get_page_size()))
-        if not animate:
-            self.stop_glide()
-            adj.set_value(target)
-            return
-        if not self.anim:  # from where it is (you may have scrolled); a glide in flight keeps its speed
-            self.glide.jump(adj.get_value())
-            self.last = None
-            self.anim = self.scroll.add_tick_callback(self.step)
-        self.glide.target = target
-
-    def step(self, _widget, clock) -> bool:
-        now = clock.get_frame_time() / 1e6
-        dt = min(0.05, now - self.last) if self.last else 1 / 60
-        self.last = now
-        moving = self.glide.step(dt)
-        self.scroll.get_vadjustment().set_value(self.glide.value)
-        if moving:
-            return GLib.SOURCE_CONTINUE
-        self.anim = 0
-        return GLib.SOURCE_REMOVE
-
-    def stop_glide(self) -> None:
-        if self.anim:
-            self.scroll.remove_tick_callback(self.anim)
-            self.anim = 0
+        # from where it is (you may have scrolled); a glide in flight keeps its speed
+        self.glide.to(target, animate)
 
     # ── what you do ──
 
@@ -247,21 +226,19 @@ class LyricsView:
     def place_soon(self) -> None:
         """Jump to the current line once the lines are laid out: a frame's tick callbacks
         run before its layout, so on the second frame from now."""
-        frames = 0
+        self.settle_frames = 0
+        self.settler.run()
 
-        def tick(_widget, _clock):
-            nonlocal frames
-            frames += 1
-            if frames < 2:
-                return GLib.SOURCE_CONTINUE
-            self.place(animate=False)
-            return GLib.SOURCE_REMOVE
-
-        self.scroll.add_tick_callback(tick)
+    def settle_step(self, _dt) -> bool:
+        self.settle_frames += 1
+        if self.settle_frames < 2:
+            return True
+        self.place(animate=False)
+        return False
 
     def on_wheel(self, *_) -> bool:
         self.free_until = time.monotonic() + FREE
-        self.stop_glide()
+        self.glide.stop()
         return False
 
     def jump(self, line_time: float) -> None:

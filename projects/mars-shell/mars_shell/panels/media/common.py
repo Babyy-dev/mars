@@ -26,9 +26,9 @@ LOOKUPS_KEEP = 500   # cached lyrics / SponsorBlock answers kept, each
 SKIP_DEBOUNCE = 0.7  # s; a touchpad scroll is a burst of events
 
 GLYPH = "\U000F075A"  # 󰝚
-ICON_PREV, ICON_NEXT = "\U000F045F", "\U000F0211"  # 󰑟 󰈑, Apple's double triangles
+ICON_PREV, ICON_NEXT = "\U000F045F", "\U000F0211"  # 󰑟 󰈑, double triangles
 ICON_PLAY, ICON_PAUSE = "\U000F040A", "\U000F03E4"  # 󰐊 󰏤
-ICON_LYRICS = "\U000F1022"  # 󱀢, a quote bubble like Apple Music's
+ICON_LYRICS = "\U000F1022"  # 󱀢, a quote bubble
 
 
 def log(msg: str) -> None:

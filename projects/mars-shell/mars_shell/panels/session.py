@@ -17,7 +17,8 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.motion import Presence
-from mars_shell.shared.window import layer_window, on_click_outside
+from mars_shell.shared.tokens import CAPTION, DISPLAY, SECONDARY_ALPHA
+from mars_shell.shared.window import LAYER_FADE_MS, layer_window, on_click_outside
 
 
 # (label, glyph, command); Lock first so Enter on open is the harmless choice
@@ -28,23 +29,13 @@ ACTIONS = [
     ("Restart",   "\U000F0709", ["systemctl", "reboot"]),
     ("Shut down", "\U000F0425", ["systemctl", "poweroff"]),
 ]
-FADE_OUT_MS = 160  # Hyprland's layersOut: act once the menu has faded away
-
-CSS = """
-.scrim {
-  background-color: alpha(black, 0.28);
-  backdrop-filter: blur(24px);
-}
-.main { padding: 10px; }  /* a shared .glass: tiles sit 10px in, so their corners nest */
-
-button.action {
-  background: transparent; border: none; box-shadow: none; outline: none;
-  padding: 0; min-width: 64px;
-}
-button.action .tile  { min-width: 64px; min-height: 64px; }  /* a shared .tile: .chosen follows focus */
-button.action .glyph { font-size: 26px; min-width: 0; }
-button.action .name  { font-size: 11px; margin: 8px 0 2px; color: alpha(@fg, 0.6); }
-button.action:focus .name { color: @fg; }
+# a shared .scrim behind a shared .glass.padded (tiles sit PAD in, so their corners nest)
+CSS = f"""
+button.action {{ min-width: 64px; }}  /* a shared button.bare */
+button.action .tile  {{ min-width: 64px; min-height: 64px; }}  /* a shared .tile: .chosen follows focus */
+button.action .glyph {{ font-size: {DISPLAY}px; min-width: 0; }}
+button.action .name  {{ font-size: {CAPTION}px; margin: 8px 0 2px; color: alpha(@fg, {SECONDARY_ALPHA}); }}
+button.action:focus .name {{ color: @fg; }}
 """
 
 
@@ -59,10 +50,10 @@ class SessionPanel(Panel):
         win.set_child(root)
         on_click_outside(root, self.hide)
 
-        main = Gtk.Box(css_classes=["glass", "main"], spacing=10)
+        main = Gtk.Box(css_classes=["glass", "padded"], spacing=10)
         self.buttons = []
         for label, glyph, command in ACTIONS:
-            button = Gtk.Button(css_classes=["action"])
+            button = Gtk.Button(css_classes=["bare", "action"])
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             tile = Gtk.Box(css_classes=["tile"], halign=Gtk.Align.CENTER)
             tile.append(Gtk.Label(label=glyph, css_classes=["glyph"], hexpand=True))
@@ -91,8 +82,9 @@ class SessionPanel(Panel):
     def pick(self, command):
         if not self.shown:  # already on its way out: don't swap the action
             return
-        # act only after the overlay is gone, so hyprlock / the shutdown screen isn't drawn under it
-        self.hide(then=lambda: GLib.timeout_add(FADE_OUT_MS, run, command))
+        # act only after the overlay has faded away, so hyprlock / the shutdown screen isn't
+        # drawn under it
+        self.hide(then=lambda: GLib.timeout_add(LAYER_FADE_MS, run, command))
 
     def on_key(self, name, _state):
         if name.isdigit() and 1 <= int(name) <= len(self.buttons):

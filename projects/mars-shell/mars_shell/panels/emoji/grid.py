@@ -8,7 +8,7 @@ import time
 from gi.repository import GLib, GObject, Gdk, Gtk, Pango
 
 from .data import FREQUENT, FREQUENT_MAX, GROUPS, Emoji, Mix, frecency, norm, save_state, score
-from .style import CELL, COLS, HEADER, KAO_COLS, LIST_HEIGHT, ROW_H
+from .style import CELL, COLS, HEADER, KAO_COLS, ROW_H
 
 class Row(GObject.Object):
     """One line of the list: kind "header", or a line of "emoji", "kao" or "mix" (stickers)."""
@@ -176,6 +176,7 @@ class Grid:
             self.tops.append(self.tops[-1] + ROW_H[r.kind])
         self.sel = min(keep, max(0, len(self.flat) - 1))  # before splice: binding paints the selection
         self.bound.clear()
+        self.glide.stop()  # (one in flight was headed for a line of the old list)
         # To the top *before* swapping the rows: ListView re-anchors to the item it was
         # scrolled to, so a scroll requested after a splice into a shorter list (e.g. from
         # far down the Kitchen's emoji list to one emoji's mashups) gets undone at layout.
@@ -191,7 +192,7 @@ class Grid:
             # back to the top; ListView.scroll_to also moves its scroll anchor (a plain
             # set_value(0) gets undone, as it restores the old anchor after a splice)
             self.listview.scroll_to(0, Gtk.ListScrollFlags.NONE, None)
-            self.select(self.sel)
+            self.select(self.sel, animate=False)
         else:
             if self.load_error:
                 msg = self.load_error
@@ -226,7 +227,7 @@ class Grid:
         self.scrollbar_fade = GLib.timeout_add(900, fade)
 
     def update_sticky(self):
-        """Show the section the top of the list is in, over the list (iOS-style sticky header),
+        """Show the section the top of the list is in, over the list (a sticky header),
         once the list has scrolled: at the top, the section's own header is right there."""
         value = self.scroller.get_vadjustment().get_value()
         self.sticky.set_visible(bool(self.rows) and value > 0.5)
@@ -255,7 +256,7 @@ class Grid:
         self.hint.set_label(hint)
 
     # ── selection ─────────────────────────────────────────────────────
-    def select(self, i: int, scroll: bool = True):
+    def select(self, i: int, scroll: bool = True, animate: bool = True):
         if not self.flat:
             return
         old_row = self.where[self.sel][0]
@@ -265,20 +266,16 @@ class Grid:
         self.paint(row)
         self.update_status()
         if scroll:
-            self.scroll_into_view(row)
+            self.scroll_into_view(row, animate)
 
-    def scroll_into_view(self, row: int):
-        """Minimal scroll that shows the line fully below the sticky header.
-        (ListView.scroll_to always snaps the line to the very top, under the header.)"""
-        adj = self.scroller.get_vadjustment()
-        value, page = adj.get_value(), adj.get_page_size() or LIST_HEIGHT
+    def scroll_into_view(self, row: int, animate: bool = True):
+        """Minimal scroll that shows the line fully below the sticky header, gliding there
+        (shared Glide). (ListView.scroll_to always snaps the line to the very top, under
+        the header.)"""
         top, bottom = self.tops[row], self.tops[row + 1]
         if row == 1 and self.rows[0].header:
             top = 0  # first line: show its own header too, i.e. scroll all the way up
-        if top - (HEADER if top else 0) < value:
-            adj.set_value(max(0, top - (HEADER if top else 0)))
-        elif bottom > value + page:
-            adj.set_value(bottom - page)
+        self.glide.into_view(max(0, top - (HEADER if top else 0)), bottom, animate)
 
     def move_vertical(self, lines: int):
         """Same column, `lines` emoji rows up/down (headers skipped)."""
@@ -319,7 +316,7 @@ class Grid:
 
     # ── skin tone strip ───────────────────────────────────────────────
     def open_strip(self):
-        """Apple-style variant picker over the selected emoji: plain + 5 skin tones."""
+        """Variant picker over the selected emoji: plain + 5 skin tones."""
         if not self.flat:
             return
         emoji = self.flat[self.sel][0]

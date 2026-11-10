@@ -1,5 +1,5 @@
 """The password prompt: when a program asks for privileges (pkexec, a polkit action), a
-sheet over a frosted screen, like macOS asking for your password.
+sheet over a frosted screen, asking for your password.
 
     [lock]
     Authentication Required
@@ -18,84 +18,30 @@ Requests that come while one is showing wait their turn.
 
 import os
 
-from gi.repository import Graphene, Gtk, Pango
+from gi.repository import Gtk, Pango
 
 from mars_shell.panel import Panel
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.spring import WOBBLE, Spring
-from mars_shell.shared.tokens import PILL
+from mars_shell.shared.motion import WOBBLE, Nudge, Presence
+from mars_shell.shared.tokens import DISPLAY
 from mars_shell.shared.window import layer_window
 
 from .agent import Agent
 
 GLYPH_LOCK = "\U000F033E"
-FADE_OUT_MS = 160  # Hyprland's layersOut: let the sheet go before the program carries on
 SHAKE_KICK = 900   # px/s: a wrong password's head-shake
 
+# a shared .scrim behind a shared .glass
 CSS = f"""
-.scrim {{ background-color: alpha(black, 0.28); backdrop-filter: blur(24px); }}
-.main  {{ padding: 24px 24px 18px; }}  /* a shared .glass */
-.badge {{
-  min-width: 56px; min-height: 56px; border-radius: {PILL}px; margin-bottom: 14px;
-  background-color: alpha(@fg, 0.08);
-}}
-.badge .glyph {{ font-size: 26px; min-width: 0; color: @fg; }}
+.main  {{ padding: 24px 24px 18px; }}
+.badge {{ min-width: 56px; min-height: 56px; margin-bottom: 14px; }}  /* a shared .badge, bigger */
+.badge .glyph {{ font-size: {DISPLAY}px; min-width: 0; color: @fg; }}
 .message {{ margin-top: 6px; }}
 .program {{ margin-top: 6px; }}
 entry.field {{ margin-top: 16px; }}
 .status {{ margin-top: 8px; min-height: 16px; }}
-.status.error {{ color: @red; }}
 .buttons {{ margin-top: 16px; }}
-.buttons button {{ min-height: 32px; }}
-button.plain.cancel {{ background-color: alpha(@fg, 0.07); }}
-button.plain.cancel:hover {{ background-color: alpha(@fg, 0.12); }}
+.buttons button {{ min-height: 32px; }}  /* a shared button.plain.filled and button.primary */
 """
-
-
-class Shake(Gtk.Widget):
-    """Draws its child shifted sideways by a spring: kick() is a head-shake (a wrong
-    password), on the shared WOBBLE feel."""
-
-    __gtype_name__ = "MarsPolkitShake"
-
-    def __init__(self, child):
-        super().__init__(layout_manager=Gtk.BinLayout())
-        child.set_parent(self)
-        self.child = child
-        self.x = Spring.feel(WOBBLE)
-        self.tick = None
-        self.last = None
-
-    def do_dispose(self):
-        if self.child is not None:
-            self.child.unparent()
-            self.child = None
-
-    def kick(self):
-        self.x.speed += SHAKE_KICK
-        if self.tick is None:
-            self.last = None
-            self.tick = self.add_tick_callback(self.on_tick)
-
-    def on_tick(self, _w, clock):
-        now = clock.get_frame_time() / 1e6
-        dt = min(0.05, now - self.last) if self.last else 1 / 60
-        self.last = now
-        moving = self.x.step(dt)
-        self.queue_draw()
-        if moving:
-            return True
-        self.tick = None
-        return False
-
-    def do_snapshot(self, snap):
-        if abs(self.x.value) > 0.01:
-            snap.save()
-            snap.translate(Graphene.Point().init(self.x.value, 0))
-            self.snapshot_child(self.child, snap)
-            snap.restore()
-        else:
-            self.snapshot_child(self.child, snap)
 
 
 class PolkitPanel(Panel):
@@ -138,7 +84,7 @@ class PolkitPanel(Panel):
                                 max_width_chars=44)
         main.append(self.status)
         buttons = Gtk.Box(css_classes=["buttons"], spacing=10, homogeneous=True)
-        cancel = Gtk.Button(label="Cancel", css_classes=["plain", "cancel"])
+        cancel = Gtk.Button(label="Cancel", css_classes=["plain", "filled"])
         cancel.connect("clicked", lambda _b: self.dismiss())
         self.ok = Gtk.Button(label="Authenticate", css_classes=["primary"])
         self.ok.connect("clicked", lambda _b: self.submit())
@@ -146,7 +92,7 @@ class PolkitPanel(Panel):
         buttons.append(self.ok)
         main.append(buttons)
 
-        self.shake = Shake(main)
+        self.shake = Nudge(main, feel=WOBBLE)  # a wrong password shakes it
         self.presence = Presence(self.shake, origin=(0.5, 0.5))
         for prop, value in (("hexpand", True), ("vexpand", True), ("halign", Gtk.Align.CENTER),
                             ("valign", Gtk.Align.CENTER)):
@@ -239,7 +185,7 @@ class PolkitPanel(Panel):
     def on_failed(self):
         self.status.add_css_class("error")
         self.status.set_label("Incorrect password, try again")
-        self.shake.kick()
+        self.shake.shove(SHAKE_KICK)
 
     def on_finished(self, request):
         if request is not self.current:

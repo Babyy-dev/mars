@@ -17,9 +17,10 @@ import time
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.tokens import BODY, CONTROL, FILL, HEADLINE, INNER, PAD
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.motion import Nudge, press
+from mars_shell.shared.tokens import (BODY, CONTROL, FILL, GLIDE_MS, HEADLINE, HOVER_BARE, INNER, PAD, PILL,
+                                      QUIET_ALPHA, SELECTED, SHADOW_ART, SHADOW_ART_LOW, SLIDE_MS, STATE_MS)
+from mars_shell.shared.window import popover
 
 from .art import ART_PX, load_art, luminance
 from .bar import bar_state
@@ -29,72 +30,58 @@ from .lyricsview import LyricsView
 from .place import place
 from .players import PLAYING, Players, coalesced, identity
 from .seek import Seek, Wave, shades
-from .widgets import Backdrop, Marquee, Moving
+from .widgets import Backdrop, Marquee
 
 WIDTH = 360
 TICK_MS = 250         # seek bar refresh while open
 SEEK_DEBOUNCE_MS = 150
 SEEK_HOLD = 1.0       # s the bar ignores the player after a seek (it reports the old spot)
 SEEK_STEP = 5         # s, ←/→
-PAUSED_ART = 0.86     # the cover settles back this small while paused, as Apple Music's
+PAUSED_ART = 0.86     # the cover settles back this small while paused
 FRESH = 0.35          # s after opening during which changes show without their motion
 
 CSS = f"""
 .backdrop {{ opacity: 0.6; }}
 .content  {{ padding: {PAD}px {PAD}px {PAD - 2}px; }}
 
-/* Apple Music's cover: lifted on a soft shadow while playing, lower when paused (its
-   size settles on a spring: widgets.Moving) */
+/* the cover: lifted on a soft shadow while playing, lower when paused (its
+   size settles on a spring: motion.Nudge, and the shadow with it) */
 .art {{
   border-radius: {INNER}px; background-color: alpha(@fg, {FILL});
-  box-shadow: 0 8px 22px alpha(black, 0.4); transition: box-shadow 400ms ease;
+  box-shadow: {SHADOW_ART}; transition: box-shadow {GLIDE_MS}ms ease;
 }}
-.art.paused {{ box-shadow: 0 3px 8px alpha(black, 0.25); }}
-.art-empty  {{ font-size: 28px; color: alpha(@fg, 0.35); }}
+.art.paused {{ box-shadow: {SHADOW_ART_LOW}; }}
 .track      {{ margin-right: 4px; }}
 /* below the header the card's inset is the power panel's 16 px (the art nests in 10) */
 .lower      {{ margin: 0 {16 - PAD}px; }}
 
-/* the transport: round glyph buttons that sink a little under the finger */
-button.ctl {{
-  background: transparent; border: none; box-shadow: none; outline: none;
-  border-radius: 999px; min-width: 44px; min-height: 44px; padding: 0;
-  transition: background-color 150ms ease, transform 160ms ease-out;
-}}
-button.ctl:hover    {{ background: alpha(@fg, 0.08); }}
-button.ctl:active   {{ background: alpha(@fg, 0.14); transform: scale(0.92); }}
-button.ctl:disabled label {{ color: alpha(@fg, 0.25); }}
+/* the transport: round glyph buttons (bare; they sink under the finger: motion.press) */
+button.ctl {{ border-radius: {PILL}px; min-width: 44px; min-height: 44px; }}
+button.ctl:hover    {{ background: alpha(@fg, {HOVER_BARE}); }}
+button.ctl:active   {{ background: alpha(@fg, {SELECTED}); }}
+button.ctl:disabled label {{ color: alpha(@fg, {QUIET_ALPHA}); }}
 button.ctl label    {{ font-size: 24px; }}
 button.play         {{ min-width: 56px; min-height: 56px; }}
 button.play label   {{ font-size: 36px; }}
 
-/* the lyrics toggle: a quiet glyph, a filled tile while they're showing (Apple's) */
-button.toggle {{
-  background: transparent; border: none; box-shadow: none; outline: none;
-  border-radius: {CONTROL}px; min-width: 34px; min-height: 30px; padding: 0;
-  transition: background-color 200ms ease, transform 160ms ease-out;
-}}
-button.toggle:hover  {{ background: alpha(@fg, 0.1); }}
-button.toggle:active {{ transform: scale(0.92); }}
-button.toggle label  {{ font-size: 18px; color: alpha(@fg, 0.7); transition: color 200ms ease; }}
-button.toggle:disabled label {{ color: alpha(@fg, 0.2); }}
-button.toggle.on       {{ background: alpha(@fg, 0.9); }}
+/* the lyrics toggle: a quiet glyph, a filled tile while they're showing */
+button.toggle {{ border-radius: {CONTROL}px; min-width: 34px; min-height: 30px; }}
+button.toggle:hover  {{ background: alpha(@fg, {HOVER_BARE}); }}
+button.toggle label  {{ font-size: 18px; color: alpha(@fg, 0.7); transition: color {STATE_MS}ms ease; }}
+button.toggle:disabled label {{ color: alpha(@fg, {QUIET_ALPHA}); }}
+button.toggle.on       {{ background: @fg; }}
 button.toggle.on label {{ color: @bg; }}
 
 .tabs {{ margin-top: 8px; }}
 
 .lyrics {{ margin-top: 10px; }}
-button.lyric {{
-  background: transparent; border: none; box-shadow: none; outline: none;
-  border-radius: {CONTROL}px; padding: 4px 6px; min-height: 0;
-  transition: background-color 150ms ease;
-}}
-button.lyric:hover {{ background: alpha(@fg, 0.06); }}
+/* a line is a plain button; its colour changes as the lines glide past (GLIDE_MS) */
+button.lyric {{ padding: 4px 6px; }}
 button.lyric label {{ font-size: {HEADLINE}px; font-weight: 700; color: alpha(@fg, 0.28);
-                      transition: color 350ms ease; }}
+                      transition: color {GLIDE_MS}ms ease; }}
 button.lyric.past label {{ color: alpha(@fg, 0.42); }}
 button.lyric.now label  {{ color: @fg; }}
-.lyrics .plain {{ font-size: {BODY}px; color: alpha(@fg, 0.8); padding: 0 6px; }}
+.lyrics .unsynced {{ font-size: {BODY}px; color: alpha(@fg, 0.8); padding: 0 6px; }}
 """
 
 
@@ -121,13 +108,6 @@ class MediaPanel(Panel):
     # ── build (once) ──
 
     def build(self):
-        # A transparent full-screen layer: the card hangs under the bar's media module
-        # and a click anywhere else closes it, like a popover.
-        win = self.win = layer_window(self.host, "media")
-        self.root = Gtk.Box()
-        win.set_child(self.root)
-        on_click_outside(self.root, self.hide)
-
         # The cover's colours flow behind the content; the content sets the size (as the
         # overlay's child, the backdrop would size the card).
         self.main = Gtk.Overlay(css_classes=["glass", "main"], overflow=Gtk.Overflow.HIDDEN,
@@ -138,15 +118,12 @@ class MediaPanel(Panel):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["content"])
         self.main.add_overlay(content)
         self.main.set_measure_overlay(content, True)
-        # grows out of the bar where the module is (place() sets the origin's x per open)
-        self.presence = Presence(self.main, origin=(0.5, 0.0), lift=-8)
-        for prop, value in (("hexpand", True), ("halign", Gtk.Align.START), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-start", GAP)):
-            self.presence.set_property(prop, value)
-        self.root.append(self.presence)
+        # The card hangs under the bar's media module, growing out of the bar where the
+        # module is (place() sets its margin and the origin's x per open).
+        popover(self, self.main, side="start", origin=(0.5, 0.0))
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False,
-                               interpolate_size=True)
+                               interpolate_size=True, transition_duration=SLIDE_MS)
         content.append(self.stack)
         self.stack.add_named(Gtk.Label(label="Nothing playing", css_classes=["empty"]), "empty")
         self.stack.add_named(self.build_player(), "player")
@@ -157,11 +134,11 @@ class MediaPanel(Panel):
         row = Gtk.Box(spacing=12)
         self.art = Gtk.Overlay(css_classes=["art"], overflow=Gtk.Overflow.HIDDEN,
                                width_request=ART_PX, height_request=ART_PX)
-        self.art_empty = Gtk.Label(label=GLYPH, css_classes=["art-empty", "mono"])
+        self.art_empty = Gtk.Label(label=GLYPH, css_classes=["glyph", "vacant"])
         self.art.set_child(self.art_empty)
         self.art_pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
         self.art.add_overlay(self.art_pic)
-        self.art_motion = Moving(self.art, valign=Gtk.Align.CENTER)
+        self.art_motion = Nudge(self.art, valign=Gtk.Align.CENTER)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True,
                        css_classes=["track"])
         self.title = Marquee("title")
@@ -173,7 +150,7 @@ class MediaPanel(Panel):
         box.append(row)
 
         self.lyrics = LyricsView(self.on_seek)
-        box.append(self.lyrics.revealer)  # between the header and the timeline, as Apple lays it out
+        box.append(self.lyrics.revealer)  # between the header and the timeline
 
         self.seek_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=2, css_classes=["lower"])
         self.seek = Seek(self.on_scrub)
@@ -191,24 +168,27 @@ class MediaPanel(Panel):
         box.append(self.seek_box)
 
         transport = Gtk.Box(spacing=18)
+        self.sinks = []  # the buttons' press() Nudges (what goes in the box)
         self.prev, self.prev_glyph = self.ctl(ICON_PREV, lambda: self.act("previous", self.prev_glyph, -1))
         self.play, self.play_glyph = self.ctl(ICON_PLAY, lambda: self.act("play_pause"))
         self.play.add_css_class("play")
         self.next, self.next_glyph = self.ctl(ICON_NEXT, lambda: self.act("next", self.next_glyph, 1))
-        for b in (self.prev, self.play, self.next):
-            transport.append(b)
-        box.append(Gtk.CenterBox(center_widget=transport, end_widget=self.lyrics.button, css_classes=["lower"]))
+        for sink in self.sinks:
+            transport.append(sink)
+        box.append(Gtk.CenterBox(center_widget=transport, end_widget=self.lyrics.sink, css_classes=["lower"]))
 
         self.tabs = Gtk.Box(css_classes=["tabs"], spacing=6, halign=Gtk.Align.CENTER, visible=False)
         box.append(self.tabs)
         return box
 
-    def ctl(self, glyph: str, fn) -> tuple[Gtk.Button, Moving]:
-        """A transport button; its glyph is a Moving, to dart or pop."""
-        moving = Moving(Gtk.Label(label=glyph, css_classes=["mono"]))
-        button = Gtk.Button(css_classes=["ctl"], child=moving, valign=Gtk.Align.CENTER)
+    def ctl(self, glyph: str, fn) -> tuple[Gtk.Button, Nudge]:
+        """A transport button that sinks under the finger; its glyph is a Nudge, to dart
+        or pop."""
+        nudge = Nudge(Gtk.Label(label=glyph, css_classes=["mono"]))
+        button = Gtk.Button(css_classes=["bare", "ctl"], child=nudge, valign=Gtk.Align.CENTER)
         button.connect("clicked", lambda _b: fn())
-        return button, moving
+        self.sinks.append(press(button))
+        return button, nudge
 
     # ── open and close ──
 
@@ -237,8 +217,8 @@ class MediaPanel(Panel):
         self.artist.halt()
         self.lyrics.pause()
         self.seek.reset()
-        for moving in (self.art_motion, self.prev_glyph, self.play_glyph, self.next_glyph):
-            moving.settle()
+        for nudge in (self.art_motion, self.prev_glyph, self.play_glyph, self.next_glyph, *self.sinks):
+            nudge.settle()
         self.art_job += 1  # a cover still loading is dropped
         self.shown_art = None
         self.art_pic.set_paintable(None)
@@ -381,7 +361,7 @@ class MediaPanel(Panel):
         self.lyrics.follow(pos)
 
     def show_times(self, pos: float):
-        """Elapsed on the left, what's left on the right, as Apple does."""
+        """Elapsed on the left, what's left on the right."""
         self.elapsed.set_label(fmt_time(pos))
         self.left.set_label("-" + fmt_time(max(0.0, self.seek.get_upper() - pos)))
 
@@ -412,7 +392,7 @@ class MediaPanel(Panel):
 
     # ── what you do ──
 
-    def act(self, method: str, glyph: Moving | None = None, direction: int = 0):
+    def act(self, method: str, glyph: Nudge | None = None, direction: int = 0):
         if self.peek:  # a hidden source: nothing to act on
             return
         if glyph:  # the skip arrow darts the way it points
