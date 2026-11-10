@@ -35,6 +35,9 @@ Rules for a panel:
   feed, panel), not by size.
 - Only `panel.py` (or the panel's own file) imports GTK. A daemon or a bar feed must
   start without it.
+- A panel split into mixins (emoji's Grid, vpn's lists) must not reuse the Panel base's
+  method names (show, hide, toggle, build, unload, on_*): a mixin's `toggle(key)` silently
+  replaces Panel.toggle, and the host's toggle breaks.
 - Register it in `host.PANELS` as `"mars_shell.panels.<name>...:<Class>"`.
 
 ## Design rules

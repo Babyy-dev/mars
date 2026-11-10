@@ -17,6 +17,7 @@ GLYPH_NEXT = "\U000F0142"
 CSS = f"""
 .group {{ background-color: alpha(@fg, {FILL}); border-radius: {INNER}px; }}
 separator.sep {{ min-height: 1px; background-color: alpha(@fg, {DIVIDER}); margin: 0 10px; }}
+separator.sep.indent {{ margin-left: 48px; }}  /* row padding 10 + lead 28 + its gap 10 */
 .row  {{ padding: 0 10px; min-height: 36px; }}
 .row.tall  {{ min-height: 48px; }}
 .row.short {{ min-height: 32px; }}
@@ -72,9 +73,11 @@ class Group:
         parent.append(self.box)
         self.count = 0
 
-    def add(self, widget: Gtk.Widget) -> Gtk.Widget:
+    def add(self, widget: Gtk.Widget, indent: bool = False) -> Gtk.Widget:
+        """indent: the hairline above it starts at the text column, past the lead icon
+        (Apple's inset separators, for rows that have one)."""
         if self.count:
-            self.box.append(Gtk.Separator(css_classes=["sep"]))
+            self.box.append(Gtk.Separator(css_classes=["sep", "indent"] if indent else ["sep"]))
         self.box.append(widget)
         self.count += 1
         return widget
