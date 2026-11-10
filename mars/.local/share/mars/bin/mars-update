@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Bring this machine fully up to date: pull the dotfiles, upgrade the system, run setup.sh.
+#   mars-update     (zsh alias: update)
+# Run it in a terminal, as yourself: the upgrade and setup.sh ask for sudo themselves.
+# A failed pull (offline, no GitHub key) is reported and the rest still runs.
+if [ "$EUID" -eq 0 ]; then
+  echo "mars-update: run it as your user, without sudo" >&2
+  exit 1
+fi
+# this script is a stow link into the repo, wherever the repo was cloned
+repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 1
+
+step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+
+step "Pulling $repo"
+git -C "$repo" pull --ff-only ||
+  printf '\033[1;33mmars-update: pull failed, continuing with what is here\033[0m\n' >&2
+
+step "Upgrading the system"
+if command -v yay >/dev/null; then
+  yay -Syu || exit 1
+else
+  sudo pacman -Syu || exit 1
+fi
+
+step "Running setup.sh"
+exec "$repo/setup.sh"
