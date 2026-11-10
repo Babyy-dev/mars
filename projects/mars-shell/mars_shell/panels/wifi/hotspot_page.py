@@ -5,14 +5,15 @@ hotspot.py does the work."""
 import threading
 import time
 
-from gi.repository import GLib, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
+from mars_shell.shared.lightbox import Lightbox
 from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.spinner import Spinner
 
 from . import hotspot
 from .iwd import band, duration
-from .look import GLYPH_DEVICE, GLYPH_EYE, GLYPH_EYE_OFF, GLYPH_HOTSPOT, GLYPH_LAPTOP, GLYPH_REFRESH
+from .look import GLYPH_DEVICE, GLYPH_EYE, GLYPH_EYE_OFF, GLYPH_HOTSPOT, GLYPH_LAPTOP, GLYPH_REFRESH, QR_BIG
 from .qr import QrCode
 
 START_WAIT = 8  # s after asking systemd before an absent state.json counts as "didn't start"
@@ -89,11 +90,17 @@ class HotspotPage:
         self.hs_edit.append(self.hs_edit_msg)
         page.append(self.hs_edit)
 
+        # the QR code; clicked, it flies out full screen (bright, for a phone across the room)
         self.hs_qr = QrCode()
-        tile = box(True, "qrtile", halign=Gtk.Align.CENTER)
+        self.hs_qr_tile = tile = box(True, "qrtile", halign=Gtk.Align.CENTER,
+                                     cursor=Gdk.Cursor.new_from_name("pointer"))
         tile.append(self.hs_qr)
-        self.hs_qr_wrap = box(True, visible=False)
+        click = Gtk.GestureClick()
+        click.connect("released", lambda *_: self.enlarge_qr())
+        tile.add_controller(click)
+        self.hs_qr_wrap = box(True, visible=False, margin_top=12)
         self.hs_qr_wrap.append(tile)
+        self.hs_lightbox = None  # made on the first click
         self.hs_qr_wrap.append(label("Scan to join", "footer", "qrcaption", xalign=0.5))
         page.append(self.hs_qr_wrap)
 
@@ -265,8 +272,29 @@ class HotspotPage:
                     self.hotspot_failed("Couldn't make the QR code")
                     return
                 self.hs_qr_for = (s["name"], s["password"])
+                if self.hs_lightbox:
+                    self.hs_big_qr.set_text(hotspot.join_uri(s["name"], s["password"]))
+                    self.hs_big_name.set_label(s["name"])
+                    self.hs_big_pass.set_label(s["password"])
         self.hs_qr_wrap.set_visible(showing)
         self.refresh()
+
+    def enlarge_qr(self):
+        s = self.hs_settings
+        if self.hs_lightbox is None:
+            self.hs_big_qr = QrCode(scale=QR_BIG)
+            hero = box(True, "qrtile", "big")
+            hero.append(self.hs_big_qr)
+            caption = box(True)
+            self.hs_big_name = label("", "qrname", xalign=0.5)
+            self.hs_big_pass = label("", "qrpass", "mono", xalign=0.5)
+            caption.append(self.hs_big_name)
+            caption.append(self.hs_big_pass)
+            self.hs_lightbox = Lightbox(self, hero, caption)
+        self.hs_big_qr.set_text(hotspot.join_uri(s["name"], s["password"]))
+        self.hs_big_name.set_label(s["name"])
+        self.hs_big_pass.set_label(s["password"])
+        self.hs_lightbox.open(self.hs_qr_tile)
 
     def edit_hotspot(self):
         if self.hs_edit.get_visible():
@@ -321,6 +349,8 @@ class HotspotPage:
         self.refresh()
 
     def on_hide_hotspot(self):
+        if self.hs_lightbox:
+            self.hs_lightbox.close(now=True)
         self.close_edit()
         self.hs_reveal = False
         self.hs_armed = None

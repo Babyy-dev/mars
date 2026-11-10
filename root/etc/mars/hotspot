@@ -13,9 +13,11 @@ from joining a network on another channel. It comes back once the laptop has rej
 Clients get addresses from dnsmasq (10.42.0.0/24, DNS through systemd-resolved) and are
 NATed out of whatever the laptop's route is: through the VPN's tunnel when one is up, and the
 VPN's kill switch blocks them like the laptop when it's down. With "vpn": false they go
-around the tunnel instead: a rule (DIRECT_PRIO) sends them by the main table, ahead of
-wg-quick's, and their connections carry CT_DIRECT, which the kill switch
-(root/etc/mars/vpn-killswitch) lets through. Docker's FORWARD drop gets a hole for ap0 while
+around the tunnel instead: a rule sends them by the main table, ahead of wg-quick's, and
+their connections carry CT_DIRECT, which the kill switch (root/etc/mars/vpn-killswitch)
+lets through. wg-quick adds its rules with no priority, which the kernel places just ahead
+of the first rule there is (ours), so the helper follows rule changes (ip monitor) and puts
+its own back in front each time. Docker's FORWARD drop gets a hole for ap0 while
 it runs. Stopped, nothing is left: no ap0, no rules, no processes.
 
 Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
@@ -44,7 +46,7 @@ RUN = Path("/run/mars-hotspot")
 STATE, LEASES, FORWARD = RUN / "state.json", RUN / "leases", RUN / "ip_forward"
 CONF, DENY = RUN / "hostapd.conf", RUN / "deny"
 TABLE = "mars_hotspot"
-DIRECT_PRIO = 5200              # the ip rule for "vpn": false; wg-quick's sit at 32764-5
+DIRECT_PRIO = 5200              # the ip rule for "vpn": false, or just ahead of whatever got in front
 CT_DIRECT = "0x6d68"            # conntrack mark on those clients' connections (vpn-killswitch knows it)
 DOCKER = [["-i", AP, "-j", "ACCEPT"],
           ["-o", AP, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"]]
@@ -242,12 +244,20 @@ table inet {TABLE} {{
 
 
 def route(direct: bool) -> None:
-    """Clients by the main table (around a VPN's tunnel), or by whatever the laptop uses."""
-    rule = ["from", NET, "lookup", "main", "priority", str(DIRECT_PRIO)]
-    while sh("ip", "rule", "del", *rule).returncode == 0:
-        pass
-    if direct:
-        sh("ip", "rule", "add", *rule, check=True)
+    """Clients by the main table (around a VPN's tunnel), first of all the rules; or, not
+    direct, by whatever the laptop uses. Does nothing when the rules are already so."""
+    ours, others = [], []
+    for line in sh("ip", "-4", "rule", "show").stdout.splitlines():
+        pref, _, rest = line.partition(":")
+        if not pref.isdigit() or int(pref) == 0:
+            continue
+        (ours if rest.split() == ["from", NET, "lookup", "main"] else others).append(int(pref))
+    want = max(1, min([DIRECT_PRIO] + [p - 1 for p in others])) if direct else None
+    if want and want not in ours:  # the new one in before the old goes: no moment without
+        sh("ip", "-4", "rule", "add", "from", NET, "lookup", "main", "priority", str(want), check=True)
+    for pref in ours:
+        if pref != want:
+            sh("ip", "-4", "rule", "del", "priority", str(pref))
 
 
 def forwarding_on() -> None:
@@ -295,7 +305,7 @@ class Hotspot:
         self.until = time.monotonic() + seconds if seconds else None
         self.sel = selectors.DefaultSelector()
         self.stop = False
-        self.ap = self.dhcp = self.events = None
+        self.ap = self.dhcp = self.events = self.rules = None
         self.ifname = self.phy = None
         self.settings, self.why = None, ""
         self.settings_key = None    # (mtime, size) of the settings file last read
@@ -367,6 +377,9 @@ class Hotspot:
         self.events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE)
         self.sel.register(self.events.stdout, selectors.EVENT_READ,
                           Lines(self.events, self.on_event, lambda: self.sel.unregister(self.events.stdout)))
+        self.rules = subprocess.Popen(["ip", "-4", "monitor", "rule"], stdout=subprocess.PIPE)
+        self.sel.register(self.rules.stdout, selectors.EVENT_READ,
+                          Lines(self.rules, self.on_rule, lambda: self.sel.unregister(self.rules.stdout)))
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: setattr(self, "stop", True))
         try:
@@ -378,7 +391,7 @@ class Hotspot:
                     break
         finally:
             self.stop_ap()
-            for p in (self.dhcp, self.events):
+            for p in (self.dhcp, self.events, self.rules):
                 if p and p.poll() is None:
                     p.terminate()
                     try:
@@ -394,6 +407,14 @@ class Hotspot:
             route(direct)
             self.direct = direct
             log("clients go " + ("around the VPN" if direct else "the laptop's way"))
+
+    def on_rule(self, _line: str) -> None:
+        """A routing rule came or went (a VPN connecting): ours back in front, if direct."""
+        if self.direct:
+            try:
+                route(True)
+            except subprocess.CalledProcessError as e:
+                log(f"couldn't put the clients' rule back in front: {e}")
 
     def start_dhcp(self) -> None:
         self.dhcp = subprocess.Popen([

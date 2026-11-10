@@ -1,6 +1,9 @@
 """The Wi-Fi panel's sizes, glyphs and own CSS (the rest is shared/theme.py)."""
 
-from mars_shell.shared.tokens import INNER
+from mars_shell.shared.tokens import HEADLINE, INNER, SECONDARY_ALPHA, TITLE
+
+QR_PAD = 14            # px around the small QR code (its quiet zone)
+QR_BIG = 3             # the full-screen one, this many times as big
 
 WIDTH = 340
 LIST_MAX = 330          # px of networks before the list scrolls
@@ -20,9 +23,14 @@ CSS = f"""
 .stacked {{ margin-bottom: 8px; }}
 
 /* the hotspot page: editing its name and password, and its QR code (qr.py) in the theme's
-   two colors. Cameras want dark on light: the palette is dark, so that's @bg on @fg. */
+   two colors. Cameras want dark on light: the palette is dark, so that's @bg on @fg. The
+   big one (shown full screen, shared/lightbox.py) is QR_BIG times the small one, padding
+   and corners too, so the small one grows into it without changing shape. */
 .hsedit {{ margin-top: 10px; }}
-.qrtile {{ background-color: @fg; border-radius: {INNER}px; padding: 14px; margin-top: 12px; }}
+.qrtile {{ background-color: @fg; border-radius: {INNER}px; padding: {QR_PAD}px; }}
 .qrtile .qr {{ color: @bg; }}
+.qrtile.big {{ border-radius: {INNER * QR_BIG}px; padding: {QR_PAD * QR_BIG}px; }}
 .qrcaption {{ margin-top: 8px; }}
+.qrname {{ font-size: {HEADLINE}px; font-weight: 600; }}
+.qrpass {{ font-size: {TITLE}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin-top: 4px; }}
 """

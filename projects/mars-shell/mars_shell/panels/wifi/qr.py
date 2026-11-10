@@ -36,8 +36,10 @@ def rounded(x: float, y: float, size: float, radius: float) -> Gsk.RoundedRect:
 class QrCode(Gtk.Widget):
     __gtype_name__ = "MarsQrCode"
 
-    def __init__(self, **kw):
+    def __init__(self, scale: int = 1, **kw):
+        """scale: that many times TARGET (the lightbox's copy), each module still whole px."""
         super().__init__(css_classes=["qr"], **kw)
+        self.scale = scale
         self.rows = None
         self.path = None
 
@@ -49,7 +51,7 @@ class QrCode(Gtk.Widget):
         return self.rows is not None
 
     def cell(self) -> int:
-        return max(1, TARGET // len(self.rows)) if self.rows else 0
+        return max(1, TARGET // len(self.rows)) * self.scale if self.rows else 0
 
     def do_measure(self, _orientation, _for_size):
         size = self.cell() * len(self.rows) if self.rows else 0
