@@ -192,11 +192,13 @@ fi
 # autostart is off (mars/.config/autostart): stop the one running since login
 pkill -x iwgtk
 
-# swayosd was replaced by mars-osd (autostart.lua starts it above): stop it, and drop
+# swayosd was replaced by mars-osd (the OSD panel in mars-shell): stop it, and drop
 # the links its stow package left behind
 pkill -x swayosd-server
 find ~/.config/swayosd -xtype l -delete 2>/dev/null
 rmdir ~/.config/swayosd 2>/dev/null
+# mars-osd was its own daemon until it moved into mars-shell: stop the one from login
+pkill -f 'mars-osd --daemon'
 
 stow -R uwsm
 ./uwsm/.config/uwsm/env

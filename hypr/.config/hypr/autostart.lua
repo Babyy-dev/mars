@@ -20,8 +20,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")
     hl.exec_cmd("hyprsunset")
-    -- The volume/brightness pop-up; waits hidden
-    hl.exec_cmd("uwsm-app -- mars-osd --daemon")
     -- hl.exec_cmd("uwsm-app -- wispr-flow")
     hl.exec_cmd("uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill")
 

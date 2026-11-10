@@ -57,10 +57,11 @@ PANELS = {
     "clipboard": "mars_shell.panels.clipboard:ClipboardPanel",
     "wifi": "mars_shell.panels.wifi.panel:WifiPanel",
     "vpn": "mars_shell.panels.vpn.panel:VpnPanel",
+    "osd": "mars_shell.panels.osd.panel:OsdPanel",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up)
-PRELOAD = ()
+PRELOAD = ("osd",)
 
 try:
     _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim
