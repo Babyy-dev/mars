@@ -1,10 +1,13 @@
+#!/bin/sh
 XDG_CONFIG_HOME="$HOME/.config"
 pidof hyprlock >/dev/null && exit 0
+# hyprlock's output, for when a lock doesn't happen: callers like mars-fn-keys discard it
+log=${XDG_RUNTIME_DIR:-/tmp}/mars-screen-lock.log
 # hyprlock with the canvas widget (projects/mars-lockcanvas) if it's built and starts;
 # otherwise the system's (it skips the canvas blocks in hyprlock.conf, nothing else)
 own=$HOME/.local/share/mars/plugins/hyprlock/hyprlock
 if [ -x "$own" ] && "$own" --version >/dev/null 2>&1; then
-    "$own" &
+    "$own" >"$log" 2>&1 &
 else
-    hyprlock &
+    hyprlock >"$log" 2>&1 &
 fi

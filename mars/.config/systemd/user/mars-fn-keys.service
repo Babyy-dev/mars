@@ -1,7 +1,7 @@
 [Unit]
-Description=Fn-key actions the Galaxy Book only reports over ACPI (camera, lock)
+Description=Fn-key actions the Galaxy Book only reports over ACPI (camera, Fn lock)
 # graphical-session.target, not -pre: only then has uwsm exported WAYLAND_DISPLAY,
-# which hyprlock (Fn+F12) needs. Started earlier, it aborts and nothing locks.
+# which mars-osd and mars-toggle-camera need to show anything.
 After=graphical-session.target
 PartOf=graphical-session.target
 ConditionPathExists=/run/acpid.socket

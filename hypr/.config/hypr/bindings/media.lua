@@ -21,7 +21,7 @@ key("ALT + XF86MonBrightnessDown", "Brightness down precise", "mars-osd brightne
 
 -- Keyboard backlight hotkey never reaches Hyprland (the samsung_galaxybook driver
 -- swallows it); mars-kbd-backlight-hotkey.service fixes its double-stepping.
--- Fn+F11 (camera) and Fn+F12 (lock) are ACPI-only too: mars-fn-keys.service.
+-- Fn+F11 (camera) and Fn+F12 (Fn lock) are ACPI-only too: mars-fn-keys.service.
 
 -- Fn+F5 arrives as F21 (root/etc/udev/hwdb.d/90-mars-keyboard.hwdb: keyd can't pass
 -- the real touchpad keys). The firmware holds Ctrl+Super with it (Windows' touchpad

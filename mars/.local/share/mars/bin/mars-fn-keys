@@ -6,8 +6,10 @@
 # and act on them here, in the user session.
 #
 #   Fn+F11  0x6f         toggle the camera (mars-toggle-camera)
-#   Fn+F12  0x7f / 0x80  lock the screen. The firmware treats it as a toggle and
-#                        alternates the two codes, so both mean "lock".
+#   Fn+F12  0x7f / 0x80  Fn lock off (top row: media keys) / on (F1-F12). The
+#                        keyboard controller flips it by itself and only then reports
+#                        the new state; nothing in the firmware can turn that off, so
+#                        show it (mars-osd).
 #
 # Fn+F10 (mic mute) also sends 0x6e, but it arrives as XF86AudioMicMute too and
 # Hyprland handles it (bindings/media.lua).
@@ -17,14 +19,10 @@ import subprocess
 
 SOCKET = "/run/acpid.socket"
 
-# Lock directly rather than via `loginctl lock-session`, which does nothing if
-# hypridle isn't running. uwsm-app gives hyprlock its own scope, so restarting
-# this service can't kill a live lock screen.
-LOCK = ["uwsm-app", "--", "mars-screen-lock"]
 ACTIONS = {
     "0000006f": ["mars-toggle-camera"],
-    "0000007f": LOCK,
-    "00000080": LOCK,
+    "0000007f": ["mars-osd", "show", "changes-allow-symbolic", "Fn lock off"],
+    "00000080": ["mars-osd", "show", "changes-prevent-symbolic", "Fn lock on"],
 }
 
 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
