@@ -1,27 +1,155 @@
 #!/usr/bin/env bash
 # Bring this machine fully up to date: pull the dotfiles, upgrade the system, run setup.sh.
 #   mars-update     (zsh alias: update)
-# Run it in a terminal, as yourself: the upgrade and setup.sh ask for sudo themselves.
-# A failed pull (offline, no GitHub key) is reported and the rest still runs.
+# Run it in a terminal, as yourself. It asks for your password once, up front, then runs
+# without questions (pacman/yay --noconfirm). Each step's output goes to the log below;
+# the terminal shows a spinner with the step's latest line, then a summary (a failed step
+# shows its last lines). A failed pull (offline, no GitHub key) is reported and the rest
+# still runs. Piped or redirected, it prints the plain output instead.
 if [ "$EUID" -eq 0 ]; then
   echo "mars-update: run it as your user, without sudo" >&2
   exit 1
 fi
 # this script is a stow link into the repo, wherever the repo was cloned
 repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 1
+log=${XDG_CACHE_HOME:-$HOME/.cache}/mars/update.log
+mkdir -p "${log%/*}"
+: >"$log"
+tmp=$(mktemp -d)
 
-step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
-
-step "Pulling $repo"
-git -C "$repo" pull --ff-only ||
-  printf '\033[1;33mmars-update: pull failed, continuing with what is here\033[0m\n' >&2
-
-step "Upgrading the system"
-if command -v yay >/dev/null; then
-  yay -Syu || exit 1
+if [ -t 1 ] && [ -t 0 ]; then
+  fancy=1
+  b=$'\e[1m' d=$'\e[2m' r=$'\e[31m' g=$'\e[32m' y=$'\e[33m' c=$'\e[36m' n=$'\e[0m'
 else
-  sudo pacman -Syu || exit 1
+  fancy=0 b='' d='' r='' g='' y='' c='' n=''
+fi
+spin=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+child='' keepalive=''
+
+cleanup() {
+  [ -n "$child" ] && kill "$child" 2>/dev/null
+  [ -n "$keepalive" ] && kill "$keepalive" 2>/dev/null
+  rm -rf "$tmp"
+  [ "$fancy" = 1 ] && printf '\e[?25h'
+}
+trap cleanup EXIT
+trap 'printf "\r\e[K  %s✗%s interrupted (log: %s)\n" "$r" "$n" "$log"; exit 130' INT TERM
+
+took() { local s=$((SECONDS - $1)); ((s >= 60)) && echo "$((s / 60))m$((s % 60))s" || echo "${s}s"; }
+ok() { printf '  %s✓%s %s  %s%s%s\n' "$g" "$n" "$1" "$d" "$2" "$n"; }
+warn() { printf '  %s!%s %s  %s%s%s\n' "$y" "$n" "$1" "$d" "$2" "$n"; }
+detail() { printf '      %s%s%s\n' "$d" "$1" "$n"; }
+# the last lines this step wrote, after it failed
+tail_of_step() {
+  tail -n +"$from" "$log" | tr '\r' '\n' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' |
+    grep -v '^[[:space:]]*$' | tail -n 12 | while IFS= read -r l; do detail "$l"; done
+}
+
+# run TITLE CMD...: CMD's output goes to the log; a spinner and its latest line meanwhile
+run() {
+  local title=$1 pid status i=0 line width
+  shift
+  printf '\n== %s\n' "$title" >>"$log"
+  from=$(($(wc -l <"$log") + 1))
+  if [ "$fancy" = 0 ]; then
+    printf '==> %s\n' "$title"
+    "$@" 2>&1 | tee -a "$log"
+    return "${PIPESTATUS[0]}"
+  fi
+  # stdin from the terminal, not /dev/null (what & would give it): setup.sh checks it
+  # to pick sudo over a polkit dialog
+  "$@" </dev/tty >>"$log" 2>&1 &
+  pid=$! child=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    line=$(tail -c 4000 "$log" | tr '\r' '\n' | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' |
+      grep -v -e '^[[:space:]]*$' -e '^== ' | tail -n 1)
+    width=$(($(tput cols 2>/dev/null || echo 80) - ${#title} - 8))
+    ((width < 0)) && width=0
+    printf '\r\e[K  %s%s%s %s  %s%s%s' "$c" "${spin[i++ % 10]}" "$n" "$title" "$d" "${line:0:width}" "$n"
+    sleep 0.1
+  done
+  wait "$pid"
+  status=$?
+  child=''
+  printf '\r\e[K'
+  return $status
+}
+
+[ "$fancy" = 1 ] && printf '\e[?25l'
+printf '%smars-update%s  %s%s%s\n\n' "$b" "$n" "$d" "$(hostname)" "$n"
+
+# One password prompt for everything below; kept fresh while it runs, since nothing
+# below can show a prompt (their output is hidden).
+if ! sudo -n true 2>/dev/null; then
+  [ "$fancy" = 1 ] && printf '\e[?25h'
+  sudo -v -p "  ${b}Password for %u:${n} " || exit 1
+  [ "$fancy" = 1 ] && printf '\e[?25l\e[1A\e[K'
+fi
+(while sleep 50; do kill -0 $$ 2>/dev/null && sudo -n -v 2>/dev/null || exit; done) &
+keepalive=$!
+start=$SECONDS
+
+# 1. the dotfiles. BatchMode: an ssh question would wait unseen behind the spinner.
+t=$SECONDS
+head_before=$(git -C "$repo" rev-parse HEAD)
+if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o BatchMode=yes} \
+  run "Pulling the dotfiles" git -C "$repo" pull --ff-only; then
+  count=$(git -C "$repo" rev-list --count "$head_before..HEAD")
+  if [ "$count" = 0 ]; then
+    ok "Dotfiles" "already up to date · $(took $t)"
+  else
+    ok "Dotfiles" "$count new commit$([ "$count" = 1 ] || echo s) · $(took $t)"
+    git -C "$repo" log --format='%s' "$head_before..HEAD" | head -n 8 |
+      while IFS= read -r l; do detail "· ${l:0:90}"; done
+    ((count > 8)) && detail "… and $((count - 8)) more"
+  fi
+else
+  warn "Dotfiles" "pull failed, continuing with what's here · $(took $t)"
+  tail_of_step | tail -n 3
 fi
 
-step "Running setup.sh"
-exec "$repo/setup.sh"
+# 2. the system
+t=$SECONDS
+pacman -Q >"$tmp/before"
+if command -v yay >/dev/null; then
+  upgrade=(yay -Syu --noconfirm --answerclean None --answerdiff None --answeredit None --removemake)
+else
+  upgrade=(sudo pacman -Syu --noconfirm)
+fi
+if ! run "Upgrading the system" "${upgrade[@]}"; then
+  printf '  %s✗%s %s  %s%s%s\n' "$r" "$n" "System upgrade failed" "$d" "$(took $t)" "$n"
+  tail_of_step
+  printf '\n  %sFull log: %s%s\n' "$d" "$log" "$n"
+  exit 1
+fi
+pacman -Q >"$tmp/after"
+# name old new ("new" as old for a newly installed package)
+awk 'NR == FNR { old[$1] = $2; next } old[$1] != $2 { print $1, ($1 in old ? old[$1] : "new"), $2 }' \
+  "$tmp/before" "$tmp/after" >"$tmp/changed"
+count=$(wc -l <"$tmp/changed")
+if [ "$count" = 0 ]; then
+  ok "System" "already up to date · $(took $t)"
+else
+  ok "System" "$count package$([ "$count" = 1 ] || echo s) upgraded · $(took $t)"
+  head -n 12 "$tmp/changed" | while read -r name old new; do
+    detail "$(printf '%-26s %s → %s' "$name" "$old" "$new")"
+  done
+  ((count > 12)) && detail "… and $((count - 12)) more (all in $log)"
+  { echo; echo "== Upgraded"; cat "$tmp/changed"; } >>"$log"
+fi
+
+# 3. setup.sh (its own failures also come as notifications)
+t=$SECONDS
+if run "Running setup.sh" "$repo/setup.sh"; then
+  ok "setup.sh" "$(took $t)"
+else
+  warn "setup.sh" "finished with errors · $(took $t)"
+  tail_of_step
+fi
+
+printf '\n  %sDone%s in %s  %slog: %s%s\n' "$b" "$n" "$(took $start)" "$d" "$log" "$n"
+grep -q '^hyprland ' "$tmp/changed" 2>/dev/null &&
+  printf '  %s→ Hyprland was updated: log out and back in.%s\n' "$y" "$n"
+grep -qE '^linux(-zen|-lts|-hardened|-rt)? ' "$tmp/changed" 2>/dev/null &&
+  printf '  %s→ New kernel: reboot to use it.%s\n' "$y" "$n"
+exit 0
