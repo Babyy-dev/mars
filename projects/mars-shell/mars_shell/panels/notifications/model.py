@@ -19,6 +19,9 @@ LOW, NORMAL, CRITICAL = 0, 1, 2
 # a one-time code: 4-8 digits (or 3+3 split) near a word that says what it is
 CODE_WORDS = re.compile(r"\b(code|otp|passcode|password|verification|verify|2fa|pin|login|sign.?in|token)\b", re.I)
 CODE = re.compile(r"(?<![\d.,:/-])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,:/-])")
+# an app that's many apps in one (Ferdium: mars/.local/share/mars/data/ferdium-user.js) says
+# which one sent it ahead of the summary: "WhatsApp" VIA "Eve". That name is the app
+VIA = "\u2063"  # INVISIBLE SEPARATOR
 
 
 @dataclass
@@ -102,10 +105,15 @@ def parse(note_id: int, params: GLib.Variant) -> Note:
     urgency = int(hints.get("urgency", NORMAL))
     if timeout < 0:
         timeout = DEFAULT_TIMEOUT.get(urgency, 6000)
+    app = (info.get_display_name() if info else "") or app_name or "Notification"
+    app_id = entry or app_name
+    via, sep, rest = summary.partition(VIA)
+    if sep and via.strip():
+        app, app_id, summary = via.strip(), f"{app_id}/{via.strip()}", rest
     return Note(
         id=note_id,
-        app=(info.get_display_name() if info else "") or app_name or "Notification",
-        app_id=entry or app_name,
+        app=app,
+        app_id=app_id,
         icon=icon,
         summary=summary,
         body=body,

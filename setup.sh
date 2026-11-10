@@ -214,4 +214,11 @@ make -s -C projects/mars-overview/capture ||
 stow -R vscode
 stow -R electron
 
+# Ferdium: each service's notifications say which service they're from (the script tags
+# them; mars-shell shows the name). It's read when a service loads, so a recipe added since
+# the last run gets it here; one Ferdium updated in place loses it until the next run.
+for recipe in ~/.config/Ferdium/recipes/*/package.json; do
+  [ -e "$recipe" ] && ln -sfn ~/.local/share/mars/data/ferdium-user.js "${recipe%/package.json}/user.js"
+done
+
 # stow icons
