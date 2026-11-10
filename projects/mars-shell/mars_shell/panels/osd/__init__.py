@@ -10,8 +10,10 @@
 
 bin/mars-osd hands the words to mars-shell (`mars-shell-send send osd ...`, ~1 ms), whose
 OSD panel does the action on its own thread and shows the result, so a held key's
-repeats happen in order. With no mars-shell running the action still happens
-(`python3 -m mars_shell.panels.osd`), with no pop-up. mars-shell builds the pop-up at
+repeats happen in order. Volume and mic skip the thread: they go through the host's
+WirePlumber client (shared/audio.py), no subprocess, ~3 ms from key to frame (wpctl's
+three runs took 20-35). With no mars-shell running the action still happens
+(`python3 -m mars_shell.panels.osd`, through wpctl), with no pop-up. mars-shell builds the pop-up at
 startup and never unloads it, so even the first key press shows at once.
 
 The pill is the shared glass near the bottom of the screen, and everything in it moves

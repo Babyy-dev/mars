@@ -58,6 +58,7 @@ PANELS = {
     "emoji": "mars_shell.panels.emoji.panel:EmojiPanel",
     "wifi": "mars_shell.panels.wifi.panel:WifiPanel",
     "bluetooth": "mars_shell.panels.bluetooth.panel:BluetoothPanel",
+    "sound": "mars_shell.panels.sound.panel:SoundPanel",
     "vpn": "mars_shell.panels.vpn.panel:VpnPanel",
     "osd": "mars_shell.panels.osd.panel:OsdPanel",
     "media": "mars_shell.panels.media.panel:MediaPanel",

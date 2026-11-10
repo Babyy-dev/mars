@@ -8,8 +8,8 @@
 hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
 # bar, notifications, osd, clipboard
 waybar cliphist wl-clipboard libnotify
-# volume/brightness keys (mars-osd)
-wireplumber brightnessctl
+# volume/brightness keys (mars-osd), the Sound panel and its Sound Settings…
+wireplumber brightnessctl pavucontrol
 # dotfiles plumbing
 stow python
 # fonts (GeistMono Nerd Font: terminal, VS Code, anyrun; Geist: panel text)

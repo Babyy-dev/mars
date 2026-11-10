@@ -92,8 +92,8 @@
     },
     "pulseaudio": {
         "format": "{icon}",
-        "on-click": "pavucontrol",
-        "on-click-right": "pamixer -t",
+        "on-click": "mars-shell toggle sound",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
         "tooltip-format": "Volume: {volume}%",
         "scroll-step": 5,
         "format-muted": "",

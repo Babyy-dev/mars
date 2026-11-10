@@ -2,6 +2,10 @@
 pop-ups they ask for. No GTK: the panel runs these on its worker thread, and the command
 line (__main__.py) runs them when mars-shell isn't there.
 
+Volume and mic go through a mixer: in mars-shell, its WirePlumber client (the Sound
+panel's audio.Audio, on the main thread: a key press costs no subprocess); without it,
+Wpctl here, which runs wpctl.
+
 A pop-up is a dict:
   {"kind": "message", "icon": NAME, "text": STR}
   {"kind": "level", "icon": NAME, "value": 0..1, "before": 0..1 | None, "muted": bool,
@@ -40,19 +44,39 @@ def step_of(arg: str) -> tuple[bool, int]:
 
 # ── volume and microphone ──
 
-def read_volume(target: str) -> tuple[float, bool]:
-    out = run("wpctl", "get-volume", target).split()  # "Volume: 0.45 [MUTED]"
-    try:
-        return float(out[1]), "[MUTED]" in out
-    except (IndexError, ValueError):
-        return 0.0, False
+class Wpctl:
+    """The mixer without mars-shell: the default output ("sink") or input ("source")
+    through wpctl. audio.Audio has the same four methods."""
+
+    TARGET = {"sink": SINK, "source": SOURCE}
+
+    def level(self, kind: str) -> tuple[float, bool]:
+        out = run("wpctl", "get-volume", self.TARGET[kind]).split()  # "Volume: 0.45 [MUTED]"
+        try:
+            return float(out[1]), "[MUTED]" in out
+        except (IndexError, ValueError):
+            return 0.0, False
+
+    def nudge(self, kind: str, delta: float) -> None:
+        pct = round(abs(delta) * 100)
+        run("wpctl", "set-volume", "-l", "1.0", self.TARGET[kind], f"{pct}%{'+' if delta > 0 else '-'}")
+
+    def set_level(self, kind: str, value: float) -> None:
+        run("wpctl", "set-volume", self.TARGET[kind], f"{value:.3f}")
+
+    def set_muted(self, kind: str, muted: bool | None) -> None:
+        """muted None toggles it."""
+        run("wpctl", "set-mute", self.TARGET[kind], "toggle" if muted is None else str(int(muted)))
 
 
-def volume(arg: str):
-    before, muted = read_volume(SINK)
+WPCTL = Wpctl()
+
+
+def volume(arg: str, mixer=WPCTL):
+    before, muted = mixer.level("sink")
     push = 0
     if arg == "mute":
-        run("wpctl", "set-mute", SINK, "toggle")
+        mixer.set_muted("sink", None)
     else:
         up, pct = step_of(arg)
         if up and before >= 0.995:
@@ -60,17 +84,17 @@ def volume(arg: str):
         elif not up and before <= 0.005:
             push = -1
         else:
-            run("wpctl", "set-volume", "-l", "1.0", SINK, f"{pct}%{'+' if up else '-'}")
+            mixer.nudge("sink", pct / 100 if up else -pct / 100)
         if up and muted:  # raising the volume unmutes, as on a phone
-            run("wpctl", "set-mute", SINK, "0")
-    value, muted = read_volume(SINK)
+            mixer.set_muted("sink", False)
+    value, muted = mixer.level("sink")
     yield {"kind": "level", "icon": "speaker", "value": value, "before": before,
            "muted": muted, "push": push, "number": True, "control": "volume"}
 
 
-def mic(_arg: str = "mute"):
-    run("wpctl", "set-mute", SOURCE, "toggle")
-    _, muted = read_volume(SOURCE)
+def mic(_arg: str = "mute", mixer=WPCTL):
+    mixer.set_muted("source", None)
+    _, muted = mixer.level("source")
     yield {"kind": "message",
            "icon": "microphone-disabled-symbolic" if muted else "audio-input-microphone-symbolic",
            "text": "Microphone off" if muted else "Microphone on"}
@@ -111,13 +135,13 @@ def brightness(arg: str):
            "muted": False, "push": push, "number": True, "control": "brightness"}
 
 
-def set_level(control: str, value: float, unmute: bool = False) -> None:
+def set_level(control: str, value: float, unmute: bool = False, mixer=WPCTL) -> None:
     """Set volume or brightness to value (0..1): dragging the pill's bar."""
     value = min(1.0, max(0.0, value))
     if control == "volume":
-        run("wpctl", "set-volume", SINK, f"{value:.3f}")
+        mixer.set_level("sink", value)
         if unmute:
-            run("wpctl", "set-mute", SINK, "0")
+            mixer.set_muted("sink", False)
     elif control == "brightness" and (dev := backlight()):
         _, top = read_brightness(dev)
         run("brightnessctl", "-q", "-d", dev.name, "set", str(max(floor_of(top), round(value * top))))
@@ -158,11 +182,14 @@ def level(icon: str, n: str, top: str):
 
 ACTIONS = {"volume": volume, "mic": mic, "brightness": brightness, "player": player,
            "show": show, "level": level}
+MIXED = ("volume", "mic")  # the actions that take a mixer
 
 
-def act(args: list[str]):
-    """The pop-ups an action asks for, as it does it (an iterator)."""
+def act(args: list[str], mixer=None):
+    """The pop-ups an action asks for, as it does it (an iterator). mixer: what volume
+    and mic go through (Wpctl if None)."""
     try:
-        yield from ACTIONS[args[0]](*args[1:])
+        extra = {"mixer": mixer} if mixer is not None and args[0] in MIXED else {}
+        yield from ACTIONS[args[0]](*args[1:], **extra)
     except (IndexError, KeyError, TypeError, ValueError, OSError) as e:
         print(f"mars-osd: {' '.join(args)}: {e!r}", file=sys.stderr, flush=True)

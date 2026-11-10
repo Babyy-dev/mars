@@ -1,6 +1,9 @@
 """The OSD pop-up: a glass pill near the bottom of the screen. Commands come from the host
 (`mars-shell send osd volume up`: on_command); a worker thread does them in order and
-hands each result back to be shown. It never takes the keyboard and leaves on a timer.
+hands each result back to be shown. Volume and mic are the exception: they go through
+the host's WirePlumber client (shared/audio.py) right here on the main thread, which is
+quicker than the thread's wpctl ever was; wpctl stays their fallback. It never takes the
+keyboard and leaves on a timer.
 """
 
 import math
@@ -13,10 +16,11 @@ import cairo
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.audio import Audio
 from mars_shell.shared.motion import GLIDE, POP, SNAP, WOBBLE, Presence, Spring
 from mars_shell.shared.window import layer_window, set_margin
 
-from .actions import ACTIONS, act, set_level
+from .actions import ACTIONS, MIXED, act, set_level
 from .pill import BAR_END, BAR_X0, SLASHED, Pill, base_of
 
 PILL_W, PILL_H = 264, 50  # the pill at rest, logical px
@@ -124,7 +128,16 @@ class OsdPanel(Panel):
         if not args or args[0] not in ACTIONS:
             print(f"mars-shell: osd: no command {' '.join(args)!r}", file=sys.stderr, flush=True)
             return
-        self.jobs.put(list(args))
+        args = list(args)
+        if args[0] in MIXED:  # through WirePlumber, here; wpctl on the worker if it can't
+            audio = Audio.shared()
+            audio.when_ready(lambda: self.act_here(args, audio), lambda: self.jobs.put(args))
+            return
+        self.jobs.put(args)
+
+    def act_here(self, args: list[str], audio: Audio) -> None:
+        for state in act(args, mixer=audio):
+            self.present(state)
 
     def worker(self) -> None:
         done = None
@@ -273,7 +286,7 @@ class OsdPanel(Panel):
         if not drag:
             return
         if drag["icon"] and not drag["moved"] and self.control() == "volume":
-            self.jobs.put(["volume", "mute"])
+            self.on_command(["volume", "mute"])
         self.bar.set_feel(GLIDE)
         self.stretch.target = 0.0  # let go past the end: it springs back
         self.grow.target = 0.5 if self.hovered else 0.0
@@ -310,9 +323,13 @@ class OsdPanel(Panel):
             st["muted"] = False
             self.mute.target = 0.0
         st["value"] = self.bar.target = value
-        with self.wanted_lock:
-            self.wanted = (st["control"], value, unmute)
-        self.jobs.put(None)
+        audio = Audio.shared()
+        if st["control"] == "volume" and audio.ready:
+            set_level("volume", value, unmute, mixer=audio)
+        else:
+            with self.wanted_lock:
+                self.wanted = (st["control"], value, unmute)
+            self.jobs.put(None)
         self.animate()
 
     # ── motion ──
