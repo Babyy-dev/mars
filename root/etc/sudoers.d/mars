@@ -1,0 +1,5 @@
+# From ~/stow/root (root/apply.sh installs it).
+# sudo 1.9.16+ runs PAM silently by default, which hides why a password was refused: a
+# faillock lockout looked like a wrong password ("Sorry, try again"). With this off,
+# pam_faillock says "The account is locked due to N failed logins" instead.
+Defaults !pam_silent

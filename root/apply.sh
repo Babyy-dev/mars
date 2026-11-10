@@ -13,6 +13,11 @@ packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' packages.txt)
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
 changed() { ! cmp -s "$1" "/${1#root/}"; }
+# /etc/sudoers.d and /etc/polkit-1/rules.d are root-only, so check (as the user) can't read
+# them: apply keeps a readable copy of each file it installed there under /var/lib/mars, and
+# that's what gets compared.
+record() { echo "/var/lib/mars/${1#root/etc/}"; }
+changed_hidden() { ! cmp -s "$1" "$(record "$1")"; }
 # With systemd-resolved, /etc/resolv.conf should be its stub (127.0.0.53): then a VPN's DNS
 # (wg-quick -> resolvconf -> resolved) takes every lookup. Pointing it at resolved's upstream
 # list instead hands programs the Wi-Fi's DNS servers directly, past the tunnel.
@@ -27,9 +32,11 @@ if [ "$mode" = check ]; then
   [ -n "${missing// }" ] && pending+=("install: $missing")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
-    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/polkit-1/rules.d/*.rules \
-    root/etc/systemd/system/*; do
+    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/*; do
     changed "$f" && pending+=("${f#root}")
+  done
+  for f in root/etc/polkit-1/rules.d/*.rules root/etc/sudoers.d/*; do
+    changed_hidden "$f" && pending+=("${f#root}")
   done
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
@@ -103,10 +110,36 @@ done
 systemctl is-enabled -q keyd || systemctl enable --now keyd
 [ $keyd = 1 ] && keyd reload
 
+# sudo drop-ins (root/etc/sudoers.d): each is checked with visudo on its own, then the whole
+# config again once it's in place, and taken back out if that fails, so a bad file can't
+# leave sudo unusable.
+for src in root/etc/sudoers.d/*; do
+  changed_hidden "$src" || continue
+  dst=/${src#root/}
+  if ! visudo -cqf "$src"; then
+    echo "skipping $dst: visudo rejects it" >&2
+    pkg_failed=1
+    continue
+  fi
+  backup=$(mktemp)
+  had=0
+  [ -e "$dst" ] && cp -p "$dst" "$backup" && had=1
+  install -Dm440 "$src" "$dst"
+  if visudo -cq; then
+    install -Dm644 "$src" "$(record "$src")"
+  else
+    echo "rolling back $dst: sudo's config doesn't parse with it" >&2
+    if [ $had = 1 ]; then cp -p "$backup" "$dst"; else rm -f "$dst"; fi
+    pkg_failed=1
+  fi
+  rm -f "$backup"
+done
+
 # mars-vpn: connect/disconnect without a password (polkit), the kill switch unit, resolved's
 # stub for VPN DNS, and the list of profiles in /etc/wireguard (vpn-helper keeps it current)
 for src in root/etc/polkit-1/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
+  changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
 units=0
 for src in root/etc/systemd/system/*; do
