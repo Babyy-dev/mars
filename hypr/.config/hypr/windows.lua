@@ -18,10 +18,6 @@ hl.window_rule({ match = { class = "zen" }, opacity = "1 0.92" })
 -- video sites no opacty
 -- hl.window_rule({ match = { initial_title = "((?i)(?:[a-z0-9-]+\\.)*youtube\\.com_/|app\\.zoom\\.us_/wc/home)" }, opacity = "1.0 1.0" })
 
-hl.layer_rule({ match = { namespace = "swaync-control-center" }, blur = true })
--- hl.layer_rule({ match = { namespace = "swaync-notification-window" }, ignore_alpha = 0 })
-hl.layer_rule({ match = { namespace = "swaync-control-center" }, animation = "slide left" })
--- hl.layer_rule({ match = { namespace = "swaync-control-center" }, ignore_alpha = 0 })
 
 
 -- Remove 1px border around screenshots (slurp's selection layer)
@@ -33,7 +29,7 @@ hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- mars-shell's panels: Hyprland fades their layers in and out, which takes the
 -- compositor's blur behind their glass with it (a GTK fade can't reach it); the cards
 -- themselves spring in and out on their own (mars_shell/shared/motion.py, Presence)
-for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-vpn", "mars-osd", "mars-media" }) do
+for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-vpn", "mars-osd", "mars-media", "mars-notifications", "mars-toasts" }) do
     hl.layer_rule({ match = { namespace = panel }, animation = "fade" })
 end
 -- anyrun / mars-clipboard blur comes from `backdrop-filter` in their CSS: GTK 4.24 controls

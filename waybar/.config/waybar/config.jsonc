@@ -39,7 +39,7 @@
     },
     "custom/logo": {
         "format": "",
-        "on-click": "swaync-client -t -sw",
+        "on-click": "mars-shell toggle notifications",
         "tooltip-format": "Hey guys! This is marsian!"
     },
     "clock": {

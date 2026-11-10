@@ -7,7 +7,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd('systemd-inhibit --what=handle-power-key --who=Hyprland --why="Power key bound in bindings/media.lua" sleep infinity')
     hl.exec_cmd('systemd-inhibit --what=handle-lid-switch --who=Hyprland --why="Lid handled by mars-clamshell" sleep infinity')
     hl.exec_cmd("uwsm-app -- mars-clamshell watch")
-    hl.exec_cmd("uwsm-app -- swaync")
     hl.exec_cmd("uwsm app -- waybar")
     -- Waits hidden, so the workspace overview (four-finger swipe up) opens quickly
     hl.exec_cmd("uwsm-app -- mars-overview --daemon")

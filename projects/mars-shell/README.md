@@ -15,7 +15,8 @@ mars_shell/
     tokens.py    the numbers: type sizes, radii, glass, fills (CSS and cairo read these)
     theme.py     the shared CSS, built from tokens: glass, text roles, rows, fields,
                  buttons, tiles, sliders, switches
-    motion.py    springs, the named feels (ENTER, LEAVE, POP, ...), Presence
+    spring.py    springs and the named feels (ENTER, LEAVE, POP, ...), no GTK
+    motion.py    Presence (a panel's way in and out), and the rules
     rows.py      settings-style groups of rows (Group, Row)
     window.py    layer-shell windows, click-outside, the bar's height
   panels/

@@ -7,7 +7,7 @@
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
 hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
 # bar, notifications, osd, clipboard
-waybar swaync cliphist wl-clipboard libnotify
+waybar cliphist wl-clipboard libnotify
 # volume/brightness keys (mars-osd)
 wireplumber brightnessctl
 # dotfiles plumbing

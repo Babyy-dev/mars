@@ -9,8 +9,8 @@ hl.bind("SUPER + SHIFT + BACKSPACE", dsp.exec_cmd("mars-toggle-workspace-gaps"),
 hl.bind("SUPER + S", dsp.exec_cmd("mars-toggle-hyprsunset"), { description = "Toggle night light (hyprsunset)" })
 
 -- Notifications
-hl.bind("SUPER + COMMA", dsp.exec_cmd("swaync-client --hide-latest"), { description = "Dismiss last notification" })
-hl.bind("SUPER + SHIFT + COMMA", dsp.exec_cmd("swaync-client --hide-all"), { description = "Dismiss all notifications" })
+hl.bind("SUPER + COMMA", dsp.exec_cmd("mars-shell send notifications dismiss-latest"), { description = "Dismiss last notification" })
+hl.bind("SUPER + SHIFT + COMMA", dsp.exec_cmd("mars-shell send notifications dismiss-all"), { description = "Dismiss all notifications" })
 
 -- -- Captures
 hl.bind("CTRL + SHIFT + ALT + PRINT", dsp.exec_cmd("pkill hyprpicker || hyprpicker -a"))
@@ -32,7 +32,7 @@ hl.bind("SUPER + V", dsp.exec_cmd("mars-shell toggle clipboard"), { description 
 hl.bind("SUPER + period", dsp.exec_cmd("mars-emoji"), { description = "Emoji picker" })
 hl.bind("SUPER + A", dsp.exec_cmd("mars-lens"), { description = "Circle to search" })
 
-hl.bind("SUPER + Q", dsp.exec_cmd("swaync-client -t -sw"))
+hl.bind("SUPER + Q", dsp.exec_cmd("mars-shell toggle notifications"), { description = "Notifications" })
 
 hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("killall -SIGUSR1 waybar"))
 

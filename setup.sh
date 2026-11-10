@@ -149,10 +149,6 @@ fi
 pkill -x swaybg
 setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
 
-stow -R swaync
-mars-restart-app swaync
-mars-restart-app swaync-client
-
 stow -R mars
 # A service deleted upstream leaves its enable link (absolute, into this repo) dangling:
 # stop it and drop the link.
@@ -191,6 +187,12 @@ fi
 # iwgtk was replaced by the Wi-Fi panel (mars-wifi, in mars-shell); its tray indicator's
 # autostart is off (mars/.config/autostart): stop the one running since login
 pkill -x iwgtk
+
+# swaync was replaced by mars-shell's notifications (it owns the bus name once swaync is
+# gone): stop it, and drop the links its stow package left behind
+pkill -x swaync
+find ~/.config/swaync -xtype l -delete 2>/dev/null
+rmdir ~/.config/swaync 2>/dev/null
 
 # the emoji picker moved into mars-shell: stop the daemon it used to be
 pkill -f 'bin/mars-emoji-daemon( |$)'
