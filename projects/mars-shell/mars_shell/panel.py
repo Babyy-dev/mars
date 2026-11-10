@@ -47,6 +47,10 @@ class Panel:
         panel (so a panel can take Escape to step back a page first)."""
         return False
 
+    def on_command(self, args: list[str]) -> None:
+        """`mars-shell send <name> ARGS...`: a panel that acts on commands (the OSD's
+        "volume up") does it here, and shows itself if it wants to."""
+
     def every(self, ms: int, fn) -> None:
         """Call fn every ms while the panel is open (stops on hide; fn's return is ignored)."""
         def tick():
@@ -65,13 +69,19 @@ class Panel:
 
     # ── driven by the host ──
 
+    def ensure_built(self) -> None:
+        """Build it now (hidden), if it isn't yet: the host does this at startup for a
+        panel in PRELOAD, so even its first show is instant."""
+        if self.built:
+            return
+        self.build()
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_key)
+        self.win.add_controller(keys)
+        self.built = True
+
     def show(self, args: list[str] = ()) -> None:
-        if not self.built:
-            self.build()
-            keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-            keys.connect("key-pressed", self._on_key)
-            self.win.add_controller(keys)
-            self.built = True
+        self.ensure_built()
         reopening = self.shown  # e.g. `open` while open: just refresh
         self.shown = True
         if not reopening:

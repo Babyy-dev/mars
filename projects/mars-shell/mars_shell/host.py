@@ -1,6 +1,8 @@
 """mars-shell: the one resident process the panels live in.
 
   toggle|open|close PANEL [ARGS...]   a panel (see PANELS)
+  send PANEL [ARGS...]                a command for the panel itself (Panel.on_command:
+                                      the OSD's "volume up"), built if it isn't yet
   ping                                nothing (is it there?)
   --daemon                            start with nothing open (autostart.lua)
 
@@ -56,6 +58,9 @@ PANELS = {
     "wifi": ("mars-wifi", "WifiPanel"),
 }
 
+# built at startup, hidden, because their first show must be instant too (a key's pop-up)
+PRELOAD = ()
+
 try:
     _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim
 except (OSError, AttributeError):
@@ -86,6 +91,14 @@ class Host(Gtk.Application):
         self.theme.install()
         self.listen()
         PIDFILE.write_text(f"{os.getpid()}\n")
+        GLib.idle_add(self.preload)
+
+    def preload(self) -> bool:
+        for name in PRELOAD:
+            panel = self.panel(name)
+            if panel is not None:
+                panel.ensure_built()
+        return GLib.SOURCE_REMOVE
 
     def do_shutdown(self):
         for path in (SOCKET, PIDFILE):
@@ -136,6 +149,11 @@ class Host(Gtk.Application):
                 panel.show(args)
             else:
                 panel.hide()
+            return
+        if verb == "send" and rest:
+            panel = self.panel(rest[0])
+            if panel is not None:
+                panel.on_command(rest[1:])
             return
         log(f"unknown message: {' '.join(words)}")
 
