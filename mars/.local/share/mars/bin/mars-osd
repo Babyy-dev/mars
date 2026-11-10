@@ -20,7 +20,10 @@ everything in it moves on springs, as Apple's do:
   - pushing past 0% or 100% stretches the pill toward the push, and it springs back
   - the speaker's waves light up and the sun's rays grow with the level; muting draws
     a slash through the speaker and dims the bar. Camera, microphone and touchpad
-    turning off draw the same slash through their icon (and pull it back for on)
+    turning off draw the same slash through their icon (and pull it back for on); Fn
+    lock's padlock lifts its shackle open and drops it shut. The slash and shackle
+    snap there and overshoot a touch, and the icon reacts: turning off (or locking)
+    presses it in with a little head-shake, turning on pops it out
 It can be touched, too: drag or tap the bar (or scroll on it) to set the level,
 dragging past the end stretches the pill like the keys do; tap the speaker to mute.
 The bar thickens under the pointer, and the pill stays while it's there.
@@ -244,6 +247,11 @@ STRETCH = (520, 17)  # the rubber band: bouncy on the way back
 STRETCH_KICK = 230   # px/s each push past the end adds
 STRETCH_MAX = 16     # px the pill can stretch, however hard it's pushed
 SOFT = (420, 40)     # mute slash, content fading in, the bar thickening
+TOGGLE = (620, 26)   # the slash / shackle: quick, overshoots ~15% and settles
+POP = (700, 16)      # the icon's size as it reacts: springy
+WOBBLE = (900, 12)   # its tilt, in radians: a few quick, dying swings
+POP_KICK = 4.4       # 1/s: ~11% bigger (on) or smaller (off) at the peak
+WOBBLE_KICK = 2.8    # rad/s: ~4 degrees each way at first
 TRACK = (1400, 75)   # the bar under a finger: follows it closely, still not a jump
 BAR_X0, BAR_END = 54, 62  # bar's left edge; room right of it for the number
 ICON_HIT = 46        # px from the left that count as tapping the icon
@@ -257,6 +265,9 @@ SLASHED = {
     "microphone-disabled-symbolic": "audio-input-microphone-symbolic",
 }
 ALIAS = {"camera-web-symbolic": "camera-photo-symbolic"}
+# padlock icons -> one padlock drawn here, shut or open, so switching between them
+# moves the shackle instead of swapping pictures (mars-fn-keys' Fn lock)
+PADLOCK = {"changes-prevent-symbolic": False, "changes-allow-symbolic": True}
 # icons drawn here rather than taken from the theme, so they follow the level
 DRAWN = {"speaker": "speaker", "sun": "sun", "keyboard-brightness-symbolic": "keyboard_light"}
 
@@ -339,7 +350,9 @@ class Osd(Gtk.Application):
         self.push_dir = 1
         self.mute = Spring(*SOFT)
         self.fade = Spring(*SOFT, value=1.0)
-        self.slash = Spring(*SOFT)
+        self.slash = Spring(*TOGGLE)
+        self.pop = Spring(*POP)        # icon scale - 1
+        self.wobble = Spring(*WOBBLE)  # icon tilt, radians
         self.grow = Spring(*SOFT)
         self.hovered = False
         self.drag = None  # {"x": start x, "icon": began on the icon, "moved": bool}
@@ -555,8 +568,11 @@ class Osd(Gtk.Application):
         old = self.state
         if state["kind"] == "message":
             icon = state["icon"]
-            state["base"] = SLASHED.get(icon) or ALIAS.get(icon, icon)
-            state["slashed"] = icon in SLASHED
+            if icon in PADLOCK:  # the slash spring opens the shackle instead
+                state["base"], state["slashed"] = "padlock", PADLOCK[icon]
+            else:
+                state["base"] = SLASHED.get(icon) or ALIAS.get(icon, icon)
+                state["slashed"] = icon in SLASHED
         else:
             state["base"] = state["icon"]
         self.state = state
@@ -564,10 +580,14 @@ class Osd(Gtk.Application):
             self.load_colors()
         same = old is not None and not appearing and (old["kind"], old["base"]) == (state["kind"], state["base"])
 
-        if state["base"] in SLASHED.values():  # the slash draws in for off, pulls back for on
+        # the slash draws in for off, pulls back for on (or the shackle opens / shuts)
+        if state["base"] in SLASHED.values() or state["base"] == "padlock":
             target = 1.0 if state["slashed"] else 0.0
             if not same:
                 self.slash.jump(1.0 - target)
+            if self.slash.target != target:  # a real toggle: the icon reacts
+                # off is the slash drawing in, or the shackle shutting
+                self.react(off=state["slashed"] != (state["base"] == "padlock"))
             self.slash.target = target
 
         if state["kind"] == "level":
@@ -597,6 +617,15 @@ class Osd(Gtk.Application):
         self.keep()
         return False
 
+    def react(self, off: bool) -> None:
+        """Kick the icon: pressed in with a head-shake for off, popped out for on.
+        Kicks add to whatever motion is already there, so fast taps blend."""
+        if off:
+            self.pop.speed -= POP_KICK
+            self.wobble.speed += WOBBLE_KICK if self.wobble.value <= 0 else -WOBBLE_KICK
+        else:
+            self.pop.speed += POP_KICK
+
     def maybe_hide(self) -> bool:
         if self.hovered or self.drag:  # it's being used: stay
             self.hide_at = time.monotonic() + HOLD
@@ -622,8 +651,14 @@ class Osd(Gtk.Application):
         dt = min(0.05, now - self.last_frame) if self.last_frame else 1 / 60
         self.last_frame = now
         moving = False
-        for spring in (self.bar, self.stretch, self.mute, self.fade, self.slash, self.grow):
+        for spring in (self.bar, self.stretch, self.mute, self.fade, self.slash, self.grow,
+                       self.pop, self.wobble):
             moving |= spring.step(dt)
+        # a slash pulling back is gone once it reaches nothing: stop it there, or its
+        # undershoot's rebound would draw a stub of it again (the padlock keeps its bounce)
+        if (self.slash.target == 0 and self.slash.value <= 0
+                and self.state and self.state["base"] != "padlock"):
+            self.slash.jump(0.0)
         self.place()
         widget.queue_draw()
         if not moving:
@@ -652,14 +687,28 @@ class Osd(Gtk.Application):
         if fade < 1:
             snapshot.push_opacity(fade)
         iy = (h - ICON) / 2
+        scale, tilt = 1.0 + self.pop.value, self.wobble.value
+        reacting = abs(scale - 1) > 1e-3 or abs(tilt) > 1e-3
+        if reacting:  # about the icon's centre
+            snapshot.save()
+            snapshot.translate(Graphene.Point().init(18 + ICON / 2, iy + ICON / 2))
+            snapshot.rotate(math.degrees(tilt))
+            snapshot.scale(scale, scale)
+            snapshot.translate(Graphene.Point().init(-18 - ICON / 2, -iy - ICON / 2))
         if st["icon"] in DRAWN:
             cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, w, h))
             cr.translate(18, iy)
             getattr(self, DRAWN[st["icon"]])(cr, self.bar.value)
+        elif st["base"] == "padlock":
+            cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, w, h))
+            cr.translate(18, iy)
+            self.padlock(cr, self.slash.value)
         elif st["base"] in SLASHED.values():
             self.slashed_icon(snapshot, st["base"], 18, iy, min(1.0, max(0.0, self.slash.value)))
         else:
             self.theme_icon(snapshot, st["base"], 18, iy)
+        if reacting:
+            snapshot.restore()
 
         cr = snapshot.append_cairo(Graphene.Rect().init(0, 0, w, h))
         if st["kind"] == "level":
@@ -858,6 +907,39 @@ class Osd(Gtk.Application):
             a = math.pi + i * math.pi / 4  # left, up-left, up, up-right, right
             cr.move_to(cx + inner * math.cos(a), cy + inner * math.sin(a))
             cr.line_to(cx + (inner + length) * math.cos(a), cy + (inner + length) * math.sin(a))
+        cr.stroke()
+
+    def padlock(self, cr, opened: float) -> None:
+        """A padlock whose shackle lifts out of the left of its body as it opens (the
+        right leg stays in): 0 shut, 1 open. The spring's overshoot is let through, a
+        little: the shackle flicks past open, and knocks down into the body as it shuts."""
+        r, g, b = self.fg
+        lift = 3.2 * min(1.2, max(-0.15, opened))
+        cr.push_group()
+        cr.set_source_rgb(r, g, b)
+        cr.new_sub_path()  # the body, a rounded rectangle
+        x0, y0, x1, y1, rad = 4.0, 10.0, 18.0, 19.5, 2.4
+        cr.arc(x1 - rad, y0 + rad, rad, -math.pi / 2, 0)
+        cr.arc(x1 - rad, y1 - rad, rad, 0, math.pi / 2)
+        cr.arc(x0 + rad, y1 - rad, rad, math.pi / 2, math.pi)
+        cr.arc(x0 + rad, y0 + rad, rad, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        cr.fill()
+        cr.set_operator(cairo.OPERATOR_CLEAR)  # the keyhole
+        cr.arc(11.0, 14.2, 1.4, 0, 2 * math.pi)
+        cr.fill()
+        cr.rectangle(10.4, 14.2, 1.2, 2.6)
+        cr.fill()
+        cr.pop_group_to_source()
+        cr.paint()
+        cr.set_source_rgb(r, g, b)  # the shackle: right leg up, over, left leg down
+        cr.set_line_width(1.9)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        top = 7.0 - lift
+        cr.move_to(15.0, 10.0)
+        cr.line_to(15.0, top)
+        cr.arc_negative(11.0, top, 4.0, 0, math.pi)
+        cr.line_to(7.0, 10.0 - lift)
         cr.stroke()
 
 
