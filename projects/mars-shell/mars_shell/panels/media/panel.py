@@ -3,7 +3,9 @@
 The card is the shared glass with the cover's colours flowing behind it (Backdrop):
 the art, title and artist, the lyrics when they're open, the seek bar with the wave on
 its played part, the transport and the lyrics toggle, and a tab per player when there's
-more than one.
+more than one. An app playing more than its player describes (a browser's other tabs)
+gets a tab per extra source too: picking one shows what it is, with nothing to control
+(Players.hidden). That pick is the panel's own; the bar stays on a player.
 
 Built once and kept. While closed it holds no player subscriptions, timers, cava or
 textures: on_show() starts them, on_hide() lets them go.
@@ -112,6 +114,7 @@ class MediaPanel(Panel):
         self.seek_timer = 0
         self.hold_until = 0.0     # monotonic; ignore the player's position until then
         self.tabs_shape = None    # what the tabs were last built for
+        self.peek = None          # key of the hidden source shown instead of a player
         self.opened_at = 0.0
         self.dark, self.fg = True, "#ffffff"
 
@@ -218,7 +221,7 @@ class MediaPanel(Panel):
         self.wave.colors = shades(self.fg)
         if self.players is not None:  # reopened before the last close finished
             self.players.close()
-        self.players = Players(coalesced(self.refresh))
+        self.players = Players(coalesced(self.refresh), streams=True)
         left, x = place(bar_state(self.players)["text"], WIDTH)
         self.presence.set_margin_start(left)
         self.presence.origin = (x, 0.0)
@@ -244,6 +247,7 @@ class MediaPanel(Panel):
             GLib.source_remove(self.seek_timer)
             self.seek_timer = 0
         self.tabs_shape = None
+        self.peek = None
 
     def fresh(self) -> bool:
         """Just opened: what changes now shows as it is, without its motion."""
@@ -255,6 +259,14 @@ class MediaPanel(Panel):
         if self.players is None:  # (a change that came in as it closed)
             return
         player = self.players.current()
+        hidden = self.players.hidden()
+        peek = next((h for h in hidden if h["key"] == self.peek), None)
+        if not player and hidden:  # only hidden sources: show one rather than nothing
+            peek = peek or hidden[0]
+        self.peek = peek and peek["key"]
+        if peek:
+            self.show_hidden(peek, player, hidden)
+            return
         info = self.players.track(player) if player else None
         if not info or not info["title"]:
             self.stack.set_visible_child_name("empty")
@@ -289,30 +301,69 @@ class MediaPanel(Panel):
             self.seek.set_sensitive(player.props.can_seek)
         self.tick()
 
-        self.refresh_tabs(player)
+        self.refresh_tabs(player.props.player_instance, hidden)
         if info["art"] != self.shown_art:
             self.set_art(info["art"])
         self.lyrics.load(info, self.tick)
 
-    def refresh_tabs(self, current):
+    def show_hidden(self, src: dict, player, hidden: list):
+        """A source its app plays without describing it: its name and the app's, and
+        the transport greyed out, as nothing outside the app can reach it."""
+        self.stack.set_visible_child_name("player")
+        self.title.set_label(src["title"] or src["app"])
+        self.title.set_tooltip_text(None)
+        self.artist.set_label(src["app"])
+        self.artist.set_visible(True)
+        self.wave.set_active(False)
+        self.backdrop.set_playing(True)
+        self.art.remove_css_class("paused")
+        self.art_motion.set_scale(1.0, animate=not self.fresh())
+        self.play_glyph.child.set_label(ICON_PAUSE)
+        for button in (self.prev, self.play, self.next):
+            button.set_sensitive(False)
+        self.seek_box.set_visible(False)
+        self.lyrics.clear()
+        self.refresh_tabs(src["key"], hidden)
+        if self.shown_art is not None:
+            self.set_art(None)
+
+    def refresh_tabs(self, active: str, hidden: list):
+        """A tab per player with something to show, each followed by the sources its
+        app plays beyond it; active is the key of the one on show."""
         players = self.players.shown()
-        shape = [(p.props.player_instance, p is current) for p in players]
+        instances = {p.props.player_instance for p in players}
+        tabs = []  # (key, app name, what's on)
+        for p in players:
+            instance = p.props.player_instance
+            tabs.append((instance, identity(p), display_names(self.players.track(p))[0]))
+            tabs += [(h["key"], h["app"], h["title"]) for h in hidden if h["owner"] == instance]
+        tabs += [(h["key"], h["app"], h["title"]) for h in hidden if h["owner"] not in instances]
+        shape = [(key, app, on, key == active) for key, app, on in tabs]
         if shape == self.tabs_shape:  # nothing to redo
             return
         self.tabs_shape = shape
         while child := self.tabs.get_first_child():
             self.tabs.remove(child)
-        self.tabs.set_visible(len(players) > 1)
-        if len(players) < 2:
+        self.tabs.set_visible(len(tabs) > 1)
+        if len(tabs) < 2:
             return
-        names = [identity(p) for p in players]
-        for p, name in zip(players, names):
-            instance = p.props.player_instance
-            if names.count(name) > 1:  # two Chromium windows: tell them apart by what's on
-                name = clip(display_names(self.players.track(p))[0], 18)
-            pill = Gtk.Button(css_classes=["pill"] + (["active"] if p is current else []), label=name)
-            pill.connect("clicked", lambda _b, i=instance: self.players and self.players.choose(i))
+        apps = [app for _key, app, _on in tabs]
+        for key, app, on in tabs:
+            # two Chromium windows, or a browser's tabs: tell them apart by what's on
+            name = clip(on, 18) if apps.count(app) > 1 and on else app
+            pill = Gtk.Button(css_classes=["pill"] + (["active"] if key == active else []), label=name)
+            pill.connect("clicked", lambda _b, k=key: self.pick(k))
             self.tabs.append(pill)
+
+    def pick(self, key: str):
+        if not self.players:
+            return
+        if key.startswith("stream:"):
+            self.peek = key
+        else:
+            self.peek = None
+            self.players.choose(key, notify=False)
+        self.refresh()
 
     def tick(self):
         player = self.players.current() if self.players else None
@@ -362,6 +413,8 @@ class MediaPanel(Panel):
     # ── what you do ──
 
     def act(self, method: str, glyph: Moving | None = None, direction: int = 0):
+        if self.peek:  # a hidden source: nothing to act on
+            return
         if glyph:  # the skip arrow darts the way it points
             glyph.dart(direction)
         player = self.players.current() if self.players else None

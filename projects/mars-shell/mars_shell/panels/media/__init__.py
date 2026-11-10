@@ -13,6 +13,13 @@ Players with no track (a browser with nothing playing) get no tab. That choice i
 in $XDG_RUNTIME_DIR/mars-media-player, so the bar, the panel and the commands above all
 act on the same player.
 
+A player is an MPRIS endpoint, and an app can play more than its endpoint describes:
+Zen/Firefox, Chromium and Electron apps front only the source that most recently
+started playing (one tab of several). Every source still has its own audio stream, named
+after what it plays, so the panel follows the streams too (streams.py) and gives each
+one its app's endpoint isn't describing a tab of its own. Nothing outside the app can
+pause or seek those, so picking one only shows what it is; the bar stays on a player.
+
 Panel: art, title, seek bar, controls, lyrics (LRCLIB); the art's colour tints it. With
 cava installed, soft hills rise from the seek line with the music (One UI's Now Bar).
   Space  play/pause    ←/→  seek 5 s    L  lyrics    [ ]  shift the lyrics
@@ -27,7 +34,9 @@ which is downloaded once into ~/.cache/mars-media.
 
 Modules, GTK-free unless said:
   common       paths, the control commands, cover files
-  players      MPRIS (Playerctl): which player is shown, where it is in the track
+  players      MPRIS (Playerctl): which player is shown, where it is in the track, and
+               what the players' apps play beyond what they describe
+  streams      the audio output streams (pactl), and which process plays each
   lyrics       LRCLIB lookups and how YouTube titles become song names
   sponsorblock the non-music stretches of a music video
   wave         cava's band levels and the hills drawn from them (panel and lock screen)

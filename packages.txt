@@ -18,8 +18,8 @@ otf-geist-mono-nerd otf-geist
 grim slurp
 # GTK apps (mars-media, mars-overview, mars-emoji, mars-power, mars-lens, ...)
 python-gobject gtk4 gtk4-layer-shell gtk-layer-shell python-cairo python-pillow
-# now playing: MPRIS + visualizer
-playerctl cava
+# now playing: MPRIS + visualizer, and pactl for what an app plays beyond its MPRIS player
+playerctl cava pipewire-pulse
 # lens: OCR, QR codes, translate
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 # Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)

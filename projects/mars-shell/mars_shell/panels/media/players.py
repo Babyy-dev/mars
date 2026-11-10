@@ -1,5 +1,8 @@
 """Every MPRIS player (through Playerctl), which one is shown, and where it is in its
 track: the bar feed, the lock screen and the panel all read them through Players.
+
+A player here is an MPRIS endpoint: the thing that can be controlled. An app may be
+playing more than its endpoint describes (see streams); hidden() lists the rest.
 """
 
 import json
@@ -14,6 +17,7 @@ gi.require_version("Playerctl", "2.0")
 from gi.repository import Gio, GLib, Playerctl  # noqa: E402
 
 from .common import CHOICE, CLOCK, KNOWN, read_choice, youtube_thumb  # noqa: E402
+from .streams import Streams, descends  # noqa: E402
 
 PLAYING = Playerctl.PlaybackStatus.PLAYING
 PAUSED = Playerctl.PlaybackStatus.PAUSED
@@ -64,6 +68,51 @@ def identity(player) -> str:
     return _identities[instance]
 
 
+_pids = {}  # instance -> the process that owns its bus name
+
+
+def endpoint_pid(player) -> int:
+    instance = player.props.player_instance
+    if instance not in _pids:
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            reply = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                  "GetConnectionUnixProcessID",
+                                  GLib.Variant("(s)", (f"org.mpris.MediaPlayer2.{instance}",)),
+                                  GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 1000, None)
+            _pids[instance] = reply.unpack()[0]
+        except GLib.Error:
+            return 0  # (asked again next time)
+    return _pids[instance]
+
+
+def folded(text: str) -> str:
+    """Letters and digits only, lowercased: a title as it compares across sources."""
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def same_source(stream_name: str, title: str) -> bool:
+    """A stream's name is the endpoint's title, or holds it: a browser names a stream
+    after its page ("(3) Song - Site"), and the endpoint after the media on it ("Song")."""
+    a, b = folded(stream_name), folded(title)
+    return bool(a and b) and (b in a or a in b)
+
+
+def stream_title(name: str, suffix: str = "") -> str:
+    """A stream's name as a title: without a page's unread count, "(3) ", or the
+    suffix its app adds to every name (see wrapping)."""
+    if suffix and name.endswith(suffix) and len(name) > len(suffix):
+        name = name[: -len(suffix)]
+    return re.sub(r"^\(\d+\+?\)\s+", "", name).strip()
+
+
+def wrapping(stream_name: str, title: str) -> str:
+    """What a stream's name adds after the title it's named for: a page's " - Site",
+    learned from the stream an endpoint describes, to take off its siblings."""
+    at = stream_name.find(title)
+    return stream_name[at + len(title):] if title and at >= 0 else ""
+
+
 def coalesced(fn):
     """A function that runs fn once, when the main loop is next idle, however
     many times it's called before then: a burst of player signals is one update."""
@@ -89,9 +138,10 @@ class Players:
     about them changes (players coming and going, track, play state).
     keep_clock: write the position clock to CLOCK on every change. Only the bar
     feed does, as it's always running; a panel reads it once, at its first look.
+    streams: also follow the audio streams, for hidden().
     close() lets go of all of it (the panel does, on hide)."""
 
-    def __init__(self, on_change, keep_clock: bool = False):
+    def __init__(self, on_change, keep_clock: bool = False, streams: bool = False):
         self.on_change = on_change
         self.keep_clock = keep_clock
         self.known, self.known_loaded = {}, False  # see track()
@@ -99,6 +149,7 @@ class Players:
         self.started: dict[str, float] = {}  # instance -> when it last started playing
         self.chosen = read_choice()
         self.handlers = []  # (object, handler id): every signal we hold, for close()
+        self.streams = None  # see hidden()
         self.manager = Playerctl.PlayerManager()
         self.listen(self.manager, "name-appeared", self.on_appeared)
         self.listen(self.manager, "player-vanished", self.on_vanished)
@@ -107,6 +158,7 @@ class Players:
         # the panel's tabs write CHOICE; whoever else is running follows it
         self.monitor = Gio.File.new_for_path(str(CHOICE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.listen(self.monitor, "changed", self.on_choice_file)
+        self.streams = Streams(lambda: self.on_change()) if streams else None
 
     def listen(self, obj, signal: str, fn) -> None:
         self.handlers.append((obj, obj.connect(signal, fn)))
@@ -119,8 +171,10 @@ class Players:
                 obj.disconnect(handler)
         self.handlers.clear()
         self.monitor.cancel()
+        if self.streams:
+            self.streams.close()
         self.on_change = lambda: None
-        self.manager = self.monitor = None
+        self.manager = self.monitor = self.streams = None
 
     def on_appeared(self, _manager, name):
         self.manage(name, new=True)
@@ -156,6 +210,43 @@ class Players:
             return player.props.playback_status in (PLAYING, PAUSED) and bool(track(player)["title"])
         except GLib.Error:
             return False
+
+    def hidden(self) -> list[dict]:
+        """What the players' apps are playing beyond what their endpoints describe,
+        as {key, title, app, owner}: one per running output stream of an endpoint's
+        process (or its helpers) that the endpoint isn't describing. None of it can
+        be controlled from here; owner is the endpoint's instance.
+
+        Which stream an endpoint describes: the one named after its track. If none
+        is, and it's playing, the newest: the apps that front one source of several
+        front the one that most recently started."""
+        if not self.streams or not self.streams.items:
+            return []
+        by_pid = {}
+        for p in self.all():
+            pid = endpoint_pid(p)
+            if pid:
+                by_pid.setdefault(pid, []).append(p)
+        out = []
+        for pid, endpoints in by_pid.items():
+            mine = sorted((s for s in self.streams.items if descends(s["pid"], pid)),
+                          key=lambda s: s["serial"])
+            suffix = ""
+            for p in endpoints:
+                if not mine or not self.showable(p):
+                    continue
+                title = self.track(p)["title"]
+                said = [s for s in mine if same_source(s["name"], title)]
+                if said:
+                    mine.remove(said[0])
+                    suffix = suffix or wrapping(said[0]["name"], title)
+                elif p.props.playback_status == PLAYING:
+                    mine.pop()
+            owner = endpoints[0]
+            for s in mine:
+                out.append({"key": f"stream:{s['serial']}", "title": stream_title(s["name"], suffix),
+                            "app": identity(owner), "owner": owner.props.player_instance})
+        return out
 
     def position(self, player, persist: bool = False) -> float | None:
         """Seconds into the track, or None if the player can't say.

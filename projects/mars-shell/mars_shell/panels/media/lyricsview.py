@@ -127,6 +127,14 @@ class LyricsView:
             self.job += 1
             self.key, self.loading = None, False
 
+    def clear(self) -> None:
+        """No track to show lyrics for (a source with no name but its page's)."""
+        if self.key is None and not self.lyrics and not self.loading:
+            return
+        self.job += 1
+        self.key, self.loading = None, False
+        self.set_lyrics(None, [])
+
     def set_lyrics(self, lyrics, cuts) -> None:
         self.lyrics, self.cuts = lyrics, cuts
         self.times = [t for t, _ in lyrics["synced"]] if lyrics and "synced" in lyrics else []
