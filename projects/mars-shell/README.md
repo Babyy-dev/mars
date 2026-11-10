@@ -18,6 +18,7 @@ mars_shell/
     spring.py    springs and the named feels (ENTER, LEAVE, POP, ...), no GTK
     motion.py    Presence (a panel's way in and out), and the rules
     rows.py      settings-style groups of rows (Group, Row)
+    spinner.py   the "working on it" arc (use it, not Gtk.Spinner: see its docstring)
     window.py    layer-shell windows, click-outside, the bar's height
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
                  audio_endpoints.py names its nodes for people

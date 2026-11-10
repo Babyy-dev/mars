@@ -9,6 +9,7 @@ from gi.repository import GLib, Gtk
 from mars_shell.panel import Panel
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.rows import END, Group, Row, box, label
+from mars_shell.shared.spinner import Spinner
 from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
 
 from .actions import Actions
@@ -103,7 +104,7 @@ class BluetoothPanel(Pages, Actions, Panel):
 
         head = box(False, "headerbox")
         head.append(label("Other Devices", "header", hexpand=True))
-        self.spinner = Gtk.Spinner(valign=Gtk.Align.CENTER)
+        self.spinner = Spinner(valign=Gtk.Align.CENTER)
         head.append(self.spinner)
         self.lists.append(head)
         self.others = box(True)
@@ -319,7 +320,7 @@ class BluetoothPanel(Pages, Actions, Panel):
             sub = "Connected"
         spinner = None
         if busy and sub:
-            spinner = Gtk.Spinner(spinning=True, valign=Gtk.Align.CENTER)
+            spinner = Spinner(spinning=True, valign=Gtk.Align.CENTER)
         info = None
         if d.paired:
             info = Gtk.Button(child=label(GLYPH_INFO, xalign=0.5), css_classes=["icon"], tooltip_text="Details")
