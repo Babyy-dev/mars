@@ -85,7 +85,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         # The card: its own surface, sized to fit, placed by margins from the top left.
         win = self.win = layer_window(self.host, "emoji", anchors="tl")
         pop = self.pop = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"])
-        self.presence = Presence(pop, cache=True)  # cache: see Presence (emoji glyphs)
+        self.presence = Presence(pop)
         win.set_child(self.presence)
         self.overlay = Gtk.Overlay()   # for the skin tone strip
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

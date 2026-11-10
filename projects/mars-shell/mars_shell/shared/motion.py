@@ -71,9 +71,12 @@ class Presence(Gtk.Widget):
     (0.5, 0.5) out of the middle.
 
     set_origin_px() pins the origin to a point instead (the emoji picker grows out of the
-    text caret). cache=True draws a picture of the child, rendered once as each animation
-    starts, instead of the live child: for content that's costly to redraw at every new
-    scale (color emoji glyphs get re-rasterized at each size, which drops to ~27 fps).
+    text caret). While it animates it draws a picture of the child, rendered once at full
+    size as each animation starts, and scales that: the live child would be re-rasterized
+    at every new scale (color emoji drop to ~27 fps), and GSK keeps the glyphs it made at
+    each of those scales, so the host grew ~4-5 MB every ten opens (flat with the picture,
+    measured). cache=False draws the live child, for content that must keep moving while
+    it enters (the OSD's bar gliding to its new level).
 
     The compositor's blur behind a backdrop-filter isn't drawn by GTK, so this can't fade
     it: the panel's layer has Hyprland's fade (windows.lua) for that."""
@@ -81,7 +84,7 @@ class Presence(Gtk.Widget):
     __gtype_name__ = "MarsShellPresence"
 
     def __init__(self, child: Gtk.Widget, origin=(0.5, 0.5), lift: float = 0.0,
-                 shrink: float = 0.90, cache: bool = False):
+                 shrink: float = 0.90, cache: bool = True):
         super().__init__(layout_manager=Gtk.BinLayout())
         child.set_parent(self)
         self.child = child
@@ -227,6 +230,9 @@ class Presence(Gtk.Widget):
         if alpha < 1:
             snap.push_opacity(alpha)
         if self.cache and self.tick is not None and self.picture is None:
+            # rendered here, where the child is laid out (GDK logs a harmless frame-timing
+            # warning for it; rendering from the tick instead met unallocated children and
+            # cost ~100 ms on the emoji picker's first frame)
             self.picture = self.render_picture()
         if self.cache and self.tick is not None and self.picture:
             snap.append_scaled_texture(self.picture[0], Gsk.ScalingFilter.TRILINEAR, self.picture[1])

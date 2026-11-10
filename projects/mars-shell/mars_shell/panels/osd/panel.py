@@ -78,7 +78,8 @@ class OsdPanel(Panel):
         self.pill.set_valign(Gtk.Align.START)
         stage.append(self.pill)
         # it rises out of, and sinks back toward, the middle of its bottom edge
-        self.presence = Presence(stage, origin=(0.5, (ROOM_TOP + PILL_H) / height), lift=LIFT)
+        self.presence = Presence(stage, origin=(0.5, (ROOM_TOP + PILL_H) / height), lift=LIFT,
+                                 cache=False)  # its bar keeps gliding while it enters
         win.set_child(self.presence)
 
         hover = Gtk.EventControllerMotion()
