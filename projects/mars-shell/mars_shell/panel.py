@@ -43,7 +43,8 @@ class Panel:
         """Once it's gone: drop what only an open panel needs."""
 
     def on_key(self, name: str, state: Gdk.ModifierType) -> bool:
-        """A key press while open (Escape already closes it). True if handled."""
+        """A key press while open. True if handled; an Escape left unhandled closes the
+        panel (so a panel can take Escape to step back a page first)."""
         return False
 
     def every(self, ms: int, fn) -> None:
@@ -118,7 +119,9 @@ class Panel:
 
     def _on_key(self, _ctrl, keyval, _code, state) -> bool:
         name = Gdk.keyval_name(keyval) or ""
+        if self.on_key(name, state):
+            return True
         if name == "Escape":
             self.hide()
             return True
-        return self.on_key(name, state)
+        return False
