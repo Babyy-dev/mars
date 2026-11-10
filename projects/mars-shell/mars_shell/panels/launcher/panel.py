@@ -24,12 +24,15 @@ SLOW_AFTER_MS = 250  # typing stopped this long: ask the slow sources
 ICON = 28           # px, a row's icon
 TOP = 0.2           # the card's top, as a fraction of the screen's height (anyrun's)
 PROSE_LINES = 3     # a definition's lines before it's cut short
+RUNNING_ROOM = 6    # px under a running app's icon, for its dot
+PICKS = 9           # Alt+1..9 opens the row with that number
 
 CSS = f"""
 .main  {{ margin: {SHADOW_ROOM[1]}px {SHADOW_ROOM[0]}px {SHADOW_ROOM[2]}px; }}
 .lead-slot .glyph {{ min-width: 0; }}
 .lead-slot .glyph.symbol {{ font-family: {FONT_TEXT}; font-size: {DISPLAY}px; color: @fg; }}  /* the row is the symbol */
 .swatch {{ min-width: 20px; min-height: 20px; border-radius: {PILL}px; }}
+.running {{ min-width: 4px; min-height: 4px; border-radius: {PILL}px; background-color: @accent; }}  /* an app that's open: on */
 .results .divider {{ margin-top: 0; }}
 .prose {{ font-size: {BODY}px; }}
 """
@@ -46,6 +49,7 @@ class LauncherPanel(Panel):
         self.slow_results = []
         self.text = ""
         self.gen = 0          # bumped on every keystroke: a slow answer to an old query is dropped
+        self.numbers_shown = False  # Alt is held: rows show Alt+1..9
         self.slow_timer = 0
 
     # ── building ──
@@ -81,6 +85,9 @@ class LauncherPanel(Panel):
         self.body.append(self.listbox)
         self.grow = Grow(self.body)
         main.append(self.grow)
+        keys = Gtk.EventControllerKey()
+        keys.connect("modifiers", self.on_modifiers)
+        win.add_controller(keys)
 
     def on_preload(self):
         self.apps.refresh()
@@ -157,6 +164,7 @@ class LauncherPanel(Panel):
         keep = selected.result.key if keep_selection and selected else None
         self.results = results
         self.listbox.remove_all()
+        self.numbers_shown = False
         first = chosen = None
         for result in results:
             row = self.make_row(result)
@@ -188,9 +196,9 @@ class LauncherPanel(Panel):
             text.append(Gtk.Label(label=result.sub, css_classes=["meta"], xalign=0, max_width_chars=1,
                                   ellipsize=Pango.EllipsizeMode.END, single_line_mode=True))
         box.append(text)
-        kind = result.kind + (f"   ⇧↵ {result.alt_hint}" if result.alt and result.alt_hint else "")
-        if kind:
-            box.append(Gtk.Label(label=kind, css_classes=["caption"], valign=Gtk.Align.CENTER))
+        row.kind = result.kind + (f"   ⇧↵ {result.alt_hint}" if result.alt and result.alt_hint else "")
+        row.caption = Gtk.Label(label=row.kind, css_classes=["caption", "num"], valign=Gtk.Align.CENTER)
+        box.append(row.caption)
         row.set_child(box)
         return row
 
@@ -198,7 +206,14 @@ class LauncherPanel(Panel):
     def lead(result) -> Gtk.Widget:
         slot = Gtk.Box(css_classes=["lead-slot"], valign=Gtk.Align.CENTER, hexpand=False)
         slot.set_size_request(ICON, ICON)  # (hexpand=False: a centred child mustn't widen it)
-        if result.gicon is not None:
+        if result.gicon is not None and result.running:  # a dot under the icon, as in a dock
+            stack = Gtk.Overlay(child=Gtk.Image(gicon=result.gicon, pixel_size=ICON))
+            stack.add_overlay(Gtk.Box(css_classes=["running"], halign=Gtk.Align.CENTER,
+                                      valign=Gtk.Align.END, margin_bottom=0))
+            slot.append(stack)
+            slot.set_size_request(ICON, ICON + RUNNING_ROOM)
+            stack.get_child().set_valign(Gtk.Align.START)
+        elif result.gicon is not None:
             slot.append(Gtk.Image(gicon=result.gicon, pixel_size=ICON))
         elif result.swatch:
             rgba = Gdk.RGBA()
@@ -217,7 +232,12 @@ class LauncherPanel(Panel):
 
     def on_key(self, name, state):
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
-        if name in ("Down", "Tab") or (ctrl and name in ("j", "n")):
+        alt = state & Gdk.ModifierType.ALT_MASK
+        if alt and name in [str(n) for n in range(1, PICKS + 1)]:
+            rows = list(self.rows())
+            if int(name) <= len(rows):
+                self.activate(alt=False, row=rows[int(name) - 1])
+        elif name in ("Down", "Tab") or (ctrl and name in ("j", "n")):
             self.move(+1)
         elif name in ("Up", "ISO_Left_Tab") or (ctrl and name in ("k", "p")):
             self.move(-1)
@@ -226,6 +246,15 @@ class LauncherPanel(Panel):
         else:
             return False
         return True
+
+    def on_modifiers(self, _keys, state) -> bool:
+        """Alt held: each row's number (Alt+1..9) in place of what it is."""
+        held = bool(state & Gdk.ModifierType.ALT_MASK)
+        if held != self.numbers_shown:
+            self.numbers_shown = held
+            for i, row in enumerate(self.rows()):
+                row.caption.set_label(f"Alt+{i + 1}" if held and i < PICKS else row.kind)
+        return False
 
     def move(self, step: int) -> None:
         rows = list(self.rows())

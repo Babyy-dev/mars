@@ -1,5 +1,7 @@
 """mars-launcher: SUPER+SPACE. Type, and what matches shows under the field, best first;
-Enter opens it, Shift+Enter does a row's other thing (shown at its right).
+Enter opens it, Shift+Enter does a row's other thing (shown at its right), Alt+1..9 opens
+the row with that number (holding Alt shows them). An app that's open has a dot under its
+icon: Enter goes to its window, Shift+Enter opens another.
 
   firefox, vsc, frfx   apps (by name, keywords, initials, scattered letters), ranked by
                        how often and lately you open each; an app's own actions when the

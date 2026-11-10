@@ -33,6 +33,7 @@ class Apps:
         self.monitor = Gio.AppInfoMonitor.get()  # an entry installed or removed
         self.monitor.connect("changed", lambda *_: setattr(self, "stale", True))
         self.windows: list[dict] = []
+        self.running: dict[str, dict] = {}
         self.by_class: dict[str, Gio.DesktopAppInfo] = {}
 
     def refresh(self) -> None:
@@ -51,6 +52,12 @@ class Apps:
         clients = hypr.query("clients") or []
         self.windows = [c for c in clients if c.get("mapped", True) and c.get("title")]
         self.windows.sort(key=lambda c: c.get("focusHistoryID", 99))
+        # app id -> its window used last (the list is most recent first)
+        self.running = {}
+        for w in self.windows:
+            app = self.app_of(w)
+            if app is not None:
+                self.running.setdefault(app.get_id(), w)
 
     def app_of(self, window: dict):
         return self.by_class.get((window.get("class") or window.get("initialClass") or "").lower())
@@ -82,7 +89,7 @@ class Apps:
         for w in self.windows:
             app = self.app_of(w)
             name = app.get_name() if app else (w.get("class") or "")
-            s = best(words, [(w["title"], 1.0), (name, 1.0)])
+            s = best(words, [(name, 1.0), (w["title"], 1.0)])  # (scattered letters: the name only)
             if s is not None:
                 out.append(self.window_result(w, app, name, s * WINDOW_WEIGHT))
         return out
@@ -98,6 +105,11 @@ class Apps:
         return min(USED_MAX, USED_WEIGHT * math.log2(1 + used)) if used else 0.0
 
     def app_result(self, app, score: float, kind: str = "Application") -> Result:
+        window = self.running.get(app.get_id())
+        if window is not None:  # Enter goes to its window; Shift+Enter opens another
+            return Result(title=app.get_name(), kind="Running", score=score, gicon=app.get_icon(),
+                          running=True, run=lambda: self.go_to(app, window),
+                          alt=lambda: self.open(app), alt_hint="new window", key=f"app:{app.get_id()}")
         return Result(title=app.get_name(), kind=kind, score=score, gicon=app.get_icon(),
                       run=lambda: self.open(app),
                       key=f"app:{app.get_id()}")
@@ -111,10 +123,14 @@ class Apps:
         return Result(title=w["title"], kind="Window", score=score,
                       gicon=app.get_icon() if app else None, glyph=GLYPH_WINDOW,
                       sub=f"{name} · workspace {ws}" if ws else name,
-                      run=lambda: hypr.dispatch(f"hl.dsp.focus({{ window = 'address:{w['address']}' }})"),
+                      run=lambda: focus(w),
                       key=f"window:{w['address']}")
 
     # ── opening ──
+
+    def go_to(self, app, window: dict) -> None:
+        self.uses.record(app.get_id())
+        focus(window)
 
     def open(self, app, action: str | None = None) -> None:
         self.uses.record(app.get_id())
@@ -128,3 +144,8 @@ class Apps:
                 launch(os.environ.get("TERMINAL", "ghostty"), "-e", *argv, app=True)
                 return
         launch(f"{app.get_id()}:{action}" if action else app.get_id(), app=True)
+
+
+def focus(window: dict) -> None:
+    """Go to a window, on whatever workspace it is."""
+    hypr.dispatch(f"hl.dsp.focus({{ window = 'address:{window['address']}' }})")

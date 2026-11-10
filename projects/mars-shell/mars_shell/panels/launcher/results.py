@@ -17,6 +17,7 @@ class Result:
     gicon: object = None              # a Gio.Icon (an app's), or...
     glyph: str = ""                   # ...a Nerd Font glyph
     swatch: str = ""                  # ...a color to show (a #rrggbb the query is)
+    running: bool = False             # an app with a window open (a dot under its icon)
     prose: bool = False               # the title is a sentence (a definition): wrapped, not bold
     alt: Callable[[], None] | None = None  # Shift+Enter, if it does something else
     alt_hint: str = ""                # what Shift+Enter does, shown at the row's right
