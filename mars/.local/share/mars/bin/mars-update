@@ -119,7 +119,7 @@ fi
 if ! run "Upgrading the system" "${upgrade[@]}"; then
   printf '  %s✗%s %s  %s%s%s\n' "$r" "$n" "System upgrade failed" "$d" "$(took $t)" "$n"
   tail_of_step
-  printf '\n  %sFull log: %s%s\n' "$d" "$log" "$n"
+  printf '\n  %sUpdate took %s%s  %sfull log: %s%s\n' "$b" "$(took $start)" "$n" "$d" "$log" "$n"
   exit 1
 fi
 pacman -Q >"$tmp/after"
@@ -147,7 +147,7 @@ else
   tail_of_step
 fi
 
-printf '\n  %sDone%s in %s  %slog: %s%s\n' "$b" "$n" "$(took $start)" "$d" "$log" "$n"
+printf '\n  %sUpdate took %s%s  %slog: %s%s\n' "$b" "$(took $start)" "$n" "$d" "$log" "$n"
 grep -q '^hyprland ' "$tmp/changed" 2>/dev/null &&
   printf '  %s→ Hyprland was updated: log out and back in.%s\n' "$y" "$n"
 grep -qE '^linux(-zen|-lts|-hardened|-rt)? ' "$tmp/changed" 2>/dev/null &&

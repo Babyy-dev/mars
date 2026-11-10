@@ -5,6 +5,10 @@
 # is already of this version and this patch. Run by setup.sh, and by
 # mars-lockcanvas.path whenever pacman updates hyprlock.
 set -eu
+# one build at a time (setup.sh starts it detached, mars-lockcanvas.path too): a second
+# one waits, then finds the stamp current and stops
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/mars-lockcanvas.lock"
+flock 9
 here=$(cd "$(dirname "$0")" && pwd)
 dest=$HOME/.local/share/mars/plugins/hyprlock
 work=${XDG_CACHE_HOME:-$HOME/.cache}/mars-lockcanvas

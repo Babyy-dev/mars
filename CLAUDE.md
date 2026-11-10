@@ -11,13 +11,17 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
 - **New root-owned file** → put it under `root/etc/...` and handle it in `root/apply.sh`
   (both its `check` and `apply` modes).
 - **No hardcoded `/home/u`** or `marsian` paths. Use `~` or `$HOME` in shell, and
-  `os.getenv("HOME")` in Hyprland's Lua. anyrun CSS can't, so it's rendered by mars-theme.
+  `os.getenv("HOME")` in Hyprland's Lua.
 - **Built things** (Hyprland plugins, C helpers) → build them from `setup.sh`, and
   gitignore the outputs.
 - **New stow package** → add `stow -R <pkg>` to `setup.sh`. `-R` prunes links to files
   deleted upstream.
 - **New user service** → `systemctl --user enable --now` it in `setup.sh`. Deleted
   services are cleaned up automatically.
+- **Reloads and restarts** in `setup.sh` go behind `changed NAME PATH...` (true only when
+  those files changed since the last run), so a run with nothing new doesn't blink the
+  screens or close panels. Slow builds go through `build` (parallel, waited on before the
+  reload) or run detached if nothing needs them right away.
 - **New autostart daemon** → `hl.exec_cmd("uwsm-app -- mars-...")` in autostart.lua.
   `setup.sh` starts ones added since login. Make `--daemon` launchers single-instance.
 - **Per-machine files stay untracked**: `hypr/.config/hypr/monitors.lua`.

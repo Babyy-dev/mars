@@ -1,6 +1,6 @@
 # Arch packages these dotfiles need. setup.sh installs any that are missing
 # (one password prompt), so a new dependency only has to be added here.
-# Not listed: anyrun and ghostty, whose builds differ per machine (cargo / -git).
+# Not listed: ghostty, whose build differs per machine (-git).
 # "aur: <pkg>" lines are AUR packages: setup.sh builds them (makepkg, as you) and
 # root/apply.sh installs the result in the same password prompt.
 
@@ -12,7 +12,7 @@ waybar cliphist wl-clipboard libnotify
 wireplumber brightnessctl pavucontrol
 # dotfiles plumbing
 stow python
-# fonts (GeistMono Nerd Font: terminal, VS Code, anyrun; Geist: panel text, AUR only)
+# fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only)
 otf-geist-mono-nerd
 aur: otf-geist
 # screenshots, recording, overview fallback
@@ -36,5 +36,12 @@ wireguard-tools nftables systemd-resolvconf
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
 base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
+# the launcher (mars-shell's): qalc, for its unit and currency conversions
+libqalculate
+# gone: what this setup used to install and has replaced, removed where it's still there
+# (root/apply.sh; without its dependencies, which something else may use). A name ending in
+# "?" goes only while it's an orphaned dependency, installed for something else and needed
+# by nothing now: rust came in to build anyrun, but someone may want it for themselves.
+gone: anyrun rust?
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin

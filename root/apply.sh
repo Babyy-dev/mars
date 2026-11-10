@@ -9,9 +9,19 @@ mode=${1:-check}
 shift
 aur_built=("$@")
 
-packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' packages.txt)
+packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' -e '^gone:' packages.txt)
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
+# packages.txt "gone:" lines: replaced, so removed where they're still installed ("name?":
+# only while it's an orphaned dependency)
+gone=""
+for p in $(sed -n 's/^gone:[[:space:]]*//p' packages.txt); do
+  if [[ $p == *\? ]]; then
+    pacman -Qdtq "${p%\?}" >/dev/null 2>&1 && gone+="${p%\?} "
+  else
+    pacman -Qq "$p" >/dev/null 2>&1 && gone+="$p "
+  fi
+done
 changed() { ! cmp -s "$1" "/${1#root/}"; }
 # /etc/sudoers.d and /etc/polkit-1/rules.d are root-only, so check (as the user) can't read
 # them: apply keeps a readable copy of each file it installed there under /var/lib/mars, and
@@ -30,6 +40,7 @@ shopt -s nullglob
 if [ "$mode" = check ]; then
   pending=()
   [ -n "${missing// }" ] && pending+=("install: $missing")
+  [ -n "${gone// }" ] && pending+=("remove: $gone")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
@@ -63,8 +74,11 @@ done
 # Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
 # everything else anyway, and exit 1 at the end so setup.sh reports it.
 pkg_failed=0
-# -Sy then -Su, not -S: installing against a stale package db 404s, and -Sy alone is a
-# partial upgrade, which Arch doesn't support.
+# setup.sh is a refresh, not an update (that's mars-update): it installs what's missing
+# against the package lists as they are, and leaves everything else at its version. Only
+# when that can't work does it sync and upgrade, the one way Arch supports (-Sy alone is a
+# partial upgrade): the lists are older than the mirrors (the download 404s), or newer
+# than the system (an earlier -Sy; installing alone would then be a partial upgrade).
 if [ -n "${missing// }" ]; then
   # systemd-resolvconf (wg-quick's DNS = through resolved) conflicts with openresolv, and
   # --noconfirm answers pacman's "remove it?" with no: swap it out first
@@ -72,18 +86,37 @@ if [ -n "${missing// }" ]; then
     pacman -Rdd --noconfirm openresolv || pkg_failed=1
   fi
   # A name the repos don't have (an AUR package listed without "aur:", a rename) would make
-  # pacman refuse the whole list: sync first, then install the rest and report it.
-  pacman -Sy --noconfirm || pkg_failed=1
-  known=() unknown=()
-  for p in $missing; do
-    if pacman -Si "${p%%[<>=]*}" >/dev/null 2>&1; then known+=("$p"); else unknown+=("$p"); fi
-  done
+  # pacman refuse the whole list: install the rest and report it.
+  sort_missing() {
+    known=() unknown=()
+    for p in $missing; do
+      if pacman -Si "${p%%[<>=]*}" >/dev/null 2>&1; then known+=("$p"); else unknown+=("$p"); fi
+    done
+  }
+  sort_missing
+  # pacman -Qu succeeds when the lists have upgrades the system doesn't
+  if [ ${#known[@]} -gt 0 ] && { pacman -Qu >/dev/null 2>&1 ||
+    ! pacman -S --needed --noconfirm "${known[@]}"; }; then
+    echo "installing ${known[*]} needs a system upgrade first (the package lists are out of date)" >&2
+    pacman -Sy --noconfirm || pkg_failed=1
+    sort_missing
+    pacman -Su --needed --noconfirm "${known[@]}" || pkg_failed=1
+  fi
   [ ${#unknown[@]} -gt 0 ] && { echo "not in the repos: ${unknown[*]}" >&2; pkg_failed=1; }
-  pacman -Su --needed --noconfirm "${known[@]}" || pkg_failed=1
 fi
-# AUR packages setup.sh built; -U pulls their dependencies from the repos
+# AUR packages setup.sh built; -U pulls their dependencies from the repos. --noconfirm
+# answers no to "X and Y are in conflict. Remove Y?" and the install fails (a listed package
+# vs a hand-installed -git build of it): --ask=4 (ALPM_QUESTION_CONFLICT_PKG) answers yes,
+# for this install only, since installing a package we listed is the point.
 if [ ${#aur_built[@]} -gt 0 ]; then
-  pacman -U --needed --noconfirm "${aur_built[@]}" || pkg_failed=1
+  pacman -U --needed --noconfirm --ask=4 "${aur_built[@]}" || pkg_failed=1
+fi
+
+# what this setup replaced (anyrun: mars-shell's launcher). -n drops its config backups
+# too; no -s: its dependencies stay (anyrun's gtk4-layer-shell is mars-shell's as well)
+if [ -n "${gone// }" ]; then
+  # shellcheck disable=SC2086
+  pacman -Rn --noconfirm $gone || pkg_failed=1
 fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)

@@ -5,37 +5,106 @@ if [ "$EUID" -eq 0 ]; then
   echo "setup.sh: run it as your user, without sudo (it asks for sudo itself when needed)" >&2
   exit 1
 fi
+
+# One run at a time: pressing SUPER+SHIFT+R again while it runs just says so. flock holds
+# the lock and -o keeps it out of this script's children, so a daemon started below
+# (swaybg, waybar) doesn't hold it for the rest of the session.
+if [ -z "$MARS_SETUP_LOCKED" ]; then
+  MARS_SETUP_LOCKED=1 flock -n -E 75 -o "${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock" \
+    "$(readlink -f "$0")" "$@"
+  status=$?
+  # already running: bring its sheet back (hidden with Esc?)
+  [ $status = 75 ] && ~/.local/bin/mars-shell-send open setup 2>/dev/null
+  exit $status
+fi
+unset MARS_SETUP_LOCKED # (or a daemon started below would hand it to a later run)
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
 # Keeping a second machine current is `git pull` + SUPER+SHIFT+R (this script), so
 # everything a change needs has to happen here: packages, system files, builds,
 # links, services, daemons. Per-machine files stay untracked (monitors.lua).
 
-# AUR packages (packages.txt "aur:" lines) that aren't installed: pacman can't fetch
-# them, so build them here as you (makepkg won't run as root). root/apply.sh installs
-# the result below, in the same password prompt. -d skips makepkg's dependency check:
-# pacman -U installs the dependencies from the repos.
-aur_cache=${XDG_CACHE_HOME:-$HOME/.cache}/mars/aur
-aur_built=()
-for pkg in $(sed -n 's/^aur:[[:space:]]*//p' packages.txt); do
-  pacman -T "$pkg" >/dev/null && continue
-  mkdir -p "$aur_cache"
-  if [ -d "$aur_cache/$pkg/.git" ]; then
-    git -C "$aur_cache/$pkg" pull -q --ff-only
-  else
-    git clone -q "https://aur.archlinux.org/$pkg.git" "$aur_cache/$pkg"
-  fi && (cd "$aur_cache/$pkg" && makepkg -df --noconfirm) >"$aur_cache/$pkg.log" 2>&1 ||
-    { notify-send -u critical "setup.sh: $pkg (AUR) failed to build" "see $aur_cache/$pkg.log"; continue; }
-  while read -r f; do
-    [ -f "$f" ] && aur_built+=("$f")
-  done < <(cd "$aur_cache/$pkg" && makepkg --packagelist)
-done
+# ── Progress ──
+# From the keybind, mars-shell's setup sheet (projects/mars-shell/mars_shell/panels/setup.py)
+# takes the screen: what's happening, then how it went. In a terminal (mars-update) it's
+# lines instead: mars-update shows them.
+started=$SECONDS epoch=$(date +%s)
+trouble=0
+tmp=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mars-setup.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+# mars-shell owns the notification name. While it's restarting nobody does, and a
+# notify-send then would D-Bus-activate another notification daemon (dunst) in its place.
+notifier_up() {
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null |
+    grep -q true
+}
+# sheet VERB [TEXT]: tell the sheet (step, pause, done, problems). Straight to the host's
+# socket, never through `mars-shell`: with no host (mid-restart) that would start a second
+# one, outside mars-shell.service. No host, no sheet; the run doesn't wait for one.
+send=~/.local/bin/mars-shell-send
+sheet() {
+  [ -t 0 ] || [ ! -x "$send" ] || "$send" send setup "$1" "$epoch" "${@:2}" 2>/dev/null
+  return 0
+}
+step() {
+  [ -t 0 ] && echo "setup.sh: $1"
+  sheet step "$1"
+}
+# problem SUMMARY [BODY]: something failed; the rest still runs, and the end says so
+problem() {
+  trouble=1
+  echo "setup.sh: $1${2:+ ($2)}" >&2
+  notifier_up && notify-send -a Setup -u critical "setup.sh: $1" "$2"
+}
+step "Checking what changed"
 
-# System half first (root/apply.sh): missing packages.txt packages, root/etc files.
-# Asks for a password only when something is pending: a polkit dialog when run from
-# the keybind, sudo in a terminal.
+# ── AUR packages ──
+# packages.txt "aur:" lines that aren't installed: pacman can't fetch them, so build them
+# here as you (makepkg won't run as root), all at once. root/apply.sh installs the result
+# below, in the same password prompt. -d skips makepkg's dependency check: pacman -U
+# installs the dependencies from the repos. A build left from a run whose password prompt
+# was cancelled is installed as it is, not built again.
+aur_cache=${XDG_CACHE_HOME:-$HOME/.cache}/mars/aur
+aur_built=() aur_todo=() aur_pids=()
+for pkg in $(sed -n 's/^aur:[[:space:]]*//p' packages.txt); do
+  pacman -T "$pkg" >/dev/null || aur_todo+=("$pkg")
+done
+if [ ${#aur_todo[@]} -gt 0 ]; then
+  step "Building ${aur_todo[*]} from the AUR. Your password comes after."
+  mkdir -p "$aur_cache"
+  for pkg in "${aur_todo[@]}"; do
+    (
+      if [ -d "$aur_cache/$pkg/.git" ]; then
+        git -C "$aur_cache/$pkg" pull -q --ff-only
+      else
+        git clone -q "https://aur.archlinux.org/$pkg.git" "$aur_cache/$pkg"
+      fi || exit 1
+      cd "$aur_cache/$pkg" || exit 1
+      while read -r f; do [ -f "$f" ] && exit 0; done < <(makepkg --packagelist)
+      makepkg -df --noconfirm
+    ) >"$aur_cache/$pkg.log" 2>&1 &
+    aur_pids+=($!)
+  done
+  for i in "${!aur_todo[@]}"; do
+    pkg=${aur_todo[i]}
+    if ! wait "${aur_pids[i]}"; then
+      problem "$pkg (AUR) failed to build" "see $aur_cache/$pkg.log"
+      continue
+    fi
+    while read -r f; do
+      [ -f "$f" ] && aur_built+=("$f")
+    done < <(cd "$aur_cache/$pkg" && makepkg --packagelist)
+  done
+fi
+
+# ── System half ──
+# root/apply.sh: missing packages.txt packages, root/etc files. Asks for a password only
+# when something is pending: a polkit dialog when run from the keybind, sudo in a terminal.
 if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
-  notify-send "setup.sh needs your password" "$pending"
+  # the sheet steps aside: the password prompt needs the screen and the keyboard
+  [ -t 0 ] && echo "setup.sh: needs your password for: $(echo "$pending" | paste -sd ' ')"
+  sheet pause
   hypr_before=$(pacman -Q hyprland 2>/dev/null)
   if [ -t 0 ]; then
     sudo root/apply.sh apply "${aur_built[@]}"
@@ -44,12 +113,12 @@ if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
   fi
   case $? in
     0) ;;
-    126|127) notify-send "setup.sh: skipped system changes" "$pending" ;;
-    *) notify-send -u critical "setup.sh: system changes failed" \
-         "see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log" ;;
+    126|127) problem "skipped system changes" "$pending" ;;
+    *) problem "system changes failed" "see ${XDG_CACHE_HOME:-~/.cache}/mars-setup-root.log" ;;
   esac
   [ "$(pacman -Q hyprland 2>/dev/null)" != "$hypr_before" ] &&
     notify-send -u critical "Hyprland was updated" "Log out and back in: the plugins are built for the new version."
+  step "Linking configs and restarting what changed"
 fi
 
 # Render theme/palette.toml first: the configs stowed below import its output.
@@ -59,38 +128,69 @@ if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
   exit 1
 fi
 
+# ── Builds, in the background ──
+# They need the packages above (Hyprland's headers), and only the reload at the end needs
+# them done, so everything up to there runs meanwhile. Each build's output is kept for
+# the report if it fails.
+build_pids=() build_msgs=() build_logs=()
+build() { # build "FAILURE MESSAGE" CMD...
+  local msg=$1
+  shift
+  build_logs+=("$tmp/build${#build_pids[@]}.log")
+  "$@" >"${build_logs[-1]}" 2>&1 &
+  build_pids+=($!)
+  build_msgs+=("$msg")
+}
+# mars-press Hyprland plugin (experimental); must exist before the reload below
+build "mars-press failed to build" make -s -C projects/mars-press install
+# mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
+build "mars-caret failed to build" make -s -C projects/mars-caret install
+# mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
+# work, through Python, ~30 ms slower)
+build "mars-shell-send failed to build" make -s -C projects/mars-shell install
+# mars-overview's live window capture (C). Optional: without it the overview uses grim.
+build "" make -s -C projects/mars-overview/capture
+# hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
+# rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
+# A whole hyprlock build when the version changed, and nothing waits for it: detached, and
+# it reports its own failures.
+setsid -f projects/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
+
+# ── Changed since the last run? ──
+# changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)
+# differ from the last time NAME was asked, or there was no last time. A reload or a
+# restart only happens when what it reads changed, so a run with nothing new is quiet.
+stamps=${XDG_CACHE_HOME:-$HOME/.cache}/mars/setup
+mkdir -p "$stamps"
+changed() {
+  local name=$1 now
+  shift
+  now=$(find -L "$@" -type f ! -path '*/__pycache__/*' -print0 2>/dev/null | sort -z |
+    xargs -0 -r sha1sum | sha1sum)
+  [ "$(cat "$stamps/$name" 2>/dev/null)" = "$now" ] && return 1
+  echo "$now" >"$stamps/$name"
+}
+theme=~/.config/mars/theme
+
 stow -R zsh
 mars-reset-zsh
 
-stow -R anyrun
+# anyrun is gone (mars-shell's launcher replaced it; root/apply.sh uninstalls the package):
+# what it left behind, its config (a link into this repo, which no longer has it), its AUR
+# build (~2 GB) and its logs
+rm -rf ~/.config/anyrun "$aur_cache/anyrun" "$aur_cache/anyrun.log" ~/.cache/anyrun-clip*
 
 # systemd ignores a drop-in dir that is itself a symlink, so make it real and let
 # stow link just the .conf inside (see ghostty/.config/systemd/user/*.service.d).
+# (systemd picks it up at the daemon-reload below.)
 d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
 stow -R ghostty
-systemctl --user daemon-reload
 killall -SIGUSR2 ghostty
 
 stow -R btop
 pkill -SIGUSR2 btop
-
-# mars-press Hyprland plugin (experimental); must exist before the reload below
-make -s -C projects/mars-press install || notify-send -u critical "mars-press failed to build"
-# mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
-make -s -C projects/mars-caret install || notify-send -u critical "mars-caret failed to build"
-# mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
-# work, through Python, ~30 ms slower)
-make -s -C projects/mars-shell install || notify-send -u critical "mars-shell-send failed to build"
-# A rebuilt mars-caret replaces the file the running one was started from: stop that one,
-# and the autostart loop below starts the new one.
-for pid in $(pgrep -x mars-caret); do
-  case $(readlink "/proc/$pid/exe") in *" (deleted)") kill "$pid" ;; esac
-done
-# hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
-# rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile)
-projects/mars-lockcanvas/build.sh || true
 
 # monitors.lua is per machine (nwg-displays writes it; untracked). A machine set up before
 # Hyprland 0.57 has its monitor= lines in monitors.conf instead: carry them over. Otherwise
@@ -123,31 +223,9 @@ for f in rules or [["", "preferred", "auto", "auto"]]:
 EOF
 fi
 stow -R hypr
-mars-restart-app hypridle
-# Right after an update the session still runs the old Hyprland (the notification above
-# says to log out): don't hand it a config written for the new one.
-running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
-installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
-if [ "$running" = "$installed" ]; then
-  hyprctl reload
-  # mars-shell holds the panels' code from when it started: stop it (a panel open right
-  # now just closes), wait for it to go, and the loop below starts it on the new code.
-  if read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-shell.pid" && kill "$pid" 2>/dev/null; then
-    for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
-  fi
-  # autostart.lua only runs at login, so start mars daemons it gained since then.
-  # "--daemon" launchers are single-instance; others are checked first.
-  grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
-    name=${cmd%% *}
-    case $cmd in
-      *--daemon*) ;;
-      *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
-    esac
-    hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
-  done
+if changed hypridle ~/.config/hypr/hypridle.conf || ! pgrep -x hypridle >/dev/null; then
+  mars-restart-app hypridle
 fi
-pkill -x swaybg
-setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
 
 stow -R mars
 # A service deleted upstream leaves its enable link (absolute, into this repo) dangling:
@@ -157,11 +235,19 @@ find ~/.config/systemd/user -xtype l -lname "$PWD/*" | while read -r l; do
   rm "$l"
 done
 systemctl --user daemon-reload
-systemctl --user enable --now mars-kbd-backlight-hotkey.service
-systemctl --user enable --now mars-power-daemon.service
-systemctl --user enable --now mars-fn-keys.service
-systemctl --user enable --now mars-lockcanvas.path
-systemctl --user enable --now mars-vpn-daemon.service
+# mars-shell became a service (restarted if it crashes or hangs). A host an older login
+# started (autostart.lua) would keep the service's from starting, as it's single-instance:
+# stop that one first. reset-failed: after a fix, start it again even if it gave up earlier.
+if ! systemctl --user -q is-active mars-shell.service &&
+  read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-shell.pid" && kill "$pid" 2>/dev/null; then
+  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
+fi
+systemctl --user reset-failed mars-shell.service 2>/dev/null
+systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
+  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-shell.service
+# mars-shell's bar replaced waybar, and its launcher anyrun's daemon: stop ones an older
+# login started (not the fallback waybar: that one runs only while mars-shell isn't)
+systemctl --user -q is-active mars-shell.service && { pkill -x waybar; pkill -x anyrun; }
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
 systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service \
@@ -201,15 +287,24 @@ rmdir ~/.config/swayosd 2>/dev/null
 # mars-osd was its own daemon until it moved into mars-shell: stop the one from login
 pkill -f 'mars-osd --daemon'
 
+# polkit-kde was replaced by mars-shell's polkit agent. A session has one agent, so
+# mars-shell's waits (retrying every 30 s) while polkit-kde holds it; polkit-kde's own
+# autostart is KDE-only, so only one autostart.lua started at an older login can still
+# be running: stop it, and mars-shell's takes over
+pkill -f '^/usr/lib/polkit-kde-authentication-agent-1'
+
 stow -R uwsm
 ./uwsm/.config/uwsm/env
 
+# waybar was the bar until mars-shell's (projects/mars-shell/mars_shell/panels/bar); it now
+# only stands in while mars-shell can't run (mars-bar-fallback.service); one an older login
+# started was stopped above, once mars-shell's service was up.
 stow -R waybar
-mars-restart-app waybar
 
-# mars-overview's live window capture (C). Optional: without it the overview uses grim.
-make -s -C projects/mars-overview/capture ||
-  echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
+if changed wallpaper "$theme/wallpaper" || ! pgrep -x swaybg >/dev/null; then
+  pkill -x swaybg
+  setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
+fi
 
 stow -R vscode
 stow -R electron
@@ -222,3 +317,61 @@ for recipe in ~/.config/Ferdium/recipes/*/package.json; do
 done
 
 # stow icons
+
+# ── The builds, then the reload ──
+if [ ${#build_pids[@]} -gt 0 ]; then
+  step "Finishing the builds"
+  for i in "${!build_pids[@]}"; do
+    wait "${build_pids[i]}" && continue
+    cat "${build_logs[i]}" >&2
+    if [ -n "${build_msgs[i]}" ]; then
+      problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
+    else
+      echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
+    fi
+  done
+fi
+# A rebuilt mars-caret replaces the file the running one was started from: stop that one,
+# and the autostart loop below starts the new one.
+for pid in $(pgrep -x mars-caret); do
+  case $(readlink "/proc/$pid/exe") in *" (deleted)") kill "$pid" ;; esac
+done
+
+# Right after an update the session still runs the old Hyprland (the notification above
+# says to log out): don't hand it a config written for the new one.
+running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
+installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
+if [ "$running" = "$installed" ]; then
+  # Only when its config, the theme it reads or a plugin changed: a reload re-applies the
+  # monitors, and the screens can blink.
+  if changed hyprland ~/.config/hypr "$theme/hypr.lua" ~/.local/share/mars/plugins/*.so; then
+    step "Reloading Hyprland"
+    hyprctl reload >/dev/null
+  fi
+  # mars-shell holds the bar's and panels' code from when it started: when that (or the
+  # theme) changed, restart it on the new code (a panel open right now just closes)
+  if changed mars-shell projects/mars-shell "$theme/colors.css"; then
+    systemctl --user restart mars-shell.service
+  fi
+  # autostart.lua only runs at login, so start mars daemons it gained since then.
+  # "--daemon" launchers are single-instance; others are checked first.
+  grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
+    name=${cmd%% *}
+    case $cmd in
+      *--daemon*) ;;
+      *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
+    esac
+    hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
+  done
+fi
+
+# ── Done ──
+took=$((SECONDS - started))s
+if [ -t 0 ]; then
+  echo "setup.sh: done in $took$([ $trouble = 1 ] && echo ", with problems (above)")"
+elif [ -x "$send" ]; then
+  # a restarted mars-shell takes a moment to listen again (a new host shows the ending too)
+  for _ in $(seq 30); do "$send" ping 2>/dev/null && break; sleep 0.1; done
+  if [ $trouble = 1 ]; then sheet problems; else sheet done; fi
+fi
+exit $trouble
