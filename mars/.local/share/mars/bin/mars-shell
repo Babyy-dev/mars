@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mars-shell: the one resident process the panels live in (projects/mars-shell).
-#   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard
+#   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, wifi
 #   mars-shell --daemon                  start it with nothing open (autostart.lua)
 # A running host gets the message from mars-shell-send in about a millisecond. With none
 # running, this starts one and hands it the message, so a key still works, just slower.

@@ -186,6 +186,10 @@ if [ "$(gsettings get org.blueberry tray-enabled 2>/dev/null)" = true ]; then
   pkill -x blueberry-tray
 fi
 
+# iwgtk was replaced by the Wi-Fi panel (mars-wifi, in mars-shell); its tray indicator's
+# autostart is off (mars/.config/autostart): stop the one running since login
+pkill -x iwgtk
+
 # swayosd was replaced by mars-osd (autostart.lua starts it above): stop it, and drop
 # the links its stow package left behind
 pkill -x swayosd-server

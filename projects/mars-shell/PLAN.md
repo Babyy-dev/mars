@@ -156,6 +156,10 @@ PSS of every GTK process), then commit on its own.
    - **audio / Bluetooth / Wi-Fi panels**: today the bar opens pavucontrol, blueberry
      and iwgtk windows. Quick panels in the host (WirePlumber; BlueZ and iwd over D-Bus),
      like Control Center: output and input device, per-app volume, pair and connect.
+     **Wi-Fi: done** (2026-11-10, `mars-wifi`, replaced iwgtk): iwd over D-Bus through an
+     object manager (signals, no polling), the panel is iwd's agent for joins it starts
+     (password asked in the row), details, saved networks, hidden/WPS, captive-portal
+     check. Rows/groups moved into `kit/rows.py` for mars-vpn to share. Next: hotspot.
    - **launcher**: anyrun (69 / 21 MB) already waits as a daemon and is fast; moving it
      in would mostly unify its look. Low priority.
    - **the bar** (last, biggest): waybar (60 / 27 MB) plus the processes feeding it

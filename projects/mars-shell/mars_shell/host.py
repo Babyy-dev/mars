@@ -51,6 +51,7 @@ PANELS = {
     "session": ("mars-session", "SessionPanel"),
     "power": ("mars-power", "PowerPanel"),
     "clipboard": ("mars-clipboard", "ClipboardPanel"),
+    "wifi": ("mars-wifi", "WifiPanel"),
 }
 
 try:

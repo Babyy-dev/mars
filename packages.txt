@@ -22,6 +22,8 @@ python-gobject gtk4 gtk4-layer-shell gtk-layer-shell python-cairo python-pillow
 playerctl cava
 # lens: OCR, QR codes, translate
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
+# Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)
+iwd
 # Copilot key -> Right Ctrl (root/etc/keyd)
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture)
