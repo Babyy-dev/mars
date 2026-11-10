@@ -1,0 +1,179 @@
+#!/usr/bin/python3 -I
+"""mars-vpn's root half for profiles (mars-vpn runs it through pkexec, so it asks for a password).
+
+  vpn-helper import NAME FILE [NAME FILE...]   install WireGuard configs as /etc/wireguard/NAME.conf
+                                               (replacing any of that name)
+  vpn-helper remove NAME...                    disconnect and delete profiles
+  vpn-helper index                             rewrite the profile list (root/apply.sh runs this)
+
+/etc/wireguard is root-only because the configs hold private keys, so mars-vpn can't list
+it: this keeps a world-readable list of what's there, minus the keys, in INDEX.
+A config that runs commands (PreUp/PostUp/PreDown/PostDown) is refused: wg-quick would run
+them as root on every connect. Install one like that by hand if you trust it.
+"""
+
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+WG_DIR = Path("/etc/wireguard")
+INDEX = Path("/var/lib/mars-vpn/profiles.json")
+NAME = re.compile(r"[A-Za-z0-9_=+.-]{1,15}")  # what wg-quick accepts as an interface name
+HOOKS = {"preup", "postup", "predown", "postdown"}
+INTERFACE_KEYS = {"privatekey", "listenport", "fwmark", "address", "dns", "mtu", "table", "saveconfig"} | HOOKS
+PEER_KEYS = {"publickey", "presharedkey", "allowedips", "endpoint", "persistentkeepalive"}
+PROTON_DNS, MULLVAD_NET = "10.2.0.1", ipaddress.ip_network("10.64.0.0/10")
+
+
+def fail(msg: str) -> None:
+    print(f"vpn-helper: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def parse(text: str) -> tuple[dict, list[dict], list[str]]:
+    """-> ([Interface] keys, [Peer] sections, comments); keys are lowercased, values lists."""
+    iface, peers, comments, section = None, [], [], None
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if line.startswith("#"):
+            comments.append(line.lstrip("# ").strip())
+            continue
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if m := re.fullmatch(r"\[(\w+)\]", line):
+            name = m[1].lower()
+            if name == "interface":
+                if iface is not None:
+                    raise ValueError(f"line {n}: a second [Interface]")
+                section = iface = {}
+            elif name == "peer":
+                section = {}
+                peers.append(section)
+            else:
+                raise ValueError(f"line {n}: unknown section [{m[1]}]")
+            continue
+        key, eq, value = line.partition("=")
+        key = key.strip().lower()
+        if not eq or section is None:
+            raise ValueError(f"line {n}: not a WireGuard config line")
+        if key not in (INTERFACE_KEYS if section is iface else PEER_KEYS):
+            raise ValueError(f"line {n}: unknown key {key!r}")
+        section.setdefault(key, []).append(value.strip())
+    if iface is None or "privatekey" not in iface:
+        raise ValueError("no [Interface] with a PrivateKey")
+    if not peers or any("publickey" not in p for p in peers):
+        raise ValueError("no [Peer] with a PublicKey")
+    return iface, peers, comments
+
+
+def split(values: list[str]) -> list[str]:
+    return [v.strip() for value in values for v in value.split(",") if v.strip()]
+
+
+def describe(name: str, text: str) -> dict:
+    """The index entry: what mars-vpn shows and the kill switch needs, nothing secret."""
+    iface, peers, comments = parse(text)
+    address, dns = split(iface.get("address", [])), split(iface.get("dns", []))
+    allowed = split(sum((p.get("allowedips", []) for p in peers), []))
+    provider = ""
+    if PROTON_DNS in dns or any(c.lower().startswith(("netshield", "bouncing")) for c in comments):
+        provider = "Proton"
+    else:
+        for a in address:
+            try:
+                if ipaddress.ip_interface(a).ip in MULLVAD_NET:
+                    provider = "Mullvad"
+            except ValueError:
+                pass
+    return {
+        "name": name,
+        "provider": provider,
+        "endpoints": [p["endpoint"][0] for p in peers if "endpoint" in p],
+        "address": address,
+        "dns": [d for d in dns if re.fullmatch(r"[0-9a-fA-F.:]+", d)],
+        "full": "0.0.0.0/0" in allowed or "::/0" in allowed,  # all traffic, not just a subnet
+    }
+
+
+def write_index() -> None:
+    entries = []
+    for conf in sorted(WG_DIR.glob("*.conf")):
+        if not NAME.fullmatch(conf.stem):
+            continue
+        try:
+            entries.append(describe(conf.stem, conf.read_text()))
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            entries.append({"name": conf.stem, "provider": "", "endpoints": [], "address": [],
+                            "dns": [], "full": False, "error": str(e)})
+    INDEX.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=INDEX.parent, delete=False) as f:
+        json.dump(entries, f, indent=1)
+    os.chmod(f.name, 0o644)
+    os.replace(f.name, INDEX)
+
+
+def install(name: str, src: str) -> None:
+    if not NAME.fullmatch(name):
+        fail(f"{name!r}: names are 1-15 letters, digits or _=+.-")
+    dest = WG_DIR / f"{name}.conf"  # an existing one is replaced: re-importing updates its keys
+    try:
+        text = Path(src).read_text()
+        iface, _, _ = parse(text)
+    except (OSError, UnicodeDecodeError) as e:
+        fail(f"{src}: {e}")
+    except ValueError as e:
+        fail(f"{src}: {e}")
+    if hooks := sorted(k for k in iface if k in HOOKS):
+        fail(f"{src}: runs commands as root on connect ({', '.join(hooks)}); not importing it")
+    if any(v.lower() == "true" for v in iface.get("saveconfig", [])):
+        fail(f"{src}: SaveConfig = true would let wg-quick rewrite it; not importing it")
+    WG_DIR.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=WG_DIR, delete=False) as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(text if text.endswith("\n") else text + "\n")
+    os.replace(f.name, dest)
+
+
+def remove(name: str) -> None:
+    if not NAME.fullmatch(name):
+        fail(f"{name!r} isn't a profile name")
+    subprocess.run(["systemctl", "stop", f"mars-vpn-killswitch@{name}.service", f"wg-quick@{name}.service"],
+                   stderr=subprocess.DEVNULL)
+    (WG_DIR / f"{name}.conf").unlink(missing_ok=True)
+
+
+def main(args: list[str]) -> int:
+    if os.geteuid() != 0:
+        fail("runs as root (mars-vpn calls it through pkexec)")
+    if args[:1] == ["import"] and len(args) >= 3 and len(args) % 2 == 1:
+        pairs = list(zip(args[1::2], args[2::2]))
+        if len({n for n, _ in pairs}) != len(pairs):
+            fail("the same name twice")
+        try:
+            for name, src in pairs:
+                install(name, src)
+        finally:
+            write_index()
+        return 0
+    if args[:1] == ["remove"] and len(args) >= 2:
+        try:
+            for name in args[1:]:
+                remove(name)
+        finally:
+            write_index()
+        return 0
+    if args == ["index"]:
+        write_index()
+        return 0
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,15 @@
+[Unit]
+Description=VPN: auto-connect on untrusted Wi-Fi, reconnect when the tunnel drops
+After=graphical-session-pre.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=2
+ExecStart=%h/.local/share/mars/bin/mars-vpn daemon
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

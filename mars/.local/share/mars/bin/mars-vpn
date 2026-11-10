@@ -1,0 +1,1774 @@
+#!/usr/bin/env python3
+"""mars-vpn: WireGuard VPNs (Mullvad, Proton, your own server), from the waybar shield.
+
+  mars-vpn                    toggle the panel
+  mars-vpn up [PLACE]         connect: a server name, or "Mullvad/SE", "Mullvad/SE/Stockholm"
+  mars-vpn down               disconnect
+  mars-vpn toggle             up if down, down if up
+  mars-vpn import [FILE...]   add WireGuard configs, .conf or .zip (asks for your password;
+                              no FILE: pick them)
+  mars-vpn remove NAME...     delete servers (asks for your password)
+  mars-vpn killswitch on|off  block everything outside the tunnel while a VPN is meant to be up
+  mars-vpn auto on|off        connect by itself on Wi-Fi that isn't trusted
+  mars-vpn trust|untrust [SSID]   (default: the current Wi-Fi)
+  mars-vpn status             one line
+  mars-vpn waybar             the bar module (follows the file the daemon writes)
+  mars-vpn daemon             the background half (mars-vpn-daemon.service)
+
+Servers are wg-quick configs in /etc/wireguard, one file per server. Get them from
+  Mullvad  mullvad.net/account/wireguard-config  (Linux > Generate key > All countries: a zip)
+  Proton   account.protonvpn.com/downloads > WireGuard configuration (one server per file)
+or write one for your own server. The menu shows places, not files: picking a country or city
+pings a few of its servers and connects to the fastest. Connecting is
+`systemctl start wg-quick@NAME`, which the polkit rule in ~/stow/root/etc/polkit-1/rules.d
+allows without a password.
+
+"Connected" means data came back through the tunnel. WireGuard brings its interface up at once
+whether or not the server answers, so until something returns it's "Connecting…", and after
+VERIFY_FOR seconds of silence "Not responding".
+
+Daemon (event-driven: asleep unless a link, Wi-Fi or state change wakes it; while connected it
+also looks at the tunnel's counters every few seconds):
+  - Connects on Wi-Fi you haven't trusted (to the place last used), and disconnects again
+    on a trusted one if it was what connected.
+  - Notices a tunnel that drops or stops answering, says so, and reconnects with backoff.
+  - With the kill switch on, the block stays in place through a drop (that's the point).
+  - Writes the bar's JSON to $XDG_RUNTIME_DIR/mars-vpn/bar.json, which the waybar module
+    follows with tail -F, so the bar costs no process of its own beyond tail.
+
+State lives in ~/.local/state/mars/vpn.json; Mullvad's city names in vpn-places.json.
+"""
+
+import json
+import os
+import random
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+INDEX = Path("/var/lib/mars-vpn/profiles.json")  # written by /etc/mars/vpn-helper
+HELPER = "/etc/mars/vpn-helper"
+KS_MARK = Path("/run/mars-vpn/killswitch")        # written by /etc/mars/vpn-killswitch
+NET = Path("/sys/class/net")
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mars"
+STATE = STATE_DIR / "vpn.json"
+PLACES = STATE_DIR / "vpn-places.json"            # Mullvad hostname -> [cc, country, city]
+RUN_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "mars-vpn"
+BAR = RUN_DIR / "bar.json"
+PIDFILE = RUN_DIR / "daemon.pid"
+APP_ID = "dev.marsian.vpn"
+NAME = re.compile(r"[A-Za-z0-9_=+.-]{1,15}")
+MULLVAD_NAME = re.compile(r"[a-z]{2}-[a-z]{3}-wg-\d+")
+MULLVAD_RELAYS = "https://api.mullvad.net/www/relays/wireguard/"
+EXIT_URLS = ("https://am.i.mullvad.net/json", "https://ipinfo.io/json")
+GET = {"Mullvad": "https://mullvad.net/en/account/wireguard-config",
+       "Proton": "https://account.protonvpn.com/downloads"}
+PROVIDER_ORDER = ("Mullvad", "Proton", "Self-hosted")
+
+GLYPH_OFF, GLYPH_ON = "\U000F0499", "\U000F099D"           # shield outline / shield lock
+GLYPH_WAIT, GLYPH_ALERT = "\U000F0780", "\U000F0ECC"       # half shield / shield alert
+GLYPH_HOME, GLYPH_EARTH = "\U000F02DC", "\U000F059F"
+GLYPH_CHECK, GLYPH_NEXT = "\U000F012C", "\U000F0142"
+
+GRACE = 25           # s after a change before a missing tunnel counts as dropped
+VERIFY_FOR = 12      # s a fresh tunnel may stay silent before it's "not responding"
+TICK_ON = 10         # s between looks at a connected tunnel's counters
+TICK_VERIFY = 3      # ...while waiting for the first data back
+RETRY_MIN, RETRY_MAX = 10, 300
+STALL_AFTER = 75     # s of sending with nothing coming back = not responding
+SILENT_RESTART = 45  # s a tunnel may stay silent from the start before it's restarted
+EXIT_FRESH = 600     # s an exit IP lookup stays good
+PICK_FROM = 6        # servers pinged to choose the fastest in a place
+NO_ACCESS = "No permission: run setup.sh, which installs mars-vpn's polkit rule."
+NO_HELPER = "mars-vpn isn't set up here yet: run setup.sh first."
+
+COUNTRIES = {
+    "AE": "United Arab Emirates", "AL": "Albania", "AM": "Armenia", "AR": "Argentina", "AT": "Austria",
+    "AU": "Australia", "AZ": "Azerbaijan", "BA": "Bosnia", "BD": "Bangladesh", "BE": "Belgium",
+    "BG": "Bulgaria", "BH": "Bahrain", "BR": "Brazil", "BT": "Bhutan", "BY": "Belarus", "CA": "Canada",
+    "CH": "Switzerland", "CL": "Chile", "CN": "China", "CO": "Colombia", "CR": "Costa Rica", "CY": "Cyprus",
+    "CZ": "Czechia", "DE": "Germany", "DK": "Denmark", "DZ": "Algeria", "EC": "Ecuador", "EE": "Estonia",
+    "EG": "Egypt", "ES": "Spain", "FI": "Finland", "FR": "France", "GB": "United Kingdom", "GE": "Georgia",
+    "GR": "Greece", "GT": "Guatemala", "HK": "Hong Kong", "HR": "Croatia", "HU": "Hungary",
+    "ID": "Indonesia", "IE": "Ireland", "IL": "Israel", "IN": "India", "IS": "Iceland", "IT": "Italy",
+    "JO": "Jordan", "JP": "Japan", "KE": "Kenya", "KH": "Cambodia", "KR": "South Korea", "KW": "Kuwait",
+    "KZ": "Kazakhstan", "LA": "Laos", "LK": "Sri Lanka", "LT": "Lithuania", "LU": "Luxembourg",
+    "LV": "Latvia", "MA": "Morocco", "MD": "Moldova", "MK": "North Macedonia", "MM": "Myanmar",
+    "MN": "Mongolia", "MT": "Malta", "MX": "Mexico", "MY": "Malaysia", "NG": "Nigeria", "NL": "Netherlands",
+    "NO": "Norway", "NP": "Nepal", "NZ": "New Zealand", "OM": "Oman", "PA": "Panama", "PE": "Peru",
+    "PH": "Philippines", "PK": "Pakistan", "PL": "Poland", "PR": "Puerto Rico", "PT": "Portugal",
+    "QA": "Qatar", "RO": "Romania", "RS": "Serbia", "RU": "Russia", "SA": "Saudi Arabia", "SE": "Sweden",
+    "SG": "Singapore", "SI": "Slovenia", "SK": "Slovakia", "TH": "Thailand", "TN": "Tunisia",
+    "TR": "Türkiye", "TW": "Taiwan", "UA": "Ukraine", "US": "United States", "UY": "Uruguay",
+    "VE": "Venezuela", "VN": "Vietnam", "ZA": "South Africa",
+}
+
+IS_DAEMON = False
+_json_cache: dict = {}
+
+
+# ── state ─────────────────────────────────────────────────────────────────────
+
+def read_json(path: Path, default):
+    """Parsed once per change of the file: the server list can be hundreds of entries,
+    and the menu and the daemon look at it often."""
+    try:
+        st = path.stat()
+    except OSError:
+        return default
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _json_cache.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+    _json_cache[path] = (key, value)
+    return value
+
+
+def load_state() -> dict:
+    return dict(read_json(STATE, {}))
+
+
+def save_state(**changes) -> dict:
+    state = load_state()
+    if not state and STATE.exists():
+        try:
+            json.loads(STATE.read_text())
+        except (OSError, ValueError):
+            # unreadable, not empty: keep it aside rather than writing over everything in it
+            STATE.replace(STATE.with_name(f"{STATE.name}.unreadable-{int(time.time())}"))
+    state.update(changes)
+    state = {k: v for k, v in state.items() if v is not None}
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False))
+    tmp.replace(STATE)
+    if not IS_DAEMON:
+        poke_daemon()
+    return state
+
+
+def poke_daemon() -> None:
+    """Tell the daemon something changed, so the bar follows at once (it sleeps otherwise)."""
+    try:
+        pid = int(PIDFILE.read_text())
+        if b"mars-vpn\0daemon" in Path(f"/proc/{pid}/cmdline").read_bytes():
+            os.kill(pid, signal.SIGUSR1)
+    except (OSError, ValueError):
+        pass
+
+
+# ── servers and places ────────────────────────────────────────────────────────
+
+def country_of(name: str) -> str:
+    """Proton names start with the country (ch-12, us-ny-24), Mullvad's too (se-sto-wg-001).
+    Both number their servers; a name without a digit is someone's own ("my-server")."""
+    if not re.search(r"\d", name):
+        return ""
+    words = [w.upper() for w in re.split(r"[^A-Za-z]+", name) if w]
+    if words and words[0] in ("WG", "PROTON", "PVPN", "MULLVAD", "VPN"):
+        words = words[1:]
+    cc = words[0] if words else ""
+    cc = "GB" if cc == "UK" else cc
+    return cc if cc in COUNTRIES else ""
+
+
+def flag(cc: str) -> str:
+    return "".join(chr(0x1F1E6 + ord(c) - ord("A")) for c in cc) if len(cc) == 2 else ""
+
+
+def fetch_places() -> None:
+    """Mullvad's public relay list names every server's city ("se-sto-wg-001" -> Stockholm)."""
+    r = quiet(["curl", "-fsS", "--max-time", "15", "-A", "mars-vpn", MULLVAD_RELAYS])
+    try:
+        relays = json.loads(r.stdout)
+        places = {x["hostname"]: [x["country_code"].upper(), x["country_name"], x["city_name"]]
+                  for x in relays if x.get("hostname")}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = PLACES.with_suffix(".tmp")
+    tmp.write_text(json.dumps(places, ensure_ascii=False))
+    tmp.replace(PLACES)
+
+
+def profiles() -> list[dict]:
+    entries = read_json(INDEX, [])
+    state = load_state()
+    seen, names, places = state.get("seen", {}), state.get("names", {}), read_json(PLACES, {})
+    own_count = sum(1 for e in entries if not e.get("provider") and not MULLVAD_NAME.fullmatch(e.get("name", "")))
+    out = []
+    for e in entries:
+        if not NAME.fullmatch(e.get("name", "")):
+            continue
+        p = dict(e)
+        name = p["name"]
+        provider = p.get("provider") or ("Mullvad" if MULLVAD_NAME.fullmatch(name) else "")
+        p["own"] = not provider
+        p["provider"] = provider or "Self-hosted"
+        if name in places:
+            p["cc"], p["country"], p["city"] = places[name]
+        else:
+            p["cc"] = seen.get(name, {}).get("cc") or ("" if p["own"] else country_of(name))
+            p["country"] = COUNTRIES.get(p["cc"], p["cc"])
+            p["city"] = seen.get(name, {}).get("city", "")
+        if names.get(name):
+            p["title"] = names[name]
+        elif p["own"]:
+            p["title"] = "Home Server" if own_count == 1 else name
+        else:
+            p["title"] = ", ".join(x for x in (p["city"], p["country"]) if x) or name
+        out.append(p)
+    return out
+
+
+def profile(name: str | None) -> dict | None:
+    return next((p for p in profiles() if p["name"] == name), None) if name else None
+
+
+def locations(ps: list[dict] | None = None) -> list[dict]:
+    """Servers the way people pick them: provider > country > city. Self-hosted ones and any
+    without a known country are listed one by one.
+    -> [{"provider", "countries": [{"key", "cc", "name", "servers", "cities": [{"key", "name",
+        "servers"}]}], "servers": [profile]}]"""
+    groups: dict[str, dict] = {}
+    for p in profiles() if ps is None else ps:
+        g = groups.setdefault(p["provider"], {"provider": p["provider"], "countries": {}, "servers": []})
+        if p["own"] or not p["cc"]:
+            g["servers"].append(p)
+            continue
+        c = g["countries"].setdefault(p["cc"], {"key": f"{p['provider']}/{p['cc']}", "cc": p["cc"],
+                                               "name": p["country"] or p["cc"], "servers": [], "cities": {}})
+        c["servers"].append(p["name"])
+        if p["city"]:
+            c["cities"].setdefault(p["city"], []).append(p["name"])
+    out = []
+    for g in sorted(groups.values(), key=lambda g: (PROVIDER_ORDER.index(g["provider"])
+                                                   if g["provider"] in PROVIDER_ORDER else 1.5, g["provider"])):
+        countries = []
+        for c in sorted(g["countries"].values(), key=lambda c: c["name"]):
+            c["cities"] = [{"key": f"{c['key']}/{city}", "name": city, "servers": servers}
+                           for city, servers in sorted(c["cities"].items())]
+            countries.append(c)
+        out.append({"provider": g["provider"], "countries": countries,
+                    "servers": sorted(g["servers"], key=lambda p: p["title"])})
+    return out
+
+
+def resolve(key: str | None) -> list[str]:
+    """A place ("Mullvad/SE", "Mullvad/SE/Stockholm", "server/wg0") -> its servers."""
+    if not key:
+        return []
+    parts = key.split("/")
+    ps = profiles()
+    if parts[0] == "server":
+        return [p["name"] for p in ps if len(parts) > 1 and p["name"] == parts[1]]
+    if len(parts) < 2:
+        return []
+    return [p["name"] for p in ps if p["provider"] == parts[0] and p["cc"] == parts[1]
+            and (len(parts) < 3 or p["city"] == parts[2])]
+
+
+def key_title(key: str | None) -> str:
+    if not key:
+        return ""
+    parts = key.split("/")
+    if parts[0] == "server":
+        p = profile(parts[1]) if len(parts) > 1 else None
+        return p["title"] if p else parts[-1]
+    ps = [p for p in profiles() if p["provider"] == parts[0] and p["cc"] == parts[1]]
+    country = ps[0]["country"] if ps else COUNTRIES.get(parts[1], parts[1])
+    return f"{parts[2]}, {country}" if len(parts) > 2 else country
+
+
+def place_of(name: str | None) -> str:
+    """What a server is called on screen: its city and country, or your name for it."""
+    p = profile(name)
+    return p["title"] if p else (name or "")
+
+
+def target() -> str | None:
+    """Where switching the VPN on goes: the place last picked, else the last server used."""
+    state = load_state()
+    if resolve(state.get("location")):
+        return state["location"]
+    ps = profiles()
+    last = state.get("last")
+    if any(p["name"] == last for p in ps):
+        return f"server/{last}"
+    full = next((p["name"] for p in ps if p.get("full")), ps[0]["name"] if ps else None)
+    return f"server/{full}" if full else None
+
+
+def ping(host: str) -> float | None:
+    r = quiet(["ping", "-c", "1", "-W", "1", "-n", "-q", host])
+    m = re.search(r"= [\d.]+/([\d.]+)/", r.stdout)
+    return float(m[1]) if r.returncode == 0 and m else None
+
+
+def endpoint_host(endpoint: str) -> str:
+    return endpoint.rsplit(":", 1)[0].strip("[]")
+
+
+def fastest(names: list[str]) -> str | None:
+    """Ping a few of a place's servers at once and take the quickest (any, if none answer)."""
+    if len(names) <= 1:
+        return names[0] if names else None
+    by_name = {p["name"]: p for p in profiles()}
+    sample = random.sample(names, min(PICK_FROM, len(names)))
+    times: dict[str, float] = {}
+
+    def work(n):
+        eps = by_name.get(n, {}).get("endpoints") or []
+        if eps and (ms := ping(endpoint_host(eps[0]))) is not None:
+            times[n] = ms
+    threads = [threading.Thread(target=work, args=(n,), daemon=True) for n in sample]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(2)
+    return min(times, key=times.get) if times else sample[0]
+
+
+def is_wireguard(name: str) -> bool:
+    try:
+        return "DEVTYPE=wireguard" in (NET / name / "uevent").read_text()
+    except OSError:
+        return False
+
+
+def tunnel() -> str | None:
+    """The server whose interface is up (wg-quick names it after the config)."""
+    try:
+        up = [n for n in os.listdir(NET) if is_wireguard(n)]
+    except OSError:
+        return None
+    if not up:
+        return None
+    names = {e.get("name") for e in read_json(INDEX, [])}
+    return next((n for n in up if n in names), None)
+
+
+def traffic(name: str) -> tuple[int, int, int, int]:
+    """-> (rx bytes, tx bytes, rx packets, tx packets)"""
+    stats = NET / name / "statistics"
+    try:
+        return tuple(int((stats / f).read_text()) for f in ("rx_bytes", "tx_bytes", "rx_packets", "tx_packets"))
+    except (OSError, ValueError):
+        return (0, 0, 0, 0)
+
+
+def killswitch_owner() -> str | None:
+    """The server whose kill switch table is in place, if any."""
+    try:
+        return KS_MARK.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def status() -> dict:
+    """{"kind", "name"}; kind is one of
+       on          data has come back through the tunnel
+       connecting  the tunnel is up but nothing has come back yet (for VERIFY_FOR s)
+       silent      ...and still nothing: the server isn't answering
+       blocked     no tunnel, and the kill switch is holding traffic back
+       wait        meant to be up, isn't yet (connecting or reconnecting)
+       off"""
+    state = load_state()
+    name, intended = tunnel(), state.get("profile")
+    if name:
+        if traffic(name)[2] > 0:
+            return {"kind": "on", "name": name}
+        since = state.get("up_since", 0)
+        return {"kind": "connecting" if time.time() - since < VERIFY_FOR else "silent", "name": name}
+    owner = killswitch_owner()
+    if owner:
+        return {"kind": "blocked", "name": intended or owner}
+    if intended:
+        return {"kind": "wait", "name": intended}
+    return {"kind": "off", "name": None}
+
+
+# ── actions ───────────────────────────────────────────────────────────────────
+
+def quiet(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def wg_unit(name: str) -> str:
+    return f"wg-quick@{name}.service"
+
+
+def ks_unit(name: str) -> str:
+    return f"mars-vpn-killswitch@{name}.service"
+
+
+def systemctl(verb: str, *units: str) -> str | None:
+    """-> None, or why it failed"""
+    if not units:
+        return None
+    r = quiet(["systemctl", "--no-ask-password", verb, *units])
+    if r.returncode == 0:
+        return None
+    err = r.stderr.strip()
+    if "authentication required" in err.lower() or "access denied" in err.lower():
+        return NO_ACCESS
+    return err.splitlines()[-1] if err else f"systemctl {verb} failed"
+
+
+def raise_killswitch(name: str) -> str | None:
+    # reload-or-restart: an active unit re-runs "up" (one atomic table swap); an idle one starts
+    return systemctl("reload-or-restart", ks_unit(name))
+
+
+def lower_killswitches(keep: str | None = None) -> str | None:
+    # A unit whose table was since replaced by another's only marks itself stopped.
+    r = quiet(["systemctl", "list-units", "--plain", "--no-legend", "--state=active",
+               "mars-vpn-killswitch@*.service"])
+    units = [line.split()[0] for line in r.stdout.splitlines() if line.strip()]
+    return systemctl("stop", *(u for u in units if not keep or u != ks_unit(keep)))
+
+
+def wg_error(name: str, fallback: str) -> str:
+    """wg-quick's own last words beat systemd's "see journalctl"."""
+    r = quiet(["journalctl", f"_SYSTEMD_UNIT={wg_unit(name)}", "--since", "-2min", "-n", "8", "-o", "cat",
+               "--no-pager"])
+    lines = [line for line in r.stdout.splitlines() if line.strip() and not line.startswith("[#]")]
+    return lines[-1] if lines else fallback
+
+
+def connect(name: str, auto: bool = False) -> str | None:
+    if not profile(name):
+        return f"No server called {name}"
+    state = load_state()
+    ks, before = state.get("killswitch", False), tunnel()
+    # The kill switch goes up first (it lets only the new server through), so switching from
+    # one server to another never has a moment in the open.
+    if ks and (err := raise_killswitch(name)):
+        return err
+    if before and before != name:
+        systemctl("stop", wg_unit(before))
+    save_state(profile=name, last=name, auto_on=auto or None, changed=time.time(),
+               up_since=time.time() if before != name else state.get("up_since", time.time()))
+    if before != name and (err := systemctl("start", wg_unit(name))):
+        err = wg_error(name, err)
+        if before and not systemctl("start", wg_unit(before)):
+            save_state(profile=before, last=before, changed=time.time(), up_since=time.time())
+            if ks:
+                raise_killswitch(before)
+        else:
+            save_state(profile=None, auto_on=None, up_since=None, changed=time.time())
+            lower_killswitches()
+        return err
+    if ks:
+        raise_killswitch(name)  # again, now with the live endpoint and wg-quick's fwmark
+    lower_killswitches(keep=name if ks else None)
+    return None
+
+
+def connect_to(key: str, auto: bool = False) -> str | None:
+    """Connect to a place: the fastest of its servers (or stay, if already on one of them)."""
+    names = resolve(key)
+    if not names:
+        return f"Nothing to connect to in {key_title(key) or key}"
+    save_state(location=key)
+    if tunnel() in names:
+        return None
+    return connect(fastest(names), auto)
+
+
+def disconnect() -> str | None:
+    save_state(profile=None, auto_on=None, up_since=None, changed=time.time())
+    err = lower_killswitches()
+    current = tunnel()
+    return (systemctl("stop", wg_unit(current)) if current else None) or err
+
+
+def set_killswitch(on: bool) -> str | None:
+    state = save_state(killswitch=on or None)
+    if not on:
+        return lower_killswitches()
+    name = state.get("profile")
+    return raise_killswitch(name) if name else None  # else armed: it goes up with the next connection
+
+
+def rename(name: str, title: str) -> None:
+    names = load_state().get("names", {})
+    names[name] = title.strip()
+    save_state(names={k: v for k, v in names.items() if v} or None)
+
+
+def set_trusted(ssid: str, trusted: bool) -> None:
+    current = [s for s in load_state().get("trusted", []) if s != ssid] + ([ssid] if trusted else [])
+    save_state(trusted=sorted(current) or None)
+
+
+def profile_name(stem: str, taken: set[str]) -> str:
+    s = re.sub(r"^(protonvpn|proton|pvpn|mullvad)[-_ #]*", "", stem.lower())
+    s = re.sub(r"[^a-z0-9_=+.-]+", "-", s)
+    s = re.sub(r"-{2,}", "-", s).strip("-.")[:15].strip("-.") or "vpn"
+    name, i = s, 2
+    while name in taken:
+        name = f"{s[:12].rstrip('-.')}-{i}"
+        i += 1
+    return name
+
+
+def unpack(paths: list[str], into: Path) -> tuple[list[Path], list[str]]:
+    """.conf files as they are; .zip files (Mullvad's "all countries" download) opened up.
+    -> (config files, names of things that weren't configs)"""
+    confs, skipped = [], []
+    for path in map(Path, paths):
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                for info in z.infolist():
+                    base = os.path.basename(info.filename)
+                    if not base.endswith(".conf") or info.is_dir() or info.file_size > 64 * 1024:
+                        continue
+                    dest = into / f"{len(confs):04d}" / base  # same names in two folders stay apart
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(z.read(info))
+                    confs.append(dest)
+        elif path.suffix == ".conf" and path.is_file():
+            confs.append(path)
+        else:
+            skipped.append(path.name)
+    return confs, skipped
+
+
+def import_files(paths: list[str]) -> tuple[list[str], str | None]:
+    """-> (names imported, error). One password prompt however many files."""
+    if not os.path.exists(HELPER):
+        return [], NO_HELPER
+    work = RUN_DIR / f"import-{os.getpid()}"  # tmpfs, ours only: the keys never touch the disk
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, mode=0o700)
+    try:
+        confs, skipped = unpack(paths, work)
+        args, names, taken = [], [], set()
+        for conf in confs:
+            try:
+                text = conf.read_text()
+            except (OSError, UnicodeDecodeError):
+                skipped.append(conf.name)
+                continue
+            if "[Interface]" not in text or "[Peer]" not in text:
+                skipped.append(conf.name)
+                continue
+            name = profile_name(conf.stem, taken)  # an existing server of that name is replaced
+            taken.add(name)
+            names.append(name)
+            args += [name, str(conf.resolve())]
+        if not args:
+            return [], f"No WireGuard configs in {', '.join(skipped)}" if skipped else "Nothing to add"
+        r = quiet(["pkexec", HELPER, "import", *args])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if r.returncode in (126, 127):
+        return [], "Cancelled"
+    if r.returncode:
+        return [], r.stderr.strip().removeprefix("vpn-helper: ") or "Adding failed"
+    if any(MULLVAD_NAME.fullmatch(n) for n in names):
+        fetch_places()
+    return names, f"Skipped {len(skipped)} that weren't WireGuard configs" if skipped else None
+
+
+def remove_profiles(names: list[str]) -> str | None:
+    if not os.path.exists(HELPER):
+        return NO_HELPER
+    if load_state().get("profile") in names:
+        disconnect()
+    r = quiet(["pkexec", HELPER, "remove", *names])
+    if r.returncode in (126, 127):
+        return "Cancelled"
+    return (r.stderr.strip().removeprefix("vpn-helper: ") or "Removing failed") if r.returncode else None
+
+
+# ── network ───────────────────────────────────────────────────────────────────
+
+def current_wifi() -> str | None:
+    """The SSID iwd is connected to, or None (not on Wi-Fi, or no iwd)."""
+    r = quiet(["busctl", "--system", "--json=short", "call", "net.connman.iwd", "/",
+               "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"])
+    try:
+        objects = json.loads(r.stdout)["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return None
+
+    def prop(iface: dict, key: str):
+        v = iface.get(key)
+        return v.get("data") if isinstance(v, dict) else v
+
+    for ifaces in objects.values():
+        station = ifaces.get("net.connman.iwd.Station", {})
+        if prop(station, "State") == "connected":
+            network = objects.get(prop(station, "ConnectedNetwork") or "", {}).get("net.connman.iwd.Network", {})
+            return prop(network, "Name")
+    return None
+
+
+def exit_info() -> dict | None:
+    """Where the internet thinks we are: {"ip", "city", "country", "cc", "org"}."""
+    for url in EXIT_URLS:
+        r = quiet(["curl", "-fsS", "--max-time", "6", "-A", "mars-vpn", url])
+        try:
+            d = json.loads(r.stdout) if r.returncode == 0 else None
+        except ValueError:
+            d = None
+        if not isinstance(d, dict) or not d.get("ip"):
+            continue
+        country = d.get("country") or ""
+        cc = country.upper() if len(country) == 2 else next((c for c, n in COUNTRIES.items() if n == country), "")
+        if len(country) == 2:
+            country = COUNTRIES.get(cc, cc)
+        org = re.sub(r"^AS\d+\s+", "", d.get("organization") or d.get("org") or "")
+        return {"ip": d["ip"], "city": d.get("city") or "", "country": country, "cc": cc, "org": org}
+    return None
+
+
+def remember_exit(name: str | None) -> dict | None:
+    info = exit_info()
+    if info is None or tunnel() != name:
+        return None  # offline, or it changed again while we asked
+    changes = {"exit": {**info, "for": name, "at": time.time()}}
+    if name and not read_json(PLACES, {}).get(name):
+        seen = load_state().get("seen", {})
+        seen[name] = {"city": info["city"], "cc": info["cc"] or seen.get(name, {}).get("cc", "")}
+        changes["seen"] = seen
+    save_state(**changes)
+    return info
+
+
+
+def place(info: dict) -> str:
+    return ", ".join(x for x in (info.get("city"), info.get("country")) if x)
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def log(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def notify(title: str, body: str, icon: str = "network-vpn-symbolic", urgency: str = "normal") -> None:
+    quiet(["notify-send", "-a", "VPN", "-u", urgency, "-i", icon,
+           "-h", "string:x-canonical-private-synchronous:mars-vpn", title, body])
+
+
+def describe(name: str | None) -> str:
+    """"Stockholm, Sweden (Mullvad)", "Home Server": how a server is called in messages."""
+    p = profile(name)
+    if not p:
+        return name or ""
+    return p["title"] if p["own"] else f"{p['title']} ({p['provider']})"
+
+
+GLYPHS = {"on": GLYPH_ON, "off": GLYPH_OFF, "connecting": GLYPH_WAIT, "wait": GLYPH_WAIT,
+          "silent": GLYPH_ALERT, "blocked": GLYPH_ALERT}
+
+
+def bar_json() -> str:
+    s, state = status(), load_state()
+    where = describe(s["name"])
+    if s["kind"] == "on":
+        tip = [f"VPN: {where}"]
+        ex = state.get("exit", {})
+        if ex.get("for") == s["name"] and ex.get("ip"):
+            tip.append(ex["ip"])
+    elif s["kind"] in ("connecting", "wait"):
+        tip = [f"Connecting to {where}…"]
+    elif s["kind"] == "silent":
+        tip = [f"{where} isn't responding"]
+    elif s["kind"] == "blocked":
+        tip = ["VPN disconnected · internet blocked until it's back"]
+    else:
+        tip = ["VPN off"]
+    cls = {"connecting": "wait", "silent": "blocked"}.get(s["kind"], s["kind"])
+    return json.dumps({"text": GLYPHS[s["kind"]], "class": cls, "alt": s["kind"], "tooltip": "\n".join(tip)},
+                      ensure_ascii=False)
+
+
+# ── daemon ────────────────────────────────────────────────────────────────────
+
+class Daemon:
+    """One select() loop. Wakes on: link changes (ip monitor), iwd signals (gdbus monitor),
+    SIGUSR1 from the menu/CLI after they change something, finished exit lookups, and its
+    own timers. With nothing connected and nothing happening it sleeps indefinitely."""
+
+    def __init__(self):
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        PIDFILE.write_text(str(os.getpid()))
+        self.wake_r, self.wake_w = os.pipe()
+        os.set_blocking(self.wake_r, False)
+        os.set_blocking(self.wake_w, False)
+        signal.set_wakeup_fd(self.wake_w)
+        signal.signal(signal.SIGUSR1, lambda *_: None)
+        self.links = subprocess.Popen(["ip", "-o", "monitor", "link"], stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL)
+        self.iwd = subprocess.Popen(["gdbus", "monitor", "--system", "--dest", "net.connman.iwd"],
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.due = {}                  # job -> monotonic time
+        self.ssid = current_wifi()
+        self.up = tunnel()
+        self.dropped_at = None         # when the tunnel went missing (None: it hasn't)
+        self.retry_at, self.backoff = 0.0, RETRY_MIN
+        self.counters = None           # (name, since, rx packets, tx packets) for stall checks
+        self.silent_told = False
+        self.bar = None
+
+    def later(self, job: str, delay: float):
+        at = time.monotonic() + delay
+        self.due[job] = min(self.due.get(job, at), at)
+
+    def wake(self):
+        try:
+            os.write(self.wake_w, b"!")
+        except BlockingIOError:
+            pass
+
+    def run(self) -> int:
+        self.start()
+        poller = select.poll()
+        for f in (self.links.stdout, self.iwd.stdout):
+            poller.register(f, select.POLLIN)
+        poller.register(self.wake_r, select.POLLIN)
+        while True:
+            timeout = None
+            if self.due:
+                timeout = max(0, min(self.due.values()) - time.monotonic()) * 1000
+            for fd, _ in poller.poll(timeout):
+                if fd == self.wake_r:
+                    while True:
+                        try:
+                            if not os.read(fd, 512):
+                                break
+                        except BlockingIOError:
+                            break
+                    self.later("check", 0)
+                    continue
+                if not os.read(fd, 65536):
+                    if fd == self.links.stdout.fileno():
+                        return 1  # ip monitor died; let systemd restart us
+                    poller.unregister(fd)  # gdbus gone: no auto-connect until restart
+                    continue
+                # wg-quick adds addresses and routes in a burst; iwd sends a burst per roam
+                if fd == self.links.stdout.fileno():
+                    self.later("check", 0.4)
+                else:
+                    self.later("network", 0.8)
+            now = time.monotonic()
+            for job in [j for j, t in self.due.items() if t <= now]:
+                del self.due[job]
+                try:
+                    getattr(self, job)()
+                except Exception as e:  # keep the loop alive; the journal gets the why
+                    log(f"mars-vpn: {job}: {e!r}")
+
+    def start(self):
+        state = load_state()
+        intended = state.get("profile")
+        if intended and not self.up:
+            # meant to be on (from before a reboot or logout): bring it back
+            if err := connect(intended, auto=bool(state.get("auto_on"))):
+                log(f"mars-vpn: reconnecting {intended}: {err}")
+            self.up = tunnel()
+        elif not intended:
+            self.on_network(self.ssid)
+        self.fetch_exit()
+        self.check()
+
+    def network(self):
+        ssid = current_wifi()
+        if ssid != self.ssid:
+            self.ssid = ssid
+            self.on_network(ssid)
+            self.fetch_exit()
+            self.check()
+
+    def on_network(self, ssid: str | None):
+        state = load_state()
+        if not ssid or not state.get("auto", True):
+            return
+        trusted = ssid in state.get("trusted", [])
+        intended = state.get("profile")
+        if not trusted and not intended:
+            key = target()
+            if not key:
+                return
+            err = connect_to(key, auto=True)
+            self.up = tunnel()
+            if err:
+                notify("VPN didn't turn on", f"{ssid} isn't trusted, but: {err}",
+                       "network-vpn-disconnected-symbolic", "critical")
+            else:
+                notify("VPN on", f"{ssid} isn't a trusted network · {key_title(key)}")
+        elif trusted and intended and state.get("auto_on"):
+            disconnect()
+            self.up = None
+            notify("VPN off", f"{ssid} is trusted", "network-vpn-disconnected-symbolic")
+
+    def fetch_exit(self):
+        name = tunnel()
+
+        def work():
+            remember_exit(name)
+            self.wake()
+        threading.Thread(target=work, daemon=True).start()
+
+    def render(self):
+        out = bar_json()
+        if out != self.bar:
+            tmp = BAR.with_suffix(".tmp")
+            tmp.write_text(out + "\n")
+            tmp.replace(BAR)
+            self.bar = out
+
+    def check(self):
+        now, state = time.time(), load_state()
+        intended, name = state.get("profile"), tunnel()
+        settling = now - state.get("changed", 0) < GRACE
+
+        if intended and not profile(intended):  # removed while connected
+            save_state(profile=None, auto_on=None, changed=now)
+            intended = None
+        if name and name != intended and not settling:  # brought up outside mars-vpn
+            save_state(profile=name, last=name, up_since=now, changed=now)
+            intended = name
+
+        if name != self.up:
+            self.up, self.counters, self.silent_told = name, None, False
+            if name and self.dropped_at:
+                notify("VPN back", describe(name))
+            if name:
+                self.dropped_at, self.backoff, self.retry_at = None, RETRY_MIN, 0.0
+            self.fetch_exit()  # also the first traffic through a new tunnel: it proves it works
+
+        if intended and not name:
+            if settling:
+                self.later("check", GRACE - (now - state.get("changed", 0)) + 0.5)
+            else:
+                self.on_dropped(intended, state, now)
+                self.later("check", max(1.0, self.retry_at - now))
+        elif intended and name:
+            verified = self.check_stall(name, state, now)
+            self.later("check", TICK_ON if verified else TICK_VERIFY)
+        else:
+            self.dropped_at = None
+            if not settling and killswitch_owner():
+                lower_killswitches()
+        self.render()
+
+    def on_dropped(self, intended: str, state: dict, now: float):
+        ks = state.get("killswitch", False)
+        if self.dropped_at is None:
+            self.dropped_at = now
+            if ks:
+                notify("VPN disconnected", f"Internet is blocked until {describe(intended)} is back. "
+                       "Reconnecting…", "network-vpn-disconnected-symbolic", "critical")
+            else:
+                notify("VPN disconnected", f"You're not protected until {describe(intended)} is back. "
+                       "Reconnecting…", "network-vpn-disconnected-symbolic", "critical")
+        if ks and killswitch_owner() != intended:
+            raise_killswitch(intended)
+        if now >= self.retry_at:
+            err = systemctl("restart", wg_unit(intended))
+            if err:
+                log(f"mars-vpn: reconnecting {intended}: {wg_error(intended, err)}")
+            else:
+                save_state(up_since=now)
+                if ks:
+                    raise_killswitch(intended)
+            self.retry_at = now + self.backoff
+            self.backoff = min(self.backoff * 2, RETRY_MAX)
+
+    def check_stall(self, name: str, state: dict, now: float) -> bool:
+        """-> whether the tunnel has shown it works (data came back)."""
+        _, _, rx, tx = traffic(name)
+        if rx == 0:
+            # never answered: wrong key, server gone, or a network that blocks WireGuard
+            if now - state.get("up_since", now) > SILENT_RESTART and now >= self.retry_at:
+                if not self.silent_told:
+                    notify("VPN not responding", f"{describe(name)} isn't answering. Trying again…",
+                           "network-vpn-acquiring-symbolic")
+                    self.silent_told = True
+                if not systemctl("restart", wg_unit(name)):
+                    save_state(up_since=now, changed=now)
+                    if killswitch_owner() == name:
+                        raise_killswitch(name)
+                    self.fetch_exit()
+                self.retry_at = now + self.backoff
+                self.backoff = min(self.backoff * 2, RETRY_MAX)
+            return False
+        if self.silent_told:
+            self.silent_told = False
+            notify("VPN connected", describe(name))
+        if not self.counters or self.counters[0] != name or rx > self.counters[2]:
+            self.counters = (name, now, rx, tx)
+            return True
+        if now - self.counters[1] > STALL_AFTER and tx - self.counters[3] >= 10:
+            # sending for a while and nothing came back: the server or the path is gone
+            log(f"mars-vpn: {name} stopped answering; restarting it")
+            notify("VPN not responding", f"Reconnecting to {describe(name)}…", "network-vpn-acquiring-symbolic")
+            self.counters = None
+            if not systemctl("restart", wg_unit(name)) and killswitch_owner() == name:
+                raise_killswitch(name)
+            save_state(changed=now, up_since=now)
+        return True
+
+
+# ── cli ───────────────────────────────────────────────────────────────────────
+
+def waybar() -> int:
+    """tail -F the daemon's file: waybar then holds a 2 MB tail, not a Python process."""
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    if not BAR.exists():
+        BAR.write_text(bar_json() + "\n")
+    devnull = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(devnull, 2)  # "file has been replaced; following new file" isn't for waybar
+    os.execvp("tail", ["tail", "-n", "1", "-F", str(BAR)])
+    return 1
+
+
+def pick_files() -> list[str]:
+    """The file picker, as its own little app: the panel is an overlay and would cover it."""
+    import gi
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gio, GLib, Gtk
+    picked = []
+    app = Gtk.Application(application_id=f"{APP_ID}.import")
+
+    def done(dialog, result):
+        try:
+            files = dialog.open_multiple_finish(result)
+            picked.extend(files.get_item(i).get_path() for i in range(files.get_n_items()))
+        except GLib.Error:
+            pass
+        app.release()
+
+    def activate(_app):
+        app.hold()
+        wanted = Gtk.FileFilter(name="WireGuard configs (.conf, .zip)")
+        for pattern in ("*.conf", "*.zip"):
+            wanted.add_pattern(pattern)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(wanted)
+        dialog = Gtk.FileDialog(title="Add VPN Servers", filters=filters, default_filter=wanted)
+        downloads = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        if downloads:
+            dialog.set_initial_folder(Gio.File.new_for_path(downloads))
+        dialog.open_multiple(None, None, done)
+
+    app.connect("activate", activate)
+    app.run([])
+    return [p for p in picked if p]
+
+
+def cli(args: list[str]) -> int:
+    global IS_DAEMON
+    cmd, rest = args[0], args[1:]
+    if cmd == "daemon" and not rest:
+        IS_DAEMON = True
+        return Daemon().run()
+    if cmd == "waybar" and not rest:
+        return waybar()
+    if cmd == "status" and not rest:
+        s = status()
+        print(s["kind"] + (f": {describe(s['name'])}" if s["name"] else ""))
+        return 0
+    err = None
+    if cmd in ("up", "toggle") and len(rest) <= 1:
+        if cmd == "toggle" and (load_state().get("profile") or tunnel()):
+            err = disconnect()
+        elif rest and "/" not in rest[0]:
+            err = connect(rest[0])
+        else:
+            key = rest[0] if rest else target()
+            err = connect_to(key) if key else "No servers yet: mars-vpn import FILE"
+    elif cmd == "down" and not rest:
+        err = disconnect()
+    elif cmd == "killswitch" and rest in (["on"], ["off"]):
+        err = set_killswitch(rest[0] == "on")
+    elif cmd == "auto" and rest in (["on"], ["off"]):
+        save_state(auto=rest[0] == "on")
+    elif cmd in ("trust", "untrust") and len(rest) <= 1:
+        ssid = rest[0] if rest else current_wifi()
+        if not ssid:
+            err = "Not on Wi-Fi; name the network"
+        else:
+            set_trusted(ssid, cmd == "trust")
+    elif cmd == "import":
+        paths = rest or pick_files()
+        if not paths:
+            return 0
+        names, err = import_files(paths)
+        if names:
+            print(f"Added {len(names)} server{'s' * (len(names) != 1)}")
+            notify("VPN servers added", f"{len(names)} server{'s' * (len(names) != 1)}")
+        if err and err != "Cancelled":
+            notify("Couldn't add VPN servers", err, "dialog-warning-symbolic")
+        if not rest:  # came from the panel: go back to it, on the Servers page
+            subprocess.Popen([sys.executable, os.path.abspath(__file__)], start_new_session=True,
+                             env={**os.environ, "MARS_VPN_PAGE": "servers"})
+    elif cmd == "remove" and rest:
+        err = remove_profiles(rest)
+    else:
+        log(__doc__.split("\n\n")[1])
+        return 2
+    if err:
+        log(f"mars-vpn: {err}")
+    return 1 if err else 0
+
+
+if __name__ == "__main__" and sys.argv[1:]:
+    sys.exit(cli(sys.argv[1:]))
+
+
+# ── panel ─────────────────────────────────────────────────────────────────────
+# Grouped forms at desktop density, like System Settings: 13 px text, 36 px rows.
+#
+# Every row comes out of Panel.row(), so they all sit on one grid:
+#   | 10 pad | 28 lead (icon/flag/badge) | 10 gap | text ... | value | 6 | 12 chevron | 10 pad |
+# with fixed-width trailing columns (check 16, disclosure 24) present on every row of a list
+# whether filled or not, separators inset by the same 10 px, and section headers and footers
+# on that 10 px line too. Pages share one height (the main page's), so moving between them,
+# or the VPN changing state, never moves or resizes anything.
+
+# gtk4-layer-shell has to be loaded before libwayland-client, which for Python
+# means LD_PRELOAD. Re-exec once with it set.
+LAYER_SHELL = "/usr/lib/libgtk4-layer-shell.so"
+if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+os.environ.pop("LD_PRELOAD", None)  # keep it out of anything we spawn
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"
+FALLBACK_COLORS = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;"
+                   "@define-color green #A3BE8C; @define-color red #BF616A; @define-color yellow #EBCB8B;")
+WAYBAR_HEIGHT = 30   # the panel hangs just below the bar...
+GAP = 8              # ...with this much air above and to the right
+WIDTH = 340
+REFRESH_MS = 1000
+ERROR_FOR = 8        # s an error stays in the status line
+SEARCH_FROM = 8      # places before a search field earns its space
+END = Pango.EllipsizeMode.END
+GLYPH_BACK, GLYPH_MINUS, GLYPH_OUT = "\U000F0141", "\U000F0376", "\U000F03CC"
+
+CSS = """
+window { background: transparent; }
+@keyframes appear { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+* { font-family: 'Geist', sans-serif; font-size: 13px; color: @fg; }
+.lead, .chev, .check, .glyph, button.icon label { font-family: 'GeistMono Nerd Font Propo', monospace; }
+/* chevrons: the Mono build's narrow advance puts the ink on the trailing line */
+.glyph, .chev:not(.out), button.icon.disclose label { font-family: 'GeistMono Nerd Font Mono', monospace; }
+
+.panel {
+  animation: appear 140ms ease-out;
+  background-color: alpha(@bg, 0.94);
+  backdrop-filter: blur(24px);
+  border: 1px solid alpha(@fg, 0.16);
+  border-radius: 20px;
+  box-shadow: 0 10px 30px alpha(black, 0.5);
+  padding: 10px;
+}
+
+/* groups and rows */
+.group { background-color: alpha(@fg, 0.07); border-radius: 10px; }
+separator.sep { min-height: 1px; background-color: alpha(@fg, 0.09); margin: 0 10px; }
+separator.sep.indent { margin-left: 48px; }
+.row  { padding: 0 10px; min-height: 36px; }
+.row.tall  { min-height: 48px; }
+.row.short { min-height: 32px; }
+.row.click:hover { background-color: alpha(@fg, 0.05); }
+.row.pending { background-color: alpha(@accent, 0.16); }
+
+.lead { min-width: 28px; margin-right: 10px; font-size: 16px; color: alpha(@fg, 0.75); }
+.lead.flag { font-size: 18px; color: @fg; min-width: 26px; padding-left: 2px; }  /* emoji sit 1 px left */
+.lead.badge {
+  min-height: 28px; border-radius: 99px; font-size: 15px;
+  background-color: alpha(@fg, 0.13); color: alpha(@fg, 0.85);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.lead.badge.on    { background-color: @accent; color: @bg; }
+.lead.badge.alert { background-color: @red; color: @bg; }
+
+.strong { font-weight: 600; }
+.sub    { font-size: 12px; color: alpha(@fg, 0.7); font-feature-settings: "tnum"; }
+.value  { color: alpha(@fg, 0.7); margin-left: 8px; }
+.chev   { margin-left: 6px; font-size: 15px; color: alpha(@fg, 0.5); }
+.chev.out { min-width: 12px; }
+.check  { min-width: 16px; margin-left: 8px; font-size: 14px; color: @accent; }
+.trail  { margin-left: 10px; }
+.accent { color: @accent; }
+.danger { color: @red; }
+.error  { color: @red; }
+
+.header { font-size: 12px; font-weight: 600; color: alpha(@fg, 0.66); margin: 14px 10px 6px; }
+.header.first { margin-top: 4px; }
+.footer { font-size: 12px; color: alpha(@fg, 0.66); margin: 6px 10px 0; }
+.footer + .header { margin-top: 10px; }  /* the footer's line box already adds air */
+.titles, .value { padding-top: 1px; }  /* optical: caps sat 0.8 px above the controls' centre */
+.check { padding-top: 2px; }
+
+/* small square buttons that live inside rows */
+button.icon {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  min-width: 24px; min-height: 24px; padding: 0; margin: 0 0 0 4px; border-radius: 6px;
+}
+button.icon:hover { background-color: alpha(@fg, 0.1); }
+.spacer, button.icon.disclose { min-width: 20px; margin-right: -7px; }  /* same column, filled or not */
+.spacer { margin-left: 4px; }
+button.icon label { font-size: 15px; color: alpha(@fg, 0.5); }
+button.icon.open label { transform: rotate(90deg); }
+button.icon.minus { margin-right: -5px; }
+button.icon.minus label { font-size: 16px; color: @red; }
+button.text {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  min-height: 24px; padding: 0 8px; margin: 0 -8px 0 0; border-radius: 6px;
+}
+button.text:hover { background-color: alpha(@red, 0.15); }
+button.text label { color: @red; font-weight: 600; }
+
+/* sub-page navigation */
+.navbar { min-height: 28px; margin-bottom: 10px; }
+button.back {
+  background: transparent; border: none; box-shadow: none; outline: none;
+  min-height: 28px; padding: 0 8px; margin: 0; border-radius: 6px;
+}
+button.back:hover { background-color: alpha(@fg, 0.08); }
+button.back label { color: @accent; }
+button.back .glyph { font-size: 17px; }
+.navtitle { font-weight: 600; }
+
+entry.find {
+  min-height: 30px; padding: 0 10px 0 16px; margin: 0 0 10px; border-radius: 10px;
+  background-color: alpha(@fg, 0.08); border: none; box-shadow: none; outline: none;
+}
+entry.find:focus-within { box-shadow: inset 0 0 0 1px alpha(@accent, 0.7); }
+entry.find image { color: alpha(@fg, 0.5); }
+entry.find image.left { margin-right: 16px; }
+entry.find > text { margin-left: 9px; }  /* text on the rows' text column */
+
+switch { background: alpha(@fg, 0.2); border: none; border-radius: 99px; box-shadow: none; outline: none; margin: 0; }
+switch:checked  { background: @accent; }
+switch:disabled { opacity: 0.5; }
+switch slider { background: white; border: none; border-radius: 99px; box-shadow: 0 1px 2px alpha(black, 0.35);
+                min-width: 18px; min-height: 18px; margin: 2px; }
+switch image  { color: transparent; }
+scrolledwindow, viewport { background: transparent; }
+/* sub-page lists: the scrollbar rides in the panel's padding, not on the groups' edge */
+scrolledwindow.gutter { margin-right: -10px; }
+.gutter-in { margin-right: 10px; }
+scrolledwindow undershoot.top { background: linear-gradient(to bottom, alpha(@bg, 0.94), alpha(@bg, 0) 12px); }
+scrolledwindow undershoot.bottom { background: linear-gradient(to top, alpha(@bg, 0.94), alpha(@bg, 0) 12px); }
+"""
+
+
+def label(text: str = "", *classes: str, **kw) -> Gtk.Label:
+    return Gtk.Label(label=text, css_classes=list(classes), xalign=kw.pop("xalign", 0), **kw)
+
+
+def box(vertical: bool = False, *classes: str, **kw) -> Gtk.Box:
+    orientation = Gtk.Orientation.VERTICAL if vertical else Gtk.Orientation.HORIZONTAL
+    return Gtk.Box(orientation=orientation, css_classes=list(classes), **kw)
+
+
+def fmt_clock(t: float) -> str:
+    s = int(time.time() - t)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+class Group:
+    """A rounded block of rows with inset hairlines between them."""
+
+    def __init__(self, parent: Gtk.Box):
+        self.box = box(True, "group")
+        self.box.set_overflow(Gtk.Overflow.HIDDEN)  # row hover fills keep the rounded corners
+        parent.append(self.box)
+        self.count = 0
+
+    def add(self, widget: Gtk.Widget, indent: bool = False) -> Gtk.Widget:
+        """indent: the hairline above starts at the text, for rows with a lead column."""
+        if self.count:
+            self.box.append(Gtk.Separator(css_classes=["sep", "indent"] if indent else ["sep"]))
+        self.box.append(widget)
+        self.count += 1
+        return widget
+
+    def clear(self):
+        while child := self.box.get_first_child():
+            self.box.remove(child)
+        self.count = 0
+
+
+class Row:
+    """One row on the grid (see the top of this section). Parts left as None aren't there,
+    except columns asked for with reserve=..., which take their width even when empty."""
+
+    def __init__(self, title: str = "", *, lead: str | None = None, lead_cls: str = "", sub: str | None = None,
+                 value: str | None = None, trail: Gtk.Widget | None = None, chevron: bool = False,
+                 check: bool = False, extra: Gtk.Widget | None = None, size: str = "",
+                 title_cls: tuple = (), on_click=None):
+        self.widget = box(False, "row", *([size] if size else []))
+        self.lead = None
+        if lead is not None:
+            self.lead = label(lead, "lead", *([lead_cls] if lead_cls else []), xalign=0.5,
+                              valign=Gtk.Align.CENTER)
+            self.widget.append(self.lead)
+        text = box(True, "titles", hexpand=True, valign=Gtk.Align.CENTER)
+        self.title = label(title, *title_cls, ellipsize=END)
+        text.append(self.title)
+        self.sub = None
+        if sub is not None:
+            self.sub = label(sub, "sub", ellipsize=END)
+            text.append(self.sub)
+        self.widget.append(text)
+        self.value = None
+        if value is not None:
+            self.value = label(value, "value", xalign=1, ellipsize=END, max_width_chars=22,
+                               valign=Gtk.Align.CENTER)
+            self.widget.append(self.value)
+        self.check = None
+        if check:
+            self.check = label("", "check", xalign=0.5, valign=Gtk.Align.CENTER)
+            self.widget.append(self.check)
+        if extra is not None:
+            self.widget.append(extra)
+        if trail is not None:
+            trail.add_css_class("trail")
+            trail.set_valign(Gtk.Align.CENTER)
+            self.widget.append(trail)
+        if chevron:
+            self.widget.append(label(GLYPH_NEXT, "chev", xalign=0.5, valign=Gtk.Align.CENTER))
+        if on_click:
+            self.widget.add_css_class("click")
+            click = Gtk.GestureClick()
+            # "released" only comes if no button inside the row took the click
+            click.connect("released", lambda *_: on_click())
+            self.widget.add_controller(click)
+
+
+class Panel(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.win = None
+        self.syncing = False
+        self.busy = None         # place being connected to, "" while disconnecting, None when idle
+        self.error = None        # (message, until)
+        self.exit = None         # exit_info() for now, False if the lookup failed, None while asking
+        self.exit_for = ()
+        self.open = set()        # countries whose cities are showing
+        self.marks = {}          # place key -> Row
+        self.listed = None       # what the places list was built from
+        self.servers_listed = None
+        self.trusted_listed = None
+        self.armed = None        # what a remove button was clicked once for
+        self.ssid = None
+
+    def do_activate(self):
+        if self.win:  # second click on the shield closes it
+            self.quit()
+            return
+        self.build()
+
+    # ── window and pages ──
+
+    def build(self):
+        try:
+            colors = COLORS_CSS.read_text()
+        except OSError:
+            colors = ""
+        provider = Gtk.CssProvider()
+        provider.load_from_string(FALLBACK_COLORS + colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        win = self.win = Gtk.ApplicationWindow(application=self)
+        LayerShell.init_for_window(win)
+        LayerShell.set_namespace(win, "mars-vpn")
+        LayerShell.set_layer(win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(win, LayerShell.KeyboardMode.EXCLUSIVE)
+        LayerShell.set_exclusive_zone(win, -1)
+        for edge in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(win, edge, True)
+
+        self.root = Gtk.Box()
+        win.set_child(self.root)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", self.on_click_outside)
+        self.root.add_controller(click)
+        panel = box(True, "panel", width_request=WIDTH, hexpand=True, halign=Gtk.Align.END,
+                    valign=Gtk.Align.START, margin_top=WAYBAR_HEIGHT + GAP, margin_end=GAP)
+        self.root.append(panel)
+        self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=True, transition_duration=200)
+        panel.append(self.stack)
+
+        self.ssid = current_wifi()
+        main = self.build_main()
+        # every other page gets exactly the main page's height (their lists scroll inside it)
+        height = main.measure(Gtk.Orientation.VERTICAL, WIDTH - 20)[1]
+        self.build_places(height)
+        self.build_servers(height)
+        self.build_on_demand(height)
+        self.stack.set_visible_child_name(os.environ.pop("MARS_VPN_PAGE", "main"))
+
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.on_key)
+        win.add_controller(keys)
+        if not os.path.exists(HELPER):
+            self.error = (NO_HELPER, time.monotonic() + 3600)
+        self.refresh()
+        GLib.timeout_add(REFRESH_MS, self.refresh)
+        win.present()
+        if not read_json(PLACES, {}) and any(MULLVAD_NAME.fullmatch(p["name"]) for p in profiles()):
+            threading.Thread(target=lambda: (fetch_places(), GLib.idle_add(self.refresh)), daemon=True).start()
+
+    def page(self, name: str, title: str | None = None) -> Gtk.Box:
+        page = box(True, valign=Gtk.Align.START)
+        if title is not None:
+            bar = Gtk.CenterBox(css_classes=["navbar"])
+            back = Gtk.Button(css_classes=["back"], valign=Gtk.Align.CENTER)
+            inner = box(False, spacing=2)
+            inner.append(label(GLYPH_BACK, "glyph", valign=Gtk.Align.CENTER))
+            inner.append(label("VPN", valign=Gtk.Align.CENTER))
+            back.set_child(inner)
+            back.connect("clicked", lambda _b: self.go("main"))
+            bar.set_start_widget(back)
+            bar.set_center_widget(label(title, "navtitle"))
+            page.append(bar)
+        self.stack.add_named(page, name)
+        return page
+
+    def body(self, page: Gtk.Box, height: int, used: int) -> Gtk.Box:
+        """What's below a sub-page's navigation bar: scrolls within the shared height."""
+        content = box(True, "gutter-in")
+        scroll = Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER, css_classes=["gutter"],
+                                    min_content_height=max(80, height - used),
+                                    max_content_height=max(80, height - used))
+        page.append(scroll)
+        return content
+
+    def go(self, name: str):
+        back = name == "main"
+        self.armed = None
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_RIGHT if back
+                                       else Gtk.StackTransitionType.SLIDE_LEFT)
+        self.stack.set_visible_child_name(name)
+        self.servers_listed = self.trusted_listed = None
+        self.refresh()
+
+    def build_main(self) -> Gtk.Box:
+        page = self.page("main")
+        g = Group(page)
+        self.power = Gtk.Switch()
+        self.power.connect("state-set", self.on_power)
+        self.hero = Row("VPN", lead=GLYPH_OFF, lead_cls="badge", sub="", trail=self.power, size="tall",
+                        title_cls=("strong",))
+        g.add(self.hero.widget)
+        self.location = Row("Location", value="")
+        g.add(self.location.widget)
+        self.address = Row("IP Address", value="")
+        g.add(self.address.widget)
+
+        page.append(label("Server", "header"))
+        g = Group(page)
+        self.server = Row("", lead=GLYPH_EARTH, lead_cls="flag", value="", chevron=True,
+                          on_click=lambda: self.go("places"))
+        g.add(self.server.widget)
+
+        page.append(label("Options", "header"))
+        g = Group(page)
+        self.ks = Gtk.Switch()
+        self.ks.connect("state-set", self.on_killswitch)
+        g.add(Row("Kill Switch", trail=self.ks).widget)
+        self.on_demand = Row("Connect on Demand", value="", chevron=True, on_click=lambda: self.go("on-demand"))
+        g.add(self.on_demand.widget)
+        self.manage = Row("Manage Servers", value="", chevron=True, on_click=lambda: self.go("servers"))
+        g.add(self.manage.widget)
+        return page
+
+    def build_places(self, height: int):
+        page = self.page("places", "Server")
+        self.search = Gtk.SearchEntry(css_classes=["find"], placeholder_text="Search")
+        self.search.connect("search-changed", lambda _e: self.fill_places(force=True))
+        page.append(self.search)
+        nav = 28 + 10
+        self.places_height = (height, nav)
+        self.places = self.body(page, height, nav + 30 + 10)
+
+    def build_servers(self, height: int):
+        page = self.page("servers", "Manage Servers")
+        content = self.body(page, height, 28 + 10)
+        self.servers_group = Group(content)
+        content.append(box(True, margin_top=14))
+        g = Group(content)
+        g.add(Row("Add Servers…", title_cls=("accent",),
+                  on_click=lambda: self.spawn_and_quit(sys.executable, os.path.abspath(__file__), "import")).widget)
+        content.append(label("Mullvad: the WireGuard zip from your account. "
+                             "Proton: one WireGuard file per server.", "footer", wrap=True, max_width_chars=44))
+        content.append(label("Get Files", "header"))
+        g = Group(content)
+        for provider, url in GET.items():
+            g.add(Row(f"{provider} VPN" if provider == "Proton" else provider, value="", chevron=False,
+                      extra=label(GLYPH_OUT, "chev", "out", xalign=0.5, valign=Gtk.Align.CENTER),
+                      on_click=lambda u=url: self.spawn_and_quit("xdg-open", u)).widget)
+
+    def build_on_demand(self, height: int):
+        page = self.page("on-demand", "Connect on Demand")
+        content = self.body(page, height, 28 + 10)
+        g = Group(content)
+        self.auto = Gtk.Switch()
+        self.auto.connect("state-set", self.on_auto)
+        g.add(Row("Connect on Demand", trail=self.auto).widget)
+        content.append(label("Turns the VPN on when you join Wi-Fi that isn't trusted, and off again on "
+                             "Wi-Fi that is.", "footer", wrap=True, max_width_chars=44))
+        content.append(label("Trusted Networks", "header"))
+        self.trusted_group = Group(content)
+
+    # ── lists ──
+
+    def fill_places(self, force: bool = False):
+        query = self.search.get_text().strip().lower()
+        groups = locations()
+        key = (query, tuple(sorted(self.open)), json.dumps([(g["provider"], [c["key"] for c in g["countries"]],
+                                                              [p["title"] for p in g["servers"]]) for g in groups]))
+        if key == self.listed and not force:
+            return
+        self.listed = key
+        while child := self.places.get_first_child():
+            self.places.remove(child)
+        self.marks = {}
+        total = sum(len(g["countries"]) + len(g["servers"]) for g in groups)
+        self.search.set_visible(total >= SEARCH_FROM)
+        height, nav = self.places_height
+        scroll = self.places.get_parent().get_parent()
+        fits = max(80, height - nav - (40 if total >= SEARCH_FROM else 0))  # the search field takes 40
+        scroll.set_min_content_height(-1)  # GTK insists min <= max at every step
+        scroll.set_max_content_height(fits)
+        scroll.set_min_content_height(fits)
+        first = True
+        for g in groups:
+            rows = []
+            for c in g["countries"]:
+                cities = [x for x in c["cities"] if query in x["name"].lower()]
+                hit = query in c["name"].lower()
+                if query and not hit and not cities:
+                    continue
+                many = len(c["cities"]) > 1
+                expanded = many and (c["key"] in self.open or bool(query and cities and not hit))
+                disclose = None
+                if many:
+                    disclose = Gtk.Button(child=label(GLYPH_NEXT, xalign=0.5), css_classes=["icon", "disclose"],
+                                          tooltip_text="Cities")
+                    if expanded:
+                        disclose.add_css_class("open")
+                    disclose.connect("clicked", lambda _b, k=c["key"]: self.toggle(k))
+                else:
+                    disclose = box(False, "spacer")  # keeps the column
+                row = Row(c["name"], lead=flag(c["cc"]) or GLYPH_EARTH, lead_cls="flag", check=True,
+                          extra=disclose, on_click=lambda k=c["key"]: self.pick(k))
+                self.marks[c["key"]] = row
+                rows.append(row)
+                if expanded:
+                    for x in (c["cities"] if hit or not query else cities):
+                        city = Row(x["name"], lead="", check=True, size="short",
+                                   extra=box(False, "spacer"),
+                                   on_click=lambda k=x["key"]: self.pick(k))
+                        self.marks[x["key"]] = city
+                        rows.append(city)
+            for p in g["servers"]:
+                if query and query not in p["title"].lower():
+                    continue
+                k = f"server/{p['name']}"
+                row = Row(p["title"], lead=GLYPH_HOME if p["own"] else GLYPH_EARTH, check=True,
+                          extra=box(False, "spacer"), on_click=lambda k=k: self.pick(k))
+                self.marks[k] = row
+                rows.append(row)
+            if not rows:
+                continue
+            if len(groups) > 1:
+                self.places.append(label(g["provider"], "header", *(["first"] if first else [])))
+            elif not first:
+                self.places.append(box(True, margin_top=14))
+            first = False
+            group = Group(self.places)
+            for row in rows:
+                group.add(row.widget, indent=True)
+        if first:
+            self.places.append(label("No servers yet. Add some under Servers." if not groups else "No matches",
+                                     "footer"))
+        self.mark_places()
+
+    def toggle(self, key: str):
+        self.open ^= {key}
+        self.fill_places(force=True)
+
+    def fill_servers(self):
+        groups = locations()
+        key = [(g["provider"], sum(len(c["servers"]) for c in g["countries"]), [p["title"] for p in g["servers"]])
+               for g in groups] + [self.armed]
+        if key == self.servers_listed:
+            return
+        self.servers_listed = key
+        self.servers_group.clear()
+        for g in groups:
+            items = []
+            if g["countries"]:
+                names = [n for c in g["countries"] for n in c["servers"]]
+                n = len(g["countries"])
+                items.append((g["provider"], f"{len(names)} servers in {n} countr{'ies' if n != 1 else 'y'}",
+                              GLYPH_EARTH, names + [p["name"] for p in g["servers"]]))
+            else:
+                for p in g["servers"]:
+                    items.append((p["title"], " · ".join([p["provider"]] + [endpoint_host(e) for e in p["endpoints"][:1]]),
+                                  GLYPH_HOME if p["own"] else GLYPH_EARTH, [p["name"]]))
+            for title, sub, glyph, names in items:
+                ident = f"remove:{title}"
+                if self.armed == ident:
+                    button = Gtk.Button(child=label("Remove"), css_classes=["text"])
+                else:
+                    button = Gtk.Button(child=label(GLYPH_MINUS, xalign=0.5), css_classes=["icon", "minus"],
+                                        tooltip_text="Remove")
+                button.connect("clicked", lambda _b, i=ident, n=names: self.on_remove(i, n))
+                self.servers_group.add(Row(title, lead=glyph, sub=sub, trail=button, size="tall").widget, indent=True)
+        if not self.servers_group.count:
+            self.servers_group.add(Row("No servers yet", title_cls=("sub",)).widget)
+
+    def fill_trusted(self, trusted: list[str]):
+        key = (tuple(trusted), self.ssid, self.armed)
+        if key == self.trusted_listed:
+            return
+        self.trusted_listed = key
+        self.trusted_group.clear()
+        for ssid in trusted:
+            button = Gtk.Button(child=label(GLYPH_MINUS, xalign=0.5), css_classes=["icon", "minus"],
+                                tooltip_text="Stop trusting it")
+            button.connect("clicked", lambda _b, s=ssid: (set_trusted(s, False), self.refresh()))
+            self.trusted_group.add(Row(ssid, trail=button).widget)
+        if self.ssid and self.ssid not in trusted:
+            self.trusted_group.add(Row(f"Trust “{self.ssid}”", title_cls=("accent",),
+                                       on_click=lambda: (set_trusted(self.ssid, True), self.refresh())).widget)
+        if not self.trusted_group.count:
+            self.trusted_group.add(Row("None", title_cls=("sub",)).widget)
+
+    # ── state ──
+
+    def refresh(self):
+        self.syncing = True
+        s, state = status(), load_state()
+        kind = "connecting" if self.busy else s["kind"]
+        name = s["name"] if s["kind"] in ("on", "connecting", "silent") else None
+        error = self.error if self.error and self.error[1] > time.monotonic() else None
+
+        badge = self.hero.lead
+        badge.set_label(GLYPH_OFF if self.busy == "" else GLYPHS.get(kind, GLYPH_WAIT))
+        for cls, on in (("on", kind == "on"), ("alert", kind in ("silent", "blocked"))):
+            (badge.add_css_class if on else badge.remove_css_class)(cls)
+        if error:
+            line = error[0]
+        elif self.busy:
+            line = "Connecting…"
+        elif self.busy == "":
+            line = "Disconnecting…"
+        elif s["kind"] == "on":
+            since = state.get("up_since")
+            line = f"Connected · {fmt_clock(since)}" if since else "Connected"
+        elif s["kind"] in ("connecting", "wait"):
+            line = "Connecting…"
+        elif s["kind"] == "silent":
+            line = "Not responding · trying again"
+        elif s["kind"] == "blocked":
+            line = "Disconnected · internet blocked"
+        else:
+            line = "Not connected"
+        self.hero.sub.set_label(line)
+        self.hero.sub.set_tooltip_text(error[0] if error else None)
+        (self.hero.sub.add_css_class if error or kind in ("silent", "blocked") else
+         self.hero.sub.remove_css_class)("error")
+        on = (s["kind"] != "off" or bool(self.busy)) and self.busy != ""
+        self.power.set_state(on)
+        self.power.set_active(on)
+        ps = profiles()
+        self.power.set_sensitive(self.busy is None and bool(ps))
+
+        # where the internet sees you: the VPN's exit while on, your own connection while off
+        if self.busy is None and s["kind"] in ("on", "off") and self.exit_for != (name,):
+            self.ask_exit(name, state)
+        if self.busy is not None or s["kind"] not in ("on", "off"):
+            where, ip = "—", "—"
+        elif self.exit is None:
+            where, ip = "Checking…", "—"
+        elif self.exit is False:
+            where, ip = "Offline", "—"
+        else:
+            where, ip = place(self.exit) or "Unknown", self.exit["ip"]
+        self.location.value.set_label(where)
+        self.address.value.set_label(ip)
+
+        # the server row: where switching on goes, or where you are
+        key = self.busy or (state.get("location") if s["kind"] != "off" else None) or target()
+        if s["kind"] != "off" and not self.busy and s["name"] not in resolve(key):
+            key = f"server/{s['name']}"
+        p = profile(resolve(key)[0]) if resolve(key) else None
+        if p:
+            self.server.title.set_label(key_title(key))
+            self.server.lead.set_label(GLYPH_HOME if p["own"] else flag(p["cc"]) or GLYPH_EARTH)
+            self.server.value.set_label("" if p["own"] else p["provider"])
+        else:
+            self.server.title.set_label("Choose a Server")
+            self.server.lead.set_label(GLYPH_EARTH)
+            self.server.value.set_label("")
+        self.here = key
+
+        ks, auto = bool(state.get("killswitch")), bool(state.get("auto", True))
+        self.ks.set_state(ks)
+        self.ks.set_active(ks)
+        self.auto.set_state(auto)
+        self.auto.set_active(auto)
+        self.on_demand.value.set_label("On" if auto else "Off")
+        self.manage.value.set_label(str(len(ps)) if ps else "None")
+
+        page = self.stack.get_visible_child_name()
+        if page == "places":
+            self.fill_places()
+            self.mark_places()
+        elif page == "servers":
+            self.fill_servers()
+        elif page == "on-demand":
+            self.fill_trusted(state.get("trusted", []))
+        self.syncing = False
+        return True
+
+    def mark_places(self):
+        for key, row in self.marks.items():
+            row.check.set_label(GLYPH_CHECK if key == getattr(self, "here", None) else "")
+            (row.widget.add_css_class if key == self.busy else row.widget.remove_css_class)("pending")
+
+    def ask_exit(self, name, state):
+        self.exit_for = (name,)
+        cached = state.get("exit", {})
+        if cached.get("for") == name and time.time() - cached.get("at", 0) < EXIT_FRESH:
+            self.exit = cached
+            return
+        self.exit = None
+
+        def work():
+            info = remember_exit(name)
+            GLib.idle_add(self.got_exit, name, info)
+        threading.Thread(target=work, daemon=True).start()
+
+    def got_exit(self, name, info):
+        if self.exit_for == (name,):
+            self.exit = info or False
+            self.refresh()
+        return False
+
+    def run_action(self, busy: str, fn, *args):
+        """Connecting takes a moment (pinging, wg-quick): do it off the UI thread."""
+        if self.busy is not None:
+            return
+        self.busy, self.error = busy, None
+        self.refresh()
+
+        def work():
+            GLib.idle_add(self.action_done, fn(*args))
+        threading.Thread(target=work, daemon=True).start()
+
+    def action_done(self, err):
+        self.busy = None
+        self.exit_for = ()  # the address changed: look again
+        self.error = (err, time.monotonic() + ERROR_FOR) if err else None
+        self.refresh()
+        return False
+
+    def spawn_and_quit(self, *args):
+        """For anything that opens a window (file picker, password prompt, browser): this
+        overlay would cover it, so get out of the way first."""
+        subprocess.Popen(list(args), start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.quit()
+
+    # ── handlers ──
+
+    def on_power(self, _switch, on):
+        if self.syncing:
+            return False
+        if on == (status()["kind"] != "off") or self.busy is not None:
+            return True  # already so (or busy): nothing to do
+        if not on:
+            self.run_action("", disconnect)
+        elif key := target():
+            self.run_action(key, connect_to, key)
+        return True  # the switch follows the tunnel, not the click
+
+    def pick(self, key: str):
+        """Choosing a place connects there, and shows it on the main page."""
+        s = status()
+        self.go("main")
+        if s["kind"] in ("on", "connecting") and s["name"] in resolve(key):
+            save_state(location=key)
+            self.refresh()
+            return
+        self.run_action(key, connect_to, key)
+
+    def on_remove(self, ident: str, names: list[str]):
+        if self.armed != ident:
+            self.armed = ident
+            self.servers_listed = None
+            self.refresh()
+            return
+        self.spawn_and_quit(sys.executable, os.path.abspath(__file__), "remove", *names)
+
+    def on_killswitch(self, _switch, on):
+        if self.syncing:
+            return False
+        if on == bool(load_state().get("killswitch")):
+            return True
+        err = set_killswitch(on)
+        if err and on:
+            save_state(killswitch=None)
+        self.error = (err, time.monotonic() + ERROR_FOR) if err else None
+        self.refresh()
+        return True
+
+    def on_auto(self, _switch, on):
+        if not self.syncing and on != bool(load_state().get("auto", True)):
+            save_state(auto=on)
+            self.refresh()
+        return True
+
+    def on_key(self, _ctrl, keyval, _code, _state):
+        if Gdk.keyval_name(keyval) == "Escape":
+            if self.stack.get_visible_child_name() == "places" and self.search.get_text():
+                self.search.set_text("")
+            elif self.stack.get_visible_child_name() != "main":
+                self.go("main")
+            else:
+                self.quit()
+            return True
+        return False
+
+    def on_click_outside(self, _gesture, _n, x, y):
+        if self.root.pick(x, y, Gtk.PickFlags.DEFAULT) is self.root:
+            self.quit()
+
+
+if __name__ == "__main__":
+    sys.exit(Panel().run([]))

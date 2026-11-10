@@ -12,8 +12,8 @@ waybar swaync cliphist wl-clipboard libnotify
 wireplumber brightnessctl
 # dotfiles plumbing
 stow python
-# fonts (GeistMono Nerd Font: terminal, VS Code, anyrun)
-otf-geist-mono-nerd
+# fonts (GeistMono Nerd Font: terminal, VS Code, anyrun; Geist: panel text)
+otf-geist-mono-nerd otf-geist
 # screenshots, recording, overview fallback
 grim slurp
 # GTK apps (mars-media, mars-overview, mars-emoji, mars-power, mars-lens, ...)
@@ -24,6 +24,9 @@ playerctl cava
 tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 # Wi-Fi (mars-wifi talks to iwd over D-Bus; your user must be in wheel)
 iwd
+# VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
+# through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
+wireguard-tools nftables systemd-resolvconf
 # Copilot key -> Right Ctrl (root/etc/keyd)
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture)

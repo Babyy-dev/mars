@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# mars-vpn's kill switch: while a VPN is meant to be up, nothing leaves except through it.
+#   vpn-killswitch up IFACE     block everything outside IFACE (replaces any earlier table)
+#   vpn-killswitch down IFACE   lift it, if IFACE's is the one in place
+# Run by mars-vpn-killswitch@IFACE.service (root/etc/systemd/system), which mars-vpn starts
+# and stops through systemctl (root/etc/polkit-1/rules.d/50-mars-vpn.rules).
+#
+# Still allowed outside the tunnel: loopback, the LAN (private ranges, link-local, multicast),
+# DHCP, and the WireGuard handshake itself (to the profile's endpoints, and anything wg-quick
+# marks with its fwmark). Containers (forwarded traffic) get the same rules.
+# The table is replaced in one nft transaction, so switching profiles never leaves a gap.
+# MARK names the profile whose table is in place, so mars-vpn can tell without asking systemd.
+set -euo pipefail
+PATH=/usr/bin
+mode=${1:-} iface=${2:-}
+[[ $iface =~ ^[A-Za-z0-9_=+.-]{1,15}$ ]] || { echo "vpn-killswitch: bad interface name" >&2; exit 2; }
+conf=/etc/wireguard/$iface.conf
+owner="mars-vpn:$iface"
+mark=/run/mars-vpn/killswitch
+
+case $mode in
+  down)
+    if nft list table inet mars_vpn 2>/dev/null | grep -qF "comment \"$owner\""; then
+      nft delete table inet mars_vpn
+      rm -f "$mark"
+    fi
+    exit 0 ;;
+  up) [ -f "$conf" ] || { echo "vpn-killswitch: no $conf" >&2; exit 1; } ;;
+  *) echo "usage: vpn-killswitch up|down IFACE" >&2; exit 2 ;;
+esac
+
+# Endpoints: the live ones once the tunnel is up (already resolved, and they follow roaming),
+# else the config's, resolving names now.
+endpoints=()
+if ip link show dev "$iface" >/dev/null 2>&1; then
+  while read -r _ ep; do
+    [ "$ep" != "(none)" ] && endpoints+=("$ep")
+  done < <(wg show "$iface" endpoints 2>/dev/null)
+fi
+if [ ${#endpoints[@]} -eq 0 ]; then
+  while IFS='=' read -r key value; do
+    key=${key//[[:space:]]/} value=${value%%#*} value=${value//[[:space:]]/}
+    [ "${key,,}" = endpoint ] || continue
+    host=${value%:*} port=${value##*:}
+    host=${host#[} host=${host%]}
+    if [[ $host =~ ^[0-9.]+$ || $host == *:* ]]; then
+      endpoints+=("$host:$port")
+    else
+      while read -r addr _; do
+        endpoints+=("$addr:$port")
+      done < <(getent ahosts "$host" | awk '$2 == "DGRAM"' | sort -u)
+    fi
+  done <"$conf"
+fi
+
+handshake=""
+for ep in "${endpoints[@]}"; do
+  host=${ep%:*} port=${ep##*:}
+  host=${host#[} host=${host%]}
+  [[ $port =~ ^[0-9]+$ ]] || continue
+  if [[ $host == *:* ]]; then
+    handshake+="    ip6 daddr $host udp dport $port accept"$'\n'
+  elif [[ $host =~ ^[0-9.]+$ ]]; then
+    handshake+="    ip daddr $host udp dport $port accept"$'\n'
+  fi
+done
+fwmark=$(wg show "$iface" fwmark 2>/dev/null || true)
+[[ $fwmark =~ ^(0x[0-9a-f]+|[0-9]+)$ ]] && handshake+="    meta mark $fwmark accept"$'\n'
+
+nft -f - <<EOF
+table inet mars_vpn
+delete table inet mars_vpn
+table inet mars_vpn {
+  comment "$owner"
+  set lan4 {
+    type ipv4_addr; flags interval
+    elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255 }
+  }
+  set lan6 {
+    type ipv6_addr; flags interval
+    elements = { fc00::/7, fe80::/10, ff00::/8 }
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+    oifname "lo" accept
+    oifname "$iface" accept
+$handshake    udp sport 68 udp dport 67 accept
+    udp sport 546 udp dport 547 accept
+    ip daddr @lan4 accept
+    ip6 daddr @lan6 accept
+    reject with icmpx admin-prohibited
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    oifname "$iface" accept
+    iifname "$iface" accept
+    ip daddr @lan4 accept
+    ip6 daddr @lan6 accept
+    reject with icmpx admin-prohibited
+  }
+}
+EOF
+install -d -m 755 "${mark%/*}"
+printf '%s\n' "$iface" >"$mark"

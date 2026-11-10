@@ -61,6 +61,7 @@
 
 /* Status icons: one identical box each, glyph centred in it. The Propo font gives every
    icon its own width, so per-module margins can't line them up; equal boxes do. */
+#custom-vpn,
 #network,
 #pulseaudio,
 #bluetooth,
@@ -88,6 +89,19 @@
 
 @keyframes recording-pulse {
     50% { background-color: shade(@red, 0.8); }
+}
+
+/* mars-vpn: dim while off, so it only catches the eye when it's doing something */
+#custom-vpn.off {
+    color: alpha(@foreground, 0.45);
+}
+
+#custom-vpn.wait {
+    color: @yellow;
+}
+
+#custom-vpn.blocked {
+    color: @red;
 }
 
 tooltip {

@@ -165,9 +165,11 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service
 systemctl --user enable --now mars-power-daemon.service
 systemctl --user enable --now mars-fn-keys.service
 systemctl --user enable --now mars-lockcanvas.path
+systemctl --user enable --now mars-vpn-daemon.service
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
-systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service
+systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service \
+  mars-vpn-daemon.service
 
 # localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
 # source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;

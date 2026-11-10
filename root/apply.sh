@@ -13,6 +13,13 @@ packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' packages.txt)
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
 changed() { ! cmp -s "$1" "/${1#root/}"; }
+# With systemd-resolved, /etc/resolv.conf should be its stub (127.0.0.53): then a VPN's DNS
+# (wg-quick -> resolvconf -> resolved) takes every lookup. Pointing it at resolved's upstream
+# list instead hands programs the Wi-Fi's DNS servers directly, past the tunnel.
+stub_resolv() {
+  ! systemctl is-enabled -q systemd-resolved 2>/dev/null ||
+    [ "$(readlink /etc/resolv.conf)" = /run/systemd/resolve/stub-resolv.conf ]
+}
 shopt -s nullglob
 
 if [ "$mode" = check ]; then
@@ -20,10 +27,13 @@ if [ "$mode" = check ]; then
   [ -n "${missing// }" ] && pending+=("install: $missing")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
-    root/etc/pacman.d/hooks/*.hook root/etc/mars/*; do
+    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/polkit-1/rules.d/*.rules \
+    root/etc/systemd/system/*; do
     changed "$f" && pending+=("${f#root}")
   done
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
+  stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
+  [ -e /var/lib/mars-vpn/profiles.json ] || pending+=("mars-vpn profile list")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   [ ${#pending[@]} -eq 0 ] && exit 0
   printf '%s\n' "${pending[@]}"
@@ -48,6 +58,11 @@ pkg_failed=0
 # -Syu, not -S: installing against a stale package db 404s, and -Sy alone is a
 # partial upgrade, which Arch doesn't support.
 if [ -n "${missing// }" ]; then
+  # systemd-resolvconf (wg-quick's DNS = through resolved) conflicts with openresolv, and
+  # --noconfirm answers pacman's "remove it?" with no: swap it out first
+  if [[ " $missing " == *" systemd-resolvconf "* ]] && pacman -Q openresolv >/dev/null 2>&1; then
+    pacman -Rdd --noconfirm openresolv || pkg_failed=1
+  fi
   # shellcheck disable=SC2086
   pacman -Syu --needed --noconfirm $missing || pkg_failed=1
 fi
@@ -87,4 +102,17 @@ for src in root/etc/keyd/*.conf; do
 done
 systemctl is-enabled -q keyd || systemctl enable --now keyd
 [ $keyd = 1 ] && keyd reload
+
+# mars-vpn: connect/disconnect without a password (polkit), the kill switch unit, resolved's
+# stub for VPN DNS, and the list of profiles in /etc/wireguard (vpn-helper keeps it current)
+for src in root/etc/polkit-1/rules.d/*.rules; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
+units=0
+for src in root/etc/systemd/system/*; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
+done
+[ $units = 1 ] && systemctl daemon-reload
+stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+/etc/mars/vpn-helper index
 exit $pkg_failed

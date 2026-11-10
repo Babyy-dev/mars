@@ -1,0 +1,12 @@
+[Unit]
+Description=mars-vpn kill switch: no traffic outside %i
+Documentation=file:///etc/mars/vpn-killswitch
+After=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/mars/vpn-killswitch up %i
+# reload re-reads the endpoints and fwmark once the tunnel is up, without lifting the block
+ExecReload=/etc/mars/vpn-killswitch up %i
+ExecStop=/etc/mars/vpn-killswitch down %i

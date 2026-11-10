@@ -15,6 +15,7 @@
     ],
     "modules-right": [
         "custom/screenrecording-indicator",
+        "custom/vpn",
         "network",
         "pulseaudio",
         "bluetooth",
@@ -122,5 +123,13 @@
         "exec": "mars-power waybar",
         "return-type": "json",
         "on-click": "mars-shell toggle power"
+    },
+    // VPN (mars-vpn): hollow shield when off, locked when on, red when the kill switch is
+    // holding traffic back. Click: panel, middle: connect/disconnect the last profile
+    "custom/vpn": {
+        "exec": "mars-vpn waybar",
+        "return-type": "json",
+        "on-click": "mars-vpn",
+        "on-click-middle": "mars-vpn toggle"
     }
 }
