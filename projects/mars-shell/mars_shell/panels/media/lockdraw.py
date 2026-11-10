@@ -156,25 +156,3 @@ def ease(lo: float, hi: float, t: float) -> float:
     """0 before lo, 1 after hi, smoothly between."""
     u = min(1.0, max(0.0, (t - lo) / (hi - lo)))
     return u * u * (3 - 2 * u)
-
-
-class Spring:
-    """shared.motion.Spring's twin (unit mass, stiffness k, damping c), for the bar feed:
-    motion.py loads GTK, which this process never does."""
-
-    def __init__(self, stiffness: float, damping: float):
-        self.k, self.c = stiffness, damping
-        self.value = self.target = 0.0
-        self.speed = 0.0
-
-    def step(self, dt: float) -> bool:
-        """Advance dt seconds; False once it has come to rest on its target."""
-        n = max(1, int(dt / 0.004))  # small steps keep a stiff spring stable
-        h = dt / n
-        for _ in range(n):
-            self.speed += (self.k * (self.target - self.value) - self.c * self.speed) * h
-            self.value += self.speed * h
-        if abs(self.target - self.value) < 1e-3 and abs(self.speed) < 1e-2:
-            self.value, self.speed = self.target, 0.0
-            return False
-        return True

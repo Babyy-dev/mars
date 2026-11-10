@@ -8,60 +8,10 @@ Rules every panel follows, so they all feel like one thing:
   - nothing takes much over 300 ms to read as done
 """
 
-import math
-
 from gi.repository import GLib, Graphene, Gsk, Gtk
 
-
-class Spring:
-    """A value pulled toward `target`: unit mass, stiffness k, damping c."""
-
-    def __init__(self, k: float, c: float, value: float = 0.0):
-        self.k, self.c = k, c
-        self.value = self.target = value
-        self.speed = 0.0
-
-    @classmethod
-    def feel(cls, feel: tuple[float, float], value: float = 0.0) -> "Spring":
-        return cls(*stiffness(*feel), value=value)
-
-    def set_feel(self, feel: tuple[float, float]) -> None:
-        self.k, self.c = stiffness(*feel)
-
-    def jump(self, value: float) -> None:
-        self.value = self.target = value
-        self.speed = 0.0
-
-    def step(self, dt: float) -> bool:
-        """Advance dt seconds; False once it has settled on its target."""
-        n = max(1, int(dt / 0.004))  # small steps keep a stiff spring stable
-        h = dt / n
-        for _ in range(n):
-            self.speed += (self.k * (self.target - self.value) - self.c * self.speed) * h
-            self.value += self.speed * h
-        if abs(self.target - self.value) < 1e-3 and abs(self.speed) < 1e-2:
-            self.value, self.speed = self.target, 0.0
-            return False
-        return True
-
-
-def stiffness(response: float, damping: float) -> tuple[float, float]:
-    """Apple's way to describe a spring -> (k, c). response: seconds for one undamped
-    swing; damping: 1 settles without overshoot, lower overshoots more."""
-    w = 2 * math.pi / response
-    return w * w, 2 * damping * w
-
-
-# Feels, as (response s, damping). Pick by what the motion means, not by taste per panel.
-ENTER = (0.34, 0.78)   # a panel arriving: settles with a little overshoot
-LEAVE = (0.20, 1.0)    # a panel going: quick, no overshoot
-FADE = (0.16, 1.0)     # opacity: quicker than the scale it goes with
-LEAVE_LIMIT_MS = 450   # leave() finishes by then even with no frames coming (output off,
-                       # screen locked: the compositor stops asking hidden surfaces to draw)
-GLIDE = (0.30, 1.0)    # a value moving (a bar, a number): no overshoot
-SNAP = (0.25, 0.55)    # a toggle's mark (a slash, a shackle): fast, ~15% overshoot
-POP = (0.24, 0.30)     # an icon reacting to a toggle: springy
-WOBBLE = (0.21, 0.20)  # a little head-shake: a few quick, dying swings
+from .spring import (ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, SNAP, WOBBLE,  # noqa: F401
+                     Spring, stiffness)
 
 
 class Presence(Gtk.Widget):

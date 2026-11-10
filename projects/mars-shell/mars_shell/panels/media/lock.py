@@ -27,8 +27,9 @@ from pathlib import Path
 
 from gi.repository import GLib
 
+from mars_shell.shared.spring import Spring
+
 from .common import CACHE, RUNTIME, art_file, control, log
-from .lockdraw import Spring
 from .lockpaint import LockPaint
 from .lyrics import LYRICS_LEAD, find_lyrics, load_offset, lyrics_key
 from .players import PAUSED, PLAYING, Players
