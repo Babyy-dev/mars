@@ -447,9 +447,12 @@ class Grow(Gtk.Widget):
         return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
 
     def do_measure(self, orientation, for_size):
-        low, natural, _, _ = self.child.measure(orientation, for_size)
         if orientation == Gtk.Orientation.HORIZONTAL:
+            # the width it wants at any height: its own height is the spring's, often less
+            # than the child needs, and the child warns when measured for a height that small
+            low, natural, _, _ = self.child.measure(orientation, -1)
             return low, natural, -1, -1
+        low, natural, _, _ = self.child.measure(orientation, for_size)
         if for_size < 0:  # no width yet: wrapped text would be measured at its narrowest
             h = max(0, round(self.height.value))
             return h, h, -1, -1

@@ -15,8 +15,9 @@ from mars_shell.shared.motion import Grow, Presence
 from mars_shell.shared.tokens import BODY, DISPLAY, FONT_TEXT, PILL, SHADOW_ROOM
 from mars_shell.shared.window import layer_window, on_click_outside
 
-from . import calc, extras, lookup
+from . import calc, extras, lookup, things
 from .apps import Apps
+from .settings import Settings
 
 WIDTH = 800 + 2 * SHADOW_ROOM[0]  # an 800 px card (anyrun's) and its shadow's room
 SHOWN = 8           # rows at most
@@ -45,6 +46,8 @@ class LauncherPanel(Panel):
     def __init__(self, host):
         super().__init__(host)
         self.apps = Apps()
+        self.settings = Settings(host)
+        self.things = []      # the settings and devices, as they are this time it opened
         self.results = []
         self.slow_results = []
         self.text = ""
@@ -100,6 +103,7 @@ class LauncherPanel(Panel):
         height = int(focused["height"] / focused["scale"]) if focused else 1080
         self.presence.set_margin_top(int(height * TOP) + 50 - SHADOW_ROOM[1])  # where anyrun's card was
         self.apps.refresh()
+        self.things = self.settings.things()
         self.search.set_text("")
         self.update()
         self.grow.settle()
@@ -111,6 +115,7 @@ class LauncherPanel(Panel):
         self.search.set_text("")
         self.listbox.remove_all()
         self.results = self.slow_results = []
+        self.things = []
 
     # ── searching ──
 
@@ -132,6 +137,7 @@ class LauncherPanel(Panel):
             found = extras.results(text, words, 0)
         else:
             found = calc.results(text) + self.apps.results(words)
+            found += things.match(self.things, things.parse(words))
             found += extras.results(text, words, len(found) + len(self.slow_results))
         found += self.slow_results
         found.sort(key=lambda r: -r.score)
@@ -192,6 +198,7 @@ class LauncherPanel(Panel):
             title = Gtk.Label(label=result.title, css_classes=["title"], xalign=0, max_width_chars=1,
                               ellipsize=Pango.EllipsizeMode.END, single_line_mode=True)
         text.append(title)
+        row.title_label = title
         if result.sub:
             text.append(Gtk.Label(label=result.sub, css_classes=["meta"], xalign=0, max_width_chars=1,
                                   ellipsize=Pango.EllipsizeMode.END, single_line_mode=True))
@@ -277,6 +284,10 @@ class LauncherPanel(Panel):
             return
         result = row.result
         if result.key == "note":
+            return
+        if result.confirm and not getattr(row, "armed", False):  # (Restart: Enter twice)
+            row.armed = True
+            row.title_label.set_label(result.confirm)
             return
         (result.alt if alt and result.alt else result.run)()
         self.hide()

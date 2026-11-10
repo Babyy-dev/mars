@@ -17,6 +17,7 @@ class Result:
     gicon: object = None              # a Gio.Icon (an app's), or...
     glyph: str = ""                   # ...a Nerd Font glyph
     swatch: str = ""                  # ...a color to show (a #rrggbb the query is)
+    confirm: str = ""                 # Enter once shows this ("Restart now? ..."), again does it
     running: bool = False             # an app with a window open (a dot under its icon)
     prose: bool = False               # the title is a sentence (a definition): wrapped, not bold
     alt: Callable[[], None] | None = None  # Shift+Enter, if it does something else
@@ -62,14 +63,14 @@ def scattered(word: str, text: str) -> bool:
     return False
 
 
-def best(words: list[str], fields: list[tuple[str, float]]) -> float | None:
+def best(words: list[str], fields: list[tuple[str, float]], loose: bool = True) -> float | None:
     """The score of a query (every word must match one of the fields, weighted) or None:
     the mean over its words, so "fire" and "fire fox" score alike on Firefox. Scattered
     letters count only in the first field (the name)."""
     total = 0.0
     for word in words:
         scores = [s * weight for i, (text, weight) in enumerate(fields)
-                  if (s := text_score(word, text, loose=i == 0)) is not None]
+                  if (s := text_score(word, text, loose=loose and i == 0)) is not None]
         if not scores:
             return None
         total += max(scores)

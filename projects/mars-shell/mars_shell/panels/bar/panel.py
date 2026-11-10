@@ -27,6 +27,8 @@ from mars_shell.shared.tokens import (CAPTION, FONT_MONO, HOVER_BARE, PILL, SECO
 from mars_shell.shared.window import WAYBAR_HEIGHT as HEIGHT, layer_window
 
 from mars_shell.shared import hypr
+from mars_shell.shared.glyphs import (GLYPH_BT, GLYPH_BT_OFF, GLYPH_BT_ON, GLYPH_HOTSPOT, GLYPH_MUTED,
+                                      GLYPH_WIFI, GLYPH_WIFI_OFF, GLYPH_WIFI_WAIT, GLYPHS_VOLUME)
 from mars_shell.shared.spawn import launch
 
 from .sources import Battery, Bluetooth, Network, Recording, Vpn, log
@@ -36,13 +38,6 @@ from .workspaces import Workspaces
 GLYPH_LOGO = "\ue70f"
 GLYPH_CPU = "\U000F035B"
 GLYPH_RECORDING = "\U000F044A"
-GLYPHS_VOLUME = ("\uf026", "\uf027", "\uf028")  # low, mid, high
-GLYPH_MUTED = "\ueee8"
-GLYPH_WIFI = ("\U000F092F", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928")  # 0-4 bars
-GLYPH_WIFI_OFF = "\U000F092E"
-GLYPH_WIFI_WAIT = "\U000F092B"   # wifi with a question mark: joining
-GLYPH_HOTSPOT = "\U000F0003"     # access point: sharing the connection
-GLYPH_BT, GLYPH_BT_OFF, GLYPH_BT_ON = "\uf294", "\U000F00B2", "\U000F00B1"  # on / off / connected
 CLOCK = "%H:%M %a'%d %b"
 CLOCK_ALT = "%d %B W%V %Y"
 TITLE_WIDTH = 240  # px the song title may take before it scrolls

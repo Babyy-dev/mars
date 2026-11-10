@@ -8,6 +8,10 @@ icon: Enter goes to its window, Shift+Enter opens another.
                        query names them ("firefox private"); with nothing typed, the ones
                        you open most
   a window's title     its window, wherever it is (Enter goes to it)
+  wifi off, airpods,   settings and devices, in whatever words: "turn off the wifi",
+  bright 40, vpn sweden  "connect airpods", "mute", "pause", "dnd", "restart" (Enter twice).
+                       Each row says what Enter will do, from how things are right now
+                       (things.py reads the words, settings.py knows the things)
   2^10, 15% of 80      the answer (Enter copies it); 5 km to mi, 20 usd in inr: qalc
   #88c0d0, rgb(...)    the color
   right arrow, degree  a symbol, by its Unicode name (Enter copies it)
@@ -21,6 +25,8 @@ It replaced anyrun and its plugins: the same card, place and keys, in the host.
   panel.py    the window: the field, the rows, the keys
   results.py  what a source returns (Result) and how text is matched
   apps.py     apps and open windows
+  things.py   reading a query as nouns, verbs and a number; matching Things
+  settings.py the settings and devices, from what the host already follows
   calc.py     arithmetic (here) and conversions (qalc)
   extras.py   the web, the shell, colors, symbols
   lookup.py   the dictionary and translation (the network, on a thread)

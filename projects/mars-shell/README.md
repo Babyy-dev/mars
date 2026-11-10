@@ -43,6 +43,7 @@ mars_shell/
                  launcher), no GTK
     spawn.py     starting programs (apps in their own scope, through uwsm-app), copying
     frecency.py  how often and lately something was used (the launcher's apps)
+    glyphs.py    the status glyphs the bar and the launcher both show (Wi-Fi, Bluetooth, ...)
   panels/
     session.py   one file when a panel is small (also clipboard, setup)
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
