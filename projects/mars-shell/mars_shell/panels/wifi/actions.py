@@ -84,7 +84,7 @@ class Actions:
             self.ask_msg.set_visible(bool(self.ask_note))
             (self.ask_msg.add_css_class if self.ask_note else self.ask_msg.remove_css_class)("error")
             self.joining = self.joining or path
-            if self.stack.get_visible_child_name() != "main":
+            if self.pages.current != "main":
                 self.go("main")
             self.listed = None
             self.refresh()
@@ -104,14 +104,8 @@ class Actions:
     def reveal_ask(self):
         """Scroll the list so the password field (and its note) shows, row included."""
         ok, bounds = self.ask.compute_bounds(self.list)
-        if ok:
-            adj = self.scroll.get_vadjustment()
-            top = bounds.get_y() - 48  # its network's row
-            bottom = bounds.get_y() + bounds.get_height()
-            if bottom > adj.get_value() + adj.get_page_size():
-                adj.set_value(min(top, bottom - adj.get_page_size()))
-            elif top < adj.get_value():
-                adj.set_value(max(0, top))
+        if ok:  # from its network's row (48 px above it) to its bottom
+            self.glide.into_view(bounds.get_y() - 48, bounds.get_y() + bounds.get_height())
         return GLib.SOURCE_REMOVE
 
     def answer(self):
@@ -213,7 +207,7 @@ class Actions:
                 self.hidden_name.set_text("")
                 self.hidden_pass.set_text("")
                 self.hidden_msg.set_label("")
-                if self.stack.get_visible_child_name() == "other":
+                if self.pages.current == "other":
                     self.go("main")
                 return
             why = remote_error(err).rpartition(".")[2]

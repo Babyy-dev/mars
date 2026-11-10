@@ -13,7 +13,7 @@ class Pages:
     """Part of WifiPanel (panel.py): the sub-pages, built once and drawn from read()."""
 
     def build_details(self):
-        page = self.details_page = self.page("details", "")
+        page = self.details_page = self.pages.page("details", "")
         self.d = {}
         self.link_group = Group(page)
         for key, title in (("signal", "Signal"), ("band", "Band"), ("speed", "Link Speed"),
@@ -50,7 +50,7 @@ class Pages:
         self.action_group.add(self.d["forget"].widget)
 
     def build_other(self):
-        page = self.page("other", "Other Network")
+        page = self.pages.page("other", "Other Network")
         self.hidden_name = Gtk.Entry(placeholder_text="Network name", css_classes=["field", "stacked"])
         self.hidden_pass = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password (none if open)",
                                              css_classes=["field", "stacked"])
@@ -73,7 +73,7 @@ class Pages:
         g.add(self.wps_row.widget)
 
     def build_saved(self):
-        page = self.page("saved", "Saved Networks")
+        page = self.pages.page("saved", "Saved Networks")
         content = box(True)
         page.append(elastic(Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                                propagate_natural_height=True,

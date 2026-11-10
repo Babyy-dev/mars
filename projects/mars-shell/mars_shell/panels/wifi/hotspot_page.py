@@ -1,10 +1,11 @@
 """The Wi-Fi panel's Hotspot page: on/off, the name and password (and a QR code to join
-with), who's connected, and blocking a device. hotspot.py does the work."""
+with), whether clients go through the VPN, who's connected, and blocking a device.
+hotspot.py does the work."""
 
 import threading
 import time
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import GLib, Gtk
 
 from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.spinner import Spinner
@@ -12,10 +13,9 @@ from mars_shell.shared.spinner import Spinner
 from . import hotspot
 from .iwd import band, duration
 from .look import GLYPH_DEVICE, GLYPH_EYE, GLYPH_EYE_OFF, GLYPH_HOTSPOT, GLYPH_LAPTOP, GLYPH_REFRESH
+from .qr import QrCode
 
 START_WAIT = 8  # s after asking systemd before an absent state.json counts as "didn't start"
-HOTSPOT_NOTE = ("Shares this laptop's internet, through the VPN when that's on. It uses the same "
-                "channel as your Wi-Fi and pauses while Wi-Fi reconnects.")
 
 
 class HotspotPage:
@@ -34,7 +34,7 @@ class HotspotPage:
         self.hs_polling = False
 
     def build_hotspot(self):
-        page = self.page("hotspot", "Hotspot")
+        page = self.pages.page("hotspot", "Hotspot")
         g = Group(page)
         self.hs_switch = Gtk.Switch()
         self.hs_switch.connect("state-set", self.on_hotspot_switch)
@@ -43,6 +43,9 @@ class HotspotPage:
                            trail=self.hs_switch, extra=self.hs_spinner, title_cls=("strong",))
         self.hs_hero.sub.add_css_class("num")
         g.add(self.hs_hero.widget)
+        self.hs_vpn = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.hs_vpn.connect("state-set", self.on_vpn_switch)
+        g.add(Row("Through VPN", trail=self.hs_vpn).widget)
         self.hs_status = label("", "footer", "error", wrap=True, max_width_chars=40, visible=False)
         page.append(self.hs_status)
 
@@ -62,7 +65,7 @@ class HotspotPage:
         # editing the name and password, opened under the group
         self.hs_edit = box(True, "hsedit", visible=False)
         self.hs_edit_name = Gtk.Entry(placeholder_text="Name", css_classes=["field", "stacked"], max_length=32)
-        self.hs_edit_pass = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password (8 or more)",
+        self.hs_edit_pass = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password",
                                               css_classes=["field", "stacked"])
         self.hs_edit_name.connect("activate", lambda _e: self.hs_edit_pass.grab_focus())
         self.hs_edit_pass.connect("activate", lambda _e: self.save_hotspot())
@@ -70,7 +73,7 @@ class HotspotPage:
         self.hs_edit.append(self.hs_edit_pass)
         line = box(False, spacing=8)
         fresh = Gtk.Button(child=label(GLYPH_REFRESH, xalign=0.5), css_classes=["icon"], valign=Gtk.Align.CENTER,
-                           tooltip_text="Make up a new password")
+                           tooltip_text="New password")
         fresh.connect("clicked", lambda _b: (self.hs_edit_pass.set_text(hotspot.new_password()),
                                              self.hs_edit_pass.set_show_peek_icon(True)))
         line.append(fresh)
@@ -86,15 +89,13 @@ class HotspotPage:
         self.hs_edit.append(self.hs_edit_msg)
         page.append(self.hs_edit)
 
-        self.hs_qr = Gtk.Image(pixel_size=168)
-        self.hs_qr_box = box(True, "qrbox", halign=Gtk.Align.CENTER, visible=False)
-        self.hs_qr_box.append(self.hs_qr)
-        self.hs_qr_note = label("Point a phone's camera at it to join.", "footer", xalign=0.5)
-        qr_wrap = box(True, visible=False)
-        qr_wrap.append(self.hs_qr_box)
-        qr_wrap.append(self.hs_qr_note)
-        self.hs_qr_wrap = qr_wrap
-        page.append(qr_wrap)
+        self.hs_qr = QrCode()
+        tile = box(True, "qrtile", halign=Gtk.Align.CENTER)
+        tile.append(self.hs_qr)
+        self.hs_qr_wrap = box(True, visible=False)
+        self.hs_qr_wrap.append(tile)
+        self.hs_qr_wrap.append(label("Scan to join", "footer", "qrcaption", xalign=0.5))
+        page.append(self.hs_qr_wrap)
 
         self.hs_dev_head = label("Devices", "header")
         page.append(self.hs_dev_head)
@@ -104,8 +105,6 @@ class HotspotPage:
         self.hs_blocked_head = label("Blocked", "header")
         page.append(self.hs_blocked_head)
         self.hs_blocked = Group(page)
-        self.hs_note = label(HOTSPOT_NOTE, "footer", wrap=True, max_width_chars=40, margin_top=14)
-        page.append(self.hs_note)
 
     # ── reading ──
 
@@ -131,7 +130,7 @@ class HotspotPage:
             elif time.monotonic() - at > START_WAIT:
                 self.hs_asked = None
                 if verb == "start":
-                    self.hotspot_failed(f"It didn't start (journalctl -u {hotspot.UNIT})")
+                    self.hotspot_failed("Couldn't start")
         self.hs, self.hs_clients = st, found
         self.refresh()
         return GLib.SOURCE_REMOVE
@@ -165,7 +164,7 @@ class HotspotPage:
                         f"Channel {self.hs.get('channel', '?')}"]
                 sub = " · ".join(b for b in bits if b)
             elif st == "waiting":
-                sub = "Paused: waiting for Wi-Fi to connect"
+                sub = "Waiting for Wi-Fi"
             elif st == "error":
                 sub = "Not running"
             else:
@@ -192,6 +191,8 @@ class HotspotPage:
         self.hs_pass.value.set_label(s["password"] if self.hs_reveal else "•" * min(len(s["password"]), 12))
         self.hs_eye.get_child().set_label(GLYPH_EYE_OFF if self.hs_reveal else GLYPH_EYE)
         self.hs_qr_row.title.set_label("Hide QR Code" if self.hs_qr_wrap.get_visible() else "Show QR Code")
+        self.hs_vpn.set_state(s.get("vpn", True))
+        self.hs_vpn.set_active(s.get("vpn", True))
 
         self.hs_dev_head.set_visible(on)
         self.hs_devices.box.set_visible(on and bool(self.hs_clients))
@@ -213,7 +214,7 @@ class HotspotPage:
             armed = self.hs_armed == c["mac"]
             block = Gtk.Button(child=label("Block?" if armed else "Block", *(["danger"] if armed else []),
                                            width_chars=7, xalign=0.5),
-                               css_classes=["plain"], tooltip_text="Disconnect it and don't let it back in")
+                               css_classes=["plain"])
             block.connect("clicked", lambda _b, m=c["mac"]: self.block(m))
             row = Row(c["name"] or c["mac"].upper(), lead=GLYPH_LAPTOP if laptop else GLYPH_DEVICE,
                       sub=" · ".join(b for b in bits if b), trail=block, size="tall")
@@ -260,14 +261,11 @@ class HotspotPage:
         if showing:
             s = self.hs_settings
             if self.hs_qr_for != (s["name"], s["password"]):
-                png = hotspot.qr_png(s["name"], s["password"])
-                if not png:
-                    self.hotspot_failed("Couldn't make the QR code (is qrencode installed?)")
+                if not self.hs_qr.set_text(hotspot.join_uri(s["name"], s["password"])):
+                    self.hotspot_failed("Couldn't make the QR code")
                     return
-                self.hs_qr.set_from_paintable(Gdk.Texture.new_from_bytes(GLib.Bytes.new(png)))
                 self.hs_qr_for = (s["name"], s["password"])
         self.hs_qr_wrap.set_visible(showing)
-        self.hs_qr_box.set_visible(showing)
         self.refresh()
 
     def edit_hotspot(self):
@@ -275,8 +273,7 @@ class HotspotPage:
             return
         self.hs_edit_name.set_text(self.hs_settings["name"])
         self.hs_edit_pass.set_text(self.hs_settings["password"])
-        self.hs_edit_msg.set_label("Connected devices drop off and rejoin with the new ones."
-                                   if self.hs_running() else "")
+        self.hs_edit_msg.set_label("")
         self.hs_edit_msg.remove_css_class("error")
         self.hs_edit.set_visible(True)
         self.hs_edit_name.grab_focus()
@@ -298,6 +295,13 @@ class HotspotPage:
             self.hs_qr_wrap.set_visible(False)
             self.toggle_qr()
         self.refresh()
+
+    def on_vpn_switch(self, _switch, on):
+        if self.syncing or on == self.hs_settings.get("vpn", True):
+            return False
+        self.hs_settings = dict(self.hs_settings, vpn=on)
+        hotspot.save(self.hs_settings)  # the root side moves the routes over; the AP stays up
+        return False
 
     def block(self, mac: str):
         if self.hs_armed != mac:

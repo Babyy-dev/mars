@@ -9,16 +9,17 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
-from mars_shell.shared.motion import Presence
-from mars_shell.shared.rows import END, Group, Row, box, label
+from mars_shell.shared.motion import Glide
+from mars_shell.shared.rows import Group, Row, box, label
+from mars_shell.shared.rows import Pages as PageStack
 from mars_shell.shared.spinner import Spinner
-from mars_shell.shared.window import GAP, WAYBAR_HEIGHT, layer_window, on_click_outside
+from mars_shell.shared.window import popover
 
 from .actions import Actions
 from .hotspot_page import HotspotPage
 from .iwd import (ADAPTER, DEVICE, DIAG, KNOWN, NETWORK, OFFLINE, STATION, Iwd, addresses, band, bars,
                   captive, prop, quality, rate, security)
-from .look import CSS, GLYPH_BACK, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REFRESH, HIDDEN_NOTE, LINK_MS, \
+from .look import CSS, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REFRESH, HIDDEN_NOTE, LINK_MS, \
     LIST_MAX, SIGNAL, WIDTH
 from .pages import Pages
 
@@ -62,21 +63,11 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
     # ── building ──
 
     def build(self):
-        win = self.win = layer_window(self.host, "wifi")
-        root = Gtk.Box()
-        win.set_child(root)
-        on_click_outside(root, self.hide)
-
-        self.main = box(True, "glass", "main", width_request=WIDTH)
-        self.presence = Presence(self.main, origin=(1.0, 0.0), lift=-8)
-        for name, value in (("hexpand", True), ("halign", Gtk.Align.END), ("valign", Gtk.Align.START),
-                            ("margin-top", WAYBAR_HEIGHT + GAP), ("margin-end", GAP)):
-            self.presence.set_property(name, value)
-        root.append(self.presence)
-
-        self.stack = Gtk.Stack(hhomogeneous=True, vhomogeneous=False, interpolate_size=True,
-                               transition_duration=200)
-        self.main.append(self.stack)
+        self.main = box(True, "glass", "padded", width_request=WIDTH)
+        popover(self, self.main)
+        # sub-pages slide in under a navbar whose back button says "Wi-Fi" (the details
+        # page renames its own to "Saved" when it was opened from there)
+        self.pages = PageStack(self.main, "Wi-Fi", self.back)
         self.build_main()
         self.build_details()
         self.build_other()
@@ -84,27 +75,8 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.build_hotspot()
         self.iwd = Iwd(self.refresh, self.on_agent)
 
-    def page(self, name: str, title: str | None = None) -> Gtk.Box:
-        page = box(True, valign=Gtk.Align.START)
-        if title is not None:
-            bar = Gtk.CenterBox(css_classes=["navbar"])
-            back = Gtk.Button(css_classes=["back"], valign=Gtk.Align.CENTER)
-            inner = box(False, spacing=2)
-            inner.append(label(GLYPH_BACK, "glyph", valign=Gtk.Align.CENTER))
-            back.label = label("Wi-Fi", valign=Gtk.Align.CENTER)
-            inner.append(back.label)
-            back.set_child(inner)
-            back.connect("clicked", lambda _b: self.back())
-            bar.set_start_widget(back)
-            page.title = label(title, "navtitle", ellipsize=END, max_width_chars=20)
-            bar.set_center_widget(page.title)
-            page.back = back
-            page.append(bar)
-        self.stack.add_named(page, name)
-        return page
-
     def build_main(self):
-        page = self.page("main")
+        page = self.pages.page("main")
         g = Group(page)
         self.power = Gtk.Switch()
         self.power.connect("state-set", self.on_power)
@@ -139,6 +111,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.scroll = Gtk.ScrolledWindow(child=self.list, hscrollbar_policy=Gtk.PolicyType.NEVER,
                                          propagate_natural_height=True, max_content_height=LIST_MAX)
         page.append(elastic(self.scroll))
+        self.glide = Glide(self.scroll)  # scrolls the password field into view
 
         # the password field a join asks for: one, moved under whichever row asks
         self.ask = box(True, "ask")
@@ -172,10 +145,9 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
     # ── open and close ──
 
     def on_show(self, args):
-        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         page = args[0] if args and args[0] in ("other", "saved", "details", "hotspot") else "main"
         self.want_details = page == "details"  # the joined network's, once iwd has been read
-        self.stack.set_visible_child_name("main" if self.want_details else page)
+        self.pages.jump("main" if self.want_details else page)
         self.armed = None
         self.listed = self.saved_listed = None
         self.portal_for = self.info_for = None
@@ -203,26 +175,24 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
             self.refresh()
         elif self.hs_edit.get_visible():
             self.close_edit()
-        elif self.stack.get_visible_child_name() != "main":
+        elif self.pages.current != "main":
             self.back()
         else:
             return False
         return True
 
     def go(self, name: str):
-        forward = name != "main" and not (name == "saved" and self.stack.get_visible_child_name() == "details")
+        # deeper slides in from the right, except back from a saved network's details to the list
+        forward = name != "main" and not (name == "saved" and self.pages.current == "details")
         self.armed = None
-        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT if forward
-                                       else Gtk.StackTransitionType.SLIDE_RIGHT)
-        self.stack.set_visible_child_name(name)
+        self.pages.go(name, forward)
         self.saved_listed = None
         if name == "other":
             self.hidden_name.grab_focus()
         self.refresh()
 
     def back(self):
-        page = self.stack.get_visible_child_name()
-        self.go(self.detail_from if page == "details" else "main")
+        self.go(self.detail_from if self.pages.current == "details" else "main")
 
     # ── reading iwd ──
 
@@ -339,7 +309,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
                 net = self.iwd.get(s.connected, NETWORK)
                 if net:
                     self.detail, self.detail_from = prop(net, "KnownNetwork") or s.connected, "main"
-                    self.stack.set_visible_child_name("details")
+                    self.pages.jump("details")
             if not self.primed and s.state not in OFFLINE:
                 self.primed = True
                 self.ordered()
@@ -349,7 +319,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
                 self.ordered()  # a scan just finished: new levels
             self.was_scanning = s.scanning
             self.draw_main(s)
-            page = self.stack.get_visible_child_name()
+            page = self.pages.current
             if page == "details":
                 self.draw_details(s)
             elif page == "saved":
@@ -466,7 +436,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
             sub = self.errors[n.path][0]
         elif n.kind == "8021x" and not n.known:
             sub = "Enterprise · needs setup"
-        lock = label(GLYPH_LOCK, "lock", "mono", valign=Gtk.Align.CENTER) if n.kind != "open" else None
+        lock = label(GLYPH_LOCK, "minor", "lock", valign=Gtk.Align.CENTER) if n.kind != "open" else None
         row = Row(n.name, lead=SIGNAL[bars(n.dbm)], sub=sub, extra=lock,
                   on_click=lambda p=n.path: self.join(p))
         if n.path in self.errors and row.sub:

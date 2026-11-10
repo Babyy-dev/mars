@@ -29,16 +29,14 @@ def new_password() -> str:
 
 def check(name: str, password: str) -> str:
     """Why the root side would refuse these (its settings()), or ""."""
-    if not name or len(name.encode()) > 32:
-        return "The name needs 1 to 32 bytes."
-    if any(ord(c) < 32 for c in name):
-        return "The name can't have control characters."
+    if not name or len(name.encode()) > 32 or any(ord(c) < 32 for c in name):
+        return "Name: up to 32 characters"
     if not 8 <= len(password) <= 63:
-        return "The password needs 8 to 63 characters."
+        return "Password: 8 to 63 characters"
     if not re.fullmatch(r"[\x20-\x7e]+", password):
-        return "The password can only use plain keyboard characters (no accents or emoji)."
+        return "Password: no accents or emoji"
     if password != password.strip():
-        return "The password can't start or end with a space."
+        return "Password: no space at either end"
     return ""
 
 
@@ -48,10 +46,11 @@ def load() -> dict:
         data = json.loads(SETTINGS.read_text())
         if isinstance(data, dict) and isinstance(data.get("name"), str) and isinstance(data.get("password"), str):
             data.setdefault("blocked", [])
+            data.setdefault("vpn", True)
             return data
     except (OSError, ValueError):
         pass
-    data = {"name": os.uname().nodename, "password": new_password(), "blocked": []}
+    data = {"name": os.uname().nodename, "password": new_password(), "blocked": [], "vpn": True}
     save(data)
     return data
 
@@ -117,15 +116,10 @@ def clients() -> list[dict]:
     return sorted(found, key=lambda c: c["seconds"])
 
 
-def qr_png(name: str, password: str) -> bytes | None:
-    """The join-this-network QR code phones' cameras read, as a PNG (qrencode)."""
+def join_uri(name: str, password: str) -> str:
+    """What the join-this-network QR code says (phones' cameras read it; qr.py draws it)."""
     esc = lambda s: re.sub(r'([\\;,:"])', r"\\\1", s)  # noqa: E731
-    try:
-        return subprocess.run(["qrencode", "-t", "PNG", "-s", "8", "-m", "2", "-o", "-",
-                               f"WIFI:T:WPA;S:{esc(name)};P:{esc(password)};;"],
-                              capture_output=True, timeout=5, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
+    return f"WIFI:T:WPA;S:{esc(name)};P:{esc(password)};;"
 
 
 def mib(n: int) -> str:

@@ -12,13 +12,17 @@ from joining a network on another channel. It comes back once the laptop has rej
 
 Clients get addresses from dnsmasq (10.42.0.0/24, DNS through systemd-resolved) and are
 NATed out of whatever the laptop's route is: through the VPN's tunnel when one is up, and the
-VPN's kill switch blocks them like the laptop when it's down. Docker's FORWARD drop gets a
-hole for ap0 while it runs. Stopped, nothing is left: no ap0, no rules, no processes.
+VPN's kill switch blocks them like the laptop when it's down. With "vpn": false they go
+around the tunnel instead: a rule (DIRECT_PRIO) sends them by the main table, ahead of
+wg-quick's, and their connections carry CT_DIRECT, which the kill switch
+(root/etc/mars/vpn-killswitch) lets through. Docker's FORWARD drop gets a hole for ap0 while
+it runs. Stopped, nothing is left: no ap0, no rules, no processes.
 
 Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
-  {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...]}
-It's re-read when it changes; a change restarts the access point. State for the panel is
-STATE (world-readable), clients' names are dnsmasq's LEASES.
+  {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...], "vpn": bool}
+It's re-read when it changes; a change restarts the access point (except "vpn", which only
+moves the routes). State for the panel is STATE (world-readable), clients' names are
+dnsmasq's LEASES.
 """
 
 import json
@@ -40,6 +44,8 @@ RUN = Path("/run/mars-hotspot")
 STATE, LEASES, FORWARD = RUN / "state.json", RUN / "leases", RUN / "ip_forward"
 CONF, DENY = RUN / "hostapd.conf", RUN / "deny"
 TABLE = "mars_hotspot"
+DIRECT_PRIO = 5200              # the ip rule for "vpn": false; wg-quick's sit at 32764-5
+CT_DIRECT = "0x6d68"            # conntrack mark on those clients' connections (vpn-killswitch knows it)
 DOCKER = [["-i", AP, "-j", "ACCEPT"],
           ["-o", AP, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"]]
 COUNTRY = "IN"                  # fallback when the kernel's regdomain can't be read
@@ -140,7 +146,8 @@ def settings(user: str) -> tuple[dict | None, str]:
     if not isinstance(password, str) or not re.fullmatch(r"[\x20-\x7e]{8,63}", password):
         return None, "The password must be 8-63 plain characters"
     blocked = [m.lower() for m in data.get("blocked", []) if isinstance(m, str) and MAC.fullmatch(m.lower())]
-    return {"name": name, "password": password, "blocked": sorted(set(blocked))}, ""
+    return {"name": name, "password": password, "blocked": sorted(set(blocked)),
+            "vpn": data.get("vpn", True) is not False}, ""
 
 
 # ── hostapd's config, from the most capable mode down ──
@@ -211,7 +218,10 @@ def make_ap(phy: str) -> None:
     sh("ip", "addr", "replace", f"{ADDR}/24", "dev", AP)
 
 
-def firewall() -> None:
+def firewall(direct: bool) -> None:
+    """The table, replaced in one go: MSS clamping, NAT, and with direct, CT_DIRECT on
+    whatever clients send (set before the kill switch's forward chain, at filter, looks)."""
+    mark = f'iifname "{AP}" ct mark set {CT_DIRECT}' if direct else ""
     rules = f"""
 table inet {TABLE}
 delete table inet {TABLE}
@@ -220,6 +230,7 @@ table inet {TABLE} {{
     type filter hook forward priority filter - 5; policy accept;
     iifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
     oifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
+    {mark}
   }}
   chain postrouting {{
     type nat hook postrouting priority srcnat; policy accept;
@@ -228,6 +239,15 @@ table inet {TABLE} {{
 }}
 """
     subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
+
+
+def route(direct: bool) -> None:
+    """Clients by the main table (around a VPN's tunnel), or by whatever the laptop uses."""
+    rule = ["from", NET, "lookup", "main", "priority", str(DIRECT_PRIO)]
+    while sh("ip", "rule", "del", *rule).returncode == 0:
+        pass
+    if direct:
+        sh("ip", "rule", "add", *rule, check=True)
 
 
 def forwarding_on() -> None:
@@ -250,6 +270,7 @@ def docker() -> None:
 
 def clean() -> None:
     sh("nft", "delete", "table", "inet", TABLE)
+    route(False)
     if sh("iptables", "-n", "-L", "DOCKER-USER").returncode == 0:
         for rule in DOCKER:
             tagged = rule[:-2] + ["-m", "comment", "--comment", "mars-hotspot"] + rule[-2:]
@@ -285,6 +306,7 @@ class Hotspot:
         self.failed_for = None      # (where, settings) that nothing worked for: don't loop on it
         self.state = {}
         self.next_docker = 0.0
+        self.direct = None          # clients around the VPN (route() and firewall() as applied)
 
     # state for the panel
     def publish(self, state: str, detail: str = "") -> None:
@@ -318,7 +340,8 @@ class Hotspot:
             return False
         self.settings_key = key
         new, why = settings(self.user)
-        changed = new != self.settings
+        ap = lambda s: s and {k: v for k, v in s.items() if k != "vpn"}  # noqa: E731
+        changed = ap(new) != ap(self.settings)
         self.settings, self.why = new, why
         if new:
             DENY.write_text("".join(f"{m}\n" for m in new["blocked"]))
@@ -335,7 +358,7 @@ class Hotspot:
         self.read_settings()
         try:
             make_ap(self.phy)
-            firewall()
+            self.apply_direct()
             forwarding_on()
         except (subprocess.CalledProcessError, OSError) as e:
             self.publish("error", f"Couldn't set up {AP}: {e}")
@@ -364,6 +387,14 @@ class Hotspot:
                         p.kill()
         return 0
 
+    def apply_direct(self) -> None:
+        direct = bool(self.settings) and not self.settings["vpn"]
+        if direct != self.direct:
+            firewall(direct)
+            route(direct)
+            self.direct = direct
+            log("clients go " + ("around the VPN" if direct else "the laptop's way"))
+
     def start_dhcp(self) -> None:
         self.dhcp = subprocess.Popen([
             "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--pid-file=", "--user=dnsmasq",
@@ -384,6 +415,10 @@ class Hotspot:
             log("dnsmasq exited; restarting it")
             self.start_dhcp()
         changed = self.read_settings()
+        try:
+            self.apply_direct()
+        except (subprocess.CalledProcessError, OSError) as e:
+            log(f"couldn't move the clients' routes: {e}")
         where = channel(self.ifname)
         if not self.settings:
             self.stop_ap()
@@ -401,7 +436,7 @@ class Hotspot:
             self.publish("waiting", "Waiting for Wi-Fi to connect")
             return
         if where["freq"] > 5925:
-            self.publish("error", "Your Wi-Fi is on 6 GHz, where a hotspot isn't allowed")
+            self.publish("error", "Not allowed while Wi-Fi is on 6 GHz")
             return
         if self.failed_for == (where["freq"], where["width"], repr(self.settings)):
             return
@@ -419,8 +454,7 @@ class Hotspot:
             where = self.where
             self.failed_for = (where["freq"], where["width"], repr(self.settings))
             self.attempt = None
-            self.publish("error", f"Can't share channel {where['chan']} ({where['freq']} MHz), "
-                                  f"the one your Wi-Fi is on")
+            self.publish("error", f"Can't share channel {where['chan']}")
             return
         self.attempt = self.tries.pop(0)
         CONF.write_text(hostapd_conf(self.settings, self.where, self.attempt))
