@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# mars-shell: the one resident process the panels live in (projects/mars-shell).
+# mars-shell: the one resident process the bar and the panels live in (projects/mars-shell).
 #   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, emoji, media,
 #                                        wifi, bluetooth, sound, vpn, notifications
-#   mars-shell send PANEL ARGS...        a panel's command (osd, notifications, bluetooth)
-#   mars-shell --daemon                  start it with nothing open (autostart.lua)
+#   mars-shell send PANEL ARGS...        a panel's command (osd, notifications, bluetooth,
+#                                        bar toggle)
+#   mars-shell --daemon                  start it with nothing open (mars-shell.service)
 #   mars-shell cli PANEL [ARGS...]       a panel's command line (its daemon, bar feed,
 #                                        actions), run on its own, without GTK
 # A running host gets the message from mars-shell-send in about a millisecond. With none

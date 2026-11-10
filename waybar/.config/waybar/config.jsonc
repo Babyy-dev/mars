@@ -1,4 +1,7 @@
 // -*- mode: jsonc -*-
+// The fallback bar: the bar is mars-shell's (projects/mars-shell/mars_shell/panels/bar).
+// waybar runs only while mars-shell can't (mars-bar-fallback.service). mars-overview still
+// reads the workspace labels here (panels/bar/panel.py has the same LABELS).
 {
     "reload_style_on_change": true,
     "layer": "top",

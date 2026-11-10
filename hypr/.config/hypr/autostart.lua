@@ -7,13 +7,11 @@ hl.on("hyprland.start", function()
     hl.exec_cmd('systemd-inhibit --what=handle-power-key --who=Hyprland --why="Power key bound in bindings/media.lua" sleep infinity')
     hl.exec_cmd('systemd-inhibit --what=handle-lid-switch --who=Hyprland --why="Lid handled by mars-clamshell" sleep infinity')
     hl.exec_cmd("uwsm-app -- mars-clamshell watch")
-    hl.exec_cmd("uwsm app -- waybar")
     -- Waits hidden, so the workspace overview (four-finger swipe up) opens quickly
     hl.exec_cmd("uwsm-app -- mars-overview --daemon")
-    -- The panels' one resident process (projects/mars-shell): power menu, battery panel,
-    -- clipboard history, emoji picker, Wi-Fi, ... open in a frame or two because GTK is
-    -- already running
-    hl.exec_cmd("uwsm-app -- mars-shell --daemon")
+    -- The bar and the panels' one resident process (projects/mars-shell) isn't started
+    -- here: it's a systemd user service (mars-shell.service), restarted if it crashes or
+    -- hangs, with waybar standing in if it can't run (mars-bar-fallback.service)
     -- Lets apps report their text caret, so mars-emoji opens under it (projects/mars-caret)
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")
@@ -22,7 +20,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill")
 
     hl.exec_cmd("systemctl enable --user app-com.mitchellh.ghostty.service")
-    hl.exec_cmd("uwsm-app -- anyrun daemon")
 
     hl.exec_cmd("cliphist wipe; wl-paste --watch cliphist store")
     -- DISABLED 2026-08-03 (fix-hangs): `hyprpm update` runs `sudo make installheaders`

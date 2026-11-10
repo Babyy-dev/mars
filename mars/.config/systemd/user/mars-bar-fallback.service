@@ -1,0 +1,12 @@
+# waybar, only while mars-shell (and the bar in it) can't run: mars-shell.service starts
+# this when it gives up restarting, and starting mars-shell again stops it.
+[Unit]
+Description=waybar, standing in for mars-shell's bar
+Conflicts=mars-shell.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/waybar
+Restart=on-failure
+RestartSec=2

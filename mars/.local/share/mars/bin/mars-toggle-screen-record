@@ -7,8 +7,10 @@ PIDFILE="/tmp/wf-recorder.pid"
 STARTFILE="/tmp/wf-recorder.start" # when it started, for the bar's timer
 CLIPBOARD_FLAG="/tmp/wf-recorder.clipboard"
 
-# The bar's recording pill (waybar custom/screenrecording-indicator runs this).
-# Prints nothing while idle, so waybar hides it; while recording: red dot and time.
+# The bar's recording pill is mars-shell's (panels/bar): pill() below tells it when a
+# recording starts or stops. This mode is the same pill for waybar, the fallback bar
+# (custom/screenrecording-indicator runs it). Prints nothing while idle, so waybar hides
+# it; while recording: red dot and time.
 # Sleeps until the toggle below wakes it (USR1), so it costs nothing when idle.
 if [[ "$1" == "waybar" ]]; then
     trap : USR1
@@ -27,7 +29,10 @@ if [[ "$1" == "waybar" ]]; then
     done
 fi
 # Anchored: a loose -f pattern also hits any shell whose command line merely mentions it.
-pill() { pkill -USR1 -f '^bash [^ ]*mars-toggle-screen-record waybar$'; }
+pill() {
+    ~/.local/bin/mars-shell-send send bar recording 2>/dev/null
+    pkill -USR1 -f '^bash [^ ]*mars-toggle-screen-record waybar$'
+}
 
 if [[ -f "$PIDFILE" ]]; then
     OLD_PID="$(cat "$PIDFILE")"

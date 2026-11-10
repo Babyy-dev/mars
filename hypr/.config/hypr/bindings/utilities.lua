@@ -34,6 +34,6 @@ hl.bind("SUPER + A", dsp.exec_cmd("mars-lens"), { description = "Circle to searc
 
 hl.bind("SUPER + Q", dsp.exec_cmd("mars-shell toggle notifications"), { description = "Notifications" })
 
-hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("killall -SIGUSR1 waybar"))
+hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("mars-shell send bar toggle"), { description = "Hide or show the bar" })
 
 hl.bind("SUPER + SHIFT + R", dsp.exec_cmd("~/stow/setup.sh"))

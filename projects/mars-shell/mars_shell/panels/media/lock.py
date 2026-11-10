@@ -27,7 +27,7 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-from mars_shell.shared.spring import Spring
+from mars_shell.shared.spring import ENTER, GLIDE, Spring
 
 from .common import CACHE, RUNTIME, art_file, control, log
 from .lockpaint import LockPaint
@@ -43,9 +43,6 @@ SOCKET = Path(os.environ.get("MARS_MEDIA_LOCK_SOCKET", CACHE / "lock.sock"))
 BUFFER = RUNTIME / f"mars-media-lock-{hashlib.sha1(bytes(SOCKET)).hexdigest()[:8]}.buf"
 FPS = 60           # while something springs or glides
 WAVE_FPS = 20      # while only the wave moves (as the panel's)
-OPEN = (260.0, 25.0)   # stiffness, damping: opening overshoots a touch, as One UI's does
-FLIP = (320.0, 36.0)   # the cover/lyrics flip, settling without a bounce
-GLIDE = (170.0, 26.0)  # the lyrics gliding to the next line: critically damped, no bounce
 LYRICS_RETRY = 20  # s before asking again for lyrics a lookup failed to get (offline, say)
 TAP = (14, 0.6)    # px, s: a press that moves less and lifts sooner is a tap
 
@@ -56,6 +53,7 @@ class LockCanvas(LockPaint):
 
     def __init__(self, players: Players):
         self.players = players
+        self.on_lock = None  # (locked: bool) -> None, when a hyprlock comes or goes (the bar's)
         self.conn = None
         self.size = (0, 0)
         self.inbox = b""
@@ -64,9 +62,9 @@ class LockCanvas(LockPaint):
         self.clean = {}
         self.timer = 0
         self.last = self.due = 0.0
-        self.open = Spring(*OPEN)
-        self.flip = Spring(*FLIP)
-        self.scroll = Spring(*GLIDE)  # the lyrics' line, gliding toward the one being sung
+        self.open = Spring.feel(ENTER)   # 0 the pill .. 1 the card: overshoots a touch, as One UI's does
+        self.flip = Spring.feel(GLIDE)   # 0 the cover .. 1 the lyrics, settling without a bounce
+        self.scroll = Spring.feel(GLIDE)  # the lyrics' line, gliding toward the one being sung
         self.press = None              # (x, y, when) of a press not yet lifted
         self.drag = None               # where the seek bar is held (fraction), while it is
         self.info, self.status, self.player = None, None, None
@@ -139,6 +137,8 @@ class LockCanvas(LockPaint):
 
     def begin(self, w: int, h: int):
         """A hyprlock connected (the screen just locked): set up, shut, and draw."""
+        if self.on_lock:
+            self.on_lock(True)
         self.size = (w, h)
         frame = w * h * 4
         fd = os.open(BUFFER, os.O_RDWR | os.O_CREAT, 0o600)
@@ -152,8 +152,8 @@ class LockCanvas(LockPaint):
             os.close(fd)
         self.free = {0, frame}
         self.clean = {}  # frame offset -> it has nothing outside the pill (see draw)
-        self.open = Spring(*OPEN)
-        self.flip = Spring(*FLIP)
+        self.open = Spring.feel(ENTER)
+        self.flip = Spring.feel(GLIDE)
         self.press = self.drag = None
         if self.lyrics and not self.lyrics[0]:
             self.lyrics_key = None  # the last lookup got none: ask again, the network may be back
@@ -162,6 +162,8 @@ class LockCanvas(LockPaint):
 
     def end(self):
         """The screen unlocked: stop everything until the next lock."""
+        if self.on_lock:
+            self.on_lock(False)
         try:
             GLib.source_remove(self.watch)
         except (AttributeError, GLib.Error):

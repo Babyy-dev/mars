@@ -16,6 +16,9 @@ to the system (gc + malloc_trim). The host itself never exits: Python and GTK al
 running is what makes an open instant.
 
 MARS_SHELL_DEBUG=1 prints how long each open takes, message to first frame.
+
+Under systemd (mars-shell.service) it tells the watchdog it's alive every few seconds from
+the main loop: a loop that hangs stops telling it, and systemd restarts the host.
 """
 
 import ctypes
@@ -38,7 +41,7 @@ gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import css  # noqa: E402
-from .shared.theme import Theme  # noqa: E402
+from .shared.theme import COLORS_CSS, Theme  # noqa: E402
 
 APP_ID = "dev.marsian.shell"
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
@@ -64,10 +67,14 @@ PANELS = {
     "media": "mars_shell.panels.media.panel:MediaPanel",
     "notifications": "mars_shell.panels.notifications.panel:NotificationsPanel",
     "polkit": "mars_shell.panels.polkit.panel:PolkitPanel",
+    "bar": "mars_shell.panels.bar.panel:BarPanel",
+    "setup": "mars_shell.panels.setup:SetupPanel",
+    "launcher": "mars_shell.panels.launcher.panel:LauncherPanel",
 }
 
-# built at startup, hidden, because their first show must be instant too (a key's pop-up)
-PRELOAD = ("osd", "emoji", "notifications", "polkit")
+# built at startup, hidden, because their first show must be instant too (a key's pop-up);
+# the bar first, and it shows itself
+PRELOAD = ("bar", "osd", "emoji", "notifications", "polkit", "launcher")
 
 try:
     _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim
@@ -90,6 +97,7 @@ class Host(Gtk.Application):
         self.sock = None
         self.t_message = None
         self.trim = None  # a pending release_memory() after a close
+        self.watchdog = None  # (socket, address) of systemd's notify socket, under the watchdog
 
     # ── lifecycle ──
 
@@ -97,9 +105,36 @@ class Host(Gtk.Application):
         Gtk.Application.do_startup(self)
         self.hold()  # stay with nothing open
         self.theme.install()
+        # mars-theme rewrote the colors: the bar is always showing, so follow at once (the
+        # panels would otherwise only re-read them on their next open)
+        self.colors_watch = Gio.File.new_for_path(str(COLORS_CSS)).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        self.colors_watch.connect("changed", lambda *_: self.theme.reload())
         self.listen()
         PIDFILE.write_text(f"{os.getpid()}\n")
+        self.start_watchdog()
         GLib.idle_add(self.preload)
+
+    def start_watchdog(self) -> None:
+        """Tell systemd we're alive (from the main loop, so a hung loop stops saying it)
+        at half its WatchdogSec. Outside systemd, nothing."""
+        address = os.environ.pop("NOTIFY_SOCKET", None)  # (not for the programs panels start)
+        usec = os.environ.pop("WATCHDOG_USEC", None)
+        pid = os.environ.pop("WATCHDOG_PID", None)
+        if not address or not usec or (pid and int(pid) != os.getpid()):
+            return
+        if address.startswith("@"):
+            address = "\0" + address[1:]
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC)
+        self.watchdog = (sock, address)
+        self.tell_systemd("READY=1")
+        GLib.timeout_add(max(500, int(usec) // 2000), self.tell_systemd, "WATCHDOG=1")
+
+    def tell_systemd(self, message: str) -> bool:
+        try:
+            self.watchdog[0].sendto(message.encode(), self.watchdog[1])
+        except OSError as e:
+            log(f"watchdog: {e}")
+        return GLib.SOURCE_CONTINUE
 
     def preload(self) -> bool:
         for name in PRELOAD:

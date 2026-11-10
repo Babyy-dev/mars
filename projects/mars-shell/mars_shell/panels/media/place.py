@@ -1,7 +1,7 @@
 """Where the panel hangs: centred under the bar's media module, kept on screen, and the
-point it grows out of (where you clicked the bar, or the module's middle). Waybar can't
-say where its modules are, so module_span() lays out what's left of the module the way
-waybar does.
+point it grows out of (where you clicked the bar, or the module's middle). Our bar
+(panels/bar) says where its title is; with waybar instead (the fallback bar), which can't,
+module_span() lays out what's left of the module the way waybar does.
 """
 
 import json
@@ -44,7 +44,7 @@ def hypr(what: str):
 def place(text: str, width: int) -> tuple[int, float]:
     """(the card's left edge, the x it grows out of as a fraction of its width) for a
     card `width` wide under the media module showing `text` (its markup)."""
-    span = module_span(text) if text else None
+    span = bar_span() or (module_span(text) if text else None)
     try:
         cursor = hypr("cursorpos")
         mon = next(m for m in hypr("monitors") if m["focused"])
@@ -64,6 +64,15 @@ def place(text: str, width: int) -> tuple[int, float]:
         if 0 <= y <= WAYBAR_HEIGHT and 0 <= x <= screen:
             origin = x
     return left, min(1.0, max(0.0, (origin - left) / width))
+
+
+def bar_span() -> tuple[float, float] | None:
+    """(left edge, width) of the title on our own bar (panels/bar), which knows exactly."""
+    try:
+        from mars_shell.panels.bar.panel import media_span
+    except ImportError:
+        return None
+    return media_span()
 
 
 def module_span(text: str) -> tuple[int, int] | None:
