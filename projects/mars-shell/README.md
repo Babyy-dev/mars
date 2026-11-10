@@ -110,6 +110,6 @@ it to `shared/` as a variant and let the panel opt in.
 - **Components:** use the shared pieces before writing new CSS: classes `glass`,
   `padded`, `packed`, `moves`, `scrim`, `title`, `meta`, `heading`, `num`, `minor`,
   `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
-  chrome: never write the reset in a panel), `pill`, `primary`, `icon`, `plain`
+  chrome: never write the reset in a panel), `pill` (`.large` for a row of actions), `primary`, `icon`, `plain`
   (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round
   toggle), `ask`; and `popover()` (the card under the bar), Group/Row, Pages.

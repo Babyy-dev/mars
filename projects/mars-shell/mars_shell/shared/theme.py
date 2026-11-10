@@ -134,6 +134,11 @@ button.pill label {{ font-size: {CAPTION}px; }}
 button.pill:hover  {{ background: alpha(@fg, {HOVER_BARE}); }}
 button.pill.active {{ background: @fg; border-color: @fg; }}
 button.pill.active label {{ color: @bg; }}
+/* pill.large: a row of actions as pills, each a glyph, a word and maybe a keycap (the lens
+   sheet's Lens / Search / Copy text ...) */
+button.pill.large {{ padding: 5px 12px; }}
+button.pill.large label {{ font-size: {BODY}px; }}
+button.pill:disabled {{ opacity: 0.35; }}
 /* primary: the one action a sheet is for (Join, Connect) */
 button.primary {{ background: @accent; border-radius: {CONTROL}px; min-height: 30px; padding: 0 14px; }}
 button.primary label {{ color: @bg; font-weight: 600; }}

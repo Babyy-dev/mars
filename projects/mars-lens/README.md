@@ -43,16 +43,18 @@ Running `mars-lens` again while it's open closes it.
 
 This is code, not config, so it isn't a stow package. `mars/.local/share/mars/bin/mars-lens` is the launcher. It finds this folder through the repo, so nothing here gets symlinked.
 
+It runs as its own process (not inside mars-shell: it's used rarely and holds a full-screen capture while open), but its widgets use mars-shell's design system: the shared theme, tokens, `Presence` springs and `Spinner` from `../mars-shell/mars_shell/shared`, imported directly (`__main__.py` puts `../mars-shell` on the path). `panel.py`'s CSS holds only what is lens's own.
+
 ```
 mars_lens/
   app.py      window, wiring, keys
   canvas.py   frozen screen: card, wash, stroke, selection reveal + aura, text selection (GSK, GPU)
-  panel.py    top bar, bottom search pill, context pill, results sheet, QR chips
+  panel.py    top bar, bottom search pill, context pill, results sheet, QR chips, toast
   sections.py tap targets: visual paragraphs, cards, images; paragraph colors for in-place translation
   ocr.py      tesseract TSV -> words with boxes
   actions.py  copy, translate, search, Lens upload, QR, save
   capture.py  grim shot of the focused monitor
-  theme.py    colors from ~/.config/mars/theme/colors.css (mars-theme)
+  theme.py    the palette as RGBA for the canvas (widgets use mars-shell's theme)
   config.py   languages, search URL, save folder
 ```
 

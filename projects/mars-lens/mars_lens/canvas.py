@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable
 
 from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
+from mars_shell.shared.tokens import FONT_TEXT_NAME
 
 from .ocr import Word
 from .theme import alpha
@@ -198,7 +199,7 @@ class LensCanvas(Gtk.Widget):
             layout.set_wrap(Pango.WrapMode.WORD_CHAR)
             size = font_px
             while True:
-                desc = Pango.FontDescription.from_string("Sans")
+                desc = Pango.FontDescription.from_string(FONT_TEXT_NAME)
                 desc.set_absolute_size(size * Pango.SCALE)
                 layout.set_font_description(desc)
                 if layout.get_pixel_size()[1] <= h * 1.1 or size <= 7:

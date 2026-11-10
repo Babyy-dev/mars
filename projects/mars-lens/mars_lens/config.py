@@ -26,5 +26,3 @@ CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ma
 
 # Same folder hyprshot uses (HYPRSHOT_DIR in hypr/envs.lua is relative to ~).
 SAVE_DIR = Path.home() / os.environ.get("HYPRSHOT_DIR", "Pictures/screenshots")
-
-COLORS_CSS = Path.home() / ".config/mars/theme/colors.css"

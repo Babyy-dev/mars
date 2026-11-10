@@ -8,6 +8,7 @@ from pathlib import Path
 
 from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
+from mars_shell.shared.theme import Theme
 
 from . import actions, capture, jobs, ocr, theme
 from .canvas import REVEAL_S, LensCanvas
@@ -16,7 +17,6 @@ from .panel import CSS, CodeChip, ContextPill, SearchPill, Sheet, Toast, TopBar
 from .sections import SectionFinder, paragraph_groups, sample_colors
 
 NO_TESSERACT = "OCR needs tesseract:  sudo pacman -S tesseract tesseract-data-eng"
-WINDOW_CSS = "window.lens { background: transparent; }\n"
 SHEET_W = 860
 TOP_LIMIT = 84  # keep selections and pills below the top bar
 REVEAL_MS = int(REVEAL_S * 1000) + 20
@@ -72,11 +72,14 @@ class LensApp(Gtk.Application):
         jobs.background(self._scan_codes)
 
     def build(self):
-        colors_css, colors = theme.load()
+        # mars-shell's look (colors, glass, buttons, text roles), then lens's own rules
+        # after it at the same priority, as the shell does for a panel
+        Theme().install()
         provider = Gtk.CssProvider()
-        provider.load_from_string(colors_css + WINDOW_CSS + CSS)
+        provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        colors = theme.load()
 
         win = self.win = Gtk.ApplicationWindow(application=self)
         win.add_css_class("lens")
@@ -100,10 +103,8 @@ class LensApp(Gtk.Application):
                                  self.cycle_lang)
         self.toast = Toast()
         self.context = ContextPill()
-        self.context.set_visible(False)
         self.sheet = Sheet(self.on_action, self.sheet_query)
         self.sheet.set_size_request(min(SHEET_W, self.shot.width - 32), -1)
-        self.sheet.set_visible(False)
 
         overlay = self.overlay = Gtk.Overlay(child=self.canvas)
         for widget in (self.topbar, self.search, self.context, self.sheet, self.toast):
@@ -115,6 +116,8 @@ class LensApp(Gtk.Application):
         keys.connect("key-pressed", self.on_key)
         win.add_controller(keys)
         win.present()
+        self.topbar.set_shown(True)
+        self.search.set_shown(True)
         self.canvas.grab_focus()
 
     # ---- busy: aura spins + sheet progress line ----------------------------
@@ -186,10 +189,10 @@ class LensApp(Gtk.Application):
     def cycle_lang(self, step: int):
         self.lang_i = (self.lang_i + step) % len(TRANSLATE_LANGS)
         self.update_lang_labels()
-        self.toast.show(f"Translate into {self.lang[1]}", 1400)
+        self.toast.say(f"Translate into {self.lang[1]}", 1400)
         if self.search.tr_btn.get_active():
             self.start_screen_translation()
-        if self.sheet.get_visible() and self.sheet.tr_section.get_visible():
+        if self.sheet.shown and self.sheet.tr_section.get_visible():
             self.on_action("translate")
 
     def translate_screen_toggled(self, active: bool):
@@ -237,7 +240,7 @@ class LensApp(Gtk.Application):
         if job != self.tr_job:
             return
         if err or not items:
-            self.toast.show(f"Translation failed: {err}" if err else
+            self.toast.say(f"Translation failed: {err}" if err else
                             f"Nothing to translate: the text is already in {self.lang[1]}. "
                             f"Pick another language with the {self.lang[0].upper()} button or ⇧T.", 4000)
             self.search.tr_btn.set_active(False)
@@ -260,7 +263,7 @@ class LensApp(Gtk.Application):
             box = (x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s)
             boxes.append(box)
             chip = CodeChip(text, self.on_action)
-            chip.set_visible(not self.sheet.get_visible())
+            chip.set_shown(not self.sheet.shown)
             self.overlay.add_overlay(chip)
             self.chips.append((chip, box))
         self.canvas.set_code_boxes(boxes)
@@ -268,7 +271,7 @@ class LensApp(Gtk.Application):
 
     def show_chips(self, show: bool):
         for chip, _box in self.chips:
-            chip.set_visible(show)
+            chip.set_shown(show)
 
     # ---- layout that follows the canvas (card scale, pan, selection) ------
 
@@ -280,7 +283,7 @@ class LensApp(Gtk.Application):
         for chip, box in self.chips:
             chip.place(self.canvas.to_view_box(box), w, h)
         box = self.selection_box()
-        if box and self.context.get_visible():
+        if box and self.context.shown:
             self.context.place(self.canvas.to_view_box(box), w, TOP_LIMIT)
 
     def update_context(self):
@@ -289,18 +292,18 @@ class LensApp(Gtk.Application):
             self.context.set_buttons([("Copy", lambda: self.on_action("copy")),
                                       ("Translate", lambda: self.on_action("translate")),
                                       ("Search", lambda: self.on_action("search"))])
-            self.context.set_visible(True)
+            self.context.set_shown(True)
         elif self.canvas.sel and self.canvas.words_in(self.canvas.sel):
             self.context.set_buttons([("Select text", self.canvas.select_text_in_box)])
-            self.context.set_visible(True)
+            self.context.set_shown(True)
         else:
-            self.context.set_visible(False)
+            self.context.set_shown(False)
         self.place_overlays()
 
     def update_pan(self):
         """Slide the card up if the sheet would cover the selection."""
         box = self.canvas.sel or self.canvas.picked_box()
-        if not self.sheet.get_visible() or not box:
+        if not self.sheet.shown or not box:
             self.canvas.set_pan(0)
             return False
         sheet_h = self.sheet.measure(Gtk.Orientation.VERTICAL, SHEET_W)[1]
@@ -317,8 +320,8 @@ class LensApp(Gtk.Application):
     def show_sheet(self, query: str, placeholder: str):
         thumb = Gdk.Texture.new_from_bytes(GLib.Bytes.new(actions.png_bytes(thumbnail(self.image))))
         self.sheet.reset(thumb, query, placeholder)
-        self.sheet.set_visible(True)
-        self.search.set_visible(False)
+        self.sheet.set_shown(True)
+        self.search.set_shown(False)
         self.show_chips(False)
         GLib.idle_add(self.update_pan)
 
@@ -379,9 +382,9 @@ class LensApp(Gtk.Application):
     def on_clear(self):
         self.job += 1
         self.image = None
-        self.sheet.set_visible(False)
-        self.context.set_visible(False)
-        self.search.set_visible(True)
+        self.sheet.set_shown(False)
+        self.context.set_shown(False)
+        self.search.set_shown(True)
         self.show_chips(True)
         self.canvas.set_pan(0)
 
@@ -481,7 +484,7 @@ class LensApp(Gtk.Application):
     def on_key(self, _ctl, keyval, _code, state):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
-        sheet_up = self.sheet.get_visible()
+        sheet_up = self.sheet.shown
         editing = self.sheet.editing() or self.search.entry.get_delegate().has_focus()
 
         if keyval == Gdk.KEY_Escape:
