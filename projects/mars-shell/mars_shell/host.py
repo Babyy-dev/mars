@@ -55,13 +55,14 @@ PANELS = {
     "session": "mars_shell.panels.session:SessionPanel",
     "power": "mars_shell.panels.power.panel:PowerPanel",
     "clipboard": "mars_shell.panels.clipboard:ClipboardPanel",
+    "emoji": "mars_shell.panels.emoji.panel:EmojiPanel",
     "wifi": "mars_shell.panels.wifi.panel:WifiPanel",
     "vpn": "mars_shell.panels.vpn.panel:VpnPanel",
     "osd": "mars_shell.panels.osd.panel:OsdPanel",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up)
-PRELOAD = ("osd",)
+PRELOAD = ("osd", "emoji")
 
 try:
     _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim
@@ -98,8 +99,13 @@ class Host(Gtk.Application):
     def preload(self) -> bool:
         for name in PRELOAD:
             panel = self.panel(name)
-            if panel is not None:
+            if panel is None:
+                continue
+            try:
                 panel.ensure_built()
+                panel.on_preload()
+            except Exception as e:  # one broken panel mustn't keep the others from preloading
+                log(f"preloading {name}: {e!r}")
         return GLib.SOURCE_REMOVE
 
     def do_shutdown(self):

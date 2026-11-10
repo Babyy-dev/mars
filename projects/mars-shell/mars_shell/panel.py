@@ -39,8 +39,16 @@ class Panel:
     def on_show(self, args: list[str]) -> None:
         """Before it appears: read fresh data, start refresh timers (self.every)."""
 
+    def on_preload(self) -> None:
+        """Built at the host's startup (host.PRELOAD): warm up whatever its first show would
+        otherwise pay for (fonts, a first frame)."""
+
+    def on_left(self) -> None:
+        """Its exit animation is over and nothing shows, but it's still mapped: the moment
+        to reset a list view, which recycles its rows only while it has a viewport."""
+
     def on_hide(self) -> None:
-        """Once it's gone: drop what only an open panel needs."""
+        """Once it's gone (unmapped): drop what only an open panel needs."""
 
     def on_key(self, name: str, state: Gdk.ModifierType) -> bool:
         """A key press while open. True if handled; an Escape left unhandled closes the
@@ -103,6 +111,7 @@ class Panel:
         def gone():
             if self.shown:  # reopened during the exit
                 return
+            self.on_left()
             self.win.set_visible(False)
             self.on_hide()
             self.host.closed(self)

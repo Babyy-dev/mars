@@ -10,7 +10,7 @@ Rules every panel follows, so they all feel like one thing:
 
 import math
 
-from gi.repository import GLib, Graphene, Gtk
+from gi.repository import GLib, Graphene, Gsk, Gtk
 
 
 class Spring:
@@ -70,17 +70,25 @@ class Presence(Gtk.Widget):
     own size: (1, 0) grows out of the top right corner (a panel under its bar icon),
     (0.5, 0.5) out of the middle.
 
+    set_origin_px() pins the origin to a point instead (the emoji picker grows out of the
+    text caret). cache=True draws a picture of the child, rendered once as each animation
+    starts, instead of the live child: for content that's costly to redraw at every new
+    scale (color emoji glyphs get re-rasterized at each size, which drops to ~27 fps).
+
     The compositor's blur behind a backdrop-filter isn't drawn by GTK, so this can't fade
     it: the panel's layer has Hyprland's fade (windows.lua) for that."""
 
     __gtype_name__ = "MarsShellPresence"
 
     def __init__(self, child: Gtk.Widget, origin=(0.5, 0.5), lift: float = 0.0,
-                 shrink: float = 0.90):
+                 shrink: float = 0.90, cache: bool = False):
         super().__init__(layout_manager=Gtk.BinLayout())
         child.set_parent(self)
         self.child = child
         self.origin, self.lift_px, self.shrink = origin, lift, shrink
+        self.origin_px = None  # (x, y) px, when set_origin_px() pinned it
+        self.cache = cache
+        self.picture = None    # (texture, rect) while an animation runs, with cache
         self.scale = Spring.feel(ENTER, 1.0)
         self.lift = Spring.feel(ENTER, 0.0)
         self.alpha = Spring.feel(FADE, 1.0)
@@ -96,6 +104,10 @@ class Presence(Gtk.Widget):
         if self.child is not None:
             self.child.unparent()
             self.child = None
+
+    def set_origin_px(self, x: float, y: float) -> None:
+        """Grow out of / shrink into this point (px, in this widget) from now on."""
+        self.origin_px = (x, y)
 
     def enter(self) -> None:
         """From small, lifted and clear to in place. Interrupting a leave carries on from
@@ -147,11 +159,13 @@ class Presence(Gtk.Widget):
         self.queue_draw()
 
     def run(self) -> None:
+        self.picture = None  # a fresh picture for each animation: the content may have changed
         if self.tick is None:
             self.last = None
             self.tick = self.add_tick_callback(self.on_tick)
 
     def stop(self) -> None:
+        self.picture = None
         if self.tick is not None:
             self.remove_tick_callback(self.tick)
             self.tick = None
@@ -170,10 +184,29 @@ class Presence(Gtk.Widget):
         if moving:
             return GLib.SOURCE_CONTINUE
         self.tick = None
+        self.picture = None
         if leaving:
             self.cancel_limit()
             self.finish_leave()
         return GLib.SOURCE_REMOVE
+
+    def render_picture(self):
+        """The child drawn once into a texture at the output's scale -> (texture, rect)."""
+        native = self.get_native()
+        surface = native.get_surface() if native else None
+        if surface is None:
+            return None
+        f = surface.get_scale()  # device px per logical px (fractional scaling too)
+        shot = Gtk.Snapshot()
+        shot.scale(f, f)
+        self.snapshot_child(self.child, shot)
+        node = shot.to_node()
+        if node is None:
+            return None
+        b = node.get_bounds()
+        texture = native.get_renderer().render_texture(node, b)
+        rect = Graphene.Rect().init(b.origin.x / f, b.origin.y / f, b.size.width / f, b.size.height / f)
+        return texture, rect
 
     def do_snapshot(self, snap) -> None:
         alpha = min(1.0, max(0.0, self.alpha.value))
@@ -182,15 +215,23 @@ class Presence(Gtk.Widget):
         scale, lift = self.scale.value, self.lift.value
         moved = abs(scale - 1) > 1e-4 or abs(lift) > 1e-3
         if moved:
-            ox = self.get_width() * self.origin[0]
-            oy = self.get_height() * self.origin[1]
+            if self.origin_px:
+                ox, oy = self.origin_px
+            else:
+                ox = self.get_width() * self.origin[0]
+                oy = self.get_height() * self.origin[1]
             snap.save()
             snap.translate(Graphene.Point().init(ox, oy + lift))
             snap.scale(scale, scale)
             snap.translate(Graphene.Point().init(-ox, -oy))
         if alpha < 1:
             snap.push_opacity(alpha)
-        self.snapshot_child(self.child, snap)
+        if self.cache and self.tick is not None and self.picture is None:
+            self.picture = self.render_picture()
+        if self.cache and self.tick is not None and self.picture:
+            snap.append_scaled_texture(self.picture[0], Gsk.ScalingFilter.TRILINEAR, self.picture[1])
+        else:
+            self.snapshot_child(self.child, snap)
         if alpha < 1:
             snap.pop()
         if moved:

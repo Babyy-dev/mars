@@ -1,6 +1,6 @@
 """Layer-shell windows, set up the same way for every panel."""
 
-from gi.repository import Gtk
+from gi.repository import Gdk, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 LAYERS = {"overlay": LayerShell.Layer.OVERLAY, "top": LayerShell.Layer.TOP}
@@ -46,3 +46,20 @@ def on_click_outside(area: Gtk.Widget, callback) -> None:
 
 def set_margin(win: Gtk.Window, edge: str, px: int) -> None:
     LayerShell.set_margin(win, EDGES[edge], px)
+
+
+def set_keyboard(win: Gtk.Window, keyboard: str) -> None:
+    """exclusive | on-demand | none, as in layer_window()."""
+    LayerShell.set_keyboard_mode(win, KEYBOARD[keyboard])
+
+
+def set_monitor(win: Gtk.Window, connector: str | None) -> None:
+    """Put the layer on the output with this connector name (e.g. "eDP-1"); None or an
+    unknown name leaves it to the compositor (the focused output)."""
+    if not connector:
+        return
+    monitors = Gdk.Display.get_default().get_monitors()
+    for i in range(monitors.get_n_items()):
+        if monitors.get_item(i).get_connector() == connector:
+            LayerShell.set_monitor(win, monitors.get_item(i))
+            return

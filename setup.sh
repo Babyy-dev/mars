@@ -192,6 +192,9 @@ fi
 # autostart is off (mars/.config/autostart): stop the one running since login
 pkill -x iwgtk
 
+# the emoji picker moved into mars-shell: stop the daemon it used to be
+pkill -f 'bin/mars-emoji-daemon( |$)'
+
 # swayosd was replaced by mars-osd (the OSD panel in mars-shell): stop it, and drop
 # the links its stow package left behind
 pkill -x swayosd-server
