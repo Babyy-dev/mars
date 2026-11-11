@@ -4,6 +4,8 @@ word (NetEase's do), that line lights up word by word as it's sung (widgets.Sung
 it; a right-click says "this is the line being sung now" (as do [ and ], half a second
 at a time), and that shift is kept for the song (lyrics.save_offset). Each shift is
 confirmed by a small caption in the top corner ("Lyrics 0.5 s later") that fades out.
+Until you shift them, the lyrics find their own shift by listening while the panel is
+open (autosync), and say so in the same caption when it moves them noticeably.
 
 LyricsView owns the lyrics, the revealer they sit in and the toggle button; the panel
 places both and tells it where the track is (follow).
@@ -20,6 +22,7 @@ from mars_shell.shared.motion import Glide, Presence, Ticker, press
 from mars_shell.shared.tokens import SLIDE_MS
 
 from .common import ICON_LYRICS, STATE
+from .autosync import AutoSync, saved as saved_shift
 from .lyrics import LYRICS_LEAD, find_lyrics, load_offset, lyric_markup, lyrics_key, save_offset
 from .sponsorblock import to_song, to_video
 from .widgets import FadeEdges, SungLine
@@ -29,6 +32,7 @@ FADE = 36     # px over which they fade out at its top and bottom
 FREE = 3.0    # s auto-scroll waits after you scroll the lyrics yourself
 NUDGE = 0.5   # s per [ / ]
 NOTE_MS = 1400  # how long the caption saying how far they're shifted stays
+NOTICE = 0.3    # s: a shift found on its own this big is mentioned in the caption
 # The panel learns the position a few times a second; between, the lyrics keep time
 # themselves, catching up with what it says by running a little faster or slower
 # (never back), unless it's further off than RESYNC (a seek): then they jump.
@@ -62,7 +66,9 @@ class LyricsView:
         self.times = []           # the synced lines' times, for bisect
         self.free_until = 0.0     # monotonic; don't auto-scroll before this
         self.cuts = []            # non-music (start, end)s of the video, see sponsorblock
-        self.offset = 0.0         # s the lyrics are shifted later by ([ ] and right-click)
+        self.offset = 0.0         # s the lyrics are shifted later by ([ ] and right-click, or autosync)
+        self.manual = False       # the shift was set by hand: autosync leaves it be
+        self.auto = AutoSync(self.auto_shift)
         self.last_pos = 0.0
         self.clock_pos, self.clock_at, self.clock_rate, self.running = 0.0, 0.0, 1.0, False
         self.sung = None          # the SungLine being sung, if the current line is one
@@ -122,6 +128,7 @@ class LyricsView:
         self.job += 1
         job = self.job
         self.set_lyrics(None, [])
+        self.auto.stop()
         offset = load_offset(key)
 
         def work():
@@ -133,7 +140,11 @@ class LyricsView:
     def loaded(self, job, lyrics, cuts, offset, follow) -> bool:
         if job == self.job:  # (else a newer track, or the panel closed)
             self.loading = False
-            self.offset = offset
+            self.manual = offset is not None
+            if not self.manual:  # what autosync found before, or it listens for it now
+                offset = saved_shift(self.key, lyrics) if lyrics else None
+                self.auto.start(self.key, lyrics)
+            self.offset = offset or 0.0
             self.set_lyrics(lyrics, cuts)
             follow()
             self.place_soon()
@@ -144,6 +155,7 @@ class LyricsView:
         asks again). Lines already shown stay, so reopening on the same song is instant."""
         self.glide.stop()
         self.sink.settle()
+        self.auto.pause()
         if self.sung:
             self.sung.set_active(False)
             self.sung.settle()
@@ -159,6 +171,7 @@ class LyricsView:
             return
         self.job += 1
         self.key, self.loading = None, False
+        self.auto.stop()
         self.set_lyrics(None, [])
 
     def set_lyrics(self, lyrics, cuts) -> None:
@@ -225,6 +238,8 @@ class LyricsView:
         self.clock_pos, self.clock_at, self.running = pos, now, playing
         if not self.times:
             return
+        if not self.manual:
+            self.auto.mark(now, to_song(pos, self.cuts), playing)
         line = bisect.bisect_right(self.times, self.song_time(pos) + LYRICS_LEAD) - 1
         if line != self.now:
             self.now = line
@@ -308,6 +323,8 @@ class LyricsView:
 
     def shift(self, offset: float) -> None:
         """Shift the lyrics (+ later, - earlier) for this song; kept until it changes."""
+        self.manual = True
+        self.auto.stop()
         self.offset = round(offset, 2)
         save_offset(self.key, self.offset)
         self.now = -2  # re-pick the line even if it's the same index
@@ -315,11 +332,23 @@ class LyricsView:
         self.follow(self.last_pos, self.running)
         self.show_note()
 
-    def show_note(self) -> None:
-        """The caption saying how far the lyrics are shifted now, for a moment."""
+    def auto_shift(self, shift: float) -> None:
+        """autosync found how far off the lyrics are."""
+        if self.manual or not self.times:
+            return
+        moved = abs(shift - self.offset)
+        self.offset = shift
+        self.now = -2
+        pos = self.clock_pos + ((time.monotonic() - self.clock_at) * self.clock_rate if self.running else 0)
+        self.follow(pos, self.running)
+        if moved >= NOTICE:
+            self.show_note("Lyrics matched to the song")
+
+    def show_note(self, text: str | None = None) -> None:
+        """A caption for a moment: text, or how far the lyrics are shifted now."""
         amount = f"{abs(self.offset):g} s"
-        self.note.set_label("Lyrics as timed" if not self.offset
-                            else f"Lyrics {amount} {'later' if self.offset > 0 else 'earlier'}")
+        self.note.set_label(text or ("Lyrics as timed" if not self.offset
+                                     else f"Lyrics {amount} {'later' if self.offset > 0 else 'earlier'}"))
         if not self.note_shown.get_visible() or self.note_shown.after_leave:
             self.note_shown.set_visible(True)
             self.note_shown.enter()

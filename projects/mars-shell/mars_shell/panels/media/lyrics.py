@@ -429,12 +429,14 @@ def fetch_lyrics(info: dict, music: float | None = None, cuts: list = ()) -> dic
     return lyrics
 
 
-def load_offset(key: str) -> float:
+def load_offset(key: str) -> float | None:
+    """The shift set by hand for this song ([ ] or a right-click), None if there isn't one
+    (0 is one: "as timed")."""
     try:
         saved = json.loads(OFFSET.read_text())
-        return float(saved["offset"]) if saved.get("key") == key else 0.0
+        return float(saved["offset"]) if saved.get("key") == key else None
     except (OSError, ValueError, KeyError, TypeError):
-        return 0.0
+        return None
 
 
 def timed_to_video(lyrics: dict, length: float, cuts: list) -> bool:

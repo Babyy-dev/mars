@@ -29,6 +29,7 @@ from gi.repository import GLib
 
 from mars_shell.shared.spring import ENTER, GLIDE, Spring
 
+from .autosync import saved as saved_shift
 from .common import CACHE, RUNTIME, art_file, control, log
 from .lockpaint import LockPaint, cover_look
 from .lyrics import LYRICS_LEAD, display_names, find_lyrics, load_offset, lyrics_key
@@ -314,7 +315,9 @@ class LockCanvas(LockPaint):
 
         def work():
             lyrics, cuts = find_lyrics(info)
-            GLib.idle_add(self.got_lyrics, key, (lyrics, cuts, offset))
+            # set by hand, else what the panel's auto-sync found
+            shift = offset if offset is not None else (saved_shift(key, lyrics) if lyrics else None)
+            GLib.idle_add(self.got_lyrics, key, (lyrics, cuts, shift or 0.0))
 
         threading.Thread(target=work, daemon=True).start()
 
