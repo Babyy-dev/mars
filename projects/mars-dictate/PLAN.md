@@ -184,8 +184,10 @@ template (Restart=always, graphical-session).
   field gets, so they only grow. Sent only when they change.
 - Not yet: "Learned a word" with Undo in the pill instead of a notification.
 
-**Hyprland** (`bindings/utilities.lua`): `F24` press → `mars-dictate start`; `F24` release →
-`mars-dictate stop` (`release = true`, the same as the hold binds in `bindings/tinyhand.lua`).
+**Hyprland** (`bindings/dictate.lua`): `F24` press → `mars-dictate start`; `F24` release →
+`mars-dictate stop` (`release = true, transparent = true, ignore_mods = true`: pressing
+another key while holding it would otherwise shadow the release, and the dictation would
+keep listening).
 `windows.lua`: add the `mars-dictate` layer to the mars-shell fade list.
 
 **keyd** (`root/etc/keyd/default.conf`): `leftshift+leftmeta+f23 = f24` instead of
