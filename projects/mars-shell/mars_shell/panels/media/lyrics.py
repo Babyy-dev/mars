@@ -3,6 +3,7 @@ it has the song, and how a YouTube upload's title becomes a song's name: what to
 up, and what the panel and bar show.
 """
 
+import functools
 import hashlib
 import json
 import re
@@ -22,7 +23,7 @@ LYRICS = CACHE / "lyrics"
 LYRICS_LEAD = 0.25   # s; light a line up this early, it reads as on time
 LYRICS_SLACK = 4         # s a version may run longer/shorter than what's playing and still be synced
 LYRICS_RETRY = 24 * 3600  # s before asking again about a track LRCLIB didn't have
-LYRICS_VERSION = 4        # bumped when lookups change, so cached answers are asked again
+LYRICS_VERSION = 5        # bumped when lookups change, so cached answers are asked again
 WORDS_AGREE = 0.75        # s; NetEase's lines may start this far (median) from LRCLIB's
 VERSION_SLACK = 15        # s a version named in the title may run from what's playing (a video's cut)
 VERSION_MISSING = 0.4     # a share of the named version's words LRCLIB lacks: it has another version
@@ -32,8 +33,9 @@ WORDS_EVEN = 0.25         # a share of lines spread evenly over their words (see
 BREAK = 6.0               # s between lines that is a break: a "♪" line fills it, as in LRCLIB
 # NetEase opens with its credits as lines of their own: "作词 : …", "制作人 : …"
 CREDIT = re.compile(r"^\s*[\u3400-\u9fff][^:：]{0,12}[:：]")
-# ...and in English, often at the end: "Artist: Queen", "Mixing Engineer : Mark Stent"
-CREDIT_LABEL = re.compile(r"^\s*(?:[\w&'/.()-]+\s+){0,3}[\w&'/.()-]+\s*[:：]")
+# ...and in English, often at the end: "Artist: Queen", "Mixing Engineer : Mark Stent" (a
+# space after the colon: "it's 4:00 a.m." is sung)
+CREDIT_LABEL = re.compile(r"^\s*(?:[\w&'/.()-]+\s+){0,3}[\w&'/.()-]+\s*(?::(?:\s|$)|：)")
 NOISE = (r"official|video|audio|lyrics?|lyrical|letra|visuali[sz]er|m/?v|hd|4k|hq|remaster(?:ed)?"
          r"|colou?r coded|explicit|clean")
 # A label's "Song - Lyrical (Full Version) | Film | Singers": what follows the dash is
@@ -84,9 +86,11 @@ def lyrics_query(info: dict) -> tuple[str, str]:
         artist, title = title.split(" - ", 1)
     elif not youtube:  # "Song - Remastered 2011"
         title = re.sub(r"\s+-\s+[^-]*\b(?:remaster(?:ed)?|version|edit|mix|live|mono)\b.*$", "", title, flags=re.I)
-    artist = re.sub(r"(?:vevo|\s+-\s+topic|\s+official)$", "", artist.split(",")[0].strip(), flags=re.I)
+    # every artist named ("FloyyMenor, Cris MJ"): a collab's lyrics are filed under them all,
+    # and the solo original's under the first; fetch_lyrics falls back to the first alone
+    artist = re.sub(r"(?:vevo|\s+-\s+topic|\s+official)$", "", artist.strip(), flags=re.I)
     title = re.sub(r"\s*[(\[]?\b(?:ft|feat)\b\.?\s.*$", "", title, flags=re.I)
-    return artist.strip(), title.strip(" -")
+    return artist.strip(" ,"), title.strip(" -")
 
 
 def display_names(info: dict) -> tuple[str, str]:
@@ -127,6 +131,11 @@ def song_name(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.casefold())
 
 
+def credit(text: str) -> bool:
+    """Is this line of NetEase's a credit, not sung (CREDIT, CREDIT_LABEL)?"""
+    return bool(CREDIT.match(text) or CREDIT_LABEL.match(text))
+
+
 def parse_yrc(text: str) -> list[tuple[float, list[tuple[float, float, str]]]]:
     """NetEase's word-timed lyrics: "[start,dur](t,d,0)Word (t,d,0)word" per line, in ms,
     as [(start, [(t, d, word), ...])] in seconds. A word keeps its trailing space."""
@@ -138,7 +147,7 @@ def parse_yrc(text: str) -> list[tuple[float, list[tuple[float, float, str]]]]:
         parts = re.split(r"\((\d+),(\d+),-?\d+\)", raw[head.end():])
         words = [(int(t) / 1000, int(d) / 1000, w) for t, d, w in zip(parts[1::3], parts[2::3], parts[3::3]) if w]
         line = "".join(w for _, _, w in words).strip()
-        if line and not CREDIT.match(line):
+        if line and not credit(line):
             lines.append((int(head[1]) / 1000, words))
     return lines
 
@@ -160,6 +169,7 @@ def netease_versions(artist: str, title: str) -> list[tuple[int, float, list[str
             if song_name(song.get("name") or "") == want]
 
 
+@functools.lru_cache(maxsize=4)  # asked twice per lookup (named_version, netease_words)
 def word_timed(song_id: int) -> tuple[list, bool]:
     """Blocking: a NetEase song's lines as (lines, timed). Its word-timed lines (parse_yrc)
     when it has them and they aren't made up (see even()), timed True; or else its
@@ -169,7 +179,7 @@ def word_timed(song_id: int) -> tuple[list, bool]:
     if lines and sum(even(words) for _, words in lines) <= WORDS_EVEN * len(lines):
         return lines, True
     return [(t, [(t, 0.0, tidy(text))]) for t, text in parse_lrc((found.get("lrc") or {}).get("lyric") or "")
-            if text and not CREDIT.match(text)], False
+            if text and not credit(text)], False
 
 
 def tidy(text: str) -> str:
@@ -196,9 +206,9 @@ def netease_words(artist: str, said: str, targets: list, versions: list) -> tupl
 
 
 def sung(lines: list) -> list[str]:
-    """NetEase's lines (parse_yrc's shape) as text, without its credits in English."""
+    """NetEase's lines (parse_yrc's shape) as text."""
     text = ("".join(w for _, _, w in words).strip() for _, words in lines)
-    return [x for x in text if x and not CREDIT_LABEL.match(x)]
+    return [x for x in text if x]
 
 
 def vocabulary(lines) -> set[str]:
@@ -232,20 +242,20 @@ def named_version(lyrics: dict | None, said: str, targets: list, versions: list,
     share of its words (another_version). Synced if its length fits (LYRICS_SLACK), plain
     otherwise. None to keep LRCLIB's."""
     lrc = lyrics["synced"] if lyrics and "synced" in lyrics else []
-    by_all = sorted((-len(names), min(abs(length - t) for t in targets), song_id, length)
+    by_all = sorted((-len(names), min(abs(length - t) for t in targets), song_id, length, names)
                     for song_id, length, names in versions
                     if targets and names and all(len(n) > 2 and n in said for n in names)
                     and any(abs(length - t) <= VERSION_SLACK for t in targets))
     if not lrc or not by_all:
         return None
-    _, _, song_id, length = by_all[0]
+    _, _, song_id, length, names = by_all[0]
     lines, timed = word_timed(song_id)
     if lines_agree(lrc, lines, cuts) or not another_version(lrc, lines):
         return None
-    if not any(abs(length - t) <= LYRICS_SLACK for t in targets):
-        return {"plain": sung(lines)}
-    return word_rows([(t, words) for t, words in lines if not CREDIT_LABEL.match("".join(w for _, _, w in words))],
-                     length, [], timed)
+    fits = any(abs(length - t) <= LYRICS_SLACK for t in targets)
+    log(f"lyrics: LRCLIB's sync is another version than {' & '.join(names)}'s; "
+        f"NetEase's shown {'synced' if fits else 'plain'}")
+    return word_rows(lines, length, [], timed) if fits else {"plain": sung(lines)}
 
 
 def lines_agree(lrc: list, timed: list, cuts: list) -> bool:
@@ -353,9 +363,9 @@ def fetch_lyrics(info: dict, music: float | None = None, cuts: list = ()) -> dic
     length = info["length"]
     said = f"{info['title']} {info['artist']}".lower()
 
-    def named(r) -> bool:  # one of its artists is in the video's title (or is its channel)
-        return any(len(name) > 3 and name in said
-                   for name in re.split(r"\s*(?:,|&|\band\b)\s*", (r.get("artistName") or "").lower()))
+    def named(r) -> int:  # how many of its artists the video's title (or its channel) names
+        return len({name for name in re.split(r"\s*(?:,|;|&|•|\band\b)\s*", (r.get("artistName") or "").lower())
+                    if len(name) > 3 and name in said})
 
     key = hashlib.sha1(f"{LYRICS_VERSION}\n{artist}\n{title}\n{round(length / 5)}\n{round((music or 0) / 5)}"
                        .lower().encode()).hexdigest()
@@ -368,8 +378,8 @@ def fetch_lyrics(info: dict, music: float | None = None, cuts: list = ()) -> dic
         pass
     try:
         results = lrclib("search", track_name=title, artist_name=artist) if artist else []
-        if not results and artist:  # "BAD BUNNY x DRAKE": the first one is enough
-            first = re.split(r"\s+(?:x|&|and|feat\.?|ft\.?)\s+", artist, flags=re.I)[0]
+        if not results and artist:  # "BAD BUNNY x DRAKE", "Lady Gaga, Bruno Mars": the first one is enough
+            first = re.split(r"\s*,\s*|\s+(?:x|&|and|feat\.?|ft\.?)\s+", artist, flags=re.I)[0]
             if first != artist:
                 results = lrclib("search", track_name=title, artist_name=first)
         if not results:
@@ -391,13 +401,15 @@ def fetch_lyrics(info: dict, music: float | None = None, cuts: list = ()) -> dic
     def miss(r) -> float:  # how far its length is from what's playing (or its music)
         return min((abs((r.get("duration") or 0) - t) for t in targets), default=0)
 
-    # two songs of one name can both fit the length: the one by whom the title names wins
-    fits = sorted((r for r in synced if miss(r) <= LYRICS_SLACK), key=lambda r: (not named(r), miss(r)))
+    # two songs of one name can both fit the length: the one by whom the title names wins;
+    # a collab's over its solo original's when the title names both (LRCLIB files one sync
+    # under many lengths, so the length fitting better proves nothing)
+    fits = sorted((r for r in synced if miss(r) <= LYRICS_SLACK), key=lambda r: (-named(r), miss(r)))
     lyrics = None
     if fits:
         lyrics = {"synced": parse_lrc(fits[0]["syncedLyrics"]), "duration": fits[0].get("duration") or 0}
     else:
-        plain = next((r["plainLyrics"] for r in sorted(results, key=lambda r: not named(r))
+        plain = next((r["plainLyrics"] for r in sorted(results, key=lambda r: -named(r))
                       if r.get("plainLyrics")), "")
         if plain.strip():
             lyrics = {"plain": plain.strip().splitlines()}
