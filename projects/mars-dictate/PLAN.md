@@ -50,8 +50,17 @@ Status (2026-11-11):
     there: fix the word, select the fix, Ctrl+Alt + the key. The selection (the primary
     selection, not the clipboard) is matched by sound to a word in the last dictation.
   - By hand: `mars-dictate words`, `words add HEARD MEANT`, `words forget HEARD`.
-  - Next: bias the recognizer itself toward the list's words (our own decoder can boost
-    their token sequences), so a new mishearing of a known word is rare too.
+  - Steering (asr.Steer): the decoder leans toward the list's names, acronyms and file
+    names (a capital, a digit or a symbol), so it hears them right in the first place,
+    new mishearings included. A piece starting one gets +4 log-probability, one going on
+    with it +8; only when a heard word sounds like one (else no extra cost). It decodes
+    twice and keeps a steered word only where it came out whole, so a half-steered word
+    ("Hypoland") falls back to what was heard. Tuned on the bench recordings: "hypoland" →
+    "Hyprland", nothing else changed; ~+50–150 ms on the passes it runs. Not yet tried on
+    the user's voice with "Judy".
+  - Electron apps (VS Code, Ferdium) don't let the fix be seen: no surrounding text over
+    text-input v1 or v3, and accessibility (which can read them) cost VS Code 69% of a core
+    at rest (15% without). There: steering, plus `words add` by hand.
 - Hands-free: double-tap the key and it listens until the next press (which types it) or
   Esc (which drops it). Esc is bound only while a dictation is on (`hyprctl eval hl.bind`,
   then `hl.unbind`), so it stays the app's otherwise; a daemon that died with it bound frees
@@ -63,7 +72,11 @@ Status (2026-11-11):
   `mars-dictate snippets`, `snippets add PHRASE TEXT`, `snippets forget PHRASE`.
 - The indicator is a stand-in for now: mars-shell's OSD shows "Listening" and "Writing…".
   The look is to be worked out by trying versions.
-- Test: `mars-dictate cases` (11/11) and `mars-dictate file some.wav`. The daemon logs its
+- Simple corrections go by rule (cleanup.fix_simple): a number, day or month swapped for
+  another of the same kind ("30 GB, sorry, 20 GB"), unit carried over. No model, no load
+  wait. The model gets only a correction's sentence and the one before (windows), not the
+  whole unit: in a 17 s paragraph it had missed "30 GB, sorry, 20 GB" and took 3 s.
+- Test: `mars-dictate cases` (14/14) and `mars-dictate file some.wav`. The daemon logs its
   timings (not the text) to `journalctl --user -u mars-dictate`.
 
 ## What was measured (2026-11-10/11, this laptop, Arc GPU through OpenVINO)

@@ -72,6 +72,20 @@ def entries():
         return list(_entries)
 
 
+def steering():
+    """The words the recognizer leans toward (asr.Steer), sorted: what the user meant, but
+    only names, acronyms and the like ("Judy", "GB", "setup.sh": a capital, a digit or a
+    symbol). A plain word ("hard coding") would pull other words its way; the list still
+    fixes those after."""
+    out = set()
+    for _, meant in entries():
+        for word in meant.split():
+            word = word.strip(".,?!;:")
+            if any(c.isupper() or c.isdigit() for c in word) or re.search(r"\w[.\-_]\w", word):
+                out.add(word)
+    return sorted(out)
+
+
 def apply(text):
     """Text with the user's words put in."""
     with _lock:

@@ -39,3 +39,12 @@ want: Write a function that reverses a string in Python.
 # nothing to clean: goes in as heard
 said: Hello, this is a test. If you can hear me, I would love for you to send back an emoji.
 want: Hello, this is a test. If you can hear me, I would love for you to send back an emoji.
+
+said: Hi. Since you asked me to test it, I'm going to say a few words. For example, I'm talking to Judy and I'm asking her for 50 GB of memory. But I don't know if that would be great, so I'll instead ask for 30 GB. Sorry, 20 GB. And let's see how it goes.
+want: Hi. Since you asked me to test it, I'm going to say a few words. For example, I'm talking to Judy and I'm asking her for 50 GB of memory. But I don't know if that would be great, so I'll instead ask for 20 GB. And let's see how it goes.
+
+said: It needs 30 GB, sorry, 20 of RAM.
+want: It needs 20 GB of RAM.
+
+said: The long version of the story is that we went to the market. Then we bought the wrong cable, sorry, the wrong charger, and had to go back.
+want: The long version of the story is that we went to the market. Then we bought the wrong charger, and had to go back.

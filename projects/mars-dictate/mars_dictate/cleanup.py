@@ -1,8 +1,11 @@
 """Cleanup: corrections applied, fillers out, spoken lists as lists.
 
 clean() works on one unit (a sentence, or a few joined: session.py). Fillers ("um", "uh")
-go by rule. The model only sees a unit with a correction or a list in it (needs_model);
-otherwise the recognizer's text, already punctuated, is used as it is. A cleanup that deletes
+go by rule, and so do simple corrections, a number, day or month swapped for another
+("30 GB, sorry, 20 GB": fix_simple). The model only sees a unit with a correction or a
+list left in it (needs_model), and of a correction only its own sentence and the one
+before (windows): less to rewrite, faster, and in a long paragraph it missed corrections.
+Otherwise the recognizer's text, already punctuated, is used as it is. A cleanup that deletes
 words it had no reason to (unexplained) is thrown away: small models sometimes cut a clause.
 Change the prompt only together with tests/cases.txt (`mars-dictate cases`).
 """
@@ -51,6 +54,63 @@ REMOVABLE = {"um", "umm", "uh", "uhh", "hmm", "like", "no", "so", "and", "okay",
              "first", "second", "third", "fourth", "firstly", "secondly", "then", "next", "finally"}
 NUMBERS = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 
+
+
+_NUM = r"(?:\d[\d.,:]*|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|" \
+       r"(?:twen|thir|for|fif|six|seven|eigh|nine)t(?:y|een)(?:[- ]\w+)?|hundred|thousand|half|a few)"
+_DAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|tonight)"
+_MONTH = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+_UNIT = r"(?:\s?(?!(?:and|or|of|to|on|at|the|a|an|in|for|is|was|sorry|actually|no|wait)\b)[a-z%$€₹]+\b)?"
+_KIND = rf"(?:{_NUM}(?:st|nd|rd|th)?{_UNIT}|{_DAY}|{_MONTH})"
+# "30 GB, sorry, 20 GB", "at three, I mean, four", "Tuesday, no wait, Wednesday"
+SIMPLE = re.compile(rf"\b(?P<a>{_KIND}),?\s+(?:no[,.]?\s+)?(?:sorry|i mean|actually|no wait|wait|no)"
+                    rf"[,.]?\s+(?P<b>{_KIND})(?![\w-])", re.I)
+
+
+def _kind(phrase):
+    p = phrase.lower()
+    if re.fullmatch(_DAY, p):
+        return "day"
+    if re.fullmatch(_MONTH, p):
+        return "month"
+    return "number"
+
+
+def fix_simple(text):
+    """Corrections of one number, day or month by another, done by rule: "ask for 30 GB,
+    sorry, 20 GB" → "ask for 20 GB". The unit carries over when the correction leaves it out
+    ("30 GB, sorry, 20" → "20 GB")."""
+    def swap(m):
+        a, b = m.group("a"), m.group("b")
+        if _kind(a) != _kind(b):
+            return m.group(0)
+        unit = lambda p: re.fullmatch(rf"{_NUM}(?:st|nd|rd|th)?(\s?)([a-z%$€₹]+)?", p, re.I)
+        ua, ub = unit(a), unit(b)
+        if _kind(a) == "number" and ua and ua.group(2) and ub and not ub.group(2):
+            return f"{b}{ua.group(1)}{ua.group(2)}"
+        return b
+    return SIMPLE.sub(swap, rejoin(text)) if SIMPLE.search(rejoin(text)) else text
+
+
+SENTENCE = re.compile(r"(?<=[.?!])\s+(?=\S)")
+
+
+def windows(text):
+    """[(sentences, needs the model)] in order: each sentence with a correction left in it
+    goes with the one before it (a correction often reaches back across a full stop).
+    A spoken list is all one window: its items need the line that announced them."""
+    if re.search(rf"(?:^|[.?!:]\s+)(?:{LIST})\b|\b(?:{LIST}),", text, re.I):
+        return [(text, True)]
+    parts = SENTENCE.split(text)
+    marks = [bool(CORRECTION_RE.search(p)) for p in parts]
+    want = [m or (i + 1 < len(parts) and marks[i + 1]) for i, m in enumerate(marks)]
+    out = []
+    for part, w in zip(parts, want):
+        if out and out[-1][1] == w:
+            out[-1] = (out[-1][0] + " " + part, w)
+        else:
+            out.append((part, w))
+    return out
 
 
 def needs_model(text):
@@ -169,13 +229,25 @@ def clean(raw, get_cleaner):
     """(text, how): how is 'as heard', 'rules', 'cleaned' or 'kept: cleanup cut ...'.
     get_cleaner() gives the model (it may load first) or None; called only if needed."""
     text = strip_fillers(raw)
+    text = fix_simple(text)
     if not needs_model(text):
         return text, "as heard" if text == raw else "rules"
     cleaner = get_cleaner()
     if cleaner is None:
         return text, "rules: no cleanup model"
-    out = cleaner(text)
-    lost = unexplained(text, out)
-    if not out or lost:
-        return text, f"kept: cleanup cut {' '.join(lost) or 'everything'}"
-    return out, "cleaned"
+    out, lost = [], []
+    for part, model in windows(text):
+        if not model:
+            out.append(part)
+            continue
+        cleaned = cleaner(part)
+        cut = unexplained(part, cleaned)
+        if not cleaned or cut:
+            lost += cut or ["everything"]
+            out.append(part)
+        else:
+            out.append(cleaned)
+    joined = " ".join(out)
+    if lost:
+        return joined, f"kept: cleanup cut {' '.join(lost)}"
+    return joined, "cleaned"
