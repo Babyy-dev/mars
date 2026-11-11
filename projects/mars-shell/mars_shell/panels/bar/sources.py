@@ -17,7 +17,8 @@ from gi.repository import Gio, GLib
 
 from mars_shell.panels.bluetooth.bluez import ADAPTER, DEVICE, Bluez, prop
 from mars_shell.panels.power.system import (CRITICAL_AT, GLYPHS, GLYPHS_CHARGING, GLYPH_PLUGGED, MODES, PROFILE,
-                                            SAVER_AT, battery_info, on_ac, power_event, read, uevents)
+                                            SAVER_AT, battery_info, on_ac, power_event, power_events, read,
+                                            uevents)
 from mars_shell.panels.vpn.state import BAR as VPN_BAR
 from mars_shell.panels.wifi.hotspot import STATE as HOTSPOT_STATE
 
@@ -33,7 +34,10 @@ SIGNAL_XML = f"""<node><interface name="{IWD}.SignalLevelAgent">
   <method name="Changed"><arg type="o" direction="in"/><arg type="y" direction="in"/></method>
 </interface></node>"""
 SIGNAL_FLOORS = (-60, -67, -74, -81)  # dBm: iwd says which band the signal is in (wifi/iwd.py's bars())
-BATTERY_EVERY = 15  # s between battery reads without a uevent (the percentage creeps)
+BATTERY_EVERY = 30  # s between battery reads without a power_supply uevent. Plug/unplug and
+# status changes come as uevents; whether this firmware also notifies each 1% of capacity is
+# unverified (the battery was held at its limit when checked), so the percentage creep still
+# gets a fallback read, but a sparing one: each read can wake the embedded controller.
 RECORDING_PID = Path("/tmp/wf-recorder.pid")   # mars-toggle-screen-record's
 RECORDING_START = Path("/tmp/wf-recorder.start")
 
@@ -201,9 +205,25 @@ class Vpn(Source):
 
 # ── battery ──
 
+def await_power_event(udev, poller: select.poll, timeout: float) -> bool:
+    """Block until a power_supply uevent or the timeout (s). True after a power event, once
+    its burst has settled (a plug brings several, tens of ms apart: one read after all of
+    them); False on the timeout. Unrelated uevents don't reset the timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not poller.poll(remaining * 1000):
+            return False
+        if power_events(udev):
+            time.sleep(0.2)
+            power_events(udev)
+            return True
+
+
 class Battery(Source):
     """glyph, capacity, classes, tooltip; read on a thread (each read can wake the embedded
-    controller: ~110 ms) when a power_supply uevent comes, or every BATTERY_EVERY s."""
+    controller: ~110 ms) when a power_supply uevent comes, or every BATTERY_EVERY s. Other
+    uevents don't cause a read."""
 
     def __init__(self, on_change):
         super().__init__(on_change)
@@ -229,9 +249,7 @@ class Battery(Source):
                 with self.lock:
                     self.latest = reading
                 self.changed()
-            for _ in poller.poll(BATTERY_EVERY * 1000):
-                power_event(udev)
-            time.sleep(0.2)  # a plug brings a burst of uevents: one read after it
+            await_power_event(udev, poller, BATTERY_EVERY)
 
     @staticmethod
     def read_now():

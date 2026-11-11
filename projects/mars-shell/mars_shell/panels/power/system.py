@@ -4,6 +4,7 @@ UCSI), the saved state and history, and the actions the panel, CLI and daemon sh
 
 import json
 import os
+import select
 import socket
 import sys
 import time
@@ -310,3 +311,16 @@ def uevents() -> socket.socket:
 def power_event(s: socket.socket) -> bool:
     """Read one uevent; whether it was about a power supply."""
     return b"SUBSYSTEM=power_supply" in s.recv(65536)
+
+
+def power_events(s: socket.socket) -> bool:
+    """Read every uevent queued on the socket without blocking; whether any was about a
+    power supply. The rest of what the kernel announces (USB, input, backlight, network...)
+    is dropped here, so it costs no battery read."""
+    hit = False
+    while select.select([s], [], [], 0)[0]:
+        try:
+            hit = power_event(s) or hit
+        except OSError:  # ENOBUFS: the kernel dropped some; one may have been ours
+            return True
+    return hit

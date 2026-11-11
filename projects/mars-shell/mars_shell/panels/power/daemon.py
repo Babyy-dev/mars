@@ -13,9 +13,16 @@ from pathlib import Path
 from .system import (
     AC_PROFILE, CRITICAL_AT, HEALTH_LOG, HISTORY, KBD_LED, MODES, PROFILE, SAMPLE_EVERY,
     SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
-    fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event,
+    fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event, power_events,
     profile_choices, read, remember_profile, save_state, sync_epp, trim_history, uevents,
     write)
+
+
+TICK_EVERY = 30  # s between battery reads with no power_supply uevent. Plug/unplug and status
+# changes come as uevents; whether this firmware also notifies each 1% of capacity is unverified,
+# so the saver and critical thresholds still get a fallback read, but a sparing one: each read
+# can wake the embedded controller (~110 ms). Anything waiting on a read (a history sample, the
+# sleep report, the charger checks) is scheduled sooner by Daemon.schedule().
 
 
 # ── daemon ────────────────────────────────────────────────────────────────────
@@ -57,6 +64,7 @@ class Daemon:
         self.health_day = (load_jsonl(HEALTH_LOG)[-1:] or [{}])[0].get("d")
         self.saver_fired = bool(load_state().get("saver"))
         self.critical_fired = False
+        self.due = mono              # when the next battery read (tick) is due
         self.plugged(mono)
 
     def plugged(self, mono: float) -> None:
@@ -156,15 +164,42 @@ class Daemon:
         notify(title, f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)} · {rate:.1f}%/h",
                "weather-clear-night-symbolic", tag="mars-power-sleep")
 
-    def tick(self) -> None:
+    def woke(self) -> None:
+        """On every wake of the loop (any uevent, the timeout): no sysfs read, so it's free.
+        CLOCK_MONOTONIC stops in suspend, CLOCK_BOOTTIME doesn't: the difference since the
+        last wake is how long we were asleep."""
         mono, boot = time.monotonic(), time.clock_gettime(time.CLOCK_BOOTTIME)
-        # CLOCK_MONOTONIC stops in suspend, CLOCK_BOOTTIME doesn't: the
-        # difference since the last tick is how long we were asleep.
         slept = (boot - self.clock[1]) - (mono - self.clock[0])
         self.clock = (mono, boot)
+        if slept > 1:
+            self.due = mono  # just resumed: read now, the charger may have changed meanwhile
         if slept > SLEEP_REPORT_MIN and self.snapshot and not self.snapshot[1]:
             self.pending_sleep = (self.snapshot[0], slept, mono)
 
+    def schedule(self, mono: float) -> None:
+        """When the next tick is due: TICK_EVERY, or sooner while something waits on a reading:
+        the history sample (SAMPLE_EVERY), the sleep report (10 s after resume, so the battery
+        driver has refreshed), the slow-charger check (5 s after a plug), the keep-up warning
+        (60 s of draining on AC). A moment already past doesn't count (the tick couldn't act
+        on it: no battery info), or we'd spin."""
+        soon = [mono + TICK_EVERY, self.last_sample + SAMPLE_EVERY]
+        if self.pending_sleep:
+            soon.append(self.pending_sleep[2] + 10)
+        if self.ac and not self.charger_checked:
+            soon.append(self.plugged_at + 5)
+        if self.ac and self.drain_since and not self.keepup_warned:
+            soon.append(self.drain_since + 60)
+        self.due = min(t for t in soon if t > mono) + 0.1  # past the `>` the checks use
+
+    def tick(self) -> None:
+        """Read the battery and act on it. Each read is a trip to the embedded controller."""
+        mono = time.monotonic()
+        try:
+            self.check(mono)
+        finally:
+            self.schedule(time.monotonic())
+
+    def check(self, mono: float) -> None:
         if on_ac() != self.ac:
             self.ac = not self.ac
             self.on_power_source()
@@ -221,14 +256,25 @@ class Daemon:
         poller.register(prof, select.POLLPRI | select.POLLERR)
         poller.register(udev, select.POLLIN)
         while True:
-            # Fn+F11 is handled inside the driver, which notifies the attribute.
-            # The timeout keeps sampling, sleep detection and the saver going.
-            for fd, _ in poller.poll(10_000):
+            # Wakes: the profile attribute (Fn+F11 is handled inside the driver, which
+            # notifies it), any kernel uevent, or the next tick falling due. Only a
+            # power_supply uevent or the deadline reads the battery; the rest of the
+            # kernel's chatter (USB, input, backlight...) is read off and dropped.
+            power = profile_notified = False
+            for fd, _ in poller.poll(max(0.0, self.due - time.monotonic()) * 1000):
                 if fd == prof.fileno():
                     drain(prof)
+                    profile_notified = True
                 else:
-                    power_event(udev)  # any uevent: just re-read below
-            self.tick()
+                    power = power_events(udev)
+            if power:
+                time.sleep(0.2)  # a plug brings a burst of uevents: one read after it
+                power_events(udev)
+            self.woke()
+            if power or time.monotonic() >= self.due:
+                self.tick()
+            elif not profile_notified:
+                continue
             profile = read(PROFILE)
             if profile != last and profile in MODES:
                 last = profile
