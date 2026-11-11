@@ -1,0 +1,27 @@
+#!/bin/sh
+# Memory settings that live in /sys, not sysctl (those are in /etc/sysctl.d/90-mars-memory.conf).
+# Run at boot by mars-memory.service (root/etc/systemd/system), and by root/apply.sh when it
+# changes.
+#
+# Swap works in two tiers: zswap keeps swapped pages compressed in RAM (~2.3x smaller here), and
+# when that pool fills, writes its coldest pages out to /swapfile on the SSD. So the hot
+# part of swap costs microseconds, and capacity goes past RAM without a cliff. (zram, what
+# this replaces, never writes out: once full, new pages went straight to disk while old
+# cold ones stayed in RAM, backwards.)
+
+# Working-set guard (MGLRU): pages used in the last second are never evicted. When even that
+# can't fit, the OOM killer ends one process instead of the whole system thrashing to a
+# halt.
+echo 1000 >/sys/kernel/mm/lru_gen/min_ttl_ms
+
+# zswap needs a disk swap behind it and must not sit in front of zram (pages compressed
+# twice): a zram device still up (from before this, until the next boot) leaves it off.
+p=/sys/module/zswap/parameters
+if grep -q '^/dev/zram' /proc/swaps; then
+  echo N >$p/enabled
+  exit 0
+fi
+echo zstd >$p/compressor      # best ratio for the CPU; more stays in RAM, fewer SSD reads
+echo 25 >$p/max_pool_percent  # up to a quarter of RAM holds compressed pages (~18 GB of data)
+echo Y >$p/shrinker_enabled   # write cold pages out before the pool is full, not only after
+echo Y >$p/enabled

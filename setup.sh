@@ -335,6 +335,18 @@ for recipe in ~/.config/Ferdium/recipes/*/package.json; do
   [ -e "$recipe" ] && ln -sfn ~/.local/share/mars/data/ferdium-user.js "${recipe%/package.json}/user.js"
 done
 
+# Zen: background tabs unload when memory runs low (mars/.local/share/mars/data/zen-user.js),
+# linked into every profile; read when Zen starts. A user.js of your own is left alone.
+for prefs in ~/.zen/*/prefs.js ~/.config/zen/*/prefs.js; do
+  [ -e "$prefs" ] || continue
+  js=${prefs%/prefs.js}/user.js
+  if [ -e "$js" ] && [ ! -L "$js" ]; then
+    echo "setup.sh: ${js/#$HOME/~} is your own, so Zen's memory settings aren't linked in" >&2
+    continue
+  fi
+  ln -sfn ~/.local/share/mars/data/zen-user.js "$js"
+done
+
 # stow icons
 
 # ── The builds, then the reload ──

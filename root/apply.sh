@@ -67,9 +67,13 @@ if [ "$mode" = check ]; then
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
-    root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf; do
+    root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
+    root/etc/sysctl.d/*.conf; do
     changed "$f" && pending+=("${f#root}")
   done
+  systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
+  [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
+    pending+=("/etc/systemd/zram-generator.conf (zram off from the next boot; zswap instead)")
   if ! can_hibernate; then
     :
   elif [ -e $swapfile ]; then
@@ -252,6 +256,17 @@ if [ $hibernate = 1 ] && [ -e $swapfile ]; then
   systemctl is-enabled -q swapfile.swap || systemctl enable swapfile.swap
   systemctl is-active -q swapfile.swap || systemctl start swapfile.swap || pkg_failed=1
 fi
+# memory (root/etc/sysctl.d/90-mars-memory.conf, /etc/mars/memory): reclaim ahead of the
+# apps, zswap in front of the swap file. Both apply live; dropping zram waits for a boot
+# (turning it off now would decompress everything in it back into RAM at once).
+for src in root/etc/sysctl.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && sysctl -q -p "/${src#root/}"
+done
+systemctl is-enabled -q mars-memory.service || systemctl enable mars-memory.service
+systemctl restart mars-memory.service || pkg_failed=1
+# zram off only where the swap file is there to take over (without it zram is all the swap)
+src=root/etc/systemd/zram-generator.conf
+[ -e $swapfile ] && changed $src && install -Dm644 $src "/${src#root/}"
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 /etc/mars/vpn-helper index
 exit $pkg_failed

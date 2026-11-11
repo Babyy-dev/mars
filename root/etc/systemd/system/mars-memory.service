@@ -1,0 +1,13 @@
+[Unit]
+Description=mars memory: zswap in front of the swap file, working-set guard
+Documentation=file:///etc/mars/memory
+# after swap is up, so the script can tell whether a zram device is still in use
+After=swap.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/etc/mars/memory
+
+[Install]
+WantedBy=multi-user.target
