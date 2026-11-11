@@ -59,6 +59,7 @@ PANELS = (("wifi", "Wi-Fi", W_WIFI), ("bluetooth", "Bluetooth", W_BT), ("sound",
           ("notifications", "Notifications", "notifications history alerts"),
           ("clipboard", "Clipboard History", "clipboard copied paste history"),
           ("emoji", "Emoji", "emoji emoticon kaomoji smiley"),
+          ("dictation", "Dictation", "dictation dictate voice speech talk words snippets history copilot"),
           ("session", "Power Menu", "power menu shut down restart log out"))
 
 

@@ -7,7 +7,8 @@ swapped for one that sounds like it is learned (learn()). It can also be added b
 `mars-dictate words add "Rhea" "Judy"`.
 
 Kept in ~/.local/share/mars-dictate/words.tsv, one "heard<TAB>meant" per line: plain text,
-editable by hand, per person (not in the repo). Applied to everything the recognizer
+editable by hand (or in the Dictation window), per person (not in the repo), and read
+again when it changes. Applied to everything the recognizer
 hears (apply()), before cleanup, so the cleanup and its check see the right word already.
 
 Not every fix is a word to learn. A fix is learned only when:
@@ -34,12 +35,25 @@ NEVER = {"no", "not", "never", "don't", "dont", "can't", "cant", "won't", "isn't
 
 _lock = threading.Lock()
 _entries = None  # [(heard, meant)], heard lowercase
+_mtime = None  # the file's, when _entries was read: a change (the Dictation window, a hand edit) reads it again
 _pattern = None
 _common = None
 
 
+def _mtime_now():
+    try:
+        return FILE.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _stale():
+    return _entries is None or _mtime_now() != _mtime
+
+
 def _load():
-    global _entries, _pattern
+    global _entries, _pattern, _mtime
+    _mtime = _mtime_now()
     entries = {}
     try:
         for line in FILE.read_text(encoding="utf-8").splitlines():
@@ -67,7 +81,7 @@ def _loose(heard):
 
 def entries():
     with _lock:
-        if _entries is None:
+        if _stale():
             _load()
         return list(_entries)
 
@@ -89,7 +103,7 @@ def steering():
 def apply(text):
     """Text with the user's words put in."""
     with _lock:
-        if _entries is None:
+        if _stale():
             _load()
         pattern, table = _pattern, dict(_entries)
     if not pattern or not text:
@@ -121,7 +135,7 @@ def _save(table):
 
 def add(heard, meant):
     with _lock:
-        if _entries is None:
+        if _stale():
             _load()
         table = dict(_entries)
         table[heard.strip().lower()] = meant.strip()
@@ -131,7 +145,7 @@ def add(heard, meant):
 def forget(heard):
     """Removes heard (or every entry meaning it). True if anything went."""
     with _lock:
-        if _entries is None:
+        if _stale():
             _load()
         key = heard.strip().lower()
         table = {h: m for h, m in _entries if h != key and m.lower() != key}

@@ -1,4 +1,4 @@
-"""Layer-shell windows, set up the same way for every panel."""
+"""Layer-shell windows, set up the same way for every panel; and app_window(), a normal one."""
 
 from gi.repository import Gdk, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
@@ -33,6 +33,18 @@ def layer_window(app: Gtk.Application, name: str, *, layer: str = "overlay",
     LayerShell.set_exclusive_zone(win, -1)  # margins count from the screen edge, not waybar's
     for edge in anchors:
         LayerShell.set_anchor(win, EDGES[edge], True)
+    return win
+
+
+def app_window(app: Gtk.Application, name: str, title: str, width: int, height: int) -> Gtk.ApplicationWindow:
+    """A normal window, not a layer: for something used a while (a settings window), which
+    the user moves, tiles and closes like any app's. Hyprland gives it its corners, border,
+    shadow and blur (its class is the host's, dev.marsian.shell; window rules match its
+    title). CSS classes mars-<name> (its scoped CSS) and .app (theme.py: an opaque ground,
+    no .glass). Closing it hides it, so it reopens as it was."""
+    win = Gtk.ApplicationWindow(application=app, title=title, default_width=width,
+                                default_height=height, css_classes=[f"mars-{name}", "app"])
+    win.set_titlebar(Gtk.Box(visible=False))  # no GTK title bar: Hyprland's tiling has none either
     return win
 
 

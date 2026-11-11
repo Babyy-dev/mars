@@ -41,6 +41,10 @@ end
 -- Float LocalSend and fzf file picker
 hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center = true })
 
+-- mars-shell's normal windows (shared/window.py app_window): the class is the host's, the
+-- title says which. Settings-sized, floating.
+hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
+
 -- Picture-in-picture overlays
 hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, tag = "+pip" })
 hl.window_rule({

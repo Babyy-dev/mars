@@ -72,6 +72,7 @@ PANELS = {
     "launcher": "mars_shell.panels.launcher.panel:LauncherPanel",
     "calendar": "mars_shell.panels.calendar.panel:CalendarPanel",
     "dictate": "mars_shell.panels.dictate.panel:DictatePanel",
+    "dictation": "mars_shell.panels.dictate.window:DictationWindow",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up);

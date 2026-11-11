@@ -32,6 +32,10 @@ EDGE_FADE = 14        # ...and the newest, still coming in on the right
 GLOW_BLUR = 18.0      # px: how far the light around the pill spreads
 GLOW_REST = 0.2       # its strength in silence, of a full voice's
 GLOW_ALPHA = 0.55     # its strongest
+CHIP_H = 26           # a message's action (Undo): a chip at the pill's end...
+CHIP_INSET = 7        # ...this far in from it (corners nest: 20 - 7 = 13, the chip's radius)
+CHIP_PAD = 11
+CHIP_GAP = 12         # between the message and its chip
 
 
 def clamp(x: float) -> float:
@@ -94,8 +98,21 @@ class Pill(Gtk.Widget):
         self.words.set_text(" ".join(text.split()), -1)
         return self.words.get_pixel_size()[0]
 
-    def message_width(self, text: str) -> float:
-        return PAD + ICON + 9 + self.text_width(text) + PAD + 4
+    def message_width(self, message) -> float:
+        width = PAD + ICON + 9 + self.text_width(message[1])
+        if len(message) > 3:  # an action at the end
+            return width + CHIP_GAP + self.chip_width(message[3]) + CHIP_INSET
+        return width + PAD + 4
+
+    def chip_width(self, text: str) -> float:
+        return self.text_width(text) + 2 * CHIP_PAD
+
+    def chip(self, message, w: float, h: float):
+        """(x, y, width, height) of a message's action chip, or None."""
+        if len(message) < 4:
+            return None
+        cw = self.chip_width(message[3])
+        return w - CHIP_INSET - cw, (h - CHIP_H) / 2, cw, CHIP_H
 
     def hue(self, x: float):
         """The bars' color at x (0..1 along them): accent through teal to purple, so a bar
@@ -128,7 +145,7 @@ class Pill(Gtk.Widget):
         if p.check.value > 0.01:
             self.paint_check(snap, w, h, p.check.value)
         if p.message and p.text.value > 0.01:
-            self.paint_message(snap, p.message, h, clamp(p.text.value))
+            self.paint_message(snap, p.message, w, h, clamp(p.text.value))
         snap.pop()
 
     def places(self, p, w: float) -> tuple[float, float, float]:
@@ -243,13 +260,24 @@ class Pill(Gtk.Widget):
             left -= length
         cr.stroke()
 
-    def paint_message(self, snap, message, h, alpha) -> None:
-        icon, text, role = message
+    def paint_message(self, snap, message, w, h, alpha) -> None:
+        icon, text, role = message[:3]
         color = self.colors.get(role, self.colors["fg"])
         self.icons.draw(snap, icon, PAD, (h - ICON) / 2, ICON, color, alpha)
         layout = self.layout(text)
         _, th = layout.get_pixel_size()
         self.paint_text(snap, layout, PAD + ICON + 9, (h - th) / 2, rgba(self.colors["fg"], 0.9 * alpha))
+        if chip := self.chip(message, w, h):
+            x, y, cw, ch = chip
+            accent = self.colors["accent"]
+            snap.push_rounded_clip(rounded(x, y, cw, ch, ch / 2))
+            bounds = Graphene.Rect()
+            bounds.init(x, y, cw, ch)
+            snap.append_color(rgba(accent, (0.16 + 0.1 * clamp(self.panel.hover.value)) * alpha), bounds)
+            snap.pop()
+            layout = self.layout(message[3])
+            _, th = layout.get_pixel_size()
+            self.paint_text(snap, layout, x + CHIP_PAD, (h - th) / 2, rgba(accent, alpha))
 
     def paint_text(self, snap, layout, x, y, color) -> None:
         snap.save()

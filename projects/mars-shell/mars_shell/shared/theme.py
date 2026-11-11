@@ -25,6 +25,9 @@ FALLBACK = ("@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color a
 
 BASE = f"""
 window {{ background: transparent; font-size: {BODY}px; }}  /* sizes inherit from here */
+/* a normal window (window.app_window): an opaque ground under the same rows and groups;
+   Hyprland draws its edge and blur, so no .glass */
+window.app {{ background-color: @bg; }}
 * {{ font-family: {FONT_TEXT}; color: @fg; }}
 .glyph, .mono {{ font-family: {FONT_MONO}; }}
 .num {{ font-feature-settings: "tnum"; }}  /* figures of one width: a changing number holds still */

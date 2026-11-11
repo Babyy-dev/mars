@@ -13,6 +13,7 @@ import time
 from gi.repository import Gio, GLib
 
 from mars_shell.shared import hypr
+from mars_shell.shared.apps import by_class, installed
 from mars_shell.shared.frecency import Uses
 from mars_shell.shared.spawn import launch
 
@@ -62,16 +63,9 @@ class Apps:
         """On every open: the entries if they changed, and the windows open now."""
         if self.stale:
             self.stale = False
-            self.entries = [Entry(a) for a in Gio.AppInfo.get_all()
-                            if isinstance(a, Gio.DesktopAppInfo) and a.should_show()]
+            self.entries = [Entry(a) for a in installed()]
             self.by_id = {e.id: e for e in self.entries}
-            self.by_class = {}
-            for e in self.entries:
-                stem = (e.id or "").removesuffix(".desktop").lower()
-                self.by_class.setdefault(stem, e.app)
-                self.by_class.setdefault(stem.rsplit(".", 1)[-1], e.app)  # org.gnome.Nautilus -> nautilus
-                if wm := e.app.get_startup_wm_class():
-                    self.by_class[wm.lower()] = e.app
+            self.by_class = by_class([e.app for e in self.entries])
         clients = hypr.query("clients") or []
         windows = [c for c in clients if c.get("mapped", True) and c.get("title")]
         windows.sort(key=lambda c: c.get("focusHistoryID", 99))

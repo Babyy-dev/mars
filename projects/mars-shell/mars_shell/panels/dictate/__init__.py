@@ -6,7 +6,7 @@ datagram each, no subprocess):
   send dictate state listening|loading|hands-free|working|muted|nothing-yet|failed
   send dictate level RMS      the mic's level, every 32 ms while listening
   send dictate live TEXT      the words so far (the steady ones: they only grow)
-  send dictate learned HEARD MEANT
+  send dictate learned HEARD MEANT   a word learned from the user's fix: says so, with Undo
   send dictate done           the text went in: the check, then away
   send dictate hide           cancelled or nothing heard: away
 
@@ -24,6 +24,12 @@ lives on springs like everything else:
   - done: it gathers into a circle and draws a check, then sinks away
   - a message (muted mic, couldn't type, nothing to paste): the pill widens to say it; a
     failure gives a little shake
+  - a word learned: "Learned “Judy”" with an Undo chip at its end. Only then does the
+    pill take clicks (its input region is the pill alone), and it stays while the pointer
+    is on it; Undo takes the word out of the word list (store.py)
 
 panel.py has the states and their springs, pill.py paints them.
+
+The Dictation window (window.py, panel "dictation") is mars-dictate's history, word
+list, snippets and settings in a normal window; store.py reads and writes its files.
 """

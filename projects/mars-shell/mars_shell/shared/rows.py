@@ -13,6 +13,7 @@ from .tokens import (BADGE_ALPHA, CONTROL, DIVIDER, FILL, FONT_MONO, HOVER, INNE
 END = Pango.EllipsizeMode.END
 GLYPH_NEXT = "\U000F0142"
 GLYPH_BACK = "\U000F0141"
+LEAD_ICON = 24    # px, an app's icon as a row's lead
 TEXT_INDENT = 48  # px from a row's edge to its text, past the lead: row padding 10 + lead 28 + gap 10
 
 # Shared like everything else in the design system: theme.py adds this to BASE, so any
@@ -117,9 +118,10 @@ class Group:
 
 class Row:
     """lead | title over sub | value | check | extra | trail | chevron. Parts left as None
-    aren't there. value_cls: extra classes for the value ("num" for one that changes)."""
+    aren't there. The lead is a glyph (lead), or an app's icon (icon). value_cls: extra classes for the value ("num" for one that changes)."""
 
-    def __init__(self, title: str = "", *, lead: str | None = None, lead_cls: str = "", sub: str | None = None,
+    def __init__(self, title: str = "", *, lead: str | None = None, lead_cls: str = "", icon=None,
+                 sub: str | None = None,
                  value: str | None = None, trail: Gtk.Widget | None = None, chevron: bool = False,
                  check: bool = False, extra: Gtk.Widget | None = None, size: str = "",
                  title_cls: tuple = (), value_cls: tuple = (), on_click=None):
@@ -128,6 +130,10 @@ class Row:
         if lead is not None:
             self.lead = label(lead, "lead", *([lead_cls] if lead_cls else []), xalign=0.5,
                               valign=Gtk.Align.CENTER)
+            self.widget.append(self.lead)
+        elif icon is not None:  # an app's icon in the lead's place (a theme name or a GIcon)
+            self.lead = Gtk.Image(css_classes=["lead", "app"], pixel_size=LEAD_ICON, valign=Gtk.Align.CENTER,
+                                  **({"icon_name": icon} if isinstance(icon, str) else {"gicon": icon}))
             self.widget.append(self.lead)
         text = box(True, hexpand=True, valign=Gtk.Align.CENTER)
         self.title = label(title, *title_cls, ellipsize=END)

@@ -5,8 +5,9 @@ Each call is one datagram straight to $XDG_RUNTIME_DIR/mars-shell.sock ("send di
 no subprocess: the mic level goes ~31 times a second (every 32 ms chunk) and costs a
 sendto. With no mars-shell running, nothing shows and nothing breaks.
 
-STYLE = "osd" goes back to the plain stand-in: mars-shell's OSD pill with a line of text
-(it hides 1.5 s after its last message, so the daemon repeats it while listening).
+The settings' "pill" off (settings.py, the Dictation window) goes back to the plain
+stand-in: mars-shell's OSD pill with a line of text (it hides 1.5 s after its last
+message, so the daemon repeats it while listening).
 """
 import os
 import socket
@@ -14,7 +15,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-STYLE = "panel"  # or "osd"
+from . import settings
 
 SOCKET = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-shell.sock"
 SEND = Path.home() / ".local/bin/mars-shell-send"
@@ -52,7 +53,7 @@ def show(state):
     """listening | hands-free | loading | working | muted | nothing-yet | failed"""
     if state not in STATES:
         return
-    if STYLE == "panel":
+    if _pill():
         _send("state", state)
     elif SEND.exists():
         icon, text = STATES[state]
@@ -62,33 +63,40 @@ def show(state):
 
 def level(rms):
     """Mic level while listening (RMS of the last 32 ms, 0..~0.3)."""
-    if STYLE == "panel":
+    if _pill():
         _send("level", f"{rms:.4f}")
 
 
 def live(text):
     """The words so far, for when they can't show in the field itself."""
-    if STYLE == "panel":
+    if _pill():
         _send("live", text.encode()[-MAX_TEXT:].decode(errors="ignore"))
 
 
 def learned(heard, meant):
-    if STYLE == "panel":
+    """The pill says a word was learned, with Undo. False when there's no pill to say it."""
+    if _pill():
         _send("learned", heard, meant)
+        return True
+    return False
 
 
 def done():
     """The text went in: the panel's exit."""
-    if STYLE == "panel":
+    if _pill():
         _send("done")
 
 
 def hide():
     """Cancelled, or nothing to type: away without a flourish (the OSD leaves on its own)."""
-    if STYLE == "panel":
+    if _pill():
         _send("hide")
 
 
 def repeats():
     """Whether the daemon has to repeat show() to keep it up (the OSD's timer)."""
-    return STYLE == "osd"
+    return not _pill()
+
+
+def _pill():
+    return settings.get("pill")

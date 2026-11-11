@@ -3,6 +3,7 @@
 #   mars-dictate start|stop|cancel   key down / key up / Esc (hypr bindings/dictate.lua; Esc is bound by the daemon)
 #   mars-dictate again               type the last dictation again (Ctrl + the key)
 #   mars-dictate learn               the selected words fix the last dictation: learn them (Ctrl+Alt + the key)
+#   mars-dictate settings [TAB]      the Dictation window: history, words, snippets, settings
 #   mars-dictate daemon              the daemon (mars-dictate.service)
 #   mars-dictate file WAV...         transcribe and clean recordings, print what would be typed
 #   mars-dictate cases               run the cleanup test sentences (projects/mars-dictate/tests)
@@ -19,6 +20,9 @@ try:
     s.sendto(sys.argv[1].encode(), os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-dictate.sock")
 except OSError:
     sys.exit("mars-dictate: the daemon isn'"'"'t running (systemctl --user status mars-dictate)")' "$1"
+    ;;
+  settings)  # mars-shell's Dictation window
+    exec mars-shell open dictation "${@:2}"
     ;;
 esac
 repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}

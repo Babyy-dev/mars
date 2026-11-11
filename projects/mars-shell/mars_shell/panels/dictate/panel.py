@@ -13,6 +13,7 @@ from mars_shell.shared.motion import (AURA, ENTER, FADE, GLIDE, SNAP, SYLLABLE, 
 from mars_shell.shared.tokens import SHADOW_ROOM
 from mars_shell.shared.window import layer_window, set_margin
 
+from . import store
 from .pill import (BARS, BARS_SPAN, CAPTION_GAP, HEIGHT, PAD, STOP_ROOM, TEXT_GAP, Aura, Pill)
 
 BOTTOM = 112          # screen bottom to the pill's bottom edge: where the OSD sits
@@ -31,6 +32,7 @@ CAPTION_S = 1.8       # "Hands-free" shows this long
 DONE_S = 0.6          # the check, before it sinks away...
 CHECK_AFTER_S = 0.12  # ...drawn once the bars and words have faded
 MESSAGE_S = 1.9
+LEARNED_S = 5.0       # "Learned …" with its Undo stays this long (longer while the pointer's on it)
 
 # The mic's level, RMS -> 0..1: dB above the room's own noise, which differs a lot between
 # mics and rooms (this laptop's sits near -35 dB; a fixed floor had the bars dancing to it).
@@ -51,6 +53,7 @@ MESSAGES = {
     "muted": ("microphone-disabled-symbolic", "Microphone is muted", "fg"),
     "failed": ("dialog-warning-symbolic", "Couldn't type the text", "red"),
     "nothing-yet": ("edit-paste-symbolic", "Nothing dictated yet", "fg"),
+    "failed-undo": ("dialog-warning-symbolic", "Couldn't undo it", "red"),
 }
 LISTENING = ("listening", "loading", "hands-free")
 
@@ -81,6 +84,10 @@ class DictatePanel(Panel):
         self.check = Spring.feel(SNAP)      # the check, drawn 0..1
         self.glow = Spring.feel(GLIDE)      # the glow's strength, by state
         self.shake = Spring.feel(WOBBLE)    # px sideways
+        self.hover = Spring.feel(GLIDE)     # the pointer on a message's action chip
+        self.action = None        # what a message's chip does (Undo), while it shows
+        self.pointed = False      # the pointer is on the pill
+        self.expired = False      # a message with an action is past its time (it waits for the pointer to leave)
         self.levels = []          # (time, dB) for the floor
         self.opening = RAMP       # chunks of the stream's start still to skip
         self.slots = {}           # slot number -> loudest voice in it (the scrolling bars)
@@ -110,6 +117,13 @@ class DictatePanel(Panel):
                                  cache=False)  # it keeps moving while it comes in
         win.set_child(self.presence)
         win.connect("map", self.on_map)
+        click = Gtk.GestureClick()
+        click.connect("released", self.on_click)
+        self.pill.add_controller(click)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", lambda _c, x, y: self.on_pointer(x, y))
+        motion.connect("leave", lambda _c: self.on_pointer(None, None))
+        self.pill.add_controller(motion)
         self.caption_w = self.pill.text_width("Hands-free")
         self.place()
 
@@ -117,13 +131,58 @@ class DictatePanel(Panel):
         self.pill.warm_up()
 
     def on_map(self, win) -> None:
-        if surface := win.get_surface():  # it never takes the pointer: clicks go through
-            surface.set_input_region(cairo.Region())
+        self.clickable(False)
+
+    def clickable(self, on: bool) -> None:
+        """Clicks go through it, except to a message's action (Undo): then the pill takes
+        them (at the width it's springing to)."""
+        surface = self.win.get_surface() if self.win else None
+        if surface is None:
+            return
+        region = cairo.Region()
+        if on:
+            w = round(self.width.target)
+            x = (MAX_W + 2 * ROOM_X - w) // 2
+            region = cairo.Region(cairo.RectangleInt(x, ROOM_TOP, w, HEIGHT))
+        surface.set_input_region(region)
 
     def on_hide(self):
         self.ticker.stop()
         self.mode = None
         self.slots.clear()
+        self.action = None
+        self.pointed = self.expired = False
+        self.clickable(False)
+
+    def on_chip(self, x, y) -> bool:
+        if self.mode != "message" or not self.action or x is None:
+            return False
+        chip = self.pill.chip(self.message, self.pill.get_width(), self.pill.get_height())
+        return bool(chip) and chip[0] <= x <= chip[0] + chip[2] and chip[1] <= y <= chip[1] + chip[3]
+
+    def on_pointer(self, x, y) -> None:
+        self.pointed = x is not None
+        on = self.on_chip(x, y)
+        self.pill.set_cursor_from_name("pointer" if on else None)
+        if self.hover.target != float(on):
+            self.hover.target = float(on)
+            self.animate()
+        if not self.pointed and self.expired:
+            self.message_over()
+
+    def on_click(self, _gesture, _n, x, y) -> None:
+        if self.on_chip(x, y):
+            action, self.action = self.action, None
+            action()
+
+    def message_over(self) -> None:
+        """A message's time is up: away, unless the pointer is on it (its Undo)."""
+        if self.mode != "message":
+            return
+        if self.action and self.pointed:
+            self.expired = True
+            return
+        self.hide()
 
     # ── commands ──
 
@@ -145,7 +204,7 @@ class DictatePanel(Panel):
         elif verb == "live":
             self.set_words(rest[0] if rest else "")
         elif verb == "learned" and len(rest) >= 2:
-            self.say(("emblem-ok-symbolic", f"Learned “{rest[1]}”", "fg"))
+            self.learned(rest[0], rest[1])
         elif verb == "done":
             self.finish()
         elif verb == "hide":
@@ -227,6 +286,8 @@ class DictatePanel(Panel):
         self.bars.jump(1.0)
         self.bars.set_feel(GLIDE)
         self.message = None
+        self.action = None
+        self.clickable(False)
         self.slots.clear()
         self.scroll = 0.0
         self.levels.clear()
@@ -263,12 +324,32 @@ class DictatePanel(Panel):
         self.animate()
         self.once(int(DONE_S * 1000), lambda: self.mode == "done" and self.hide())
 
-    def say(self, message, shake: bool = False) -> None:
-        """A short message in the pill, then away."""
+    def learned(self, heard: str, meant: str) -> None:
+        """A word learned from the user's fix, with Undo. Not over a dictation: the word
+        list in the Dictation window has it anyway."""
+        if self.shown and self.mode != "message":
+            return
+
+        def undo():
+            try:
+                store.forget_word(heard)
+            except OSError as e:
+                print(f"mars-shell: dictate: undo: {e}", file=sys.stderr, flush=True)
+                self.say(MESSAGES["failed-undo"], shake=True)
+                return
+            self.say(("edit-undo-symbolic", f"Forgot “{meant}”", "fg"))
+
+        self.say(("object-select-symbolic", f"Learned “{meant}”", "fg", "Undo"), action=undo, stay=LEARNED_S)
+
+    def say(self, message, shake: bool = False, action=None, stay: float = MESSAGE_S) -> None:
+        """A short message in the pill, then away. message: (icon, text, color role[,
+        action's label]); action: what clicking that label does."""
         if not self.shown:
             self.reset()
         self.mode = "message"
         self.message = message
+        self.action = action
+        self.expired = False
         self.recolor()
         self.bars.target = 0.0
         self.words = ""
@@ -277,12 +358,13 @@ class DictatePanel(Panel):
         self.text.target = 1.0
         self.stop.target = self.caption.target = self.check.target = 0.0
         self.glow.target = 0.0
-        self.width.target = min(MAX_W, self.pill.message_width(message[1]))
+        self.width.target = min(MAX_W, self.pill.message_width(message))
+        self.hover.jump(0.0)
         if shake:
             self.shake.speed += 260.0
         self.appear()
-        self.once(int(MESSAGE_S * 1000), lambda: self.mode == "message" and self.message is message
-                  and self.hide())
+        self.clickable(action is not None)
+        self.once(int(stay * 1000), lambda: self.message is message and self.message_over())
 
     def appear(self) -> None:
         if not self.shown:
@@ -306,7 +388,7 @@ class DictatePanel(Panel):
     def step(self, dt: float) -> bool:
         for spring in (self.width, self.voice, self.aura, self.armed, self.work, self.stop,
                        self.caption, self.bars, self.text, self.check, self.glow, self.shake,
-                       self.text_w, self.text_x):
+                       self.text_w, self.text_x, self.hover):
             spring.step(dt)
         if self.mode in LISTENING:  # the bars scroll only while it listens
             self.scroll += dt

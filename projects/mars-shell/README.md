@@ -40,13 +40,16 @@ mars_shell/
     frost.py     Frost(app): the frosted screen under a sheet, on a layer of its own that's
                  drawn once (Panel.frosted turns it on; the lightbox uses it too)
     window.py    layer-shell windows, popover() (the usual card under the bar),
-                 click-outside, the bar's height
+                 click-outside, the bar's height; app_window(), a normal window (the
+                 Dictation window: something used a while, moved and closed like an app)
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
                  audio_endpoints.py names its nodes for people
     hypr.py      Hyprland's sockets: queries, dispatches, Lua (eval), its events (the bar, the
                  launcher), no GTK
     spawn.py     starting programs (apps in their own scope, through uwsm-app), copying
     frecency.py  how often and lately something was used (the launcher's apps)
+    apps.py      which installed app a window is, from its class (the launcher, the
+                 Dictation window's history)
     glyphs.py    the status glyphs the bar and the launcher both show (Wi-Fi, Bluetooth, ...)
   panels/
     session.py   one file when a panel is small (also clipboard, setup)
@@ -84,7 +87,10 @@ it to `shared/` as a variant and let the panel opt in.
 - **Material:** every floating surface is `.glass`: @bg at 85%, 20 px blur, a 1 px
   hairline, one soft shadow. Nothing is see-through enough to make text hard to read.
   `.glass.packed` is the lighter shadow for small cards stacked close (toasts).
-  `.glass.padded` is the usual 10 px padding. A sheet over the whole screen sets
+  `.glass.padded` is the usual 10 px padding. A normal window (`app_window()`) isn't
+  glass: it's `.app`, an opaque @bg ground under the same groups and rows, and Hyprland
+  draws its edge, shadow and blur (windows.lua floats it by its title).
+  A sheet over the whole screen sets
   `frosted = True` (shared/frost.py): the frosted backdrop goes on a layer of its own,
   because GTK re-blurs a blur under every pixel that changes on it (a card springing in
   on a full-screen `.scrim` made half the frames late). Never animate over a `.scrim`.

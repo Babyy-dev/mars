@@ -5,7 +5,8 @@ A snippet is used when a whole sentence is its phrase, nothing more: "My email."
 snippet, "My email is broken." is a sentence. Punctuation and capitals don't matter.
 
 Kept in ~/.local/share/mars-dictate/snippets.tsv, one "phrase<TAB>text" per line, the text
-with "\\n" for a line break. Per person, not in the repo. `mars-dictate snippets` lists them,
+with "\\n" for a line break. Per person, not in the repo; read again when it changes (the
+Dictation window edits it too). `mars-dictate snippets` lists them,
 `snippets add PHRASE TEXT` and `snippets forget PHRASE` change them.
 """
 import re
@@ -17,14 +18,27 @@ FILE = DATA / "snippets.tsv"
 
 _lock = threading.Lock()
 _table = None
+_mtime = None  # the file's, when _table was read: a change (the Dictation window, a hand edit) reads it again
 
 
 def _key(text):
     return " ".join(re.findall(r"[\w']+", text.lower()))
 
 
+def _mtime_now():
+    try:
+        return FILE.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _stale():
+    return _table is None or _mtime_now() != _mtime
+
+
 def _load():
-    global _table
+    global _table, _mtime
+    _mtime = _mtime_now()
     _table = {}
     try:
         for line in FILE.read_text(encoding="utf-8").splitlines():
@@ -37,7 +51,7 @@ def _load():
 
 def entries():
     with _lock:
-        if _table is None:
+        if _stale():
             _load()
         return dict(_table)
 
@@ -65,7 +79,7 @@ def add(phrase, text):
     if not key:
         raise ValueError("a snippet's phrase needs words")
     with _lock:
-        if _table is None:
+        if _stale():
             _load()
         _save({**_table, key: text})
 
@@ -73,7 +87,7 @@ def add(phrase, text):
 def forget(phrase):
     key = _key(phrase)
     with _lock:
-        if _table is None:
+        if _stale():
             _load()
         if key not in _table:
             return False

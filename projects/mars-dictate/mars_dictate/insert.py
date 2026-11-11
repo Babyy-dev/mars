@@ -113,6 +113,11 @@ def _focused_class():
         return ""
 
 
+def focused_class():
+    """The focused window's class, lowercase ("firefox", "code"): where a dictation went."""
+    return _focused_class()
+
+
 def paste(text):
     """Through the clipboard, which gets its old contents back afterwards."""
     types = _run("wl-paste", "--list-types")

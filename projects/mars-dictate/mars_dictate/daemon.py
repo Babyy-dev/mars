@@ -18,11 +18,17 @@ input-method text. Otherwise everything is typed at key up.
 
 After a dictation typed into a field, the field is looked at for LEARN_S: a word the user
 swaps for one that sounds like it ("Rhea" → "Judy") goes into their word list (words.py),
-and is written their way from then on. A notification says so, with Undo.
+and is written their way from then on. The pill says so, with Undo (the plain OSD: a
+notification).
+
+What it does is the user's choice (settings.py, the Dictation window): typing while they
+talk, hands-free, the cleanup model, learning, the pill, history (history.py), and how
+soon speech to text leaves memory. Each is read as it's needed, so a change counts from
+the next dictation.
 
 Memory (measured: speech to text ~1.0–1.3 GB, cleanup 2.3 GB; the GPU uses system RAM):
-- Speech to text loads when the daemon starts, and goes after ASR_IDLE with no dictation
-  and no hear request (lyrics sync). A key press brings it back (~3 s, while the user
+- Speech to text loads when the daemon starts, and goes after the settings' unload_after
+  minutes with no dictation and no hear request (lyrics sync). A key press brings it back (~3 s, while the user
   talks: recording starts at once).
 - Cleanup loads once a correction or a list word is heard (session.py), while the user
   talks, and goes after CLEANUP_IDLE without a dictation (it reloads in ~2 s). Only those
@@ -42,13 +48,12 @@ import sys
 import threading
 import time
 
-from . import indicator, insert, words
+from . import history, indicator, insert, settings, words
 from .audio import Recorder, mic_muted
 from .session import Session, settle
 from .paths import CACHE, SOCKET
 
 CLEANUP_IDLE = 3 * 60  # seconds without a dictation before the cleanup model goes
-ASR_IDLE = 30 * 60  # ... without a dictation or a hear request before speech to text goes
 LOW, CRITICAL, RELOAD = 0.12, 0.06, 0.20  # shares of RAM available (MemAvailable)
 TAP = 0.3  # a press shorter than this is a slip, not a dictation
 DOUBLE_TAP = 0.4  # a press this soon after a tap starts hands-free
@@ -113,7 +118,10 @@ class Models:
         log(f"speech to text ready in {time.monotonic() - started:.1f} s")
 
     def want_cleaner(self):
-        """Start loading the cleanup model if it isn't loaded or loading. Doesn't wait."""
+        """Start loading the cleanup model if it isn't loaded or loading (and the user wants
+        it). Doesn't wait."""
+        if not settings.get("cleanup"):
+            return
         with self.lock:
             if self.cleaner_ready.is_set() or (self.cleaner_loading and self.cleaner_loading.is_alive()):
                 return
@@ -134,7 +142,10 @@ class Models:
         log(f"cleanup ready in {time.monotonic() - started:.1f} s")
 
     def get_cleaner(self, timeout=60):
-        """The cleanup model, waiting for it to load if need be; None if it can't."""
+        """The cleanup model, waiting for it to load if need be; None if it can't (or it's
+        turned off: the rules alone)."""
+        if not settings.get("cleanup"):
+            return None
         self.want_cleaner()
         self.cleaner_ready.wait(timeout)
         return self.cleaner
@@ -199,11 +210,11 @@ class Daemon:
                 self.ending = True
                 self._finish()
             return
-        hands_free = time.monotonic() - self.tapped < DOUBLE_TAP
+        hands_free = time.monotonic() - self.tapped < DOUBLE_TAP and settings.get("hands_free")
         self.tapped = 0.0
         self.models.ensure()
         session = Session(self.models, Recorder(on_level=indicator.level), on_live=self._live)
-        session.into_field = insert.field_active()
+        session.into_field = settings.get("live") and insert.field_active()
         session.shown = ""  # the preedit in the field now
         session.handed = ""  # typed live but not taken by the field (focus moved): type at the end
         session.live_lock = threading.Lock()
@@ -296,9 +307,12 @@ class Daemon:
             except queue.Empty:
                 now = time.monotonic()
                 if not self.busy() and self.hearing.empty():
-                    if now - self.last_used > CLEANUP_IDLE:
+                    if not settings.get("cleanup"):
+                        self.models.drop_cleaner("turned off")
+                    elif now - self.last_used > CLEANUP_IDLE:
                         self.models.drop_cleaner("not used for a while")
-                    if now - max(self.last_used, self.last_heard) > ASR_IDLE:
+                    idle = settings.get("unload_after") * 60
+                    if idle > 0 and now - max(self.last_used, self.last_heard) > idle:
                         self.models.drop_asr("not used for a while")
                 continue
             stopped = time.monotonic()
@@ -310,12 +324,15 @@ class Daemon:
                         via = "the field, live" if session.typed else "the field"
                         typed = session.typed_text + rest
                         self.last = typed.strip() or self.last
-                        threading.Thread(target=self._learn, args=(typed, self.dictations), daemon=True).start()
+                        self._keep(typed)
+                        if settings.get("learn"):
+                            threading.Thread(target=self._learn, args=(typed, self.dictations), daemon=True).start()
                     else:
                         text = session.handed + rest
                         via = insert.type_text(text) if text.strip() else "nothing heard"
                         if text.strip() and via:
                             self.last = text.strip()
+                            self._keep(text)
             except Exception as e:
                 log(f"dictation failed: {e}")
                 text, via, summary = "", None, ""
@@ -331,6 +348,16 @@ class Daemon:
             log(f"{session.rec.held():.1f} s held: {summary}; typed via {via} "
                 f"{1000 * (time.monotonic() - stopped):.0f} ms after key up")
 
+
+    @staticmethod
+    def _keep(text):
+        """Into the history (history.py), with the window it went to; off the typing path."""
+        def keep():
+            try:
+                history.add(text, insert.focused_class())
+            except OSError as e:
+                log(f"history: {e}")
+        threading.Thread(target=keep, daemon=True).start()
 
     def _hear(self):
         """hear requests, one at a time (handle())."""
@@ -407,6 +434,10 @@ class Daemon:
 
     @staticmethod
     def _tell_learned(heard, meant):
+        """The pill says so, and its Undo forgets it (mars-shell edits words.tsv); the plain
+        OSD can't take a click, so a notification does."""
+        if indicator.learned(heard, meant):
+            return
         r = subprocess.run(["notify-send", "-a", "Dictation", "-i", "audio-input-microphone",
                             "--action=undo=Undo", "--wait", "Learned a word",
                             f"“{heard}” is written “{meant}” from now on"],
@@ -499,6 +530,8 @@ def run():
     signal.signal(signal.SIGINT, leave)
     if esc_left_bound():
         esc(False)
+    settings.ensure()
+    history.prune()
     daemon = Daemon(sock)
     log(f"listening on {SOCKET}")
     while True:

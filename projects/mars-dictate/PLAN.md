@@ -83,7 +83,20 @@ Status (2026-11-11):
   dancing to nothing), the words so far after them, a glow hugging the pill that swells
   with the voice; dimmed dots while the speech model loads; hands-free
   widens it with a stop mark; a ripple while writing; a check when the text is in.
-  The look is still being tried out. `indicator.STYLE = "osd"` goes back to the OSD stand-in.
+  The settings' "Show the pill" off goes back to the OSD stand-in.
+- A word learned from a fix shows in the pill: "Learned “Judy”" with Undo (the OSD stand-in:
+  a notification, which can take a click).
+- History (`history.py`, `~/.local/share/mars-dictate/history.jsonl`, 0600): every dictation
+  that typed something, with the app it went to, kept 7 days (decided 2026-11-12: on disk,
+  so it outlives a restart). Switched off in the settings, nothing new is kept. The journal
+  still has timings only.
+- Settings (`settings.py`, `~/.local/share/mars-dictate/settings.json`): type as you talk,
+  hands-free, the cleanup model, learning, the pill, history, how soon speech to text
+  unloads. Read again when the file changes, as are words.tsv and snippets.tsv: no restart.
+- The Dictation window (mars-shell `panels/dictate/window.py`, a normal window; the
+  launcher's "Dictation", or `mars-dictate settings`): History (click to copy, delete,
+  clear), Words and Snippets (add, remove), Settings. It reads and writes the files above
+  directly (its `store.py`).
 - Simple corrections go by rule (cleanup.fix_simple): a number, day or month swapped for
   another of the same kind ("30 GB, sorry, 20 GB"), unit carried over. No model, no load
   wait. The model gets only a correction's sentence and the one before (windows), not the
@@ -136,8 +149,9 @@ second press within 0.4 s of it starts hands-free.
 
 **`projects/mars-dictate/`** (Python package `mars_dictate`, run from its own venv):
 - `daemon.py`: socket `$XDG_RUNTIME_DIR/mars-dictate.sock` (datagrams: `start`, `stop`,
-  `cancel`, `status`). Loads models on demand, unloads when idle. Single instance via the
-  socket.
+  `cancel`, `again`, `learn`, `hear`). Loads models on demand, unloads when idle. Single
+  instance via the socket.
+- `settings.py`, `history.py`: the user's choices and the history (above).
 - `audio.py`: `pw-record` to a pipe, 16 kHz mono. Computes the level for the pill (~30 Hz)
   and checks whether the mic is muted (the pill says so instead of listening to silence).
 - `asr.py`: Parakeet with the OpenVINO encoder, the size-step padding and warm-up (from the
@@ -182,7 +196,12 @@ template (Restart=always, graphical-session).
 - Cost: ~1.8 ms of CPU per frame while it shows (measured on a 60 Hz test output).
 - The words in the pill are `Session.said()`: units plus the steady words, the ones the
   field gets, so they only grow. Sent only when they change.
-- Not yet: "Learned a word" with Undo in the pill instead of a notification.
+- "Learned a word" with Undo: the pill's input region is the pill alone, and only while it
+  shows that; elsewhere clicks go through.
+
+**mars-shell panel `dictation`** (`panels/dictate/window.py`, `store.py`): the Dictation
+window above, in `shared/window.app_window()` (a normal window; windows.lua floats it by
+its title, "Dictation").
 
 **Hyprland** (`bindings/dictate.lua`): `F24` press → `mars-dictate start`; `F24` release →
 `mars-dictate stop` (`release = true, transparent = true, ignore_mods = true`: pressing
