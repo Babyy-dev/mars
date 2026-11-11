@@ -55,6 +55,9 @@ class LauncherPanel(Panel):
         self.gen = 0          # bumped on every keystroke: a slow answer to an old query is dropped
         self.numbers_shown = False  # Alt is held: rows show Alt+1..9
         self.slow_timer = 0
+        self.slow_lock = threading.Lock()
+        self.slow_next = None   # (gen, text) for the slow worker, the newest only
+        self.slow_busy = False  # the one worker thread is running
 
     # ── building ──
 
@@ -156,12 +159,29 @@ class LauncherPanel(Panel):
 
     def ask_slow(self, gen: int, text: str) -> bool:
         self.slow_timer = 0
+        with self.slow_lock:
+            self.slow_next = (gen, text)
+            if self.slow_busy:
+                return GLib.SOURCE_REMOVE  # the worker picks it up when its request is done
+            self.slow_busy = True
+        threading.Thread(target=self.slow_work, name="launcher-lookup", daemon=True).start()
+        return GLib.SOURCE_REMOVE
 
-        def work():
+    def slow_work(self) -> None:
+        """One request at a time, the newest query first: every pause while typing a
+        sentence would otherwise start its own thread and request (and get the translator
+        rate-limiting us), for answers got_slow throws away."""
+        while True:
+            with self.slow_lock:
+                job, self.slow_next = self.slow_next, None
+                if job is None:
+                    self.slow_busy = False
+                    return
+            gen, text = job
+            if gen != self.gen:
+                continue
             found = lookup.slow(text) if lookup.prefixed(text) else calc.slow(text)
             GLib.idle_add(self.got_slow, gen, found)
-        threading.Thread(target=work, name="launcher-lookup", daemon=True).start()
-        return GLib.SOURCE_REMOVE
 
     def got_slow(self, gen: int, found) -> bool:
         if gen == self.gen and self.shown and found:

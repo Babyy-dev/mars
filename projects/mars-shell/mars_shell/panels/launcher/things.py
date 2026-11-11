@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .results import Result, best
+from .results import Result, Text, best
 
 # word -> the verb it means
 VERBS = {
@@ -74,6 +74,10 @@ class Thing:
     set_level: Callable[[int], None] | None = None
     confirm: str = ""               # Enter once arms it ("Restart now?"), again does it
     key: str = ""
+    fields: list = field(init=False, repr=False, compare=False)  # title and words, ready for best()
+
+    def __post_init__(self):
+        self.fields = [(Text(self.title), 1.0), (Text(self.words), 0.97)]
 
 
 def match(things: list[Thing], q: Query) -> list[Result]:
@@ -90,7 +94,7 @@ def match(things: list[Thing], q: Query) -> list[Result]:
         # nouns must all be its; with none, the verb has to be its name ("mute", "pause")
         terms = q.nouns or sorted(q.verbs)
         # (no scattered letters: among a hundred VPN cities "dnd" finds "Dublin, Ireland")
-        score = best(terms, [(t.title, 1.0), (t.words, 0.97)], loose=False)
+        score = best(terms, t.fields, loose=False)
         if score is None:
             continue
         if q.verbs & t.verbs:

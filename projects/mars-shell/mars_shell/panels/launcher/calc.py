@@ -4,6 +4,7 @@
 copies the answer. No GTK."""
 
 import ast
+import functools
 import math
 import operator
 import re
@@ -95,18 +96,29 @@ def results(text: str) -> list[Result]:
 
 def slow(text: str) -> list[Result]:
     """A conversion, from qalc (on a thread). Nothing if qalc isn't installed."""
-    if not CONVERT.search(text) or evaluate(text) is not None or not shutil.which("qalc"):
+    if not CONVERT.search(text) or evaluate(text) is not None or not qalc_path():
         return []
     try:
-        out = subprocess.run(["qalc", "-t", text], capture_output=True, text=True,
-                             timeout=QALC_TIMEOUT, stdin=subprocess.DEVNULL).stdout.strip()
+        line = qalc_line(text)
     except (OSError, subprocess.SubprocessError):
         return []
-    line = out.splitlines()[-1].strip() if out else ""
     if not line or "error" in line.lower() or line.lower() == text.strip().lower():
         return []
     value = line.lstrip("=≈ ").strip()
     return [answer(value, text.strip(), value)]
+
+
+@functools.cache  # (installed after the host started: found at its next start)
+def qalc_path() -> str | None:
+    return shutil.which("qalc")
+
+
+@functools.lru_cache(maxsize=64)  # typing back to a conversion doesn't start qalc again
+def qalc_line(text: str) -> str:
+    """qalc's answer line for text. A run that fails raises, so it isn't remembered."""
+    out = subprocess.run([qalc_path(), "-t", text], capture_output=True, text=True,
+                         timeout=QALC_TIMEOUT, stdin=subprocess.DEVNULL).stdout.strip()
+    return out.splitlines()[-1].strip() if out else ""
 
 
 def answer(show: str, sub: str, plain: str) -> Result:

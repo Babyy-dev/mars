@@ -7,7 +7,8 @@ QR_BIG = 3             # the full-screen one, this many times as big
 
 WIDTH = 340
 LIST_MAX = 330          # px of networks before the list scrolls
-LINK_MS = 2000          # signal and bitrate refresh while open
+LINK_MS = 2000          # signal and bitrate refresh on the pages that show the numbers
+LINK_MAIN_MS = 6000     # on the main page, where they are a glyph and a word
 HIDDEN_NOTE = "For a network that doesn't show its name. It's saved as hidden, so it joins again by itself."
 
 SIGNAL = ["\U000F092F", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928"]  # 0-4 bars
@@ -22,11 +23,10 @@ CSS = f"""
 .lock {{ margin-left: 8px; }}  /* a shared .minor glyph, after a network's name */
 .stacked {{ margin-bottom: 8px; }}
 
-/* the hotspot page: editing its name and password, and its QR code (qr.py) in the theme's
-   two colors. Cameras want dark on light: the palette is dark, so that's @bg on @fg. The
-   big one (shown full screen, shared/lightbox.py) is QR_BIG times the small one, padding
-   and corners too, so the small one grows into it without changing shape. */
-.hsedit {{ margin-top: 10px; }}
+/* the hotspot page's QR code (qr.py) in the theme's two colors. Cameras want dark on
+   light: the palette is dark, so that's @bg on @fg. The big one (shown full screen,
+   shared/lightbox.py) is QR_BIG times the small one, padding and corners too,
+   so the small one grows into it without changing shape. */
 .qrtile {{ background-color: @fg; border-radius: {INNER}px; padding: {QR_PAD}px; }}
 .qrtile .qr {{ color: @bg; }}
 .qrtile.big {{ border-radius: {INNER * QR_BIG}px; padding: {QR_PAD * QR_BIG}px; }}

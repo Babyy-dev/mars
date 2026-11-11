@@ -63,6 +63,12 @@ spinner {{ min-width: 14px; min-height: 14px; color: alpha(@fg, 0.55); }}
 .headerbox spinner {{ margin-right: 5px; }}
 .row spinner {{ margin-left: 8px; }}
 .footer {{ font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin: 6px 10px 0; }}
+/* a row's value being edited where it is (InlineEdit): the same text, in a field */
+.row text.inline {{
+  margin-left: 8px; padding: 3px 8px; border-radius: {CONTROL}px; caret-color: @accent;
+  background-color: alpha(@fg, {FILL}); border: 1px solid alpha(@accent, 0.55);
+}}
+.row text.inline.error {{ border-color: @red; }}
 /* something a row asks for, opened under it in line with its text (a Wi-Fi password, a
    pairing code) */
 .ask {{ padding: 2px 10px 10px {TEXT_INDENT}px; }}
@@ -154,6 +160,77 @@ class Row:
             # "released" only comes if no button inside the row took the click
             click.connect("released", lambda *_: on_click())
             self.widget.add_controller(click)
+
+
+class InlineEdit:
+    """A row's value, edited where it shows: begin() swaps the value for a field holding
+    the same text. Return or clicking away commits (on_commit(text) -> "" to close, or why
+    it can't be had: the field stays open, marked, and on_error(why) says so), Escape (the
+    panel's on_key calls cancel(), its key controller sees keys first) puts it back.
+    on_done() follows either way, for a panel that swaps a row's buttons while it edits."""
+
+    def __init__(self, row: Row, on_commit, *, on_done=None, on_error=None, mono: bool = False,
+                 max_length: int = 0):
+        self.row, self.on_commit, self.on_done, self.on_error = row, on_commit, on_done, on_error
+        # asks for next to no width of its own, so the card doesn't widen, and fills the rest
+        self.field = Gtk.Text(css_classes=["inline", *(["mono"] if mono else [])], xalign=1, hexpand=True,
+                              width_chars=1, max_width_chars=1, max_length=max_length, visible=False,
+                              valign=Gtk.Align.CENTER)
+        row.widget.insert_child_after(self.field, row.value)
+        self.field.connect("activate", lambda _t: self.commit())
+        self.field.connect("changed", lambda _t: self.field.remove_css_class("error"))
+        focus = Gtk.EventControllerFocus()
+        focus.connect("leave", lambda _c: self.commit(leaving=True))
+        self.field.add_controller(focus)
+        self.was = None  # the text it began with, while editing
+
+    @property
+    def editing(self) -> bool:
+        return self.was is not None
+
+    def begin(self, text: str) -> None:
+        if self.editing:
+            return
+        self.was = text
+        self.field.set_text(text)
+        self.field.remove_css_class("error")
+        self.row.value.set_visible(False)
+        self.row.title.get_parent().set_hexpand(False)  # the field takes all the room there is
+        self.field.set_visible(True)
+        self.field.grab_focus()
+        self.field.set_position(-1)
+
+    def set_text(self, text: str) -> None:
+        """Replace what's typed (a suggestion), still editing."""
+        self.field.set_text(text)
+        self.field.set_position(-1)
+
+    def commit(self, leaving: bool = False) -> None:
+        if not self.editing:
+            return
+        text = self.field.get_text()
+        if text != self.was:
+            if why := self.on_commit(text):
+                if self.on_error:
+                    self.on_error(why)
+                if leaving:  # clicked away from something that can't be had: let it go
+                    self.end()
+                else:
+                    self.field.add_css_class("error")
+                return
+        self.end()
+
+    def cancel(self) -> None:
+        if self.editing:
+            self.end()
+
+    def end(self) -> None:
+        self.was = None
+        self.field.set_visible(False)
+        self.row.title.get_parent().set_hexpand(True)
+        self.row.value.set_visible(True)
+        if self.on_done:
+            self.on_done()
 
 
 class Pages:

@@ -13,7 +13,21 @@ DOT_ROUND = 0.32
 EYE = 7         # the corner marks are 7 modules
 
 
+_rows: dict[str, list[list[bool]]] = {}  # text -> modules: the same code is asked for again
+#                                           (shown again, enlarged), and qrencode is a subprocess
+ROWS_KEPT = 8
+
+
 def matrix(text: str) -> list[list[bool]] | None:
+    rows = _rows.get(text)
+    if rows is None and (rows := encode(text)) is not None:
+        if len(_rows) >= ROWS_KEPT:
+            del _rows[next(iter(_rows))]
+        _rows[text] = rows
+    return rows
+
+
+def encode(text: str) -> list[list[bool]] | None:
     try:
         out = subprocess.run(["qrencode", "-t", "ASCII", "-m", "0", "-l", "M", "-o", "-", text],
                              capture_output=True, text=True, timeout=5, check=True).stdout
@@ -40,12 +54,15 @@ class QrCode(Gtk.Widget):
         """scale: that many times TARGET (the lightbox's copy), each module still whole px."""
         super().__init__(css_classes=["qr"], **kw)
         self.scale = scale
+        self.text = None
         self.rows = None
         self.path = None
 
     def set_text(self, text: str) -> bool:
-        """False if qrencode couldn't make it."""
-        self.rows = matrix(text)
+        """False if qrencode couldn't make it. The same text again changes nothing."""
+        if text == self.text and self.rows is not None:
+            return True
+        self.text, self.rows = text, matrix(text)
         self.path = None
         self.queue_resize()
         return self.rows is not None

@@ -36,6 +36,7 @@ HEX = re.compile(r"^#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
 RGB = re.compile(r"^rgba?\(\s*(\d{1,3})\s*,?\s*(\d{1,3})\s*,?\s*(\d{1,3})")
 
 _symbols = None  # [(char, name)], built on first use (~5 ms)
+_last: tuple[tuple[str, ...], list] = ((), [])  # the words last looked up, and every symbol they matched
 
 
 def prefixed(text: str) -> bool:
@@ -115,13 +116,24 @@ def symbol_table() -> list[tuple[str, str]]:
 
 
 def symbols(words: list[str]) -> list[Result]:
+    global _last
     if sum(len(w) for w in words) < SYMBOL_MIN:
         return []
     starts = [" " + w for w in words]  # every word must start a word of the name
-    found = sorted((len(name), char, name.strip()) for char, name in symbol_table()
-                   if all(st in name for st in starts))  # shorter names first
+    # typing on (a letter more, a word more) can only narrow what the last keystroke found
+    last_words, last_found = _last
+    pool = last_found if narrows(words, last_words) else symbol_table()
+    found = [(char, name) for char, name in pool if all(st in name for st in starts)]
+    _last = (tuple(words), found)
+    ranked = sorted((len(name), char, name.strip()) for char, name in found)  # shorter names first
     score = WORD * SYMBOL_WEIGHT
     return [Result(title=name.title(), kind="Symbol", glyph=char, score=score - i * 0.01,
                    sub=f"U+{ord(char):04X}", run=lambda char=char: copy(char),
                    key=f"sym:{char}")
-            for i, (_n, char, name) in enumerate(found[:SYMBOLS_SHOWN])]
+            for i, (_n, char, name) in enumerate(ranked[:SYMBOLS_SHOWN])]
+
+
+def narrows(words: list[str], last: tuple[str, ...]) -> bool:
+    """Whether every name matching words matched last too: each of last's words begins the
+    word in its place."""
+    return bool(last) and len(words) >= len(last) and all(w.startswith(l) for w, l in zip(words, last))

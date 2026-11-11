@@ -75,11 +75,16 @@ def note(title: str, sub: str) -> Result:
     return Result(title=title, sub=sub, kind="", glyph="", score=100, run=lambda: None, key="note")
 
 
+@functools.lru_cache(maxsize=64)  # (a failed look-up isn't kept: an exception doesn't cache)
+def entries(word: str) -> list:
+    return get(DEFINE_URL.format(urllib.parse.quote(word)))
+
+
 def define(word: str) -> list[Result]:
     if not word:
         return []
     out = []
-    for entry in get(DEFINE_URL.format(urllib.parse.quote(word))):
+    for entry in entries(word):
         for meaning in entry.get("meanings", []):
             for d in meaning.get("definitions", []):
                 text = d.get("definition", "")

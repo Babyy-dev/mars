@@ -16,7 +16,7 @@ from mars_shell.shared import hypr
 from mars_shell.shared.frecency import Uses
 from mars_shell.shared.spawn import launch
 
-from .results import Result, best, text_score
+from .results import Result, Text, best, text_score
 
 USED_WEIGHT = 12   # score per doubling of an app's frecency...
 USED_MAX = 25      # ...up to this much: a much-used app outranks a slightly better match
@@ -25,14 +25,36 @@ ACTION_WEIGHT = 0.9
 GLYPH_WINDOW = "\uf2d0"  # a window, for one whose app has no icon
 
 
+class Entry:
+    """An app as the search sees it: what its desktop entry says (each field a GI call),
+    read once when the entries are loaded rather than for every app on every keystroke."""
+
+    __slots__ = ("app", "id", "name", "fields", "actions")
+
+    def __init__(self, app: Gio.DesktopAppInfo):
+        self.app = app
+        self.id = app.get_id()
+        self.name = app.get_name() or ""
+        self.fields = [(Text(self.name), 1.0), (Text(app.get_generic_name() or ""), 0.85),
+                       (Text(" ".join(app.get_keywords() or [])), 0.85),
+                       (Text(os.path.basename(app.get_executable() or "")), 0.8),
+                       (Text((self.id or "").removesuffix(".desktop")), 0.75)]
+        # (action, its label, the label to match, the fields "firefox private" scores on)
+        self.actions = []
+        for action in app.list_actions():
+            label = app.get_action_name(action) or ""
+            self.actions.append((action, label, Text(label), [(Text(label), 1.0), (Text(self.name), 0.9)]))
+
+
 class Apps:
     def __init__(self):
         self.uses = Uses("launcher")
-        self.apps: list[Gio.DesktopAppInfo] = []
+        self.entries: list[Entry] = []
+        self.by_id: dict[str, Entry] = {}
         self.stale = True
         self.monitor = Gio.AppInfoMonitor.get()  # an entry installed or removed
         self.monitor.connect("changed", lambda *_: setattr(self, "stale", True))
-        self.windows: list[dict] = []
+        self.windows: list[tuple] = []  # (window, its app or None, the name shown, fields for best())
         self.running: dict[str, dict] = {}
         self.by_class: dict[str, Gio.DesktopAppInfo] = {}
 
@@ -40,24 +62,28 @@ class Apps:
         """On every open: the entries if they changed, and the windows open now."""
         if self.stale:
             self.stale = False
-            self.apps = [a for a in Gio.AppInfo.get_all()
-                         if isinstance(a, Gio.DesktopAppInfo) and a.should_show()]
+            self.entries = [Entry(a) for a in Gio.AppInfo.get_all()
+                            if isinstance(a, Gio.DesktopAppInfo) and a.should_show()]
+            self.by_id = {e.id: e for e in self.entries}
             self.by_class = {}
-            for a in self.apps:
-                stem = (a.get_id() or "").removesuffix(".desktop").lower()
-                self.by_class.setdefault(stem, a)
-                self.by_class.setdefault(stem.rsplit(".", 1)[-1], a)  # org.gnome.Nautilus -> nautilus
-                if wm := a.get_startup_wm_class():
-                    self.by_class[wm.lower()] = a
+            for e in self.entries:
+                stem = (e.id or "").removesuffix(".desktop").lower()
+                self.by_class.setdefault(stem, e.app)
+                self.by_class.setdefault(stem.rsplit(".", 1)[-1], e.app)  # org.gnome.Nautilus -> nautilus
+                if wm := e.app.get_startup_wm_class():
+                    self.by_class[wm.lower()] = e.app
         clients = hypr.query("clients") or []
-        self.windows = [c for c in clients if c.get("mapped", True) and c.get("title")]
-        self.windows.sort(key=lambda c: c.get("focusHistoryID", 99))
+        windows = [c for c in clients if c.get("mapped", True) and c.get("title")]
+        windows.sort(key=lambda c: c.get("focusHistoryID", 99))
         # app id -> its window used last (the list is most recent first)
         self.running = {}
-        for w in self.windows:
+        self.windows = []
+        for w in windows:
             app = self.app_of(w)
             if app is not None:
                 self.running.setdefault(app.get_id(), w)
+            name = app.get_name() if app else (w.get("class") or "")
+            self.windows.append((w, app, name, [(Text(name), 1.0), (Text(w["title"]), 1.0)]))
 
     def app_of(self, window: dict):
         return self.by_class.get((window.get("class") or window.get("initialClass") or "").lower())
@@ -69,39 +95,34 @@ class Apps:
             return self.suggestions()
         now = time.time()
         out = []
-        for app in self.apps:
-            fields = [(app.get_name() or "", 1.0), (app.get_generic_name() or "", 0.85),
-                      (" ".join(app.get_keywords() or []), 0.85),
-                      (os.path.basename(app.get_executable() or ""), 0.8),
-                      ((app.get_id() or "").removesuffix(".desktop"), 0.75)]
-            score = best(words, fields)
-            used = self.used_bonus(app, now)
+        for e in self.entries:
+            score = best(words, e.fields)
+            used = None  # (frecency, worked out only for an app that matched)
             if score is not None:  # (a tie goes to the shorter name: "k" finds kitty first)
-                out.append(self.app_result(app, score + used - len(app.get_name() or "") / 100))
+                used = self.used_bonus(e.id, now)
+                out.append(self.app_result(e.app, score + used - len(e.name) / 100))
             # an action shows when the query names it: "firefox private", "private window"
-            for action in app.list_actions():
-                label = app.get_action_name(action) or ""
-                if not any(text_score(w, label) for w in words):
+            for action, label, text, fields in e.actions:
+                if not any(text_score(w, text) for w in words):
                     continue
-                s = best(words, [(label, 1.0), (app.get_name() or "", 0.9)])
+                s = best(words, fields)
                 if s is not None:
-                    out.append(self.action_result(app, action, label, s * ACTION_WEIGHT + used))
-        for w in self.windows:
-            app = self.app_of(w)
-            name = app.get_name() if app else (w.get("class") or "")
-            s = best(words, [(name, 1.0), (w["title"], 1.0)])  # (scattered letters: the name only)
+                    if used is None:
+                        used = self.used_bonus(e.id, now)
+                    out.append(self.action_result(e.app, action, label, s * ACTION_WEIGHT + used))
+        for w, app, name, fields in self.windows:
+            s = best(words, fields)  # (scattered letters: the name only)
             if s is not None:
                 out.append(self.window_result(w, app, name, s * WINDOW_WEIGHT))
         return out
 
     def suggestions(self) -> list[Result]:
-        by_id = {a.get_id(): a for a in self.apps}
         now = time.time()
-        return [self.app_result(by_id[k], self.used_bonus(by_id[k], now), kind="Frequent")
-                for k in self.uses.top(8) if k in by_id][:5]
+        return [self.app_result(self.by_id[k].app, self.used_bonus(k, now), kind="Frequent")
+                for k in self.uses.top(8) if k in self.by_id][:5]
 
-    def used_bonus(self, app, now: float) -> float:
-        used = self.uses.score(app.get_id(), now)
+    def used_bonus(self, app_id: str, now: float) -> float:
+        used = self.uses.score(app_id, now)
         return min(USED_MAX, USED_WEIGHT * math.log2(1 + used)) if used else 0.0
 
     def app_result(self, app, score: float, kind: str = "Application") -> Result:

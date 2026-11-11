@@ -25,24 +25,36 @@ class Result:
     key: str = field(default="")      # stable identity (keeps the selection across updates)
 
 
-def text_score(word: str, text: str, loose: bool = True) -> int | None:
+class Text:
+    """A piece of text ready to be scored: lowercased, split into words, its initials. A
+    source builds these once (when it loads) rather than on every keystroke for every
+    candidate, which is otherwise where a search's time goes."""
+
+    __slots__ = ("lower", "words", "initials")
+
+    def __init__(self, text: str):
+        self.lower = t = text.lower()
+        self.words = t.replace("-", " ").replace("_", " ").replace(".", " ").split()
+        self.initials = "".join(w[0] for w in self.words)
+
+
+def text_score(word: str, text: "str | Text", loose: bool = True) -> int | None:
     """How well one lowercase query word matches text: EXACT .. SCATTERED, None if not
     (loose=False: not scattered letters, for text that isn't a name: keywords...)."""
-    t = text.lower()
-    if not word or not t:
+    t = text if isinstance(text, Text) else Text(text)
+    if not word or not t.lower:
         return None
-    if t == word:
+    if t.lower == word:
         return EXACT
-    if t.startswith(word):
+    if t.lower.startswith(word):
         return PREFIX
-    words = t.replace("-", " ").replace("_", " ").replace(".", " ").split()
-    if any(w.startswith(word) for w in words):
+    if any(w.startswith(word) for w in t.words):
         return WORD
-    if len(word) > 1 and "".join(w[0] for w in words).startswith(word):
+    if len(word) > 1 and t.initials.startswith(word):
         return INITIALS  # "vsc": Visual Studio Code
-    if word in t:
+    if word in t.lower:
         return INSIDE
-    if loose and len(word) > 2 and scattered(word, t):
+    if loose and len(word) > 2 and scattered(word, t.lower):
         return SCATTERED  # "frfx": firefox
     return None
 
@@ -63,7 +75,7 @@ def scattered(word: str, text: str) -> bool:
     return False
 
 
-def best(words: list[str], fields: list[tuple[str, float]], loose: bool = True) -> float | None:
+def best(words: list[str], fields: "list[tuple[str | Text, float]]", loose: bool = True) -> float | None:
     """The score of a query (every word must match one of the fields, weighted) or None:
     the mean over its words, so "fire" and "fire fox" score alike on Firefox. Scattered
     letters count only in the first field (the name)."""

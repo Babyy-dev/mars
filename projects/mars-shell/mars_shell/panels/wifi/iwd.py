@@ -30,6 +30,7 @@ JOIN_TIMEOUT = 180_000  # ms: Connect returns only once joined (or failed), pass
 WPS_TIMEOUT = 130_000   # ms: iwd gives push-button two minutes
 PORTAL_URL = "http://nmcheck.gnome.org/check_network_status.txt"
 PORTAL_OK = "NetworkManager is online"
+PORTAL_TTL = 300        # s a sign-in check holds (a portal can start asking again while joined)
 SIGN_IN_URL = "http://neverssl.com"  # plain http, so a captive portal can catch it
 OFFLINE = ("off", "loading", "noiwd", "nodevice")  # states with no station to talk to
 
@@ -142,18 +143,23 @@ def captive() -> bool | None:
 
 
 class Iwd:
-    """iwd's objects through a D-Bus object manager, which keeps their properties current.
-    on_change() runs (once per main-loop turn) after anything changes; on_agent() gets
-    the agent's method calls."""
+    """iwd's objects through a D-Bus object manager, which keeps their properties current:
+    the bar's (one client per process) when it has one, else its own. on_change() runs
+    (once per main-loop turn) after anything changes, but only between listen() and
+    ignore(): a closed panel hears nothing. on_agent() gets the agent's method calls."""
 
-    def __init__(self, on_change, on_agent):
+    def __init__(self, on_change, on_agent, manager=None):
         self.on_change, self.on_agent = on_change, on_agent
-        self.manager = None
+        self.manager = manager
         self.agent_id = 0
+        self.agent_with = None   # iwd's bus name the agent is registered with (a restart forgets us)
+        self.handlers = []       # signal handlers on the manager, while listening
+        self.listening = False
         self.queued = False
-        Gio.DBusObjectManagerClient.new_for_bus(
-            Gio.BusType.SYSTEM, Gio.DBusObjectManagerClientFlags.NONE, IWD, "/",
-            None, None, None, self.ready, None)
+        if manager is None:
+            Gio.DBusObjectManagerClient.new_for_bus(
+                Gio.BusType.SYSTEM, Gio.DBusObjectManagerClientFlags.NONE, IWD, "/",
+                None, None, None, self.ready, None)
 
     def ready(self, _src, result, _data):
         try:
@@ -161,18 +167,33 @@ class Iwd:
         except GLib.Error as e:
             log(f"no system bus: {e.message}")
             return
+        if self.listening:
+            self.listen()
+
+    def listen(self):
+        """Follow iwd (on_change) from now until ignore()."""
+        self.listening = True
+        if self.manager is None or self.handlers:
+            return
         for signal in ("object-added", "object-removed", "interface-added", "interface-removed",
                        "interface-proxy-properties-changed"):
-            self.manager.connect(signal, lambda *_: self.changed())
-        self.manager.connect("notify::name-owner", lambda *_: self.owner_changed())
+            self.handlers.append(self.manager.connect(signal, self.changed))
+        self.handlers.append(self.manager.connect("notify::name-owner", self.owner_changed))
         self.owner_changed()
 
-    def owner_changed(self):
-        if self.running():
-            self.register_agent()  # again after an iwd restart: it forgot us
+    def ignore(self):
+        self.listening = False
+        for handler in self.handlers:
+            self.manager.disconnect(handler)
+        self.handlers.clear()
+
+    def owner_changed(self, *_):
+        owner = self.manager.get_name_owner()
+        if owner and owner != self.agent_with:
+            self.register_agent(owner)
         self.changed()
 
-    def register_agent(self):
+    def register_agent(self, owner: str):
         conn = self.manager.get_connection()
         if not self.agent_id:
             info = Gio.DBusNodeInfo.new_for_xml(AGENT_XML).interfaces[0]
@@ -180,11 +201,16 @@ class Iwd:
             def method(_conn, _sender, _path, _iface, name, params, invocation):
                 self.on_agent(name, params.unpack(), invocation)
             self.agent_id = conn.register_object_with_closures2(AGENT_PATH, info, method, None, None)
-        self.call("/net/connman/iwd", f"{IWD}.AgentManager", "RegisterAgent",
-                  GLib.Variant("(o)", (AGENT_PATH,)),
-                  lambda _r, e: e and remote_error(e) != f"{IWD}.AlreadyExists" and log(f"agent: {e.message}"))
+        self.agent_with = owner
 
-    def changed(self):
+        def done(_r, e):
+            if e and remote_error(e) != f"{IWD}.AlreadyExists":
+                self.agent_with = None
+                log(f"agent: {e.message}")
+        self.call("/net/connman/iwd", f"{IWD}.AgentManager", "RegisterAgent",
+                  GLib.Variant("(o)", (AGENT_PATH,)), done)
+
+    def changed(self, *_):
         if not self.queued:
             self.queued = True
             GLib.idle_add(self.flush)

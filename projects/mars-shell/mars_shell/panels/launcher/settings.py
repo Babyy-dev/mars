@@ -27,7 +27,7 @@ from mars_shell.panels.notifications.model import load_dnd
 from mars_shell.panels.osd.actions import backlight, read_brightness, set_level as osd_set_level
 from mars_shell.panels.power.system import MODES, PROFILE, on_ac, profile_choices, read, set_profile
 from mars_shell.panels.session import ACTIONS as SESSION
-from mars_shell.panels.vpn.places import locations, target, key_title
+from mars_shell.panels.vpn.places import key_title, locations, profiles, target
 from mars_shell.panels.wifi import hotspot
 from mars_shell.shared.audio import Audio
 from mars_shell.shared.glyphs import (GLYPH_BRIGHTNESS, GLYPH_BT, GLYPH_BT_OFF, GLYPH_BT_ON, GLYPH_DND,
@@ -70,6 +70,7 @@ def already(title: str, kind: str, words: str, glyph: str, verbs: set, key: str,
 class Settings:
     def __init__(self, host):
         self.host = host
+        self.places: tuple[list, list[Thing]] = ([], [])  # the VPN servers seen last, and their rows
 
     def things(self) -> list[Thing]:
         out = []
@@ -255,16 +256,27 @@ class Settings:
                              sub=key_title(where) if where else "", verbs={"connect", "on"}, key="vpn"))
         out.append(already("VPN Is Already Connected" if up else "VPN Isn't Connected", "VPN", words, GLYPH_VPN,
                            {"connect", "on"} if up else {"disconnect", "off"}, "vpn"))
-        for group in locations():
-            provider = group["provider"]
-            for c in group["countries"]:
-                out.append(self.vpn_place(c["key"], c["name"], f"{words} {provider} {c['cc']}", provider))
-                for city in c["cities"]:
-                    out.append(self.vpn_place(city["key"], f"{city['name']}, {c['name']}",
-                                              f"{words} {provider} {c['name']}", provider))
-            for p in group["servers"]:
-                out.append(self.vpn_place(p["name"], p["title"], f"{words} {provider}", provider))
-        return out
+        return out + self.vpn_places(words)
+
+    def vpn_places(self, words: str) -> list[Thing]:
+        """A row per country, city and lone server: a few hundred, grouped and built again
+        only when the server list has changed (profiles() hands back the same entries until
+        one of its files does)."""
+        ps = profiles()
+        seen, rows = self.places
+        if len(ps) != len(seen) or any(a is not b for a, b in zip(ps, seen)):
+            rows = []
+            for group in locations(ps):
+                provider = group["provider"]
+                for c in group["countries"]:
+                    rows.append(self.vpn_place(c["key"], c["name"], f"{words} {provider} {c['cc']}", provider))
+                    for city in c["cities"]:
+                        rows.append(self.vpn_place(city["key"], f"{city['name']}, {c['name']}",
+                                                   f"{words} {provider} {c['name']}", provider))
+                for p in group["servers"]:
+                    rows.append(self.vpn_place(p["name"], p["title"], f"{words} {provider}", provider))
+            self.places = (ps, rows)
+        return list(rows)
 
     @staticmethod
     def vpn_place(key: str, name: str, words: str, provider: str) -> Thing:
@@ -277,11 +289,12 @@ class Settings:
         out = []
         current = read(PROFILE)
         words = "power mode profile battery performance fan"
+        # (asked once: each power_supply file is a trip to the embedded controller)
+        sub = "While plugged in, the charger keeps Performance" if on_ac() else ""
         for profile in profile_choices():
             if profile == current or profile not in MODES:
                 continue
             label, glyph = MODES[profile][:2]
-            sub = "While plugged in, the charger keeps Performance" if on_ac() else ""
             out.append(Thing(f"{label} Mode", "Power", f"{words} {label} saver low quiet",
                              lambda profile=profile: set_profile(profile), glyph, sub=sub,
                              weight=ONE_OF_MANY, key=f"mode:{profile}"))

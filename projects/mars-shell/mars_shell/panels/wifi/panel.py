@@ -17,10 +17,10 @@ from mars_shell.shared.window import popover
 
 from .actions import Actions
 from .hotspot_page import HotspotPage
-from .iwd import (ADAPTER, DEVICE, DIAG, KNOWN, NETWORK, OFFLINE, STATION, Iwd, addresses, band, bars,
-                  captive, prop, quality, rate, security)
-from .look import CSS, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REFRESH, HIDDEN_NOTE, LINK_MS, \
-    LIST_MAX, SIGNAL, WIDTH
+from .iwd import (ADAPTER, DEVICE, DIAG, KNOWN, NETWORK, OFFLINE, PORTAL_TTL, STATION, Iwd, addresses, band,
+                  bars, captive, prop, quality, rate, security)
+from .look import CSS, GLYPH_CHECK, GLYPH_LOCK, GLYPH_OFF, GLYPH_REFRESH, HIDDEN_NOTE, LINK_MAIN_MS, \
+    LINK_MS, LIST_MAX, SIGNAL, WIDTH
 from .pages import Pages
 
 
@@ -38,10 +38,12 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.signals = {}        # network path -> dBm, from the last ordered scan results
         self.was_scanning = False
         self.diag = None         # StationDiagnostic of the joined network
-        self.info = {}           # addresses() of the joined network
-        self.info_for = None
-        self.portal = None       # captive() for portal_for
-        self.portal_for = None
+        self.linked_at = 0.0     # monotonic: the last GetDiagnostics
+        # the joined network's addresses and sign-in check, kept across opens (look_up())
+        self.info = {}           # addresses() of info_for, fetched at info_at
+        self.info_for, self.info_at = None, 0.0
+        self.portal = None       # captive() for portal_for, checked at portal_at
+        self.portal_for, self.portal_at = None, 0.0
         self.joining = None      # network path our Connect is out for
         self.hidden = None       # (name, password) while joining a hidden network
         self.gave = None         # network path we answered a password for (to retry a wrong one)
@@ -73,7 +75,10 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.build_other()
         self.build_saved()
         self.build_hotspot()
-        self.iwd = Iwd(self.refresh, self.on_agent)
+        # the bar already keeps iwd's objects (bar/sources.py's Network): share them rather
+        # than hold and update a second copy of every one for the process's lifetime
+        bar = self.host.panels.get("bar")
+        self.iwd = Iwd(self.refresh, self.on_agent, manager=getattr(getattr(bar, "network", None), "manager", None))
 
     def build_main(self):
         page = self.pages.page("main")
@@ -150,12 +155,13 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.pages.jump("main" if self.want_details else page)
         self.armed = None
         self.listed = self.saved_listed = None
-        self.portal_for = self.info_for = None
         self.primed = False
+        self.linked_at = 0.0
+        self.iwd.listen()
         self.refresh()  # (scans once iwd is there: on the first open the manager may still be coming)
         self.every(LINK_MS, self.link)
         self.every(1000, self.expire)
-        self.poll_hotspot()
+        self.on_show_hotspot()
         self.every(LINK_MS, self.poll_hotspot)
 
     def on_hide(self):
@@ -165,6 +171,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.hidden_msg.set_label(HIDDEN_NOTE)
         self.hidden_msg.remove_css_class("error")
         self.diag = None
+        self.iwd.ignore()
         self.on_hide_hotspot()
 
     def on_key(self, name, _state):
@@ -173,8 +180,8 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         if self.asking:
             self.cancel_ask()
             self.refresh()
-        elif self.hs_edit.get_visible():
-            self.close_edit()
+        elif self.editing_hotspot():
+            self.cancel_edits()
         elif self.pages.current != "main":
             self.back()
         else:
@@ -250,27 +257,45 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
             self.iwd.call(s.device, STATION, "Scan", None, lambda _r, _e: None)
 
     def link(self):
-        """The joined network's live numbers, and (once per join) its addresses and whether
-        a sign-in page is in the way."""
+        """The joined network's live numbers: every LINK_MS on its details page, LINK_MAIN_MS
+        on the main page (a glyph and a word there), nowhere else. Its addresses and whether
+        a sign-in page is in the way are look_up()'s, once per connection."""
         if not self.shown:
+            return
+        gap = {"details": LINK_MS, "main": LINK_MAIN_MS}.get(self.pages.current)
+        now = time.monotonic()
+        if gap is None or now - self.linked_at < gap / 1000 - 0.2:
             return
         s = self.read()
         if s.state not in ("connected", "roaming"):
             self.diag = None
             return
+        self.linked_at = now
         self.iwd.call(s.device, DIAG, "GetDiagnostics", None, self.got_diag)
-        if self.info_for != s.connected:
-            self.info_for = s.connected
-            ifname, net = s.ifname, s.connected
+        self.look_up(s)
+
+    def look_up(self, s, since: float = 0.0):
+        """The joined network's addresses (three subprocesses) and sign-in check (an HTTP GET),
+        unless already fetched for it after `since` (monotonic); the sign-in check again after
+        PORTAL_TTL. Both outlive a close, so opening the panel again costs neither."""
+        net, ifname, now = s.connected, s.ifname, time.monotonic()
+        if not net or s.state not in ("connected", "roaming"):
+            return
+        if self.info_for != net or self.info_at < since:
+            self.info_for, self.info_at = net, now
             threading.Thread(target=lambda: GLib.idle_add(self.got_info, net, addresses(ifname)),
                              daemon=True).start()
-        if self.portal_for != s.connected:
-            self.portal_for, self.portal = s.connected, None
-            net = s.connected
+        if self.portal_for != net or self.portal_at < max(since, now - PORTAL_TTL):
+            if self.portal_for != net:
+                self.portal = None
+            self.portal_for, self.portal_at = net, now
             threading.Thread(target=lambda: GLib.idle_add(self.got_portal, net, captive()), daemon=True).start()
 
     def got_diag(self, result, err):
         self.diag = result[0] if err is None and result else None
+        if self.shown and self.diag and "ConnectedTime" in self.diag:
+            # joined again since the look-up (while closed, say): a new lease, maybe a new sign-in page
+            self.look_up(self.read(), since=time.monotonic() - self.diag["ConnectedTime"] - 1)
         self.refresh()
 
     def got_info(self, net, info):

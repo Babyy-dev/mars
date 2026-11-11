@@ -5,15 +5,16 @@ hotspot.py does the work."""
 import threading
 import time
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from mars_shell.shared.lightbox import Lightbox
-from mars_shell.shared.rows import Group, Row, box, label
+from mars_shell.shared.rows import Group, InlineEdit, Row, box, label
 from mars_shell.shared.spinner import Spinner
 
 from . import hotspot
 from .iwd import band, duration
-from .look import GLYPH_DEVICE, GLYPH_EYE, GLYPH_EYE_OFF, GLYPH_HOTSPOT, GLYPH_LAPTOP, GLYPH_REFRESH, QR_BIG
+from .look import (GLYPH_DEVICE, GLYPH_EYE, GLYPH_EYE_OFF, GLYPH_HOTSPOT, GLYPH_LAPTOP, LINK_MAIN_MS,
+                   LINK_MS, QR_BIG)
 from .qr import QrCode
 
 START_WAIT = 8  # s after asking systemd before an absent state.json counts as "didn't start"
@@ -32,7 +33,10 @@ class HotspotPage:
         self.hs_qr_for = None            # (name, password) the QR texture is of
         self.hs_armed = None             # MAC after one click on Block
         self.hs_listed = None
-        self.hs_polling = False
+        self.hs_polling = False          # a poll is out; hs_again: another was asked for meanwhile
+        self.hs_again = False
+        self.hs_polled_at = 0.0
+        self.hs_watch = None             # state.json, while open
 
     def build_hotspot(self):
         page = self.pages.page("hotspot", "Hotspot")
@@ -52,43 +56,31 @@ class HotspotPage:
 
         page.append(label("Network", "header"))
         g = self.hs_net = Group(page)
-        self.hs_name = Row("Name", value="", on_click=self.edit_hotspot)
+        # each value is edited where it shows (InlineEdit): Return or clicking away saves
+        self.hs_name = Row("Name", value="", on_click=lambda: self.hs_name_edit.begin(self.hs_settings["name"]))
+        self.hs_name_edit = InlineEdit(self.hs_name, lambda t: self.save_hotspot(name=t.strip()),
+                                       on_error=self.edit_failed, max_length=32)
         g.add(self.hs_name.widget)
         self.hs_eye = Gtk.Button(child=label(GLYPH_EYE, xalign=0.5), css_classes=["icon"],
                                  tooltip_text="Show the password", valign=Gtk.Align.CENTER, margin_start=6)
         self.hs_eye.connect("clicked", lambda _b: self.toggle_reveal())
-        self.hs_pass = Row("Password", value="", value_cls=("mono",), extra=self.hs_eye, on_click=self.edit_hotspot)
-        self.hs_pass.value.set_selectable(True)
+        # while the password is edited (shown as typed), the eye gives way to making one up;
+        # it doesn't take focus, so pressing it doesn't count as clicking away
+        self.hs_random = Gtk.Button(child=label("Random"), css_classes=["plain"], focus_on_click=False,
+                                    tooltip_text="Make up a new password", visible=False, margin_start=6)
+        self.hs_random.connect("clicked", lambda _b: self.hs_pass_edit.set_text(hotspot.new_password()))
+        extra = box(False)
+        extra.append(self.hs_eye)
+        extra.append(self.hs_random)
+        self.hs_pass = Row("Password", value="", value_cls=("mono",), extra=extra, on_click=self.edit_password)
+        self.hs_pass_edit = InlineEdit(self.hs_pass, lambda t: self.save_hotspot(password=t),
+                                       on_done=self.password_done, on_error=self.edit_failed, mono=True,
+                                       max_length=63)
         g.add(self.hs_pass.widget)
         self.hs_qr_row = Row("Show QR Code", title_cls=("accent",), on_click=self.toggle_qr)
         g.add(self.hs_qr_row.widget)
-
-        # editing the name and password, opened under the group
-        self.hs_edit = box(True, "hsedit", visible=False)
-        self.hs_edit_name = Gtk.Entry(placeholder_text="Name", css_classes=["field", "stacked"], max_length=32)
-        self.hs_edit_pass = Gtk.PasswordEntry(show_peek_icon=True, placeholder_text="Password",
-                                              css_classes=["field", "stacked"])
-        self.hs_edit_name.connect("activate", lambda _e: self.hs_edit_pass.grab_focus())
-        self.hs_edit_pass.connect("activate", lambda _e: self.save_hotspot())
-        self.hs_edit.append(self.hs_edit_name)
-        self.hs_edit.append(self.hs_edit_pass)
-        line = box(False, spacing=8)
-        fresh = Gtk.Button(child=label(GLYPH_REFRESH, xalign=0.5), css_classes=["icon"], valign=Gtk.Align.CENTER,
-                           tooltip_text="New password")
-        fresh.connect("clicked", lambda _b: (self.hs_edit_pass.set_text(hotspot.new_password()),
-                                             self.hs_edit_pass.set_show_peek_icon(True)))
-        line.append(fresh)
-        line.append(box(False, hexpand=True))
-        cancel = Gtk.Button(child=label("Cancel"), css_classes=["plain"])
-        cancel.connect("clicked", lambda _b: self.close_edit())
-        line.append(cancel)
-        save = Gtk.Button(child=label("Save"), css_classes=["primary"])
-        save.connect("clicked", lambda _b: self.save_hotspot())
-        line.append(save)
-        self.hs_edit.append(line)
-        self.hs_edit_msg = label("", "sub", wrap=True, max_width_chars=40, margin_top=6, margin_start=4)
-        self.hs_edit.append(self.hs_edit_msg)
-        page.append(self.hs_edit)
+        self.hs_edit_msg = label("", "footer", "error", wrap=True, max_width_chars=40, visible=False)
+        page.append(self.hs_edit_msg)
 
         # the QR code; clicked, it flies out full screen (bright, for a phone across the room)
         self.hs_qr = QrCode()
@@ -115,11 +107,32 @@ class HotspotPage:
 
     # ── reading ──
 
-    def poll_hotspot(self):
-        """Every LINK_MS while open: the state, and who's on it (iw, off the main thread)."""
-        if not self.shown or self.hs_polling:
+    def on_show_hotspot(self):
+        """Read the state now, and whenever root's side writes it: the hotspot starting or
+        stopping (from here, the launcher, a failure) shows at once without polling for it."""
+        self.hs_polled_at = 0.0
+        self.hs_watch = Gio.File.new_for_path(str(hotspot.STATE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+        self.hs_watch.connect("changed", lambda *_: self.poll_hotspot(now=True))
+        self.poll_hotspot(now=True)
+
+    def poll_hotspot(self, now: bool = False):
+        """The state, and who's on it (iw, off the main thread): every LINK_MS on the hotspot
+        page, every LINK_MAIN_MS elsewhere while it's on or changing, never while it's off
+        (state.json is watched for that)."""
+        if not self.shown:
             return
+        if self.hs_polling:
+            self.hs_again = self.hs_again or now
+            return
+        page = self.pages.current
+        if not now:
+            if page != "hotspot" and not self.hs_asked and self.hs.get("state") == "off":
+                return
+            gap = LINK_MS if page == "hotspot" else LINK_MAIN_MS
+            if time.monotonic() - self.hs_polled_at < gap / 1000 - 0.2:
+                return
         self.hs_polling = True
+        self.hs_polled_at = time.monotonic()
 
         def work():
             st = hotspot.state()
@@ -129,6 +142,9 @@ class HotspotPage:
 
     def got_hotspot(self, st, found):
         self.hs_polling = False
+        if self.hs_again:
+            self.hs_again = False
+            self.poll_hotspot(now=True)
         if self.hs_asked:
             verb, at = self.hs_asked
             running = st.get("state") != "off"
@@ -296,33 +312,41 @@ class HotspotPage:
         self.hs_big_pass.set_label(s["password"])
         self.hs_lightbox.open(self.hs_qr_tile)
 
-    def edit_hotspot(self):
-        if self.hs_edit.get_visible():
-            return
-        self.hs_edit_name.set_text(self.hs_settings["name"])
-        self.hs_edit_pass.set_text(self.hs_settings["password"])
-        self.hs_edit_msg.set_label("")
-        self.hs_edit_msg.remove_css_class("error")
-        self.hs_edit.set_visible(True)
-        self.hs_edit_name.grab_focus()
+    def edit_password(self):
+        self.hs_eye.set_visible(False)
+        self.hs_random.set_visible(True)
+        self.hs_pass_edit.begin(self.hs_settings["password"])
 
-    def close_edit(self):
-        self.hs_edit.set_visible(False)
+    def password_done(self):
+        self.hs_random.set_visible(False)
+        self.hs_eye.set_visible(True)
 
-    def save_hotspot(self):
-        name, password = self.hs_edit_name.get_text().strip(), self.hs_edit_pass.get_text()
-        if why := hotspot.check(name, password):
-            self.hs_edit_msg.set_label(why)
-            self.hs_edit_msg.add_css_class("error")
-            return
-        self.hs_settings = dict(self.hs_settings, name=name, password=password)
+    def editing_hotspot(self) -> bool:
+        return self.hs_name_edit.editing or self.hs_pass_edit.editing
+
+    def cancel_edits(self):
+        self.hs_name_edit.cancel()
+        self.hs_pass_edit.cancel()
+        self.hs_edit_msg.set_visible(False)
+
+    def edit_failed(self, why: str):
+        self.hs_edit_msg.set_label(why)
+        self.hs_edit_msg.set_visible(True)
+
+    def save_hotspot(self, **change) -> str:
+        """An InlineEdit's commit: "" once saved, or why not."""
+        new = dict(self.hs_settings, **change)
+        if why := hotspot.check(new["name"], new["password"]):
+            return why
+        self.hs_edit_msg.set_visible(False)
+        self.hs_settings = new
         hotspot.save(self.hs_settings)  # a running hotspot restarts with them by itself
-        self.close_edit()
         self.hs_qr_for = None
         if self.hs_qr_wrap.get_visible():
             self.hs_qr_wrap.set_visible(False)
             self.toggle_qr()
         self.refresh()
+        return ""
 
     def on_vpn_switch(self, _switch, on):
         if self.syncing or on == self.hs_settings.get("vpn", True):
@@ -349,9 +373,13 @@ class HotspotPage:
         self.refresh()
 
     def on_hide_hotspot(self):
+        if self.hs_watch:
+            self.hs_watch.cancel()
+            self.hs_watch = None
         if self.hs_lightbox:
             self.hs_lightbox.close(now=True)
-        self.close_edit()
+        self.cancel_edits()
+        self.hs_edit_msg.set_visible(False)
         self.hs_reveal = False
         self.hs_armed = None
         self.hs_qr_wrap.set_visible(False)

@@ -13,11 +13,11 @@ mars_run_binding("SUPER+W") runs it.
 import json
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from mars_shell.shared import hypr
 
-from .results import WORD, Result, best
+from .results import WORD, Result, Text, best
 from .things import FILLER
 
 GLYPH = "\U000F030C"  # a keyboard
@@ -55,6 +55,14 @@ class Shortcut:
     description: str
     keys: list[str]     # as hypr/shortcuts.lua names them: "SUPER+SHIFT+code:10"
     shown: list[str]    # as people read them: "Super+Shift+1"
+    fields: list = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self):
+        # its description, and each two of its words run together ("fullscreen": Force
+        # full screen), ready for best()
+        words_of = self.description.lower().split()
+        pairs = " ".join(a + b for a, b in zip(words_of, words_of[1:]))
+        self.fields = [(Text(self.description), 1.0), (Text(pairs), 0.95)]
 
 
 def load() -> list[Shortcut]:
@@ -96,16 +104,12 @@ def match(shortcuts: list[Shortcut], words: list[str]) -> list[Result]:
     if not asked and sum(len(t) for t in terms) < 3:
         return []  # "f", "te": an app's first letters, not a question about keys
     stems = [stem(t) for t in terms]
+    # the words as typed, without their endings ("picker": Pick a color), and run together
+    # ("screen shot": Screenshot); the best of them
+    tries = [(terms, 1.0), (stems, 0.95)] + [(["".join(terms)], 0.95)] * (len(terms) > 1)
     out = []
     for s in shortcuts:
-        # its words, and each two run together ("fullscreen": Force full screen)
-        words_of = s.description.lower().split()
-        pairs = " ".join(a + b for a, b in zip(words_of, words_of[1:]))
-        fields = [(s.description, 1.0), (pairs, 0.95)]
-        # the words as typed, without their endings ("picker": Pick a color), and run
-        # together ("screen shot": Screenshot); the best of them
-        tries = [(terms, 1.0), (stems, 0.95)] + [(["".join(terms)], 0.95)] * (len(terms) > 1)
-        scores = [sc * w for t, w in tries if (sc := best(t, fields, loose=False)) is not None]
+        scores = [sc * w for t, w in tries if (sc := best(t, s.fields, loose=False)) is not None]
         score = max(scores, default=None)
         if score is not None and (asked or score >= WORD_OR_BETTER):
             out.append(result(s, score * (ASKED_WEIGHT if asked else WEIGHT)))
