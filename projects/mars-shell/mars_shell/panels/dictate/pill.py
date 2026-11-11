@@ -31,7 +31,7 @@ TEXT_FADE = 28        # px over which words sliding off the left fade out
 EDGE_FADE = 14        # ...and the newest, still coming in on the right
 GLOW_BLUR = 18.0      # px: how far the light around the pill spreads
 GLOW_REST = 0.2       # its strength in silence, of a full voice's
-GLOW_ALPHA = 0.55     # its strongest
+GLOW_ALPHA = 0.68     # its strongest
 CHIP_H = 26           # a message's action (Undo): a chip at the pill's end...
 CHIP_INSET = 7        # ...this far in from it (corners nest: 20 - 7 = 13, the chip's radius)
 CHIP_PAD = 11
