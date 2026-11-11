@@ -24,7 +24,13 @@ Status (2026-11-11):
     `\1preedit`.
   - Other apps get everything typed at key up by wtype. Their live text would need the
     indicator (`indicator.live()`).
-- Memory (measured: speech to text 1.9 GB, cleanup 3.5 GB):
+- Memory (measured: speech to text ~1.0–1.3 GB, cleanup 2.3 GB; before shrinking 1.9 and
+  3.4 GB):
+  - Shrunk (2026-11-11): the speech encoder's weights are 8-bit (quantize.py, OpenVINO
+    only; identical transcripts on 10 clips, a bit faster). Cleanup runs text-only with our
+    own loop instead of VLMPipeline: no vision models, and the word table read on the
+    CPU from the file (mmap). Same 14/14; cleanup loads in ~2 s (was 5.7–8.8 s). The 2B
+    model was tried again: 9/14, still not good enough.
   - Speech to text loads at start and stays.
   - Cleanup loads once a correction or list word is heard (~5–10 s, while you talk; a
     correction at the very end waits for it) and goes after 10 idle minutes. Plain
@@ -83,7 +89,7 @@ Status (2026-11-11):
 
 | Step | Model | Time |
 |---|---|---|
-| Speech to text | Parakeet TDT 0.6B v3 (fp16 encoder on GPU, int8 decoder on CPU) | 43–93 ms for 4–12 s of speech |
+| Speech to text | Parakeet TDT 0.6B v3 (8-bit encoder on GPU, int8 decoder on CPU) | 40–90 ms for 4–12 s of speech |
 | Cleanup | Qwen3.5-4B int4 (GPU, openvino-genai) | first word ~300 ms, done 0.5–1.3 s |
 | Load, from the compiled cache | both, in parallel | ~2.6 s (first ever compile: ~40 s) |
 
@@ -143,7 +149,7 @@ second press within 0.4 s of it starts hands-free.
   - Builds the venv at `~/.local/share/mars-dictate/venv` when requirements.txt or the
     system Python version changed; a new Python breaks a venv.
   - Downloads the models into `~/.local/share/mars-dictate/models` (~5 GB, checked) and
-    converts the encoder to fp16.
+    converts the encoder to 8-bit weights (quantize.py).
   - Compiles both models once, so the first real use doesn't wait ~40 s.
   - Runs detached and notifies when ready; the setup run doesn't wait on a 5 GB download.
 - `tests/cases.txt` plus a check script: the cleanup sentences (corrections, real apologies,
@@ -189,7 +195,7 @@ template (Restart=always, graphical-session).
 
 - Same path as everything else: `git pull` + SUPER+SHIFT+R.
 - She gets the ~5 GB download in the background, and the Copilot key change.
-- While the models are loaded they use ~4–5 GB of RAM. Check how much RAM her laptop has
+- While the models are loaded they use ~3.7 GB of RAM (speech to text alone ~1–1.3 GB). Check how much RAM her laptop has
   before shipping; this one has 30 GB.
 
 ## Order

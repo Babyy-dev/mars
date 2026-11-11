@@ -1,7 +1,8 @@
 """Speech to text: Parakeet TDT 0.6B v3.
 
-Three parts: the mel features (nemo128.onnx, onnxruntime, CPU), the encoder (fp16, OpenVINO,
-GPU) and the token-by-token decoder (int8, onnxruntime, CPU). 43–93 ms for 4–12 s of speech.
+Three parts: the mel features (nemo128.onnx, onnxruntime, CPU), the encoder (8-bit weights
+from quantize.py, OpenVINO, GPU) and the token-by-token decoder (int8, onnxruntime, CPU).
+40–90 ms for 4–12 s of speech.
 
 The decoder is steered toward the user's own words (words.steering(): "Judy", "Hyprland"):
 see Steer. It hears them right in the first place, a mishearing it never made before too.
@@ -114,7 +115,7 @@ class Transcriber:
         cpu = ["CPUExecutionProvider"]
         self.features = rt.InferenceSession(str(PARAKEET / "nemo128.onnx"), opts, providers=cpu)
         self.decoder = rt.InferenceSession(str(PARAKEET / "decoder_joint-model.int8.onnx"), opts, providers=cpu)
-        self.encoder = core.compile_model(str(PARAKEET / "encoder-fp16.xml"), device)
+        self.encoder = core.compile_model(str(PARAKEET / "encoder-int8.xml"), device)
         self.request = self.encoder.create_infer_request()
         self.lock = threading.Lock()  # the background warm-up and a dictation share the request
         self.steer, self.steering = None, None  # Steer for the phrases in self.steering

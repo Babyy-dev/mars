@@ -89,7 +89,15 @@ def fix_simple(text):
         if _kind(a) == "number" and ua and ua.group(2) and ub and not ub.group(2):
             return f"{b}{ua.group(1)}{ua.group(2)}"
         return b
-    return SIMPLE.sub(swap, rejoin(text)) if SIMPLE.search(rejoin(text)) else text
+    joined = rejoin(text)
+    if not SIMPLE.search(joined):
+        return text
+    out = SIMPLE.sub(swap, joined)
+    # "move it to five? Sorry, six tomorrow.": the question mark went with the corrected
+    # part (rejoin made it a comma); the sentence is still a question
+    if re.search(rf"\?\s+(?:no[,.]?\s+)?(?:{CORRECTION})\b", text, re.I):
+        out = re.sub(r"\.(\s|$)", r"?\1", out, count=1)
+    return out
 
 
 SENTENCE = re.compile(r"(?<=[.?!])\s+(?=\S)")
@@ -196,15 +204,39 @@ def unexplained(raw, cleaned):
 
 
 class Cleaner:
+    """Qwen3.5-4B, text only, with our own generation loop rather than openvino-genai's
+    VLMPipeline, which loads the vision models too.
+    - The language model (int4) runs on the GPU, and its last layer only for the last
+      position: the loop needs nothing else, and the whole prompt's logits would be ~600 MB.
+    - The word table (int8, 636 MB) is a lookup: it runs on the CPU straight from the
+      file (mmap), so its pages are cache the kernel can take back, not memory held.
+    3.4 GB → ~2.3 GB, the same output (tests/cases.txt)."""
+
     def __init__(self, device="GPU"):
+        import numpy as np
+        import openvino as ov
+        import openvino.opset13 as ops
         import openvino_genai as og
 
-        self.pipe = og.VLMPipeline(str(QWEN), device, CACHE_DIR=str(CACHE))
-        self.tokenizer = self.pipe.get_tokenizer()
-        self.config = og.GenerationConfig()
-        self.config.max_new_tokens = 400
-        self.config.do_sample = False
-        self.config.apply_chat_template = False
+        self.np = np
+        core = ov.Core()
+        core.set_property({"CACHE_DIR": str(CACHE)})
+        self.tokenizer = og.Tokenizer(str(QWEN))
+        lm = core.read_model(str(QWEN / "openvino_language_model.xml"))
+        head = lm.outputs[0].get_node().input(0).get_source_output().get_node()
+        while head.get_type_name() != "MatMul":  # the lm_head
+            head = head.input(0).get_source_output().get_node()
+        i64 = lambda v: ops.constant(np.array([v], np.int64))
+        last = ops.slice(head.input(0).get_source_output(), i64(-1), i64(np.iinfo(np.int64).max), i64(1), i64(1))
+        head.input(0).replace_source_output(last.output(0))
+        self.lm = core.compile_model(lm, device).create_infer_request()
+        self.embed = core.compile_model(str(QWEN / "openvino_text_embeddings_model.xml"), "CPU",
+                                        {"ENABLE_MMAP": True}).create_infer_request()
+        self.stop = {self.tokenizer.get_eos_token_id()}
+        for token in ("<|im_end|>", "<|endoftext|>"):
+            ids = self.tokenizer.encode(token, add_special_tokens=False).input_ids.data.reshape(-1)
+            if len(ids) == 1:
+                self.stop.add(int(ids[0]))
         self.lock = threading.Lock()  # the background warm-up and a dictation share it
 
     def prompt(self, text):
@@ -216,9 +248,33 @@ class Cleaner:
         return self.tokenizer.apply_chat_template(messages, add_generation_prompt=True,
                                                   extra_context={"enable_thinking": False})
 
+    def generate(self, prompt, max_new=400):
+        """Greedy: the prompt in one pass, then a token at a time (the model keeps its own
+        cache, reset per prompt)."""
+        np = self.np
+        feed = self.tokenizer.encode(prompt, add_special_tokens=False).input_ids.data.astype(np.int64)
+        self.lm.reset_state()
+        out, start = [], 0
+        while len(out) < max_new:
+            n = feed.shape[1]
+            logits = self.lm.infer({
+                "inputs_embeds": self.embed.infer({0: feed})[0],
+                "attention_mask": np.ones((1, start + n), np.int64),
+                # text only: the same position in all four rotary rows
+                "position_ids": np.broadcast_to(np.arange(start, start + n, dtype=np.int64), (4, 1, n)).copy(),
+                "beam_idx": np.zeros(1, np.int32),
+            })["logits"]
+            token = int(logits[0, -1].argmax())
+            if token in self.stop:
+                break
+            out.append(token)
+            start += n
+            feed = np.array([[token]], np.int64)
+        return self.tokenizer.decode(out, skip_special_tokens=True)
+
     def __call__(self, text):
         with self.lock:
-            out = self.pipe.generate(self.prompt(text), generation_config=self.config).texts[0]
+            out = self.generate(self.prompt(text))
         return out.replace("<think>", "").replace("</think>", "").strip()
 
     def warm(self):

@@ -20,7 +20,7 @@ After a dictation typed into a field, the field is looked at for LEARN_S: a word
 swaps for one that sounds like it ("Rhea" → "Judy") goes into their word list (words.py),
 and is written their way from then on. A notification says so, with Undo.
 
-Memory (measured: speech to text 1.9 GB, cleanup 3.5 GB; the GPU uses system RAM):
+Memory (measured: speech to text ~1.0–1.3 GB, cleanup 2.3 GB; the GPU uses system RAM):
 - Speech to text loads when the daemon starts and stays, so a key press never waits.
 - Cleanup loads once a correction or a list word is heard (session.py), while the user
   talks, and goes after CLEANUP_IDLE. Only those need it, and nothing is typed before its

@@ -38,7 +38,7 @@ fi
   "$venv/bin/python" -c 'import sys; from openvino_telemetry.opt_in_out import main; sys.argv[1:] = ["--opt_out"]; main()' >/dev/null
 
 # The models. The first download needs room for the fp32 speech encoder as well (dropped
-# once converted).
+# once converted to 8-bit).
 first=0
 [ -e "$data/ready" ] || first=1
 if [ $first = 1 ] && [ "$(df --output=avail -BM "$data" | tail -1 | tr -dc 0-9)" -lt 9000 ]; then
@@ -52,18 +52,24 @@ if [ $first = 1 ] || [ "$(cat "$data/models.stamp" 2>/dev/null)" != "$models_wan
   echo "$models_want" >"$data/models.stamp"
 fi
 
+# The speech encoder with 8-bit weights (mars_dictate/quantize.py: half of fp16's 1.2 GB,
+# the same transcripts), from the download, or from the fp16 one an older install made
 parakeet=$data/models/parakeet-tdt-0.6b-v3
-if [ ! -e "$parakeet/encoder-fp16.xml" ]; then
-  echo "converting the speech encoder to fp16"
-  "$venv/bin/python" - "$parakeet" <<'EOF' || fail "couldn't convert the speech model"
-import sys, openvino as ov
-d = sys.argv[1]
-ov.save_model(ov.convert_model(f"{d}/encoder-model.onnx"), f"{d}/encoder-new.xml", compress_to_fp16=True)
-EOF
-  mv "$parakeet/encoder-new.bin" "$parakeet/encoder-fp16.bin"
-  mv "$parakeet/encoder-new.xml" "$parakeet/encoder-fp16.xml"
+converted=0
+if [ ! -e "$parakeet/encoder-int8.xml" ]; then
+  echo "converting the speech encoder to 8-bit weights"
+  src=$parakeet/encoder-model.onnx
+  [ -e "$parakeet/encoder-fp16.xml" ] && src=$parakeet/encoder-fp16.xml
+  PYTHONPATH=$here "$venv/bin/python" -m mars_dictate.quantize "$src" "$parakeet/encoder-new.xml" ||
+    fail "couldn't convert the speech model"
+  mv "$parakeet/encoder-new.bin" "$parakeet/encoder-int8.bin"
+  mv "$parakeet/encoder-new.xml" "$parakeet/encoder-int8.xml"
+  converted=1
 fi
-rm -f "$parakeet/encoder-model.onnx" "$parakeet/encoder-model.onnx.data"
+rm -f "$parakeet/encoder-model.onnx" "$parakeet/encoder-model.onnx.data" \
+  "$parakeet/encoder-fp16.xml" "$parakeet/encoder-fp16.bin"
+# the cleanup model runs text-only (cleanup.py): an older install's vision parts can go
+rm -f "$data"/models/qwen3.5-4b-int4/openvino_vision_* "$data"/models/qwen3.5-4b-int4/openvino_mtp_*
 
 # Compile both for the GPU once (cached in ~/.cache/mars-dictate), on first install and
 # when the venv (OpenVINO) changed
@@ -73,8 +79,10 @@ if [ $first = 1 ] || [ $rebuilt = 1 ]; then
 fi
 
 touch "$data/ready"
-# the service waits for "ready"; one already running on an old venv's libraries restarts
-if [ $rebuilt = 1 ]; then
+# The service waits for "ready". One already running restarts if it's on an old venv's
+# libraries, or a model changed under it: setup.sh restarts it for new code at once, and
+# that code may want a model this run only now made.
+if [ $rebuilt = 1 ] || [ $converted = 1 ]; then
   systemctl --user restart mars-dictate.service
 else
   systemctl --user start mars-dictate.service
