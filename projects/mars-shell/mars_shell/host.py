@@ -71,11 +71,12 @@ PANELS = {
     "setup": "mars_shell.panels.setup:SetupPanel",
     "launcher": "mars_shell.panels.launcher.panel:LauncherPanel",
     "calendar": "mars_shell.panels.calendar.panel:CalendarPanel",
+    "dictate": "mars_shell.panels.dictate.panel:DictatePanel",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up);
 # the bar first, and it shows itself
-PRELOAD = ("bar", "osd", "emoji", "notifications", "polkit", "launcher")
+PRELOAD = ("bar", "osd", "dictate", "emoji", "notifications", "polkit", "launcher")
 
 try:
     _malloc_trim = ctypes.CDLL("libc.so.6").malloc_trim

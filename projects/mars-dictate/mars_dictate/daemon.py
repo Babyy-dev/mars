@@ -222,8 +222,8 @@ class Daemon:
 
     def _live(self, session):
         """A unit finished or the words in progress changed (session threads)."""
-        indicator.live(session.live())
         if not getattr(session, "into_field", False):  # set just after the session starts
+            indicator.live(session.live())  # nowhere else to see them: the panel shows them
             return
         with session.live_lock:
             if not session.recording:
@@ -233,6 +233,7 @@ class Daemon:
                 if not insert.commit(ready):
                     session.into_field = False  # focus left the field: the rest at key up
                     session.handed += ready
+                    indicator.live(session.live())
                     return
                 session.shown = ""  # a commit clears the preedit
             rest = settle(session.shown, session.untyped())
@@ -240,7 +241,8 @@ class Daemon:
                 session.shown = rest
 
     def _keep_showing(self, session):
-        """The stand-in indicator leaves 1.5 s after its last message: repeat it."""
+        """Shows listening; the OSD stand-in leaves 1.5 s after its last message, so for
+        it, repeats it."""
         if self.session is session:
             indicator.show("loading" if not self.models.ready.is_set() else
                            "hands-free" if session.hands_free else "listening")
@@ -248,7 +250,8 @@ class Daemon:
             indicator.show("working")
         else:
             return
-        threading.Timer(1.0, self._keep_showing, (session,)).start()
+        if indicator.repeats() or not self.models.ready.is_set():  # (loading -> listening)
+            threading.Timer(1.0 if indicator.repeats() else 0.2, self._keep_showing, (session,)).start()
 
     def stop(self):
         """Key up."""
@@ -317,8 +320,10 @@ class Daemon:
             self.working -= 1
             if not via:
                 indicator.show("failed")
-            else:
+            elif via == "nothing heard":
                 indicator.hide()
+            else:
+                indicator.done()
             self.last_used = time.monotonic()
             # Timings only: what was said stays out of the journal.
             log(f"{session.rec.held():.1f} s held: {summary}; typed via {via} "

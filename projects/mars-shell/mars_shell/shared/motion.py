@@ -12,8 +12,8 @@ import math
 
 from gi.repository import GLib, Graphene, Gsk, Gtk
 
-from .spring import (ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, PRESS, SNAP, STRETCH,  # noqa: F401
-                     TRACK, WOBBLE, Spring, stiffness)
+from .spring import (AURA, ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, PRESS, SNAP,  # noqa: F401
+                     STRETCH, TRACK, VOICE, WOBBLE, Envelope, Spring, stiffness)
 from .tokens import BLUR, CARD
 
 PRESS_SCALE = 0.92  # how far a pressed control sinks (press())

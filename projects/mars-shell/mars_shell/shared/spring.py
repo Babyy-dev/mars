@@ -59,3 +59,33 @@ STRETCH = (0.275, 0.37)  # a rubber band let go (the OSD pulled past its end): b
 TRACK = (0.168, 1.0)   # a level following a finger: closely, still not a jump
 LEAD = (0.22, 1.0)     # the front edge of a pill sliding to a new place (the bar's workspace)...
 TRAIL = (0.38, 1.0)    # ...and its back edge, behind it: it stretches as it goes, then gathers
+
+
+class Envelope:
+    """A level that follows a jumpy input (a microphone's): it rises toward a louder input
+    in about `attack` s and sinks toward a quieter one in about `release` s (one-pole, per
+    step), so speech reads as lively and silence settles gently instead of dropping."""
+
+    def __init__(self, attack: float, release: float, value: float = 0.0):
+        self.attack, self.release = attack, release
+        self.value = self.target = value
+
+    @classmethod
+    def feel(cls, feel: tuple[float, float], value: float = 0.0) -> "Envelope":
+        return cls(*feel, value=value)
+
+    def jump(self, value: float) -> None:
+        self.value = self.target = value
+
+    def step(self, dt: float) -> bool:
+        tau = self.attack if self.target > self.value else self.release
+        self.value += (self.target - self.value) * (1 - math.exp(-dt / tau))
+        if abs(self.target - self.value) < 1e-3:
+            self.value = self.target
+            return False
+        return True
+
+
+# Envelope feels, as (attack s, release s)
+VOICE = (0.025, 0.22)  # a voice's loudness: up with each syllable, down between words
+AURA = (0.08, 0.45)    # a glow that swells with a voice: slower both ways, no flicker

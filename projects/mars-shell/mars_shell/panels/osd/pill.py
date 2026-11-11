@@ -10,6 +10,7 @@ import gi
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango, PangoCairo  # noqa: E402
 
+from mars_shell.shared.icons import SymbolicIcons  # noqa: E402
 from mars_shell.shared.tokens import BODY, FONT_TEXT_NAME, TRACK_ALPHA  # noqa: E402
 
 from . import icons  # noqa: E402
@@ -58,7 +59,7 @@ class Pill(Gtk.Widget):
         super().__init__(css_classes=["glass", "pill"])
         self.osd = osd
         self.fg = (1.0, 1.0, 1.0)
-        self.icons = {}  # theme icon name -> paintable, for the current colors
+        self.icons = SymbolicIcons(self)
         self.font = Pango.FontDescription.from_string(f"{FONT_TEXT_NAME} Semi-Bold")
         self.font.set_absolute_size(BODY * Pango.SCALE)
         self.tnum = Pango.AttrList()
@@ -126,18 +127,7 @@ class Pill(Gtk.Widget):
             snapshot.restore()
 
     def theme_icon(self, snapshot: Gtk.Snapshot, name: str, x: float, y: float) -> None:
-        paintable = self.icons.get(name)
-        if paintable is None:
-            theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
-            paintable = self.icons[name] = theme.lookup_icon(
-                name, None, ICON, self.get_scale_factor(), Gtk.TextDirection.NONE,
-                Gtk.IconLookupFlags.FORCE_SYMBOLIC)
-        fg = Gdk.RGBA()
-        fg.red, fg.green, fg.blue, fg.alpha = (*self.fg, 1.0)
-        snapshot.save()
-        snapshot.translate(Graphene.Point().init(x, y))
-        paintable.snapshot_symbolic(snapshot, ICON, ICON, [fg])
-        snapshot.restore()
+        self.icons.draw(snapshot, name, x, y, ICON, self.fg)
 
     def slashed_icon(self, snapshot: Gtk.Snapshot, name: str, x: float, y: float, t: float) -> None:
         """A theme icon with a slash drawn t of the way through it, a gap either side."""
