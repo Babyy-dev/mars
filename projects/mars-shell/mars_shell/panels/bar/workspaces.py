@@ -43,6 +43,7 @@ class Workspaces(Gtk.Widget):
         self.right = Spring.feel(LEAD, 0.0)
         self.placed = False  # the pill has been put somewhere (the first set() jumps)
         self.following = None  # (workspace id, 0..1): a swipe toward it is under way (follow())
+        self.width_seen = None  # the width the strip was last centred in (do_size_allocate)
         self.ticker = Ticker(self, self.step)
         click = Gtk.GestureClick()
         click.connect("released", self.on_click)
@@ -201,6 +202,16 @@ class Workspaces(Gtk.Widget):
         return h, h, -1, -1
 
     def do_size_allocate(self, width, height, baseline):
+        # The strip is centred in the width it's given, so a new width moves every label by
+        # half the change, and the pill has to move with them. When a slot is added or
+        # dropped, set() aims the pill before that width arrives, and the pill is already
+        # moving, so the re-aim below doesn't run.
+        dx = (width - self.width_seen) / 2 if self.width_seen is not None else 0.0
+        self.width_seen = width
+        if self.placed and dx:
+            for edge in (self.left, self.right):
+                edge.value += dx
+                edge.target += dx
         if self.placed and not self.ticker.running and not self.following:
             self.aim(jump=True)  # the strip was re-centred (the bar's other parts changed)
 
