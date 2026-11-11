@@ -8,14 +8,13 @@ import time
 from gi.repository import Gdk, GLib, Gtk
 
 from mars_shell.panel import Panel
-from mars_shell.panels.bar.panel import clock_span
 from mars_shell.panels.launcher import timers
 from mars_shell.panels.launcher.when import left_text
 from mars_shell.shared.rows import GLYPH_BACK, GLYPH_NEXT, Group, Pages, Row, box, label
 from mars_shell.shared.spawn import launch
 from mars_shell.shared.spinner import Spinner
 from mars_shell.shared.tokens import CONTROL, HOVER_BARE, SELECTED, SLIDE_MS, SMALL, TERTIARY_ALPHA
-from mars_shell.shared.window import GAP, popover
+from mars_shell.shared.window import popover
 
 from . import events
 
@@ -197,9 +196,6 @@ class CalendarPanel(Panel):
     # ── open and close ──
 
     def on_show(self, args):
-        span = clock_span()
-        if span:  # grows out of the clock
-            self.presence.origin = (min(1.0, max(0.0, (span[0] + span[1] / 2 - GAP) / WIDTH)), 0.0)
         self.today = dt.date.today()
         self.armed = self.armed_cal = None
         self.pages.jump("main")

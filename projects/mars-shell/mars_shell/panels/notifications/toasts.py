@@ -5,12 +5,11 @@ entrance (Presence) and the others make room; hovering any of them holds them al
 Its own layer, sized to the stack, keyboard-less, so typing never stops for a toast;
 only the cards themselves take clicks (input region)."""
 
-import cairo
 from gi.repository import GLib, Gtk
 
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.tokens import SHADOW_PACKED_ROOM, SLIDE_MS
-from mars_shell.shared.window import BAR_HEIGHT, LIFT, layer_window, set_margin
+from mars_shell.shared.window import BAR_HEIGHT, LIFT, clicks_only_on, layer_window, set_margin
 
 from .card import Card
 
@@ -166,14 +165,4 @@ class Toasts:
 
     def update_region(self) -> bool:
         """Only the cards take clicks; the shadow room around them passes them through."""
-        surface = self.win.get_surface()
-        if surface is None:
-            return GLib.SOURCE_REMOVE
-        region = cairo.Region()
-        for toast in self.items.values():
-            ok, b = toast.card.compute_bounds(self.win)
-            if ok and b.size.width > 0 and b.size.height > 0:
-                region.union(cairo.RectangleInt(int(b.origin.x), int(b.origin.y),
-                                                int(b.size.width) + 1, int(b.size.height) + 1))
-        surface.set_input_region(region)
-        return GLib.SOURCE_REMOVE
+        return clicks_only_on(self.win, [t.card for t in self.items.values()])

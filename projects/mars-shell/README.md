@@ -54,7 +54,7 @@ mars_shell/
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
                  (also bar, calendar, launcher, emoji, osd, media, wifi, bluetooth, sound,
-                 vpn, notifications, polkit)
+                 vpn, notifications, polkit, claude)
 ```
 
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel
@@ -103,7 +103,8 @@ it to `shared/` as a variant and let the panel opt in.
   `.minor` for a small quiet one beside text. Nothing else (no 10 px). Section headers
   are Title Case, 12 px semibold, secondary color.
 - **Color:** selection and focus are a soft tint of @fg. @accent means "on" (switches,
-  checks, a connected badge, a primary button, the caret). The tints are tokens: HOVER
+  checks, a connected badge, a primary button, the caret). @orange means "waiting on you" (a Claude
+  session asking). The tints are tokens: HOVER
   (added to a resting fill), HOVER_BARE (a bare control), FILL, SELECTED (chosen, or
   pressed), TRACK_ALPHA (a level's empty part), QUIET_ALPHA (disabled, vacant).
 - **Motion:** only `shared/motion.py`: springs with named feels (spring.py; never raw
@@ -123,5 +124,5 @@ it to `shared/` as a variant and let the panel opt in.
   `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
   chrome: never write the reset in a panel), `pill` (`.large` for a row of actions), `primary`, `icon`, `plain`
   (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round
-  toggle), `ask`; and `popover()` (the card under the bar), Group/Row, Pages. A widget that paints
+  toggle; `.alert` red, `.attention` orange: something waiting on you), `ask`; and `popover()` (the card under the bar), Group/Row (a lead glyph, or an app's icon: `icon=`), Pages. A widget that paints
   its own contents draws theme icons through `SymbolicIcons` (shared/icons.py).

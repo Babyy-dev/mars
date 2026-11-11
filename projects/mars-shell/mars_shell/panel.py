@@ -25,6 +25,9 @@ class Panel:
     animate_leave = True
     # a sheet over the whole screen, frosted: shared.frost under its own (clear) layer
     frosted = False
+    # popover() sets it: puts the card under the bar icon that opens it (each open, once
+    # the panel's on_show has filled it in, so it's measured at the width it opens at)
+    hang = None
 
     def __init__(self, host):
         self.host = host
@@ -99,6 +102,8 @@ class Panel:
         self.shown = True
         if not reopening:
             self.on_show(list(args))
+            if self.hang is not None:
+                self.hang()
         if self.frosted:
             if self.frost is None:
                 self.frost = Frost(self.host)

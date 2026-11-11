@@ -1,0 +1,21 @@
+#!/bin/sh
+# hypridle's last step (hypridle.conf): sleep after a while away, but not on the music, and
+# not while Claude is still at work. mars-shell keeps $dir/claude-busy while a Claude Code
+# session works (panels/claude/awake.py); then this only notes that sleep is due, and
+# mars-shell sleeps once the work is done, if you're still away. A low battery sleeps anyway.
+# (Only the idle sleep waits: the lid, the power key and Sleep in the session panel don't.)
+dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mars-shell
+playerctl -a status 2>/dev/null | grep -q Playing && exit 0
+low() {
+    for b in /sys/class/power_supply/BAT*; do
+        [ "$(cat "$b/status" 2>/dev/null)" = Discharging ] && [ "$(cat "$b/capacity" 2>/dev/null || echo 100)" -lt 15 ] && return 0
+    done
+    return 1
+}
+# (the file counts only while mars-shell runs: one it left behind holds nothing)
+alive() { kill -0 "$(cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mars-shell.pid" 2>/dev/null)" 2>/dev/null; }
+if [ -e "$dir/claude-busy" ] && alive && ! low; then
+    touch "$dir/sleep-due"
+    exit 0
+fi
+exec mars-sleep

@@ -1,6 +1,7 @@
 """Layer-shell windows, set up the same way for every panel; and app_window(), a normal one."""
 
-from gi.repository import Gdk, Gtk
+import cairo
+from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 from .motion import Presence
@@ -61,6 +62,24 @@ def on_click_outside(area: Gtk.Widget, callback) -> None:
     area.add_controller(click)
 
 
+def clicks_only_on(win: Gtk.Window, widgets) -> bool:
+    """Let only these widgets take clicks; the rest of the window (the room around cards
+    for their shadows) passes them through to whatever is under it. A layer that pops up
+    over your work (toasts, the Claude pop-up) calls this whenever its cards move or
+    resize. Returns SOURCE_REMOVE, so it can go straight to GLib.idle_add."""
+    surface = win.get_surface()
+    if surface is None:
+        return GLib.SOURCE_REMOVE
+    region = cairo.Region()
+    for widget in widgets:
+        ok, b = widget.compute_bounds(win)
+        if ok and b.size.width > 0 and b.size.height > 0:
+            region.union(cairo.RectangleInt(int(b.origin.x), int(b.origin.y),
+                                            int(b.size.width) + 1, int(b.size.height) + 1))
+    surface.set_input_region(region)
+    return GLib.SOURCE_REMOVE
+
+
 def set_margin(win: Gtk.Window, edge: str, px: int) -> None:
     LayerShell.set_margin(win, EDGES[edge], px)
 
@@ -84,23 +103,52 @@ def set_monitor(win: Gtk.Window, connector: str | None) -> None:
 
 def popover(panel, card: Gtk.Widget, *, side: str = "end", origin=None) -> Gtk.Box:
     """The usual panel: a transparent full-screen layer (mars-<panel.name>) with `card`
-    hanging under the bar at its right (side="end") or left ("start") end, growing out of
-    that top corner (origin: another one, as Presence takes it), and a click anywhere
-    else closing it, like a popover. Sets panel.win and panel.presence; returns the root
+    hanging under the bar, and a click anywhere else closing it, like a popover. Each open
+    it hangs centred under the bar icon that opens it (hang(), from Panel.show), growing
+    out of that icon; with no such icon showing (the bar hidden, say) it hangs at the bar's
+    right (side="end") or left ("start") end, growing out of that top corner (origin:
+    another one, as Presence takes it). Sets panel.win and panel.presence; returns the root
     (for something else on the layer)."""
     win = panel.win = layer_window(panel.host, panel.name)
     root = Gtk.Box()
     win.set_child(root)
     on_click_outside(root, panel.hide)
     end = side == "end"
-    presence = panel.presence = Presence(card, origin=origin or ((1.0 if end else 0.0), 0.0), lift=LIFT)
+    corner = origin or ((1.0 if end else 0.0), 0.0)
+    presence = panel.presence = Presence(card, origin=corner, lift=LIFT)
     presence.set_hexpand(True)
-    presence.set_halign(Gtk.Align.END if end else Gtk.Align.START)
     presence.set_valign(Gtk.Align.START)
     presence.set_margin_top(BAR_HEIGHT + GAP)
-    if end:
-        presence.set_margin_end(GAP)
-    else:
-        presence.set_margin_start(GAP)
+    at_side(presence, end, GAP)
     root.append(presence)
+    panel.hang = lambda: hang(panel, end, corner)
     return root
+
+
+def at_side(presence: Gtk.Widget, end: bool, margin: int) -> None:
+    """Hang it `margin` px in from the right (end) or left edge of the screen; held by that
+    edge, it grows away from it as it widens."""
+    presence.set_properties(halign=Gtk.Align.END if end else Gtk.Align.START,
+                            margin_end=margin if end else 0, margin_start=0 if end else margin)
+
+
+def hang(panel, end: bool, corner) -> None:
+    """Put a popover() card centred under the bar icon that opens its panel (the bar's
+    icon_span()), kept GAP in from the screen's edges, growing out of the icon. A card under
+    the right half of the bar is held by its right edge, so it widens leftward, as the
+    screen's right edge would make it; under the left half by its left edge. No such
+    icon: back to its corner."""
+    presence = panel.presence
+    bar = panel.host.panels.get("bar")
+    span = bar.icon_span(panel.name) if hasattr(bar, "icon_span") else None
+    width = presence.child.measure(Gtk.Orientation.HORIZONTAL, -1)[1] if span else 0
+    if not width:
+        at_side(presence, end, GAP)
+        presence.origin = corner
+        return
+    left, icon_width, screen, aim = span
+    centre = left + icon_width / 2
+    x = max(GAP, min(round(centre - width / 2), round(screen - width - GAP)))  # the card's left edge
+    right_half = centre > screen / 2
+    at_side(presence, right_half, round(screen - x - width) if right_half else x)
+    presence.origin = (min(1.0, max(0.0, (aim - x) / width)), 0.0)

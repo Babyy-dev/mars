@@ -43,6 +43,8 @@ button.badge label {{ font-family: {FONT_MONO}; font-size: 15px; color: alpha(@f
 .badge.on, .lead.badge.on, button.badge.on {{ background-color: @accent; color: @bg; }}
 button.badge.on label {{ color: @bg; }}
 .badge.alert, .lead.badge.alert {{ background-color: @red; color: @bg; }}
+/* waiting on you (a Claude session asking): orange, apart from @accent's "on" */
+.badge.attention, .lead.badge.attention {{ background-color: @orange; color: @bg; }}
 button.badge:hover {{ background-color: alpha(@fg, {BADGE_ALPHA + HOVER}); }}
 button.badge.on:hover {{ background-color: shade(@accent, 1.08); }}
 

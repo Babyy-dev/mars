@@ -1,10 +1,10 @@
 """The bar: one per monitor, along the top, in the host (it replaced waybar).
 
-  [logo] [clock] [♪ title]        [workspaces]        [rec] [vpn] [wifi] [vol] [bt] [cpu] [battery]
+  [logo] [claude] [clock] [♪ title]        [workspaces]        [rec] [vpn] [wifi] [vol] [bt] [cpu] [battery]
 
 Everything in it follows events (sources.py, shared/hypr.py, shared/audio.py, the media
 players): nothing polls. The panels it opens are in this process, so a click opens one
-in a frame and the media panel knows exactly where the title is (media_span()).
+in a frame, hanging under the icon that opened it (icon_span(), for popover()).
 """
 
 import os
@@ -15,6 +15,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 from mars_shell.panel import Panel
+from mars_shell.panels.claude.bar import CSS as CLAUDE_CSS, Feed as ClaudeFeed, Indicator as ClaudeIndicator
 from mars_shell.panels.media.bar import bar_label
 from mars_shell.panels.media.common import GLYPH as GLYPH_MEDIA, control
 from mars_shell.panels.media.players import PAUSED, PLAYING, Players, coalesced, identity
@@ -64,14 +65,14 @@ window {{ background-color: @bg; }}
 .logo {{ padding: 0 4px; }}
 .logo .glyph {{ font-size: 18px; }}
 .clock {{ padding: 0 6px; }}
-.media {{ padding: 0 6px; margin-left: 12px; }}
+.media {{ padding: 0 4px; }}  /* the same 16px between every item on the left */
 .media.paused {{ opacity: {TERTIARY_ALPHA + 0.05}; }}
 .media .glyph {{ margin-right: 6px; }}
 .vpn.off .glyph {{ color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .vpn.wait .glyph {{ color: @yellow; }}
 .vpn.blocked .glyph {{ color: @red; }}
 .battery .num {{ margin-left: 4px; }}
-.battery {{ padding: 0 4px; }}
+.battery {{ padding: 0 4px; margin-left: 4px; }}  /* no fixed slot: the icons' gap before it */
 .battery.warning .glyph, .battery.warning .num {{ color: @yellow; }}
 .battery.critical .glyph, .battery.critical .num {{ color: @red; }}
 .recording {{
@@ -84,33 +85,20 @@ window {{ background-color: @bg; }}
 .recording .glyph.beat {{ opacity: 0.45; }}
 .workspaces {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; }}
 .tip {{ font-size: {CAPTION}px; }}
-"""
-
-_bar = None  # the BarPanel, once built: media/place.py asks it where the title is
-
-
-def media_span() -> tuple[float, float] | None:
-    """(left, width) of the song title's module on the focused monitor's bar, in logical px
-    from that monitor's left edge; None with no bar showing it."""
-    return _bar.media_span() if _bar else None
-
-
-def clock_span() -> tuple[float, float] | None:
-    """(left, width) of the clock on the focused monitor's bar, as media_span()."""
-    return _bar.span(lambda bar: bar.clock_module) if _bar else None
-
+""" + CLAUDE_CSS
 
 class Module(Gtk.Box):
-    """A clickable part of the bar: a glyph (which pops when it changes), maybe a number or
-    text after it. Left, middle and right clicks and the scroll wheel go to the callbacks."""
+    """A clickable part of the bar: a glyph (which pops when it changes), or a widget that
+    draws one (icon), maybe a number or text after it. Left, middle and right clicks and the
+    scroll wheel go to the callbacks."""
 
-    def __init__(self, name: str, glyph: str = "", *, text: bool = False, status: bool = True,
-                 click=None, middle=None, right=None, scroll=None):
+    def __init__(self, name: str, glyph: str = "", *, icon: Gtk.Widget | None = None, text: bool = False,
+                 status: bool = True, click=None, middle=None, right=None, scroll=None):
         # hexpand=False, set: the glyph expands inside its slot (centred in it), and that
         # mustn't spread up to the module, which would then take the bar's spare room
         super().__init__(css_classes=["module", name] + (["status"] if status else []), valign=Gtk.Align.CENTER,
                          hexpand=False)
-        self.label = Gtk.Label(label=glyph, css_classes=["glyph"], hexpand=True)
+        self.label = icon or Gtk.Label(label=glyph, css_classes=["glyph"], hexpand=True)
         self.nudge = Nudge(self.label, hexpand=True)  # (the label's own doesn't reach through Nudge)
         self.append(self.nudge)
         self.text = Gtk.Label(css_classes=["num"]) if text else None
@@ -135,8 +123,9 @@ class Module(Gtk.Box):
         if fn:
             fn()
 
-    def set(self, glyph: str, tooltip: str = "", state=(), text: str | None = None) -> None:
-        if glyph != self.glyph:
+    def set(self, glyph: str | None, tooltip: str = "", state=(), text: str | None = None) -> None:
+        """glyph None: as it is (an icon module draws its own)."""
+        if glyph is not None and glyph != self.glyph:
             if self.glyph is not None and self.get_mapped():
                 self.nudge.pop()
             self.glyph = glyph
@@ -170,6 +159,8 @@ class Bar:
                            click=lambda: host.dispatch(["toggle", "notifications"]))
         self.logo.set_tooltip_text("Notifications")
         start.append(self.logo)
+        self.claude = ClaudeIndicator(host, panel.claude)
+        start.append(self.claude.reveal)
         self.date = Gtk.Label()
         self.clock = Gtk.Label(css_classes=["num"])  # tabular: only the time changes
         clock = Gtk.Box(css_classes=["module", "clock"], valign=Gtk.Align.CENTER, spacing=6)
@@ -230,6 +221,16 @@ class Bar:
             end.append(module)
         root.set_end_widget(end)
 
+    def icon(self, panel: str) -> Gtk.Widget | None:
+        """The part of this bar that opens `panel`, if it's showing (its panel hangs under it)."""
+        widget = {"notifications": self.logo, "calendar": self.clock_module, "media": self.media,
+                  "claude": self.claude.module, "vpn": self.vpn, "wifi": self.network, "sound": self.sound,
+                  "bluetooth": self.bluetooth, "power": self.battery}.get(panel)
+        reveal = {"media": self.media_reveal, "claude": self.claude.reveal}.get(panel)
+        if widget is None or not widget.get_mapped() or (reveal and not reveal.get_child_revealed()):
+            return None
+        return widget
+
     @property
     def connector(self) -> str | None:
         """Its monitor's name (eDP-1): asked each time, as a monitor just plugged in may
@@ -258,14 +259,13 @@ class BarPanel(Panel):
     # ── the panel protocol: the bar is always there, never "open" ──
 
     def build(self):
-        global _bar
-        _bar = self
         display = Gdk.Display.get_default()
         self.network = Network(self.refresh_network)
         self.bluetooth = Bluetooth(self.refresh_bluetooth)
         self.vpn = Vpn(self.refresh_vpn)
         self.battery = Battery(self.refresh_battery)
         self.rec = Recording(self.refresh_recording)
+        self.claude = ClaudeFeed(self)
         self.players = Players(coalesced(self.on_players), keep_clock=True)
         try:
             from mars_shell.panels.media.lock import LockCanvas
@@ -350,6 +350,7 @@ class BarPanel(Panel):
                         self.refresh_recording, self.refresh_sound):
             refresh(only=bar)
         self.show_media(bar)
+        self.claude.refresh(only=bar)
 
     def each(self, only):
         return [only] if only else list(self.bars.values())
@@ -475,19 +476,29 @@ class BarPanel(Panel):
     def media_control(self, cmd: str) -> None:
         threading.Thread(target=control, args=(cmd,), daemon=True).start()  # (playerctl: ~10 ms)
 
-    def media_span(self):
-        return self.span(lambda bar: bar.media if bar.media_reveal.get_child_revealed() else None)
-
-    def span(self, part):
-        """(left, width) of part(bar) on the focused monitor's bar; None if it isn't there."""
-        focused = next((m["name"] for m in self.monitors if m.get("focused")), None)
-        bar = next((b for b in self.bars.values() if b.connector == focused), None) \
+    def icon_span(self, panel: str) -> tuple[float, float, float, float] | None:
+        """Where the icon that opens `panel` is on the focused monitor's bar, for popover() to
+        hang the panel under: (left, width, the monitor's width, the x to grow out of), in
+        logical px from the monitor's left edge. The x is where the pointer is if it's on
+        that icon (a click on the long song title), else the icon's middle. None when no
+        bar shows that icon (bar hidden, icon not shown)."""
+        focused = next((m for m in self.monitors if m.get("focused")), None)
+        bar = next((b for b in self.bars.values() if focused and b.connector == focused["name"]), None) \
             or next(iter(self.bars.values()), None)
-        widget = part(bar) if bar else None
+        widget = bar.icon(panel) if bar else None
         if widget is None:
             return None
         ok, rect = widget.compute_bounds(bar.win)
-        return (rect.get_x(), rect.get_width()) if ok else None
+        if not ok:
+            return None
+        left, width = rect.get_x(), rect.get_width()
+        aim = left + width / 2
+        cursor = hypr.query("cursorpos") if focused else None
+        if cursor:
+            x, y = cursor["x"] - focused["x"], cursor["y"] - focused["y"]
+            if left <= x <= left + width and 0 <= y <= HEIGHT:
+                aim = x
+        return left, width, bar.win.get_width(), aim
 
     # ── the status icons ──
 

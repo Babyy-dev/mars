@@ -27,7 +27,6 @@ from .art import ART_PX, cached_art, load_art, luminance
 from .common import GLYPH, ICON_NEXT, ICON_PAUSE, ICON_PLAY, ICON_PREV, clip, fmt_time, log
 from .lyrics import display_names
 from .lyricsview import LyricsView
-from .place import place
 from .players import PLAYING, Players, identity
 from .seek import Seek, Wave, shades
 from .widgets import Backdrop, Marquee
@@ -120,8 +119,8 @@ class MediaPanel(Panel):
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["content"])
         self.main.add_overlay(content)
         self.main.set_measure_overlay(content, True)
-        # The card hangs under the bar's media module, growing out of the bar where the
-        # module is (place() sets its margin and the origin's x per open). Dragged away,
+        # The card hangs under the bar's media module, growing out of the bar where it was
+        # clicked (popover() places it per open, as every panel under the bar). Dragged away,
         # it stays on screen where it's left until closed; its bottom edge stays put, so
         # the lyrics open upward and fold back down.
         self.detach = Detach(self, popover(self, self.main, side="start", origin=(0.5, 0.0)))
@@ -212,9 +211,6 @@ class MediaPanel(Panel):
                 self.players = Players()
             self.players.add_listener(self.refresh)
             self.players.follow_streams(True)
-        left, x = place(WIDTH)
-        self.presence.set_margin_start(left)
-        self.presence.origin = (x, 0.0)
         self.refresh()
 
     def on_hide(self):

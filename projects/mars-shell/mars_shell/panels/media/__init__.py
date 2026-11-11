@@ -44,6 +44,6 @@ Modules, GTK-free unless said:
   wave         cava's band levels and the hills drawn from them (panel and lock screen)
   bar          the bar module's text
   lock         the lock screen's Now Bar, run by the bar (lockpaint, lockdraw draw it)
-  art, place   the panel's cover images and where it hangs (GDK/Pango, no widgets)
+  art          the panel's cover images (GDK, no widgets)
   widgets, seek, lyricsview, panel   the GTK panel
 """

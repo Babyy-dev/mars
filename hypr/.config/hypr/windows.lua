@@ -33,7 +33,7 @@ hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- layer rules have no effect on them (mars_shell/shared/theme.py, .glass).
 for _, layer in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi",
     "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-dictate", "mars-media", "mars-notifications",
-    "mars-toasts", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox", "mars-calendar",
+    "mars-toasts", "mars-claude-popup", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox", "mars-calendar",
     "mars-frost" }) do
     hl.layer_rule({ match = { namespace = layer }, animation = "fade" })
 end
