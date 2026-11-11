@@ -1,12 +1,14 @@
 """The panel's moving parts: the shared Beat they step on, the flowing Backdrop, the
-Marquee title and FadeEdges for the lyrics. (What moves on springs, the skip arrows'
+Marquee title, FadeEdges for the lyrics and SungLine, a lyric line lit word by word. (What moves on springs, the skip arrows'
 dart, the play glyph's pop, the cover settling when paused, is shared: motion.Nudge.)
 """
 
 import math
 import time
 
-from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
+
+from mars_shell.shared.motion import GLIDE, Spring
 
 # The backdrop's copies of the cover (see Backdrop): size against the card's longer
 # side, spin in degrees/s, how far its centre wanders, phase. The first covers the
@@ -25,6 +27,13 @@ MARQUEE_REST = 2.5   # s a too-long title rests before scrolling
 MARQUEE_SPEED = 28   # px/s
 MARQUEE_GAP = 40     # px between the title and its following copy
 MARQUEE_FADE = 18    # px over which it fades at the edges
+# SungLine: the line being sung, lit word by word as each is sung.
+SUNG_UNLIT = 0.35    # alpha of its words still to come (other lines' are in the panel's CSS)
+SUNG_EDGE = 22       # px over which the light fades into a word still being sung
+SUNG_LIFT = 1.5      # px a word rises as it's sung; it stays up until the line is done
+SUNG_HELD = 1.0      # s from which a word counts as held: it glows, and swells a little
+SUNG_GLOW = 9        # px of blur of that glow
+SUNG_SWELL = 0.04    # how much bigger a held word grows at most
 
 
 def fade_stops(*points) -> list:
@@ -274,3 +283,153 @@ class Marquee(Gtk.Widget):
         for label in self.copies:
             self.snapshot_child(label, snapshot)
         snapshot.pop()
+
+
+class SungLine(Gtk.Widget):
+    """A lyric line that, while it's the one being sung, lights up word by word: each
+    word fills with light from its left as it's sung (a soft edge, SUNG_EDGE), rises a
+    little and stays up; a held word glows and swells while it lasts. Once the line is
+    done its words settle back down (GLIDE).
+
+    words: [(t, d, word), ...] in the lyrics' time, each word with its trailing space;
+    clock: fn() -> (the lyrics' time now, whether it's running). The line's text is a
+    label (so it's laid out and styled like any other line); while lit, its layout is
+    drawn here, a word at a time, in the label's colour."""
+
+    def __init__(self, words: list, clock):
+        super().__init__(layout_manager=Gtk.BinLayout(), hexpand=True)
+        text = "".join(w for _, _, w in words)
+        lead = len(text) - len(text.lstrip())
+        self.label = Gtk.Label(label=text.strip(), xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                               max_width_chars=1, hexpand=True)
+        self.label.set_parent(self)
+        self.clock = clock
+        self.words = []  # (t, d, first char, past its last char), spaces left out
+        at = -lead
+        for t, d, word in words:
+            start = at + len(word) - len(word.lstrip())
+            end = at + len(word.rstrip())
+            if end > start:
+                self.words.append((t, d, start, end))
+            at += len(word)
+        self.lit = Spring.feel(GLIDE, 0.0)  # 1 while the line is being sung, then down to 0
+        self.active = False
+        self.drawn_at = None  # the lyrics' time it was last drawn at
+        self.boxes, self.boxes_for = [], None  # each word's pieces (one per visual line it's on)
+
+    def do_dispose(self):
+        BEAT.leave(self.step)
+        if self.label is not None:
+            self.label.unparent()
+            self.label = None
+
+    def set_active(self, active: bool) -> None:
+        if active == self.active:
+            return
+        self.active = active
+        if active:
+            self.lit.jump(1.0)
+        self.lit.target = 1.0 if active else 0.0
+        self.wake()
+
+    def wake(self) -> None:
+        """Draw again on every beat, until there's nothing moving (paused, or settled).
+        Paused, only once, if it's been moved (a seek)."""
+        now, running = self.clock()
+        if self.lit.value != self.lit.target or self.active and (running or now != self.drawn_at):
+            BEAT.join(self.step)
+
+    def settle(self) -> None:
+        """No more frames (the panel closed): straight to where it's going."""
+        BEAT.leave(self.step)
+        self.lit.jump(self.lit.target)
+        self.queue_draw()
+
+    def step(self, _now) -> bool:
+        moving = self.lit.step(1 / ANIMATION_FPS)
+        self.queue_draw()
+        return moving or self.active and self.clock()[1]
+
+    def word_boxes(self, layout) -> list:
+        """Each word's pieces as (x, y, w, h) in the layout, a piece per visual line
+        (a long word can wrap). Worked out again whenever the line is laid out anew."""
+        text = self.label.get_text()
+        key = (text, self.get_width())
+        if key == self.boxes_for:
+            return self.boxes
+        offsets = [0]
+        for ch in text:
+            offsets.append(offsets[-1] + len(ch.encode()))
+        boxes = []
+        for _t, _d, start, end in self.words:
+            pieces = {}  # y -> [x0, x1, h]
+            for i in range(start, end):
+                r = layout.index_to_pos(offsets[i])
+                x0, x1 = sorted((r.x, r.x + r.width))
+                piece = pieces.setdefault(r.y, [x0, x1, r.height])
+                piece[0], piece[1] = min(piece[0], x0), max(piece[1], x1)
+            boxes.append([(x0 / Pango.SCALE, y / Pango.SCALE, (x1 - x0) / Pango.SCALE, h / Pango.SCALE)
+                          for y, (x0, x1, h) in sorted(pieces.items())])
+        self.boxes, self.boxes_for = boxes, key
+        return boxes
+
+    def do_snapshot(self, snap) -> None:
+        if not self.active and not self.lit.value:
+            self.snapshot_child(self.label, snap)
+            return
+        layout = self.label.get_layout()
+        lx, ly = self.label.get_layout_offsets()
+        lit = self.label.get_color()
+        unlit = Gdk.RGBA(red=lit.red, green=lit.green, blue=lit.blue, alpha=min(lit.alpha, SUNG_UNLIT))
+        now = self.drawn_at = self.clock()[0]
+        for (t, d, _s, _e), pieces in zip(self.words, self.word_boxes(layout)):
+            # how far it's been sung, 0..1; a line that's done (settling) is all sung
+            sung = min(1.0, max(0.0, (now - t) / d)) if d > 0 and self.active else float(now >= t or not self.active)
+            rise = SUNG_LIFT * self.lit.value * (1 - (1 - sung) ** 3)
+            held = math.sin(math.pi * sung) if d >= SUNG_HELD and self.active and 0 < sung < 1 else 0.0
+            width = sum(w for _x, _y, w, _h in pieces)
+            edge = sung * (width + SUNG_EDGE) - SUNG_EDGE / 2  # middle of the soft edge, along the word
+            before = 0.0
+            for x, y, w, h in pieces:
+                box = Graphene.Rect().init(lx + x, ly + y, w, h)
+                snap.save()
+                snap.translate(Graphene.Point().init(0, -rise))
+                if held:
+                    cx, cy = lx + x + w / 2, ly + y + h / 2
+                    swell = 1 + SUNG_SWELL * held
+                    snap.translate(Graphene.Point().init(cx, cy))
+                    snap.scale(swell, swell)
+                    snap.translate(Graphene.Point().init(-cx, -cy))
+                snap.push_clip(box)
+                self.draw_layout(snap, layout, lx, ly, unlit)
+                snap.pop()
+                if sung > 0:
+                    start = lx + x - before + edge
+                    if held:  # the lit part again, blurred, under it: a glow
+                        snap.push_blur(SUNG_GLOW)
+                        self.draw_lit(snap, layout, lx, ly, box, start, sung, Gdk.RGBA(
+                            red=lit.red, green=lit.green, blue=lit.blue, alpha=0.8 * held * lit.alpha))
+                        snap.pop()
+                    self.draw_lit(snap, layout, lx, ly, box, start, sung, lit)
+                snap.restore()
+                before += w
+
+    def draw_lit(self, snap, layout, lx, ly, box, start, sung, color) -> None:
+        """The part of a word piece that's been sung: up to `start`, then fading out."""
+        snap.push_clip(box)
+        if sung < 1:
+            snap.push_mask(Gsk.MaskMode.ALPHA)
+            snap.append_linear_gradient(box, Graphene.Point().init(start - SUNG_EDGE / 2, 0),
+                                        Graphene.Point().init(start + SUNG_EDGE / 2, 0), fade_stops((0, 1), (1, 0)))
+            snap.pop()
+        self.draw_layout(snap, layout, lx, ly, color)
+        if sung < 1:
+            snap.pop()
+        snap.pop()
+
+    @staticmethod
+    def draw_layout(snap, layout, x, y, color) -> None:
+        snap.save()
+        snap.translate(Graphene.Point().init(x, y))
+        snap.append_layout(layout, color)
+        snap.restore()

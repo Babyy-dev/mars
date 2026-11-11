@@ -358,7 +358,7 @@ class MediaPanel(Panel):
             return
         self.seek.set_value(pos)
         self.show_times(pos)
-        self.lyrics.follow(pos)
+        self.lyrics.follow(pos, player.props.playback_status == PLAYING)
 
     def show_times(self, pos: float):
         """Elapsed on the left, what's left on the right."""

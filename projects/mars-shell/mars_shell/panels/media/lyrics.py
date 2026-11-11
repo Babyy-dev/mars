@@ -1,24 +1,39 @@
-"""Lyrics from LRCLIB (free, no key), and how a YouTube upload's title becomes a song's
-name: what to look up, and what the panel and bar show.
+"""Lyrics from LRCLIB (free, no key), each word's timing from NetEase Cloud Music where
+it has the song, and how a YouTube upload's title becomes a song's name: what to look
+up, and what the panel and bar show.
 """
 
 import hashlib
 import json
 import re
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 
 from gi.repository import GLib
 
 from .common import CACHE, LOOKUPS_KEEP, OFFSET, download, log, prune, youtube_thumb
-from .sponsorblock import non_music
+from .sponsorblock import non_music, to_video
 
 LRCLIB = "https://lrclib.net/api/"
+NETEASE = "https://music.163.com/api/"  # no key; its "yrc" lyrics time every word
 LYRICS = CACHE / "lyrics"
 LYRICS_LEAD = 0.25   # s; light a line up this early, it reads as on time
 LYRICS_SLACK = 4         # s a version may run longer/shorter than what's playing and still be synced
 LYRICS_RETRY = 24 * 3600  # s before asking again about a track LRCLIB didn't have
+LYRICS_VERSION = 4        # bumped when lookups change, so cached answers are asked again
+WORDS_AGREE = 0.75        # s; NetEase's lines may start this far (median) from LRCLIB's
+VERSION_SLACK = 15        # s a version named in the title may run from what's playing (a video's cut)
+VERSION_MISSING = 0.4     # a share of the named version's words LRCLIB lacks: it has another version
+VERSION_SHARED = 0.3      # ...when at least this share it has (less: another script or language)
+WORDS_EVEN = 0.25         # a share of lines spread evenly over their words (see even()) past
+                          # which NetEase made the whole song's word times up
+BREAK = 6.0               # s between lines that is a break: a "♪" line fills it, as in LRCLIB
+# NetEase opens with its credits as lines of their own: "作词 : …", "制作人 : …"
+CREDIT = re.compile(r"^\s*[\u3400-\u9fff][^:：]{0,12}[:：]")
+# ...and in English, often at the end: "Artist: Queen", "Mixing Engineer : Mark Stent"
+CREDIT_LABEL = re.compile(r"^\s*(?:[\w&'/.()-]+\s+){0,3}[\w&'/.()-]+\s*[:：]")
 NOISE = (r"official|video|audio|lyrics?|lyrical|letra|visuali[sz]er|m/?v|hd|4k|hq|remaster(?:ed)?"
          r"|colou?r coded|explicit|clean")
 # A label's "Song - Lyrical (Full Version) | Film | Singers": what follows the dash is
@@ -101,6 +116,206 @@ def lrclib(path: str, **query) -> list | dict | None:
         raise
 
 
+def netease(path: str, **query) -> dict:
+    return json.loads(download(NETEASE + path + "?" + urllib.parse.urlencode(query)))
+
+
+def song_name(text: str) -> str:
+    """A name to compare two songs' by: no brackets, " - Remastered", case or punctuation."""
+    text = re.sub(r"\s*[(\[].*?[)\]]", "", text)
+    text = re.sub(r"\s+-\s+.*$", "", text)
+    return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def parse_yrc(text: str) -> list[tuple[float, list[tuple[float, float, str]]]]:
+    """NetEase's word-timed lyrics: "[start,dur](t,d,0)Word (t,d,0)word" per line, in ms,
+    as [(start, [(t, d, word), ...])] in seconds. A word keeps its trailing space."""
+    lines = []
+    for raw in text.splitlines():
+        head = re.match(r"\[(\d+),(\d+)\]", raw)
+        if not head:
+            continue
+        parts = re.split(r"\((\d+),(\d+),-?\d+\)", raw[head.end():])
+        words = [(int(t) / 1000, int(d) / 1000, w) for t, d, w in zip(parts[1::3], parts[2::3], parts[3::3]) if w]
+        line = "".join(w for _, _, w in words).strip()
+        if line and not CREDIT.match(line):
+            lines.append((int(head[1]) / 1000, words))
+    return lines
+
+
+def even(words: list) -> bool:
+    """Is this a line NetEase spread evenly over its words (every one as long as the
+    next) instead of timing them? That's a guess, and doesn't follow the singing."""
+    durations = [d for _, d, _ in words]
+    return len(durations) >= 3 and max(durations) - min(durations) <= 0.002
+
+
+def netease_versions(artist: str, title: str) -> list[tuple[int, float, list[str]]]:
+    """Blocking: NetEase's songs of this name as (id, length, artists lowercased)."""
+    found = netease("search/get", s=f"{artist} {title}".strip(), type=1, limit=10)
+    want = song_name(title)
+    return [(song["id"], (song.get("duration") or 0) / 1000,
+             [(a.get("name") or "").lower() for a in song.get("artists") or []])
+            for song in (found.get("result") or {}).get("songs") or []
+            if song_name(song.get("name") or "") == want]
+
+
+def word_timed(song_id: int) -> tuple[list, bool]:
+    """Blocking: a NetEase song's lines as (lines, timed). Its word-timed lines (parse_yrc)
+    when it has them and they aren't made up (see even()), timed True; or else its
+    lines alone, each one a single "word" of no length, timed False."""
+    found = netease("song/lyric", id=song_id, lv=1, yv=1)
+    lines = parse_yrc((found.get("yrc") or {}).get("lyric") or "")
+    if lines and sum(even(words) for _, words in lines) <= WORDS_EVEN * len(lines):
+        return lines, True
+    return [(t, [(t, 0.0, tidy(text))]) for t, text in parse_lrc((found.get("lrc") or {}).get("lyric") or "")
+            if text and not CREDIT.match(text)], False
+
+
+def tidy(text: str) -> str:
+    """NetEase's spacing around punctuation: "lejo ', dime" is "lejo', dime", "( Eh )" "(Eh)"."""
+    text = re.sub(r"\s+([',.!?;:)\]])", r"\1", text)
+    return re.sub(r"([(\[¿¡])\s+", r"\1", text).strip()
+
+
+def netease_words(artist: str, said: str, targets: list, versions: list) -> tuple[list, float, bool] | None:
+    """Blocking: NetEase's word-timed lines for this song as (lines, duration, named),
+    named when one of its artists is the one asked for or is in the video's title. Only
+    a version (netease_versions) whose length fits what's playing; None if there's none."""
+    songs = []
+    for song_id, length, names in versions:
+        if not any(abs(length - t) <= LYRICS_SLACK for t in targets):
+            continue
+        named = any(len(n) > 2 and (n in said or n in artist.lower()) for n in names)
+        songs.append((not named, song_id, length))
+    for unnamed, song_id, length in sorted(songs)[:2]:
+        lines, timed = word_timed(song_id)
+        if timed:
+            return lines, length, not unnamed
+    return None
+
+
+def sung(lines: list) -> list[str]:
+    """NetEase's lines (parse_yrc's shape) as text, without its credits in English."""
+    text = ("".join(w for _, _, w in words).strip() for _, words in lines)
+    return [x for x in text if x and not CREDIT_LABEL.match(x)]
+
+
+def vocabulary(lines) -> set[str]:
+    """The words of some lines, to compare two sources' wording by however each splits
+    its lines: no ad-libs in brackets, accents, case or punctuation, none under 3 letters."""
+    words = set()
+    for text in lines:
+        text = unicodedata.normalize("NFKD", re.sub(r"\([^)]*\)", "", text.casefold()))
+        words |= {w for w in ("".join(c for c in w if c.isalnum()) for w in text.split()) if len(w) >= 3}
+    return words
+
+
+def another_version(lrc: list, theirs: list) -> bool:
+    """Are LRCLIB's lines (lrc) another version of the song than NetEase's (theirs)? Yes
+    when a share of NetEase's words aren't in LRCLIB's at all (a verse it lacks) while
+    others are: none in common is another script or language, not another version.
+    Words, not lines: the two split lines differently ("Is this the real life -")."""
+    ours, words = vocabulary(words for _, words in lrc), vocabulary(sung(theirs))
+    if not ours or not words:
+        return False
+    shared = len(words & ours) / len(words)
+    return shared >= VERSION_SHARED and 1 - shared >= VERSION_MISSING
+
+
+def named_version(lyrics: dict | None, said: str, targets: list, versions: list, cuts: list) -> dict | None:
+    """Blocking: NetEase's lyrics in place of LRCLIB's synced ones that are for another
+    version of the song (a solo original's, where the title names its collab). LRCLIB
+    files one sync under many lengths, so its length fitting proves nothing. The version
+    is NetEase's by every artist the title names, within VERSION_SLACK of what's playing:
+    its lines replace LRCLIB's when they start elsewhere (lines_agree) and LRCLIB lacks a
+    share of its words (another_version). Synced if its length fits (LYRICS_SLACK), plain
+    otherwise. None to keep LRCLIB's."""
+    lrc = lyrics["synced"] if lyrics and "synced" in lyrics else []
+    by_all = sorted((-len(names), min(abs(length - t) for t in targets), song_id, length)
+                    for song_id, length, names in versions
+                    if targets and names and all(len(n) > 2 and n in said for n in names)
+                    and any(abs(length - t) <= VERSION_SLACK for t in targets))
+    if not lrc or not by_all:
+        return None
+    _, _, song_id, length = by_all[0]
+    lines, timed = word_timed(song_id)
+    if lines_agree(lrc, lines, cuts) or not another_version(lrc, lines):
+        return None
+    if not any(abs(length - t) <= LYRICS_SLACK for t in targets):
+        return {"plain": sung(lines)}
+    return word_rows([(t, words) for t, words in lines if not CREDIT_LABEL.match("".join(w for _, _, w in words))],
+                     length, [], timed)
+
+
+def lines_agree(lrc: list, timed: list, cuts: list) -> bool:
+    """Do NetEase's lines start where LRCLIB's do (the same version)? NetEase times the
+    music alone, and LRCLIB's may be timed to the video, its intro and all: then
+    NetEase's are compared as they fall in the video, past its non-music sections."""
+    times = [t for t, words in lrc if words]
+    if not times or not timed:
+        return False
+    for place in (lambda t: t, lambda t: to_video(t, cuts)) if cuts else (lambda t: t,):
+        gaps = sorted(min(abs(place(start) - t) for t in times) for start, _ in timed)
+        if gaps[len(gaps) // 2] <= WORDS_AGREE:
+            return True
+    return False
+
+
+def squash(text: str) -> str:
+    return re.sub(r"\s+", "", text.casefold())
+
+
+def respace(words: list, text: str) -> list:
+    """The words with the spacing of `text`, the same line with the same letters
+    (NetEase runs some words together: "howto love")."""
+    spaced, i = [], 0
+    for t, d, word in words:
+        j, letters = i, len(squash(word))
+        while j < len(text) and letters:
+            letters -= not text[j].isspace()
+            j += 1
+        while j < len(text) and text[j].isspace():
+            j += 1
+        spaced.append((t, d, text[i:j]))
+        i = j
+    return spaced
+
+
+def with_words(lyrics: dict | None, found: tuple | None, cuts: list) -> dict | None:
+    """NetEase's word-timed lines in place of LRCLIB's, when they're trusted: they
+    start where LRCLIB's synced lines do or, with none from LRCLIB, the song is by
+    whom the video names. Otherwise the lyrics as they were (see word_rows)."""
+    if not found:
+        return lyrics
+    timed, duration, named = found
+    lrc = lyrics["synced"] if lyrics and "synced" in lyrics else []
+    if lrc and not lines_agree(lrc, timed, cuts) or not lrc and not named:
+        return lyrics
+    return word_rows(timed, duration, lrc)
+
+
+def word_rows(timed: list, duration: float, lrc: list, words_timed: bool = True) -> dict:
+    """NetEase's lines (parse_yrc's shape) as the panel's lyrics, each line's words with it
+    when they're timed (words_timed, and not spread evenly). A line LRCLIB (lrc) has with the
+    same letters keeps LRCLIB's spacing (whenever it's sung). A line NetEase only spread
+    evenly (even()) has no word times. A long break gets a "♪" line, when words are timed
+    (without them, where a line ends is unknown)."""
+    synced, words = [], []
+    for n, (start, line) in enumerate(timed):
+        text = "".join(w for _, _, w in line).strip()
+        same = [words for t, words in lrc if squash(words) == squash(text)]
+        if same:
+            line, text = respace(line, same[0].strip()), same[0].strip()
+        synced.append((start, text))
+        words.append(line if words_timed and not even(line) else None)
+        end = max(t + d for t, d, _ in line)
+        if words_timed and n + 1 < len(timed) and timed[n + 1][0] - end >= BREAK:
+            synced.append((end, ""))
+            words.append(None)
+    return {"synced": synced, "words": words, "duration": duration}
+
+
 def parse_lrc(text: str) -> list[tuple[float, str]]:
     lines = []
     for raw in text.splitlines():
@@ -122,14 +337,16 @@ def lyric_markup(words: str, small: str = "smaller") -> str:
     return markup
 
 
-def fetch_lyrics(info: dict, music: float | None = None) -> dict | None:
+def fetch_lyrics(info: dict, music: float | None = None, cuts: list = ()) -> dict | None:
     """Blocking. {"synced": [(t, line), ...], "duration": s}, {"plain": [line, ...]},
-    or None. Cached, misses too.
+    or None. Cached, misses too. Synced lines from NetEase also carry each word's
+    timing: "words": [[(t, d, word), ...] per line].
 
     Synced only from a version whose length matches what's playing, or `music`
     (the video minus its non-music sections), so the lines can land on time;
     other versions' lyrics come back plain. Whether the lines are timed to the
-    video or to the music alone is for timed_to_video() to judge."""
+    video or to the music alone is for timed_to_video() to judge. cuts: the video's
+    non-music sections (see sponsorblock), for comparing NetEase's timing to LRCLIB's."""
     artist, title = lyrics_query(info)
     if not title:
         return None
@@ -140,7 +357,7 @@ def fetch_lyrics(info: dict, music: float | None = None) -> dict | None:
         return any(len(name) > 3 and name in said
                    for name in re.split(r"\s*(?:,|&|\band\b)\s*", (r.get("artistName") or "").lower()))
 
-    key = hashlib.sha1(f"{artist}\n{title}\n{round(length / 5)}\n{round((music or 0) / 5)}"
+    key = hashlib.sha1(f"{LYRICS_VERSION}\n{artist}\n{title}\n{round(length / 5)}\n{round((music or 0) / 5)}"
                        .lower().encode()).hexdigest()
     cached = LYRICS / f"{key}.json"
     try:
@@ -184,6 +401,13 @@ def fetch_lyrics(info: dict, music: float | None = None) -> dict | None:
                       if r.get("plainLyrics")), "")
         if plain.strip():
             lyrics = {"plain": plain.strip().splitlines()}
+    try:
+        versions = netease_versions(artist, title)
+        lyrics = (named_version(lyrics, said, targets, versions, list(cuts))
+                  or with_words(lyrics, netease_words(artist, said, targets, versions), list(cuts)))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        log(f"word timings lookup failed: {e}")
+        return lyrics  # offline, or NetEase changed: don't cache, ask again next time
     try:
         LYRICS.mkdir(parents=True, exist_ok=True)
         cached.write_text(json.dumps({"lyrics": lyrics, "at": time.time()}))
@@ -239,7 +463,7 @@ def find_lyrics(info: dict) -> tuple[dict | None, list]:
     cuts = non_music(info["url"])
     length = info["length"]
     music = length - sum(min(b, length) - a for a, b in cuts if a < length)
-    lyrics = fetch_lyrics(info, music if cuts else None)
+    lyrics = fetch_lyrics(info, music if cuts else None, cuts)
     if not lyrics or "synced" not in lyrics or timed_to_video(lyrics, length, cuts):
         cuts = []
     return lyrics, cuts

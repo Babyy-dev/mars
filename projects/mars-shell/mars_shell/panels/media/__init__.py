@@ -20,7 +20,8 @@ after what it plays, so the panel follows the streams too (streams.py) and gives
 one its app's endpoint isn't describing a tab of its own. Nothing outside the app can
 pause or seek those, so picking one only shows what it is; the bar stays on a player.
 
-Panel: art, title, seek bar, controls, lyrics (LRCLIB); the art's colour tints it. With
+Panel: art, title, seek bar, controls, lyrics (LRCLIB; lit word by word as they're
+sung where NetEase times each word); the art's colour tints it. With
 cava installed, soft hills rise from the seek line with the music (One UI's Now Bar).
   Space  play/pause    ←/→  seek 5 s    L  lyrics    [ ]  shift the lyrics
   Esc / click outside  close
@@ -37,7 +38,7 @@ Modules, GTK-free unless said:
   players      MPRIS (Playerctl): which player is shown, where it is in the track, and
                what the players' apps play beyond what they describe
   streams      the audio output streams (pactl), and which process plays each
-  lyrics       LRCLIB lookups and how YouTube titles become song names
+  lyrics       LRCLIB lookups, NetEase's word timings, and how YouTube titles become song names
   sponsorblock the non-music stretches of a music video
   wave         cava's band levels and the hills drawn from them (panel and lock screen)
   bar          the waybar feed (it also runs the lock screen: lock, lockpaint, lockdraw)
