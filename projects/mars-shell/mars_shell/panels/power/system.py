@@ -2,6 +2,7 @@
 UCSI), the saved state and history, and the actions the panel, CLI and daemon share.
 """
 
+import fcntl
 import json
 import os
 import select
@@ -191,12 +192,16 @@ def load_state() -> dict:
 
 
 def save_state(**changes) -> None:
-    """Merge changes into the state file; a None value removes the key."""
-    state = {k: v for k, v in (load_state() | changes).items() if v is not None}
+    """Merge changes into the state file; a None value removes the key. The panel and the
+    daemon both save (a mode picked in the panel wakes the daemon, which saves it too, at
+    once), so each save holds a lock and writes its own temporary file."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n")
-    tmp.replace(STATE)
+    with open(STATE.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = {k: v for k, v in (load_state() | changes).items() if v is not None}
+        tmp = STATE.with_name(f".{STATE.name}.{os.getpid()}")
+        tmp.write_text(json.dumps(state, indent=2) + "\n")
+        tmp.replace(STATE)
 
 
 def load_jsonl(path: Path) -> list[dict]:
