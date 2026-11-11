@@ -270,6 +270,11 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
+# No window buttons in GTK apps: windows tile, and SUPER+W closes them. (libadwaita
+# reads this setting; gtk/.config/gtk-*/settings.ini says the same for the rest.)
+[ "$(gsettings get org.gnome.desktop.wm.preferences button-layout)" = "'appmenu:'" ] ||
+  gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'
+
 # blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
 # autostart is off (mars/.config/autostart): stop one an old blueberry window left running
 pkill -x blueberry-tray

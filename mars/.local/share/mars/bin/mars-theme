@@ -14,8 +14,12 @@ Template placeholders (in theme/templates/*):
   {{name.alpha}}  0.68
   {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
   {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
+  {{ENTER.ease}}  a mars-shell motion feel (ENTER, LEAVE, FADE...: shared/spring.py) as a
+                  CSS linear() easing that traces its spring, overshoot included
+  {{ENTER.ms}}    how long that spring takes to settle, with its unit (412ms)
 """
 
+import importlib.util
 import os
 import re
 import signal
@@ -115,11 +119,51 @@ def load_palette() -> tuple[dict[str, Color], Path]:
     return colors, wallpaper
 
 
+# mars-shell's springs, so CSS elsewhere (VS Code) moves the way the panels do
+SPRING_PY = REPO / "projects/mars-shell/mars_shell/shared/spring.py"
+
+
+def load_feels() -> dict[str, tuple[str, int]]:
+    """Every feel in spring.py (an UPPERCASE (response, damping) pair) -> (CSS easing, ms)."""
+    spec = importlib.util.spec_from_file_location("mars_spring", SPRING_PY)
+    mod = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(mod)
+    except FileNotFoundError:
+        raise ThemeError(f"{SPRING_PY} not found")
+    feels = {}
+    for name, value in vars(mod).items():
+        if name.isupper() and isinstance(value, tuple) and len(value) == 2:
+            feels[name] = spring_easing(mod.Spring.feel(value))
+    return feels
+
+
+def spring_easing(spring, samples: int = 40) -> tuple[str, int]:
+    """Run the spring from 0 to 1 (1 ms steps) and trace it as linear(): evenly spaced
+    points, values past 1 where it overshoots."""
+    spring.target, path = 1.0, [0.0]
+    while spring.step(0.001) and len(path) < 5000:
+        path.append(spring.value)
+    path.append(1.0)
+    last = len(path) - 1
+    points = [path[round(i * last / samples)] for i in range(samples + 1)]
+    return "linear(" + ", ".join(f"{v:.3f}".rstrip("0").rstrip(".") or "0" for v in points) + ")", last
+
+
 def render(text: str, colors: dict[str, Color], name: str) -> str:
+    feels = None
+
     def sub(m: re.Match) -> str:
+        nonlocal feels
         key, f = m[1], m[2]
         if key == "wallpaper" and f is None:
             return str(WALLPAPER_LINK)
+        if key.isupper() and f in ("ease", "ms"):
+            feels = feels or load_feels()
+            if key not in feels:
+                raise ThemeError(f"templates/{name}: unknown feel '{key}' in {m[0]}")
+            ease, ms = feels[key]
+            return ease if f == "ease" else f"{ms}ms"
         if key not in colors:
             raise ThemeError(f"templates/{name}: unknown color '{key}' in {m[0]}")
         return colors[key].fmt(f)

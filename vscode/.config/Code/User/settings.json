@@ -19,6 +19,8 @@
     "editor.guides.indentation": false,
     "editor.cursorSmoothCaretAnimation": "on",
     "editor.smoothScrolling": true,
+    // lists too (Ctrl+P, the explorer, autocomplete): without it they jump rows per step
+    "workbench.list.smoothScrolling": true,
     "editor.cursorBlinking": "smooth",
     // telemetry and the other things that phone home on their own
     "telemetry.telemetryLevel": "off",
@@ -28,6 +30,11 @@
     "typescript.surveys.enabled": false,
     "update.mode": "none",
     "window.customTitleBarVisibility": "windowed",
+    // just the project: the title bar shows this too, and the launcher's open-window
+    // match reads it from Hyprland
+    "window.title": "${rootName}",
+    // no minimise/maximise/close (Electron draws them, out of CSS's reach): windows tile
+    "window.controlsStyle": "hidden",
     "json.schemaDownload.trustedDomains": {
         "https://schemastore.azurewebsites.net/": true,
         "https://raw.githubusercontent.com/": true,

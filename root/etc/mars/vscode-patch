@@ -38,8 +38,10 @@ LOADER_JS = """\
   if (!home) return;
   const link = document.createElement("link");
   link.rel = "stylesheet";
+  // ?v=: a fresh copy every time; "Reload Window" otherwise keeps the old one in memory
   link.href = "vscode-file://vscode-app" +
-    encodeURI(home + "/.vscode/extensions/local_mars.mars-theme/workbench.css");
+    encodeURI(home + "/.vscode/extensions/local_mars.mars-theme/workbench.css") +
+    "?v=" + Date.now();
   document.head.append(link);
 })();
 """
