@@ -14,8 +14,10 @@ from gi.repository import GLib, Graphene, Gsk, Gtk
 
 from .spring import (ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, PRESS, SNAP, STRETCH,  # noqa: F401
                      TRACK, WOBBLE, Spring, stiffness)
+from .tokens import BLUR, CARD
 
 PRESS_SCALE = 0.92  # how far a pressed control sinks (press())
+TRIP_SHRINK = 0.6   # a Presence flying home ends this much smaller (set_home)
 
 
 class Ticker:
@@ -79,8 +81,18 @@ class Presence(Gtk.Widget):
     measured). cache=False draws the live child, for content that must keep moving while
     it enters (the OSD's bar gliding to its new level).
 
-    The compositor's blur behind a backdrop-filter isn't drawn by GTK, so this can't fade
-    it: the panel's layer has Hyprland's fade (windows.lua) for that."""
+    The compositor's blur behind its glass (backdrop-filter) is asked for by GTK from what
+    it draws, and a picture asks for none: alone, the card would come in sharp-backed and
+    its blur pop in as it settled (and vanish the moment it left). So the picture is drawn
+    over a stand-in for each .glass in it (stand_ins()), scaled and moved with it, while it
+    enters and until it's half faded leaving. The blur itself can't fade (it's whole or
+    nothing): the panel's layer has Hyprland's fade (windows.lua) for that.
+
+    set_shift() draws it moved (a card being dragged: nothing is laid out again while it
+    follows the pointer). set_home() gives it somewhere to go back to: its next leave
+    travels there (a card dragged away flies home into the bar as it closes), shrinking
+    into the origin and fading only at the end; an enter during that trip flies it back
+    out."""
 
     __gtype_name__ = "MarsShellPresence"
 
@@ -92,13 +104,17 @@ class Presence(Gtk.Widget):
         self.origin, self.lift_px, self.shrink = origin, lift, shrink
         self.origin_px = None  # (x, y) px, when set_origin_px() pinned it
         self.cache = cache
-        self.picture = None    # (texture, rect) while an animation runs, with cache
+        self.picture = None    # (texture, rect, scale, stand-ins) while an animation runs, with cache
         self.scale = Spring.feel(ENTER, 1.0)
         self.lift = Spring.feel(ENTER, 0.0)
         self.alpha = Spring.feel(FADE, 1.0)
         self.ticker = Ticker(self, self.on_step)
         self.after_leave = None
         self.leave_limit = None
+        self.shift = (0.0, 0.0)  # px it's drawn moved by (set_shift)
+        self.home = None         # (dx, dy) px its leave travels (set_home)
+        self.trip = Spring.feel(GLIDE, 0.0)  # how far along that trip, 0 to 1
+        self.tripping = False    # the trip drives scale and alpha (on_step)
 
     def do_dispose(self):
         self.stop()
@@ -112,11 +128,26 @@ class Presence(Gtk.Widget):
         """Grow out of / shrink into this point (px, in this widget) from now on."""
         self.origin_px = (x, y)
 
+    def set_shift(self, x: float, y: float) -> None:
+        """Draw it moved by (x, y) px from where it's laid out."""
+        self.shift = (x, y)
+        self.queue_draw()
+
+    def set_home(self, home) -> None:
+        """(dx, dy) px from where it is to where its next leave should take it, or None
+        to leave in place."""
+        if not self.tripping:
+            self.home = home
+
     def enter(self) -> None:
         """From small, lifted and clear to in place. Interrupting a leave carries on from
         wherever that had got to, instead of starting over."""
         self.after_leave = None
         self.cancel_limit()
+        if self.tripping:  # on its way home: back out the way it came
+            self.trip.target = 0.0
+            self.run()
+            return
         if not self.ticker.running and self.alpha.value >= 1.0:  # was fully shown or never drawn
             self.scale.jump(self.shrink)
             self.lift.jump(self.lift_px)
@@ -129,6 +160,13 @@ class Presence(Gtk.Widget):
     def leave(self, then=None) -> None:
         """Shrink back toward the origin and fade; `then` once it's gone."""
         self.after_leave = then
+        if self.home is not None:
+            self.tripping = True
+            self.trip.target = 1.0
+            self.run()
+            self.cancel_limit()
+            self.leave_limit = GLib.timeout_add(LEAVE_LIMIT_MS, self.finish_leave)
+            return
         for spring in (self.scale, self.lift):
             spring.set_feel(LEAVE)
         self.scale.target = 1 - (1 - self.shrink) * 0.6
@@ -143,6 +181,11 @@ class Presence(Gtk.Widget):
         self.leave_limit = None
         self.stop()
         self.alpha.jump(0.0)
+        if self.tripping:  # home: from here it enters like any other time
+            self.tripping, self.home = False, None
+            self.trip.jump(0.0)
+            self.scale.jump(1 - (1 - self.shrink) * 0.6)
+            self.lift.jump(self.lift_px * 0.75)
         if self.after_leave:
             then, self.after_leave = self.after_leave, None
             then()
@@ -170,6 +213,8 @@ class Presence(Gtk.Widget):
         self.ticker.stop()
 
     def on_step(self, dt) -> bool:
+        if self.tripping:
+            return self.trip_step(dt)
         moving = False
         for spring in (self.scale, self.lift, self.alpha):
             moving |= spring.step(dt)
@@ -190,6 +235,26 @@ class Presence(Gtk.Widget):
         if leaving:
             self.cancel_limit()
             self.finish_leave()
+        return False
+
+    def trip_step(self, dt) -> bool:
+        """Going home (or back out): the trip carries the scale and the fade with it."""
+        moving = self.trip.step(dt)
+        p = self.trip.value
+        self.scale.jump(1 - TRIP_SHRINK * p)
+        self.lift.jump(0.0)
+        self.alpha.jump(min(1.0, max(0.0, 1 - p ** 3)))  # it fades only near the end
+        self.queue_draw()
+        going = self.trip.target > 0
+        if (going and p < 0.97) or (not going and moving):
+            return True
+        self.ticker.tick = None
+        self.picture = None
+        if going:
+            self.cancel_limit()
+            self.finish_leave()
+        else:  # back out where it was
+            self.tripping = False
         return False
 
     def in_place(self) -> bool:
@@ -226,14 +291,41 @@ class Presence(Gtk.Widget):
         texture = native.get_renderer().render_texture(node, b)
         rect = Graphene.Rect().init((b.origin.x - dx) / f, (b.origin.y - dy) / f,
                                     b.size.width / f, b.size.height / f)
-        return texture, rect, f
+        return texture, rect, f, self.stand_ins()
+
+    def stand_ins(self) -> list:
+        """A blur stand-in for each .glass in the child (and not inside another): the
+        shape of the blur GTK would ask the compositor for, drawn under the picture so it
+        asks for the same. A pill (.glass.pill) is round; any other glass is CARD round."""
+        out, todo = [], [self.child]
+        while todo:
+            widget = todo.pop()
+            if not widget.get_mapped():
+                continue
+            if widget.has_css_class("glass"):
+                ok, b = widget.compute_bounds(self)
+                if ok:
+                    radius = min(b.size.width, b.size.height) / 2 if widget.has_css_class("pill") else CARD
+                    clip = Gsk.RoundedRect()
+                    clip.init_from_rect(b, radius)
+                    out.append((b, clip))
+                continue
+            child = widget.get_first_child()
+            while child is not None:
+                todo.append(child)
+                child = child.get_next_sibling()
+        return out
 
     def do_snapshot(self, snap) -> None:
         alpha = min(1.0, max(0.0, self.alpha.value))
         if alpha <= 0.0:
             return
         scale, lift = self.scale.value, self.lift.value
-        moved = abs(scale - 1) > 1e-4 or abs(lift) > 1e-3
+        tx, ty = self.shift
+        if self.tripping:
+            tx += self.home[0] * self.trip.value
+            ty += self.home[1] * self.trip.value
+        moved = abs(scale - 1) > 1e-4 or abs(lift) > 1e-3 or abs(tx) > 1e-3 or abs(ty) > 1e-3
         if moved:
             if self.origin_px:
                 ox, oy = self.origin_px
@@ -241,7 +333,7 @@ class Presence(Gtk.Widget):
                 ox = self.get_width() * self.origin[0]
                 oy = self.get_height() * self.origin[1]
             snap.save()
-            snap.translate(Graphene.Point().init(ox, oy + lift))
+            snap.translate(Graphene.Point().init(ox + tx, oy + lift + ty))
             snap.scale(scale, scale)
             snap.translate(Graphene.Point().init(-ox, -oy))
         if alpha < 1:
@@ -256,7 +348,22 @@ class Presence(Gtk.Widget):
             # cost ~100 ms on the emoji picker's first frame)
             self.picture = self.render_picture()
         if self.cache and self.ticker.running and self.picture:
-            snap.append_scaled_texture(self.picture[0], Gsk.ScalingFilter.TRILINEAR, self.picture[1])
+            texture, rect, _, stand_ins = self.picture
+            entering = self.alpha.target == 1.0 and not self.tripping
+            blurred = stand_ins and (entering or alpha >= 0.5)
+            if blurred:
+                # GTK's own recipe for a backdrop-filter (copy, then blur a paste of it),
+                # which is what it reads the compositor's blur off
+                snap.push_copy()
+                for bounds, clip in stand_ins:
+                    snap.push_rounded_clip(clip)
+                    snap.push_blur(BLUR)
+                    snap.append_paste(bounds, 0)
+                    snap.pop()
+                    snap.pop()
+            snap.append_scaled_texture(texture, Gsk.ScalingFilter.TRILINEAR, rect)
+            if blurred:
+                snap.pop()
         else:
             self.snapshot_child(self.child, snap)
         if alpha < 1:

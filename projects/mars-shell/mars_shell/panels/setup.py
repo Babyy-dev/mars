@@ -40,7 +40,8 @@ loader.failed { color: @yellow; }
 class SetupPanel(Panel):
     name = "setup"
     css = CSS
-    animate_leave = False  # Hyprland fades the frosted layer out whole
+    animate_leave = False  # Hyprland fades it out whole, with its frost
+    frosted = True
 
     def __init__(self, host):
         super().__init__(host)
@@ -50,7 +51,7 @@ class SetupPanel(Panel):
 
     def build(self):
         win = self.win = layer_window(self.host, "setup")
-        root = Gtk.Box(css_classes=["scrim"])
+        root = Gtk.Box()  # clear: the frost is under it (Panel.frosted)
         win.set_child(root)
         on_click_outside(root, self.dismiss)
 

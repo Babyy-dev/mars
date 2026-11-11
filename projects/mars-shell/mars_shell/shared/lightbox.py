@@ -1,9 +1,9 @@
-"""Lightbox: something from a panel shown big on a frosted full-screen layer (the session
-menu's .scrim), growing out of the place it sat in the panel and shrinking back toward it.
-The panel's QR code uses it, so a phone across the table can read it.
+"""Lightbox: something from a panel shown big over the frosted screen (shared.frost, as
+the session menu), growing out of the place it sat in the panel and shrinking back toward
+it. The panel's QR code uses it, so a phone across the table can read it.
 
-It's the session menu's recipe: a layer of its own (mars-lightbox) that Hyprland fades in
-and out whole, the blur with it (windows.lua), and a Presence for the card. The one extra:
+It's the session menu's recipe: a clear layer of its own (mars-lightbox) over the frost,
+and a Presence for the card; the frost starts fading as the card heads back. The one extra:
 Presence grows out of a point, and there is a point (the centre of the scaling between the
 two rects) from which growing by small/big takes the hero exactly from the source widget's
 rect to its own. Panels are full-screen layers too, so the source's rect in its window is
@@ -19,6 +19,7 @@ from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .frost import Frost
 from .motion import Presence
 from .window import layer_window, set_monitor
 
@@ -132,6 +133,7 @@ class Lightbox:
         self.spot.set_vexpand(True)
         self.backlight = Backlight() if bright else None
         self.win = None
+        self.frost = Frost(panel.host)
         self.closing = False
 
     @property
@@ -141,7 +143,7 @@ class Lightbox:
     def build(self) -> None:
         win = self.win = layer_window(self.panel.host, "lightbox")
         win.add_css_class(f"mars-{self.panel.name}")
-        root = Gtk.Box(css_classes=["scrim"])
+        root = Gtk.Box()  # clear: the frost is under it
         root.append(self.spot)
         win.set_child(root)
         click = Gtk.GestureClick(button=0)
@@ -164,20 +166,27 @@ class Lightbox:
         ok, rect = source.compute_bounds(native) if native else (False, None)
         surface = native.get_surface() if native else None
         monitor = surface and Gdk.Display.get_default().get_monitor_at_surface(surface)
-        set_monitor(self.win, monitor.get_connector() if monitor else None)  # the panel's output
+        connector = monitor.get_connector() if monitor else None  # the panel's output
+        set_monitor(self.win, connector)
         if ok:
             self.spot.aim(rect)
         self.closing = False
-        self.win.present()
+        self.frost.show(self.win, connector)
         self.spot.enter()
         if self.backlight:
             self.backlight.up()
 
     def close(self, now: bool = False) -> None:
+        if self.frost.pending is not None:  # closed before it was even over the frost
+            self.frost.hide()
+            if self.backlight:
+                self.backlight.down()
+            return
         if self.win is None or not self.win.get_visible():
             return
         if self.backlight:
             self.backlight.down()
+        self.frost.hide()  # Hyprland fades it while the card heads back
         if now:
             self.closing = False
             self.spot.settle()
@@ -190,5 +199,5 @@ class Lightbox:
         def gone():
             if self.closing:  # (not reopened meanwhile)
                 self.closing = False
-                self.win.set_visible(False)  # Hyprland fades the frost away
+                self.win.set_visible(False)
         self.spot.leave(gone)

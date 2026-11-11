@@ -35,6 +35,10 @@ mars_shell/
     elastic.py   elastic(scroller): a list stretches at its ends and springs back (GTK's overshoot is hidden)
     swipe.py     Swipe(card, on_away): swiped sideways (touchpad, drag) it flies off and is
                  gone, or springs back; collapse=True closes its room in a list
+    detach.py    Detach(panel, root): a popover() card dragged off the bar stays on screen
+                 where it's left (only it takes clicks; its bottom edge stays put) until closed
+    frost.py     Frost(app): the frosted screen under a sheet, on a layer of its own that's
+                 drawn once (Panel.frosted turns it on; the lightbox uses it too)
     window.py    layer-shell windows, popover() (the usual card under the bar),
                  click-outside, the bar's height
     audio.py     the host's one WirePlumber client (Sound panel, OSD keys), no GTK;
@@ -80,10 +84,11 @@ it to `shared/` as a variant and let the panel opt in.
 - **Material:** every floating surface is `.glass`: @bg at 85%, 20 px blur, a 1 px
   hairline, one soft shadow. Nothing is see-through enough to make text hard to read.
   `.glass.packed` is the lighter shadow for small cards stacked close (toasts).
-  `.glass.moves` is glass that slides inside its window: GTK's blur would trail it, so
-  its layer takes Hyprland's blur instead (add the layer to that list in windows.lua).
-  `.glass.padded` is the usual 10 px padding. `.scrim` is the frosted full-screen
-  backdrop behind a sheet. Shadows are tokens (SHADOW, SHADOW_PACKED, SHADOW_ART), and
+  `.glass.padded` is the usual 10 px padding. A sheet over the whole screen sets
+  `frosted = True` (shared/frost.py): the frosted backdrop goes on a layer of its own,
+  because GTK re-blurs a blur under every pixel that changes on it (a card springing in
+  on a full-screen `.scrim` made half the frames late). Never animate over a `.scrim`.
+  Shadows are tokens (SHADOW, SHADOW_PACKED, SHADOW_ART), and
   the room a card leaves for one comes from SHADOW_ROOM / SHADOW_PACKED_ROOM.
 - **Corners nest:** a card is 24 px; what sits near its corner is 24 minus the gap
   (rows, groups, tiles: 14 px inside a 10 px padding); fields and buttons 10, icon
@@ -108,7 +113,7 @@ it to `shared/` as a variant and let the panel opt in.
   layer so the compositor's blur fades with it (windows.lua); a panel that leaves
   that way waits LAYER_FADE_MS.
 - **Components:** use the shared pieces before writing new CSS: classes `glass`,
-  `padded`, `packed`, `moves`, `scrim`, `title`, `meta`, `heading`, `num`, `minor`,
+  `padded`, `packed`, `scrim`, `title`, `meta`, `heading`, `num`, `minor`,
   `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
   chrome: never write the reset in a panel), `pill` (`.large` for a row of actions), `primary`, `icon`, `plain`
   (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round

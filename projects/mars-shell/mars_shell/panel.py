@@ -13,19 +13,24 @@ a second after each unload, whether it really went.
 
 from gi.repository import Gdk, GLib, Gtk
 
+from .shared.frost import Frost
+
 
 class Panel:
     name = ""               # its layer is mars-<name>; `mars-shell toggle <name>` opens it
     css = ""                # scoped to its window by the host (css.py)
     unload_after = None     # s closed before the host unloads it; None: stays built
     # leave through self.presence before unmapping; False unmaps at once, for a panel whose
-    # layer Hyprland fades out whole (a frosted full-screen backdrop: its blur fades with it)
+    # layer Hyprland fades out whole (a frosted sheet: it goes with its frost)
     animate_leave = True
+    # a sheet over the whole screen, frosted: shared.frost under its own (clear) layer
+    frosted = False
 
     def __init__(self, host):
         self.host = host
         self.win: Gtk.Window | None = None
         self.presence = None  # shared.motion.Presence around the card, if it animates
+        self.frost = None     # shared.frost.Frost under it, if frosted
         self.built = False
         self.shown = False
         self.timers: list[int] = []
@@ -94,7 +99,12 @@ class Panel:
         self.shown = True
         if not reopening:
             self.on_show(list(args))
-        self.win.present()
+        if self.frosted:
+            if self.frost is None:
+                self.frost = Frost(self.host)
+            self.frost.show(self.win)
+        else:
+            self.win.present()
         if self.presence and not reopening:
             self.presence.enter()
         self.host.opened(self)
@@ -107,6 +117,8 @@ class Panel:
         for source in self.timers:
             GLib.source_remove(source)
         self.timers.clear()
+        if self.frost is not None:
+            self.frost.hide()
 
         def gone():
             if self.shown:  # reopened during the exit
@@ -133,6 +145,8 @@ class Panel:
         -> handler -> self would otherwise keep it all alive."""
         if self.win is not None:
             self.win.destroy()
+        if self.frost is not None:
+            self.frost.destroy()
         self.__dict__.clear()
         self.built = self.shown = False
 

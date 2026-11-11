@@ -30,7 +30,7 @@ from .agent import Agent
 GLYPH_LOCK = "\U000F033E"
 SHAKE_KICK = 900   # px/s: a wrong password's head-shake
 
-# a shared .scrim behind a shared .glass
+# a shared .glass over the frost (Panel.frosted)
 CSS = f"""
 .main  {{ padding: 24px 24px 18px; }}
 .badge {{ min-width: 56px; min-height: 56px; margin-bottom: 14px; }}  /* a shared .badge, bigger */
@@ -47,7 +47,8 @@ entry.field {{ margin-top: 16px; }}
 class PolkitPanel(Panel):
     name = "polkit"
     css = CSS
-    animate_leave = False  # Hyprland fades the frosted layer out whole (like the session menu)
+    animate_leave = False  # Hyprland fades it out whole, with its frost (like the session menu)
+    frosted = True
 
     def __init__(self, host):
         super().__init__(host)
@@ -63,7 +64,7 @@ class PolkitPanel(Panel):
 
     def build(self):
         win = self.win = layer_window(self.host, "polkit")
-        root = Gtk.Box(css_classes=["scrim"])
+        root = Gtk.Box()  # clear: the frost is under it (Panel.frosted)
         win.set_child(root)
 
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "main"], width_request=380)

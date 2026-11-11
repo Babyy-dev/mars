@@ -21,9 +21,8 @@ HOLD_AFTER_HOVER = 1500  # ms a toast still stays once the pointer leaves, at le
 
 
 def card(note, handlers) -> Card:
-    """A toast's card: small glass (the stack's tighter shadow) that moves (its blur is
-    the layer's: theme.py)."""
-    return Card(note, handlers, glass=True, lines=3, classes=("packed", "moves"))
+    """A toast's card: small glass (the stack's tighter shadow)."""
+    return Card(note, handlers, glass=True, lines=3, classes=("packed",))
 
 
 class Toast:

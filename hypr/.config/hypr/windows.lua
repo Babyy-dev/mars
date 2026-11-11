@@ -25,19 +25,17 @@ hl.layer_rule({ match = { namespace = "selection" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
--- mars-shell's panels: Hyprland fades their layers in and out, which takes the
--- compositor's blur behind their glass with it (a GTK fade can't reach it); the cards
--- themselves spring in and out on their own (mars_shell/shared/motion.py, Presence)
-for _, panel in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi", "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-media", "mars-notifications", "mars-toasts", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox" }) do
-    hl.layer_rule({ match = { namespace = panel }, animation = "fade" })
-end
--- mars-shell's panels' blur comes from `backdrop-filter` in their CSS: GTK 4.24 controls
--- blur itself (ext-background-effect), so Hyprland blur layer rules have no effect on them.
--- Except glass that moves inside its window (.glass.moves in mars-shell's theme.py): GTK's
--- blur rectangle trails a frame behind it, so it draws none and Hyprland blurs the layer
--- instead, wherever it's opaque enough to be glass (ignore_alpha: not the shadow around it).
-for _, layer in ipairs({ "mars-toasts" }) do
-    hl.layer_rule({ match = { namespace = layer }, blur = true, ignore_alpha = 0.5 })
+-- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):
+-- Hyprland fades each in and out whole, which takes the compositor's blur behind their
+-- glass with it (a GTK fade can't reach it); the cards themselves spring in and out on
+-- their own (mars_shell/shared/motion.py, Presence). Their blur comes from `backdrop-filter`
+-- in their CSS: GTK 4.24 asks for it itself (ext-background-effect), so Hyprland's blur
+-- layer rules have no effect on them (mars_shell/shared/theme.py, .glass).
+for _, layer in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi",
+    "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-media", "mars-notifications",
+    "mars-toasts", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox", "mars-calendar",
+    "mars-frost" }) do
+    hl.layer_rule({ match = { namespace = layer }, animation = "fade" })
 end
 
 -- Float LocalSend and fzf file picker

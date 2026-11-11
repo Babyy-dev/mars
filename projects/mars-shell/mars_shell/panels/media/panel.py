@@ -17,6 +17,7 @@ import time
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.detach import Detach
 from mars_shell.shared.motion import Nudge, press
 from mars_shell.shared.tokens import (BODY, CONTROL, FILL, GLIDE_MS, HEADLINE, HOVER_BARE, INNER, PAD, PILL,
                                       QUIET_ALPHA, SELECTED, SHADOW_ART, SHADOW_ART_LOW, SLIDE_MS, STATE_MS)
@@ -119,8 +120,10 @@ class MediaPanel(Panel):
         self.main.add_overlay(content)
         self.main.set_measure_overlay(content, True)
         # The card hangs under the bar's media module, growing out of the bar where the
-        # module is (place() sets its margin and the origin's x per open).
-        popover(self, self.main, side="start", origin=(0.5, 0.0))
+        # module is (place() sets its margin and the origin's x per open). Dragged away,
+        # it stays on screen where it's left until closed; its bottom edge stays put, so
+        # the lyrics open upward and fold back down.
+        self.detach = Detach(self, popover(self, self.main, side="start", origin=(0.5, 0.0)))
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False,
                                interpolate_size=True, transition_duration=SLIDE_MS)
@@ -209,6 +212,7 @@ class MediaPanel(Panel):
         self.every(TICK_MS, self.tick)
 
     def on_hide(self):
+        self.detach.dock()  # the next open hangs under the bar again
         self.players.close()
         self.players = None
         self.wave.stop()

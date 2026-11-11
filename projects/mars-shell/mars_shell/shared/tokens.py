@@ -37,7 +37,7 @@ PILL = 999
 # One glass for every floating surface: opaque enough to read anything on any wallpaper
 # (no see-through panels), blurred, a hairline edge to catch the light, one soft shadow.
 GLASS_ALPHA = 0.85        # @bg at this opacity
-BLUR = 20                 # px, the compositor's backdrop blur
+BLUR = 20                 # px, backdrop-filter's (20 is the least GTK passes to Hyprland)
 HAIRLINE_ALPHA = 0.16     # @fg at this opacity, 1 px
 SHADOW = "0 12px 36px alpha(black, 0.45), 0 2px 6px alpha(black, 0.25)"
 # The room a card's shadow reaches past it, as (side, top, bottom) px: a window sized to
@@ -53,7 +53,7 @@ SHADOW_ART = "0 8px 22px alpha(black, 0.4)"
 SHADOW_ART_LOW = "0 3px 8px alpha(black, 0.25)"
 
 # A full-screen frosted backdrop behind a sheet (.scrim: the session menu, a password
-# prompt): it dims the desktop and blurs it a little more than a card does.
+# prompt): it dims the desktop and blurs it (shared.frost).
 SCRIM_ALPHA = 0.28        # black at this opacity
 SCRIM_BLUR = 24           # px
 

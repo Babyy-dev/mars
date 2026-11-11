@@ -7,8 +7,9 @@ so a stray CTRL+ALT+DEL can't end the session any more.
   ←/→ or Tab   move        Enter   pick        1-5   pick directly
   Esc / click outside / CTRL+ALT+DEL again   close
 
-Behind the menu, the screen is frosted: blurred as well as dimmed. Hyprland fades the
-whole layer in and out (windows.lua), the blur with it; the menu springs up on its own.
+Behind the menu, the screen is frosted: blurred as well as dimmed (shared.frost, a
+layer of its own under the menu's). Hyprland fades both in and out; the menu springs up
+on its own.
 """
 
 import subprocess
@@ -29,7 +30,7 @@ ACTIONS = [
     ("Restart",   "\U000F0709", ["systemctl", "reboot"]),
     ("Shut down", "\U000F0425", ["systemctl", "poweroff"]),
 ]
-# a shared .scrim behind a shared .glass.padded (tiles sit PAD in, so their corners nest)
+# a shared .glass.padded over the frost (Panel.frosted) (tiles sit PAD in, so their corners nest)
 CSS = f"""
 button.action {{ min-width: 64px; }}  /* a shared button.bare */
 button.action .tile  {{ min-width: 64px; min-height: 64px; }}  /* a shared .tile: .chosen follows focus */
@@ -42,11 +43,12 @@ button.action:focus .name {{ color: @fg; }}
 class SessionPanel(Panel):
     name = "session"
     css = CSS
-    animate_leave = False  # Hyprland fades the frosted layer out whole
+    animate_leave = False  # Hyprland fades it out whole, with its frost
+    frosted = True
 
     def build(self):
         win = self.win = layer_window(self.host, "session")
-        root = Gtk.Box(css_classes=["scrim"])
+        root = Gtk.Box()  # clear: the frost is under it (Panel.frosted)
         win.set_child(root)
         on_click_outside(root, self.hide)
 

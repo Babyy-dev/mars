@@ -34,8 +34,16 @@ scrolledwindow > overshoot.top, scrolledwindow > overshoot.bottom,
 scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background: none; }}
 
 /* ── glass: every floating surface ──
-   Opaque enough to read on any wallpaper, blurred behind (the compositor's, through
-   backdrop-filter), a hairline edge and one soft shadow (it needs SHADOW_ROOM around it). */
+   Opaque enough to read on any wallpaper, blurred behind, a hairline edge and one soft
+   shadow (it needs SHADOW_ROOM around it).
+   The blur: GTK 4.24 works out from what it draws where a backdrop-filter is, and asks
+   Hyprland to blur behind exactly that (ext-background-effect), in step with each frame.
+   That's the only blur a GTK layer gets: Hyprland's blur layer rules don't apply to a
+   surface that can ask for its own. GTK also blurs, itself, whatever its window drew
+   before (nothing: our windows are clear), again under every pixel that changes inside
+   the glass. For a card that's ~0.7 ms of CPU a frame, fine; for a full-screen .scrim
+   under a card springing in, it was half the frames late. Hence: nothing that moves sits
+   on a .scrim (shared.frost puts it on a layer of its own). */
 .glass {{
   background-color: alpha(@bg, {GLASS_ALPHA});
   backdrop-filter: blur({BLUR}px);
@@ -46,14 +54,8 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
 .glass.pill {{ border-radius: {PILL}px; }}
 .glass.padded {{ padding: {PAD}px; }}  /* rows and tiles reach its edges, so their corners nest */
 .glass.packed {{ box-shadow: {SHADOW_PACKED}; }}  /* small cards stacked close together */
-/* glass that moves inside its window (cards sliding in a stack): GTK hands the compositor
-   its blur rectangle a frame late, so the blur trailed the cards. It draws no blur of its
-   own; its layer gets Hyprland's instead, taken from the pixels themselves, so it keeps
-   up (windows.lua, the "glass that moves" list). */
-.glass.moves {{ backdrop-filter: none; }}
-
-/* a frosted full-screen backdrop behind a sheet (the session menu, a password prompt);
-   Hyprland fades its layer in and out whole, blur and all (Panel.animate_leave) */
+/* the frosted screen behind a sheet (the session menu, a password prompt): only ever
+   on a layer of its own that doesn't change (shared.frost, Panel.frosted) */
 .scrim {{ background-color: alpha(black, {SCRIM_ALPHA}); backdrop-filter: blur({SCRIM_BLUR}px); }}
 
 /* ── text roles ── */
