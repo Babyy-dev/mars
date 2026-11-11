@@ -22,7 +22,7 @@ for p in $(sed -n 's/^gone:[[:space:]]*//p' packages.txt); do
     pacman -Qq "$p" >/dev/null 2>&1 && gone+="$p "
   fi
 done
-changed() { ! cmp -s "$1" "/${1#root/}"; }
+changed() { [ -f "$1" ] && ! cmp -s "$1" "/${1#root/}"; }  # files only: not a stray __pycache__
 # /etc/sudoers.d and /etc/polkit-1/rules.d are root-only, so check (as the user) can't read
 # them: apply keeps a readable copy of each file it installed there under /var/lib/mars, and
 # that's what gets compared.
@@ -35,6 +35,29 @@ stub_resolv() {
   ! systemctl is-enabled -q systemd-resolved 2>/dev/null ||
     [ "$(readlink /etc/resolv.conf)" = /run/systemd/resolve/stub-resolv.conf ]
 }
+# Hibernation, for mars-sleep's suspend-then-hibernate: a swap file of half the RAM (what
+# memory compresses to, typically; systemd falls back to suspend when it can't hold it). The
+# systemd initramfs resumes from the HibernateLocation EFI variable systemd writes when it
+# hibernates, so the kernel command line and the bootloader stay as they are. Only where that
+# works (EFI, a systemd initramfs, an ext4 root) and where the disk keeps 10 GiB free besides,
+# lowering ext4's root reserve (5%, for servers) to 1% if that's what makes room. Elsewhere
+# mars-sleep just suspends.
+swapfile=/swapfile
+swap_gib=$((($(awk '/^MemTotal/{print $2}' /proc/meminfo) + 2097151) / 2097152))
+can_hibernate() {
+  [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
+    [ "$(findmnt -no FSTYPE /)" = ext4 ] &&
+    cat /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null | grep '^HOOKS=' | tail -1 | grep -qw systemd
+}
+# 0: the swap file fits, 2: it fits once the root reserve is 1%, 1: it doesn't
+swap_room() {
+  local size used avail reserve_over
+  read -r size used avail < <(df --output=size,used,avail -B1G / | tail -1)
+  reserve_over=$((size - used - avail - size / 100))
+  [ $((avail - swap_gib)) -ge 10 ] && return 0
+  [ $reserve_over -gt 0 ] && [ $((avail + reserve_over - swap_gib)) -ge 10 ] && return 2
+  return 1
+}
 shopt -s nullglob
 
 if [ "$mode" = check ]; then
@@ -44,9 +67,20 @@ if [ "$mode" = check ]; then
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
-    root/etc/systemd/networkd.conf.d/*.conf; do
+    root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf; do
     changed "$f" && pending+=("${f#root}")
   done
+  if ! can_hibernate; then
+    :
+  elif [ -e $swapfile ]; then
+    systemctl is-active -q swapfile.swap || pending+=("turn on $swapfile (hibernation)")
+  else
+    swap_room
+    case $? in
+      0) pending+=("create $swapfile, ${swap_gib} GiB (hibernation)") ;;
+      2) pending+=("create $swapfile, ${swap_gib} GiB (hibernation), lowering ext4's root reserve to 1% for room") ;;
+    esac
+  fi
   for f in root/etc/polkit-1/rules.d/*.rules root/etc/sudoers.d/*; do
     changed_hidden "$f" && pending+=("${f#root}")
   done
@@ -199,6 +233,25 @@ for src in root/etc/systemd/networkd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
 done
 [ $networkd = 1 ] && systemctl try-restart systemd-networkd
+# hibernation: sleep.conf.d is read at each sleep, nothing to reload
+for src in root/etc/systemd/sleep.conf.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
+hibernate=0
+can_hibernate && hibernate=1
+if [ $hibernate = 1 ] && [ ! -e $swapfile ]; then
+  fit=0
+  swap_room || fit=$?
+  [ $fit = 2 ] && tune2fs -m 1 "$(findmnt -no SOURCE /)"
+  if [ $fit != 1 ]; then
+    mkswap --file --size "${swap_gib}G" -U clear "$swapfile" ||
+      { echo "couldn't make $swapfile: sleep stays plain suspend" >&2; rm -f "$swapfile"; pkg_failed=1; }
+  fi
+fi
+if [ $hibernate = 1 ] && [ -e $swapfile ]; then
+  systemctl is-enabled -q swapfile.swap || systemctl enable swapfile.swap
+  systemctl is-active -q swapfile.swap || systemctl start swapfile.swap || pkg_failed=1
+fi
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
 /etc/mars/vpn-helper index
 exit $pkg_failed

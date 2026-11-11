@@ -1,0 +1,7 @@
+#!/bin/sh
+# Sleep, from everything that puts the laptop to sleep (hypridle, the power key, the lid, the
+# session panel): suspend, then hibernate after a while asleep on battery
+# (/etc/systemd/sleep.conf.d/mars.conf). Plain suspend where it can't: no swap file
+# (root/apply.sh makes one where hibernation can resume), or more in memory right now than
+# the swap file holds (systemd checks that before suspending).
+systemctl suspend-then-hibernate 2>/dev/null || exec systemctl suspend

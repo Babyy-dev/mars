@@ -43,4 +43,4 @@ hl.bind("switch:off:Lid Switch", hl.dsp.exec_cmd("mars-clamshell lid"), { locked
 
 -- Power key -> suspend (hypridle locks before sleep). logind would power off by
 -- default; autostart.lua holds a handle-power-key inhibitor so it ignores the key.
-hl.bind("XF86PowerOff", hl.dsp.exec_cmd("systemctl suspend"), { locked = true, description = "Sleep" })
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("mars-sleep"), { locked = true, description = "Sleep" })

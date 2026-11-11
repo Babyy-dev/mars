@@ -140,7 +140,7 @@ def restore() -> None:
 
 
 def suspend() -> None:
-    subprocess.run(["systemctl", "suspend"])
+    subprocess.run(["mars-sleep"])
 
 
 def settle(event: bool) -> None:

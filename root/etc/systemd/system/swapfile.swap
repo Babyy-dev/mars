@@ -1,0 +1,12 @@
+# The swap file hibernation writes to (root/apply.sh makes it where hibernation can resume).
+# Below zram (priority 100), so everyday swapping stays in RAM until zram is full.
+[Unit]
+Description=Swap file for hibernation
+ConditionPathExists=/swapfile
+
+[Swap]
+What=/swapfile
+Priority=0
+
+[Install]
+WantedBy=swap.target

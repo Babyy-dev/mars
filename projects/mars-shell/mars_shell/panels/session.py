@@ -25,7 +25,7 @@ from mars_shell.shared.window import LAYER_FADE_MS, layer_window, on_click_outsi
 # (label, glyph, command); Lock first so Enter on open is the harmless choice
 ACTIONS = [
     ("Lock",      "\U000F033E", ["loginctl", "lock-session"]),
-    ("Sleep",     "\U000F0904", ["systemctl", "suspend"]),
+    ("Sleep",     "\U000F0904", ["mars-sleep"]),
     ("Log out",   "\U000F0343", ["uwsm", "stop"]),
     ("Restart",   "\U000F0709", ["systemctl", "reboot"]),
     ("Shut down", "\U000F0425", ["systemctl", "poweroff"]),
