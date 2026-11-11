@@ -68,14 +68,18 @@ def things() -> list[Thing]:
     now = time.time()
     out = []
     for e in sorted(load(), key=lambda e: e["due"]):
-        name = e["label"] or (f"{length_text(e['length'])} timer" if e["kind"] == "timer"
-                              else NAMES[e["kind"]])
+        name = title(e)
         sub = f"{left_text(max(0, e['due'] - now))} left · rings {rings_text(e['due'], now)}"
         out.append(Thing(title=name, kind=NAMES[e["kind"]], words=WORDS, sub=sub,
                          glyph=GLYPH_TIMER if e["kind"] == "timer" else GLYPH_REMINDER,
                          verbs={"off"}, run=lambda tid=e["id"]: cancel(tid),
                          confirm=f"Cancel {name}? Enter again to cancel it", key=f"timer:{e['id']}"))
     return out
+
+
+def title(e: dict) -> str:
+    """What one is called: its label, or "10 min timer", "Reminder"."""
+    return e["label"] or (f"{length_text(e['length'])} timer" if e["kind"] == "timer" else NAMES[e["kind"]])
 
 
 def rings_text(due: float, now: float) -> str:
@@ -170,7 +174,7 @@ def ring(tid: str) -> None:
     if entry is None:
         return  # cancelled as it came due
     kind = NAMES[entry["kind"]]
-    title = entry["label"] or (f"{length_text(entry['length'])} timer" if entry["kind"] == "timer" else kind)
+    name = title(entry)
     late = time.time() - entry["due"] > LATE
     if late:
         body = f"Was due {rings_text(entry['due'], time.time())}"
@@ -183,7 +187,7 @@ def ring(tid: str) -> None:
     snooze = [sys.executable, "-m", "mars_shell.panels.launcher", "snooze", entry["kind"], entry["label"]]
     script = ('a=$(notify-send --wait -u critical -a "$1" -i alarm-symbolic '
               '-A snooze="Snooze 5 min" -- "$2" "$3"); [ "$a" = snooze ] || exit 0; shift 3; exec "$@"')
-    os.execvp("sh", ["sh", "-c", script, "ring", kind, title, body, *snooze])
+    os.execvp("sh", ["sh", "-c", script, "ring", kind, name, body, *snooze])
 
 
 def snooze(kind: str, label: str) -> None:

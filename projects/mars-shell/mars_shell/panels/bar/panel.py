@@ -38,8 +38,9 @@ from .workspaces import Workspaces
 GLYPH_LOGO = "\ue70f"
 GLYPH_CPU = "\U000F035B"
 GLYPH_RECORDING = "\U000F044A"
-CLOCK = "%H:%M %a'%d %b"
-CLOCK_ALT = "%d %B W%V %Y"
+# the clock: the date, then the time, plain; a click opens the calendar
+CLOCK_TIME = "%H:%M"
+CLOCK_DATE = "%a %-d %b"
 TITLE_WIDTH = 240  # px the song title may take before it scrolls
 # workspace -> its label (ws 1 is home; the rest count from 1), and the ones always there
 LABELS = {1: "\uf405", **{i: str(i - 1) for i in range(2, 11)}}
@@ -92,6 +93,11 @@ def media_span() -> tuple[float, float] | None:
     """(left, width) of the song title's module on the focused monitor's bar, in logical px
     from that monitor's left edge; None with no bar showing it."""
     return _bar.media_span() if _bar else None
+
+
+def clock_span() -> tuple[float, float] | None:
+    """(left, width) of the clock on the focused monitor's bar, as media_span()."""
+    return _bar.span(lambda bar: bar.clock_module) if _bar else None
 
 
 class Module(Gtk.Box):
@@ -164,12 +170,16 @@ class Bar:
                            click=lambda: host.dispatch(["toggle", "notifications"]))
         self.logo.set_tooltip_text("Notifications")
         start.append(self.logo)
-        self.clock = Gtk.Label(css_classes=["num"])
-        clock = Gtk.Box(css_classes=["module", "clock"], valign=Gtk.Align.CENTER)
+        self.date = Gtk.Label()
+        self.clock = Gtk.Label(css_classes=["num"])  # tabular: only the time changes
+        clock = Gtk.Box(css_classes=["module", "clock"], valign=Gtk.Align.CENTER, spacing=6)
+        clock.append(self.date)
         clock.append(self.clock)
-        flip = Gtk.GestureClick()
-        flip.connect("released", lambda *_: panel.flip_clock())
-        clock.add_controller(flip)
+        press = Gtk.GestureClick()
+        press.connect("released", lambda *_: host.dispatch(["toggle", "calendar"]))
+        clock.add_controller(press)
+        clock.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        self.clock_module = clock
         start.append(clock)
 
         self.title = Marquee(TITLE_WIDTH)
@@ -238,7 +248,6 @@ class BarPanel(Panel):
         super().__init__(host)
         self.bars: dict[Gdk.Monitor, Bar] = {}
         self.visible = True
-        self.alt_clock = False
         self.clock_timer = 0
         self.workspaces = []  # Hyprland's, as last read
         self.monitors = []
@@ -361,11 +370,9 @@ class BarPanel(Panel):
         return GLib.SOURCE_REMOVE
 
     def show_clock(self, bar: Bar) -> None:
-        bar.clock.set_label(time.strftime(CLOCK_ALT if self.alt_clock else CLOCK))
-
-    def flip_clock(self) -> None:
-        self.alt_clock = not self.alt_clock
-        self.tick_clock()
+        now = time.localtime()
+        bar.clock.set_label(time.strftime(CLOCK_TIME, now))
+        bar.date.set_label(time.strftime(CLOCK_DATE, now))
 
     def on_sleep(self, _conn, _sender, _path, _iface, _signal, params) -> None:
         if not params.unpack()[0]:  # woke up: the timers slept too (they run on the monotonic clock)
@@ -469,12 +476,17 @@ class BarPanel(Panel):
         threading.Thread(target=control, args=(cmd,), daemon=True).start()  # (playerctl: ~10 ms)
 
     def media_span(self):
+        return self.span(lambda bar: bar.media if bar.media_reveal.get_child_revealed() else None)
+
+    def span(self, part):
+        """(left, width) of part(bar) on the focused monitor's bar; None if it isn't there."""
         focused = next((m["name"] for m in self.monitors if m.get("focused")), None)
         bar = next((b for b in self.bars.values() if b.connector == focused), None) \
             or next(iter(self.bars.values()), None)
-        if bar is None or not bar.media_reveal.get_child_revealed():
+        widget = part(bar) if bar else None
+        if widget is None:
             return None
-        ok, rect = bar.media.compute_bounds(bar.win)
+        ok, rect = widget.compute_bounds(bar.win)
         return (rect.get_x(), rect.get_width()) if ok else None
 
     # ── the status icons ──

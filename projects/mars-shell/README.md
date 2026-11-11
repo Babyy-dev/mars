@@ -48,7 +48,7 @@ mars_shell/
     session.py   one file when a panel is small (also clipboard, setup)
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
-                 (also bar, launcher, emoji, osd, media, wifi, bluetooth, sound,
+                 (also bar, calendar, launcher, emoji, osd, media, wifi, bluetooth, sound,
                  vpn, notifications, polkit)
 ```
 

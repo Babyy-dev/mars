@@ -3,7 +3,7 @@
   mars-shell send bar toggle|show|hide   hide it and give its space back (SUPER+SHIFT+SPACE)
   mars-shell send bar recording          the screen recorder started or stopped (the script says)
 
-Left to right: the logo (notifications), the clock (click: the date), what's playing (its
+Left to right: the logo (notifications), the clock (click: the calendar), what's playing (its
 title scrolls when it's too long; click: the media panel, middle: play/pause, scroll:
 skip), the workspaces (a pill slides to the active one, and follows a three-finger swipe
 while it happens), and the status icons, each opening
