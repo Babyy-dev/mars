@@ -3,7 +3,11 @@
 -- cancels (the daemon binds it only while a dictation is on). keyd turns the key into F24
 -- (root/etc/keyd).
 hl.bind("F24", hl.dsp.exec_cmd("mars-dictate start"), { description = "Dictate (hold)" })
-hl.bind("F24", hl.dsp.exec_cmd("mars-dictate stop"), { release = true })
+-- The release must always arrive, or it keeps listening after the key is up. transparent:
+-- pressing any other key while holding this one "shadows" its binds (Hyprland's way of
+-- stopping a held key's binds once it's part of a combo), and a shadowed release never
+-- fires. ignore_mods: Ctrl or Shift down at the moment of letting go is still letting go.
+hl.bind("F24", hl.dsp.exec_cmd("mars-dictate stop"), { release = true, transparent = true, ignore_mods = true })
 -- Ctrl + the key: the last dictation typed again, where you are now (it went to the wrong
 -- window, or got lost)
 hl.bind("CTRL + F24", hl.dsp.exec_cmd("mars-dictate again"), { description = "Type the last dictation again" })

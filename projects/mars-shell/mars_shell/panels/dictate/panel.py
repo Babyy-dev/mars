@@ -33,13 +33,17 @@ CHECK_AFTER_S = 0.12  # ...drawn once the bars and words have faded
 MESSAGE_S = 1.9
 
 # The mic's level, RMS -> 0..1: dB above the room's own noise, which differs a lot between
-# mics and rooms (this laptop's sits near -32 dB; a fixed floor had the bars dancing to it).
-# The floor is learned as it listens: it drops to anything quieter at once and creeps up
-# slowly, so a voice never becomes the floor but a louder room soon does.
+# mics and rooms (this laptop's sits near -35 dB; a fixed floor had the bars dancing to it).
+# The floor is the quiet end of the last few seconds (the gaps between words are the room),
+# learned as it listens. A fresh mic stream can open with chunks of exact zeros and a ramp
+# up from them (-180, -75, -50 dB, measured): taking those for the room's floor put every
+# bar at full for a minute, so they're left out.
 ABOVE_DB = 5.0        # this far over the noise is still silence...
 RANGE_DB = 24.0       # ...and this much more is a full bar
-CREEP_DB = 1.5        # dB/s the floor rises
-FIRST_FLOOR = -40.0   # where it starts, before the first level
+FLOOR_S = 4.0         # the floor is from this long...
+FLOOR_SHARE = 0.15    # ...the level this share of it was quieter than
+ZERO_DB = -90.0       # quieter than this isn't a room, it's a stream with nothing in it yet
+RAMP = 3              # chunks a stream takes to open (after its zeros): not the room either
 CURVE = 0.8           # lifts the quiet end a little
 SLOT = 0.065          # s of voice each bar shows: they scroll by, newest on the right
 
@@ -77,8 +81,8 @@ class DictatePanel(Panel):
         self.check = Spring.feel(SNAP)      # the check, drawn 0..1
         self.glow = Spring.feel(GLIDE)      # the glow's strength, by state
         self.shake = Spring.feel(WOBBLE)    # px sideways
-        self.floor = FIRST_FLOOR  # the room's noise, dB
-        self.heard_at = None      # when the last level came
+        self.levels = []          # (time, dB) for the floor
+        self.opening = RAMP       # chunks of the stream's start still to skip
         self.slots = {}           # slot number -> loudest voice in it (the scrolling bars)
         self.scroll = 0.0         # s of listening so far: what scrolls the bars
         self.words = ""           # the words so far (live)
@@ -152,13 +156,18 @@ class DictatePanel(Panel):
     def loudness(self, rms: float) -> float:
         """0..1: how far over the room's noise rms is (and the floor learned from it)."""
         db = decibels(rms)
+        if db < ZERO_DB:
+            return 0.0
+        if self.opening:
+            self.opening -= 1
+            return 0.0
         now = time.monotonic()
-        if self.heard_at is None:
-            self.floor = db  # a key press starts in silence, near enough
-        else:
-            self.floor = min(db, self.floor + CREEP_DB * (now - self.heard_at))
-        self.heard_at = now
-        x = (db - self.floor - ABOVE_DB) / RANGE_DB
+        self.levels.append((now, db))
+        while self.levels[0][0] < now - FLOOR_S:
+            self.levels.pop(0)
+        quiet = sorted(level for _, level in self.levels)
+        floor = quiet[int(len(quiet) * FLOOR_SHARE)]
+        x = (db - floor - ABOVE_DB) / RANGE_DB
         return min(1.0, max(0.0, x)) ** CURVE
 
     def set_words(self, text: str) -> None:
@@ -220,7 +229,8 @@ class DictatePanel(Panel):
         self.message = None
         self.slots.clear()
         self.scroll = 0.0
-        self.heard_at = None
+        self.levels.clear()
+        self.opening = RAMP
         self.words = ""
         self.pill.set_words("")
 
