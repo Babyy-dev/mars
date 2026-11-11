@@ -35,6 +35,7 @@ SHOWN_MAX = 400       # history rows built at most (a week of heavy use)
 COPIED_MS = 1400      # "Copied" stands in for a row's time this long
 CONFIRM_MS = 3000     # Clear History asks again for this long
 UNLOAD = ((5, "5 min"), (30, "30 min"), (120, "2 hours"), (0, "Never"))
+LOWER = (("speakers", "On speakers"), ("always", "Always"), ("never", "Never"))
 
 SWITCHES = (
     ("While You Talk", (
@@ -353,25 +354,34 @@ class DictationWindow(Panel):
     def build_settings(self):
         page = self.pages["settings"]
         self.switches = {}
+        self.choices = {}  # setting -> {value: its pill}
         for i, (title, rows) in enumerate(SWITCHES):
             page.append(label(title, "header", *(() if i else ("first",))))
             group = Group(page)
             for key, name, sub in rows:
                 group.add(self.switch_row(key, name, sub).widget)
+            if i == 0:
+                group.add(self.choice_row("lower", "Lower other sound", LOWER,
+                                          "So the mic doesn't hear it; headphones don't need it").widget)
         page.append(label("Privacy and Memory", "header"))
         group = Group(page)
         group.add(self.switch_row("history", "Keep history", "7 days, on this laptop only").widget)
-        self.unload_buttons = {}
-        choices = box(False, spacing=4)
-        for minutes, text in UNLOAD:
-            button = Gtk.Button(label=text, css_classes=["pill"])
-            button.connect("clicked", lambda _b, m=minutes: store.set_setting("unload_after", m))
-            choices.append(button)
-            self.unload_buttons[minutes] = button
-        unload = Row("Free memory when unused", sub="Speech to text takes ~1 GB; it's back in ~3 s",
-                     size="tall", trail=choices)
-        group.add(unload.widget)
+        group.add(self.choice_row("unload_after", "Free memory when unused", UNLOAD,
+                                  "Speech to text takes ~1 GB; it's back in ~3 s").widget)
         page.append(label("Changes count from your next dictation.", "footer"))
+
+    def choice_row(self, key: str, name: str, options, sub: str) -> Row:
+        """A setting with a few values, as a row of pills; the current one is active."""
+        choices = box(False, spacing=4)
+        self.choices[key] = {}
+        for value, text in options:
+            button = Gtk.Button(label=text, css_classes=["pill"])
+            button.connect("clicked", lambda _b, v=value: store.set_setting(key, v))
+            choices.append(button)
+            self.choices[key][value] = button
+        row = Row(name, sub=sub, size="tall", trail=choices)
+        row.sub.set_wrap(True)
+        return row
 
     def switch_row(self, key: str, name: str, sub: str) -> Row:
         switch = Gtk.Switch(valign=Gtk.Align.CENTER)
@@ -389,5 +399,6 @@ class DictationWindow(Panel):
                 switch.set_active(values[key])
         finally:
             self.loading = False
-        for minutes, button in self.unload_buttons.items():
-            (button.add_css_class if minutes == values["unload_after"] else button.remove_css_class)("active")
+        for key, buttons in self.choices.items():
+            for value, button in buttons.items():
+                (button.add_css_class if value == values[key] else button.remove_css_class)("active")

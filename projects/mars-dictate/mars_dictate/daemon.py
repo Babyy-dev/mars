@@ -48,9 +48,9 @@ import sys
 import threading
 import time
 
-from . import history, indicator, insert, settings, words
+from . import history, indicator, insert, lower, settings, words
 from .audio import Recorder, mic_muted
-from .session import Session, settle
+from .session import Session, lead, settle, trail
 from .paths import CACHE, SOCKET
 
 CLEANUP_IDLE = 3 * 60  # seconds without a dictation before the cleanup model goes
@@ -215,12 +215,14 @@ class Daemon:
         self.models.ensure()
         session = Session(self.models, Recorder(on_level=indicator.level), on_live=self._live)
         session.into_field = settings.get("live") and insert.field_active()
+        session.before = insert.before_cursor()  # for the space before the first words
         session.shown = ""  # the preedit in the field now
         session.handed = ""  # typed live but not taken by the field (focus moved): type at the end
         session.live_lock = threading.Lock()
         session.hands_free = hands_free
         self.dictations += 1
         self.session = session
+        session.lowering = lower.Lowering(lambda: self.session is session).start()
         esc(True)
         # whether the mic is muted (wpctl, ~10 ms) is asked while it already records
         threading.Thread(target=self._check_mic, args=(session,), daemon=True).start()
@@ -244,7 +246,7 @@ class Daemon:
                 return  # key up: _work types the rest
             ready = session.take_ready()
             if ready:
-                if not insert.commit(ready):
+                if not insert.commit(ready, session.before is None):
                     session.into_field = False  # focus left the field: the rest at key up
                     session.handed += ready
                     return
@@ -276,6 +278,7 @@ class Daemon:
             return  # hands-free: listening goes on
         if session.rec.held() < TAP:
             self.session = None
+            session.lowering.restore()
             session.cancel()
             esc(False)
             self.tapped = time.monotonic()  # one more press soon: hands-free
@@ -286,6 +289,7 @@ class Daemon:
     def _finish(self):
         """The dictation's over: type it."""
         session, self.session = self.session, None
+        session.lowering.restore()
         esc(False)
         self.working += 1
         indicator.show("working")
@@ -294,6 +298,7 @@ class Daemon:
     def cancel(self):
         session, self.session = self.session, None
         if session:
+            session.lowering.restore()
             esc(False)
             session.cancel()
             if session.into_field and session.shown:
@@ -320,7 +325,8 @@ class Daemon:
                 summary = session.finish()
                 with session.live_lock:
                     rest = session.untyped()
-                    if session.into_field and insert.commit(rest):
+                    rest += trail(session.before, session.typed_text + session.handed + rest)
+                    if session.into_field and insert.commit(rest, session.before is None):
                         via = "the field, live" if session.typed else "the field"
                         typed = session.typed_text + rest
                         self.last = typed.strip() or self.last
@@ -329,7 +335,7 @@ class Daemon:
                             threading.Thread(target=self._learn, args=(typed, self.dictations), daemon=True).start()
                     else:
                         text = session.handed + rest
-                        via = insert.type_text(text) if text.strip() else "nothing heard"
+                        via = insert.type_text(text, session.before is None) if text.strip() else "nothing heard"
                         if text.strip() and via:
                             self.last = text.strip()
                             self._keep(text)
@@ -393,7 +399,8 @@ class Daemon:
         if not self.last:
             indicator.show("nothing-yet")
             return
-        via = insert.type_text(self.last)
+        before = insert.before_cursor()
+        via = insert.type_text(lead(before, self.last) + self.last + trail(before, self.last), before is None)
         log(f"last dictation typed again via {via}")
         if not via:
             indicator.show("failed")
@@ -524,12 +531,14 @@ def run():
 
     def leave(*_):
         SOCKET.unlink(missing_ok=True)
+        lower.shutdown()  # stopped mid-dictation: other sound back up
         sys.exit(0)
 
     signal.signal(signal.SIGTERM, leave)
     signal.signal(signal.SIGINT, leave)
     if esc_left_bound():
         esc(False)
+    threading.Thread(target=lower.recover, daemon=True).start()
     settings.ensure()
     history.prune()
     daemon = Daemon(sock)

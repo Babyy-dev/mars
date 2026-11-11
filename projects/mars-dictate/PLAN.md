@@ -97,11 +97,44 @@ Status (2026-11-11):
   launcher's "Dictation", or `mars-dictate settings`): History (click to copy, delete,
   clear), Words and Snippets (add, remove), Settings. It reads and writes the files above
   directly (its `store.py`).
+- Spacing between dictations (2026-11-12; before, a second dictation stuck to the first:
+  "there.How"). When the key goes down, the field's text before the cursor is read
+  (mars-caret's `\1around` with its cursor offset): a space goes before the first words
+  after a word or sentence, none at the start of the field or a line, after a space or an
+  opening bracket or quote, or when the dictation starts with punctuation. Where it can't
+  be seen (VS Code and other Electron apps, terminals, pasting), the dictation gets a space
+  after it instead. Ctrl + the key (again) does the same.
+- Spoken commands (`commands.py`, 2026-11-12): "new line", "next line", "new paragraph",
+  "comma", "full stop", "period", "question mark", "exclamation mark/point", "colon",
+  "semicolon". Only where they look like commands: not after "a", "the", "my", "on",
+  "add", "insert"... nor before "of", "separated", "character"... ("add a new line",
+  "comma separated", "a period of"), and "period" only where a sentence ends ("the trial
+  period ended" stays). The recognizer's own punctuation around a command is taken in
+  ("eggs, comma milk" → "eggs, milk"). Done after cleanup, so the model never sees a line
+  break. The pill shows a line break as ↵. VS Code drops a line break sent as input-method
+  text (tried 2026-11-12), so where the field can't be seen it goes as Shift+Enter (Enter
+  alone would send a chat message); terminals keep the plain line break. Cases in `tests/commands.txt` (exact, no model;
+  `mars-dictate cases` runs them first), checked on synthesized speech through the live path.
+- Other sound lowered while you talk (`lower.py`, 2026-11-12), only when it plays out loud:
+  the mic hears speakers, and a podcast's words would be written down as yours. Out loud
+  or not is mars-shell's `audio_endpoints.icon_of`/`out_loud`, the Sound panel's icon
+  logic (loaded from its file): the laptop speaker, HDMI and Bluetooth speakers are, the
+  headphone jack and Bluetooth headphones/headsets aren't, a device that doesn't say is.
+  Each app goes to 0.4 of its own level (never the output's, so no volume OSD), after
+  0.3 s held (a tap never dips), and fades back at key up; an app whose level you changed
+  meanwhile keeps yours. Apps make new streams as they go (Zen: one per song), so while
+  the key is held pw-mon (silent until something's added) wakes a scan that lowers new
+  ones too. WirePlumber remembers each app's level and gives it to the app's next stream,
+  so a stream that ended while lowered leaves its app remembered low: the app's next
+  stream is put back to its level when it appears (taken as already lowered if that's
+  during a dictation). Checked on silent test streams: a song change, a song ending, a
+  daemon dying mid-dictation (its state, ~/.local/share/mars-dictate/lowered.json, is put
+  back on the next start). Setting "lower": On speakers (default) / Always / Never.
 - Simple corrections go by rule (cleanup.fix_simple): a number, day or month swapped for
   another of the same kind ("30 GB, sorry, 20 GB"), unit carried over. No model, no load
   wait. The model gets only a correction's sentence and the one before (windows), not the
   whole unit: in a 17 s paragraph it had missed "30 GB, sorry, 20 GB" and took 3 s.
-- Test: `mars-dictate cases` (14/14) and `mars-dictate file some.wav`. The daemon logs its
+- Test: `mars-dictate cases` (48/48 commands and spacing, 14/14 cleanup) and `mars-dictate file some.wav`. The daemon logs its
   timings (not the text) to `journalctl --user -u mars-dictate`.
 
 ## What was measured (2026-11-10/11, this laptop, Arc GPU through OpenVINO)

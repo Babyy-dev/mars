@@ -67,11 +67,43 @@ def words(text):
     return re.findall(r"[a-z0-9']+", text.lower())
 
 
+def command_cases():
+    """tests/commands.txt: spoken commands, spacing and joins, compared exactly. Returns
+    how many failed."""
+    import json
+    import re
+    from . import commands
+    from .session import join, lead, trail
+
+    failed = total = 0
+    said = None
+    for line in open(Path(__file__).parent.parent / "tests/commands.txt", encoding="utf-8"):
+        line = line.rstrip("\n")
+        if line.startswith("said:"):
+            said = line[5:].strip()
+            continue
+        if line.startswith("want:"):
+            what, want, got = said, line[5:].strip().replace("\\n", "\n"), commands.apply(said)
+        elif m := re.match(r"(lead|trail|join): (.*) = (.*)$", line):
+            kind, parts, want = m.group(1), json.loads(f"[{m.group(2).replace(' + ', ', ')}]"), json.loads(m.group(3))
+            what = line
+            got = join(parts) if kind == "join" else (lead if kind == "lead" else trail)(*parts)
+        else:
+            continue
+        total += 1
+        if got != want:
+            failed += 1
+            print(f"FAIL {what}\n     → {got!r}\n     want {want!r}")
+    print(f"commands and spacing: {total - failed}/{total} right")
+    return failed
+
+
 def cases():
-    """tests/cases.txt: each "said:" must come out with the same words as its "want:"
-    (punctuation and capitals aside)."""
+    """tests/commands.txt (no model), then tests/cases.txt: each "said:" must come out with
+    the same words as its "want:" (punctuation and capitals aside)."""
     from .cleanup import Cleaner, clean
 
+    failed_commands = command_cases()
     pairs, said = [], None
     for line in open(Path(__file__).parent.parent / "tests/cases.txt", encoding="utf-8"):
         if line.startswith("said:"):
@@ -87,7 +119,7 @@ def cases():
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {said}\n     → {got!r} ({how})" + ("" if ok else f"\n     want {want!r}"))
     print(f"\n{len(pairs) - failed}/{len(pairs)} right")
-    return 1 if failed else 0
+    return 1 if failed or failed_commands else 0
 
 
 def word_list(args):

@@ -13,6 +13,7 @@ import re
 import threading
 from difflib import SequenceMatcher
 
+from . import commands
 from .paths import CACHE, QWEN
 
 SYSTEM = """You clean up dictated text. The user spoke it; a speech recognizer transcribed it. The dictation is inside <dictation> tags. Output the text they meant to write, nothing else.
@@ -283,7 +284,15 @@ class Cleaner:
 
 def clean(raw, get_cleaner):
     """(text, how): how is 'as heard', 'rules', 'cleaned' or 'kept: cleanup cut ...'.
-    get_cleaner() gives the model (it may load first) or None; called only if needed."""
+    get_cleaner() gives the model (it may load first) or None; called only if needed.
+    Spoken commands ("new line", "comma": commands.py) are done last: the model sees the
+    words, never the line breaks, which it could merge away."""
+    text, how = _clean(raw, get_cleaner)
+    out = commands.apply(text)
+    return out, how if out == text or how != "as heard" else "rules"
+
+
+def _clean(raw, get_cleaner):
     text = strip_fillers(raw)
     text = fix_simple(text)
     if not needs_model(text):

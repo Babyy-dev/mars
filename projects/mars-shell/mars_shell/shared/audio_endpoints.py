@@ -133,12 +133,23 @@ def icon_of(kind: str, p: dict, dp: dict, route: dict | None) -> str:
     if "hdmi" in hint or "video-display" in hint or "displayport" in hint:
         return "hdmi"
     if dp.get("device.api") == "bluez5" or p.get("device.api") == "bluez5":
+        # a Bluetooth speaker says so (its form factor, from the class it announces)
+        if any(w in hint for w in ("speaker", "hifi", "portable", "car")):
+            return "speaker"
         return "bluetooth"
     if kind == "source":
         return "mic"
     if dp.get("device.bus") == "usb":
         return "usb"
     return "speaker"
+
+
+def out_loud(icon: str) -> bool:
+    """Whether an output with this icon_of() plays into the room, where a microphone hears
+    it: anything but headphones and headsets, including a Bluetooth device that doesn't
+    say what it is. mars-dictate lowers other sound for it (its lower.py loads this file
+    on its own, so this file stays free of imports beyond the standard library)."""
+    return icon not in ("headphones", "headset")
 
 
 def label_of(kind: str, p: dict, dp: dict, route: dict | None) -> str:

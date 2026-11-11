@@ -11,6 +11,8 @@ changes, so a change counts from the next dictation, with no restart.
   pill          the dictation pill; off, the plain OSD line
   history       keep what you dictate for HISTORY_DAYS (history.py)
   unload_after  minutes unused before speech to text leaves memory; 0, never
+  lower         other sound while you talk (lower.py): "speakers" (only when it plays
+                out loud), "always" or "never"
 """
 import json
 import threading
@@ -19,7 +21,7 @@ from .paths import DATA
 
 FILE = DATA / "settings.json"
 DEFAULTS = {"live": True, "hands_free": True, "cleanup": True, "learn": True, "pill": True,
-            "history": True, "unload_after": 30}
+            "history": True, "unload_after": 30, "lower": "speakers"}
 
 _lock = threading.Lock()
 _seen = (None, dict(DEFAULTS))  # (the file's mtime, its values)

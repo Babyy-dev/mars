@@ -55,15 +55,35 @@ def _ask(request):
         return False
 
 
-def commit(text):
-    """Into the active field at once (and the preedit goes). False: no field took it."""
+def _commit(text):
     # empty text still goes: committing nothing is what clears the preedit
     return all(_ask(b"\x01now\n" + part.encode()) for part in (list(_chunks(text)) or [""]))
 
 
-def around():
-    """The text around the cursor in the active field, or None: no field, a password field,
-    or an app that doesn't send it. Up to ~4000 bytes."""
+def commit(text, keyed_breaks=False):
+    """Into the active field at once (and the preedit goes). False: no field took it.
+    keyed_breaks: line breaks go as Shift+Enter key presses, for fields that drop them
+    from input-method text (VS Code and other Electron apps; checked 2026-11-12). Shift,
+    because Enter alone sends in a chat box; Shift+Enter is a line break in them all. Not
+    in a terminal, where a key could run the command line."""
+    if not keyed_breaks or "\n" not in text or _focused_class() in TERMINALS:
+        return _commit(text)
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if i and not shift_enter():
+            return False
+        if (line or i == 0) and not _commit(line):
+            return False
+    return True
+
+
+def shift_enter():
+    r = _run("wtype", "-M", "shift", "-k", "Return", "-m", "shift")
+    return bool(r and r.returncode == 0)
+
+
+def _around():
+    """(text, cursor byte offset in it), or None."""
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
             s.settimeout(1)
@@ -76,7 +96,27 @@ def around():
     except OSError:
         return None
     head, _, text = data.partition(b"\n")
-    return text.decode(errors="replace") if head.startswith(b"ok") else None
+    if not head.startswith(b"ok"):
+        return None
+    try:
+        cursor = min(int(head.split()[1]), len(text))
+    except (IndexError, ValueError):
+        cursor = len(text)
+    return text, cursor
+
+
+def around():
+    """The text around the cursor in the active field, or None: no field, a password field,
+    or an app that doesn't send it. Up to ~4000 bytes."""
+    got = _around()
+    return got[0].decode(errors="replace") if got else None
+
+
+def before_cursor():
+    """The field's text before the cursor ("" at its start), or None when it can't be seen
+    (no field, a password field, an app that doesn't send it: Electron's)."""
+    got = _around()
+    return got[0][:got[1]].decode(errors="replace") if got else None
 
 
 def preedit(text):
@@ -142,9 +182,9 @@ def wtype(text):
     return bool(r and r.returncode == 0)
 
 
-def type_text(text):
+def type_text(text, keyed_breaks=False):
     """Returns how it went in: 'commit', 'paste' or 'wtype' (or None if nothing could)."""
-    if commit(text):
+    if commit(text, keyed_breaks):
         return "commit"
     if paste(text):
         return "paste"

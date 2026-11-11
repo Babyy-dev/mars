@@ -1,0 +1,121 @@
+# Spoken commands (commands.py) and spacing (session.lead/sep): `mars-dictate cases` runs
+# these first, no model needed. Compared exactly. \n is a line break.
+# The "said" lines are what the recognizer wrote: the first ones are from real transcripts
+# of synthesized speech, punctuation included.
+
+# line breaks said apart, which the recognizer sets off with commas
+said: Hi Judy, new line, how are you doing today?
+want: Hi Judy\nHow are you doing today?
+
+said: Dear team, new paragraph. The release is ready for testing.
+want: Dear team\n\nThe release is ready for testing.
+
+said: Okay new line thanks new line Dave.
+want: Okay\nThanks\nDave.
+
+said: Thanks for checking. New line. I'll send it tonight.
+want: Thanks for checking.\nI'll send it tonight.
+
+said: New line. Hello there.
+want: \nHello there.
+
+said: See you then, new line.
+want: See you then\n
+
+# the same words in prose
+said: I need to add a new line to the config file.
+want: I need to add a new line to the config file.
+
+said: Start on a new line after the heading.
+want: Start on a new line after the heading.
+
+said: Insert new line characters between them.
+want: Insert new line characters between them.
+
+said: Each new paragraph should be short.
+want: Each new paragraph should be short.
+
+# punctuation, with the recognizer's own around it taken in
+said: Things to buy colon eggs, comma milk, comma bread.
+want: Things to buy: eggs, milk, bread.
+
+said: Hello comma how are you question mark.
+want: Hello, how are you?
+
+said: That is great exclamation mark.
+want: That is great!
+
+said: Is it done question mark I hope so.
+want: Is it done? I hope so.
+
+said: Ship it today full stop. Thanks.
+want: Ship it today. Thanks.
+
+said: Ship it today full stop thanks.
+want: Ship it today. Thanks.
+
+said: Hi Judy comma, new line, how are you?
+want: Hi Judy,\nHow are you?
+
+said: Wait semicolon that's not it.
+want: Wait; that's not it.
+
+said: Comma and then we left.
+want: , and then we left.
+
+said: It costs five dollars period.
+want: It costs five dollars.
+
+said: It ends here period. Next one.
+want: It ends here. Next one.
+
+# punctuation words in prose
+said: Put a comma after the name.
+want: Put a comma after the name.
+
+said: The trial period ended last week.
+want: The trial period ended last week.
+
+said: A period of three weeks.
+want: A period of three weeks.
+
+said: Export it as comma separated values.
+want: Export it as comma separated values.
+
+said: Add a question mark at the end.
+want: Add a question mark at the end.
+
+said: Remove the colon from the title.
+want: Remove the colon from the title.
+
+said: My colon has been fine.
+want: My colon has been fine.
+
+said: He came to a full stop.
+want: He came to a full stop.
+
+said: Use an exclamation point sparingly.
+want: Use an exclamation point sparingly.
+
+# spacing: the field's text before the cursor + the dictation = what goes before it
+# (null: can't be seen; the dictation gets a space after it instead)
+lead: "Hello there." + "How are you?" = " "
+lead: "Hello there. " + "How are you?" = ""
+lead: "" + "How are you?" = ""
+lead: "Line one\n" + "How are you?" = ""
+lead: "Look (" + "this one" = ""
+lead: "He said \"" + "hi" = ""
+lead: "He said \"hi\"" + "and left" = " "
+lead: "eggs" + ", milk" = ""
+lead: "Hello there." + "\nNext" = ""
+lead: null + "How are you?" = ""
+trail: null + "How are you?" = " "
+trail: null + "Thanks\n" = ""
+trail: "Hello." + "How are you?" = ""
+
+# joining the pieces of one dictation
+join: "Hi Judy." + "\n" + "How are you?" = "Hi Judy.\nHow are you?"
+join: "Hi Judy\nHow are you?" + "Fine." = "Hi Judy\nHow are you? Fine."
+join: "Two things:\n1. Buy milk.\n2. Call mom." + "Thanks." = "Two things:\n1. Buy milk.\n2. Call mom.\nThanks."
+join: "Hey." + "Two things:\n1. Buy milk." = "Hey.\nTwo things:\n1. Buy milk."
+join: "eggs" + ", milk" = "eggs, milk"

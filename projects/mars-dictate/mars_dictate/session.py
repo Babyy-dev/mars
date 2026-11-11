@@ -20,7 +20,7 @@ import numpy as np
 
 from .asr import RATE
 from .cleanup import CORRECTION, clean, needs_model, strip_fillers
-from . import snippets, words
+from . import commands, snippets, words
 
 PASS_S = 0.7  # how often the audio is looked at while recording
 FRAME = RATE // 50  # 20 ms: the level is measured per frame
@@ -53,7 +53,7 @@ class Unit:
     def __init__(self, raw):
         self.raw = raw
         self.version = 0
-        self.text = strip_fillers(raw)  # until the cleanup is back
+        self.text = commands.apply(strip_fillers(raw))  # until the cleanup is back
         self.how = "pending"
 
 
@@ -65,6 +65,9 @@ class Session:
         self.units = []
         self.typed = 0  # units already typed into the field (all but the last can be)
         self.typed_text = ""
+        # the field's text before the cursor when the dictation started (the daemon sets it;
+        # None: it can't be seen), for the space the first words need (lead)
+        self.before = ""
         self.partial = ""
         self.steady = ""  # the part of partial two passes agree on: what the field shows
         self.cut = 0  # samples before this are final
@@ -179,7 +182,7 @@ class Session:
                 unit = self.units[-1]
                 unit.raw = f"{unit.raw} {raw}"
                 unit.version += 1
-                unit.text = strip_fillers(unit.raw)
+                unit.text = commands.apply(strip_fillers(unit.raw))
                 unit.how = "pending"  # not typed before its new cleanup is back
             else:
                 unit = Unit(raw)
@@ -243,10 +246,11 @@ class Session:
             return self._lead(join([u.text for u in self.units[self.typed:]] + [self.steady]))
 
     def _lead(self, text):
-        """The space or line break text needs after what's already typed."""
+        """The space or line break text needs after what's already typed, or, for the first
+        words, after what the field had before the cursor."""
         if text and self.typed_text:
-            return ("\n" if "\n" in text or "\n" in self.typed_text else " ") + text
-        return text
+            return sep(self.typed_text, text) + text
+        return lead(self.before, text) + text
 
     def cancel(self):
         self.recording = False
@@ -296,10 +300,49 @@ def settle(shown, target):
     return "".join(kept + new[same:])
 
 
+OPENERS = "([{<“‘«/@#$"  # nothing goes between these and the word after them
+# a dictation starting with these goes right after the text before it: ", and then ..."
+CLOSERS = ".,;:!?)]}>”’»%"
+
+
+def lead(before, text):
+    """The space text needs to go after `before` (the field's text up to the cursor): " "
+    after a word or a sentence, none at the start of the field or of a line, after a space
+    or an opening bracket or quote, or when text itself starts with punctuation. None (it
+    can't be seen): none; the dictation gets a space after it instead (trail)."""
+    if not text or not before or before[-1].isspace() or text[0].isspace() or text[0] in CLOSERS:
+        return ""
+    last = before[-1]
+    if last in OPENERS:
+        return ""
+    if last in "\"'`" and before.count(last) % 2:  # a straight quote that opens
+        return ""
+    return " "
+
+
+def trail(before, text):
+    """The space after a dictation where the text before the cursor can't be seen (VS Code
+    and other Electron apps, terminals, pasting): the next one, or your own typing, then
+    doesn't stick to it. Where it can be seen, the next dictation adds its own (lead)."""
+    return " " if before is None and text.strip() and not text[-1].isspace() else ""
+
+
+LIST_LINE = re.compile(r"(?m)^\s*(?:\d+[.)]|[-•*])\s")
+
+
+def sep(out, part):
+    """What goes between text and the part after it: nothing at a line break (a spoken "new
+    line") or before punctuation (a spoken "comma"), a line break next to a list (it keeps
+    its own lines), else a space."""
+    if not out or not part or out[-1].isspace() or part[0].isspace() or part[0] in CLOSERS:
+        return ""
+    if LIST_LINE.search(part) or LIST_LINE.match(out.rsplit("\n", 1)[-1]):
+        return "\n"
+    return " "
+
+
 def join(parts):
     out = ""
     for part in filter(None, parts):
-        if out:
-            out += "\n" if "\n" in part or "\n" in out else " "  # a list keeps its own lines
-        out += part
+        out += sep(out, part) + part
     return out

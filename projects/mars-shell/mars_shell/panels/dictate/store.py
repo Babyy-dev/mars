@@ -28,7 +28,7 @@ HISTORY_LOCK = DATA / "history.lock"
 HISTORY_DAYS = 7  # mars_dictate/history.py's
 # mars_dictate/settings.py's defaults, for before its daemon has written the file
 DEFAULTS = {"live": True, "hands_free": True, "cleanup": True, "learn": True, "pill": True,
-            "history": True, "unload_after": 30}
+            "history": True, "unload_after": 30, "lower": "speakers"}
 
 
 def _write(path: Path, text: str, private: bool = False) -> None:

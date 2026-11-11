@@ -10,6 +10,7 @@ stand-in: mars-shell's OSD pill with a line of text (it hides 1.5 s after its la
 message, so the daemon repeats it while listening).
 """
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -68,8 +69,10 @@ def level(rms):
 
 
 def live(text):
-    """The words so far, for when they can't show in the field itself."""
+    """The words so far, for when they can't show in the field itself. The pill's words
+    are one line: a line break (a spoken "new line", a list) shows as ↵."""
     if _pill():
+        text = re.sub(r"\s*\n+\s*", " ↵ ", text).strip()
         _send("live", text.encode()[-MAX_TEXT:].decode(errors="ignore"))
 
 
