@@ -1,7 +1,7 @@
 # mars-press (experimental)
 
-Left or right clicking a window presses it in a little: the content around the
-cursor bends inward slightly, then eases back out, in about 0.3 s. Only pixels
+Left or right clicking a window, or tapping it on the touchscreen, presses it in
+a little: the content under the cursor or finger bends inward slightly, then eases back out, in about 0.3 s. Only pixels
 inside the dent circle are touched. The rest of the window is copied exactly, so
 it stays sharp.
 
@@ -13,7 +13,7 @@ with a sharp bicubic (Catmull-Rom) filter, clamped so text doesn't get halos.
 Plain bilinear filtering visibly blurred text there.
 
 What it costs:
-- **Idle:** one listener on mouse buttons. Nothing runs per frame, and there are
+- **Idle:** one listener on mouse buttons and one on touch-down. Nothing runs per frame, and there are
   no timers or polling. The plugin is about 100 KB.
 - **During a press (~0.3 s):** each finished frame marks the dent area as needing
   a redraw, so Hyprland draws exactly one more frame, in step with the screen's
@@ -40,6 +40,7 @@ Edit `hypr/.config/hypr/mars-press.lua`, or try values live:
     hyprctl eval 'hl.config({ plugin = { mars_press = { radius = 220 } } })'      # wider bend (default 160)
     hyprctl eval 'hl.config({ plugin = { mars_press = { shade = 0.03 } } })'      # darken the dent a little (default 0)
     hyprctl eval 'hl.config({ plugin = { mars_press = { speed = 1.4 } } })'       # snappier
+    hyprctl eval 'hl.config({ plugin = { mars_press = { touch = false } } })'     # clicks only, not taps
     hyprctl eval 'hl.config({ plugin = { mars_press = { enabled = false } } })'   # off until the next reload
 
 Debugging: `debug_hold = 0.8` freezes the effect at 80% strength, and

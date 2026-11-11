@@ -18,6 +18,7 @@ hl.config({
         mars_press = {
             enabled = true,
             right_click = true,
+            touch = true, -- touchscreen taps dent too
             skip_fullscreen = true, -- leave fullscreen windows (games, videos) alone
             dent = 0.03, -- how deep the bend at the cursor is
             radius = 80, -- dent size, px

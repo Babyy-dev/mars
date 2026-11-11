@@ -9,7 +9,7 @@
 // Hyprland drew them.
 //
 // Cost model:
-//   idle     one listener on mouse buttons, nothing per frame, no timers
+//   idle     listeners on mouse buttons and touch-down, nothing per frame, no timers
 //   pressing a render-stage listener; each finished frame damages the dent's
 //            box, which makes Hyprland schedule exactly one more frame (vsync-
 //            paced, no timer); per frame two scissored draws over the dent box
@@ -52,6 +52,8 @@
 #include <hyprland/src/render/WindowRenderPresentation.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/input/Keys.hpp>
+#include <hyprland/src/state/MonitorState.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
 #endif
 
 #include <linux/input-event-codes.h>
@@ -127,6 +129,7 @@ namespace {
     struct {
         SP<Config::Values::CBoolValue>  enabled;
         SP<Config::Values::CBoolValue>  rightClick;
+        SP<Config::Values::CBoolValue>  touch;
         SP<Config::Values::CBoolValue>  skipFullscreen;
         SP<Config::Values::CFloatValue> dent;
         SP<Config::Values::CFloatValue> radius;
@@ -173,7 +176,7 @@ namespace {
 
     std::vector<SPress>       g_presses;
     uint64_t                  g_frame = 0;
-    CHyprSignalListener       g_buttonListener, g_stageListener;
+    CHyprSignalListener       g_buttonListener, g_touchListener, g_stageListener;
     UP<SEventLoopDoLaterLock> g_unsubscribe;
 
     // The window's main box as it's drawn this frame (workspace slide and
@@ -519,9 +522,28 @@ void main() {
             damageDent(p); // kicks off the first frame
     }
 
+    PHLWINDOW windowAt(const Vector2D& pos) {
+        return Desktop::viewState()->hitTest().windowAt(pos, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
+    }
+
     PHLWINDOW windowUnderCursor(Vector2D& mouse) {
         mouse = g_pInputManager->getMouseCoordsInternal();
-        return Desktop::viewState()->hitTest().windowAt(mouse, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING);
+        return windowAt(mouse);
+    }
+
+    // a press at `pos` (global logical coords), from a click or a touch
+    void pressAt(const Vector2D& pos) {
+        const auto W = windowAt(pos);
+#ifdef MARS_HL057
+        if (!W || !W->mapped() || W->isHidden())
+#else
+        if (!W || !W->m_isMapped || W->isHidden())
+#endif
+            return;
+        if (cfg.skipFullscreen->value() && Fullscreen::controller()->isFullscreen(W))
+            return;
+
+        startPress(W, pos);
     }
 
     void onButton(const IPointer::SButtonEvent& e) {
@@ -533,19 +555,30 @@ void main() {
         if (superHeld())
             return;
 
-        Vector2D   mouse;
-        const auto W = windowUnderCursor(mouse);
+        pressAt(g_pInputManager->getMouseCoordsInternal());
+    }
+
 #ifdef MARS_HL057
-        if (!W || !W->mapped() || W->isHidden())
-#else
-        if (!W || !W->m_isMapped || W->isHidden())
-#endif
-            return;
-        if (cfg.skipFullscreen->value() && Fullscreen::controller()->isFullscreen(W))
+    // A finger doesn't move the cursor, so the window under the cursor is the
+    // wrong one. The event's position is 0..1 across the touchscreen's monitor:
+    // the output the device is bound to, else the focused one (as Hyprland does).
+    void onTouchDown(const ITouch::SDownEvent& e) {
+        if (!cfg.enabled->value() || !cfg.touch->value())
             return;
 
-        startPress(W, mouse);
+        PHLMONITOR mon;
+        if (e.device && !e.device->m_boundOutput.empty())
+            for (auto const& m : State::monitorState()->monitors())
+                if (m->m_name == e.device->m_boundOutput)
+                    mon = m;
+        if (!mon)
+            mon = Desktop::focusState()->monitor();
+        if (!mon)
+            return;
+
+        pressAt(mon->m_position + e.pos * mon->m_size);
     }
+#endif
 
 } // namespace
 
@@ -567,13 +600,14 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     using namespace Config::Values;
     cfg.enabled        = makeShared<CBoolValue>("plugin:mars_press:enabled", "dent windows on click", true);
     cfg.rightClick     = makeShared<CBoolValue>("plugin:mars_press:right_click", "also on right click", true);
+    cfg.touch          = makeShared<CBoolValue>("plugin:mars_press:touch", "also on touchscreen taps", true);
     cfg.skipFullscreen = makeShared<CBoolValue>("plugin:mars_press:skip_fullscreen", "leave fullscreen windows alone", true);
     cfg.dent           = makeShared<CFloatValue>("plugin:mars_press:dent", "how deep the dent is", 0.06F, SFloatValueOptions{.min = 0.F, .max = 0.5F});
     cfg.radius         = makeShared<CFloatValue>("plugin:mars_press:radius", "dent radius in px", 160.F, SFloatValueOptions{.min = 10.F, .max = 2000.F});
     cfg.shade          = makeShared<CFloatValue>("plugin:mars_press:shade", "darkening in the dent", 0.F, SFloatValueOptions{.min = 0.F, .max = 1.F});
     cfg.speed          = makeShared<CFloatValue>("plugin:mars_press:speed", "animation speed multiplier", 1.F, SFloatValueOptions{.min = 0.1F, .max = 5.F});
     cfg.debugHold      = makeShared<CFloatValue>("plugin:mars_press:debug_hold", "non-zero freezes the effect at this strength", 0.F, SFloatValueOptions{.min = 0.F, .max = 1.F});
-    for (const auto& v : std::initializer_list<SP<IValue>>{cfg.enabled, cfg.rightClick, cfg.skipFullscreen, cfg.dent, cfg.radius, cfg.shade, cfg.speed, cfg.debugHold})
+    for (const auto& v : std::initializer_list<SP<IValue>>{cfg.enabled, cfg.rightClick, cfg.touch, cfg.skipFullscreen, cfg.dent, cfg.radius, cfg.shade, cfg.speed, cfg.debugHold})
         HyprlandAPI::addConfigValueV2(PHANDLE, v);
 
     // `hyprctl eval 'hl.plugin.mars_press.poke()'`: press the window under the cursor, as if clicked
@@ -585,12 +619,16 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     });
 
     g_buttonListener = Event::bus()->m_events.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) { onButton(e); });
+#ifdef MARS_HL057
+    g_touchListener = Event::bus()->m_events.input.touch.down.listen([](const ITouch::SDownEvent& e, Event::SCallbackInfo&) { onTouchDown(e); });
+#endif
 
     return {"mars-press", "windows dent in a little where you click", "marsian", "0.4"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
     g_buttonListener.reset();
+    g_touchListener.reset();
     g_stageListener.reset();
     g_unsubscribe.reset(); // cancel a pending deferred call into code that's about to be unmapped
     HyprlandAPI::removeLuaFunction(PHANDLE, "mars_press", "poke");
