@@ -12,5 +12,7 @@ KillMode=mixed
 TimeoutStopSec=10
 ProtectSystem=strict
 ReadWritePaths=/run
+# guest passes' bindings (/var/lib/mars-hotspot), kept across runs
+StateDirectory=mars-hotspot
 ProtectHome=read-only
 PrivateTmp=yes

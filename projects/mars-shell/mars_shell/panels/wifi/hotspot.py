@@ -10,12 +10,15 @@ import re
 import secrets
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from gi.repository import Gio
 
 SETTINGS = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "mars" / "hotspot.json"
 STATE = Path("/run/mars-hotspot/state.json")
+BOUND = Path(f"/var/lib/mars-hotspot/{getpass.getuser()}.json")  # root's: which device each pass went to
+PASS_TTL = 24 * 3600  # s an unused guest pass works for (the root side's PASS_TTL)
 LEASES = Path("/run/mars-hotspot/leases")
 AP = "ap0"
 UNIT = f"mars-hotspot@{getpass.getuser()}.service"
@@ -25,6 +28,10 @@ MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 
 def new_password() -> str:
     return "-".join("".join(secrets.choice(WORDS) for _ in range(4)) for _ in range(3))
+
+
+def new_pass() -> dict:
+    return {"id": secrets.token_hex(4), "password": new_password(), "made": time.time()}
 
 
 def check(name: str, password: str) -> str:
@@ -45,12 +52,14 @@ def load() -> dict:
     try:
         data = json.loads(SETTINGS.read_text())
         if isinstance(data, dict) and isinstance(data.get("name"), str) and isinstance(data.get("password"), str):
-            data.setdefault("blocked", [])
-            data.setdefault("vpn", True)
+            for key, default in (("blocked", []), ("vpn", True), ("approve", True), ("allowed", []),
+                                 ("passes", [])):
+                data.setdefault(key, default)
             return data
     except (OSError, ValueError):
         pass
-    data = {"name": os.uname().nodename, "password": new_password(), "blocked": [], "vpn": True}
+    data = {"name": os.uname().nodename, "password": new_password(), "blocked": [], "vpn": True,
+            "approve": True, "allowed": [], "passes": []}
     save(data)
     return data
 
@@ -64,9 +73,52 @@ def save(data: dict) -> None:
     os.replace(f.name, SETTINGS)
 
 
+def edit(change) -> dict:
+    """Read, change(settings) in place, write; the new settings. Always from the file: the
+    panel and the bar's doorbell both change it, and neither may undo the other."""
+    data = load()
+    change(data)
+    save(data)
+    return data
+
+
+def allow(mac: str) -> dict:
+    def change(d):
+        d["allowed"] = sorted(set(d["allowed"]) | {mac})
+        d["blocked"] = [m for m in d["blocked"] if m != mac]
+    return edit(change)
+
+
+def block(mac: str) -> dict:
+    """Off the hotspot, and kept off: its pass (if it joined with one) goes too."""
+    taken = {i for i, b in bound().items() if b.get("mac") == mac}
+
+    def change(d):
+        d["blocked"] = sorted(set(d["blocked"]) | {mac})
+        d["allowed"] = [m for m in d["allowed"] if m != mac]
+        d["passes"] = [g for g in d["passes"] if g["id"] not in taken]
+    return edit(change)
+
+
+def bound() -> dict:
+    """{pass id: {"mac", "at", "name"}}: the passes used, and by what."""
+    try:
+        data = json.loads(BOUND.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def live_passes(data: dict, used: dict) -> list[dict]:
+    """The passes that still work: used ones, and unused ones not yet expired."""
+    now = time.time()
+    return [g for g in data["passes"] if g["id"] in used or now - g["made"] < PASS_TTL]
+
+
 def state() -> dict:
     """The root side's state.json: {"state": starting|on|waiting|error, "detail", "freq", "channel",
-    "width", "mode", "security", "since"}, or {"state": "off"} when it isn't running."""
+    "width", "mode", "security", "since", "pending": [{"mac", "name"}] (approve: connected,
+    waiting to be let through)}, or {"state": "off"} when it isn't running."""
     try:
         data = json.loads(STATE.read_text())
         return data if isinstance(data, dict) else {"state": "off"}
@@ -123,11 +175,12 @@ def join_uri(name: str, password: str) -> str:
 
 
 def mib(n: int) -> str:
-    if n < 1 << 20:
-        return f"{n / 1024:.0f} KB"
-    if n < 1 << 30:
-        return f"{n / (1 << 20):.1f} MB"
-    return f"{n / (1 << 30):.2f} GB"
+    """At most three figures: a row's subtitle has room for little."""
+    for unit, size in (("GB", 1 << 30), ("MB", 1 << 20)):
+        if n >= size:
+            x = n / size
+            return f"{x:.1f} {unit}" if x < 100 else f"{x:.0f} {unit}"
+    return f"{n / 1024:.0f} KB"
 
 
 def generation(mode: str | None) -> str:

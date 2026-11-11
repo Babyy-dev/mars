@@ -20,6 +20,7 @@ from mars_shell.panels.power.system import (CRITICAL_AT, GLYPHS, GLYPHS_CHARGING
                                             SAVER_AT, battery_info, on_ac, power_event, power_events, read,
                                             uevents)
 from mars_shell.panels.vpn.state import BAR as VPN_BAR
+from mars_shell.panels.wifi.doorbell import Doorbell
 from mars_shell.panels.wifi.hotspot import STATE as HOTSPOT_STATE
 
 
@@ -79,7 +80,8 @@ def watch_file(path: Path, fn) -> Gio.FileMonitor:
 class Network(Source):
     """kind: off | disconnected | connecting | connected; name (the network), bars (0-4,
     from iwd's signal-level agent: iwd says when the signal crosses a band, nothing asks),
-    hotspot (Personal Hotspot is sharing)."""
+    hotspot (Personal Hotspot is sharing). Rings the hotspot's doorbell (a notification) for
+    a device waiting to join, as state.json says."""
 
     def __init__(self, on_change):
         super().__init__(on_change)
@@ -88,6 +90,7 @@ class Network(Source):
         self.agent_id = 0
         self.agent_for = None  # the station the signal agent is registered with
         self.levels = {}       # station path -> bars
+        self.doorbell = Doorbell()
         self.hotspot_watch = watch_file(HOTSPOT_STATE, self.changed)
         Gio.DBusObjectManagerClient.new_for_bus(
             Gio.BusType.SYSTEM, Gio.DBusObjectManagerClientFlags.DO_NOT_AUTO_START, IWD, "/",
@@ -120,9 +123,12 @@ class Network(Source):
 
     def update(self) -> None:
         try:
-            self.hotspot = json.loads(HOTSPOT_STATE.read_text()).get("state") == "on"
+            hs = json.loads(HOTSPOT_STATE.read_text())
+            self.hotspot = hs.get("state") == "on"
+            pending = hs.get("pending", []) if self.hotspot else []
         except (OSError, ValueError, AttributeError):
-            self.hotspot = False
+            self.hotspot, pending = False, []
+        self.doorbell.ring(pending if isinstance(pending, list) else [])
         path, station = self.first(f"{IWD}.Station")
         _, device = self.first(f"{IWD}.Device")
         if device is None or not prop(device, "Powered", False) or station is None:

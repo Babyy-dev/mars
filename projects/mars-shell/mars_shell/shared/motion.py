@@ -522,7 +522,9 @@ class Grow(Gtk.Widget):
     """Its one child at the height the child wants, reached on the GLIDE spring: a list
     whose rows come and go (the launcher's results) grows and shrinks instead of jumping.
     While it's shorter than the child, the child is cut off at its bottom edge. Before
-    it's on screen it takes the height at once (a panel opening doesn't grow into place)."""
+    it's on screen it takes the height at once (a panel opening doesn't grow into place).
+    set_open(False) folds it away to nothing (the hotspot page's settings, the hotspot off):
+    the child stays drawn as it's cut away, and takes no clicks or focus while closed."""
 
     __gtype_name__ = "MarsShellGrow"
 
@@ -532,6 +534,15 @@ class Grow(Gtk.Widget):
         self.child = child
         self.height = Spring.feel(GLIDE, 0.0)
         self.ticker = Ticker(self, self.on_step)
+        self.open = True
+
+    def set_open(self, open_: bool) -> None:
+        if open_ == self.open:
+            return
+        self.open = open_
+        self.child.set_can_focus(open_)
+        self.child.set_can_target(open_)
+        self.queue_resize()
 
     def do_dispose(self):
         self.ticker.stop()
@@ -560,6 +571,8 @@ class Grow(Gtk.Widget):
             low, natural, _, _ = self.child.measure(orientation, -1)
             return low, natural, -1, -1
         low, natural, _, _ = self.child.measure(orientation, for_size)
+        if not self.open:
+            natural = 0
         if for_size < 0:  # no width yet: wrapped text would be measured at its narrowest
             h = max(0, round(self.height.value))
             return h, h, -1, -1

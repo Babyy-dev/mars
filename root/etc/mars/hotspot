@@ -21,10 +21,23 @@ its own back in front each time. Docker's FORWARD drop gets a hole for ap0 while
 it runs. Stopped, nothing is left: no ap0, no rules, no processes.
 
 Settings are the user's ~/.config/mars/hotspot.json (the Wi-Fi panel writes it):
-  {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...], "vpn": bool}
-It's re-read when it changes; a change restarts the access point (except "vpn", which only
-moves the routes). State for the panel is STATE (world-readable), clients' names are
-dnsmasq's LEASES.
+  {"name": SSID, "password": 8-63 printable ASCII, "blocked": [MAC, ...], "vpn": bool,
+   "approve": bool, "allowed": [MAC, ...], "passes": [{"id", "password", "made"}, ...]}
+It's re-read when it changes. A new name or password restarts the access point; the rest
+is applied to the running one (hostapd's control socket, the nft table).
+
+Guest passes: more passwords hostapd takes besides the main one (wpa_psk_file, each with
+its id as keyid). One unused for PASS_TTL expires. The first device to join with one is
+told by hostapd's AP-STA-CONNECTED (keyid=) and the pass is bound to its MAC from then on:
+a copy of it is no use to anyone else. Bindings are root's, in BOUND (the panel reads them).
+WPA3's SAE can't try several passwords on a device the way WPA2's handshake can, so while
+there are passes the AP is WPA2 only.
+
+approve: a device that isn't in "allowed" (or bound to a pass) gets an address but no
+further than the laptop; STATE's "pending" lists those connected, for the panel and the
+bar's notification to ask about.
+
+State for the panel is STATE (world-readable), clients' names are dnsmasq's LEASES.
 """
 
 import json
@@ -44,7 +57,11 @@ AP = "ap0"                      # not wl*: systemd-networkd's 20-wlan.network wo
 ADDR, NET = "10.42.0.1", "10.42.0.0/24"
 RUN = Path("/run/mars-hotspot")
 STATE, LEASES, FORWARD = RUN / "state.json", RUN / "leases", RUN / "ip_forward"
-CONF, DENY = RUN / "hostapd.conf", RUN / "deny"
+CONF, DENY, PSKS, CTRL = RUN / "hostapd.conf", RUN / "deny", RUN / "psk", RUN / "hostapd"
+VAR = Path("/var/lib/mars-hotspot")  # BOUND: VAR/USER.json, {pass id: {"mac", "at", "name"}}
+PASS_TTL = 24 * 3600            # s an unused guest pass works for
+PASS_ID = re.compile(r"[0-9a-f]{8}")
+ANY = "00:00:00:00:00:00"
 TABLE = "mars_hotspot"
 DIRECT_PRIO = 5200              # the ip rule for "vpn": false, or just ahead of whatever got in front
 CT_DIRECT = "0x6d68"            # conntrack mark on those clients' connections (vpn-killswitch knows it)
@@ -53,6 +70,7 @@ DOCKER = [["-i", AP, "-j", "ACCEPT"],
 COUNTRY = "IN"                  # fallback when the kernel's regdomain can't be read
 START_S = 12                    # for hostapd to bring the AP up before that attempt counts as failed
 MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+STA = re.compile(r"AP-STA-(CONNECTED|DISCONNECTED) ([0-9a-fA-F:]{17})(?:.*\bkeyid=(\S+))?")
 os.environ["PATH"] = "/usr/bin"
 
 
@@ -80,6 +98,14 @@ class Lines:
 
 def log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def write_private(path: Path, text: str) -> None:
+    """Root's only (it has passwords in it)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
 
 
 def sh(*cmd: str, check: bool = False) -> subprocess.CompletedProcess:
@@ -147,16 +173,47 @@ def settings(user: str) -> tuple[dict | None, str]:
         return None, "The hotspot's name must be 1-32 bytes"
     if not isinstance(password, str) or not re.fullmatch(r"[\x20-\x7e]{8,63}", password):
         return None, "The password must be 8-63 plain characters"
-    blocked = [m.lower() for m in data.get("blocked", []) if isinstance(m, str) and MAC.fullmatch(m.lower())]
-    return {"name": name, "password": password, "blocked": sorted(set(blocked)),
-            "vpn": data.get("vpn", True) is not False}, ""
+    macs = lambda key: sorted({m.lower() for m in data.get(key, [])  # noqa: E731
+                               if isinstance(m, str) and MAC.fullmatch(m.lower())})
+    passes = []
+    for g in data.get("passes", []):
+        if (isinstance(g, dict) and isinstance(g.get("id"), str) and PASS_ID.fullmatch(g["id"])
+                and isinstance(g.get("password"), str) and re.fullmatch(r"[\x21-\x7e]{8,63}", g["password"])
+                and isinstance(g.get("made"), (int, float))):
+            passes.append({"id": g["id"], "password": g["password"], "made": float(g["made"])})
+    return {"name": name, "password": password, "blocked": macs("blocked"), "vpn": data.get("vpn", True) is not False,
+            "approve": data.get("approve", True) is not False, "allowed": macs("allowed"), "passes": passes}, ""
+
+
+def psk_file(passes: list[dict], bound: dict, now: float) -> str:
+    """hostapd's wpa_psk_file: each pass bound to its device, or, unused and not expired, open to any."""
+    lines = []
+    for g in passes:
+        mac = bound[g["id"]]["mac"] if g["id"] in bound else ANY if now - g["made"] < PASS_TTL else None
+        if mac:
+            lines.append(f"keyid={g['id']} {mac} {g['password']}\n")
+    return "".join(lines)
+
+
+def leases() -> dict:
+    """MAC -> the name its DHCP request gave (dnsmasq's lease file), where it gave one."""
+    names = {}
+    try:
+        for line in LEASES.read_text().splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[3] != "*":
+                names[parts[1].lower()] = parts[3]
+    except OSError:
+        pass
+    return names
 
 
 # ── hostapd's config, from the most capable mode down ──
 
-def attempts(where: dict) -> list[dict]:
+def attempts(where: dict, sae: bool = True) -> list[dict]:
     """What to try, best first: the station's width (the AP has to share its channel
-    context, so the same width is the safest bet), then narrower, WPA3 before WPA2-only."""
+    context, so the same width is the safest bet), then narrower, WPA3 before WPA2-only.
+    sae False: WPA2-only throughout (guest passes)."""
     five = where["freq"] > 4000
     wide = where["width"] if five else 20
     out = []
@@ -167,6 +224,8 @@ def attempts(where: dict) -> list[dict]:
     out.append({"mode": "n", "width": 20, "sae": False})
     seen, unique = set(), []
     for a in out:
+        if not sae:
+            a = dict(a, sae=False)
         key = tuple(a.items())
         if key not in seen:
             seen.add(key)
@@ -178,11 +237,11 @@ def hostapd_conf(s: dict, where: dict, a: dict) -> str:
     chan, freq = where["chan"], where["freq"]
     five = freq > 4000
     lines = [
-        f"interface={AP}", "driver=nl80211", f"ctrl_interface={RUN}/hostapd", "ctrl_interface_group=0",
+        f"interface={AP}", "driver=nl80211", f"ctrl_interface={CTRL}", "ctrl_interface_group=0",
         f"ssid2={s['name'].encode().hex()}", "utf8_ssid=1", f"country_code={country()}", "ieee80211d=1",
         f"hw_mode={'a' if five else 'g'}", f"channel={chan}", "wmm_enabled=1", "ieee80211n=1",
         "macaddr_acl=0", f"deny_mac_file={DENY}",
-        "wpa=2", "rsn_pairwise=CCMP", f"wpa_passphrase={s['password']}",
+        "wpa=2", "rsn_pairwise=CCMP", f"wpa_passphrase={s['password']}", f"wpa_psk_file={PSKS}",
     ]
     if a["sae"]:  # WPA3 for whoever has it, WPA2 for the rest
         lines += ["wpa_key_mgmt=WPA-PSK SAE", "ieee80211w=1", "sae_require_mfp=1", "sae_pwe=2"]
@@ -220,16 +279,21 @@ def make_ap(phy: str) -> None:
     sh("ip", "addr", "replace", f"{ADDR}/24", "dev", AP)
 
 
-def firewall(direct: bool) -> None:
-    """The table, replaced in one go: MSS clamping, NAT, and with direct, CT_DIRECT on
-    whatever clients send (set before the kill switch's forward chain, at filter, looks)."""
+def firewall(direct: bool, approve: bool, allowed: tuple) -> None:
+    """The table, replaced in one go: MSS clamping, NAT, with direct CT_DIRECT on whatever
+    clients send (set before the kill switch's forward chain, at filter, looks), and with
+    approve no way out for a device not in allowed."""
     mark = f'iifname "{AP}" ct mark set {CT_DIRECT}' if direct else ""
+    elements = f"elements = {{ {', '.join(allowed)} }}" if allowed else ""
+    gate = f'iifname "{AP}" ether saddr != @allowed drop' if approve else ""
     rules = f"""
 table inet {TABLE}
 delete table inet {TABLE}
 table inet {TABLE} {{
+  set allowed {{ type ether_addr; {elements} }}
   chain forward {{
     type filter hook forward priority filter - 5; policy accept;
+    {gate}
     iifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
     oifname "{AP}" tcp flags syn tcp option maxseg size set rt mtu
     {mark}
@@ -316,13 +380,22 @@ class Hotspot:
         self.failed_for = None      # (where, settings) that nothing worked for: don't loop on it
         self.state = {}
         self.next_docker = 0.0
-        self.direct = None          # clients around the VPN (route() and firewall() as applied)
+        self.direct = None          # clients around the VPN (route() as applied)
+        self.fw = None              # (direct, approve, allowed) as the nft table has them
+        self.bound = self.load_bound()
+        self.stations = {}          # MAC -> the pass id it joined with ("": the main password)
+        self.psk = None             # PSKS as written
+        self.denied = set()         # MACs the running hostapd refuses
 
     # state for the panel
     def publish(self, state: str, detail: str = "") -> None:
         new = {"state": state, "detail": detail, "user": self.user}
         if self.settings:
             new["name"] = self.settings["name"]
+        if state == "on" and self.settings and self.settings["approve"]:
+            allowed, names = self.allowed(), leases()
+            new["pending"] = [{"mac": m, "name": names.get(m, "")} for m in sorted(self.stations)
+                              if m not in allowed]
         if self.where and state in ("starting", "on"):
             new.update(freq=self.where["freq"], channel=self.where["chan"])
             if self.attempt:
@@ -338,6 +411,97 @@ class Hotspot:
         os.replace(tmp, STATE)
         log(f"state: {state} {detail}".rstrip())
 
+    def republish(self) -> None:
+        if self.state:
+            self.publish(self.state["state"], self.state.get("detail", ""))
+
+    # guest passes and who may go further than the laptop
+    def load_bound(self) -> dict:
+        try:
+            data = json.loads((VAR / f"{self.user}.json").read_text())
+            return {k: v for k, v in data.items() if PASS_ID.fullmatch(k) and isinstance(v, dict)
+                    and isinstance(v.get("mac"), str) and MAC.fullmatch(v["mac"])}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def save_bound(self) -> None:
+        VAR.mkdir(mode=0o755, exist_ok=True)
+        path = VAR / f"{self.user}.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.bound, indent=1))
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+
+    def allowed(self) -> set:
+        s = self.settings
+        return (set(s["allowed"]) if s else set()) | {b["mac"] for b in self.bound.values()}
+
+    def up(self) -> bool:
+        return bool(self.ap) and self.state.get("state") == "on"
+
+    def ctrl(self, *args: str) -> bool:
+        """A command for the running hostapd, over its control socket: True if it took it."""
+        if not self.up():
+            return False
+        out = sh("hostapd_cli", "-p", str(CTRL), "-i", AP, *args)
+        if out.returncode or "FAIL" in out.stdout:
+            log(f"hostapd_cli {' '.join(args)}: {(out.stdout + out.stderr).strip()}")
+            return False
+        return True
+
+    def apply_live(self) -> None:
+        """Every tick: passes, bindings, blocks and the gate, onto the running AP as they
+        change (none of them needs it restarted)."""
+        s = self.settings
+        if not s:
+            return
+        ids = {g["id"] for g in s["passes"]}
+        gone = [i for i in self.bound if i not in ids]
+        for i in gone:  # a pass taken back: its device goes with it
+            mac = self.bound.pop(i)["mac"]
+            log(f"pass {i} removed: {mac} with it")
+            if mac in self.stations:
+                self.ctrl("deauthenticate", mac)
+        names, named = leases(), False
+        for b in self.bound.values():
+            if not b.get("name") and names.get(b["mac"]):
+                b["name"] = names[b["mac"]]
+                named = True
+        if gone or named:
+            self.save_bound()
+        psk = psk_file(s["passes"], self.bound, time.time())
+        if psk != self.psk:
+            write_private(PSKS, psk)
+            if not self.ap or self.ctrl("reload_wpa_psk"):  # not up yet: again next tick
+                self.psk = psk
+        blocked = set(s["blocked"])
+        if self.up() and blocked != self.denied:
+            for mac in sorted(blocked - self.denied):
+                self.ctrl("deny_acl", "ADD_MAC", mac)
+                self.ctrl("deauthenticate", mac)
+            for mac in sorted(self.denied - blocked):
+                self.ctrl("deny_acl", "DEL_MAC", mac)
+            self.denied = blocked
+        self.republish()  # who's waiting, and their names as DHCP brings them
+
+    def on_station(self, joined: bool, mac: str, keyid: str) -> None:
+        if not joined:
+            self.stations.pop(mac, None)
+        elif keyid in self.bound and self.bound[keyid]["mac"] != mac:
+            # joined with it in the moment before the first one bound it
+            log(f"pass {keyid} is {self.bound[keyid]['mac']}'s: {mac} sent off")
+            self.ctrl("deauthenticate", mac)
+            return
+        else:
+            self.stations[mac] = keyid
+            ids = {g["id"] for g in self.settings["passes"]} if self.settings else set()
+            if keyid in ids and keyid not in self.bound:
+                self.bound[keyid] = {"mac": mac, "at": time.time(), "name": leases().get(mac, "")}
+                self.save_bound()
+                log(f"pass {keyid} bound to {mac}")
+        self.apply_net()
+        self.apply_live()
+
     def read_settings(self) -> bool:
         """Re-read the settings if the file changed; True if they did."""
         path = os.path.join(pwd.getpwnam(self.user).pw_dir, ".config/mars/hotspot.json")
@@ -350,7 +514,8 @@ class Hotspot:
             return False
         self.settings_key = key
         new, why = settings(self.user)
-        ap = lambda s: s and {k: v for k, v in s.items() if k != "vpn"}  # noqa: E731
+        # what hostapd only reads as it starts; the rest apply_live() and apply_net() put on it
+        ap = lambda s: s and (s["name"], s["password"], bool(s["passes"]))  # noqa: E731
         changed = ap(new) != ap(self.settings)
         self.settings, self.why = new, why
         if new:
@@ -368,7 +533,7 @@ class Hotspot:
         self.read_settings()
         try:
             make_ap(self.phy)
-            self.apply_direct()
+            self.apply_net()
             forwarding_on()
         except (subprocess.CalledProcessError, OSError) as e:
             self.publish("error", f"Couldn't set up {AP}: {e}")
@@ -400,10 +565,14 @@ class Hotspot:
                         p.kill()
         return 0
 
-    def apply_direct(self) -> None:
-        direct = bool(self.settings) and not self.settings["vpn"]
+    def apply_net(self) -> None:
+        s = self.settings
+        direct = bool(s) and not s["vpn"]
+        fw = (direct, bool(s) and s["approve"], tuple(sorted(self.allowed())))
+        if fw != self.fw:
+            firewall(*fw)
+            self.fw = fw
         if direct != self.direct:
-            firewall(direct)
             route(direct)
             self.direct = direct
             log("clients go " + ("around the VPN" if direct else "the laptop's way"))
@@ -437,9 +606,10 @@ class Hotspot:
             self.start_dhcp()
         changed = self.read_settings()
         try:
-            self.apply_direct()
+            self.apply_net()
         except (subprocess.CalledProcessError, OSError) as e:
             log(f"couldn't move the clients' routes: {e}")
+        self.apply_live()
         where = channel(self.ifname)
         if not self.settings:
             self.stop_ap()
@@ -463,7 +633,10 @@ class Hotspot:
             return
         self.where = where
         good = self.good.get(where["freq"])
-        self.tries = ([good] if good else []) + [a for a in attempts(where) if a != good]
+        sae = not self.settings["passes"]
+        if good and good["sae"] != sae:  # what worked was for the other security
+            good = None
+        self.tries = ([good] if good else []) + [a for a in attempts(where, sae) if a != good]
         self.next_attempt()
 
     def next_attempt(self, why: str = "") -> None:
@@ -478,14 +651,17 @@ class Hotspot:
             self.publish("error", f"Can't share channel {where['chan']}")
             return
         self.attempt = self.tries.pop(0)
-        CONF.write_text(hostapd_conf(self.settings, self.where, self.attempt))
-        os.chmod(CONF, 0o600)
+        write_private(CONF, hostapd_conf(self.settings, self.where, self.attempt))
+        self.psk = psk_file(self.settings["passes"], self.bound, time.time())
+        write_private(PSKS, self.psk)
+        self.denied = set(self.settings["blocked"])
         self.ap = subprocess.Popen(["hostapd", str(CONF)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.sel.register(self.ap.stdout, selectors.EVENT_READ, Lines(self.ap, self.on_hostapd, self.hostapd_exited))
         self.deadline = time.monotonic() + START_S
         self.publish("starting", f"channel {self.where['chan']}")
 
     def stop_ap(self, keep_where: bool = False) -> None:
+        self.stations.clear()
         if self.ap:
             try:
                 self.sel.unregister(self.ap.stdout)
@@ -512,6 +688,8 @@ class Hotspot:
             self.stop_ap()
 
     def on_hostapd(self, line: str) -> None:
+        if m := STA.search(line):
+            self.on_station(m[1] == "CONNECTED", m[2].lower(), m[3] or "")
         if "AP-ENABLED" in line:
             self.good[self.where["freq"]] = self.attempt
             self.failed_for = None
