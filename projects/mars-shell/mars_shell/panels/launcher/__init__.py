@@ -8,6 +8,8 @@ icon: Enter goes to its window, Shift+Enter opens another.
                        query names them ("firefox private"); with nothing typed, the ones
                        you open most
   a window's title     its window, wherever it is (Enter goes to it)
+  stow, code, job rish VS Code projects, by folder name, newest first ("code" alone lists
+                       them); an open one goes to its window (projects.py)
   wifi off, airpods,   settings and devices, in whatever words: "turn off the wifi",
   bright 40, vpn sweden  "connect airpods", "mute", "pause", "dnd", "restart" (Enter twice).
                        Each row says what Enter will do, from how things are right now
@@ -33,6 +35,7 @@ It replaced anyrun and its plugins: the same card, place and keys, in the host.
   panel.py    the window: the field, the rows, the keys
   results.py  what a source returns (Result) and how text is matched
   apps.py     apps and open windows
+  projects.py VS Code's projects, from its own workspace storage
   things.py   reading a query as nouns, verbs and a number; matching Things
   settings.py the settings and devices, from what the host already follows
   when.py     reading a length or a time out of words, and saying it back

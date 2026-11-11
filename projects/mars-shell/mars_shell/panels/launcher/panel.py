@@ -17,6 +17,7 @@ from mars_shell.shared.window import layer_window, on_click_outside
 
 from . import calc, extras, lookup, shortcuts, things, timers
 from .apps import Apps
+from .projects import Projects
 from .settings import Settings
 
 WIDTH = 800 + 2 * SHADOW_ROOM[0]  # an 800 px card (anyrun's) and its shadow's room
@@ -46,6 +47,7 @@ class LauncherPanel(Panel):
     def __init__(self, host):
         super().__init__(host)
         self.apps = Apps()
+        self.projects = Projects()
         self.settings = Settings(host)
         self.things = []      # the settings and devices, as they are this time it opened
         self.shortcuts = []   # the key bindings, read when it opens
@@ -98,6 +100,8 @@ class LauncherPanel(Panel):
 
     def on_preload(self):
         self.apps.refresh()
+        self.projects.refresh([])  # each project's workspace.json read now, not on first open
+        self.projects.drop()
         # timers set before a reboot: systemd forgot them, timers.json didn't
         threading.Thread(target=timers.rearm, name="timer-rearm", daemon=True).start()
 
@@ -109,6 +113,7 @@ class LauncherPanel(Panel):
         height = int(focused["height"] / focused["scale"]) if focused else 1080
         self.presence.set_margin_top(int(height * TOP) + 50 - SHADOW_ROOM[1])  # where anyrun's card was
         self.apps.refresh()
+        self.projects.refresh([w for w, *_ in self.apps.windows])
         self.things = self.settings.things() + timers.things()
         self.shortcuts = shortcuts.load()
         self.search.set_text("")
@@ -123,6 +128,7 @@ class LauncherPanel(Panel):
         self.listbox.remove_all()
         self.results = self.slow_results = []
         self.things = self.shortcuts = []
+        self.projects.drop()
 
     # ── searching ──
 
@@ -144,6 +150,9 @@ class LauncherPanel(Panel):
             found = extras.results(text, words, 0)
         else:
             found = calc.results(text) + self.apps.results(words)
+            # a project row stands in for its window's row
+            found = [r for r in found if r.key not in self.projects.claimed]
+            found += self.projects.results(words)
             found += things.match(self.things, things.parse(words))
             found += timers.results(text, converting=bool(calc.CONVERT.search(text)))
             found += shortcuts.match(self.shortcuts, words)
