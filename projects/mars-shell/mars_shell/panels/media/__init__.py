@@ -1,7 +1,6 @@
 """mars-media: what's playing, in the bar, in a panel under it, and on the lock screen.
 
   mars-media                 toggle the panel (in mars-shell)
-  mars-media waybar          stream the bar module as JSON (and serve the lock screen)
   mars-media play-pause | next | previous
                              act on the player the bar shows (a burst of scroll events
                              on the bar skips only once)
@@ -27,9 +26,9 @@ cava installed, soft hills rise from the seek line with the music (One UI's Now 
   Space  play/pause    ←/→  seek 5 s    L  lyrics    [ ]  shift the lyrics
   Esc / click outside  close
 
-Lock screen: One UI's Now Bar, drawn by the bar feed onto the canvas widget of our
-hyprlock build (projects/mars-lockcanvas): a pill that springs open into a card, the
-wave, the lyrics.
+Lock screen: One UI's Now Bar, drawn by the bar (it runs lock.py) onto the canvas
+widget of our hyprlock build (projects/mars-lockcanvas): a pill that springs open into
+a card, the wave, the lyrics.
 
 Album art: Firefox/Zen hand over a local file. Spotify and Chromium hand over a URL,
 which is downloaded once into ~/.cache/mars-media.
@@ -43,7 +42,8 @@ Modules, GTK-free unless said:
   sponsorblock the non-music stretches of a music video
   autosync     the lyrics' own shift, from the words the dictation daemon heard (GLib, no widgets)
   wave         cava's band levels and the hills drawn from them (panel and lock screen)
-  bar          the waybar feed (it also runs the lock screen: lock, lockpaint, lockdraw)
+  bar          the bar module's text
+  lock         the lock screen's Now Bar, run by the bar (lockpaint, lockdraw draw it)
   art, place   the panel's cover images and where it hangs (GDK/Pango, no widgets)
   widgets, seek, lyricsview, panel   the GTK panel
 """

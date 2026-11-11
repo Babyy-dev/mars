@@ -1,7 +1,7 @@
 # mars-shell: one resident GTK host for the panels
 
 Status (2026-11-10): phases 1-4 done. In the host: the bar (waybar
-gone; it only stands in if the host can't run), the launcher (anyrun gone), session, power, clipboard, emoji, osd,
+gone, its fallback role too since 2026-11-12), the launcher (anyrun gone), session, power, clipboard, emoji, osd,
 media (and the lock screen's Now Bar), wifi, Bluetooth (blueberry gone), sound
 (pavucontrol only behind Sound Settings…; the OSD's volume keys use the same in-process
 WirePlumber client), vpn, notifications (swaync gone), the polkit agent (polkit-kde no
@@ -292,9 +292,9 @@ daemons stay their own processes (the VPN's kill switch mustn't depend on the UI
   locked.
 - Failsafe: mars-shell.service restarts the host on a crash (tested: SIGSEGV, back in
   ~2 s) and on a hung main loop (WatchdogSec=15; tested with SIGSTOP: replaced after
-  15 s). RestartMode=direct keeps a single restart from passing through "failed", which
-  would start the fallback. After four failures in a minute it gives up and
-  mars-bar-fallback.service runs waybar (tested); starting mars-shell stops it again.
+  15 s). After four failures in a minute it gives up until it's started again. (Until
+  2026-11-12, mars-bar-fallback.service then ran waybar; it was removed once the bar had
+  run for a while without crash-looping.)
 - KillMode=process: a restart takes only the host, not what its panels started.
 - The pill follows a three-finger workspace swipe while the fingers move (Hyprland only
   reports the switch once they lift): swipe.py reads the touchpad through its own

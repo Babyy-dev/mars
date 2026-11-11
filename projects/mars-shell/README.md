@@ -6,10 +6,8 @@ phases and the measurements.
 
 It runs as a systemd user service, `mars-shell.service` (mars/.config/systemd/user): a
 crash restarts it, and so does a hung main loop (the host tells systemd's watchdog it's
-alive from the loop). If it can't stay up (four failures in a minute), systemd starts
-`mars-bar-fallback.service`, which is waybar, so there's always a bar; starting
-mars-shell again (setup.sh does) stops waybar. Its output is in
-`journalctl --user -u mars-shell`.
+alive from the loop). After four failures in a minute it stays down until it's started
+again (setup.sh does). Its output is in `journalctl --user -u mars-shell`.
 
 ## Layout
 
@@ -62,7 +60,7 @@ mars_shell/
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel
 (`mars-shell toggle <name>`), anything else runs the panel's command line
 (`mars-shell cli <name> ARGS`, i.e. `python3 -m mars_shell.panels.<name>`, without GTK),
-which is what systemd units (and waybar, when it stands in for the bar) call.
+which is what systemd units call.
 
 Rules for a panel:
 

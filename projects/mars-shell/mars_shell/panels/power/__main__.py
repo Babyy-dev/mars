@@ -3,7 +3,6 @@
   mars-power mode NAME    low-power | quiet | balanced | performance
   mars-power limit N      stop charging at N% (50-100)
   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-  mars-power waybar       stream the bar's battery module as JSON
   mars-power daemon       the background half (mars-power-daemon.service)
 """
 
@@ -11,15 +10,12 @@ import sys
 
 from .daemon import Daemon
 from .system import MODES, log, set_full_once, set_limit, set_profile
-from .waybar import waybar
 
 
 def cli(args: list[str]) -> int:
     try:
         if args == ["daemon"]:
             return Daemon().run()
-        if args == ["waybar"]:
-            return waybar()
         if args == ["full-once"]:
             set_full_once(True)
             return 0

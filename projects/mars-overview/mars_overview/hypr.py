@@ -2,14 +2,13 @@
 which workspaces to show and where each window sits in them."""
 
 import os
-import re
 import socket
 from types import SimpleNamespace
 
-from .config import PERSISTENT, WAYBAR_CONFIG
+from .config import LABEL_OTHER, LABELS, PERSISTENT
 
 # json is imported where it's used, only while an overview opens: the waiting app would carry
-# it for nothing. (re and socket cost nothing here: PyGObject's GLib loads them anyway.)
+# it for nothing. (socket costs nothing here: PyGObject's GLib loads it anyway.)
 
 
 def request(cmd: str) -> str:
@@ -58,20 +57,6 @@ class Model(SimpleNamespace):
         return next((ws for ws in self.workspaces if ws.id == ws_id), None)
 
 
-def waybar_labels() -> tuple[dict[str, str], str | None]:
-    """The bar's workspace labels (hyprland/workspaces format-icons), so tiles read the same."""
-    import json
-    try:
-        with open(WAYBAR_CONFIG) as f:
-            text = f.read()
-        text = re.sub(r'^\s*//.*$', "", text, flags=re.M)        # jsonc comments
-        text = re.sub(r",(\s*[}\]])", r"\1", text)               # trailing commas
-        icons = json.loads(text).get("hyprland/workspaces", {}).get("format-icons", {})
-        return {k: v for k, v in icons.items() if k != "default"}, icons.get("default")
-    except (OSError, ValueError, AttributeError):
-        return {}, None
-
-
 def load() -> Model:
     monitors = query("monitors")
     mon = next((m for m in monitors if m.get("focused")), monitors[0])
@@ -83,17 +68,13 @@ def load() -> Model:
     ox, oy = mon["x"], mon["y"]
     active = mon["activeWorkspace"]["id"]
 
-    labels, default = waybar_labels()
-    def label(ws_id):
-        return labels.get(str(ws_id)) or default or str(ws_id)
-
     # This monitor's workspaces, plus the bar's persistent ones even while empty (unless they
     # live on another monitor).
     workspaces = [ws for ws in query("workspaces") if ws["id"] > 0]
     ids = {ws["id"] for ws in workspaces if ws["monitor"] == mon["name"]}
     elsewhere = {ws["id"] for ws in workspaces if ws["monitor"] != mon["name"]}
     ids |= (set(PERSISTENT) - elsewhere) | {active}
-    spaces = {i: Workspace(i, label(i)) for i in sorted(ids)}
+    spaces = {i: Workspace(i, LABELS.get(i, LABEL_OTHER)) for i in sorted(ids)}
 
     for c in query("clients"):
         ws = spaces.get(c["workspace"]["id"])

@@ -1,4 +1,4 @@
-"""mars-vpn: WireGuard VPNs (Mullvad, Proton, your own server), from the waybar shield.
+"""mars-vpn: WireGuard VPNs (Mullvad, Proton, your own server), from the bar's shield.
 
   mars-vpn                    toggle the panel (in mars-shell)
   mars-vpn up [PLACE]         connect: a server name, or "Mullvad/SE", "Mullvad/SE/Stockholm"
@@ -11,7 +11,6 @@
   mars-vpn auto on|off        connect by itself on Wi-Fi that isn't trusted
   mars-vpn trust|untrust [SSID]   (default: the current Wi-Fi)
   mars-vpn status             one line
-  mars-vpn waybar             the bar module (follows the file the daemon writes)
   mars-vpn daemon             the background half (mars-vpn-daemon.service)
 
 Servers are wg-quick configs in /etc/wireguard, one file per server. Get them from
@@ -32,12 +31,12 @@ it also looks at the tunnel's counters every few seconds):
     on a trusted one if it was what connected.
   - Notices a tunnel that drops or stops answering, says so, and reconnects with backoff.
   - With the kill switch on, the block stays in place through a drop (that's the point).
-  - Writes the bar's JSON to $XDG_RUNTIME_DIR/mars-vpn/bar.json, which the waybar module
-    follows with tail -F, so the bar costs no process of its own beyond tail.
+  - Writes the bar's JSON to $XDG_RUNTIME_DIR/mars-vpn/bar.json, which mars-shell's bar
+    follows.
 
 State lives in ~/.local/state/mars/vpn.json; Mullvad's city names in vpn-places.json.
 
 Modules: state (files, notifications), places (servers grouped into countries and cities),
 tunnel (status, connect, kill switch), network (Wi-Fi, the exit IP), files (import, remove),
-daemon, waybar, and panel (the only one that needs GTK).
+daemon, bar (the shield's JSON), and panel (the only one that needs GTK).
 """

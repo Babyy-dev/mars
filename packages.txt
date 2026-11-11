@@ -5,9 +5,9 @@
 # root/apply.sh installs the result in the same password prompt.
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
-hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg polkit-kde-agent
-# bar, notifications, osd, clipboard
-waybar cliphist wl-clipboard libnotify
+hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg
+# clipboard, notifications
+cliphist wl-clipboard libnotify
 # volume/brightness keys (mars-osd), the Sound panel and its Sound Settings…
 wireplumber brightnessctl pavucontrol
 # dotfiles plumbing
@@ -48,6 +48,9 @@ intel-compute-runtime ocl-icd wtype
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed
 # by nothing now: rust came in to build anyrun, but someone may want it for themselves.
-gone: anyrun rust?
+# waybar, swayosd and polkit-kde-agent: mars-shell's bar, OSD and polkit agent replaced them.
+# dunst: mars-shell is the notification daemon, and an installed dunst gets D-Bus-started
+# in its place while it restarts. wofi: the launcher replaced it.
+gone: anyrun rust? waybar swayosd polkit-kde-agent dunst wofi
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin

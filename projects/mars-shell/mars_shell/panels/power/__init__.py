@@ -1,10 +1,9 @@
-"""mars-power: Galaxy Book power panel (opened from the waybar battery icon).
+"""mars-power: Galaxy Book power panel (opened from the bar's battery icon).
 
   mars-power              toggle the panel
   mars-power mode NAME    low-power | quiet | balanced | performance
   mars-power limit N      stop charging at N% (50-100)
   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-  mars-power waybar       stream the bar's battery module as JSON
   mars-power daemon       the background half (mars-power-daemon.service)
 
 Panel: battery status (click the health line for a 24h graph and details),
@@ -26,6 +25,6 @@ Writing it needs the udev rule in ~/stow/root/etc/udev/rules.d/70-mars-power.rul
 (setup.sh installs it), which gives the wheel group access.
 State lives in ~/.local/state/mars/power*.
 
-system.py (sysfs, state, actions) is shared by daemon.py, waybar.py, panel.py and the
+system.py (sysfs, state, actions) is shared by daemon.py, panel.py, the bar and the
 command line (__main__.py); only panel.py needs GTK.
 """

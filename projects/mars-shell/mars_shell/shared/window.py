@@ -12,7 +12,7 @@ KEYBOARD = {"exclusive": LayerShell.KeyboardMode.EXCLUSIVE,
 EDGES = {"t": LayerShell.Edge.TOP, "b": LayerShell.Edge.BOTTOM,
          "l": LayerShell.Edge.LEFT, "r": LayerShell.Edge.RIGHT}
 
-WAYBAR_HEIGHT = 30  # panels hang just below the bar...
+BAR_HEIGHT = 30     # panels hang just below the bar...
 GAP = 8             # ...with this much air above and beside them
 LIFT = -8           # px a card under the bar rises into it as it leaves (Presence's lift)
 LAYER_FADE_MS = 160 # Hyprland's fade of a layer (windows.lua, layersOut): a panel that
@@ -30,7 +30,7 @@ def layer_window(app: Gtk.Application, name: str, *, layer: str = "overlay",
     LayerShell.set_namespace(win, f"mars-{name}")
     LayerShell.set_layer(win, LAYERS[layer])
     LayerShell.set_keyboard_mode(win, KEYBOARD[keyboard])
-    LayerShell.set_exclusive_zone(win, -1)  # margins count from the screen edge, not waybar's
+    LayerShell.set_exclusive_zone(win, -1)  # margins count from the screen edge, not the bar's
     for edge in anchors:
         LayerShell.set_anchor(win, EDGES[edge], True)
     return win
@@ -97,7 +97,7 @@ def popover(panel, card: Gtk.Widget, *, side: str = "end", origin=None) -> Gtk.B
     presence.set_hexpand(True)
     presence.set_halign(Gtk.Align.END if end else Gtk.Align.START)
     presence.set_valign(Gtk.Align.START)
-    presence.set_margin_top(WAYBAR_HEIGHT + GAP)
+    presence.set_margin_top(BAR_HEIGHT + GAP)
     if end:
         presence.set_margin_end(GAP)
     else:

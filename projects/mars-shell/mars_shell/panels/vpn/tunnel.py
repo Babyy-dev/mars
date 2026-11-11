@@ -177,7 +177,7 @@ def disconnect() -> str | None:
     save_state(profile=None, auto_on=None, up_since=None, bypassed=None, changed=time.time())
     err = lower_killswitches()
     current = tunnel()
-    if current:  # in the journal of whoever asked (panel: mars-shell, bar: waybar, daemon)
+    if current:  # in the journal of whoever asked (panel: mars-shell, daemon)
         log(f"mars-vpn: disconnecting {current}")
     return (systemctl("stop", wg_unit(current)) if current else None) or err
 

@@ -8,7 +8,7 @@ fi
 
 # One run at a time: pressing SUPER+SHIFT+R again while it runs just says so. flock holds
 # the lock and -o keeps it out of this script's children, so a daemon started below
-# (swaybg, waybar) doesn't hold it for the rest of the session.
+# (swaybg) doesn't hold it for the rest of the session.
 if [ -z "$MARS_SETUP_LOCKED" ]; then
   MARS_SETUP_LOCKED=1 flock -n -E 75 -o "${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock" \
     "$(readlink -f "$0")" "$@"
@@ -253,9 +253,8 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemo
   mars-dictate.service
 # the dictation daemon holds its code from when it started
 changed mars-dictate projects/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
-# mars-shell's bar replaced waybar, and its launcher anyrun's daemon: stop ones an older
-# login started (not the fallback waybar: that one runs only while mars-shell isn't)
-systemctl --user -q is-active mars-shell.service && { pkill -x waybar; pkill -x anyrun; }
+# mars-shell's launcher replaced anyrun's daemon: stop one an older login started
+systemctl --user -q is-active mars-shell.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
 systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service \
@@ -315,10 +314,12 @@ stow -R uwsm
   for v in $(grep -oP '^export \K\w+' uwsm/.config/uwsm/env | grep -vx PATH); do vars+=("$v=${!v}"); done
   systemctl --user set-environment "${vars[@]}" )
 
-# waybar was the bar until mars-shell's (projects/mars-shell/mars_shell/panels/bar); it now
-# only stands in while mars-shell can't run (mars-bar-fallback.service); one an older login
-# started was stopped above, once mars-shell's service was up.
-stow -R waybar
+# waybar was replaced by mars-shell's bar (panels/bar), and then stood in for it while
+# mars-shell couldn't run (mars-bar-fallback.service, gone too): stop one still running,
+# and drop the links its stow package left behind
+pkill -x waybar
+find ~/.config/waybar -xtype l -delete 2>/dev/null
+rmdir ~/.config/waybar 2>/dev/null
 
 if changed wallpaper "$theme/wallpaper" || ! pgrep -x swaybg >/dev/null; then
   pkill -x swaybg

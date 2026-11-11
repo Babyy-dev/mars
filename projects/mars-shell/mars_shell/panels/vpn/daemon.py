@@ -13,7 +13,7 @@ from .places import describe, key_title, profile, target
 from .state import PIDFILE, RUN_DIR, as_daemon, load_state, log, notify, save_state
 from .tunnel import (bypassed, connect, connect_to, disconnect, killswitch_owner, lower_killswitches,
                      raise_killswitch, systemctl, traffic, tunnel, wg_error, wg_unit)
-from .waybar import bar_json, write_bar
+from .bar import bar_json, write_bar
 
 GRACE = 25           # s after a change before a missing tunnel counts as dropped
 TICK_ON = 10         # s between looks at a connected tunnel's counters

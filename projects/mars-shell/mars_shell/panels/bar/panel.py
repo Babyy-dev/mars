@@ -24,7 +24,7 @@ from mars_shell.shared.marquee import Marquee
 from mars_shell.shared.motion import Nudge
 from mars_shell.shared.tokens import (CAPTION, FONT_MONO, HOVER_BARE, PILL, SECONDARY, SLIDE_MS, SMALL, STATE_MS,
                                       TERTIARY_ALPHA)
-from mars_shell.shared.window import WAYBAR_HEIGHT as HEIGHT, layer_window
+from mars_shell.shared.window import BAR_HEIGHT as HEIGHT, layer_window
 
 from mars_shell.shared import hypr
 from mars_shell.shared.glyphs import (GLYPH_BT, GLYPH_BT_OFF, GLYPH_BT_ON, GLYPH_HOTSPOT, GLYPH_MUTED,

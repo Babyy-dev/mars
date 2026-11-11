@@ -30,7 +30,7 @@ from .places import (GET, fetch_places, flag, key_title, place, profile, profile
                      target)
 from .state import HELPER, MULLVAD_NAME, NO_HELPER, PLACES, load_state, notify, read_json, save_state
 from .tunnel import connect_to, disconnect, set_killswitch, status
-from .waybar import GLYPH_OFF, GLYPH_WAIT, GLYPHS
+from .bar import GLYPH_OFF, GLYPH_WAIT, GLYPHS
 
 WIDTH = 340
 REFRESH_MS = 1000

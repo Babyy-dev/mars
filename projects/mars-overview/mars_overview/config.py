@@ -8,10 +8,13 @@ NAMESPACE = "mars-overview"  # layer-shell namespace (hyprland layerrules match 
 
 # Shown even while empty, like the bar's persistent-workspaces.
 PERSISTENT = range(1, 6)
+# Workspace labels, as the bar shows them (mars-shell's panels/bar/panel.py LABELS): ws 1
+# is home, the rest count from 1; past 10, LABEL_OTHER.
+LABELS = {1: "\uf405", **{i: str(i - 1) for i in range(2, 11)}}
+LABEL_OTHER = "\uea71"
 
 COLORS_CSS = os.path.expanduser("~/.config/mars/theme/colors.css")
 WALLPAPER = os.path.expanduser("~/.config/mars/theme/wallpaper")
-WAYBAR_CONFIG = os.path.expanduser("~/.config/waybar/config.jsonc")
 
 OPEN_MS = 260   # zoom out from the current workspace
 CLOSE_MS = 240  # zoom into the chosen one

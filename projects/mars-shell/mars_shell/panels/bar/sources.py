@@ -196,7 +196,7 @@ class Bluetooth(Source):
 
 class Vpn(Source):
     """The daemon's bar JSON ({text, class, tooltip}): it writes the file on every change
-    (vpn/waybar.py's bar_json); with no daemon there's nothing to show."""
+    (vpn/bar.py's bar_json); with no daemon there's nothing to show."""
 
     def __init__(self, on_change):
         super().__init__(on_change)

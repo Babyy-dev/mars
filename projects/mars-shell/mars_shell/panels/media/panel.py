@@ -24,7 +24,6 @@ from mars_shell.shared.tokens import (BODY, CONTROL, FILL, GLIDE_MS, HEADLINE, H
 from mars_shell.shared.window import popover
 
 from .art import ART_PX, cached_art, load_art, luminance
-from .bar import bar_state
 from .common import GLYPH, ICON_NEXT, ICON_PAUSE, ICON_PLAY, ICON_PREV, clip, fmt_time, log
 from .lyrics import display_names
 from .lyricsview import LyricsView
@@ -213,7 +212,7 @@ class MediaPanel(Panel):
                 self.players = Players()
             self.players.add_listener(self.refresh)
             self.players.follow_streams(True)
-        left, x = place(bar_state(self.players)["text"], WIDTH)
+        left, x = place(WIDTH)
         self.presence.set_margin_start(left)
         self.presence.origin = (x, 0.0)
         self.refresh()

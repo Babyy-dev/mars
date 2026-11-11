@@ -4,7 +4,6 @@
 #   mars-power mode NAME    low-power | quiet | balanced | performance
 #   mars-power limit N      stop charging at N% (50-100)
 #   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-#   mars-power waybar       stream the bar's battery module as JSON
 #   mars-power daemon       the background half (mars-power-daemon.service)
 shell="$(dirname "$(readlink -f "$0")")/mars-shell"
 [ $# -eq 0 ] && exec "$shell" toggle power

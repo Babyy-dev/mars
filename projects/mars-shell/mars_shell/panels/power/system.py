@@ -53,7 +53,7 @@ HISTORY_HOURS = 24          # what the graph shows (the file keeps twice that)
 SLEEP_REPORT_MIN = 15 * 60  # s; shorter sleeps aren't worth a notification
 DEEP_ENOUGH = 0.9           # share of a sleep in S0ix below which it's flagged (healthy: ~99.9%)
 
-# same glyph ramps as the old waybar battery module
+# battery glyphs (bar and panel), by tenths of charge
 GLYPHS = "󰁺󰁻󰁼󰁽󰁾󰁿󰂀󰂁󰂂󰁹"
 GLYPHS_CHARGING = "󰢜󰂆󰂇󰂈󰢝󰂉󰢞󰂊󰂋󰂅"
 GLYPH_PLUGGED = "\U000F06A5"  # plugged in, not charging (held at / draining to the limit)

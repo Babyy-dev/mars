@@ -221,7 +221,7 @@ def reload_apps(wallpaper_changed: bool) -> list[str]:
     if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         subprocess.run(["hyprctl", "reload"], stdout=subprocess.DEVNULL)
         done.append("hyprland")
-    for app in ("waybar", "ghostty", "btop"):  # all reload config on SIGUSR2
+    for app in ("ghostty", "btop"):  # both reload config on SIGUSR2
         if running(app):
             subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
             done.append(app)

@@ -9,7 +9,6 @@
   mars-vpn auto on|off        connect by itself on Wi-Fi that isn't trusted
   mars-vpn trust|untrust [SSID]   (default: the current Wi-Fi)
   mars-vpn status             one line
-  mars-vpn waybar             the bar module (follows the file the daemon writes)
   mars-vpn daemon             the background half (mars-vpn-daemon.service)
 """
 
@@ -27,9 +26,6 @@ def cli(args: list[str]) -> int:
     if cmd == "daemon" and not rest:
         from .daemon import Daemon
         return Daemon().run()
-    if cmd == "waybar" and not rest:
-        from .waybar import waybar
-        return waybar()
     if cmd == "status" and not rest:
         s = status()
         print(s["kind"] + (f": {describe(s['name'])}" if s["name"] else ""))

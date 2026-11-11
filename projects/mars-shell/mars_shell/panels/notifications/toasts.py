@@ -10,7 +10,7 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.tokens import SHADOW_PACKED_ROOM, SLIDE_MS
-from mars_shell.shared.window import LIFT, WAYBAR_HEIGHT, layer_window, set_margin
+from mars_shell.shared.window import BAR_HEIGHT, LIFT, layer_window, set_margin
 
 from .card import Card
 
@@ -56,7 +56,7 @@ class Toasts:
         self.handlers = handlers
         self.win = layer_window(host, "toasts", keyboard="none", anchors="tl")
         self.win.add_css_class("mars-notifications")  # the panel's CSS styles the toasts too
-        set_margin(self.win, "t", WAYBAR_HEIGHT)
+        set_margin(self.win, "t", BAR_HEIGHT)
         self.stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["toasts"],
                              width_request=WIDTH + 8 + SHADOW_PACKED_ROOM[0], valign=Gtk.Align.START)
         self.win.set_child(self.stack)

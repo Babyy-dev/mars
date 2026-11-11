@@ -5,7 +5,6 @@
 #   mars-vpn import FILE... | remove NAME...
 #   mars-vpn killswitch on|off | auto on|off | trust|untrust [SSID]
 #   mars-vpn status             one line
-#   mars-vpn waybar             the bar's shield (a tail -F of the daemon's file)
 #   mars-vpn daemon             the background half (mars-vpn-daemon.service)
 shell="$(dirname "$(readlink -f "$0")")/mars-shell"
 [ $# -eq 0 ] && exec "$shell" toggle vpn

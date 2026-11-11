@@ -11,7 +11,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm-app -- mars-overview --daemon")
     -- The bar and the panels' one resident process (projects/mars-shell) isn't started
     -- here: it's a systemd user service (mars-shell.service), restarted if it crashes or
-    -- hangs, with waybar standing in if it can't run (mars-bar-fallback.service)
+    -- hangs
     -- Lets apps report their text caret, so mars-emoji opens under it (projects/mars-caret)
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")

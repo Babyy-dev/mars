@@ -1,8 +1,6 @@
 #!/bin/sh
 # What's playing: projects/mars-shell/mars_shell/panels/media (its docstring has it all).
 #   mars-media                         toggle the panel (in mars-shell)
-#   mars-media waybar                  stream the bar module as JSON (and serve the lock
-#                                      screen's Now Bar to hyprlock)
 #   mars-media play-pause|next|previous   act on the player the bar shows
 shell="$(dirname "$(readlink -f "$0")")/mars-shell"
 [ $# -eq 0 ] && exec "$shell" toggle media

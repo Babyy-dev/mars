@@ -1,12 +1,11 @@
 """The bar's shield. The daemon writes its JSON (bar_json) to a file whenever it changes,
-and the waybar module is a `tail -F` of that file: no process of ours stays running for it.
+and mars-shell's bar (panels/bar/sources.py) follows that file.
 """
 
 import json
-import os
 
 from .places import describe
-from .state import BAR, RUN_DIR, load_state
+from .state import BAR, load_state
 from .tunnel import status
 
 GLYPH_OFF, GLYPH_ON = "\U000F0499", "\U000F099D"           # shield outline / shield lock
@@ -42,14 +41,3 @@ def write_bar(out: str) -> None:
     tmp = BAR.with_suffix(".tmp")
     tmp.write_text(out + "\n")
     tmp.replace(BAR)
-
-
-def waybar() -> int:
-    """tail -F the daemon's file: waybar then holds a 2 MB tail, not a Python process."""
-    RUN_DIR.mkdir(parents=True, exist_ok=True)
-    if not BAR.exists():
-        write_bar(bar_json())
-    devnull = os.open(os.devnull, os.O_WRONLY)
-    os.dup2(devnull, 2)  # "file has been replaced; following new file" isn't for waybar
-    os.execvp("tail", ["tail", "-n", "1", "-F", str(BAR)])
-    return 1

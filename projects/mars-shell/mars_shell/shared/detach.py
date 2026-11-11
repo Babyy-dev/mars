@@ -24,7 +24,7 @@ import cairo
 from gi.repository import Gdk, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
-from .window import GAP, LAYERS, WAYBAR_HEIGHT, set_keyboard
+from .window import BAR_HEIGHT, GAP, LAYERS, set_keyboard
 
 MOVE_PX = 8  # px a press travels before it's a drag (short of that it's still a click)
 EVERYWHERE = cairo.Region(cairo.RectangleInt(0, 0, 1 << 15, 1 << 15))
@@ -90,7 +90,7 @@ class Detach:
         width, height = self.root.get_width(), self.root.get_height()
         w, h = presence.get_width(), presence.get_height()
         x = max(GAP, min(x + dx, width - w - GAP))
-        bottom = max(GAP, min(bottom - dy, height - h - WAYBAR_HEIGHT - GAP))
+        bottom = max(GAP, min(bottom - dy, height - h - BAR_HEIGHT - GAP))
         return round(x), round(bottom)
 
     def set_region(self, x, y, w, h) -> None:
@@ -152,8 +152,8 @@ class Detach:
         ok, b = presence.compute_bounds(self.root)
         if not ok or self.grab is not None:  # (a drag keeps its region itself)
             return
-        if b.origin.y < WAYBAR_HEIGHT + GAP:
+        if b.origin.y < BAR_HEIGHT + GAP:
             presence.set_margin_bottom(max(GAP, round(presence.get_margin_bottom()
-                                                      - (WAYBAR_HEIGHT + GAP - b.origin.y))))
+                                                      - (BAR_HEIGHT + GAP - b.origin.y))))
         self.set_region(b.origin.x, b.origin.y, b.size.width, b.size.height)
         presence.set_home((self.home_xy[0] - b.origin.x, self.home_xy[1] - b.origin.y))
