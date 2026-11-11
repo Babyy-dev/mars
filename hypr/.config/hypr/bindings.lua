@@ -21,3 +21,4 @@ hl.bind("SUPER + X", hl.dsp.exec_cmd("bitwarden-desktop"), { description = "Bitw
 source("bindings/media")
 source("bindings/tiling")
 source("bindings/utilities")
+source("bindings/dictate")

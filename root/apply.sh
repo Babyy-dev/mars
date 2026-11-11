@@ -51,6 +51,7 @@ if [ "$mode" = check ]; then
     changed_hidden "$f" && pending+=("${f#root}")
   done
   systemctl is-enabled -q keyd 2>/dev/null || pending+=("enable keyd")
+  systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
   [ -e /var/lib/mars-vpn/profiles.json ] || pending+=("mars-vpn profile list")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
@@ -143,13 +144,17 @@ if [ $hwdb = 1 ]; then
   udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1
 fi
 
-# keyd turns the Copilot key back into Right Ctrl (root/etc/keyd)
+# keyd turns the Copilot key into F24, dictation's key (root/etc/keyd)
 keyd=0
 for src in root/etc/keyd/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && keyd=1
 done
 systemctl is-enabled -q keyd || systemctl enable --now keyd
-[ $keyd = 1 ] && keyd reload
+# A restart, not `keyd reload`: keyd 2.6.0 crashed reloading (segfault, 2026-11-11) and
+# stayed down. Also brings back a keyd that isn't running.
+if [ $keyd = 1 ] || ! systemctl is-active -q keyd; then
+  systemctl restart keyd
+fi
 
 # sudo drop-ins (root/etc/sudoers.d): each is checked with visudo on its own, then the whole
 # config again once it's in place, and taken back out if that fails, so a bad file can't

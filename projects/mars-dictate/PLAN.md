@@ -1,0 +1,202 @@
+# mars-dictate: plan
+
+Hold the Copilot key and talk; let go and the text appears where you're typing, already
+cleaned: no "um", self-corrections applied ("five, sorry, six" → "six"), spoken lists as
+lists. Everything runs on this laptop's GPU; nothing leaves the machine.
+
+Status (2026-11-11):
+- Built: steps 1, 2 and 4 below (daemon, speech to text, cleanup, typing, install.sh,
+  setup.sh, the service, the keyd change and the binds).
+- The live engine (session.py) works on the dictation while you talk:
+  - It cuts at real pauses in the audio. The recognizer's word timings were tried first:
+    too rough, they clipped and doubled words.
+  - Each finished sentence is cleaned in the background as soon as it's done.
+  - Corrections and lists that cross a pause are joined back to what they belong to.
+  - Fillers are removed by rule.
+  - The check compares sentence by sentence: up to 2 harmless word swaps are allowed; cut
+    clauses and added text (an answer) are not.
+  - When the key comes up, only the last sentence is left: ~0.1 s, or ~1 s if it has a
+    correction in it.
+- Live text, in fields that take input-method text:
+  - Finished sentences are typed while you talk, all but the last (a correction can still
+    reach that one).
+  - The sentence in progress shows as preedit, through mars-caret's new verbs `\1now` and
+    `\1preedit`.
+  - Other apps get everything typed at key up by wtype. Their live text would need the
+    indicator (`indicator.live()`).
+- Memory (measured: speech to text 1.9 GB, cleanup 3.5 GB):
+  - Speech to text loads at start and stays.
+  - Cleanup loads once a correction or list word is heard (~5–10 s, while you talk; a
+    correction at the very end waits for it) and goes after 10 idle minutes. Plain
+    dictation never loads it.
+  - OpenVINO's usage reporting is opted out (install.sh).
+  - A watcher drops cleanup below 12% of RAM free, everything below 6%, and reloads above
+    20%. Tested with simulated readings, not with a real game yet.
+- Apps that don't take input-method text get a paste (clipboard restored, marked
+  sensitive so cliphist skips it). Key-by-key typing is the last resort.
+- The live text only grows: it shows the words two passes agree on (punctuation and capitals
+  aside), a word goes only once two passes agree on another, and fillers never show. Words
+  change on screen only for a correction, a list, or a word heard differently. The log line
+  has the slowest pass (the live text lags by about that).
+- The personal word list (`words.py`, `~/.local/share/mars-dictate/words.tsv`, per person):
+  - What the recognizer gets wrong and what was meant ("Rhea" → "Judy"), applied to all it
+    hears, before cleanup (and again after, in case the cleanup respelled one).
+  - Learned from fixes: for 60 s after a dictation typed into a field, the daemon reads the
+    text around the cursor (mars-caret's `\1around`, never for password fields) and compares
+    it with what it typed. A short swap that sounds like what was heard is learned, with a
+    notification and Undo. Not learned: numbers, negations, rewrites, and swaps between two
+    everyday words ("there" → "their", "Tuesday" → "Friday"), which depend on the sentence.
+  - VS Code and other Electron apps don't send the text around the cursor (checked), so
+    there: fix the word, select the fix, Ctrl+Alt + the key. The selection (the primary
+    selection, not the clipboard) is matched by sound to a word in the last dictation.
+  - By hand: `mars-dictate words`, `words add HEARD MEANT`, `words forget HEARD`.
+  - Next: bias the recognizer itself toward the list's words (our own decoder can boost
+    their token sequences), so a new mishearing of a known word is rare too.
+- Hands-free: double-tap the key and it listens until the next press (which types it) or
+  Esc (which drops it). Esc is bound only while a dictation is on (`hyprctl eval hl.bind`,
+  then `hl.unbind`), so it stays the app's otherwise; a daemon that died with it bound frees
+  it on its next start.
+- Ctrl + the key types the last dictation again where you are now (it went to the wrong
+  window, or got lost). Only one that typed something counts; kept in memory, never on disk.
+- Snippets (`snippets.py`, `~/.local/share/mars-dictate/snippets.tsv`, per person): say a
+  phrase as a sentence on its own ("My email.") and its text goes in instead.
+  `mars-dictate snippets`, `snippets add PHRASE TEXT`, `snippets forget PHRASE`.
+- The indicator is a stand-in for now: mars-shell's OSD shows "Listening" and "Writing…".
+  The look is to be worked out by trying versions.
+- Test: `mars-dictate cases` (11/11) and `mars-dictate file some.wav`. The daemon logs its
+  timings (not the text) to `journalctl --user -u mars-dictate`.
+
+## What was measured (2026-11-10/11, this laptop, Arc GPU through OpenVINO)
+
+| Step | Model | Time |
+|---|---|---|
+| Speech to text | Parakeet TDT 0.6B v3 (fp16 encoder on GPU, int8 decoder on CPU) | 43–93 ms for 4–12 s of speech |
+| Cleanup | Qwen3.5-4B int4 (GPU, openvino-genai) | first word ~300 ms, done 0.5–1.3 s |
+| Load, from the compiled cache | both, in parallel | ~2.6 s (first ever compile: ~40 s) |
+
+- The GPU spends ~1 s on each input length it hasn't seen yet. Pad the features to 2 s steps
+  and warm each step once at load.
+- The 2B cleanup model got only 6–7 of 10 harder sentences right; the 4B got 10/10.
+- The NPU works (with intel-npu-driver and the `render` group), but it's no faster and uses
+  no less energy (~0.4 J per transcription either way). It isn't used.
+
+Prototype and models: `~/.cache/mars-dictate-bench` (`try`, `try.py`, `cleanup_bench.py`).
+
+## How a dictation goes
+
+1. **Copilot key down.** keyd turns it into F24, and Hyprland runs `mars-dictate start`. The
+   daemon starts recording at once through `pw-record`. The pill appears with a live mic
+   level. If the models aren't loaded (first use, or after being idle), they start loading
+   now, while you talk.
+2. **Key up.** `mars-dictate stop`. The pill shows "working".
+3. **Speech to text** (~60–90 ms).
+4. **Cleanup only when there's something to clean.** That means a correction cue ("sorry",
+   "actually", "I mean", "no wait", "scratch that"), a filler ("um", "uh") or a spoken list.
+   Otherwise the transcript goes in as it is: the recognizer already punctuates.
+   - The cleaned text goes through the deletion check (`unexplained()` in the prototype).
+     Cleanup may remove fillers, list words and words near a correction. If anything else
+     is missing, the raw transcript is used instead.
+   - The recognizer often splits a correction into two sentences ("five? Sorry, six").
+     `rejoin()` puts it back into one clause first, or the model reads it as an apology.
+5. **Typing.** The text is committed into the focused text field through mars-caret's socket
+   (input-method commit: no clipboard, nothing in clipboard history, full Unicode). If no
+   text field takes it, `wtype` types it instead.
+6. The pill leaves. After N minutes idle (default 10) the models unload. The daemon itself
+   stays resident and small.
+
+Esc while dictating cancels: nothing is typed. A tap shorter than ~300 ms is no dictation; a
+second press within 0.4 s of it starts hands-free.
+
+## Pieces
+
+**`projects/mars-dictate/`** (Python package `mars_dictate`, run from its own venv):
+- `daemon.py`: socket `$XDG_RUNTIME_DIR/mars-dictate.sock` (datagrams: `start`, `stop`,
+  `cancel`, `status`). Loads models on demand, unloads when idle. Single instance via the
+  socket.
+- `audio.py`: `pw-record` to a pipe, 16 kHz mono. Computes the level for the pill (~30 Hz)
+  and checks whether the mic is muted (the pill says so instead of listening to silence).
+- `asr.py`: Parakeet with the OpenVINO encoder, the size-step padding and warm-up (from the
+  prototype's `OvEncoder` and `load_asr`).
+- `hear.py`: hearing for another program: a recording in, each word and when it was said or
+  sung out. The daemon serves it ("hear ID PATH" on its socket, answered to the sender) with
+  the speech to text it keeps loaded anyway; mars-shell syncs a song's lyrics with it.
+- `cleanup.py`: the prompt and few-shot examples, `rejoin()`, the cue gate and
+  `unexplained()`, all from the prototype.
+- `typing.py`: mars-caret commit (its buffer is 4096 bytes: longer text goes in chunks),
+  then `wtype` as the fallback.
+- `requirements.txt`: exact pins (openvino, openvino-genai, openvino-tokenizers,
+  onnxruntime, numpy). Parakeet's decoding is our own (asr.py), not a library.
+- `install.sh`, run by setup.sh:
+  - Builds the venv at `~/.local/share/mars-dictate/venv` when requirements.txt or the
+    system Python version changed; a new Python breaks a venv.
+  - Downloads the models into `~/.local/share/mars-dictate/models` (~5 GB, checked) and
+    converts the encoder to fp16.
+  - Compiles both models once, so the first real use doesn't wait ~40 s.
+  - Runs detached and notifies when ready; the setup run doesn't wait on a 5 GB download.
+- `tests/cases.txt` plus a check script: the cleanup sentences (corrections, real apologies,
+  lists, requests it must not answer) with what must come out. Every prompt change runs
+  against it.
+
+**`mars/.local/share/mars/bin/mars-dictate`**: the launcher. It finds the repo like the other
+bin scripts and runs the venv's Python. `start`/`stop`/`cancel` only send a datagram
+(stdlib-only, so the key press isn't held up by imports).
+
+**`mars/.config/systemd/user/mars-dictate.service`**: the daemon, on the mars-power-daemon
+template (Restart=always, graphical-session).
+
+**mars-shell panel `dictate`** (`panels/dictate/`): the pill.
+- On the OSD pill's pattern: a bottom-centre layer window, `.glass.pill`, `Presence` in and
+  out, one `Ticker`.
+- States: listening (live mic level), working (`Loader` dots), mic muted, error.
+- Driven by `mars-shell-send send dictate <state> [level]` from the daemon.
+- The live level is a new widget. Under the one-place rule it goes into `shared/` (e.g.
+  `shared/level.py`) so the OSD's mic action could use it too, not hand-rolled in the
+  panel.
+- Register it in `host.py` PANELS, and maybe PRELOAD so the first show is instant.
+
+**Hyprland** (`bindings/utilities.lua`): `F24` press → `mars-dictate start`; `F24` release →
+`mars-dictate stop` (`release = true`, the same as the hold binds in `bindings/tinyhand.lua`).
+`windows.lua`: add the `mars-dictate` layer to the mars-shell fade list.
+
+**keyd** (`root/etc/keyd/default.conf`): `leftshift+leftmeta+f23 = f24` instead of
+`rightcontrol`. The Copilot key stops being a Right Ctrl.
+
+**packages.txt**:
+- `intel-compute-runtime ocl-icd`: the GPU runtime OpenVINO needs (installed here, not listed).
+- `wtype`: already used by the clipboard and emoji panels, but not listed.
+- `pw-record` comes with `pipewire`, already pulled in by wireplumber.
+
+**setup.sh**:
+- Run `projects/mars-dictate/install.sh` detached (like mars-lockcanvas) behind
+  `changed mars-dictate projects/mars-dictate/requirements.txt ...`.
+- Add `mars-dictate.service` to the `enable --now` and `try-restart` lists.
+- Gitignore nothing new in the repo: the venv and models live outside it.
+
+## Judy's laptop
+
+- Same path as everything else: `git pull` + SUPER+SHIFT+R.
+- She gets the ~5 GB download in the background, and the Copilot key change.
+- While the models are loaded they use ~4–5 GB of RAM. Check how much RAM her laptop has
+  before shipping; this one has 30 GB.
+
+## Order
+
+1. The daemon, speech to text and typing, with no cleanup and no pill. Test it in a terminal
+   and in GTK, Electron and browser text fields.
+2. Cleanup, with the gate, `rejoin()`, the deletion check and the test cases.
+3. The pill and the shared level widget, the Hyprland binds and the keyd change.
+4. install.sh, packages.txt, setup.sh and the service. Test from a fresh `~/.local/share` the
+   way her laptop will run it.
+5. Later: learning corrections (a personal word list used for the recognizer's spelling and
+   in the cleanup prompt, plus a "fix last dictation" key that learns from your edit),
+   per-app tone, and a quick double-tap to keep it listening hands-free.
+
+## Open risks
+
+- **Apps without text-input** (X11 apps, some Electron builds): they get `wtype`, which works
+  for plain text.
+- **Short dictations right after an idle unload** wait for the load (~2.6 s). If that annoys,
+  make the idle timeout longer or keep the models loaded all the time.
+- **openvino-genai and openvino must be the exact same version.** Pinned together in
+  requirements.txt; the AUR package lags behind Arch's openvino, which is why there's a venv.
+- **The few-shot prompt is fragile.** Changes go through `tests/cases.txt`, never straight in.

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Dictation: hold the Copilot key and talk; let go and the text is typed where you are.
+#   mars-dictate start|stop|cancel   key down / key up / Esc (hypr bindings/dictate.lua; Esc is bound by the daemon)
+#   mars-dictate again               type the last dictation again (Ctrl + the key)
+#   mars-dictate learn               the selected words fix the last dictation: learn them (Ctrl+Alt + the key)
+#   mars-dictate daemon              the daemon (mars-dictate.service)
+#   mars-dictate file WAV...         transcribe and clean recordings, print what would be typed
+#   mars-dictate cases               run the cleanup test sentences (projects/mars-dictate/tests)
+#   mars-dictate words [add HEARD MEANT | forget HEARD]   the personal word list
+#   mars-dictate snippets [add PHRASE TEXT | forget PHRASE]   say PHRASE on its own, TEXT goes in
+# The code is ~/stow/projects/mars-dictate; it runs from the venv its install.sh builds.
+case $1 in
+  start | stop | cancel | again | learn)
+    # straight to the daemon's socket: Python's stdlib starts in ~20 ms, the venv's
+    # imports would take seconds
+    exec python3 -c 'import os, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+try:
+    s.sendto(sys.argv[1].encode(), os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/mars-dictate.sock")
+except OSError:
+    sys.exit("mars-dictate: the daemon isn'"'"'t running (systemctl --user status mars-dictate)")' "$1"
+    ;;
+esac
+repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}
+venv=${XDG_DATA_HOME:-$HOME/.local/share}/mars-dictate/venv
+if [ ! -x "$venv/bin/python" ]; then
+  echo "mars-dictate: not installed yet (setup.sh runs projects/mars-dictate/install.sh)" >&2
+  exit 1
+fi
+export PYTHONPATH="$repo/projects/mars-dictate${PYTHONPATH:+:$PYTHONPATH}"
+unset LD_PRELOAD
+exec "$venv/bin/python" -m mars_dictate "$@"

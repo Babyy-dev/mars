@@ -1,0 +1,8 @@
+# mars-dictate's venv (install.sh). openvino-genai has to be the same release as openvino:
+# move them together. The venv exists because openvino-genai isn't in the Arch repos, and
+# the AUR one lags behind extra/openvino.
+openvino==2026.4.1
+openvino-genai==2026.4.1.0
+openvino-tokenizers==2026.4.1.0
+onnxruntime==1.31.1
+numpy==2.5.4

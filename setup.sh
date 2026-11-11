@@ -155,6 +155,10 @@ build "" make -s -C projects/mars-overview/capture
 # A whole hyprlock build when the version changed, and nothing waits for it: detached, and
 # it reports its own failures.
 setsid -f projects/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
+# Dictation: its venv and ~5 GB of models the first time (minutes), then one GPU compile;
+# a second when nothing changed. Detached; it reports its own failures and says when it's
+# ready, then starts mars-dictate.service.
+setsid -f projects/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
 
 # ── Changed since the last run? ──
 # changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)
@@ -243,8 +247,12 @@ if ! systemctl --user -q is-active mars-shell.service &&
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
 fi
 systemctl --user reset-failed mars-shell.service 2>/dev/null
+# (mars-dictate.service waits for its install.sh to finish: it starts it then)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-shell.service
+  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-shell.service \
+  mars-dictate.service
+# the dictation daemon holds its code from when it started
+changed mars-dictate projects/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-shell's bar replaced waybar, and its launcher anyrun's daemon: stop ones an older
 # login started (not the fallback waybar: that one runs only while mars-shell isn't)
 systemctl --user -q is-active mars-shell.service && { pkill -x waybar; pkill -x anyrun; }

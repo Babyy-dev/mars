@@ -32,13 +32,16 @@ bluez
 # VPN (mars-vpn): wg-quick profiles, the kill switch's firewall table, and the tunnel's DNS
 # through systemd-resolved (replaces openresolv: root/apply.sh swaps them)
 wireguard-tools nftables systemd-resolvconf
-# Copilot key -> Right Ctrl (root/etc/keyd)
+# Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
 # building projects/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
 base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with
 libqalculate sound-theme-freedesktop
+# dictation (projects/mars-dictate): the GPU runtime its models run on, and wtype for
+# typing where the input method can't (the clipboard and emoji panels use it too)
+intel-compute-runtime ocl-icd wtype
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed
