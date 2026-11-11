@@ -64,6 +64,7 @@ class Overview(Gtk.Widget):
         self.composed = shot is None
         self.textures = textures      # address -> Gdk.Texture (None: capture failed)
         self.c = colors
+        self.layouts = {}  # see text_layout
         self.rounding = rounding      # Hyprland's window corner radius, logical px
         self.on_choose = on_choose    # (workspace id, window address | None)
         self.on_move = on_move        # (window, workspace id): dropped on another card
@@ -642,10 +643,18 @@ class Overview(Gtk.Widget):
         s.pop()
 
     def text_layout(self, text, size) -> Pango.Layout:
-        layout = self.create_pango_layout(text)
-        desc = Pango.FontDescription.from_string("GeistMono Nerd Font Propo")
-        desc.set_absolute_size(size * Pango.SCALE)  # px, any size (labels scale with the zoom)
-        layout.set_font_description(desc)
+        """A layout per (text, half-pixel size), kept: the zoom asks for every label at every
+        frame, and making a layout and parsing a font description each time added up to
+        8-10 a frame at 120 Hz. Read-only to callers."""
+        key = (text, round(size * 2))
+        layout = self.layouts.get(key)
+        if layout is None:
+            if len(self.layouts) >= 256:
+                self.layouts.clear()
+            layout = self.layouts[key] = self.create_pango_layout(text)
+            desc = Pango.FontDescription.from_string("GeistMono Nerd Font Propo")
+            desc.set_absolute_size(size * Pango.SCALE)  # px, any size (labels scale with the zoom)
+            layout.set_font_description(desc)
         return layout
 
     def draw_text(self, s, text, cx, cy, color, size=13):

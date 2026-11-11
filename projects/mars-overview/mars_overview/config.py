@@ -22,7 +22,8 @@ LIVE_FPS = 30         # with it: the most frames a second a live window gets
 # the zoom is done. Hyprland redraws a hidden window for every capture, changed or not, so
 # each costs compositor and GPU time while the overview is open (never while it's closed).
 LIVE_OTHERS = True
-LIVE_OTHERS_FPS = 20  # they're small cards: a lower rate is plenty
+LIVE_OTHERS_FPS = 10  # they're small cards: a lower rate is plenty, and each frame is a
+                      # hidden-window redraw in Hyprland
 RESPAWN_S = 2.0       # idle this long after closing, restart fresh (memory back to ~21MB)
 
 # Four-finger swipes (read from the touchpad, see touch.py)

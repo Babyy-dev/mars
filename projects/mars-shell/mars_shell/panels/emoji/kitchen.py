@@ -130,7 +130,12 @@ class Kitchen:
             self.hide(then=lambda: GLib.timeout_add(TYPE_DELAY_MS, lambda: subprocess.run(paste) and False))
 
     def drop_kitchen(self):
-        """The picker closed: let go of the mashup list (it's loaded again when needed)."""
+        """The picker closed: let go of the mashup list, the sticker textures and their
+        threads (all loaded again when needed; the stickers stay on disk)."""
         if not self.kitchen_loading:
             self.kitchen = None
         self.kitchen_base = None
+        self.stickers.clear()
+        if self.sticker_pool is not None and not self.sticker_pending:
+            self.sticker_pool.shutdown(wait=False)
+            self.sticker_pool = None

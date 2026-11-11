@@ -100,8 +100,14 @@ def art_file(url: str, fetch: bool = True) -> Path | None:
     if not url.startswith(("https://", "http://")):
         return None
     path = CACHE / hashlib.sha1(url.encode()).hexdigest()
-    if path.exists() or not fetch:
-        return path if path.exists() else None
+    if path.exists():
+        try:
+            os.utime(path)  # prune() keeps the newest: a cover played again stays
+        except OSError:
+            pass
+        return path
+    if not fetch:
+        return None
     try:
         CACHE.mkdir(parents=True, exist_ok=True)
         try:
