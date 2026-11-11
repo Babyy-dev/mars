@@ -7,4 +7,15 @@ export PATH=$MARS_PATH/bin/:$PATH
 export TERMINAL=ghostty
 export EDITOR="code --wait"
 
+# Toolkits on Wayland. Here, not hl.env in envs.lua: hl.env only reaches Hyprland's own
+# children, and apps started by mars-shell (a systemd service) never saw it, so Electron
+# apps opened from the launcher came up under XWayland at the wrong scale.
+export GDK_BACKEND=wayland,x11,*
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_STYLE_OVERRIDE=kvantum
+export SDL_VIDEODRIVER=wayland
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=wayland
+export OZONE_PLATFORM=wayland
+
 # todo mise

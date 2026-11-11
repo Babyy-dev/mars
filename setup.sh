@@ -307,7 +307,13 @@ pkill -f 'mars-osd --daemon'
 pkill -f '^/usr/lib/polkit-kde-authentication-agent-1'
 
 stow -R uwsm
-./uwsm/.config/uwsm/env
+# uwsm loads env at login; hand its exports to the running session now, so services
+# (mars-shell) and the apps they start get them without logging out. mars-shell is
+# restarted further down when this changes.
+( . ./uwsm/.config/uwsm/env
+  vars=()
+  for v in $(grep -oP '^export \K\w+' uwsm/.config/uwsm/env | grep -vx PATH); do vars+=("$v=${!v}"); done
+  systemctl --user set-environment "${vars[@]}" )
 
 # waybar was the bar until mars-shell's (projects/mars-shell/mars_shell/panels/bar); it now
 # only stands in while mars-shell can't run (mars-bar-fallback.service); one an older login
@@ -363,7 +369,7 @@ if [ "$running" = "$installed" ]; then
   fi
   # mars-shell holds the bar's and panels' code from when it started: when that (or the
   # theme) changed, restart it on the new code (a panel open right now just closes)
-  if changed mars-shell projects/mars-shell "$theme/colors.css"; then
+  if changed mars-shell projects/mars-shell "$theme/colors.css" uwsm/.config/uwsm/env; then
     systemctl --user restart mars-shell.service
   fi
   # autostart.lua only runs at login, so start mars daemons it gained since then.
