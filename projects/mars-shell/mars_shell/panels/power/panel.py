@@ -40,7 +40,7 @@ button.expander {{ margin-top: 8px; }}  /* a shared button.bare; its chevron a s
 button.expander:hover .meta {{ color: alpha(@fg, 0.8); }}
 
 button.mode        {{ padding: 10px 0 8px; }}  /* a kit .tile */
-button.mode .glyph {{ font-size: 20px; color: inherit; }}
+button.mode .glyph {{ font-size: 20px; }}
 button.mode .name  {{ font-size: {CAPTION}px; margin-top: 2px; }}
 """
 

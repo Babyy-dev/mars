@@ -38,6 +38,8 @@ BATTERY_EVERY = 30  # s between battery reads without a power_supply uevent. Plu
 # status changes come as uevents; whether this firmware also notifies each 1% of capacity is
 # unverified (the battery was held at its limit when checked), so the percentage creep still
 # gets a fallback read, but a sparing one: each read can wake the embedded controller.
+BATTERY_SETTLE = 5  # s: one more read this soon after a plug/unplug, once the firmware has
+# caught up (its status and current lag the adapter by a few seconds, with no uevent of their own)
 RECORDING_PID = Path("/tmp/wf-recorder.pid")   # mars-toggle-screen-record's
 RECORDING_START = Path("/tmp/wf-recorder.start")
 
@@ -241,7 +243,7 @@ class Battery(Source):
         poller = select.poll()
         if udev:
             poller.register(udev, select.POLLIN)
-        last = None
+        last, wait = None, BATTERY_EVERY
         while True:
             reading = self.read_now()
             if reading != last:
@@ -249,7 +251,7 @@ class Battery(Source):
                 with self.lock:
                     self.latest = reading
                 self.changed()
-            await_power_event(udev, poller, BATTERY_EVERY)
+            wait = BATTERY_SETTLE if await_power_event(udev, poller, wait) else BATTERY_EVERY
 
     @staticmethod
     def read_now():

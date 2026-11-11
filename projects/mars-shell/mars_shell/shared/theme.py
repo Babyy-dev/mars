@@ -164,6 +164,7 @@ button.plain.filled:hover {{ background-color: alpha(@fg, {FILL + HOVER}); }}
   border-radius: {INNER}px; transition: background-color {STATE_MS}ms ease;
 }}
 button.tile:hover, button:hover .tile {{ background: alpha(@fg, {HOVER + HOVER}); }}
+button.tile .glyph, .tile .glyph {{ color: @fg; }}  /* full strength on a tile, not .glyph's dimmed */
 button.tile:checked, .tile.chosen {{ background: @fg; }}
 button.tile:checked label, .tile.chosen label {{ color: @bg; }}
 

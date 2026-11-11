@@ -123,6 +123,8 @@ def battery_info() -> dict | None:
             return 0
 
     capacity, status = n("capacity"), u.get("status", "Unknown")
+    if status in ("Charging", "Not charging", "Full") and not on_ac():
+        status = "Discharging"  # just unplugged: the firmware's status lags the adapter by seconds
     now, full, design = n("charge_now"), n("charge_full"), n("charge_full_design")
     current, voltage = abs(n("current_now")), n("voltage_now")
     limit = (n("charge_control_end_threshold") or 100) if "charge_control_end_threshold" in u else 100
