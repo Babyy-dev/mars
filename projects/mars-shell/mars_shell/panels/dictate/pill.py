@@ -289,10 +289,12 @@ class Aura(Gtk.Widget):
         x0 = (self.get_width() - pill_w) / 2 + p.shake.value
         y0 = p.pill.get_margin_top()
         shape = rounded(x0, y0, pill_w, HEIGHT, HEIGHT / 2)
-        for color, dx, drift, speed, phase in ((colors["accent"], -0.30, 10, 0.9, 0.0),
-                                               (colors["purple"], 0.30, 12, 0.7, 2.1),
-                                               (colors["teal"], 0.0, 16, 1.3, 4.2)):
-            x = dx * pill_w * 0.5 + drift * math.sin(t * speed + phase)
+        # each hue a few px off centre, wandering a little: the same light all round the
+        # pill whatever its width (offsets scaled by the width pushed it past the ends)
+        for color, dx, drift, speed, phase in ((colors["accent"], -5, 4, 0.9, 0.0),
+                                               (colors["purple"], 5, 4, 0.7, 2.1),
+                                               (colors["teal"], 0, 5, 1.3, 4.2)):
+            x = dx + drift * math.sin(t * speed + phase)
             y = 2.0 * math.sin(t * speed * 0.8 + phase)
             snap.append_outset_shadow(shape, rgba(color, GLOW_ALPHA * strength), x, y,
                                       1.0 + 5.0 * voice, GLOW_BLUR)
