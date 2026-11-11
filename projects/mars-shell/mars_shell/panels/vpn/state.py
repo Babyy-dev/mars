@@ -9,6 +9,8 @@ import sys
 import time
 from pathlib import Path
 
+from mars_shell.shared.spawn import launch
+
 INDEX = Path("/var/lib/mars-vpn/profiles.json")  # written by /etc/mars/vpn-helper
 HELPER = "/etc/mars/vpn-helper"
 KS_MARK = Path("/run/mars-vpn/killswitch")        # written by /etc/mars/vpn-killswitch
@@ -97,5 +99,8 @@ def log(msg: str) -> None:
 
 
 def notify(title: str, body: str, icon: str = "network-vpn-symbolic", urgency: str = "normal") -> None:
-    quiet(["notify-send", "-a", "VPN", "-u", urgency, "-i", icon,
-           "-h", "string:x-canonical-private-synchronous:mars-vpn", title, body])
+    """A desktop notification (the daemon's; a panel in the host posts to the center
+    directly). Not waited for: the host is the notification server, so waiting on
+    notify-send from its own loop would wait on itself until systemd's watchdog hit."""
+    launch("notify-send", "-a", "VPN", "-u", urgency, "-i", icon,
+           "-h", "string:x-canonical-private-synchronous:mars-vpn", title, body)

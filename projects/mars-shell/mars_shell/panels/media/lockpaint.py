@@ -17,8 +17,7 @@ from mars_shell.shared.tokens import FONT_MONO_NAME, FONT_TEXT_NAME
 
 from .common import ICON_LYRICS, clip, fmt_time, log
 from .lockdraw import (blurred, cover_surface, draw_control, draw_hills, ease, lerp,
-                       mean_colour, rounded, text_surface)
-from .lyrics import display_names
+                       mean_colour, rounded, scaled, text_surface)
 from .players import PLAYING, identity
 
 PILL = (576, 150)
@@ -34,9 +33,42 @@ def face(size: int, mono: bool = False, bold: bool = False) -> str:
     return f"{FONT_MONO_NAME if mono else FONT_TEXT_NAME}{' Bold' if bold else ''} {size}px"
 
 
+def cover_look(art: Path | None) -> dict:
+    """What the cover gives: its surfaces and colours. Blocking (a worker thread: a
+    decode, a blur and a scale are tens of ms, too long for the bar's loop)."""
+    import cairo
+    look = {}
+    try:
+        cover = cover_surface(art, CARD) if art else None
+    except (OSError, ValueError) as e:
+        log(f"lock screen art: {e}")
+        cover = None
+    if cover is None:  # no cover: a plain dark square
+        cover = cairo.ImageSurface(cairo.FORMAT_RGB24, CARD, CARD)
+        c = cairo.Context(cover)
+        c.set_source_rgb(0.18, 0.18, 0.2)
+        c.paint()
+    mean = mean_colour(cover)
+    top = [c * TINT / 255 / max(max(mean), 1e-3) for c in mean] if max(mean) > 0.03 else [0.19] * 3
+    bright = [c / max(max(mean), 1e-3) for c in mean] if max(mean) > 0.03 else [0.8] * 3
+    look["cover"] = cover
+    look["pill"] = scaled(cover, ART)  # the shut pill's: at rest it's painted every wave frame
+    look["tint"] = (top, [c * TINT_FALL for c in top])
+    # the wave in the cover's colour, lightened, in three shades as the panel's
+    look["wave"] = [tuple(lerp(c, 1.0, k) for c in bright) for k in (0.25, 0.45, 0.65)]
+    backdrop = cairo.ImageSurface(cairo.FORMAT_RGB24, CARD, CARD)
+    c = cairo.Context(backdrop)
+    c.set_source_surface(blurred(cover))
+    c.paint()
+    c.set_source_rgba(0, 0, 0, LYRICS_DIM)
+    c.paint()
+    look["lyrics_bg"] = backdrop
+    return look
+
+
 class LockPaint:
-    """Needs, from LockCanvas: size, open/flip/scroll springs, info, status, player,
-    levels, lyrics, drag, position(), lyric_now()."""
+    """Needs, from LockCanvas: size, open/flip/scroll springs, info, names, status,
+    player, levels, look (cover_look's), lyrics, lines, now_line, drag, position()."""
 
     # ── layout (the canvas's pixels; it sits at the bottom centre of the screen) ──
 
@@ -58,38 +90,6 @@ class LockPaint:
             "play": ((cx + 45, pill[1] + 98), (cx, h - 56 - 60)),
             "next": ((cx + 166, pill[1] + 98), (cx + 150, h - 56 - 60)),
         }
-
-
-    # ── what the cover gives ──
-
-    def set_cover(self, art: Path | None):
-        import cairo
-        look = {}
-        try:
-            cover = cover_surface(art, CARD) if art else None
-        except (GLib.Error, OSError) as e:
-            log(f"lock screen art: {e}")
-            cover = None
-        if cover is None:  # no cover: a plain dark square
-            cover = cairo.ImageSurface(cairo.FORMAT_RGB24, CARD, CARD)
-            c = cairo.Context(cover)
-            c.set_source_rgb(0.18, 0.18, 0.2)
-            c.paint()
-        mean = mean_colour(cover)
-        top = [c * TINT / 255 / max(max(mean), 1e-3) for c in mean] if max(mean) > 0.03 else [0.19] * 3
-        bright = [c / max(max(mean), 1e-3) for c in mean] if max(mean) > 0.03 else [0.8] * 3
-        look["cover"] = cover
-        look["tint"] = (top, [c * TINT_FALL for c in top])
-        # the wave in the cover's colour, lightened, in three shades as the panel's
-        look["wave"] = [tuple(lerp(c, 1.0, k) for c in bright) for k in (0.25, 0.45, 0.65)]
-        backdrop = cairo.ImageSurface(cairo.FORMAT_RGB24, CARD, CARD)
-        c = cairo.Context(backdrop)
-        c.set_source_surface(blurred(cover))
-        c.paint()
-        c.set_source_rgba(0, 0, 0, LYRICS_DIM)
-        c.paint()
-        look["lyrics_bg"] = backdrop
-        self.look = look
 
 
     # ── text, drawn once per track ──
@@ -116,7 +116,7 @@ class LockPaint:
         f = min(1.0, max(0.0, self.flip.value))
         w, h = self.size
         esc = GLib.markup_escape_text
-        title, sub = display_names(self.info)
+        title, sub = self.names
         playing = self.status == PLAYING
         length = self.info["length"]
         pos = self.drag * length if self.drag is not None else self.position()
@@ -145,7 +145,7 @@ class LockPaint:
         # the cover: a circle in the pill, the card's big square when open
         ax, ay, aw, ah = L["art"]
         art = (lerp(ax, cx_, t), lerp(ay, cy_, t), lerp(aw, cw, t), lerp(ah, ch, t))
-        cover = self.look["cover"]
+        cover = self.look["pill"] if t == 0 else self.look["cover"]
         cr.save()
         rounded(cr, *art, lerp(aw / 2, 44, u))
         cr.clip()
@@ -271,8 +271,8 @@ class LockPaint:
             cr.set_source_surface(surf, pad, (n - surf.get_height()) / 2)
             cr.paint_with_alpha(alpha)
             return
-        lines = [w for _, w in lyrics["synced"]] if "synced" in lyrics else lyrics["plain"]
-        now = self.lyric_now() if "synced" in lyrics else -2
+        lines = self.lines
+        now = self.now_line if "synced" in lyrics else -2
 
         def line(i):
             return self.line(lines, i)

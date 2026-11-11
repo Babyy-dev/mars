@@ -23,7 +23,7 @@ from mars_shell.shared.tokens import (CARD, CONTROL, FILL, HOVER, INNER, PAD, SH
 from mars_shell.shared.window import popover
 
 from .card import GLYPH_BELL, Card
-from .model import CRITICAL, HISTORY_MAX, load_dnd, save_dnd
+from .model import CRITICAL, DEFAULT_TIMEOUT, HISTORY_MAX, NORMAL, Note, load_dnd, save_dnd
 from .server import DISMISSED, Server
 from .toasts import WIDTH, Toasts
 
@@ -174,6 +174,29 @@ class NotificationsPanel(Panel):
         elif note.transient:
             self.server.closed(note.id, DISMISSED)
 
+    def post(self, app: str, summary: str, body: str, icon: str = "", urgency: int = NORMAL,
+             key: str | None = None) -> bool:
+        """A notification from a panel in this process, by the bus path's rules but without
+        the bus: notify-send from the host's own loop would wait on the host. A key replaces
+        an earlier one sharing it, and is the x-canonical-private-synchronous key, so a
+        notify-send with that hint (the VPN daemon's) and the panel's replace each other.
+        False if the server isn't up yet."""
+        if self.server is None:
+            return False
+        sync = f"x-canonical-private-synchronous:{key}" if key else None
+        note_id = self.server.sync.get(sync) if sync else None
+        replaced = note_id in self.server.live
+        if not replaced:
+            note_id = self.server.take_id()
+        if sync:
+            self.server.sync[sync] = note_id
+        self.server.live.add(note_id)
+        self.notify(Note(id=note_id, app=app, app_id=app, icon=icon, summary=summary, body=body,
+                         actions=[], default=False, urgency=urgency,
+                         timeout=DEFAULT_TIMEOUT.get(urgency, 6000), transient=False, resident=False,
+                         image=None, code=None), replaced)
+        return True
+
     def closed_by_app(self, note_id: int):
         self.forget(note_id)
 
@@ -220,8 +243,18 @@ class NotificationsPanel(Panel):
         self.server.closed(note.id, DISMISSED)
 
     def clear(self, app_id: str | None = None):
-        for note in [n for n in self.history if app_id is None or (n.app_id or n.app) == app_id]:
-            self.dismiss(note)
+        """The history (or one app's) emptied in one go: one render, not one per note."""
+        gone = [n for n in self.history if app_id is None or (n.app_id or n.app) == app_id]
+        if not gone:
+            return
+        ids = {n.id for n in gone}
+        self.history = [n for n in self.history if n.id not in ids]
+        for note in gone:
+            if self.toasts:
+                self.toasts.remove(note.id)
+            self.server.closed(note.id, DISMISSED)
+        if self.shown:
+            self.render()
 
     @staticmethod
     def activation_token() -> str | None:

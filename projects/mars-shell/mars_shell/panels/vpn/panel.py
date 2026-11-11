@@ -86,6 +86,7 @@ class VpnPanel(Lists, Panel):
         super().__init__(host)
         self.syncing = False
         self.busy = None         # place being connected to, "" while disconnecting, None when idle
+        self.ks_busy = False     # the kill switch is being raised or lowered
         self.error = None        # (message, until)
         self.exit = None         # exit_info() for now, False if the lookup failed, None while asking
         self.exit_for = ()
@@ -299,8 +300,9 @@ class VpnPanel(Lists, Panel):
         self.here = key
 
         ks, auto = bool(state.get("killswitch")), bool(state.get("auto", True))
-        self.ks.set_state(ks)
-        self.ks.set_active(ks)
+        if not self.ks_busy:  # (while it works, the switch shows where it's going)
+            self.ks.set_state(ks)
+            self.ks.set_active(ks)
         self.auto.set_state(auto)
         self.auto.set_active(auto)
         self.on_demand.value.set_label("On" if auto else "Off")
@@ -374,14 +376,23 @@ class VpnPanel(Lists, Panel):
     def on_killswitch(self, _switch, on):
         if self.syncing:
             return False
-        if on == bool(load_state().get("killswitch")):
+        if self.ks_busy or on == bool(load_state().get("killswitch")):
             return True
-        err = set_killswitch(on)
+        # systemctl takes a moment (nftables, polkit): off the main loop, the switch waiting
+        # where it was put until the result moves it or confirms it
+        self.ks_busy, self.error = True, None
+        self.ks.set_state(on)
+        self.ks.set_sensitive(False)
+        in_background(lambda: set_killswitch(on), lambda err: self.killswitch_done(on, err))
+        return True
+
+    def killswitch_done(self, on, err):
+        self.ks_busy = False
         if err and on:
             save_state(killswitch=None)
         self.error = (err, time.monotonic() + ERROR_FOR) if err else None
+        self.ks.set_sensitive(True)
         self.refresh()
-        return True
 
     def on_auto(self, _switch, on):
         if not self.syncing and on != bool(load_state().get("auto", True)):
@@ -428,7 +439,14 @@ class VpnPanel(Lists, Panel):
 
     def after_password(self, err: str | None, what: str, added: int = 0):
         if added and err:  # some went in, some weren't configs
-            notify(f"Added {added} server{'s' * (added != 1)}", err)
+            self.tell(f"Added {added} server{'s' * (added != 1)}", err)
         elif err and err != "Cancelled":
-            notify(f"Couldn't {what} VPN servers", err, "dialog-warning-symbolic")
+            self.tell(f"Couldn't {what} VPN servers", err, "dialog-warning-symbolic")
         self.show(["servers"])
+
+    def tell(self, title: str, body: str, icon: str = "network-vpn-symbolic"):
+        """A notification from the panel: straight into the center. The host is the
+        notification server, so notify-send from its own loop would wait on itself."""
+        center = self.host.panels.get("notifications")
+        if not (center and center.post("VPN", title, body, icon, key="mars-vpn")):
+            notify(title, body, icon)

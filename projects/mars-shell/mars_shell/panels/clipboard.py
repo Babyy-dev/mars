@@ -9,18 +9,22 @@ ClipboardPanel; `mars-clipboard` asks it to toggle (SUPER+V calls mars-shell dir
   Esc         close
 
 SUPER+V again while it's open closes it, so one key toggles it.
-The history is read fresh on every open, and dropped (thumbnails too) on close.
+The history is read fresh on every open (off the main thread: the first frame never
+waits for cliphist), its rows are built a chunk per idle so the first rows show at once,
+and it's all dropped on close. Thumbnails are made once and kept on disk (an entry's
+content never changes), so a reopen shows them straight from the cache.
 Copied files (e.g. screen recordings) are re-copied as files (text/uri-list),
 images with their image type, so pasting gives the same thing as the original.
 Colors come from ~/.config/mars/theme/colors.css (mars-theme).
 """
 
-import json
+import hashlib
 import os
 import re
 import subprocess
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -31,6 +35,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
+from mars_shell.shared import hypr
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Glide, Presence
 from mars_shell.shared.tokens import PILL, SHADOW_ROOM, SMALL
@@ -42,6 +47,10 @@ WIDTH = 800 + 2 * SHADOW_ROOM[0]  # an 800px box, same as the launcher, and its 
 LIST_HEIGHT = 339  # fixed: the box is 465px tall (126px of it is search/footer)
 THUMB_W, THUMB_H = 320, 140
 PASTE_DELAY_MS = 120  # let focus return to the previous window before Ctrl+V
+FIRST_ROWS = 25       # built before the first frame (the list shows ~6); the rest come an idle at a time
+ROW_CHUNK = 50        # rows per idle: a frame waits for at most this many
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or "~/.cache").expanduser() / "mars" / "clipthumbs"
+CACHE_KEEP = 200      # thumbnails kept on disk (the least recently shown go first)
 
 # "[[ binary data 34 KiB png 1200x800 ]]"
 BINARY = re.compile(r"^\[\[ binary data (?P<size>.+?) (?P<fmt>\w+) (?P<w>\d+)x(?P<h>\d+) \]\]$")
@@ -75,13 +84,17 @@ class Item:
     kind: str            # text | image | files | color
     image: dict | None = None
     files: list[Path] | None = None
+    # both settled here, once, off the main thread: file kinds ask the disk, and the
+    # haystack is what every keystroke searches
+    kinds: list[tuple[str, str]] = field(init=False, repr=False)  # (kind, glyph) per file
+    haystack: str = field(init=False, repr=False)
 
-    @property
-    def haystack(self) -> str:
+    def __post_init__(self):
+        self.kinds = [file_kind(p) for p in self.files or []]
         extra = {"image": f"image {self.image and self.image['fmt']}",
                  "color": "color colour",
-                 "files": " ".join(file_kind(p)[0] for p in self.files or [])}.get(self.kind, "")
-        return f"{extra} {self.preview}".lower()
+                 "files": " ".join(kind for kind, _ in self.kinds)}.get(self.kind, "")
+        self.haystack = f"{extra} {self.preview}".lower()
 
     @property
     def mime(self) -> str | None:
@@ -90,6 +103,9 @@ class Item:
         if self.kind == "files":
             return "text/uri-list"
         return None  # let wl-copy pick text/plain
+
+    def matches(self, query: list[str]) -> bool:
+        return all(term in self.haystack for term in query)
 
 
 def file_kind(path: Path) -> tuple[str, str]:
@@ -123,7 +139,17 @@ def classify(line: str) -> Item | None:
 
 
 def run(cmd: list[str], data: bytes | None = None) -> bytes:
+    """A command's output (waits for it: worker threads only)."""
     return subprocess.run(cmd, input=data, capture_output=True, env=CHILD_ENV, check=True).stdout
+
+
+def start(cmd: list[str], data: bytes | None = None) -> None:
+    """A command we don't need anything back from, not waited for (the main thread's way)."""
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if data is not None else subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=CHILD_ENV)
+    if data is not None:
+        proc.stdin.write(data)
+        proc.stdin.close()
 
 
 def load_items() -> list[Item]:
@@ -132,15 +158,14 @@ def load_items() -> list[Item]:
 
 
 def focused_monitor_height() -> int:
-    try:
-        mons = json.loads(run(["hyprctl", "monitors", "-j"]))
-        m = next(m for m in mons if m.get("focused"))
-        return int(m["height"] / m["scale"])
-    except Exception:
-        return 1080
+    for m in hypr.query("monitors") or []:
+        if m.get("focused"):
+            return int(m["height"] / m["scale"])
+    return 1080
 
 
-def thumbnail(data: bytes) -> Gdk.Texture:
+def pixbuf(data: bytes) -> GdkPixbuf.Pixbuf:
+    """The image in data, scaled down (while decoding) to fit a thumbnail."""
     loader = GdkPixbuf.PixbufLoader()
 
     def fit(_loader, w, h):
@@ -150,7 +175,10 @@ def thumbnail(data: bytes) -> Gdk.Texture:
     loader.connect("size-prepared", fit)
     loader.write(data)
     loader.close()
-    pb = loader.get_pixbuf()
+    return loader.get_pixbuf()
+
+
+def texture(pb: GdkPixbuf.Pixbuf) -> Gdk.Texture:
     fmt = Gdk.MemoryFormat.R8G8B8A8 if pb.get_has_alpha() else Gdk.MemoryFormat.R8G8B8
     return Gdk.MemoryTexture.new(pb.get_width(), pb.get_height(), fmt, pb.read_pixel_bytes(), pb.get_rowstride())
 
@@ -161,7 +189,7 @@ def thumbnail_bytes(item: Item) -> bytes | None:
         return run(["cliphist", "decode", item.id])
     if item.kind == "files" and len(item.files) == 1 and item.files[0].is_file():
         path = item.files[0]
-        kind = file_kind(path)[0]
+        kind = item.kinds[0][0]
         if kind == "image":
             return path.read_bytes()
         if kind == "video":
@@ -171,6 +199,50 @@ def thumbnail_bytes(item: Item) -> bytes | None:
     return None
 
 
+def has_visual(item: Item) -> bool:
+    return item.kind == "image" or (item.kind == "files" and item.kinds[0][0] in ("image", "video"))
+
+
+def cache_path(item: Item) -> Path:
+    """By id and what cliphist says of the content (size, kind, dimensions): ids start over
+    after a `cliphist wipe`, so an id alone could name another image."""
+    return CACHE / f"{item.id}-{hashlib.sha1(item.preview.encode()).hexdigest()[:10]}.png"
+
+
+def cached_thumbnail(item: Item) -> tuple[GdkPixbuf.Pixbuf | None, bool]:
+    """The item's thumbnail from the disk cache, made and cached if it isn't there yet
+    (the second value: whether it was made now); None if it has no visual. A hit counts
+    as recent use."""
+    path = cache_path(item)
+    try:
+        data = path.read_bytes()
+        os.utime(path)
+        return pixbuf(data), False
+    except FileNotFoundError:
+        pass
+    data = thumbnail_bytes(item)
+    if not data:
+        return None, False
+    pb = pixbuf(data)
+    ok, png = pb.save_to_bufferv("png", [], [])
+    if ok:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # swapped in whole: no half-written hits
+        tmp.write_bytes(png)
+        os.replace(tmp, path)
+    return pb, True
+
+
+def prune_cache() -> None:
+    """Keep the CACHE_KEEP most recently shown thumbnails."""
+    try:
+        files = sorted(CACHE.glob("*.png"), key=lambda p: p.stat().st_mtime)
+        for path in files[:-CACHE_KEEP]:
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 class ClipboardPanel(Panel):
     name = "clipboard"
     css = CSS
@@ -178,8 +250,12 @@ class ClipboardPanel(Panel):
     def __init__(self, host):
         super().__init__(host)
         self.items: list[Item] = []
-        self.gen = 0              # bumped on every open/close: stale thumbnail threads stop
+        self.gen = 0              # bumped on every open/close: stale threads and callbacks stop
         self.query: list[str] = []
+        self.pending = iter(())   # items without a row yet
+        self.filling = None       # the idle building them
+        self.pictures: dict[str, Gtk.Picture] = {}   # item id -> its row's thumbnail slot
+        self.textures: dict[str, Gdk.Texture] = {}   # item id -> thumbnail, for rows built after it came
 
     def build(self):
         """The window, once; on_show() fills it on every open."""
@@ -224,26 +300,70 @@ class ClipboardPanel(Panel):
         # room as a CSS margin
         set_margin(self.win, "t", int(focused_monitor_height() * 0.2) + 50 - SHADOW_ROOM[1])
         self.query = []
-        try:
-            self.items = load_items()
-            self.empty.set_label("Clipboard is empty")
-        except (subprocess.CalledProcessError, FileNotFoundError) as e:
-            self.items = []
-            self.empty.set_label(f"cliphist failed: {e}")
-        for item in self.items:
-            self.listbox.append(self.make_row(item))
-        self.win.set_focus(self.search)
-        self.refresh(jump=True)
         self.gen += 1
-        threading.Thread(target=self.load_thumbnails, args=(self.gen,), daemon=True).start()
+        self.empty.set_label("")  # nothing to say until the history is in
+        self.count.set_label("")
+        self.win.set_focus(self.search)
+        threading.Thread(target=self.load, args=(self.gen,), daemon=True).start()
 
     def on_hide(self):
         """Drop the history and its thumbnails: all that waits closed is the empty window."""
         self.gen += 1
+        self.stop_filling()
+        self.pending = iter(())
         self.glide.stop()
         self.search.set_text("")
         self.listbox.remove_all()
         self.items = []
+        self.pictures.clear()
+        self.textures.clear()
+
+    # ── loading ───────────────────────────────────────────────────────
+    def load(self, gen: int):
+        """(worker) cliphist's list, classified, handed to the main thread."""
+        try:
+            items, error = load_items(), None
+        except (subprocess.CalledProcessError, FileNotFoundError) as e:
+            items, error = [], f"cliphist failed: {e}"
+        GLib.idle_add(self.loaded, gen, items, error, priority=GLib.PRIORITY_DEFAULT)
+
+    def loaded(self, gen: int, items: list[Item], error: str | None):
+        if gen != self.gen or not self.shown:  # closed meanwhile
+            return GLib.SOURCE_REMOVE
+        self.items = items
+        self.empty.set_label(error or "Clipboard is empty")
+        self.pending = iter(items)
+        self.add_rows(FIRST_ROWS)
+        self.filling = GLib.idle_add(self.fill, gen)
+        self.refresh(jump=True)
+        visuals = [item for item in items if has_visual(item)]
+        threading.Thread(target=self.load_thumbnails, args=(gen, visuals), daemon=True).start()
+        return GLib.SOURCE_REMOVE
+
+    def add_rows(self, n: int | None = None) -> int:
+        """Rows for the next n pending items (all of them if None); how many were added."""
+        added = 0
+        for item in islice(self.pending, n):
+            self.listbox.append(self.make_row(item))
+            added += 1
+        return added
+
+    def fill(self, gen: int):
+        """(idle) another chunk of rows, until every item has one."""
+        if gen != self.gen or self.add_rows(ROW_CHUNK) < ROW_CHUNK:
+            self.filling = None
+            return GLib.SOURCE_REMOVE
+        return GLib.SOURCE_CONTINUE
+
+    def stop_filling(self):
+        if self.filling is not None:
+            GLib.source_remove(self.filling)
+            self.filling = None
+
+    def finish_rows(self):
+        """Every item gets its row now: the filter and the count must see them all."""
+        self.stop_filling()
+        self.add_rows()
 
     # ── rows ──────────────────────────────────────────────────────────
     def make_row(self, item: Item) -> Gtk.ListBoxRow:
@@ -274,7 +394,7 @@ class ClipboardPanel(Panel):
                 i = item.image
                 vbox.append(label(f"image · {i['fmt']} · {i['w']}×{i['h']} · {i['size']}", "title"))
             elif item.kind == "files":
-                kind, glyph = file_kind(item.files[0])
+                kind, glyph = item.kinds[0]
                 name = item.files[0].name + (f"  +{len(item.files) - 1} more" if len(item.files) > 1 else "")
                 vbox.append(label(name, "title"))
                 vbox.append(label(f"{kind} · {tilde(item.files[0].parent)}", "meta"))
@@ -285,6 +405,9 @@ class ClipboardPanel(Panel):
         if item.kind in ("image", "files"):
             row.picture = Gtk.Picture(css_classes=["thumb"], halign=Gtk.Align.START, can_shrink=False, visible=False)
             vbox.append(row.picture)
+            self.pictures[item.id] = row.picture
+            if (tex := self.textures.get(item.id)) is not None:  # its thumbnail came first
+                self.show_thumb(self.gen, item.id, tex)
 
         hbox.append(icon)
         hbox.append(vbox)
@@ -300,25 +423,33 @@ class ClipboardPanel(Panel):
         cr.set_line_width(1)
         cr.stroke()
 
-    def load_thumbnails(self, gen: int):
-        for row in list(self.rows()):
+    def load_thumbnails(self, gen: int, items: list[Item]):
+        """(worker) a texture per item with a visual, in list order (the top rows first),
+        each handed to the main thread as it's ready. Touches no widget."""
+        made = False
+        for item in items:
             if gen != self.gen:  # closed (or reopened) meanwhile
                 return
-            if row.picture is None:
-                continue
             try:
-                data = thumbnail_bytes(row.item)
-                texture = thumbnail(data) if data else None
+                pb, fresh = cached_thumbnail(item)
             except Exception:
                 continue
-            if texture:
-                GLib.idle_add(self.show_thumb, row.picture, texture)
+            if pb is None:
+                continue
+            made = made or fresh
+            GLib.idle_add(self.show_thumb, gen, item.id, texture(pb))
+        if made:
+            prune_cache()
 
-    @staticmethod
-    def show_thumb(picture, texture):
-        picture.set_paintable(texture)
-        picture.set_visible(True)
-        return False
+    def show_thumb(self, gen: int, item_id: str, tex: Gdk.Texture):
+        if gen != self.gen:
+            return GLib.SOURCE_REMOVE
+        self.textures[item_id] = tex
+        picture = self.pictures.get(item_id)
+        if picture is not None:
+            picture.set_paintable(tex)
+            picture.set_visible(True)
+        return GLib.SOURCE_REMOVE
 
     def rows(self):
         child = self.listbox.get_first_child()
@@ -332,10 +463,11 @@ class ClipboardPanel(Panel):
 
     # ── filtering / selection ─────────────────────────────────────────
     def matches(self, row) -> bool:
-        return all(term in row.item.haystack for term in self.query)
+        return row.item.matches(self.query)
 
     def on_search(self, entry):
         self.query = entry.get_text().lower().split()
+        self.finish_rows()
         self.listbox.invalidate_filter()
         if self.query:
             self.empty.set_label("No matches")
@@ -395,10 +527,11 @@ class ClipboardPanel(Panel):
         visible = self.visible_rows()
         i = visible.index(row)
         try:
-            run(["cliphist", "delete"], row.item.line.encode())
-        except subprocess.CalledProcessError:
+            start(["cliphist", "delete"], row.item.line.encode())
+        except OSError:
             return
         self.items.remove(row.item)
+        self.pictures.pop(row.item.id, None)
         self.listbox.remove(row)
         visible.pop(i)
         self.update_count(len(visible))
@@ -408,19 +541,30 @@ class ClipboardPanel(Panel):
         row = row or self.listbox.get_selected_row()
         if not row:
             return
-        item = row.item
+        done = set()  # the paste waits for the copy and for the window to be gone
+
+        def step(what: str):
+            done.add(what)
+            if paste and done >= {"copied", "gone"}:
+                self.paste()
+
+        threading.Thread(target=self.copy_item, args=(row.item, step), daemon=True).start()
+        # paste once it's gone and focus is back on the app
+        self.hide(then=(lambda: GLib.timeout_add(PASTE_DELAY_MS, step, "gone")) if paste else None)
+
+    @staticmethod
+    def copy_item(item: Item, then):
+        """(worker) the entry onto the clipboard; then("copied") on the main thread once it's
+        there (a decode that fails copies nothing, so nothing is pasted either)."""
         try:
             data = run(["cliphist", "decode", item.id])
-        except subprocess.CalledProcessError:
-            self.hide()
+        except (subprocess.CalledProcessError, OSError):
             return
         copy = ["wl-copy"] + (["--type", item.mime] if item.mime else [])
         # wl-copy forks and keeps serving the clipboard on its own
         subprocess.run(copy, input=data, env=CHILD_ENV)
-        # paste once it's gone and focus is back on the app
-        self.hide(then=(lambda: GLib.timeout_add(PASTE_DELAY_MS, self.paste)) if paste else None)
+        GLib.idle_add(then, "copied")
 
     @staticmethod
     def paste():
-        subprocess.run(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"], env=CHILD_ENV)
-        return False
+        start(["wtype", "-M", "ctrl", "-k", "v", "-m", "ctrl"])

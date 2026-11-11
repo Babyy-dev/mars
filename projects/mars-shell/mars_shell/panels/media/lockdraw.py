@@ -1,6 +1,7 @@
 """Cairo drawing for the lock screen's Now Bar: covers, text, controls, the wave, and the
-spring it opens on. No GTK: it runs in the bar feed. cairo, Pango and GdkPixbuf are
-loaded only once the screen locks.
+spring it opens on. No GTK: it runs in the bar feed. cairo, Pango and PIL are loaded
+only once the screen locks. The cover functions run on a worker thread: each makes its
+own surfaces and contexts, and the main loop only paints what they return.
 """
 
 import math
@@ -12,19 +13,33 @@ from .wave import ALPHA, hills
 
 
 def cover_surface(src: Path, px: int):
-    """src's centre square (a 16:9 video thumbnail too), px×px, as a cairo surface."""
-    import io
+    """src's centre square (a 16:9 video thumbnail too), px×px, as a cairo surface.
+    PIL decodes and scales (as the panel's art.py), and its pixels go straight into
+    the surface."""
     import cairo
-    gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import GdkPixbuf
-    pb = GdkPixbuf.Pixbuf.new_from_file(str(src))
-    pb = pb.apply_embedded_orientation() or pb
-    w, h = pb.get_width(), pb.get_height()
-    side = min(w, h)
-    pb = pb.new_subpixbuf((w - side) // 2, (h - side) // 2, side, side)
-    pb = pb.scale_simple(px, px, GdkPixbuf.InterpType.HYPER)
-    ok, data = pb.save_to_bufferv("png", [], [])
-    return cairo.ImageSurface.create_from_png(io.BytesIO(data))
+    from PIL import Image, ImageOps
+    with Image.open(src) as img:
+        img = ImageOps.exif_transpose(img) or img
+        if img.mode.startswith("I"):  # 16-bit grey: convert() would clip it to white
+            img = img.convert("I").point(lambda v: v / 256)
+        img = img.convert("RGB")
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    img = img.crop((left, top, left + side, top + side)).resize((px, px), Image.LANCZOS)
+    data = bytearray(img.tobytes("raw", "BGRX"))  # cairo's RGB24, little-endian
+    return cairo.ImageSurface.create_for_data(data, cairo.FORMAT_RGB24, px, px, px * 4)
+
+
+def scaled(surface, px: int):
+    """surface shrunk to px×px, filtered properly: for a size painted every frame."""
+    import cairo
+    small = cairo.ImageSurface(cairo.FORMAT_RGB24, px, px)
+    cr = cairo.Context(small)
+    cr.scale(px / surface.get_width(), px / surface.get_height())
+    cr.set_source_surface(surface)
+    cr.get_source().set_filter(cairo.FILTER_GOOD)
+    cr.paint()
+    return small
 
 
 def mean_colour(surface) -> tuple[float, float, float]:
@@ -117,6 +132,8 @@ def draw_control(cr, kind: str, cx: float, cy: float, scale: float, alpha: float
         cr.line_to(x, h / 2 - w / 2)
         cr.stroke()
 
+    cr.rectangle(-24, -24, 48, 48)  # all a control covers: the group is just this big
+    cr.clip()
     cr.push_group()  # one shape: where outline and fill overlap, alpha doesn't add up
     cr.set_source_rgb(1, 1, 1)
     if kind == "pause":
