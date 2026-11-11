@@ -222,8 +222,11 @@ class Daemon:
 
     def _live(self, session):
         """A unit finished or the words in progress changed (session threads)."""
+        said = session.said()
+        if said != getattr(session, "told", None):  # the pill shows them too
+            session.told = said
+            indicator.live(said)
         if not getattr(session, "into_field", False):  # set just after the session starts
-            indicator.live(session.live())  # nowhere else to see them: the panel shows them
             return
         with session.live_lock:
             if not session.recording:
@@ -233,7 +236,6 @@ class Daemon:
                 if not insert.commit(ready):
                     session.into_field = False  # focus left the field: the rest at key up
                     session.handed += ready
-                    indicator.live(session.live())
                     return
                 session.shown = ""  # a commit clears the preedit
             rest = settle(session.shown, session.untyped())

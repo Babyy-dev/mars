@@ -1,6 +1,5 @@
 """The dictation pill's states and motion (the package's docstring says what it shows)."""
 
-import bisect
 import math
 import sys
 import time
@@ -9,18 +8,19 @@ import cairo
 from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
-from mars_shell.shared.motion import (AURA, ENTER, GLIDE, SNAP, VOICE, WOBBLE, Envelope, Presence,
-                                      Spring, Ticker)
+from mars_shell.shared.motion import (AURA, ENTER, FADE, GLIDE, SNAP, SYLLABLE, TRACK, WOBBLE,
+                                      Envelope, Presence, Spring, Ticker)
 from mars_shell.shared.tokens import SHADOW_ROOM
 from mars_shell.shared.window import layer_window, set_margin
 
-from .pill import (BARS_SPAN, CAPTION_GAP, HEIGHT, PAD, STOP_ROOM, Aura, Pill)
+from .pill import (BARS, BARS_SPAN, CAPTION_GAP, HEIGHT, PAD, STOP_ROOM, TEXT_GAP, Aura, Pill)
 
 BOTTOM = 112          # screen bottom to the pill's bottom edge: where the OSD sits
 ROOM_X = 90           # either side of the widest pill: the glow and the shadow
 ROOM_TOP = 40         # above the pill: the glow
 ROOM_BOTTOM = SHADOW_ROOM[2]
-MAX_W = 380           # the widest message
+MAX_W = 480           # the widest it gets (a message, or words)
+TEXT_MAX = 300        # px of words it shows; older ones slide off its left
 LIFT = 6
 
 # widths, px
@@ -28,13 +28,20 @@ W_LISTEN = BARS_SPAN + 2 * PAD + 8
 W_WORK = BARS_SPAN + 2 * PAD - 4
 W_DONE = HEIGHT       # a circle
 CAPTION_S = 1.8       # "Hands-free" shows this long
-DONE_S = 0.55         # the check, before it sinks away
+DONE_S = 0.6          # the check, before it sinks away...
+CHECK_AFTER_S = 0.12  # ...drawn once the bars and words have faded
 MESSAGE_S = 1.9
 
-# the mic's level: RMS -> dB -> 0..1 over this range (below the floor: silence)
-FLOOR_DB, TOP_DB = -52.0, -16.0
-CURVE = 0.7           # lifts the quiet end, so soft speech still moves the bars
-FLOW = 0.045          # s each bar out from the centre lags the one inside it
+# The mic's level, RMS -> 0..1: dB above the room's own noise, which differs a lot between
+# mics and rooms (this laptop's sits near -32 dB; a fixed floor had the bars dancing to it).
+# The floor is learned as it listens: it drops to anything quieter at once and creeps up
+# slowly, so a voice never becomes the floor but a louder room soon does.
+ABOVE_DB = 5.0        # this far over the noise is still silence...
+RANGE_DB = 24.0       # ...and this much more is a full bar
+CREEP_DB = 1.5        # dB/s the floor rises
+FIRST_FLOOR = -40.0   # where it starts, before the first level
+CURVE = 0.8           # lifts the quiet end a little
+SLOT = 0.065          # s of voice each bar shows: they scroll by, newest on the right
 
 MESSAGES = {
     "muted": ("microphone-disabled-symbolic", "Microphone is muted", "fg"),
@@ -44,10 +51,8 @@ MESSAGES = {
 LISTENING = ("listening", "loading", "hands-free")
 
 
-def loudness(rms: float) -> float:
-    db = 20 * math.log10(max(rms, 1e-9))
-    x = (db - FLOOR_DB) / (TOP_DB - FLOOR_DB)
-    return min(1.0, max(0.0, x)) ** CURVE
+def decibels(rms: float) -> float:
+    return 20 * math.log10(max(rms, 1e-9))
 
 
 class DictatePanel(Panel):
@@ -61,7 +66,7 @@ class DictatePanel(Panel):
         self.started = time.monotonic()
         self.ticker = None
         self.width = Spring.feel(ENTER, W_LISTEN)
-        self.voice = Envelope.feel(VOICE)   # the level the bars follow, 0..1
+        self.voice = Envelope.feel(SYLLABLE)  # the level the bars draw, 0..1
         self.aura = Envelope.feel(AURA)     # ...and the glow
         self.armed = Spring.feel(GLIDE)     # 1 while it can't hear yet: dim
         self.work = Spring.feel(GLIDE)      # 0 bars, 1 the writing ripple
@@ -72,7 +77,13 @@ class DictatePanel(Panel):
         self.check = Spring.feel(SNAP)      # the check, drawn 0..1
         self.glow = Spring.feel(GLIDE)      # the glow's strength, by state
         self.shake = Spring.feel(WOBBLE)    # px sideways
-        self.trail = []           # (t, voice) for the last half second: the outward flow
+        self.floor = FIRST_FLOOR  # the room's noise, dB
+        self.heard_at = None      # when the last level came
+        self.slots = {}           # slot number -> loudest voice in it (the scrolling bars)
+        self.scroll = 0.0         # s of listening so far: what scrolls the bars
+        self.words = ""           # the words so far (live)
+        self.text_w = Spring.feel(ENTER)    # px of words showing
+        self.text_x = Spring.feel(TRACK)    # px the words are slid left (the older ones gone)
         self.caption_w = 0.0
 
     # ── building ──
@@ -108,7 +119,7 @@ class DictatePanel(Panel):
     def on_hide(self):
         self.ticker.stop()
         self.mode = None
-        self.trail.clear()
+        self.slots.clear()
 
     # ── commands ──
 
@@ -121,20 +132,48 @@ class DictatePanel(Panel):
         elif verb == "level" and rest:
             if self.mode in LISTENING:
                 try:
-                    value = loudness(float(rest[0]))
+                    value = self.loudness(float(rest[0]))
                 except ValueError:
                     return
                 self.voice.target = self.aura.target = value
                 if self.mode == "loading":  # it hears: it's ready, whatever the state said
                     self.armed.target = 0.0
+        elif verb == "live":
+            self.set_words(rest[0] if rest else "")
         elif verb == "learned" and len(rest) >= 2:
             self.say(("emblem-ok-symbolic", f"Learned “{rest[1]}”", "fg"))
         elif verb == "done":
             self.finish()
         elif verb == "hide":
             self.hide()
-        elif verb != "live":
+        else:
             print(f"mars-shell: dictate: no command {' '.join(args)!r}", file=sys.stderr, flush=True)
+
+    def loudness(self, rms: float) -> float:
+        """0..1: how far over the room's noise rms is (and the floor learned from it)."""
+        db = decibels(rms)
+        now = time.monotonic()
+        if self.heard_at is None:
+            self.floor = db  # a key press starts in silence, near enough
+        else:
+            self.floor = min(db, self.floor + CREEP_DB * (now - self.heard_at))
+        self.heard_at = now
+        x = (db - self.floor - ABOVE_DB) / RANGE_DB
+        return min(1.0, max(0.0, x)) ** CURVE
+
+    def set_words(self, text: str) -> None:
+        """The words so far: the pill widens for them up to TEXT_MAX, then slides the older
+        ones off its left."""
+        if self.mode not in LISTENING + ("working",) or text == self.words:
+            return
+        self.words = text
+        full = self.pill.set_words(text)
+        if self.caption.target:  # words say more than the caption
+            self.caption.target = 0.0
+        self.text_w.target = min(TEXT_MAX, full)
+        self.text_x.target = max(0.0, full - TEXT_MAX)
+        self.width.target = self.wanted_width()
+        self.animate()
 
     def set_state(self, state: str) -> None:
         if state in MESSAGES:
@@ -154,7 +193,8 @@ class DictatePanel(Panel):
             self.stop.target = self.caption.target = 0.0
             self.voice.target = self.aura.target = 0.0
             self.glow.target = 0.55
-            self.width.target = W_WORK
+            # it tightens for the ripple, unless words fill it: they stay as they were
+            self.width.target = min(MAX_W, W_LISTEN + self.text_w.target + TEXT_GAP) if self.words else W_WORK
         else:
             self.work.target = 0.0
             self.glow.target = 1.0
@@ -173,16 +213,22 @@ class DictatePanel(Panel):
         for spring in (self.voice, self.aura):
             spring.jump(0.0)
         for spring in (self.work, self.stop, self.caption, self.text, self.check, self.glow,
-                       self.shake, self.armed):
+                       self.shake, self.armed, self.text_w, self.text_x):
             spring.jump(0.0)
         self.bars.jump(1.0)
+        self.bars.set_feel(GLIDE)
         self.message = None
-        self.trail.clear()
+        self.slots.clear()
+        self.scroll = 0.0
+        self.heard_at = None
+        self.words = ""
+        self.pill.set_words("")
 
     def wanted_width(self) -> float:
+        width = W_LISTEN + (self.text_w.target + TEXT_GAP if self.words else 0)
         if self.mode == "hands-free":
-            return W_LISTEN + STOP_ROOM + self.caption.target * (self.caption_w + CAPTION_GAP)
-        return W_LISTEN
+            width += STOP_ROOM + self.caption.target * (self.caption_w + CAPTION_GAP)
+        return min(MAX_W, width)
 
     def drop_caption(self) -> None:
         self.caption.target = 0.0
@@ -195,12 +241,13 @@ class DictatePanel(Panel):
         if not self.shown or self.mode == "message":
             return
         self.mode = "done"
+        self.bars.set_feel(FADE)  # out of the way of the check, quickly
         self.bars.target = 0.0
         self.work.target = 1.0
         self.stop.target = self.caption.target = 0.0
         self.width.target = W_DONE
         self.check.jump(0.0)
-        self.check.target = 1.0
+        self.once(int(CHECK_AFTER_S * 1000), lambda: self.mode == "done" and setattr(self.check, "target", 1.0))
         self.glow.target = 0.0
         self.aura.jump(max(self.aura.value, 0.6))  # a last little swell
         self.animate()
@@ -214,6 +261,8 @@ class DictatePanel(Panel):
         self.message = message
         self.recolor()
         self.bars.target = 0.0
+        self.words = ""
+        self.text_w.jump(0.0)
         self.text.jump(0.0)
         self.text.target = 1.0
         self.stop.target = self.caption.target = self.check.target = 0.0
@@ -246,31 +295,26 @@ class DictatePanel(Panel):
 
     def step(self, dt: float) -> bool:
         for spring in (self.width, self.voice, self.aura, self.armed, self.work, self.stop,
-                       self.caption, self.bars, self.text, self.check, self.glow, self.shake):
+                       self.caption, self.bars, self.text, self.check, self.glow, self.shake,
+                       self.text_w, self.text_x):
             spring.step(dt)
-        now = time.monotonic()
-        self.trail.append((now, self.voice.value))
-        while self.trail and self.trail[0][0] < now - 0.6:
-            self.trail.pop(0)
+        if self.mode in LISTENING:  # the bars scroll only while it listens
+            self.scroll += dt
+            slot = int(self.scroll / SLOT)
+            self.slots[slot] = max(self.slots.get(slot, 0.0), self.voice.value)
+            for old in [k for k in self.slots if k < slot - BARS - 2]:
+                del self.slots[old]
         self.presence.set_shift(self.shake.value, 0.0)
         self.place()
         self.pill.queue_draw()
         self.aura_view.queue_draw()
         return self.shown  # always something alive while it shows (breathing, the ripple)
 
-    def voice_at(self, ago: float) -> float:
-        """The bars' level `ago` s back (the outward flow), interpolated."""
-        if not self.trail:
-            return self.voice.value
-        t = self.trail[-1][0] - ago
-        times = [p[0] for p in self.trail]
-        i = bisect.bisect_left(times, t)
-        if i <= 0:
-            return self.trail[0][1]
-        if i >= len(self.trail):
-            return self.trail[-1][1]
-        (t0, v0), (t1, v1) = self.trail[i - 1], self.trail[i]
-        return v0 + (v1 - v0) * ((t - t0) / (t1 - t0) if t1 > t0 else 0.0)
+    def bar(self, back: int) -> tuple[float, float]:
+        """The bar `back` slots before the newest: (its voice, how far it has scrolled
+        past its place, 0..1)."""
+        now = self.scroll / SLOT
+        return self.slots.get(int(now) - back, 0.0), now % 1.0
 
     def place(self) -> None:
         self.pill.set_size_request(max(HEIGHT, round(self.width.value)), HEIGHT)

@@ -89,3 +89,4 @@ class Envelope:
 # Envelope feels, as (attack s, release s)
 VOICE = (0.025, 0.22)  # a voice's loudness: up with each syllable, down between words
 AURA = (0.08, 0.45)    # a glow that swells with a voice: slower both ways, no flicker
+SYLLABLE = (0.02, 0.07)  # a voice drawn as it goes by: each syllable its own peak

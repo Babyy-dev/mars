@@ -218,6 +218,12 @@ class Session:
         with self.lock:
             return join([u.text for u in self.units] + [self.partial])
 
+    def said(self):
+        """What's said so far as the field gets it: the units and the steady words (they
+        only grow), not the in-progress guess that's still changing its mind."""
+        with self.lock:
+            return join([u.text for u in self.units] + [self.steady])
+
     def take_ready(self):
         """Finished, cleaned units that can be typed now, in order, as one string (with
         the space or line break before them). Never the last unit: a correction after a

@@ -78,8 +78,10 @@ Status (2026-11-11):
   phrase as a sentence on its own ("My email.") and its text goes in instead.
   `mars-dictate snippets`, `snippets add PHRASE TEXT`, `snippets forget PHRASE`.
 - The indicator is its own pill in mars-shell (`panels/dictate`, first version 2026-11-11):
-  bars that are the real mic level, flowing out from the centre, with a glow hugging the
-  pill that swells with the voice; dimmed dots while the speech model loads; hands-free
+  the voice scrolling by as bars (the real mic level above the room's learned noise
+  floor: this laptop's mic sits at ~-32 dB in a quiet room, so a fixed floor had the bars
+  dancing to nothing), the words so far after them, a glow hugging the pill that swells
+  with the voice; dimmed dots while the speech model loads; hands-free
   widens it with a stop mark; a ripple while writing; a check when the text is in.
   The look is still being tried out. `indicator.STYLE = "osd"` goes back to the OSD stand-in.
 - Simple corrections go by rule (cleanup.fix_simple): a number, day or month swapped for
@@ -178,8 +180,9 @@ template (Restart=always, graphical-session).
 - The level follower is `shared/spring.Envelope` (attack/release, the VOICE and AURA
   feels); theme icons go through `shared/icons.SymbolicIcons` (the OSD uses it too).
 - Cost: ~1.8 ms of CPU per frame while it shows (measured on a 60 Hz test output).
-- Not yet: live text for fields that can't show the preedit (the daemon already sends
-  `live`), and "Learned a word" with Undo in the pill instead of a notification.
+- The words in the pill are `Session.said()`: units plus the steady words, the ones the
+  field gets, so they only grow. Sent only when they change.
+- Not yet: "Learned a word" with Undo in the pill instead of a notification.
 
 **Hyprland** (`bindings/utilities.lua`): `F24` press → `mars-dictate start`; `F24` release →
 `mars-dictate stop` (`release = true`, the same as the hold binds in `bindings/tinyhand.lua`).

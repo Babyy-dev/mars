@@ -12,7 +12,7 @@ import math
 
 from gi.repository import GLib, Graphene, Gsk, Gtk
 
-from .spring import (AURA, ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, PRESS, SNAP,  # noqa: F401
+from .spring import (AURA, ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, POP, PRESS, SNAP, SYLLABLE,  # noqa: F401
                      STRETCH, TRACK, VOICE, WOBBLE, Envelope, Spring, stiffness)
 from .tokens import BLUR, CARD
 
