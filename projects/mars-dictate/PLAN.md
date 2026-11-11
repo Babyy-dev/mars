@@ -31,9 +31,10 @@ Status (2026-11-11):
     own loop instead of VLMPipeline: no vision models, and the word table read on the
     CPU from the file (mmap). Same 14/14; cleanup loads in ~2 s (was 5.7–8.8 s). The 2B
     model was tried again: 9/14, still not good enough.
-  - Speech to text loads at start and stays.
+  - Speech to text loads at start and goes after 30 minutes with no dictation and no
+    lyrics sync (hear); a key press brings it back in ~1.5–3 s, while you talk.
   - Cleanup loads once a correction or list word is heard (~5–10 s, while you talk; a
-    correction at the very end waits for it) and goes after 10 idle minutes. Plain
+    correction at the very end waits for it) and goes after 3 idle minutes (it reloads in ~2 s). Plain
     dictation never loads it.
   - OpenVINO's usage reporting is opted out (install.sh).
   - A watcher drops cleanup below 12% of RAM free, everything below 6%, and reloads above

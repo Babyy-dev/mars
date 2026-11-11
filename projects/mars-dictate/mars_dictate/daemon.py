@@ -21,10 +21,12 @@ swaps for one that sounds like it ("Rhea" → "Judy") goes into their word list 
 and is written their way from then on. A notification says so, with Undo.
 
 Memory (measured: speech to text ~1.0–1.3 GB, cleanup 2.3 GB; the GPU uses system RAM):
-- Speech to text loads when the daemon starts and stays, so a key press never waits.
+- Speech to text loads when the daemon starts, and goes after ASR_IDLE with no dictation
+  and no hear request (lyrics sync). A key press brings it back (~3 s, while the user
+  talks: recording starts at once).
 - Cleanup loads once a correction or a list word is heard (session.py), while the user
-  talks, and goes after CLEANUP_IDLE. Only those need it, and nothing is typed before its
-  cleanup is back.
+  talks, and goes after CLEANUP_IDLE without a dictation (it reloads in ~2 s). Only those
+  need it, and nothing is typed before its cleanup is back.
 - Nothing asks for memory back (a game just fills RAM and the kernel starts compressing
   idle memory into swap, ours included), so the daemon watches how much is free and gets
   out of the way early: cleanup goes below LOW, everything below CRITICAL. Speech to text
@@ -45,7 +47,8 @@ from .audio import Recorder, mic_muted
 from .session import Session, settle
 from .paths import CACHE, SOCKET
 
-CLEANUP_IDLE = 10 * 60  # seconds without a dictation before the cleanup model goes
+CLEANUP_IDLE = 3 * 60  # seconds without a dictation before the cleanup model goes
+ASR_IDLE = 30 * 60  # ... without a dictation or a hear request before speech to text goes
 LOW, CRITICAL, RELOAD = 0.12, 0.06, 0.20  # shares of RAM available (MemAvailable)
 TAP = 0.3  # a press shorter than this is a slip, not a dictation
 DOUBLE_TAP = 0.4  # a press this soon after a tap starts hands-free
@@ -169,7 +172,8 @@ class Daemon:
         self.last = ""  # the last dictation that typed something: "again" types it
         self.working = 0  # sessions between key up and typed
         self.jobs = queue.Queue()
-        self.last_used = time.monotonic()
+        self.last_used = time.monotonic()  # the last dictation
+        self.last_heard = time.monotonic()  # the last dictation or hear request
         threading.Thread(target=self._work, daemon=True).start()
         threading.Thread(target=self._watch_memory, daemon=True).start()
         threading.Thread(target=self._hear, daemon=True).start()
@@ -285,8 +289,12 @@ class Daemon:
             try:
                 session = self.jobs.get(timeout=30)
             except queue.Empty:
-                if time.monotonic() - self.last_used > CLEANUP_IDLE and not self.busy():
-                    self.models.drop_cleaner("not used for a while")
+                now = time.monotonic()
+                if not self.busy() and self.hearing.empty():
+                    if now - self.last_used > CLEANUP_IDLE:
+                        self.models.drop_cleaner("not used for a while")
+                    if now - max(self.last_used, self.last_heard) > ASR_IDLE:
+                        self.models.drop_asr("not used for a while")
                 continue
             stopped = time.monotonic()
             try:
@@ -338,6 +346,7 @@ class Daemon:
                         answer["words"] = hear_file(self.models.asr, path)
                     except (OSError, ValueError) as e:
                         answer["error"] = str(e)
+            self.last_heard = time.monotonic()
             try:
                 self.sock.sendto(json.dumps(answer).encode(), sender)
             except OSError as e:
