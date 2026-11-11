@@ -102,6 +102,9 @@ hl.config({
         disable_splash_rendering = true,
         focus_on_activate = true,
         anr_missed_pings = 3,
+        -- no system bell: it's GTK 4's "nothing to delete / end of the list" beep (the
+        -- terminals' bells don't use it; the timer alarm plays its own sound)
+        bell_sound = "none",
     },
 
     -- https://wiki.hypr.land/configuring/core/config-options/#cursor
