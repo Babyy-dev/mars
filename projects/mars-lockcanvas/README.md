@@ -16,7 +16,7 @@ canvas {
 }
 ```
 
-hyprlock connects to the socket, and keeps retrying every second while nothing listens there. Both sides then send lines:
+hyprlock connects to the socket, and retries every second while nothing listens there or after the program drops it. The program may serve one canvas only (hyprlock makes one per screen, headless outputs included) and turn the others away; they keep asking once a second. Both sides then send lines:
 
 - the program sends `buffer <file>` once (frames are in this file, which hyprlock maps read-only), then `frame <offset> <w> <h> <stride>` for each new frame (cairo ARGB32, premultiplied), or `hide`.
 - hyprlock sends:

@@ -109,7 +109,7 @@ new file mode 100644
 index 0000000..23b6d85
 --- /dev/null
 +++ b/src/renderer/widgets/Canvas.cpp
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,322 @@
 +#include "Canvas.hpp"
 +#include "../Renderer.hpp"
 +#include "../../core/hyprlock.hpp"
@@ -237,6 +237,11 @@ index 0000000..23b6d85
 +        }
 +        if (m_running)
 +            wake();
++
++        // dropped (the program quit, or turned this canvas away: it may serve one screen
++        // only): the same wait, so a canvas it won't serve can't spin reconnecting
++        for (int i = 0; i < 10 && m_running; ++i)
++            std::this_thread::sleep_for(std::chrono::milliseconds(100));
 +    }
 +}
 +

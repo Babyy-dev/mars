@@ -100,12 +100,28 @@ class LockCanvas(LockPaint):
 
     def on_accept(self, *_):
         conn, _addr = self.server.accept()
-        if self.conn:  # a hyprlock restarted (or a second screen's canvas): the newest wins
-            self.end()
+        if self.conn:
+            if self.alive(self.conn):
+                # hyprlock makes a canvas per screen (headless outputs count): the first
+                # keeps the Now Bar and the rest are turned away. They wait a second before
+                # asking again; taking the newest instead had them knock each other off in
+                # a loop, millions of times a minute.
+                conn.close()
+                return True
+            self.end()  # hung up, its HUP not handled yet (hyprlock restarted its widgets)
         conn.setblocking(False)
         self.conn, self.inbox = conn, b""
         self.watch = GLib.io_add_watch(conn.fileno(), GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
         return True
+
+    @staticmethod
+    def alive(conn: socket.socket) -> bool:
+        try:
+            return conn.recv(1, socket.MSG_PEEK) != b""  # b"": the other end hung up
+        except BlockingIOError:
+            return True  # nothing to read, still there
+        except OSError:
+            return False
 
     def on_read(self, *_):
         try:
