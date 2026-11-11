@@ -18,6 +18,11 @@ PROFILE_CHOICES = Path("/sys/firmware/acpi/platform_profile_choices")
 POWER_SUPPLY = Path("/sys/class/power_supply")
 FIRMWARE = Path("/sys/class/firmware-attributes/samsung-galaxybook/attributes")
 CPUS = Path("/sys/devices/system/cpu")
+# µs the whole platform has spent in its lowest-power state (S0ix) since power-on, counted by
+# the firmware: in s2idle it should grow as fast as the clock, anything less is a device or
+# wakeup holding it out. Plain sysfs, no embedded-controller trip. Starts over from 0 when
+# the machine powers off, so after a hibernate it's smaller than before.
+DEEP_SLEEP = CPUS / "cpuidle/low_power_idle_system_residency_us"
 TYPEC = Path("/sys/class/typec")
 RAPL = Path("/sys/class/powercap/intel-rapl:0")
 HWMON = Path("/sys/class/hwmon")
@@ -46,6 +51,7 @@ SAVER_SCREEN = 40           # battery saver caps screen brightness at this %
 SAMPLE_EVERY = 120          # s between history samples
 HISTORY_HOURS = 24          # what the graph shows (the file keeps twice that)
 SLEEP_REPORT_MIN = 15 * 60  # s; shorter sleeps aren't worth a notification
+DEEP_ENOUGH = 0.9           # share of a sleep in S0ix below which it's flagged (healthy: ~99.9%)
 
 # same glyph ramps as the old waybar battery module
 GLYPHS = "󰁺󰁻󰁼󰁽󰁾󰁿󰂀󰂁󰂂󰁹"
@@ -71,6 +77,11 @@ def num(path: Path, default: int = 0) -> int:
         return int(read(path))
     except ValueError:
         return default
+
+
+def deep_sleep_s() -> float | None:
+    us = num(DEEP_SLEEP, -1)
+    return us / 1e6 if us >= 0 else None
 
 
 def write(path: Path, value) -> None:
@@ -101,13 +112,25 @@ def fmt_hours(hours: float) -> str:
     return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
 
 
+# what battery_info() needs, read one by one when the uevent file fails
+BATTERY_ATTRS = ("status", "capacity", "charge_now", "charge_full", "charge_full_design",
+                 "current_now", "voltage_now", "cycle_count")
+
+
 def uevent(bat: Path) -> dict[str, str]:
     """All of a battery's attributes in one read. Each attribute file is its own trip to the
-    embedded controller (8-16 ms, ~110 ms if it has to wake), so 9 of them cost 9 trips."""
+    embedded controller (8-16 ms, ~110 ms if it has to wake), so 9 of them cost 9 trips.
+
+    The kernel gives up on the whole file when one attribute fails, and the Galaxy Book's
+    charge_control_end_threshold does that once the firmware stops answering (after a
+    hibernate, until /etc/mars/galaxybook has re-probed the driver). Then it's the trips,
+    without that attribute: battery_info() falls back to the saved limit."""
     out = {}
     for line in read(bat / "uevent").splitlines():
         key, _, value = line.partition("=")
         out[key.removeprefix("POWER_SUPPLY_").lower()] = value
+    if "capacity" not in out:
+        out = {a: read(bat / a) for a in BATTERY_ATTRS if (bat / a).exists()}
     return out
 
 
@@ -128,7 +151,7 @@ def battery_info() -> dict | None:
         status = "Discharging"  # just unplugged: the firmware's status lags the adapter by seconds
     now, full, design = n("charge_now"), n("charge_full"), n("charge_full_design")
     current, voltage = abs(n("current_now")), n("voltage_now")
-    limit = (n("charge_control_end_threshold") or 100) if "charge_control_end_threshold" in u else 100
+    limit = (n("charge_control_end_threshold") or 100) if "charge_control_end_threshold" in u else saved_limit()
     watts = current * voltage / 1e12
 
     # Above the limit on AC, the firmware runs the laptop off the battery until

@@ -11,9 +11,9 @@ from datetime import date
 from pathlib import Path
 
 from .system import (
-    AC_PROFILE, CRITICAL_AT, HEALTH_LOG, HISTORY, KBD_LED, MODES, PROFILE, SAMPLE_EVERY,
-    SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
-    fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event, power_events,
+    AC_PROFILE, CRITICAL_AT, DEEP_ENOUGH, HEALTH_LOG, HISTORY, KBD_LED, MODES, PROFILE,
+    SAMPLE_EVERY, SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
+    deep_sleep_s, fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event, power_events,
     profile_choices, read, remember_profile, save_state, sync_epp, trim_history, uevents,
     write)
 
@@ -58,8 +58,9 @@ class Daemon:
         self.forced = None          # (profile, osd) we just set ourselves
         mono = time.monotonic()
         self.clock = (mono, time.clock_gettime(time.CLOCK_BOOTTIME))
-        self.snapshot = None        # last battery reading before a possible suspend
-        self.pending_sleep = None   # (snapshot, seconds asleep, resumed at)
+        self.snapshot = None        # (battery, on AC, deep-sleep counter) before a possible suspend
+        self.pending_sleep = None   # (battery, seconds asleep, resumed at, deep-sleep counter)
+        self.resumed = False        # the next tick is the first after a suspend or hibernate
         self.last_sample = -SAMPLE_EVERY
         self.health_day = (load_jsonl(HEALTH_LOG)[-1:] or [{}])[0].get("d")
         self.saver_fired = bool(load_state().get("saver"))
@@ -84,18 +85,28 @@ class Daemon:
         """Performance on AC; the remembered battery mode (default balanced) on battery."""
         self.set_mode(AC_PROFILE if self.ac else load_state().get("profile", "balanced"), show_osd)
 
-    def start(self) -> None:
+    def keep_limit(self, after_sleep: bool = False) -> None:
+        """The chosen charge limit, written back wherever the firmware doesn't have it: at
+        start, and after a sleep (a hibernate powers the embedded controller off)."""
         state, path = load_state(), limit_path()
+        if not path or not isinstance(state.get("charge_limit"), int):
+            return
+        want = 100 if state.get("full_once") else state["charge_limit"]
+        if num(path, -1) == want:
+            return
+        try:
+            write(path, want)
+        except OSError as e:
+            log(f"restore charge limit: {e}")
+            if after_sleep:  # /etc/systemd/system-sleep/mars-galaxybook should have re-probed the driver
+                notify("Charge limit not restored", f"The firmware isn't answering after the sleep ({e.strerror}) · "
+                       "SUPER+SHIFT+R runs setup, which re-probes it", "battery-level-80-symbolic")
+
+    def start(self) -> None:
+        state = load_state()
         if state.get("full_once") and not self.ac:  # unplugged while we weren't running
             save_state(full_once=None)
-            state.pop("full_once")
-        if path and isinstance(state.get("charge_limit"), int):
-            want = 100 if state.get("full_once") else state["charge_limit"]
-            if num(path) != want:
-                try:
-                    write(path, want)
-                except OSError as e:
-                    log(f"restore charge limit: {e}")
+        self.keep_limit()
         self.apply_power_source(show_osd=False)
         sync_epp(read(PROFILE))
         trim_history()
@@ -153,16 +164,31 @@ class Daemon:
         notify("Battery saver on", f"{info['capacity']}% left · Low power mode, screen and keyboard dimmed",
                "battery-level-20-symbolic")
 
-    def report_sleep(self, before: dict, slept: float, after: dict) -> None:
+    def report_sleep(self, before: dict, slept: float, after: dict,
+                     deep: tuple[float | None, float | None]) -> None:
+        """deep: the deep-sleep counter before and after. Its growth over the time asleep is
+        how much of the sleep the platform really spent in S0ix; if it went backwards the
+        machine powered off in between, i.e. hibernated."""
         if not after["full"] or after["now"] > before["now"]:
             return  # charged while asleep
         lost = 100 * (before["now"] - after["now"]) / after["full"]
         hours = slept / 3600
         rate = lost / hours
-        save_state(last_sleep={"t": int(time.time()), "hours": round(hours, 2), "lost": round(lost, 1)})
+        last = {"t": int(time.time()), "hours": round(hours, 2), "lost": round(lost, 1)}
+        body = f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)} · {rate:.1f}%/h"
         title = "Battery drained in sleep" if rate > 1.5 else f"Slept {fmt_hours(hours)}"
-        notify(title, f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)} · {rate:.1f}%/h",
-               "weather-clear-night-symbolic", tag="mars-power-sleep")
+        if None not in deep:
+            if deep[1] < deep[0]:
+                last["hibernated"] = True
+                body += " · hibernated"
+            else:
+                share = min(1.0, (deep[1] - deep[0]) / slept)
+                last["deep"] = round(share, 3)
+                body += f" · {share:.0%} deep sleep"
+                if share < DEEP_ENOUGH:
+                    title = "Sleep wasn't deep"
+        save_state(last_sleep=last)
+        notify(title, body, "weather-clear-night-symbolic", tag="mars-power-sleep")
 
     def woke(self) -> None:
         """On every wake of the loop (any uevent, the timeout): no sysfs read, so it's free.
@@ -173,8 +199,9 @@ class Daemon:
         self.clock = (mono, boot)
         if slept > 1:
             self.due = mono  # just resumed: read now, the charger may have changed meanwhile
+            self.resumed = True
         if slept > SLEEP_REPORT_MIN and self.snapshot and not self.snapshot[1]:
-            self.pending_sleep = (self.snapshot[0], slept, mono)
+            self.pending_sleep = (self.snapshot[0], slept, mono, self.snapshot[2])
 
     def schedule(self, mono: float) -> None:
         """When the next tick is due: TICK_EVERY, or sooner while something waits on a reading:
@@ -206,15 +233,18 @@ class Daemon:
         info = battery_info()
         if not info:
             return
+        if self.resumed:
+            self.resumed = False
+            self.keep_limit(after_sleep=True)
         if self.pending_sleep:
             # give the battery driver a few seconds to refresh after resume
             if mono - self.pending_sleep[2] >= 10:
-                before, slept, _ = self.pending_sleep
+                before, slept, _, deep_before = self.pending_sleep
                 self.pending_sleep = None
                 if not self.ac:
-                    self.report_sleep(before, slept, info)
+                    self.report_sleep(before, slept, info, (deep_before, deep_sleep_s()))
         else:
-            self.snapshot = (info, self.ac)
+            self.snapshot = (info, self.ac, deep_sleep_s())
 
         cap = info["capacity"]
         if not self.ac and info["status"] == "Discharging":

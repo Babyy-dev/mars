@@ -1,0 +1,5 @@
+#!/bin/sh
+# After every sleep, before the session thaws: a hibernate leaves the Galaxy Book's firmware
+# interface dead until the driver is probed again (why: /etc/mars/galaxybook).
+[ "$1" = post ] && exec /etc/mars/galaxybook fix
+exit 0

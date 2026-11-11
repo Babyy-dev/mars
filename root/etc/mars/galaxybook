@@ -1,0 +1,39 @@
+#!/bin/sh
+# The Galaxy Book's embedded controller takes the kernel's commands (charge limit, power
+# modes, keyboard backlight, the firmware toggles) only once the samsung-galaxybook driver
+# has switched that interface on, which it does at probe and never again. A hibernate powers
+# the controller off, so from the resume on every command fails ("failed to execute CSFI;
+# device responded with failure code 0xff" in the kernel log): the battery's
+# charge_control_end_threshold reads as "No such device or address", and because the kernel
+# gives up on the battery's whole uevent file when one attribute fails, anything that reads
+# the battery through that file (mars-shell did) sees nothing. The driver (7.2) has no resume hook.
+# Binding it again runs probe again; /etc/udev/rules.d/70-mars-power.rules then puts the
+# wheel-group permissions back on the files that come back with it.
+#   galaxybook check   say whether the interface is dead; exit 1 if it is (any user)
+#   galaxybook fix     re-probe the driver if it is dead; exit 1 if that didn't help (root).
+#                      /etc/systemd/system-sleep/mars-galaxybook runs this after every sleep,
+#                      root/apply.sh at every setup.
+drv=/sys/bus/platform/drivers/samsung-galaxybook
+
+dead() {
+  for f in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
+    [ -e "$f" ] && ! cat "$f" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+case ${1:-check} in
+  check)
+    dead || exit 0
+    echo "re-probe samsung-galaxybook: the firmware stopped answering (a hibernate does that)"
+    exit 1 ;;
+  fix)
+    dead || exit 0
+    for dev in "$drv"/SAM*; do
+      [ -e "$dev" ] || continue
+      dev=${dev##*/}
+      echo "$dev" > "$drv/unbind" && echo "$dev" > "$drv/bind"
+    done
+    if dead; then echo "samsung-galaxybook: re-probed, the firmware still isn't answering" >&2; exit 1; fi ;;
+  *) echo "usage: galaxybook check|fix" >&2; exit 2 ;;
+esac

@@ -12,7 +12,7 @@ from mars_shell.shared.tokens import CAPTION, DIVIDER, SLIDE_MS, TRACK_ALPHA
 from mars_shell.shared.window import popover
 
 from .system import (
-    AC_PROFILE, FIRMWARE, GLYPHS, GLYPHS_CHARGING, HISTORY_HOURS, LIMIT_MIN, LIMIT_STEP,
+    AC_PROFILE, DEEP_ENOUGH, FIRMWARE, GLYPHS, GLYPHS_CHARGING, HISTORY_HOURS, LIMIT_MIN, LIMIT_STEP,
     MODES, PROFILE, RAPL, SAMPLE_EVERY, SAVER_AT, TOGGLES, battery_info, charger, cpu_temp,
     fmt_hours, health_trend, limit_path, load_history, load_state, num, on_ac,
     profile_choices, read, save_state, saved_limit, set_full_once, set_limit, set_profile,
@@ -311,7 +311,12 @@ class PowerPanel(Panel):
             ago = time.time() - sleep["t"]
             when = "today" if ago < 86400 else f"{round(ago / 86400)}d ago"
             sleep_text = (f"−{sleep['lost']:g}% over {fmt_hours(sleep['hours'])} · "
-                          f"{sleep['lost'] / sleep['hours']:.1f}%/h, {when}")
+                          f"{sleep['lost'] / sleep['hours']:.1f}%/h")
+            if sleep.get("hibernated"):
+                sleep_text += " · hibernated"
+            elif sleep.get("deep", 1) < DEEP_ENOUGH:
+                sleep_text += f" · {sleep['deep']:.0%} deep"
+            sleep_text += f", {when}"
         capacity = ""
         if info["full"] and info["design"]:
             capacity = f"{info['full'] / 1e6:.2f} of {info['design'] / 1e6:.2f} Ah"

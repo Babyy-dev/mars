@@ -68,9 +68,10 @@ if [ "$mode" = check ]; then
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
-    root/etc/sysctl.d/*.conf; do
+    root/etc/systemd/system-sleep/* root/etc/sysctl.d/*.conf; do
     changed "$f" && pending+=("${f#root}")
   done
+  mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
     pending+=("/etc/systemd/zram-generator.conf (zram off from the next boot; zswap instead)")
@@ -241,6 +242,13 @@ done
 for src in root/etc/systemd/sleep.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
 done
+# the sleep hooks run from /etc at each sleep too. A hibernate leaves the Galaxy Book's
+# firmware interface dead (/etc/mars/galaxybook): the hook re-probes the driver after each
+# sleep, and this does the same now, for a hibernate that happened before the hook was there
+for src in root/etc/systemd/system-sleep/*; do
+  changed "$src" && install -Dm755 "$src" "/${src#root/}"
+done
+/etc/mars/galaxybook fix || pkg_failed=1
 hibernate=0
 can_hibernate && hibernate=1
 if [ $hibernate = 1 ] && [ ! -e $swapfile ]; then
