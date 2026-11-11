@@ -1,6 +1,8 @@
-"""The calendar: what the bar's clock opens. Today's date and week up top, the month
-under it (arrows, the scroll wheel, Left/Right or PageUp/PageDown step through months;
-Home comes back), and the timers and reminders still to ring (the launcher sets them:
-"timer 10m", "remind me at 5 to call mum"), counting down, each cancelled with two clicks
-on its x.
+"""The calendar: what the bar's clock opens. Today up top with what's on now or next (Join
+for a Zoom, Meet or Teams link), the month with a mark under each day per event (arrows,
+the scroll wheel, PageUp/PageDown step months; Left/Right/Up/Down move the day; Home comes
+back), and the chosen day's events with the launcher's timers and reminders among them.
+
+The events come from the calendars listed in ~/.config/mars/calendars (events.py): their
+secret iCal links, read-only, downloaded every 10 minutes while it's open.
 """

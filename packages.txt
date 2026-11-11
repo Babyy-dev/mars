@@ -39,6 +39,8 @@ base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with
 libqalculate sound-theme-freedesktop
+# the calendar (mars-shell's): reading Google's (any) calendars from their iCal links
+python-icalendar python-recurring-ical-events
 # dictation (projects/mars-dictate): the GPU runtime its models run on, and wtype for
 # typing where the input method can't (the clipboard and emoji panels use it too)
 intel-compute-runtime ocl-icd wtype
