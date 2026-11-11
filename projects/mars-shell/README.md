@@ -107,6 +107,8 @@ it to `shared/` as a variant and let the panel opt in.
   on a `Ticker` (never a panel's own `add_tick_callback` loop); `Nudge` shifts, scales or
   turns a widget, `press()` makes a button sink, `Glide` scrolls something into view,
   `Grow` springs a list's height to its rows, `Swipe` (swipe.py) lets a card be swiped away.
+  A jumpy input (a mic level) is followed by an `Envelope` (spring.py: rises fast, falls
+  slow; feels VOICE and AURA), not by a spring.
   CSS transitions are for state only (a tint, a color), STATE_MS long; never for
   movement (no `transition: transform`), and no CSS keyframes or bezier curves. GTK's
   own slides (Stack pages, Revealers) all last SLIDE_MS. Hyprland fades the panel's
@@ -117,4 +119,5 @@ it to `shared/` as a variant and let the panel opt in.
   `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
   chrome: never write the reset in a panel), `pill` (`.large` for a row of actions), `primary`, `icon`, `plain`
   (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round
-  toggle), `ask`; and `popover()` (the card under the bar), Group/Row, Pages.
+  toggle), `ask`; and `popover()` (the card under the bar), Group/Row, Pages. A widget that paints
+  its own contents draws theme icons through `SymbolicIcons` (shared/icons.py).

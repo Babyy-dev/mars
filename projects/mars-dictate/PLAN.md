@@ -77,8 +77,11 @@ Status (2026-11-11):
 - Snippets (`snippets.py`, `~/.local/share/mars-dictate/snippets.tsv`, per person): say a
   phrase as a sentence on its own ("My email.") and its text goes in instead.
   `mars-dictate snippets`, `snippets add PHRASE TEXT`, `snippets forget PHRASE`.
-- The indicator is a stand-in for now: mars-shell's OSD shows "Listening" and "Writing…".
-  The look is to be worked out by trying versions.
+- The indicator is its own pill in mars-shell (`panels/dictate`, first version 2026-11-11):
+  bars that are the real mic level, flowing out from the centre, with a glow hugging the
+  pill that swells with the voice; dimmed dots while the speech model loads; hands-free
+  widens it with a stop mark; a ripple while writing; a check when the text is in.
+  The look is still being tried out. `indicator.STYLE = "osd"` goes back to the OSD stand-in.
 - Simple corrections go by rule (cleanup.fix_simple): a number, day or month swapped for
   another of the same kind ("30 GB, sorry, 20 GB"), unit carried over. No model, no load
   wait. The model gets only a correction's sentence and the one before (windows), not the
@@ -166,13 +169,17 @@ template (Restart=always, graphical-session).
 
 **mars-shell panel `dictate`** (`panels/dictate/`): the pill.
 - On the OSD pill's pattern: a bottom-centre layer window, `.glass.pill`, `Presence` in and
-  out, one `Ticker`.
-- States: listening (live mic level), working (`Loader` dots), mic muted, error.
-- Driven by `mars-shell-send send dictate <state> [level]` from the daemon.
-- The live level is a new widget. Under the one-place rule it goes into `shared/` (e.g.
-  `shared/level.py`) so the OSD's mic action could use it too, not hand-rolled in the
-  panel.
-- Register it in `host.py` PANELS, and maybe PRELOAD so the first show is instant.
+  out, one `Ticker`. In PRELOAD, so the first show is instant. Never takes the keyboard or
+  the pointer.
+- States: loading, listening, hands-free, working, done, and messages (muted, failed,
+  nothing-yet, learned). The package docstring describes each.
+- Driven by `indicator.py`: one datagram per message straight to mars-shell's socket
+  (`send dictate state|level|live|learned|done|hide`), the level every 32 ms. No subprocess.
+- The level follower is `shared/spring.Envelope` (attack/release, the VOICE and AURA
+  feels); theme icons go through `shared/icons.SymbolicIcons` (the OSD uses it too).
+- Cost: ~1.8 ms of CPU per frame while it shows (measured on a 60 Hz test output).
+- Not yet: live text for fields that can't show the preedit (the daemon already sends
+  `live`), and "Learned a word" with Undo in the pill instead of a notification.
 
 **Hyprland** (`bindings/utilities.lua`): `F24` press → `mars-dictate start`; `F24` release →
 `mars-dictate stop` (`release = true`, the same as the hold binds in `bindings/tinyhand.lua`).
