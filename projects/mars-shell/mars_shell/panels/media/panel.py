@@ -23,18 +23,18 @@ from mars_shell.shared.tokens import (BODY, CONTROL, FILL, GLIDE_MS, HEADLINE, H
                                       QUIET_ALPHA, SELECTED, SHADOW_ART, SHADOW_ART_LOW, SLIDE_MS, STATE_MS)
 from mars_shell.shared.window import popover
 
-from .art import ART_PX, load_art, luminance
+from .art import ART_PX, cached_art, load_art, luminance
 from .bar import bar_state
 from .common import GLYPH, ICON_NEXT, ICON_PAUSE, ICON_PLAY, ICON_PREV, clip, fmt_time, log
 from .lyrics import display_names
 from .lyricsview import LyricsView
 from .place import place
-from .players import PLAYING, Players, coalesced, identity
+from .players import PLAYING, Players, identity
 from .seek import Seek, Wave, shades
 from .widgets import Backdrop, Marquee
 
 WIDTH = 360
-TICK_MS = 250         # seek bar refresh while open
+TICK_MS = 250         # seek bar refresh while open and playing
 SEEK_DEBOUNCE_MS = 150
 SEEK_HOLD = 1.0       # s the bar ignores the player after a seek (it reports the old spot)
 SEEK_STEP = 5         # s, ←/→
@@ -97,6 +97,8 @@ class MediaPanel(Panel):
     def __init__(self, host):
         super().__init__(host)
         self.players = None
+        self.own_players = False  # no bar in this host: the Players is ours to close
+        self.ticker = 0           # the seek bar's refresh, while the track moves
         self.shown_art = None     # artUrl of the cover on screen
         self.art_job = 0
         self.seek_timer = 0
@@ -202,19 +204,28 @@ class MediaPanel(Panel):
         self.fg = hex_of(self.host.theme.color("fg"))
         self.seek.set_color(self.fg)
         self.wave.colors = shades(self.fg)
-        if self.players is not None:  # reopened before the last close finished
-            self.players.close()
-        self.players = Players(coalesced(self.refresh), streams=True)
+        if self.players is None:  # (else reopened before the last close finished: still listening)
+            # the bar's Players already follows every player; only the streams are ours to start
+            bar = self.host.panels.get("bar")
+            self.players = getattr(bar, "players", None)
+            self.own_players = self.players is None
+            if self.own_players:
+                self.players = Players()
+            self.players.add_listener(self.refresh)
+            self.players.follow_streams(True)
         left, x = place(bar_state(self.players)["text"], WIDTH)
         self.presence.set_margin_start(left)
         self.presence.origin = (x, 0.0)
         self.refresh()
-        self.every(TICK_MS, self.tick)
 
     def on_hide(self):
         self.detach.dock()  # the next open hangs under the bar again
-        self.players.close()
+        self.players.remove_listener(self.refresh)
+        self.players.follow_streams(False)
+        if self.own_players:
+            self.players.close()
         self.players = None
+        self.set_ticking(False)
         self.wave.stop()
         self.backdrop.clear()
         self.title.halt()
@@ -254,6 +265,7 @@ class MediaPanel(Panel):
         info = self.players.track(player) if player else None
         if not info or not info["title"]:
             self.stack.set_visible_child_name("empty")
+            self.set_ticking(False)
             self.set_art(None)
             return
         self.stack.set_visible_child_name("player")
@@ -284,6 +296,7 @@ class MediaPanel(Panel):
             self.seek.set_range(length)
             self.seek.set_sensitive(player.props.can_seek)
         self.tick()
+        self.set_ticking(playing and self.seek_box.get_visible())
 
         self.refresh_tabs(player.props.player_instance, hidden)
         if info["art"] != self.shown_art:
@@ -306,6 +319,7 @@ class MediaPanel(Panel):
         for button in (self.prev, self.play, self.next):
             button.set_sensitive(False)
         self.seek_box.set_visible(False)
+        self.set_ticking(False)
         self.lyrics.clear()
         self.refresh_tabs(src["key"], hidden)
         if self.shown_art is not None:
@@ -349,6 +363,19 @@ class MediaPanel(Panel):
             self.players.choose(key, notify=False)
         self.refresh()
 
+    def set_ticking(self, on: bool):
+        """The seek bar follows the track every TICK_MS only while it moves: paused,
+        nothing on screen changes by itself (a play, pause or seek comes as a signal)."""
+        if on and not self.ticker:
+            self.ticker = GLib.timeout_add(TICK_MS, self.on_tick)
+        elif not on and self.ticker:
+            GLib.source_remove(self.ticker)
+            self.ticker = 0
+
+    def on_tick(self):
+        self.tick()
+        return GLib.SOURCE_CONTINUE
+
     def tick(self):
         player = self.players.current() if self.players else None
         if not player or not self.seek_box.get_visible():
@@ -380,6 +407,10 @@ class MediaPanel(Panel):
             return
         scale = self.win.get_scale_factor()
         dark = self.dark
+        ready = cached_art(url, dark, scale)
+        if ready:  # the same cover as a moment ago (reopened on the same track)
+            self.show_art(job, ready)
+            return
         threading.Thread(target=lambda: GLib.idle_add(self.show_art, job, load_art(url, dark, scale)),
                          daemon=True).start()
 

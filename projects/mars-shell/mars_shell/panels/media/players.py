@@ -22,6 +22,9 @@ from .streams import Streams, descends  # noqa: E402
 PLAYING = Playerctl.PlaybackStatus.PLAYING
 PAUSED = Playerctl.PlaybackStatus.PAUSED
 FROZEN_AFTER = 1.5  # s a playing player's position may stand still before we stop believing it
+SAMPLE_EVERY = 2.0  # s between asking a player where it is; in between, our own clock counts
+RECHECK = 0.5       # s until the next ask after a position that may be Firefox's drop to 0
+PID_RETRY = 30.0    # s before asking the bus again whose process a player is, after it couldn't say
 
 
 def track(player) -> dict:
@@ -45,6 +48,13 @@ def track(player) -> dict:
 
 
 _identities = {}  # instance -> its name, asked once
+_pids = {}  # instance -> (the process that owns its bus name, when asked); 0 when the bus couldn't say
+
+
+def forget(instance: str) -> None:
+    """The player is gone: drop what was asked about it (names carry PIDs: nothing comes back)."""
+    _identities.pop(instance, None)
+    _pids.pop(instance, None)
 
 
 def identity(player) -> str:
@@ -68,22 +78,24 @@ def identity(player) -> str:
     return _identities[instance]
 
 
-_pids = {}  # instance -> the process that owns its bus name
-
-
 def endpoint_pid(player) -> int:
+    """The process behind the player's bus name, or 0. A failed ask (a blocking call) is
+    kept for PID_RETRY, so a refresh doesn't repeat it."""
     instance = player.props.player_instance
-    if instance not in _pids:
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-            reply = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                                  "GetConnectionUnixProcessID",
-                                  GLib.Variant("(s)", (f"org.mpris.MediaPlayer2.{instance}",)),
-                                  GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 1000, None)
-            _pids[instance] = reply.unpack()[0]
-        except GLib.Error:
-            return 0  # (asked again next time)
-    return _pids[instance]
+    pid, asked = _pids.get(instance, (0, 0.0))
+    if pid or time.monotonic() - asked < PID_RETRY:
+        return pid
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        reply = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                              "GetConnectionUnixProcessID",
+                              GLib.Variant("(s)", (f"org.mpris.MediaPlayer2.{instance}",)),
+                              GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 1000, None)
+        pid = reply.unpack()[0]
+    except GLib.Error:
+        pid = 0
+    _pids[instance] = (pid, time.monotonic())
+    return pid
 
 
 def folded(text: str) -> str:
@@ -134,22 +146,28 @@ def coalesced(fn):
 
 
 class Players:
-    """Every MPRIS player, and which one to show. Calls on_change() after anything
-    about them changes (players coming and going, track, play state).
-    keep_clock: write the position clock to CLOCK on every change. Only the bar
-    feed does, as it's always running; a panel reads it once, at its first look.
-    streams: also follow the audio streams, for hidden().
-    close() lets go of all of it (the panel does, on hide)."""
+    """Every MPRIS player, and which one to show. Its listeners (add_listener; on_change
+    is the first) are called once per burst of changes: players coming and going, track,
+    play state, a seek. One instance serves everyone in a process (the bar keeps it; the
+    panel listens to the bar's while open), so each signal is handled once.
+    keep_clock: write the position clock to CLOCK on every change. Only the bar does,
+    as it's always running; a Players started later reads it once, at its first look.
+    streams: also follow the audio streams, for hidden() (see follow_streams).
+    close() lets go of all of it."""
 
-    def __init__(self, on_change, keep_clock: bool = False, streams: bool = False):
-        self.on_change = on_change
+    def __init__(self, on_change=None, keep_clock: bool = False, streams: bool = False):
+        self.listeners = [on_change] if on_change else []
         self.keep_clock = keep_clock
         self.known, self.known_loaded = {}, False  # see track()
         self.clocks = None  # see position()
+        self.tracks: dict[str, dict] = {}  # instance -> track(), until its metadata changes
+        self.showing = None  # shown(), until anything changes
         self.started: dict[str, float] = {}  # instance -> when it last started playing
         self.chosen = read_choice()
         self.handlers = []  # (object, handler id): every signal we hold, for close()
         self.streams = None  # see hidden()
+        self.resample: set[str] = set()  # instances whose clock the next settle() samples
+        self.settle = coalesced(self.settled)
         self.manager = Playerctl.PlayerManager()
         self.listen(self.manager, "name-appeared", self.on_appeared)
         self.listen(self.manager, "player-vanished", self.on_vanished)
@@ -158,10 +176,29 @@ class Players:
         # the panel's tabs write CHOICE; whoever else is running follows it
         self.monitor = Gio.File.new_for_path(str(CHOICE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
         self.listen(self.monitor, "changed", self.on_choice_file)
-        self.streams = Streams(lambda: self.on_change()) if streams else None
+        if streams:
+            self.follow_streams(True)
 
     def listen(self, obj, signal: str, fn) -> None:
         self.handlers.append((obj, obj.connect(signal, fn)))
+
+    def add_listener(self, fn) -> None:
+        if fn not in self.listeners:
+            self.listeners.append(fn)
+
+    def remove_listener(self, fn) -> None:
+        if fn in self.listeners:
+            self.listeners.remove(fn)
+
+    def follow_streams(self, on: bool) -> None:
+        """Follow the audio streams too (a pactl process), so hidden() has something to
+        say: the panel does while it's open; the bar never needs them."""
+        if on and not self.streams:
+            self.streams = Streams(self.changed)
+        elif not on and self.streams:
+            self.streams.close()
+            self.streams = None
+            self.changed()
 
     def close(self) -> None:
         """Disconnect from every player and the choice file. The handlers are closures
@@ -173,8 +210,28 @@ class Players:
         self.monitor.cancel()
         if self.streams:
             self.streams.close()
-        self.on_change = lambda: None
+        self.listeners.clear()
         self.manager = self.monitor = self.streams = None
+
+    def changed(self, *_) -> None:
+        """Something about the players changed: what's cached is stale, and the
+        listeners hear once the burst is over."""
+        self.showing = None
+        self.settle()
+
+    def settled(self) -> None:
+        """The burst is over: sample the clocks that need it, once, then tell everyone."""
+        if self.manager is None:
+            return
+        if self.resample:
+            for p in self.all():
+                if p.props.player_instance in self.resample:
+                    self.position(p, ask=True)
+            self.resample.clear()
+            if self.keep_clock:
+                self.save_clock()
+        for fn in list(self.listeners):
+            fn()
 
     def on_appeared(self, _manager, name):
         self.manage(name, new=True)
@@ -188,12 +245,13 @@ class Players:
             return
         self.listen(player, "playback-status", self.on_status)
         self.listen(player, "metadata", self.on_metadata)
+        self.listen(player, "seeked", self.on_seeked)
         self.manager.manage_player(player)
         if player.props.playback_status == PLAYING:
             self.started[player.props.player_instance] = time.monotonic()
             if new:
                 self.choose(player.props.player_instance, notify=False)
-        self.on_change()
+        self.changed()
 
     def all(self) -> list:
         return list(self.manager.props.players) if self.manager else []
@@ -203,11 +261,13 @@ class Players:
         these can be picked. Browsers and Electron apps keep a player registered
         while nothing plays (Ferdium's sits Stopped with no track): picking that
         would leave nothing in the bar and no tabs to pick another with."""
-        return [p for p in self.all() if self.showable(p)]
+        if self.showing is None:
+            self.showing = [p for p in self.all() if self.showable(p)]
+        return self.showing
 
     def showable(self, player) -> bool:
         try:
-            return player.props.playback_status in (PLAYING, PAUSED) and bool(track(player)["title"])
+            return player.props.playback_status in (PLAYING, PAUSED) and bool(self.track(player)["title"])
         except GLib.Error:
             return False
 
@@ -248,36 +308,47 @@ class Players:
                             "app": identity(owner), "owner": owner.props.player_instance})
         return out
 
-    def position(self, player, persist: bool = False) -> float | None:
+    def position(self, player, ask: bool = False, reported: float | None = None) -> float | None:
         """Seconds into the track, or None if the player can't say.
 
-        Firefox/Zen sometimes stop reporting it (after a replay, or a pause and
-        resume): Position stands still, usually at 0, while the video plays on.
-        Once a playing player's position stands still for FROZEN_AFTER, keep time
-        ourselves from the last position it did report, until it moves again.
+        Mostly our own clock: the last position the player gave, counted on while it
+        plays. The player is asked (get_position: a blocking round trip to the app,
+        since Position isn't in the property cache) when `ask` says so (a play, pause
+        or track change just settled), when `reported` brings a position (its Seeked
+        signal), when its play state differs from the clock's, and otherwise at most
+        every SAMPLE_EVERY, to catch what no signal tells: a drift, or Firefox/Zen
+        stopping to report. They sometimes do (after a replay, or a pause and resume):
+        Position stands still, usually at 0, while the video plays on. Once a playing
+        player's position has stood still for FROZEN_AFTER, keep time ourselves from
+        the last position it did report, until it moves again.
         The bar feed samples this on every play/pause and track change and keeps
-        it in CLOCK, so a panel opened later picks up where it stands."""
+        it in CLOCK, so a Players started later picks up where it stands."""
         info = self.track(player)
-        try:
-            reported = player.get_position() / 1e6
-        except GLib.Error:
-            reported = None
         if self.clocks is None:
-            try:
-                self.clocks = json.loads(CLOCK.read_text())
-            except (OSError, ValueError):
-                self.clocks = {}
+            self.load_clock()
         instance = player.props.player_instance
         playing = player.props.playback_status == PLAYING
         now = time.time()
+        length = info["length"]
         key = f"{info['title']}\n{info['url']}"
         c = self.clocks.get(instance)
+        if c and c.get("key") == key and not ask and reported is None and playing == c["playing"] \
+                and now < c.get("ask_at", 0.0):
+            if c["rep"] is None and not length:
+                return None
+            pos = c["pos"] + (now - c["at"] if playing else 0)
+            return min(pos, length) if length else pos
+        if reported is None:
+            try:
+                reported = player.get_position() / 1e6
+            except GLib.Error:
+                reported = None
         if not c or c.get("key") != key:  # a new track: start fresh
             c = {"key": key, "pos": reported or 0.0, "at": now, "playing": playing,
                  "rep": reported, "rep_at": now, "lost": False}
         estimate = c["pos"] + (now - c["at"] if c["playing"] else 0)
-        length = info["length"]
         moved = reported is not None and (c["rep"] is None or abs(reported - c["rep"]) > 0.05)
+        again = SAMPLE_EVERY
         if playing and not c["playing"] and length and c["pos"] >= length - 2:
             pos = 0.0  # played again from the end
             c.update(rep=reported, rep_at=now, lost=False)
@@ -290,6 +361,7 @@ class Players:
             # (a real jump back to the start shows itself by counting up from there)
             c.update(rep=reported, rep_at=now, lost=True)
             pos = estimate
+            again = RECHECK
         elif moved:
             c.update(rep=reported, rep_at=now, lost=False)
             pos = reported
@@ -300,37 +372,62 @@ class Players:
             pos = estimate if c["lost"] else reported
         if length:
             pos = min(pos, length)
-        c.update(pos=pos, at=now, playing=playing)
+        c.update(pos=pos, at=now, playing=playing, ask_at=now + again)
         self.clocks[instance] = c
-        if persist:
-            try:
-                CLOCK.write_text(json.dumps(self.clocks))
-            except OSError:
-                pass
         return pos
+
+    def load_clock(self) -> None:
+        """CLOCK, less the players that are gone (their names carry PIDs: they'd pile up)."""
+        try:
+            saved = json.loads(CLOCK.read_text())
+        except (OSError, ValueError):
+            saved = {}
+        here = {p.props.player_instance for p in self.all()}
+        self.clocks = {k: v for k, v in saved.items() if k in here}
+
+    def save_clock(self) -> None:
+        try:
+            CLOCK.write_text(json.dumps(self.clocks or {}))
+        except OSError:
+            pass
 
     def seeked(self, player, pos: float):
         """We just asked the player to go to pos: our clock goes there too, in case
-        the player still isn't reporting."""
+        the player still isn't reporting, and is trusted over it for a while (it
+        reports the old spot for a moment)."""
         c = (self.clocks or {}).get(player.props.player_instance)
         if c:
-            c.update(pos=pos, at=time.time())
+            c.update(pos=pos, at=time.time(), ask_at=time.time() + SAMPLE_EVERY)
+
+    def on_seeked(self, player, position):
+        """The player says it jumped: that position is the clock's, as if asked."""
+        self.position(player, reported=position / 1e6)
+        if self.keep_clock:
+            self.save_clock()
+        self.changed()
 
     def track(self, player) -> dict:
-        """track(), with what the player has since forgotten filled back in.
-        Firefox/Zen drop mpris:artUrl and mpris:length from a track's metadata
-        (after a pause and resume, say), so remember them per track. The memory
-        is a runtime file: the bar feed is always running, so a panel opened
-        later still knows."""
-        info = track(player)
+        """track(), with what the player has since forgotten filled back in, kept until
+        its metadata changes. Firefox/Zen drop mpris:artUrl and mpris:length from a
+        track's metadata (after a pause and resume, say), so remember them per track.
+        The memory is a runtime file: the bar feed is always running, so a Players
+        started later still knows."""
+        instance = player.props.player_instance
+        info = self.tracks.get(instance)
+        if info is None:
+            info = self.tracks[instance] = self.remembered(instance, track(player))
+        return info
+
+    def remembered(self, instance: str, info: dict) -> dict:
         key = f"{info['title']}\n{info['url']}"
         if not self.known_loaded:
             try:
-                self.known = json.loads(KNOWN.read_text())
+                saved = json.loads(KNOWN.read_text())
             except (OSError, ValueError):
-                self.known = {}
+                saved = {}
+            here = {p.props.player_instance for p in self.all()}
+            self.known = {k: v for k, v in saved.items() if k in here}
             self.known_loaded = True
-        instance = player.props.player_instance
         seen = self.known.get(instance, {})
         if seen.get("key") != key:
             seen = {"key": key}
@@ -344,11 +441,14 @@ class Players:
             info["art"] = youtube_thumb(info["url"])
         if seen != before or instance not in self.known:
             self.known[instance] = seen
-            try:
-                KNOWN.write_text(json.dumps(self.known))
-            except OSError:
-                pass
+            self.save_known()
         return info
+
+    def save_known(self) -> None:
+        try:
+            KNOWN.write_text(json.dumps(self.known))
+        except OSError:
+            pass
 
     def current(self):
         players = self.shown()
@@ -373,27 +473,38 @@ class Players:
         except OSError:
             pass
         if notify:
-            self.on_change()
+            self.settle()
 
     def on_metadata(self, player, _meta):
-        self.position(player, persist=self.keep_clock)
-        self.on_change()
+        instance = player.props.player_instance
+        self.tracks.pop(instance, None)
+        self.resample.add(instance)
+        self.changed()
 
     def on_status(self, player, status):
-        self.position(player, persist=self.keep_clock)
+        instance = player.props.player_instance
+        self.resample.add(instance)
         if status == PLAYING:
-            self.started[player.props.player_instance] = time.monotonic()
-            self.choose(player.props.player_instance, notify=False)
-        self.on_change()
+            self.started[instance] = time.monotonic()
+            self.choose(instance, notify=False)
+        self.changed()
 
     def on_vanished(self, _manager, player):
-        self.started.pop(player.props.player_instance, None)
+        instance = player.props.player_instance
+        self.started.pop(instance, None)
+        self.tracks.pop(instance, None)
+        self.resample.discard(instance)
         self.handlers = [(obj, h) for obj, h in self.handlers if obj is not player]
-        self.on_change()
+        forget(instance)
+        if self.known.pop(instance, None) is not None:
+            self.save_known()
+        if self.clocks and self.clocks.pop(instance, None) is not None and self.keep_clock:
+            self.save_clock()
+        self.changed()
 
     def on_choice_file(self, *_):
         instance = read_choice()
         if instance and instance != self.chosen and any(
                 p.props.player_instance == instance for p in self.shown()):
             self.chosen = instance
-            self.on_change()
+            self.changed()

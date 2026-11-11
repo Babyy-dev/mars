@@ -4,6 +4,8 @@ wraps the result as textures.
 """
 
 import colorsys
+import threading
+from collections import OrderedDict
 
 from gi.repository import Gdk, GLib
 from PIL import Image, ImageEnhance, ImageFilter, ImageStat
@@ -11,6 +13,7 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageStat
 from .common import art_file, log
 
 ART_PX = 72
+ART_KEEP = 3           # covers kept decoded (~250 KB each), so reopening on a track shows it at once
 BACKDROP_MAX = 0.35    # mean luminance the backdrop may reach (dark theme)
 BACKDROP_SOURCE = 160  # px: the cover is shrunk to this, then...
 BACKDROP_BLUR = 22     # px: ...blurred this much, once, when it loads, so only colour
@@ -51,11 +54,51 @@ def texture(img: Image.Image) -> Gdk.Texture:
                                  GLib.Bytes.new(img.tobytes()), img.width * 4)
 
 
+_made = OrderedDict()  # art_key -> what load_art made of it, newest last
+_made_lock = threading.Lock()
+
+
+def art_key(url: str, path, dark: bool, scale: int) -> tuple:
+    """A cover as made: browsers reuse a file name for the next track's art, so the
+    file's time is part of it."""
+    try:
+        stamp = path.stat().st_mtime_ns if path else 0
+    except OSError:
+        stamp = 0
+    return url, stamp, dark, scale
+
+
+def cached_art(url: str, dark: bool, scale: int):
+    """What load_art made of this cover lately, or None (any thread)."""
+    key = art_key(url, art_file(url, fetch=False), dark, scale)
+    with _made_lock:
+        made = _made.get(key)
+        if made:
+            _made.move_to_end(key)
+        return made
+
+
 def load_art(url: str, dark: bool, scale: int):
     """Blocking (worker thread): (art texture, backdrop texture, accent) or None."""
     path = art_file(url)
     if not path:
         return None
+    key = art_key(url, path, dark, scale)
+    with _made_lock:
+        made = _made.get(key)
+    if made:
+        return made
+    made = make_art(path, dark, scale)
+    if made:
+        with _made_lock:
+            _made[key] = made
+            while len(_made) > ART_KEEP:
+                _made.popitem(last=False)
+    return made
+
+
+def make_art(path, dark: bool, scale: int):
+    """The cover file decoded, squared and sized for the card, with its backdrop and accent."""
     try:
         with Image.open(path) as src:
             if src.mode.startswith("I"):  # 16-bit grey: convert() would clip it to white
