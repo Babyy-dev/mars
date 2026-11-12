@@ -46,13 +46,17 @@ python-icalendar python-recurring-ical-events
 # dictation (projects/mars-dictate): the GPU runtime its models run on, and wtype for
 # typing where the input method can't (the clipboard and emoji panels use it too)
 intel-compute-runtime ocl-icd wtype
+# the inbox (projects/mars-inbox): Rust to build its daemons (cmake, above, builds the
+# call codec into them); alsa-lib for a call's microphone and speakers; ffmpeg records
+# a voice message (Opus in Ogg, as WhatsApp plays it)
+rust alsa-lib ffmpeg
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed
-# by nothing now: rust came in to build anyrun, but someone may want it for themselves.
+# by nothing now.
 # waybar, swayosd and polkit-kde-agent: mars-shell's bar, OSD and polkit agent replaced them.
 # dunst: mars-shell is the notification daemon, and an installed dunst gets D-Bus-started
 # in its place while it restarts. wofi: the launcher replaced it.
-gone: anyrun rust? waybar swayosd polkit-kde-agent dunst wofi
+gone: anyrun waybar swayosd polkit-kde-agent dunst wofi
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin

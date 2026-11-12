@@ -159,6 +159,11 @@ setsid -f projects/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
 # a second when nothing changed. Detached; it reports its own failures and says when it's
 # ready, then starts mars-dictate.service.
 setsid -f projects/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
+# The inbox daemons (projects/mars-inbox, Rust): several minutes the first time, nothing
+# when its source didn't change. Detached; it reports its own failures and moves running
+# daemons onto the new binary. No unit is enabled here: adding an account in the Inbox
+# window enables that service's (mars-inbox@.service), so one nobody uses never runs.
+setsid -f projects/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
 
 # ── Changed since the last run? ──
 # changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)

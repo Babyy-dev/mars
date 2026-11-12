@@ -2,11 +2,25 @@
 
 WhatsApp, Telegram and Gmail as parts of the desktop, not as tabs in a wrapper: a message
 arrives as our notification with the sender's picture and an inline reply, the bar shows
-who's unread, the launcher offers "message Judy", the lock screen shows the count, and the
-full web app opens only when you want it. Background cost measured in tens of MB, not GB.
+who's unread, the launcher offers "message Judy", the lock screen shows the count, calls
+ring as our own pop-up, and conversations open in our own GTK window. No Electron, no
+Chromium, no web app kept loaded. Background cost measured in tens of MB, not GB.
 
-Status (2026-11-12): ideation + research done (below), nothing built. Ferdium stays until
-step 4.
+Status (2026-11-12, evening): WhatsApp is built and running on this laptop, on
+whatsapp-rust: messages, notifications, the bar count, the peek panel, the Inbox window,
+photos and files both ways, and voice calls both ways (README.md says exactly what it
+does and doesn't). Calls were placed and answered on this laptop before anything else
+was built; the call controls in the shell have only been exercised against a stand-in
+daemon so far. Later the same night, against a second phone on USB (adb): texts,
+replies, reactions, a call each way (answered, muted, hung up), voice notes each way,
+edit, delete for everyone and forward were all seen to arrive on that phone, and its
+typing shows here. Not seen: our own "typing…" on that phone (this account hides its
+"last seen and online" from everyone, which may be why; untested with it shown).
+Telegram and Gmail are not started. Ferdium is still installed and still
+bound to SUPER+C: it goes when the user says the replacement holds.
+
+Measured here: the WhatsApp daemon rests at about 25 MB (PSS; 17 MB before calls were
+linked in), against 1.63 GB for Ferdium with three services.
 
 ## Why Ferdium can't be made to do this
 
@@ -28,170 +42,213 @@ live WebSocket in the page; closing it stops notifications). Any plan that keeps
 app as the thing that listens has a ~500 MB floor per chat service, whatever the engine.
 The only way to a small background is to stop listening with a browser.
 
-## The shape: listeners and views
+## The shape: daemons, and one window
 
-Two tiers, so each service's background cost is a listener, not a web page.
+**Daemons** (always on, small, no UI): one per protocol, each speaking the service's own
+protocol with its own local store. They know what arrived (sender, text, media, chat,
+unread counts), and they send, mark read, react, download media and place or answer
+calls. Each exposes the same D-Bus interface (`org.mars.Inbox.<Service>`: chats,
+messages, send, signals for new message / unread / call), so mars-shell and anything we
+write later talk to one shape and never to a protocol library.
 
-**Listeners** (always on, one small daemon, `mars-inbox --daemon`): speak each service's
-protocol just enough to know what arrived: sender, text, picture, chat id, unread counts,
-and to send a short reply and mark read. They feed mars-shell: notifications (through our
-own daemon, so app name, icon, grouping and actions are ours), unread state for the bar,
-lock screen and launcher, and a "peek" list of conversations.
+**mars-shell** owns everything you see between conversations: notifications (our daemon,
+so name, icon, grouping, actions and inline reply are ours), bar unread, peek, launcher
+rows, lock screen, call pop-up.
 
-**Views** (on demand): the real web app, in a Chromium app-mode window with a persistent
-profile, opened from a notification, the bar or SUPER+C, at the conversation that was
-clicked. Closed again after N minutes unfocused, because the listener covers notifications.
-When no view is open the sites cost nothing.
+All daemons are Rust, one cargo workspace, one binary (`mars-inbox <service>`), one
+process per service: shared code for the D-Bus interface and the store, and still crash
+isolation and a memory cap per service. Decided 2026-11-12 (user: always-on code should
+not be Python).
+
+**The Inbox window** (a full app window for all services, not a panel; on demand, own
+process, exits when closed): chat list, conversation,
+composer, in GTK4 with the shared design system. Opens at the conversation that was
+clicked. Its own process because a long conversation holds a lot of textures, and none of
+that should stay resident after the window closes.
 
 Per service:
 
-| | Listener | ToS | Listener RAM (est.) | Calls |
+| | Daemon | ToS | RAM (est., unmeasured) | Calls |
 |---|---|---|---|---|
-| Gmail | IMAP IDLE (app password), later Gmail API + Pub/Sub pull for snippets/labels | sanctioned | ~25 MB | n/a |
-| Telegram | Telethon in Python (own api_id), or tdlib via tdjson if we want its chat cache | welcomed; established accounts only | 50–150 MB | web app or phone |
-| WhatsApp | whatsmeow (Go) as a linked device, over a Unix socket | **forbidden; bans happen** | 20–50 MB | receive + decline only |
+| Gmail | Rust, IMAP IDLE + SMTP (app password); Gmail API later for labels/snippets | sanctioned | ~5–10 MB | n/a |
+| Telegram | Rust; grammers (pure Rust MTProto) if it covers what we need, else tdlib through its C interface. Decided by a spike | welcomed; established accounts, own api_id | 50–150 MB | later (tgcalls), phone until then |
+| WhatsApp | Rust, on whatsapp-rust, as a linked device | **forbidden; bans happen** | 15–50 MB | native audio + video, see below |
 
-WhatsApp is the hard case and gets its own section. Google Messages: the only library
-(libgm) has been broken for new pairings since 2026-08; skip. Discord: user-account
-automation is forbidden in writing; a view only, if at all.
+Background total: ~100–200 MB against 1.6 GB today.
 
-Background total with all three listeners: ~100–200 MB, against 1.6 GB today. With
-WhatsApp kept as a live web page instead (the no-risk option): ~700 MB.
+## What still wants a web renderer (not a browser)
 
-## The view engine
+- **HTML email bodies.** A WebKitGTK view (`webkitgtk-6.0`, GTK4) created for the one
+  message being read: JavaScript off, remote images blocked until asked, web process gone
+  when the message closes. Plain-text mail never creates one.
+- **Nothing else.** Link previews are an image and two strings. Media is GStreamer or
+  GdkTexture. Calls are the daemon plus PipeWire.
 
-Calls decide it. WhatsApp Web calls work in Chrome, Edge, Safari and Firefox; WhatsApp
-also gates calling on Chrome detection, so an unknown engine with WebRTC isn't enough.
+What the native window won't have at first: WhatsApp status, channels, communities,
+polls, payments; Telegram bots' web apps, stories. For those: the phone, or "Open in
+browser", which opens the site in the normal browser (Zen). We don't manage a second one.
 
-- **System Chromium, `--app=URL`, one shared profile for all three sites** (chosen).
-  Pays browser + GPU process (~360 MB) once, and only while a view is open. Current
-  engine, calls work, nothing to build. Per-site `app_id` for Hyprland rules comes from
-  installed-PWA ids or one profile per site (then ~360 MB each; not worth it).
-  Limits, and what covers them: notifications arrive as "Chromium" with the origin in the
-  body (hard-coded in Chromium's Linux bridge), so our daemon re-attributes by origin and
-  drops them while the listener for that service is up. Memory Saver never discards
-  app-mode windows (they're the active tab of their window), so "discard" is "close the
-  window", which is fine once the listener holds notifications. Unread counts, if ever
-  needed from the page, come from the window title ("(3) WhatsApp", "Inbox (5)") via
-  Hyprland events, or over `--remote-debugging-pipe`.
-- **Qt WebEngine (PySide6)**: the leanest Chromium: GPU and network run in-process,
-  `setNotificationPresenter` hands us title/body/icon/origin, `setLifecycleState(Discarded)`
-  is a real discard that keeps the view. Chromium ~140 vs 156. The fallback if app-mode
-  Chromium's limits bite; not first, because with listeners we don't need its two extras.
-- **WebKitGTK 6.0**: GTK-native, could sit inside mars-shell panels, notifications and
-  user scripts first-class. But Arch's 2.54 build has WebRTC compiled out (upstream
-  default); the new LibWebRTC backend is planned for 2.56 (~March 2027). WhatsApp also
-  ignores a custom UA on whatsapp.com unless site-specific quirks are off, and nags for the
-  Mac app. Re-evaluate at 2.56. Not for WhatsApp before then.
-- **Electron**: Chromium plus the two extra processes we're removing. No.
-- **Native Telegram Desktop**: ~340 MB idle, heavier than Telegram Web K in a shared
-  Chromium. Not needed once the listener exists.
+## Calls
 
-What we don't gain: the web app itself is no faster, and while it's open it costs what the
-site costs. The gains are the background floor and that everything around the page is ours.
+Corrected: open-source WhatsApp calling exists at the protocol level since 2026.
 
-## WhatsApp
+- **whatsapp-rust** (oxidezap, MIT, active daily): v0.7.0 (2026-08-07) added the media
+  path. 1:1 voice in and out "against the official WhatsApp app", 1:1 video (it carries
+  H.264; we encode and decode), group calls and call links. MLow codec ported from a
+  reverse-engineered reference, Opus as an option. `examples/voip-cli` is a working
+  client: `loopback`, `listen [accept]`, `call <jid>`, audio through cpal (ALSA, so
+  pipewire-alsa here). An October 2026 issue from a user running it in production reports
+  audio working both ways with one flaw (start of each talkspurt clipped at the Android
+  receiver), closed the next day.
+- **meowcaller** (purpshell, MIT, pure Go, sits on stock whatsmeow): in and out, audio
+  with MLow, video, upgrade and downgrade mid-call; group calls marked experimental; Opus
+  fallback in progress.
+- whatsmeow itself, Baileys and mautrix-whatsapp still have signalling only.
+- Known failures in whatsapp-rust, all recent: outbound calls with no inbound audio,
+  about 1 in 4 by one report (#1098, fix merged 2026-10-23, its author says unproven);
+  group calls silent after rekey (#1710). Expect to hit bugs.
+- The Linux WhatsApp wrappers with calls (ZapZap, Whatsie, Ferdium) get them from the
+  embedded web page; none is protocol-level.
 
-whatsmeow is what mautrix-whatsapp and Beeper use; a quiet personal linked device is the
-best case. But in 2025 Meta's "unauthorized tools" warning hit whatsmeow-linked accounts
-that only read messages, and some were banned (whatsmeow #810, closed "not planned").
-Low probability, and the cost is the personal number's WhatsApp. It can't be the default,
-and it can't be decided for Judy.
+Verified here (2026-11-12), with the library's own `voip-cli` on the linked account: an
+incoming call answered, sound both ways, media up 1.5 s after answering; an outgoing call
+answered on the other phone, ended cleanly by the peer. One early incoming call, placed
+right after pairing while history was still syncing, never reached the tool. That picked
+the library: Rust, calls built in. Video is not attempted: a video call is answered with
+sound only, and group calls are left to the phone (#1710).
 
-So: WhatsApp has two listener modes, chosen per machine (gitignored config, setup.sh
-writes the safe default):
+Not solved: echo. Nothing cancels the speakers out of the microphone, so on the laptop's
+own speakers the other side may hear themselves; headphones avoid it. PipeWire's
+echo-cancel module in front of the daemon's microphone is the likely fix.
 
-- `web`: WhatsApp Web stays loaded in its own Chromium window as the listener, in a
-  systemd scope with `MemoryHigh` so cold pages go to zswap instead of RAM. A small
-  extension (`--load-extension`, content script + native messaging to the daemon) reads
-  new messages and unread counts from the page, so notifications, badges and peek work the
-  same as the other services. Inline reply through the page's composer is possible but
-  fragile; start without it. Floor ~400–500 MB, zero ban risk, no code in the protocol.
-- `linked`: whatsmeow sidecar. Everything the other services have, plus "incoming call
-  from X" with Decline (whatsmeow can reject, not answer). Handle `TemporaryBan` and
-  `LoggedOut` events by falling back to `web` and saying so. Opt in, with the risk
-  spelled out in the panel, not buried.
+Call UI, as built: the daemon rings (its own two-note ring; not under Do Not Disturb or
+for a muted chat) and sends a notification with Answer and Decline; the shell shows a
+card under the bar's inbox icon for as long as the call lasts (Answer / Decline, then
+the time, Mute, Hang Up). Still to do: microphone and output chosen in the Sound panel
+(it uses the session's defaults), other audio lowered as mars-dictate does it, video.
 
-Calls in either mode: the phone, or the WhatsApp Web view (Chromium, mic/camera
-permission granted once). An incoming call in `linked` mode shows a pop-up with
-"Open WhatsApp" and "Decline".
+## WhatsApp: the risk that doesn't go away
 
-## What the listeners make possible (the point of all this)
+Every unofficial client breaks WhatsApp's terms, whatever the library. In 2025 Meta's
+"unauthorized tools" warning hit whatsmeow-linked accounts that only read messages, and
+some were banned (whatsmeow #810). Calling from an unofficial client is newer and has
+less history. Low probability; the cost is the personal number's WhatsApp.
+
+- Pairing is the consent: the service is off until someone scans the QR in the panel, and
+  the panel says the risk in one plain sentence first. Nothing is decided for Judy.
+- The daemon handles `TemporaryBan` and `LoggedOut`: stop, say so, don't retry in a loop.
+- Behave like a person's device: no bulk reads, no presence spam, sane client identity,
+  library kept current (stale protocol versions are a known ban trigger).
+- First pairing for the call spike: a second number if one is around.
+
+## Other services
+
+Same daemon interface for each; what differs is whether the service allows it.
+
+| Service | Route | Standing | Notes |
+|---|---|---|---|
+| Any IMAP mail, Outlook.com | IMAP IDLE (Outlook: OAuth2, no app passwords since 2024) | sanctioned | same daemon as Gmail |
+| Matrix, IRC, XMPP | open protocols | sanctioned | |
+| Mastodon, Bluesky | official notification APIs | sanctioned | |
+| SMS | KDE Connect to the phone | sanctioned | RCS send falls back to SMS |
+| Slack | our own Slack app, Socket Mode, user scopes (`im:history` etc.) | sanctioned | install is the gate: any member can by default, employers often require admin approval. Documented unread counts are DMs only; channels we compute from `last_read` |
+| Slack, without approval | browser session token (xoxc + cookie) | grey | undocumented; no account bans found, but Enterprise admins get anomaly alerts and can kill the session. Not on an employer workspace |
+| Signal | presage (Rust) as linked device | grey, tolerated | no enforcement history against clients; Flare is the GTK prior art |
+| Telegram | tdlib | welcomed | above |
+| WhatsApp | whatsapp-rust | forbidden, bans happen | above |
+| Instagram, Messenger, LinkedIn, X, Teams, Google Chat | mautrix libraries, browser cookies | grey to forbidden | Instagram and LinkedIn actively detect; libraries carry "may get banned" warnings. Browser tab |
+| Discord | user token | forbidden, suspensions documented through 2026-11 | mostly on sending. The sanctioned path: the official client's local IPC socket with our own app gives new-message notifications only, no counts, and only while that client runs. So Discord is a browser tab, or nothing |
+| Google Messages | libgm | fragile | pairing broke 2026-08 |
+| iMessage | needs a Mac | no | |
+
+## What the daemons make possible (the point of all this)
 
 - **Notification**: sender's picture, service shown as the app, inline reply field,
   actions per service (Gmail: archive, mark read; chats: mark read, mute 1 h). Our daemon
   already does actions and images; inline reply is a new hint we define, since we own
   both ends.
 - **Bar**: unread per service; click opens a peek popover: conversations with unread,
-  last line, picture; click one opens the view at that chat
-  (`web.whatsapp.com/send?phone=`, `web.telegram.org/k/#<peer>`, `mail.google.com/mail/u/0/#all/<hex>`).
+  last line, picture; click one opens the Inbox window at that chat.
 - **Launcher**: state-aware rows, "message <name>" with the text typed inline, "reply to
   <last sender>".
 - **Lock screen**: counts, and the last message's sender if the user wants it.
 - **Focus**: our DND, per service, with schedules, instead of Ferdium's.
-- **Calls**: incoming-call pop-up (WhatsApp `linked` mode; Telegram via tdlib events).
-- **Later**: a compose popover for short replies without opening the view; search across
+- **Calls**: incoming-call pop-up with Answer and Decline, and a small call window.
+- **Later**: a compose popover for short replies without opening the window; search across
   services in the launcher; the whole thing is also what a future phone-like UI would read.
 
 ## Background RAM, the full list of levers
 
-1. Listeners instead of pages (the big one: 1.6 GB → ~0.1–0.2 GB).
-2. Views close after N minutes unfocused; reopen is a Chromium cold start (3–5 s for
-   WhatsApp Web with the session kept). If that grates, keep the browser process warm
-   with an `about:blank` window (~360 MB) for a while after the last close.
-3. Every view in its own systemd scope (`systemd-run --user --scope`), with `MemoryHigh`
-   on the WhatsApp `web`-mode window so reclaim compresses cold pages into zswap. Chromium
-   has no Linux memory-pressure monitor, so this is the kernel squeezing it; set the
-   budget from measurement (`memory.current` minus `file` in `memory.stat`), too tight
-   thrashes code pages.
-4. The daemon in its own process, not the mars-shell host: a protocol library stall must
-   not restart the bar. Python + Telethon + aioimaplib ~60–80 MB; whatsmeow sidecar
-   ~30 MB.
-5. Measure with PSS from `/proc/<pid>/smaps_rollup` summed over the tree, never RSS
-   (shared libraries count once). The scope's `memory.current` for the cgroup view.
+1. Daemons instead of pages (the big one: 1.6 GB → ~0.1–0.2 GB).
+2. No UI toolkit in the daemons. GTK, textures and fonts live in mars-shell (already
+   resident) and in the Inbox window (gone when closed).
+3. Stores on disk (SQLite), not in memory: the daemon keeps the connection and a small
+   recent window; the Inbox window pages history from the store.
+4. Media downloaded on view, cached on disk with a size cap, thumbnails only in lists.
+5. Each daemon its own systemd user service with `MemoryHigh`, so a leak is squeezed
+   into zswap and visible, not silently eaten. Never inside the mars-shell host: a
+   protocol stall must not restart the bar.
+6. Idle network: one long-lived connection per service, protocol keepalives only (IMAP
+   re-IDLE every 10 min, WhatsApp and Telegram their own pings). No polling timers.
+7. Measure with PSS from `/proc/<pid>/smaps_rollup`, never RSS; `memory.current` of the
+   service cgroup for the kernel's view.
 
 ## Judy's laptop
 
-- `packages.txt`: `chromium` (already here), `go` if `linked` mode is built, Python libs
-  through the same venv pattern as mars-dictate or AUR packages (`python-telethon`,
-  `python-aioimaplib`), decided when building step 1.
-- whatsmeow builds from setup.sh (Go, gitignored binary); `linked` mode is per-machine
-  config, default `web`.
-- Accounts: app passwords and api_id/api_hash live in a gitignored file under
-  `~/.config/mars/inbox/`; setup.sh creates the file with comments, the panel fills it.
-- Her Gmail is already a (disabled) Ferdium service here; the config is per machine so
-  each laptop lists its own accounts.
+- `packages.txt`: `rust` (or `go`) for the WhatsApp daemon, `tdlib`, `webkitgtk-6.0`,
+  Python IMAP library; decided as each step is built. Daemons build from setup.sh
+  through `build`, outputs gitignored, services enabled there.
+- Accounts are per machine: sessions and app passwords under `~/.local/state/mars/inbox/`
+  and `~/.config/mars/inbox/`, never tracked. A service with no account is not started.
+- Her Gmail is a disabled Ferdium service here; each laptop lists its own accounts.
 
 ## Order
 
-0. **Stop the bleeding in Ferdium** (ten minutes, reversible): launch through uwsm-app
-   (own scope), Sentry off, resume reload off, delete the three dead services,
-   hibernation on for Gmail only.
-1. **Gmail listener** (IMAP IDLE): no risk, smallest, proves the whole pipeline:
-   daemon, notification with actions, bar count, peek, deep link into a Chromium app
-   window. Gmail leaves Ferdium.
-2. **Telegram listener** (Telethon first; tdlib if the chat cache earns it). Telegram
-   leaves Ferdium.
-3. **Views**: the Chromium app-window launcher in mars-shell (shared profile, scope per
-   window, auto-close, origin-based notification dedupe), SUPER+C becomes "open the peek
-   / last service".
-4. **WhatsApp**: `web` mode first (extension bridge). Ferdium goes. Then `linked` mode as
-   an opt-in, if wanted here.
-5. **Widgets**: inline reply, launcher rows, lock screen, focus modes, compose popover.
-6. **Revisit the engine**: WebKitGTK 2.56 (GTK-native views inside the shell) or Qt
-   WebEngine (discard API) if app-mode Chromium's limits bite.
+Done: the call spike (1), the daemon core and WhatsApp messages (2), the Inbox window
+(3), WhatsApp calls in the shell (4, sound only).
+
+Next:
+
+- **Living with it**: a few days of WhatsApp through this instead of Ferdium, fixing
+  what that turns up. Then SUPER+C opens the Inbox, and Ferdium's WhatsApp service goes.
+- **Telegram**, on the same interface. Checked 2026-11-12: `grammers` 0.12.0 (2026-11-08,
+  on crates.io, pure Rust on tokio) has what the daemon needs: sign-in by code and 2FA
+  password, a session file, an updates stream with gap filling, send, media up and down,
+  dialogs, mark as read, edit and delete events. Unread counts and mute state come from
+  the raw dialog; read receipts and typing only as raw updates. Known trouble: its
+  `catch_up` after listing dialogs can stall updates for minutes (#32, leave it off and
+  resync dialogs on reconnect) and a rare panic after weeks (#29; the unit restarts it).
+  tdlib is the fallback and worse to ship (`tdlib-rs` pins a libtdjson the AUR package
+  doesn't match). Needs from you: an api_id and api_hash from my.telegram.org, then the
+  login code. Telegram's terms for unofficial clients: don't hide read receipts or typing,
+  and don't call it "Telegram".
+- **Gmail**: `async-imap` 0.12 over `tokio-rustls`, signed in with an app password (still
+  offered for personal accounts with 2-Step Verification, no end date announced; OAuth
+  would need a Google Cloud project and re-signs in hourly). One connection idling on
+  INBOX; it wakes for every tab, so each wake asks `X-GM-RAW "category:primary"` to tell
+  what's worth a notification. The password is read from a file or the keyring, never
+  pasted anywhere. HTML bodies in a WebKitGTK view that is thrown away when closed;
+  `mail-parser` to read, `lettre` to send.
+- **Widgets**: launcher rows ("message Judy"), the lock screen's count, focus modes,
+  search across services.
+- WhatsApp's gaps: sending reactions, stickers, voice notes recorded here, video calls,
+  echo cancelling on calls, choosing the call's microphone and output.
+- Ferdium hygiene (launch through uwsm-app, Sentry off, resume reload off) was never
+  done and isn't worth doing now: it is on its way out.
 
 ## Open risks
 
-- WhatsApp changes its web UA allowlist or DOM without notice; `web` mode's extension
-  needs a maintenance habit. `linked` mode carries the ban risk above.
-- Telegram "observes" accounts on third-party clients; use only long-established accounts
-  and our own api_id, never a copied one.
+- The WhatsApp ban risk above. Also: whatsapp-rust is pre-1.0 with breaking releases and
+  pins a nightly toolchain; pin a commit, update deliberately.
+- Call quality is someone else's reverse-engineered codec. The spike decides whether it
+  is good enough to be the only way to take a call on the desktop.
+- Building a conversation UI is the big cost of this revision: weeks, not days, and it is
+  ours to maintain. The interface between daemon and UI keeps that from being rewritten
+  per service.
+- Telegram "observes" accounts on third-party clients; long-established accounts and our
+  own api_id only.
 - Gmail IMAP IDLE drops at ~29 minutes and on NAT timeouts: re-IDLE every 10 minutes,
-  TCP keepalive on. Passkey-only Google logins work in Chromium (not in WebKitGTK).
-- Duplicate notifications while a view is open: drop Chromium's by origin when the
-  service's listener is up; when the view is focused, show neither.
-- Chromium's app-mode `app_id` on Wayland: verify what Hyprland sees before writing rules.
+  TCP keepalive on.
 
 ## Research notes (2026-11-12)
 
@@ -224,3 +281,10 @@ permission granted once). An incoming call in `linked` mode shows a pop-up with
   for small native clients with dock badges; Flare (Signal linked device, GTK4).
 - Matrix route (Tuwunel + mautrix bridges + own client): ~400 MB, same libraries, same
   ban risk; one uniform API but nothing we need that the direct listeners don't give.
+- Calls (second pass): whatsapp-rust releases page (v0.6.0 signalling only, v0.7.0 media
+  path, PRs #918 voice, #1024 video, #1130 group); issue #1615 (talkspurt clipping);
+  purpshell/meowcaller README; fenleon/whatsmeow-voip (spec from whatsapp-rust, Go crypto
+  only so far). Cloned whatsapp-rust at baa3cfa (2026-11-11) into
+  `~/.cache/mars-inbox-spike/`; toolchain pin nightly-2026-06-16; not built yet.
+- The first revision's view-engine comparison (Chromium app mode, Qt WebEngine,
+  WebKitGTK WebRTC status) is in git history (952bfde) if a web view is ever wanted.

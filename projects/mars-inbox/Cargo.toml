@@ -1,0 +1,31 @@
+[package]
+name = "mars-inbox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# One binary, one process per service: `mars-inbox whatsapp`, later `telegram`, `gmail`.
+[dependencies]
+anyhow = "1"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+# Rides on the SQLite that whatsapp-rust already builds in (libsqlite3-sys 0.38).
+rusqlite = "0.40"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+futures-util = { version = "0.3", default-features = false }
+# Same version and features as whatsapp-rust uses, so it is one copy in the binary.
+ureq = { version = "3.3", default-features = false, features = ["rustls"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+# Pre-1.0 with breaking releases: pinned to a commit, moved deliberately.
+# calls: its own codec (MLOW) and the native relay; Opus (built in) for peers that offer only that
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "baa3cfa0f1b1cb11a8e8096eb2724fb88202f701", features = ["voip"] }
+# the microphone and the speakers, for calls (ALSA, which PipeWire serves)
+async-channel = "2"
+cpal = "0.18"
+ringbuf = "0.6"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

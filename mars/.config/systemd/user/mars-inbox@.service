@@ -1,0 +1,27 @@
+# mars-inbox: one small daemon per messaging service (projects/mars-inbox), %i being the
+# service: mars-inbox@whatsapp. Nothing enables one here: adding the account in the Inbox
+# window does (and removing it disables it), so a service nobody uses never runs.
+# Exit 3 is "logged out" (the phone unlinked us) and 4 "nobody paired": neither is retried.
+[Unit]
+Description=Inbox: %i
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=MARS_INBOX_UNIT=%n
+ExecStart=%h/.local/bin/mars-inbox %i
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=3 4
+# measured ~17 MB at rest; a history sync or a call is the peak. Past this it's leaking:
+# the kernel reclaims hard before it grows on
+MemoryHigh=96M
+MemoryMax=256M
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target
