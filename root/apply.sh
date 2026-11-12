@@ -167,7 +167,9 @@ fi
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
 /etc/mars/vscode-patch
 
-# udev: power/charge-limit permissions for mars-power (root/etc/udev/rules.d)
+# udev: power/charge-limit permissions for mars-power, Wi-Fi power save on battery, the card
+# reader's sleep (root/etc/udev/rules.d; the power_supply trigger below also sets the Wi-Fi's
+# state now, and the last one replays "add" for the card reader and what hangs off it)
 rules=0
 for src in root/etc/udev/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && rules=1
@@ -176,6 +178,10 @@ if [ $rules = 1 ]; then
   udevadm control --reload
   udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=platform-profile --subsystem-match=powercap
   udevadm trigger --action=bind --subsystem-match=platform --property-match=DRIVER=samsung-galaxybook
+  for dev in /sys/bus/usb/devices/*; do
+    [ "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" = 05e3:0747 ] &&
+      udevadm trigger --action=add --parent-match="$dev"
+  done
 fi
 
 # hwdb: Fn+F5 as F21, so it gets through keyd (root/etc/udev/hwdb.d)

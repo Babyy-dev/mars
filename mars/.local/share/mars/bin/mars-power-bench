@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Measure what the laptop draws while it does one thing, so a power change can be judged
+by numbers: run it before the change and after, same label, same activity.
+
+    mars-power-bench LABEL [SECONDS] [--wait N] [--note TEXT] [--quiet]
+    mars-power-bench --list [LABEL]
+
+It waits N seconds (default 10: time to take your hands off, or start the video), then
+samples for SECONDS (default 120) and prints the averages next to the last run with the
+same label. Every run is kept in ~/.local/state/mars/power-bench.jsonl. While it measures
+it holds off the idle timers (a dimmed or locked screen would be a different test) and
+ends with a notification (--quiet: none).
+
+Labels are yours; the usual three are "idle" (a still screen, nothing touched), "video"
+and "scroll". Run it on battery: the battery's own reading is the only one that covers the
+whole machine (screen, Wi-Fi, SSD), and it says nothing useful while charging.
+
+What it reads, all without root:
+  battery W    current x voltage from the battery (the whole machine)
+  package W    the CPU chip's energy counter (cores + graphics + memory controller)
+  deep idle    share of the time the whole chip was in its lowest-power state (PC10);
+               near 0% with a still screen means something is holding it awake
+  core idle    share of the time the cores spent in each idle state
+  GPU idle     share of the time the graphics engines were powered down (RC6)
+  wakeups      interrupts and context switches per second, and what caused the most
+  busiest      the processes that used the most CPU; "came and went" is CPU time of
+               processes that started or ended during the run (a build, a script), which
+               no per-process reading can name
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CPU = Path("/sys/devices/system/cpu")
+RAPL = Path("/sys/class/powercap/intel-rapl:0/energy_uj")
+PC10 = CPU / "cpuidle/low_power_idle_cpu_residency_us"
+LOG = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mars/power-bench.jsonl"
+BATTERY_EVERY = 5  # s between battery reads: each is a trip to the embedded controller
+TICKS = os.sysconf("SC_CLK_TCK")
+
+
+def read(path, default=""):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return default
+
+
+def num(path, default=None):
+    try:
+        return int(read(path))
+    except ValueError:
+        return default
+
+
+def battery():
+    return next((p for p in sorted(glob.glob("/sys/class/power_supply/BAT*")) if os.path.exists(p + "/capacity")), None)
+
+
+def battery_watts(bat):
+    current, voltage = num(bat + "/current_now"), num(bat + "/voltage_now")
+    return None if current is None or voltage is None else current * voltage / 1e12
+
+
+def on_ac():
+    return any(read(p + "/type") == "Mains" and read(p + "/online") == "1"
+               for p in glob.glob("/sys/class/power_supply/*"))
+
+
+def core_idle():
+    """µs in each idle state, summed over the CPUs."""
+    total = {}
+    for state in glob.glob(str(CPU / "cpu[0-9]*/cpuidle/state*")):
+        name = read(state + "/name")
+        total[name] = total.get(name, 0) + (num(state + "/time") or 0)
+    return total
+
+
+def gpu_idle():
+    return [num(p) or 0 for p in sorted(glob.glob("/sys/class/drm/card*/device/tile*/gt*/gtidle/idle_residency_ms"))]
+
+
+def stat_counters():
+    out = {}
+    for line in open("/proc/stat"):
+        key, _, rest = line.partition(" ")
+        if key in ("intr", "ctxt"):
+            out[key] = int(rest.split()[0])
+        elif key == "cpu":  # user nice system idle iowait irq softirq steal
+            ticks = [int(x) for x in rest.split()[:8]]
+            out["busy"] = sum(ticks) - ticks[3] - ticks[4]
+    return out
+
+
+def interrupts():
+    """Count per interrupt line, named by what's on it."""
+    out = {}
+    with open("/proc/interrupts") as f:
+        ncpu = len(f.readline().split())
+        for line in f:
+            parts = line.split()
+            counts = [int(x) for x in parts[1:1 + ncpu] if x.isdigit()]
+            name = " ".join(parts[1 + len(counts):])[-40:] or parts[0]
+            out[parts[0] + " " + name] = sum(counts)
+    return out
+
+
+def processes():
+    """CPU ticks per process."""
+    out = {}
+    for stat in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            text = open(stat).read()
+        except OSError:
+            continue
+        pid = stat.split("/")[2]
+        comm = text[text.index("(") + 1:text.rindex(")")]
+        fields = text[text.rindex(")") + 2:].split()
+        out[pid + " " + comm] = int(fields[11]) + int(fields[12])
+    return out
+
+
+def settings():
+    monitor = {}
+    try:
+        got = subprocess.run(["hyprctl", "monitors", "-j"], capture_output=True, text=True, timeout=2).stdout
+        m = next((m for m in json.loads(got) if m["name"].startswith("eDP")), None) or {}
+        monitor = {"refresh": round(m.get("refreshRate", 0)), "vrr": m.get("vrr")}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    backlight = next(iter(glob.glob("/sys/class/backlight/*")), "")
+    brightness, top = num(backlight + "/brightness"), num(backlight + "/max_brightness")
+    wifi = ""
+    try:
+        for dev in os.listdir("/sys/class/net"):
+            if os.path.isdir(f"/sys/class/net/{dev}/wireless"):
+                wifi = subprocess.run(["iw", "dev", dev, "get", "power_save"], capture_output=True,
+                                      text=True, timeout=2).stdout.strip().removeprefix("Power save: ")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {
+        "ac": on_ac(),
+        "profile": read("/sys/firmware/acpi/platform_profile"),
+        "epp": read(CPU / "cpu0/cpufreq/energy_performance_preference"),
+        "brightness": round(100 * brightness / top) if brightness is not None and top else None,
+        "wifi_power_save": wifi,
+        "nmi_watchdog": read("/proc/sys/kernel/nmi_watchdog"),
+        **monitor,
+    }
+
+
+def hold_idle_timers(seconds):
+    """An idle inhibitor for the length of the run: hypridle honours it."""
+    try:
+        return subprocess.Popen(["systemd-inhibit", "--what=idle", "--who=mars-power-bench",
+                                 "--why=measuring power", "sleep", str(seconds)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+
+def snapshot():
+    return {"t": time.monotonic(), "rapl": num(RAPL), "pc10": num(PC10), "core": core_idle(),
+            "gpu": gpu_idle(), "stat": stat_counters(), "irq": interrupts(), "proc": processes()}
+
+
+def measure(seconds):
+    bat = None if on_ac() else battery()  # charging: the reading isn't the machine's draw
+    watts = []
+    a = snapshot()
+    end = a["t"] + seconds
+    while time.monotonic() < end:
+        if bat and (w := battery_watts(bat)) is not None:
+            watts.append(w)
+        time.sleep(min(BATTERY_EVERY, max(0, end - time.monotonic())))
+    b = snapshot()
+    took = b["t"] - a["t"]
+    ncpu = os.cpu_count()
+
+    result = {"seconds": round(took)}
+    if watts:
+        result["battery_w"] = round(sum(watts) / len(watts), 2)
+        result["battery_w_range"] = [round(min(watts), 2), round(max(watts), 2)]
+    if a["rapl"] is not None and b["rapl"] is not None and b["rapl"] >= a["rapl"]:
+        result["package_w"] = round((b["rapl"] - a["rapl"]) / 1e6 / took, 2)
+    if a["pc10"] is not None and b["pc10"] is not None:
+        result["deep_idle_pct"] = round(100 * (b["pc10"] - a["pc10"]) / 1e6 / took, 1)
+    result["core_idle_pct"] = {name: round(100 * (b["core"][name] - us) / 1e6 / took / ncpu, 1)
+                               for name, us in a["core"].items() if name in b["core"]}
+    if a["gpu"] and len(a["gpu"]) == len(b["gpu"]):
+        result["gpu_idle_pct"] = [min(100.0, round(100 * (y - x) / 1e3 / took, 1)) for x, y in zip(a["gpu"], b["gpu"])]
+    result["interrupts_s"] = round((b["stat"]["intr"] - a["stat"]["intr"]) / took)
+    result["switches_s"] = round((b["stat"]["ctxt"] - a["stat"]["ctxt"]) / took)
+    irq = {k: (b["irq"].get(k, v) - v) / took for k, v in a["irq"].items()}
+    result["top_interrupts"] = [[k, round(v)] for k, v in sorted(irq.items(), key=lambda kv: -kv[1])[:6] if v >= 1]
+    cpu = {k: 100 * (b["proc"][k] - v) / TICKS / took for k, v in a["proc"].items() if k in b["proc"]}
+    result["busiest"] = [[k, round(v, 1)] for k, v in sorted(cpu.items(), key=lambda kv: -kv[1])[:8] if v >= 0.1]
+    result["cpu_busy_pct"] = round(100 * (b["stat"]["busy"] - a["stat"]["busy"]) / TICKS / took / ncpu, 1)
+    result["cpu_unnamed_pct"] = round(max(0.0, result["cpu_busy_pct"] - sum(cpu.values()) / ncpu), 1)
+    return result
+
+
+def runs(label=None):
+    try:
+        rows = [json.loads(line) for line in LOG.read_text().splitlines() if line.strip()]
+    except OSError:
+        return []
+    return [r for r in rows if label is None or r["label"] == label]
+
+
+def show(run, before=None):
+    def line(name, key, unit, digits=1):
+        if key not in run:
+            return
+        text = f"  {name:<12} {run[key]:.{digits}f} {unit}"
+        if before and key in before:
+            delta = run[key] - before[key]
+            text += f"   (was {before[key]:.{digits}f}, {'+' if delta >= 0 else ''}{delta:.{digits}f})"
+        print(text)
+
+    s = run["settings"]
+    when = time.strftime("%d %b %H:%M", time.localtime(run["at"]))
+    print(f"{run['label']} · {when} · {run['seconds']} s" + (f" · {run['note']}" if run.get("note") else ""))
+    print(f"  {'on AC' if s['ac'] else 'on battery'} · {s['profile']} / {s['epp']} · screen {s['brightness']}% "
+          f"{s.get('refresh')} Hz vrr {s.get('vrr')} · Wi-Fi power save {s['wifi_power_save'] or '?'} "
+          f"· nmi watchdog {s['nmi_watchdog']}")
+    line("battery", "battery_w", "W", 2)
+    line("package", "package_w", "W", 2)
+    line("deep idle", "deep_idle_pct", "%")
+    print("  core idle    " + "  ".join(f"{k} {v}%" for k, v in sorted(run["core_idle_pct"].items())))
+    if "gpu_idle_pct" in run:
+        print("  GPU idle     " + "  ".join(f"{v}%" for v in run["gpu_idle_pct"]))
+    line("CPU busy", "cpu_busy_pct", "% of all cores")
+    if run.get("cpu_unnamed_pct", 0) >= 1:
+        print(f"  came and went {run['cpu_unnamed_pct']} % of all cores: not a quiet run")
+    line("interrupts", "interrupts_s", "/s", 0)
+    line("switches", "switches_s", "/s", 0)
+    print("  woke it most " + ", ".join(f"{k.split(' ', 1)[1].strip() or k} {v}/s" for k, v in run["top_interrupts"]))
+    print("  busiest      " + ", ".join(f"{k.split(' ', 1)[1]} {v}%" for k, v in run["busiest"]))
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    if argv[0] == "--list":
+        for run in runs(argv[1] if len(argv) > 1 else None):
+            show(run)
+            print()
+        return 0
+    label, seconds, wait, note, quiet = argv[0], 120, 10, "", False
+    rest = argv[1:]
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--wait":
+            wait = int(rest.pop(0))
+        elif arg == "--note":
+            note = rest.pop(0)
+        elif arg == "--quiet":
+            quiet = True
+        else:
+            seconds = int(arg)
+    if on_ac():
+        print("plugged in: the battery reading means nothing while charging (the package reading still does)")
+    before = (runs(label) or [None])[-1]
+    awake = hold_idle_timers(wait + seconds + 5)
+    for left in range(wait, 0, -1):
+        print(f"\rstarting in {left} s ", end="", flush=True)
+        time.sleep(1)
+    print(f"\rmeasuring for {seconds} s…   ", flush=True)
+    run = {"label": label, "at": int(time.time()), "note": note, "settings": settings(), **measure(seconds)}
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(LOG, "a") as f:
+        f.write(json.dumps(run) + "\n")
+    show(run, before)
+    if awake:
+        awake.terminate()
+    if not quiet:
+        subprocess.run(["notify-send", "-a", "Power", "Power test done",
+                        f"{label}: {run.get('battery_w', run.get('package_w', '?'))} W"], check=False)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
