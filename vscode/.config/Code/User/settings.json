@@ -4,6 +4,7 @@
     "editor.fontFamily": "'GeistMono Nerd Font', monospace",
     "workbench.activityBar.location": "bottom",
     "workbench.statusBar.visible": false,
+    "workbench.experimental.modernUI": false,
     "editor.copyWithSyntaxHighlighting": false,
     "editor.padding.top": 16,
     "diffEditor.ignoreTrimWhitespace": false,
