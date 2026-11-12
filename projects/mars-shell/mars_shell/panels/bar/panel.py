@@ -392,6 +392,7 @@ class BarPanel(Panel):
         if workspaces is None or monitors is None:
             return
         self.workspaces, self.monitors = workspaces, monitors
+        workspaces = [w for w in workspaces if "id" in w]  # a special workspace can come without one
         for bar in self.bars.values():
             mon = next((m for m in monitors if m["name"] == bar.connector), None)
             if mon is None:
