@@ -1,0 +1,194 @@
+"""Bubble: one message in a conversation (thread.py lists them). Text with the chat apps'
+*bold* and links; a photo or a video in a place its own shape (photo.py), opened by a click; a voice note or a song played in
+place; what it answers, quoted above it; the reactions it got, under it; its time, and for
+your own how far it got (sent, delivered, read). Beside it, while the pointer is on its
+row, three buttons: answer it, react to it, and the rest (copy, forward, edit, delete)."""
+
+import time
+
+from gi.repository import Gdk, Gio, Graphene, Gsk, Gtk, Pango
+
+from mars_shell.shared.rows import box, label
+
+from .photo import STICKER, Photo, place, preview
+from .look import (DELIVERED, FAILED, GLYPH_DELIVERED, GLYPH_FAILED, GLYPH_MORE, GLYPH_PAUSE, GLYPH_PLAY, GLYPH_REACT,
+                   GLYPH_REPLY, GLYPH_SENDING, GLYPH_SENT, KIND_GLYPHS, READ, SENDING, SENT, big, markup)
+
+PICTURES = ("image", "video", "sticker")  # kinds shown as a picture
+
+
+class Played(Gtk.Widget):
+    """How far a voice note has played: a thin line, filled up to there."""
+
+    __gtype_name__ = "MarsInboxPlayed"
+    LINE = 3  # px
+
+    def __init__(self, width: int = 120, **kw):
+        super().__init__(**kw)
+        self.width, self.fraction = width, 0.0
+
+    def set_fraction(self, fraction: float) -> None:
+        if fraction != self.fraction:
+            self.fraction = fraction
+            self.queue_draw()
+
+    def do_measure(self, orientation, _for_size):
+        side = self.width if orientation == Gtk.Orientation.HORIZONTAL else self.LINE
+        return side, side, -1, -1
+
+    def do_snapshot(self, snap) -> None:
+        w, h = self.get_width(), self.get_height()
+        color = self.get_color()
+        for share, alpha in ((1.0, 0.25), (self.fraction, 1.0)):
+            if share <= 0:
+                continue
+            rect, shape, paint = Graphene.Rect(), Gsk.RoundedRect(), Gdk.RGBA()
+            rect.init(0, 0, max(h, w * share), h)
+            shape.init_from_rect(rect, h / 2)
+            paint.red, paint.green, paint.blue, paint.alpha = color.red, color.green, color.blue, color.alpha * alpha
+            snap.push_rounded_clip(shape)
+            snap.append_color(paint, rect)
+            snap.pop()
+
+
+Played.set_css_name("played")
+
+
+class Bubble:
+    """One message: `widget` is its row (the bubble, and beside it the two buttons that
+    show while the pointer is on the row: answer it, react to it)."""
+
+    def __init__(self, message: dict, group: bool, run: bool, chars: int, on_media, on_reply=None, on_react=None,
+                 on_play=None, on_more=None):
+        mine = message["me"]
+        self.message, self.run = message, run
+        self.play_button = self.progress = None  # a voice note's, a song's
+        self.widget = box(False, "msg", "run" if run else "first", halign=Gtk.Align.END if mine else Gtk.Align.START)
+        self.bubble = box(True, "bubble", "mine" if mine else "theirs")
+        if message.get("kind") == "deleted":  # (deleted for everyone: nothing left to answer)
+            self.bubble.add_css_class("deleted")
+            on_reply = on_react = None
+        acts = box(False, "acts", valign=Gtk.Align.CENTER)
+        for glyph, tip, call in ((GLYPH_REPLY, "Reply", on_reply), (GLYPH_REACT, "React", on_react),
+                                 (GLYPH_MORE, "Copy, forward, edit, delete", on_more)):
+            if call is not None:
+                button = Gtk.Button(label=glyph, css_classes=["icon"], tooltip_text=tip, focusable=False)
+                button.connect("clicked", lambda _b, call=call: call(self))
+                acts.append(button)
+        for part in ((acts, self.bubble) if mine else (self.bubble, acts)):
+            self.widget.append(part)
+        if group and not mine and not run:
+            self.bubble.append(label(message.get("name") or message.get("sender", "").split("@")[0], "who"))
+        if message.get("quoted"):
+            self.bubble.append(label(" ".join(message["quoted"].split()), "quote", ellipsize=Pango.EllipsizeMode.END,
+                                     max_width_chars=chars))
+        kind, text = message.get("kind", "text"), message.get("text", "")
+        self.picture = self.photo = None
+        if kind in PICTURES:
+            self.show_picture(message, 300 if chars >= 48 else 240, on_media)
+        line = box(False)
+        if kind in ("voice", "audio") and on_play:
+            # played here: a button, how far it is, and how long (once it's known)
+            self.play_button = Gtk.Button(label=GLYPH_PLAY, css_classes=["icon", "play"], valign=Gtk.Align.CENTER,
+                                          focusable=False, tooltip_text="Play")
+            self.play_button.connect("clicked", lambda _b: on_play(self))
+            self.progress = Played(valign=Gtk.Align.CENTER)
+            line.append(self.play_button)
+            line.append(self.progress)
+            text = ""
+        elif kind != "text" and self.picture is None and kind not in PICTURES:
+            line.append(label(KIND_GLYPHS.get(kind, ""), "glyph", "kind", valign=Gtk.Align.START))
+            if kind in ("image", "sticker", "video", "voice", "audio", "document") and on_media:
+                self.bubble.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+                click = Gtk.GestureClick()
+                click.connect("released", lambda *_: on_media(self))
+                self.bubble.add_controller(click)
+        if self.picture is not None:
+            # "Photo: the caption" -> the caption, as wide as the picture
+            text = text.split(": ", 1)[1] if ": " in text else ""
+            chars = 1
+        self.text = Gtk.Label(css_classes=["text"], xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
+                              max_width_chars=chars, hexpand=True, visible=bool(text))
+        self.text.set_markup(markup(text))
+        if kind == "text" and big(text):
+            self.bubble.add_css_class("big")
+        line.append(self.text)
+        self.stamp = label("", "stamp", "num", valign=Gtk.Align.END, xalign=1)
+        line.append(self.stamp)
+        self.bubble.append(line)
+        if message.get("reactions"):
+            self.bubble.append(label(message["reactions"], "reacts", "num", halign=Gtk.Align.START))
+        self.set_status(message.get("status", SENT))
+
+    def show_picture(self, message: dict, across: int, on_media) -> None:
+        """A photo, a video or a sticker, in a place its own shape: the preview that came
+        with it until it is here. A click opens it (fetching it first, if it isn't here)."""
+        kind, media = message["kind"], message.get("media", "")
+        sticker = kind == "sticker"
+        sw, sh = message.get("width", 0), message.get("height", 0)
+        if sticker:  # (its own shape, within a square)
+            fit = STICKER / max(sw, sh) if sw > 0 and sh > 0 else 1
+            w, h = (round(sw * fit), round(sh * fit)) if sw > 0 and sh > 0 else (STICKER, STICKER)
+        else:
+            w, h = place(sw, sh, across)
+        thumb = message.get("thumb", "")
+        self.photo = Photo(preview(thumb) if thumb else None, w, h, fit=sticker, halign=Gtk.Align.START)
+        if media and kind != "video":
+            self.photo.load(media)
+        picture = self.photo
+        if kind == "video":  # (its preview, and a mark saying it plays)
+            picture = Gtk.Overlay(child=self.photo, halign=Gtk.Align.START)
+            picture.add_overlay(label(GLYPH_PLAY, "playmark", xalign=0.5, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                                      can_target=False))
+        picture.add_css_class("shot")
+        if sticker:
+            self.bubble.add_css_class("sticker")
+        picture.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        click = Gtk.GestureClick()
+
+        def clicked(*_a) -> None:
+            path = self.message.get("media", "")
+            if path and kind != "video":
+                Gtk.FileLauncher.new(Gio.File.new_for_path(path)).launch(None, None, None)
+            elif on_media:
+                on_media(self)
+        click.connect("released", clicked)
+        picture.add_controller(click)
+        self.picture = picture
+        self.bubble.append(picture)
+
+    def needs_fetching(self) -> bool:
+        """A photo or a sticker that isn't here yet: worth fetching as soon as it shows."""
+        return self.photo is not None and self.message.get("kind") in ("image", "sticker") \
+            and not self.message.get("media")
+
+    def show_playing(self, playing: bool, at: float = 0.0, of: float = 0.0) -> None:
+        """A voice note's button and bar: playing or not, `at` of `of` seconds."""
+        if self.play_button is None:
+            return
+        self.play_button.set_label(GLYPH_PAUSE if playing else GLYPH_PLAY)
+        self.play_button.set_tooltip_text("Pause" if playing else "Play")
+        self.progress.set_fraction(min(1.0, at / of) if of > 0 else 0.0)
+        if of > 0:
+            left = of - at if playing or at > 0 else of
+            self.text.set_label(f"{int(left) // 60}:{int(left) % 60:02}")
+            self.text.set_visible(True)
+
+    def set_status(self, status: int) -> None:
+        self.message["status"] = status
+        at = time.strftime("%H:%M", time.localtime(self.message["ts"]))
+        if self.message.get("edited"):
+            at = f"edited {at}"
+        for cls in ("read", "failed"):
+            self.stamp.remove_css_class(cls)
+        if not self.message["me"]:
+            self.stamp.set_label(at)
+            return
+        glyph = {SENDING: GLYPH_SENDING, SENT: GLYPH_SENT, DELIVERED: GLYPH_DELIVERED, READ: GLYPH_DELIVERED,
+                 FAILED: GLYPH_FAILED}.get(status, GLYPH_SENT)
+        self.stamp.set_label(f"{at} {glyph}")
+        if status == READ:
+            self.stamp.add_css_class("read")
+        elif status == FAILED:
+            self.stamp.add_css_class("failed")
+            self.stamp.set_tooltip_text("Not sent")

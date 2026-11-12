@@ -74,6 +74,8 @@ PANELS = {
     "dictate": "mars_shell.panels.dictate.panel:DictatePanel",
     "dictation": "mars_shell.panels.dictate.window:DictationWindow",
     "claude": "mars_shell.panels.claude.panel:ClaudePanel",
+    "inbox": "mars_shell.panels.inbox.panel:InboxPanel",
+    "messages": "mars_shell.panels.inbox.window:InboxWindow",
 }
 
 # built at startup, hidden, because their first show must be instant too (a key's pop-up);

@@ -34,7 +34,7 @@ hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 for _, layer in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi",
     "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-dictate", "mars-media", "mars-notifications",
     "mars-toasts", "mars-claude-popup", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox", "mars-calendar",
-    "mars-frost" }) do
+    "mars-frost", "mars-inbox", "mars-inbox-call" }) do
     hl.layer_rule({ match = { namespace = layer }, animation = "fade" })
 end
 
@@ -44,6 +44,8 @@ hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center =
 -- mars-shell's normal windows (shared/window.py app_window): the class is the host's, the
 -- title says which. Settings-sized, floating.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
+-- The Inbox (panels/inbox/window.py): chats at the left, a conversation at the right.
+hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
 
 -- Picture-in-picture overlays
 hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, tag = "+pip" })

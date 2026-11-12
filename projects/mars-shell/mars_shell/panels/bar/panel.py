@@ -16,6 +16,7 @@ from gi.repository import Gtk4LayerShell as LayerShell
 
 from mars_shell.panel import Panel
 from mars_shell.panels.claude.bar import CSS as CLAUDE_CSS, Feed as ClaudeFeed, Indicator as ClaudeIndicator
+from mars_shell.panels.inbox.bar import CSS as INBOX_CSS, Feed as InboxFeed, Indicator as InboxIndicator
 from mars_shell.panels.media.bar import bar_label
 from mars_shell.panels.media.common import GLYPH as GLYPH_MEDIA, control
 from mars_shell.panels.media.players import PAUSED, PLAYING, Players, coalesced, identity
@@ -85,7 +86,7 @@ window {{ background-color: @bg; }}
 .recording .glyph.beat {{ opacity: 0.45; }}
 .workspaces {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; }}
 .tip {{ font-size: {CAPTION}px; }}
-""" + CLAUDE_CSS
+""" + CLAUDE_CSS + INBOX_CSS
 
 class Module(Gtk.Box):
     """A clickable part of the bar: a glyph (which pops when it changes), or a widget that
@@ -206,6 +207,8 @@ class Bar:
         self.recording = Gtk.Revealer(child=rec, transition_type=Gtk.RevealerTransitionType.SLIDE_LEFT,
                                       transition_duration=SLIDE_MS)
         end.append(self.recording)
+        self.inbox = InboxIndicator(host, panel.inbox)
+        end.append(self.inbox.reveal)
         self.vpn = Module("vpn", click=lambda: host.dispatch(["toggle", "vpn"]),
                           middle=lambda: launch("mars-vpn", "toggle"))
         self.network = Module("network", click=lambda: host.dispatch(["toggle", "wifi"]))
@@ -225,8 +228,8 @@ class Bar:
         """The part of this bar that opens `panel`, if it's showing (its panel hangs under it)."""
         widget = {"notifications": self.logo, "calendar": self.clock_module, "media": self.media,
                   "claude": self.claude.module, "vpn": self.vpn, "wifi": self.network, "sound": self.sound,
-                  "bluetooth": self.bluetooth, "power": self.battery}.get(panel)
-        reveal = {"media": self.media_reveal, "claude": self.claude.reveal}.get(panel)
+                  "bluetooth": self.bluetooth, "power": self.battery, "inbox": self.inbox.module}.get(panel)
+        reveal = {"media": self.media_reveal, "claude": self.claude.reveal, "inbox": self.inbox.reveal}.get(panel)
         if widget is None or not widget.get_mapped() or (reveal and not reveal.get_child_revealed()):
             return None
         return widget
@@ -266,6 +269,7 @@ class BarPanel(Panel):
         self.battery = Battery(self.refresh_battery)
         self.rec = Recording(self.refresh_recording)
         self.claude = ClaudeFeed(self)
+        self.inbox = InboxFeed(self)
         self.players = Players(coalesced(self.on_players), keep_clock=True)
         try:
             from mars_shell.panels.media.lock import LockCanvas
@@ -351,6 +355,7 @@ class BarPanel(Panel):
             refresh(only=bar)
         self.show_media(bar)
         self.claude.refresh(only=bar)
+        self.inbox.refresh(only=bar)
 
     def each(self, only):
         return [only] if only else list(self.bars.values())

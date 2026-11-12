@@ -56,7 +56,7 @@ mars_shell/
     power/       a package when it isn't: __init__.py (what it is), __main__.py (its
                  command line), panel.py (the GTK part), and modules for the rest
                  (also bar, calendar, launcher, emoji, osd, media, wifi, bluetooth, sound,
-                 vpn, notifications, polkit, claude)
+                 vpn, notifications, polkit, claude, inbox)
 ```
 
 `bin/mars-<name>` is a few lines of shell: no arguments toggles the panel

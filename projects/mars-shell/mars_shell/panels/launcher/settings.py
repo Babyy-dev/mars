@@ -39,6 +39,8 @@ from mars_shell.shared.spawn import launch
 
 from .things import Thing
 
+GLYPH_CHAT = "\U000F0361"       # a speech bubble (the inbox's)
+
 IWD = "net.connman.iwd"
 NIGHT_OFF = GLib.get_user_runtime_dir() + "/mars-hyprsunset-off"  # mars-toggle-hyprsunset's
 ONE_OF_MANY = 0.9  # a network, a device, a VPN place: under the switch they belong to
@@ -60,6 +62,7 @@ PANELS = (("wifi", "Wi-Fi", W_WIFI), ("bluetooth", "Bluetooth", W_BT), ("sound",
           ("clipboard", "Clipboard History", "clipboard copied paste history"),
           ("emoji", "Emoji", "emoji emoticon kaomoji smiley"),
           ("dictation", "Dictation", "dictation dictate voice speech talk words snippets history copilot"),
+          ("messages", "Inbox", "inbox messages chats whatsapp telegram mail chat message"),
           ("session", "Power Menu", "power menu shut down restart log out"))
 
 
@@ -76,7 +79,7 @@ class Settings:
     def things(self) -> list[Thing]:
         out = []
         for source in (self.wifi, self.bluetooth, self.sound, self.display, self.vpn, self.power,
-                       self.notifications, self.media, self.session, self.panels):
+                       self.notifications, self.media, self.session, self.inbox, self.panels):
             try:
                 out += source()
             except Exception as e:  # one broken source mustn't take the others' rows away
@@ -362,6 +365,22 @@ class Settings:
         return out
 
     # ── panels ──
+
+    def inbox(self) -> list[Thing]:
+        """ "Message Judy": the latest chats of every inbox service, by name (the bar's
+        inbox feed keeps them). Enter opens the chat under the bar, ready to type in."""
+        bar = self.bar()
+        feed = getattr(bar, "inbox", None)
+        out = []
+        for service, chats in (feed.recent.items() if feed else ()):
+            for chat in chats:
+                unread = chat.get("unread", 0)
+                out.append(Thing(
+                    f"Message {chat['name']}", service, f"message chat text write reply {service} {chat['name']}",
+                    lambda service=service, chat=chat: self.host.dispatch(["open", "inbox", service, chat["id"]]),
+                    GLYPH_CHAT, sub=f"{unread} unread" if unread else "", weight=ONE_OF_MANY,
+                    key=f"chat:{service}:{chat['id']}"))
+        return out
 
     def panels(self) -> list[Thing]:
         return [Thing(f"{title} Settings" if name in ("wifi", "bluetooth", "sound") else title, "Panel",
