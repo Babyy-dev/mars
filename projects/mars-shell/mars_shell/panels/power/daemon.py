@@ -13,9 +13,9 @@ from pathlib import Path
 from .system import (
     AC_PROFILE, CRITICAL_AT, DEEP_ENOUGH, HEALTH_LOG, HISTORY, KBD_LED, MODES, PROFILE,
     SAMPLE_EVERY, SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
-    deep_sleep_s, fmt_hours, limit_path, load_jsonl, load_state, log, num, on_ac, power_event, power_events,
-    profile_choices, read, remember_profile, save_state, sync_epp, trim_history, uevents,
-    write)
+    deep_sleep_s, drain_input, fmt_hours, input_nodes, limit_path, load_jsonl, load_state, log, num, on_ac,
+    open_inputs, power_event, power_events, profile_choices, read, remember_profile, save_state, set_epp,
+    trim_history, uevents, write)
 
 
 TICK_EVERY = 30  # s between battery reads with no power_supply uevent. Plug/unplug and status
@@ -23,6 +23,88 @@ TICK_EVERY = 30  # s between battery reads with no power_supply uevent. Plug/unp
 # so the saver and critical thresholds still get a fallback read, but a sparing one: each read
 # can wake the embedded controller (~110 ms). Anything waiting on a read (a history sample, the
 # sleep report, the charger checks) is scheduled sooner by Daemon.schedule().
+
+
+BOOST_EPP = "performance"
+BOOST_HOLD = 1.5  # s at full speed after the last key, click or touch
+
+
+# ── full speed while the user acts ────────────────────────────────────────────
+
+class Boost:
+    """In every mode, the first key, click or touch puts the processor's energy hint (EPP) at
+    "performance", and BOOST_HOLD after the last one it goes back to the mode's own. The
+    frugal hints cost nothing to keep at rest, but they make whatever starts from rest slow:
+    a terminal window took 107 ms to appear at "performance", 117 ms at Balanced's hint,
+    272 ms at Quiet's and 307 ms at Low power's (10 launches each, 2026-11-12).
+
+    The input devices are read alongside the compositor (system.open_inputs). They are only
+    polled while resting: once boosted they are left alone until the hold runs out, and
+    whether anything queued up meanwhile decides if it holds on. So steady typing wakes the
+    daemon once per BOOST_HOLD, not once per key, and where the mode's own hint is already
+    "performance" (always, on the charger) nothing is polled at all."""
+
+    def __init__(self, poller: select.poll):
+        self.poller = poller
+        self.fds: dict[int, str] = {}   # fd -> /dev/input/eventN
+        self.rest = None                # the mode's own EPP
+        self.until = None               # boosted until then (monotonic)
+        self.watching = False
+
+    def watch(self, on: bool) -> None:
+        if on != self.watching:
+            self.watching = on
+            for fd in self.fds:
+                if on:
+                    self.poller.register(fd, select.POLLIN)
+                else:
+                    self.poller.unregister(fd)
+
+    def rescan(self) -> None:
+        """Devices come and go (a mouse, a dock): checked on the daemon's own ticks."""
+        if sorted(self.fds.values()) == input_nodes():
+            return
+        watching = self.watching
+        self.watch(False)
+        for fd in self.fds:
+            os.close(fd)
+        self.fds = open_inputs()
+        self.watch(watching)
+
+    def take(self, fd: int) -> bool:
+        """Read a device's queue off; whether it held anything. A device that's gone is dropped."""
+        got = drain_input(fd)
+        if got is None:
+            if self.watching:
+                self.poller.unregister(fd)
+            os.close(fd)
+            del self.fds[fd]
+        return bool(got)
+
+    def set_rest(self, profile: str) -> None:
+        """At start and on a mode change: that mode's EPP is where the boost returns to."""
+        self.rest = MODES.get(profile, (None,) * 4)[3]
+        if not self.rest:
+            return
+        # mid-boost the hint stays up (the panel wrote the new mode's own when it switched)
+        set_epp(self.rest if self.until is None else BOOST_EPP)
+        self.watch(self.until is None and self.rest != BOOST_EPP)
+
+    def acted(self, mono: float) -> None:
+        for fd in list(self.fds):
+            self.take(fd)
+        set_epp(BOOST_EPP)
+        self.watch(False)
+        self.until = mono + BOOST_HOLD
+
+    def expire(self, mono: float) -> None:
+        if any([self.take(fd) for fd in list(self.fds)]):  # a list: every queue is read off
+            self.until = mono + BOOST_HOLD
+            return
+        self.until = None
+        if self.rest:
+            set_epp(self.rest)
+            self.watch(self.rest != BOOST_EPP)
 
 
 # ── daemon ────────────────────────────────────────────────────────────────────
@@ -98,7 +180,7 @@ class Daemon:
             write(path, want)
         except OSError as e:
             log(f"restore charge limit: {e}")
-            if after_sleep:  # /etc/systemd/system-sleep/mars-galaxybook should have re-probed the driver
+            if after_sleep:  # mars-galaxybook.service should have re-probed the driver
                 notify("Charge limit not restored", f"The firmware isn't answering after the sleep ({e.strerror}) · "
                        "SUPER+SHIFT+R runs setup, which re-probes it", "battery-level-80-symbolic")
 
@@ -108,7 +190,8 @@ class Daemon:
             save_state(full_once=None)
         self.keep_limit()
         self.apply_power_source(show_osd=False)
-        sync_epp(read(PROFILE))
+        self.boost.rescan()
+        self.boost.set_rest(read(PROFILE))
         trim_history()
 
     def on_power_source(self) -> None:
@@ -128,7 +211,7 @@ class Daemon:
         self.sample(force=True)
 
     def on_profile_change(self, profile: str) -> None:
-        sync_epp(profile)
+        self.boost.set_rest(profile)
         forced, show_osd = self.forced or (None, True)
         self.forced = None
         if profile != forced:
@@ -221,6 +304,7 @@ class Daemon:
     def tick(self) -> None:
         """Read the battery and act on it. Each read is a trip to the embedded controller."""
         mono = time.monotonic()
+        self.boost.rescan()
         try:
             self.check(mono)
         finally:
@@ -277,26 +361,36 @@ class Daemon:
         self.sample()
 
     def run(self) -> int:
+        poller = select.poll()
+        boost = self.boost = Boost(poller)
         self.start()
         last = read(PROFILE)
         prof = open(PROFILE)
         drain(prof)
         udev = uevents()
-        poller = select.poll()
         poller.register(prof, select.POLLPRI | select.POLLERR)
         poller.register(udev, select.POLLIN)
         while True:
             # Wakes: the profile attribute (Fn+F11 is handled inside the driver, which
-            # notifies it), any kernel uevent, or the next tick falling due. Only a
-            # power_supply uevent or the deadline reads the battery; the rest of the
-            # kernel's chatter (USB, input, backlight...) is read off and dropped.
-            power = profile_notified = False
-            for fd, _ in poller.poll(max(0.0, self.due - time.monotonic()) * 1000):
+            # notifies it), any kernel uevent, the next tick falling due, and for the boost
+            # the first input while resting or its hold running out. Only a power_supply
+            # uevent or the deadline reads the battery; the rest of the kernel's chatter
+            # (USB, input, backlight...) is read off and dropped.
+            power = profile_notified = acted = False
+            wake = min(self.due, boost.until) if boost.until else self.due
+            for fd, _ in poller.poll(max(0.0, wake - time.monotonic()) * 1000):
                 if fd == prof.fileno():
                     drain(prof)
                     profile_notified = True
-                else:
+                elif fd == udev.fileno():
                     power = power_events(udev)
+                else:
+                    acted = True
+            mono = time.monotonic()
+            if acted:
+                boost.acted(mono)
+            elif boost.until and mono >= boost.until:
+                boost.expire(mono)
             if power:
                 time.sleep(0.2)  # a plug brings a burst of uevents: one read after it
                 power_events(udev)

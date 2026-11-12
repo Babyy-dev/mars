@@ -276,16 +276,19 @@ def health_trend() -> str | None:
 
 # ── actions (panel + CLI) ─────────────────────────────────────────────────────
 
-def sync_epp(profile: str) -> None:
-    epp = MODES.get(profile, (None,) * 4)[3]
-    if not epp:
-        return
+def set_epp(epp: str) -> None:
     for path in CPUS.glob("cpu[0-9]*/cpufreq/energy_performance_preference"):
         try:
             if read(path) != epp:
                 write(path, epp)
         except OSError:
             pass  # no udev rule yet, or EPP locked by the governor
+
+
+def sync_epp(profile: str) -> None:
+    epp = MODES.get(profile, (None,) * 4)[3]
+    if epp:
+        set_epp(epp)
 
 
 def remember_profile(profile: str) -> None:
@@ -327,6 +330,45 @@ def set_full_once(on: bool) -> None:
 
 def set_toggle(name: str, on: bool) -> None:
     write(FIRMWARE / name / "current_value", int(on))
+
+
+def input_nodes() -> list[str]:
+    """What the user acts through: keyboards, mice, touchpads, touchscreens, tablets (udev's
+    labels), not the lid switch, the power button or the audio jacks."""
+    kinds = ("KEYBOARD", "MOUSE", "TOUCHPAD", "TOUCHSCREEN", "TABLET")
+    nodes = []
+    for dev in sorted(Path("/sys/class/input").glob("event*")):
+        labels = read(Path("/run/udev/data") / f"c{read(dev / 'dev')}")
+        if any(f"E:ID_INPUT_{kind}=1" in labels for kind in kinds):
+            nodes.append(f"/dev/input/{dev.name}")
+    return nodes
+
+
+def open_inputs() -> dict[int, str]:
+    """{fd: node} of those devices, opened to be read alongside the compositor (nothing is
+    grabbed). Needs the `input` group, as the bar's swipes do; without it, {}."""
+    fds = {}
+    for node in input_nodes():
+        try:
+            fds[os.open(node, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)] = node
+        except OSError:
+            pass
+    return fds
+
+
+def drain_input(fd: int) -> bool | None:
+    """Read off everything queued on an input device: whether there was anything, or None
+    once the device is gone."""
+    got = False
+    while True:
+        try:
+            if not os.read(fd, 4096):
+                return None
+            got = True
+        except BlockingIOError:
+            return got
+        except OSError:
+            return None
 
 
 def uevents() -> socket.socket:
