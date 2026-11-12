@@ -46,6 +46,14 @@ swapfile=/swapfile
 # the first after-sleep repair for the Galaxy Book: systemd-sleep only runs hooks from
 # /usr/lib, so this one never ran. mars-galaxybook.service replaced it.
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
+# Docker, where it's installed, starts with the first `docker` command (docker.socket) and
+# not at every boot: docker.service was the one unit that made boot wait for the network
+# (network-online.target: 5.4 s of systemd-networkd-wait-online, then 1.7 s of its own), and
+# dockerd + containerd stayed in memory for something used now and then. Left as it is
+# where a container has a restart policy and so expects the daemon at boot; apply notes
+# that decision in $docker_kept so check stops asking.
+docker_kept=/var/lib/mars/docker-at-boot
+docker_at_boot() { systemctl is-enabled -q docker.service 2>/dev/null && [ ! -e $docker_kept ]; }
 swap_gib=$((($(awk '/^MemTotal/{print $2}' /proc/meminfo) + 2097151) / 2097152))
 can_hibernate() {
   [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
@@ -77,6 +85,7 @@ if [ "$mode" = check ]; then
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
   systemctl is-enabled -q mars-galaxybook.service 2>/dev/null || pending+=("enable mars-galaxybook (after every sleep)")
   [ -e $old_sleep_hook ] && pending+=("remove $old_sleep_hook (systemd never ran it)")
+  docker_at_boot && pending+=("Docker starts on first use, not at every boot")
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
     pending+=("/etc/systemd/zram-generator.conf (zram off from the next boot; zswap instead)")
@@ -259,6 +268,14 @@ done
 rm -f $old_sleep_hook
 systemctl is-enabled -q mars-galaxybook.service || systemctl enable mars-galaxybook.service
 /etc/mars/galaxybook fix || pkg_failed=1
+if docker_at_boot; then
+  if grep -qsE '"RestartPolicy":\{"Name":"(always|unless-stopped|on-failure)"' /var/lib/docker/containers/*/hostconfig.json /dev/null; then
+    install -Dm644 /dev/null $docker_kept
+  else
+    # the running daemon stays up; the change shows from the next boot
+    systemctl disable -q docker.service && systemctl enable -q docker.socket || pkg_failed=1
+  fi
+fi
 hibernate=0
 can_hibernate && hibernate=1
 if [ $hibernate = 1 ] && [ ! -e $swapfile ]; then
