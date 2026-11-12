@@ -20,3 +20,19 @@ def by_class(apps: list[Gio.DesktopAppInfo]) -> dict[str, Gio.DesktopAppInfo]:
         if wm := app.get_startup_wm_class():
             out[wm.lower()] = app
     return out
+
+
+# VS Code's entry, by every name it has shipped under (1.146 renamed code.desktop)
+VSCODE = ("com.microsoft.VSCode.desktop", "code.desktop", "code-oss.desktop", "visual-studio-code.desktop")
+
+
+def find(*ids: str) -> Gio.DesktopAppInfo | None:
+    """The first of these .desktop ids that's installed, else None. Gio's constructor raises
+    (TypeError) for a missing one rather than returning None, so never call it bare."""
+    for desktop_id in ids:
+        try:
+            if app := Gio.DesktopAppInfo.new(desktop_id):
+                return app
+        except TypeError:
+            pass
+    return None

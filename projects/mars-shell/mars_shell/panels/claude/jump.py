@@ -18,9 +18,8 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
-from gi.repository import Gio
-
 from mars_shell.shared import hypr
+from mars_shell.shared.apps import VSCODE, find
 from mars_shell.shared.spawn import launch
 
 from .sessions import Session
@@ -64,7 +63,7 @@ def app_icon(s: Session):
     kind = "code" if s.vscode else "terminal"
     if kind not in _icons:
         if s.vscode:
-            app = Gio.DesktopAppInfo.new("code.desktop")
+            app = find(*VSCODE)
             _icons[kind] = (app.get_icon() if app else None) or "com.visualstudio.code"
         else:
             _icons[kind] = ICON_TERMINAL

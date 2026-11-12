@@ -20,8 +20,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from gi.repository import Gio
-
+from mars_shell.shared.apps import VSCODE, find
 from mars_shell.shared.spawn import launch
 
 from .apps import focus
@@ -85,7 +84,7 @@ class Projects:
     def refresh(self, windows: list[dict]) -> None:
         """On every open: each project's last use, and which have a window open."""
         if self.icon is None:
-            app = Gio.DesktopAppInfo.new("code.desktop")
+            app = find(*VSCODE)
             self.icon = app.get_icon() if app else False
         try:
             entries = list(os.scandir(STORAGE))

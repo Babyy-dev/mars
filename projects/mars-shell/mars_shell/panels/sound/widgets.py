@@ -4,6 +4,7 @@ Input: its level over the devices to pick from) and a playing app's row."""
 import gi
 from gi.repository import Gdk, Gio, Gtk
 
+from mars_shell.shared.apps import find
 from mars_shell.shared.rows import END, Group, Row, box, label
 
 from mars_shell.shared.audio_endpoints import Endpoint
@@ -156,16 +157,13 @@ def find_icon(e: Endpoint):
         if theme.has_icon(name):
             return name
     for name in names + [n.removesuffix("-bin") for n in names]:
-        try:
-            info = DesktopAppInfo.new(f"{name}.desktop")
-        except TypeError:
-            info = None
+        info = find(f"{name}.desktop")
         if info and info.get_icon():
             return info.get_icon()
     for name in names:
         for group in DesktopAppInfo.search(name):
             for desktop_id in group[:1]:
-                info = DesktopAppInfo.new(desktop_id)
+                info = find(desktop_id)
                 if info and info.get_icon():
                     return info.get_icon()
     return None

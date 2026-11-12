@@ -10,6 +10,8 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
+from mars_shell.shared.apps import find
+
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "mars/notifications.json"
 HISTORY_MAX = 50
 # ms a toast stays when the app doesn't say (expire_timeout -1), by urgency
@@ -55,16 +57,7 @@ class Note:
 
 
 def desktop_app(entry: str) -> Gio.DesktopAppInfo | None:
-    for name in (entry, entry.lower()):
-        if not name:
-            continue
-        try:
-            info = Gio.DesktopAppInfo.new(name if name.endswith(".desktop") else f"{name}.desktop")
-        except TypeError:
-            info = None
-        if info:
-            return info
-    return None
+    return find(*(n if n.endswith(".desktop") else f"{n}.desktop" for n in (entry, entry.lower()) if n))
 
 
 def image_from(params: GLib.Variant, hints: dict, app_icon: str) -> Image | None:
