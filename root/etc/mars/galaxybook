@@ -11,7 +11,7 @@
 # wheel-group permissions back on the files that come back with it.
 #   galaxybook check   say whether the interface is dead; exit 1 if it is (any user)
 #   galaxybook fix     re-probe the driver if it is dead; exit 1 if that didn't help (root).
-#                      /etc/systemd/system-sleep/mars-galaxybook runs this after every sleep,
+#                      mars-galaxybook.service runs this after every sleep,
 #                      root/apply.sh at every setup.
 drv=/sys/bus/platform/drivers/samsung-galaxybook
 

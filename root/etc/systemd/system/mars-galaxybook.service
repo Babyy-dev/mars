@@ -1,0 +1,14 @@
+[Unit]
+Description=mars galaxybook: bring the firmware interface back after a sleep
+Documentation=file:///etc/mars/galaxybook
+# The sleep targets are reached once the machine is back, so "after" them is the way out of
+# every sleep. (A hook in /etc/systemd/system-sleep was the first try: systemd-sleep only
+# runs the ones in /usr/lib, so it never ran.)
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStart=/etc/mars/galaxybook fix
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
