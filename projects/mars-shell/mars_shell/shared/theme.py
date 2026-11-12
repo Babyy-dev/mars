@@ -121,6 +121,22 @@ entry.search-field:focus-within, entry.field:focus-within {{
 entry.search-field > image, entry.field > image {{ color: alpha(@fg, 0.5); }}
 entry.search-field > text {{ transform: translateY(0.5px); }}  /* same half pixel as rows.py's */
 entry placeholder {{ color: alpha(@fg, {TERTIARY_ALPHA}); }}
+/* a field of several lines (a message being written): a ScrolledWindow.field.multiline
+   around a textview.multiline, looking as entry.field does; .placeholder is the label laid
+   over it while it's empty */
+scrolledwindow.field.multiline {{
+  background-color: alpha(@fg, {FILL}); border: 1px solid transparent; border-radius: {CONTROL}px;
+  padding: 5px 10px; transition: border-color {STATE_MS}ms ease, background-color {STATE_MS}ms ease;
+}}
+scrolledwindow.field.multiline:focus-within {{ border-color: alpha(@accent, 0.55); background-color: alpha(@fg, 0.09); }}
+textview.multiline, textview.multiline > text {{ background: transparent; caret-color: @accent; font-size: {BODY}px; }}
+.placeholder {{ color: alpha(@fg, {TERTIARY_ALPHA}); margin-left: 11px; }}
+/* how many wait (unread messages): a small round count; .quiet for ones that don't call for you */
+.count {{
+  font-size: {CAPTION}px; font-weight: 600; min-width: 8px; min-height: 18px; padding: 0 5px;
+  border-radius: {PILL}px; background-color: @fg; color: @bg;
+}}
+.count.quiet {{ background-color: alpha(@fg, {TRACK_ALPHA}); color: alpha(@fg, {SECONDARY_ALPHA}); }}
 
 /* ── buttons ── */
 /* bare: no chrome at all, for a button that is its contents (a tile, a cover, a row's
@@ -144,6 +160,13 @@ button.pill.active label {{ color: @bg; }}
 button.pill.large {{ padding: 5px 12px; }}
 button.pill.large label {{ font-size: {BODY}px; }}
 button.pill:disabled {{ opacity: 0.35; }}
+/* the two that decide something now (a call: answer it, end it): filled, the accent for
+   yes and red for no */
+button.pill.go   {{ background: @accent; border-color: @accent; }}
+button.pill.stop {{ background: @red; border-color: @red; }}
+button.pill.go label, button.pill.stop label {{ color: @bg; font-weight: 600; }}
+button.pill.go:hover   {{ background: shade(@accent, 1.08); }}
+button.pill.stop:hover {{ background: shade(@red, 1.08); }}
 /* primary: the one action a sheet is for (Join, Connect) */
 button.primary {{ background: @accent; border-radius: {CONTROL}px; min-height: 30px; padding: 0 14px; }}
 button.primary label {{ color: @bg; font-weight: 600; }}
@@ -158,6 +181,15 @@ button.plain {{ background: transparent; border-radius: {CONTROL}px; padding: 4p
 button.plain:hover, button.back:hover {{ background-color: alpha(@fg, {HOVER_BARE}); }}
 button.plain:active, button.back:active {{ background-color: alpha(@fg, {SELECTED}); }}
 button.plain.filled {{ background-color: alpha(@fg, {FILL}); }}  /* a quiet secondary action (Cancel) */
+/* a menu of choices beside what they are for (menu.py) */
+popover.menu > contents {{
+  background-color: @bg; border-radius: {CONTROL + 4}px; padding: 5px; min-width: 170px;
+  border: 1px solid alpha(@fg, 0.08); box-shadow: 0 8px 24px alpha(black, 0.35);
+}}
+popover.menu button.item {{ padding: 6px 10px; border-radius: {CONTROL - 2}px; }}
+popover.menu button.item label {{ font-size: {BODY}px; }}
+popover.menu button.item.danger label {{ color: @red; }}
+popover.menu separator {{ margin: 4px 6px; background-color: alpha(@fg, 0.08); min-height: 1px; }}
 button.plain.filled:hover {{ background-color: alpha(@fg, {FILL + HOVER}); }}
 
 /* a tile: a soft square that fills solid when it's the one chosen (button.tile:checked,

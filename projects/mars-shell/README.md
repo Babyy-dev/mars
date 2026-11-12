@@ -46,6 +46,8 @@ mars_shell/
                  launcher), no GTK
     spawn.py     starting programs (apps in their own scope, through uwsm-app), copying
     frecency.py  how often and lately something was used (the launcher's apps)
+    avatar.py    Avatar: a person's round picture, or their initials when there is none (the inbox)
+    menu.py      a few choices beside what they are for, on a right click or a long press
     apps.py      which installed app a window is, from its class (the launcher, the
                  Dictation window's history)
     glyphs.py    the status glyphs the bar and the launcher both show (Wi-Fi, Bluetooth, ...)
@@ -121,8 +123,8 @@ it to `shared/` as a variant and let the panel opt in.
   that way waits LAYER_FADE_MS.
 - **Components:** use the shared pieces before writing new CSS: classes `glass`,
   `padded`, `packed`, `scrim`, `title`, `meta`, `heading`, `num`, `minor`,
-  `divider`, `rows`, `search-hero`, `search-field`, `field`, `bare` (a button with no
-  chrome: never write the reset in a panel), `pill` (`.large` for a row of actions), `primary`, `icon`, `plain`
+  `divider`, `rows`, `search-hero`, `search-field`, `field` (`.multiline`: a ScrolledWindow around a TextView, with a `.placeholder` over it), `bare` (a button with no
+  chrome: never write the reset in a panel), `pill` (`.large` for a row of actions; `.go` and `.stop`: the two that decide now, a call answered or ended), `count` (how many wait: unread messages; `.quiet` for muted ones), `primary`, `icon`, `plain`
   (`.filled` for a quiet Cancel), `back`, `tile`, `badge` (`button.badge` is a round
   toggle; `.alert` red, `.attention` orange: something waiting on you), `ask`; and `popover()` (the card under the bar), Group/Row (a lead glyph, or an app's icon: `icon=`), Pages. A widget that paints
   its own contents draws theme icons through `SymbolicIcons` (shared/icons.py).
