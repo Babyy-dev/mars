@@ -1,0 +1,46 @@
+#!/bin/bash
+# Trying mars-shell panels on a headless output, out of your way.
+#   dev up                 a headless output (MARSDEV) and a private host on it (devhost.py);
+#                          MARS_DEV_BAR=1 dev up: with a bar of its own on that output
+#   dev restart            the host again, on changed code
+#   dev send WORDS...      a message to it: `dev send open inbox`, `dev send open messages`
+#   dev shot FILE.png      a picture of the output (grim)
+#   dev fake [do WHAT]     the stand-in inbox daemon (fake_inbox.py), or a command for it
+#   dev down               all of it away again. Always: a headless output left behind
+#                          gets lock surfaces (its workspace is 99, out of your bar's way).
+# The private host's normal windows (the Inbox window) are sent to the output by a window
+# rule added here for this session (hyprctl eval); nothing is written to the config.
+here=$(dirname "$(readlink -f "$0")")
+run=${XDG_RUNTIME_DIR:-/tmp}
+out=MARSDEV
+nap() { python3 -c "import time; time.sleep($1)"; }
+host_stop() { [ -f "$run/mars-shell-dev.pid" ] && kill "$(cat "$run/mars-shell-dev.pid")" 2>/dev/null; }
+host_start() {
+  LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so MARS_DEV_OUTPUT=$out MARS_DEV_BAR=$MARS_DEV_BAR MARS_SHELL_DEBUG=1 \
+    setsid python3 "$here/devhost.py" --daemon >"$run/mars-shell-dev.log" 2>&1 &
+  nap 2.2
+}
+case $1 in
+  up)
+    # its own workspace, 99, before it exists: a new output takes the first free number
+    # otherwise, one of yours (1 when it's empty), and your bar loses it
+    hyprctl eval "hl.workspace_rule({ workspace = \"99\", monitor = \"$out\", default = true })" >/dev/null
+    hyprctl monitors | grep -q "Monitor $out " || hyprctl output create headless $out >/dev/null
+    nap 0.8
+    hyprctl eval "hl.monitor({ output = \"$out\", mode = \"1600x1000@60\", position = \"auto\", scale = 1 })" >/dev/null
+    hyprctl eval "hl.window_rule({ match = { class = \"^dev\\\\.marsian\\\\.shell\\\\.dev\$\" }, monitor = \"$out\", float = true, no_initial_focus = true, center = true })" >/dev/null
+    host_stop; nap 0.5; host_start ;;
+  restart) host_stop; nap 0.6; host_start ;;
+  send) shift; python3 "$here/devhost.py" send "$@"; nap 1.2 ;;
+  shot) grim -o $out "${2:-$run/mars-shell-dev.png}" ;;
+  fake)
+    if [ "$2" = do ]; then python3 "$here/fake_inbox.py" do "$3"
+    else setsid python3 "$here/fake_inbox.py" >/dev/null 2>&1 & fi ;;
+  down)
+    host_stop
+    [ -f "$run/mars-inbox-fake.pid" ] && kill "$(cat "$run/mars-inbox-fake.pid")" 2>/dev/null
+    nap 0.4
+    hyprctl monitors | grep -q "Monitor $out " && hyprctl output remove $out >/dev/null
+    echo "down (log: $run/mars-shell-dev.log)" ;;
+  *) sed -n '2,13p' "$0" ;;
+esac

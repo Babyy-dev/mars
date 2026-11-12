@@ -64,6 +64,11 @@ mars_shell/
 (`mars-shell cli <name> ARGS`, i.e. `python3 -m mars_shell.panels.<name>`, without GTK),
 which is what systemd units call.
 
+`dev/` is for trying a panel out of your way: `dev/dev up` puts a private host on a headless
+output (no keyboard on any layer, so it can't take your typing), `dev/dev send open inbox`
+talks to it, `dev/dev shot` pictures it, `dev/dev down` takes it all away; `dev/fake_inbox.py`
+is a stand-in inbox daemon with made-up chats, for every state of the inbox without an account.
+
 Rules for a panel:
 
 - No file over ~500 lines. Split by what the code is about (system/data, daemon, bar
