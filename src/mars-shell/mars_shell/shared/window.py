@@ -49,14 +49,15 @@ def app_window(app: Gtk.Application, name: str, title: str, width: int, height: 
     return win
 
 
-def on_click_outside(area: Gtk.Widget, callback) -> None:
+def on_click_outside(area: Gtk.Widget, callback, *, where: bool = False) -> None:
     """Call callback() when a press lands on `area` itself, not on anything inside it: the
-    transparent part of a full-screen panel, like clicking off a popover."""
+    transparent part of a full-screen panel, like clicking off a popover. where=True:
+    callback(x, y, button), where it landed (in area's coordinates) and with which button."""
     click = Gtk.GestureClick(button=0)
 
-    def pressed(_gesture, _n, x, y):
+    def pressed(gesture, _n, x, y):
         if area.pick(x, y, Gtk.PickFlags.DEFAULT) is area:
-            callback()
+            callback(x, y, gesture.get_current_button()) if where else callback()
 
     click.connect("pressed", pressed)
     area.add_controller(click)
@@ -112,7 +113,7 @@ def popover(panel, card: Gtk.Widget, *, side: str = "end", origin=None) -> Gtk.B
     win = panel.win = layer_window(panel.host, panel.name)
     root = Gtk.Box()
     win.set_child(root)
-    on_click_outside(root, panel.hide)
+    on_click_outside(root, lambda x, y, button: click_off(panel, x, y, button), where=True)
     end = side == "end"
     corner = origin or ((1.0 if end else 0.0), 0.0)
     presence = panel.presence = Presence(card, origin=corner, lift=LIFT)
@@ -123,6 +124,17 @@ def popover(panel, card: Gtk.Widget, *, side: str = "end", origin=None) -> Gtk.B
     root.append(presence)
     panel.hang = lambda: hang(panel, end, corner)
     return root
+
+
+def click_off(panel, x: float, y: float, button: int) -> None:
+    """A click off a popover() card closes it. The layer covers the bar too, so a left click
+    on another bar icon also opens that icon's panel, as the bar would have: one click goes
+    from panel to panel (on its own icon it only closes, as the icon toggles it)."""
+    panel.hide()
+    bar = panel.host.panels.get("bar")
+    other = bar.panel_at(panel.win, x, y) if button == 1 and hasattr(bar, "panel_at") else None
+    if other and other != panel.name:
+        panel.host.dispatch(["open", other])
 
 
 def at_side(presence: Gtk.Widget, end: bool, margin: int) -> None:

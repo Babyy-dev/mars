@@ -6,7 +6,7 @@ ClipboardPanel; `mars-clipboard` asks it to toggle (SUPER+V calls mars-shell dir
   ↑ ↓ / Tab   move            Enter        paste into the focused window
   Ctrl+J/K    move            Shift+Enter  copy only
   PgUp/PgDn   jump            Delete       remove entry (when search cursor is at end)
-  Esc         close
+  Esc, or a click outside it: close
 
 SUPER+V again while it's open closes it, so one key toggles it.
 The history is read fresh on every open (off the main thread: the first frame never
@@ -39,7 +39,7 @@ from mars_shell.shared import hypr
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import Glide, Presence
 from mars_shell.shared.tokens import PILL, SHADOW_ROOM, SMALL
-from mars_shell.shared.window import layer_window, set_margin
+from mars_shell.shared.window import click_off, layer_window, on_click_outside
 from mars_shell.panel import Panel
 
 CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
@@ -259,12 +259,21 @@ class ClipboardPanel(Panel):
 
     def build(self):
         """The window, once; on_show() fills it on every open."""
-        win = self.win = layer_window(self.host, "clipboard", anchors="t")
+        # the whole screen, transparent but for the card, as the launcher's: a click anywhere
+        # else closes it (a card-sized layer kept the keyboard while you clicked away)
+        win = self.win = layer_window(self.host, "clipboard")
+        root = Gtk.Box()
+        win.set_child(root)
+        # (as a popover's: a click on a bar icon also opens that icon's panel)
+        on_click_outside(root, lambda x, y, button: click_off(self, x, y, button), where=True)
 
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded", "main"])
         main.set_size_request(WIDTH, -1)
         self.presence = Presence(main, origin=(0.5, 0.35))
-        win.set_child(self.presence)
+        self.presence.set_hexpand(True)
+        self.presence.set_halign(Gtk.Align.CENTER)
+        self.presence.set_valign(Gtk.Align.START)
+        root.append(self.presence)
 
         self.search = Gtk.SearchEntry(css_classes=["search-hero"], placeholder_text="Search clipboard…")
         self.search.connect("search-changed", self.on_search)
@@ -298,7 +307,7 @@ class ClipboardPanel(Panel):
     def on_show(self, args):
         # same spot as the launcher: 50px under 20% of the screen; ours has the shadow's
         # room as a CSS margin
-        set_margin(self.win, "t", int(focused_monitor_height() * 0.2) + 50 - SHADOW_ROOM[1])
+        self.presence.set_margin_top(int(focused_monitor_height() * 0.2) + 50 - SHADOW_ROOM[1])
         self.query = []
         self.gen += 1
         self.empty.set_label("")  # nothing to say until the history is in

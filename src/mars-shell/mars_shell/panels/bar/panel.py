@@ -224,11 +224,15 @@ class Bar:
             end.append(module)
         root.set_end_widget(end)
 
+    def icons(self) -> dict[str, Gtk.Widget]:
+        """Each panel this bar opens -> the part that opens it."""
+        return {"notifications": self.logo, "calendar": self.clock_module, "media": self.media,
+                "claude": self.claude.module, "vpn": self.vpn, "wifi": self.network, "sound": self.sound,
+                "bluetooth": self.bluetooth, "power": self.battery, "inbox": self.inbox.module}
+
     def icon(self, panel: str) -> Gtk.Widget | None:
         """The part of this bar that opens `panel`, if it's showing (its panel hangs under it)."""
-        widget = {"notifications": self.logo, "calendar": self.clock_module, "media": self.media,
-                  "claude": self.claude.module, "vpn": self.vpn, "wifi": self.network, "sound": self.sound,
-                  "bluetooth": self.bluetooth, "power": self.battery, "inbox": self.inbox.module}.get(panel)
+        widget = self.icons().get(panel)
         reveal = {"media": self.media_reveal, "claude": self.claude.reveal, "inbox": self.inbox.reveal}.get(panel)
         if widget is None or not widget.get_mapped() or (reveal and not reveal.get_child_revealed()):
             return None
@@ -481,6 +485,22 @@ class BarPanel(Panel):
 
     def media_control(self, cmd: str) -> None:
         threading.Thread(target=control, args=(cmd,), daemon=True).start()  # (playerctl: ~10 ms)
+
+    def panel_at(self, win: Gtk.Window, x: float, y: float) -> str | None:
+        """The panel whose bar icon is at (x, y) of a full-screen layer `win` (its coordinates
+        are its monitor's, and the bar is along that monitor's top), if any: a popover's
+        layer covers the bar, and hands it a click on another icon (window.click_off)."""
+        surface = win.get_surface() if self.visible and 0 <= y < HEIGHT else None
+        monitor = Gdk.Display.get_default().get_monitor_at_surface(surface) if surface else None
+        bar = self.bars.get(monitor)
+        if bar is None:
+            return None
+        for name in bar.icons():
+            widget = bar.icon(name)
+            ok, rect = widget.compute_bounds(bar.win) if widget else (False, None)
+            if ok and rect.get_x() <= x < rect.get_x() + rect.get_width():
+                return name
+        return None
 
     def icon_span(self, panel: str) -> tuple[float, float, float, float] | None:
         """Where the icon that opens `panel` is on the focused monitor's bar, for popover() to

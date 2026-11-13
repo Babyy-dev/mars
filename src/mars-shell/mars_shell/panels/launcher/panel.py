@@ -13,7 +13,7 @@ from mars_shell.panel import Panel
 from mars_shell.shared import hypr
 from mars_shell.shared.motion import Grow, Presence
 from mars_shell.shared.tokens import BODY, DISPLAY, FONT_TEXT, PILL, SHADOW_ROOM
-from mars_shell.shared.window import layer_window, on_click_outside
+from mars_shell.shared.window import click_off, layer_window, on_click_outside
 
 from . import calc, extras, lookup, shortcuts, things, timers
 from .apps import Apps
@@ -70,7 +70,8 @@ class LauncherPanel(Panel):
         win = self.win = layer_window(self.host, "launcher")
         root = Gtk.Box()
         win.set_child(root)
-        on_click_outside(root, self.hide)
+        # (as a popover's: a click on a bar icon also opens that icon's panel)
+        on_click_outside(root, lambda x, y, button: click_off(self, x, y, button), where=True)
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "padded", "main"])
         main.set_size_request(WIDTH, -1)
         self.presence = Presence(main, origin=(0.5, 0.0))
