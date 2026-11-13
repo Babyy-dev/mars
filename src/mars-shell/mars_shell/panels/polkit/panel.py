@@ -80,6 +80,9 @@ class PolkitPanel(Panel):
         main.append(self.program)
         self.entry = Gtk.PasswordEntry(css_classes=["field"], show_peek_icon=True, placeholder_text="Password")
         self.entry.connect("activate", lambda _e: self.submit())
+        # nothing to send until something's typed: an empty password is a failed login to
+        # PAM, and pam_faillock locks the account after three (a stray Enter would count)
+        self.entry.connect("changed", lambda e: self.ok.set_sensitive(e.get_sensitive() and bool(e.get_text())))
         main.append(self.entry)
         self.status = Gtk.Label(css_classes=["caption", "status"], wrap=True, justify=Gtk.Justification.CENTER,
                                 max_width_chars=44)
@@ -150,7 +153,7 @@ class PolkitPanel(Panel):
                 request.cancel()
 
     def submit(self):
-        if self.current and self.entry.get_sensitive():
+        if self.current and self.entry.get_sensitive() and self.entry.get_text():
             self.entry.set_sensitive(False)
             self.ok.set_sensitive(False)
             self.status.remove_css_class("error")
@@ -170,7 +173,7 @@ class PolkitPanel(Panel):
         self.entry.set_property("placeholder-text", prompt if prompt and prompt.lower() != "password" else "Password")
         self.entry.set_text("")
         self.entry.set_sensitive(True)
-        self.ok.set_sensitive(True)
+        self.ok.set_sensitive(False)  # (until something's typed: the "changed" handler)
         if self.status.get_label() == "Checking…":
             self.status.set_label("")
         self.entry.grab_focus()
