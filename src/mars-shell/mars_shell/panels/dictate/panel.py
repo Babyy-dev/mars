@@ -189,6 +189,7 @@ class DictatePanel(Panel):
     def on_command(self, args):
         if not args:
             return
+        self.ensure_built()  # (preloaded at startup; this covers a preload that failed)
         verb, rest = args[0], args[1:]
         if verb == "state" and rest:
             self.set_state(rest[0])

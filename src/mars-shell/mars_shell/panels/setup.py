@@ -58,7 +58,8 @@ class SetupPanel(Panel):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["glass", "card"])
         self.loader = Loader(halign=Gtk.Align.CENTER)
         card.append(self.loader)
-        self.title = Gtk.Label(css_classes=["headline"])
+        # (titled from the start: `open setup` from a host that has had no message yet)
+        self.title = Gtk.Label(label="Refreshing your setup", css_classes=["headline"])
         card.append(self.title)
         self.text = Gtk.Label(css_classes=["meta"], wrap=True, max_width_chars=40,
                               justify=Gtk.Justification.CENTER, margin_top=4)
@@ -129,8 +130,10 @@ class SetupPanel(Panel):
     # ── the panel ──
 
     def on_show(self, _args):
-        if self.state == "running":
-            self.every(1000, self.tick)
+        # shown again (SUPER+SHIFT+R pressed while it runs: setup.sh's `open setup`): it's
+        # wanted back, so the end shows here rather than as a notification
+        self.dismissed = False
+        self.every(1000, self.tick)  # (tick() only counts while it runs: a paused run goes on later)
 
     def on_key(self, name, _state):
         if name in ("Return", "KP_Enter", "space") and self.state in ("done", "problems"):
