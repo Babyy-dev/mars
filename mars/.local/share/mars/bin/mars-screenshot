@@ -65,7 +65,7 @@ else
 fi
 
 if ! grim "${target[@]}" "$file"; then
-  notify-send -u critical "Screenshot failed" "grim ${target[*]}"
+  notify-send -a Screenshot -u critical "Screenshot failed" "grim ${target[*]}"
   exit 1
 fi
 [ -n "$freeze" ] && kill "$freeze" 2>/dev/null
@@ -73,7 +73,7 @@ exec 9>&- # done: the next press can start a new one
 
 wl-copy --type image/png <"$file"
 if [ "$clipboard" = 1 ]; then
-  notify-send -a mars-screenshot -i "$file" "Screenshot copied" "In the clipboard"
+  notify-send -a Screenshot -i "$file" "Screenshot copied" "In the clipboard"
 else
-  notify-send -a mars-screenshot -i "$file" "Screenshot saved" "${file/#$HOME/\~}"
+  notify-send -a Screenshot -i "$file" "Screenshot saved" "${file/#$HOME/\~}"
 fi

@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
+# Record a region of the screen (SHIFT+PRINT), or stop the recording in progress.
+#
+#   mars-toggle-screen-record [--clipboard]
+#
+# - Pick a region, and it records until the next press (or a click on the bar's pill).
+# - Pressing again while picking cancels the pick, like mars-screenshot; so does Esc.
+# - Saved to ~/Videos/Recordings; with --clipboard the file is also copied.
 
 DIR="$HOME/Videos/Recordings"
 mkdir -p "$DIR"
 
 PIDFILE="/tmp/wf-recorder.pid"
 STARTFILE="/tmp/wf-recorder.start" # when it started, for the bar's timer
+FILEFILE="/tmp/wf-recorder.file"   # the file being recorded
 CLIPBOARD_FLAG="/tmp/wf-recorder.clipboard"
 
 # The bar's recording pill is mars-shell's (panels/bar): pill() tells it when a recording
@@ -14,26 +22,38 @@ pill() {
 }
 
 if [[ -f "$PIDFILE" ]]; then
-    OLD_PID="$(cat "$PIDFILE")"
-    kill -INT "$OLD_PID"
+    OLD_PID="$(<"$PIDFILE")"
+    # A recorder that died on its own (the bar already hid its pill) leaves its pidfile:
+    # then this press starts a new recording instead of "saving" an old file.
+    if [[ $(cat "/proc/$OLD_PID/comm" 2>/dev/null) == wf-recorder ]]; then
+        kill -INT "$OLD_PID"
+        while kill -0 "$OLD_PID" 2>/dev/null; do
+            sleep 0.1
+        done
 
-    while kill -0 "$OLD_PID" 2>/dev/null; do
-        sleep 0.1
-    done
+        FILE=$(cat "$FILEFILE" 2>/dev/null)
+        [[ -f "$FILE" ]] || FILE=$(ls -t "$DIR"/*.mp4 | head -n1)
 
-    FILE=$(ls -t "$DIR"/*.mp4 | head -n1)
+        if [[ -f "$CLIPBOARD_FLAG" ]]; then
+            printf 'file://%s' "$FILE" | wl-copy --type text/uri-list
+            notify-send -a "Screen recording" "Recording copied" "In the clipboard"
+        else
+            notify-send -a "Screen recording" "Recording saved" "${FILE/#$HOME/\~}"
+        fi
 
-    if [[ -f "$CLIPBOARD_FLAG" ]]; then
-        printf 'file://%s' "$FILE" | wl-copy --type text/uri-list
-        notify-send "Recording saved" "Copied video to clipboard"
-        rm -f "$CLIPBOARD_FLAG"
-    else
-        notify-send "Recording saved" "$FILE"
+        rm -f "$PIDFILE" "$STARTFILE" "$FILEFILE" "$CLIPBOARD_FLAG"
+        pill
+        exit
     fi
+    rm -f "$PIDFILE" "$STARTFILE" "$FILEFILE" "$CLIPBOARD_FLAG"
+fi
 
-    rm -f "$PIDFILE" "$STARTFILE"
-    pill
-    exit
+# Only one pick at a time: a second press while picking cancels it. Children close fd 9,
+# so the recorder can't keep the lock for the whole recording.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/mars-screen-record.lock"
+if ! flock -n 9; then
+    pkill -x slurp
+    exit 0
 fi
 
 CLIPBOARD=false
@@ -43,22 +63,20 @@ fi
 
 FILE="$DIR/recording-$(date +%F-%H%M%S).mp4"
 
-REGION=$(slurp)
-
-if [[ -z "$REGION" ]]; then
-    notify-send "Recording cancelled"
-    exit 1
-fi
+REGION=$(slurp 9>&-)
+[[ -n "$REGION" ]] || exit 0 # Esc or cancelled: nothing to say
 
 wf-recorder \
     --codec h264_vaapi \
     -g "$REGION" \
     -f "$FILE" \
-    >/tmp/wf-recorder.log 2>&1 &
+    >/tmp/wf-recorder.log 2>&1 9>&- &
 
 WF_PID=$!
 echo "$WF_PID" > "$PIDFILE"
 echo "$EPOCHSECONDS" > "$STARTFILE"
+echo "$FILE" > "$FILEFILE"
+exec 9>&- # recording: the next press stops it
 pill
 
 if [[ "$CLIPBOARD" == true ]]; then
@@ -69,9 +87,9 @@ fi
 
 sleep 0.5
 if ! kill -0 "$WF_PID" 2>/dev/null; then
-    rm -f "$PIDFILE" "$STARTFILE" "$CLIPBOARD_FLAG"
+    rm -f "$PIDFILE" "$STARTFILE" "$FILEFILE" "$CLIPBOARD_FLAG"
     pill
-    notify-send "Recording failed" "Check /tmp/wf-recorder.log"
+    notify-send -a "Screen recording" -u critical "Recording failed" "Check /tmp/wf-recorder.log"
     exit 1
 fi
 # No "started" notification: the pill in the bar shows it (and a popup would be in the video).
