@@ -24,5 +24,5 @@ SEARCH_URL = "https://www.google.com/search?q={}"
 LENS_UPLOAD_URL = "https://lens.google.com/v3/upload"
 CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "mars-lens"
 
-# Same folder hyprshot uses (HYPRSHOT_DIR in hypr/envs.lua is relative to ~).
+# Same folder mars-screenshot saves to (HYPRSHOT_DIR, set in hypr/envs.lua, relative to ~).
 SAVE_DIR = Path.home() / os.environ.get("HYPRSHOT_DIR", "Pictures/screenshots")

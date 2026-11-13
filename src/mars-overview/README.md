@@ -3,7 +3,7 @@
 All your workspaces at once, for Hyprland. It does what the hyprexpo plugin did, but it's an ordinary app, not a plugin: if it breaks, it just closes, and Hyprland updates can't break it.
 
 **Swipe up with four fingers** (or press **SUPER+Esc**):
-- The current workspace shrinks under your fingers into a grid of cards, one per workspace, while the others slide in. Let go and it finishes the way you were going: past about a third of the way, or with a quick flick, it opens; otherwise it falls back. **Swipe down** drags it closed the same way, and with it closed, four fingers down takes a screenshot of the screen. Each card shows that workspace's windows on your wallpaper, and they stay live (each refreshes about 3–4 times a second). Behind the grid is your screen, blurred.
+- The current workspace shrinks under your fingers into a grid of cards, one per workspace, while the others slide in. Let go and it finishes the way you were going: past about a third of the way, or with a quick flick, it opens; otherwise it falls back. **Swipe down** drags it closed the same way, and with it closed, four fingers down takes a screenshot of the screen. Each card shows that workspace's windows on your wallpaper, and they stay live: the current workspace's windows at up to 30 frames a second, the others' at up to 10 (`LIVE_FPS`, `LIVE_OTHERS_FPS`). Behind the grid is your screen, blurred.
 - Cards are labelled like the bar, and the current one has the bar's filled pill.
 - The empty card at the end (**new**) is a fresh workspace.
 

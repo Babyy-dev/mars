@@ -22,11 +22,11 @@ pause or seek those, so picking one only shows what it is; the bar stays on a pl
 Panel: art, title, seek bar, controls, lyrics (LRCLIB; lit word by word as they're
 sung where NetEase times each word; while the panel is open they listen to the song and
 set their own shift, until you set one: autosync); the art's colour tints it. With
-cava installed, soft hills rise from the seek line with the music (One UI's Now Bar).
+cava installed, soft hills rise from the seek line with the music.
   Space  play/pause    ←/→  seek 5 s    L  lyrics    [ ]  shift the lyrics
   Esc / click outside  close
 
-Lock screen: One UI's Now Bar, drawn by the bar (it runs lock.py) onto the canvas
+Lock screen: the Now Bar, drawn by the bar (it runs lock.py) onto the canvas
 widget of our hyprlock build (src/mars-lockcanvas): a pill that springs open into
 a card, the wave, the lyrics.
 

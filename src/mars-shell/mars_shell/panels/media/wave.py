@@ -1,4 +1,4 @@
-"""The wave: the seek line doubles as a visualizer, like One UI's media player, soft hills
+"""The wave: the seek line doubles as a visualizer, soft hills
 rising from the played part of it with the music. The panel draws it with GSK
 (seek.Wave), the lock screen with cairo (lockdraw.draw_hills); both get the levels from
 Cava and the shapes from hills().

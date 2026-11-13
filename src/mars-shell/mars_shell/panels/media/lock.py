@@ -1,4 +1,4 @@
-"""The lock screen's Now Bar, One UI's, served to hyprlock.
+"""The lock screen's Now Bar, served to hyprlock.
 
 Our hyprlock build has a canvas widget (src/mars-lockcanvas) that shows frames
 another program draws: hyprlock.conf puts one at the bottom of the screen and points it
@@ -7,8 +7,8 @@ runs only then, in the bar feed (bar.py), which is always running anyway.
 
 A tap on the pill opens it, springing, into the card (lockpaint.py has the look). A tap
 on the lyrics button (or the cover) flips it to the lyrics; a tap anywhere else on the
-canvas shuts it. (One UI also darkens the wallpaper; the canvas is only the bottom of
-the screen, so that would be a dark box.)
+canvas shuts it. (It doesn't darken the wallpaper behind the card: the canvas is only the
+bottom of the screen, so that would be a dark box.)
 
 The protocol, a line each way: hyprlock says `hello W H`, `done OFFSET` (it has shown a
 frame and the buffer is free again), `down|move|up X Y`; we say `buffer PATH` once, then
@@ -65,7 +65,7 @@ class LockCanvas(LockPaint):
         self.clean = {}
         self.timer = 0
         self.last = self.due = 0.0
-        self.open = Spring.feel(ENTER)   # 0 the pill .. 1 the card: overshoots a touch, as One UI's does
+        self.open = Spring.feel(ENTER)   # 0 the pill .. 1 the card: overshoots a touch
         self.flip = Spring.feel(GLIDE)   # 0 the cover .. 1 the lyrics, settling without a bounce
         self.scroll = Spring.feel(GLIDE)  # the lyrics' line, gliding toward the one being sung
         self.press = None              # (x, y, when) of a press not yet lifted

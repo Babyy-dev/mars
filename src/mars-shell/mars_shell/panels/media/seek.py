@@ -87,7 +87,7 @@ class Wave(Gtk.Widget):
             return
         x0, width = rect.get_x(), rect.get_width()
         span = width * self.seek.fraction()
-        # The hills live on what's been played, like One UI's: they ride the filled part
+        # The hills live on what's been played: they ride the filled part
         # of the line and die out at its start and at the playhead. Their width follows
         # the line, not the played part, so early in a song they're few and low rather
         # than squeezed into spikes; and they start small, not as a spike.

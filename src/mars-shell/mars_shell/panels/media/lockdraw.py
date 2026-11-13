@@ -107,7 +107,7 @@ def rounded(cr, x, y, w, h, r):
 
 
 def draw_control(cr, kind: str, cx: float, cy: float, scale: float, alpha: float = 1.0):
-    """One of the Now Bar's controls, white, its corners rounded like One UI's:
+    """One of the Now Bar's controls, white, its corners rounded:
     "previous" / "next" (a triangle against a bar), "play", "pause"."""
     import cairo
     cr.save()

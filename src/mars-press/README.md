@@ -72,7 +72,9 @@ Lines added to existing files:
 - `hypr/.config/hypr/hyprland.lua`: the `-- experimental: windows dent ...` comment and
   `source("mars-press")`
 - `setup.sh`: the `# mars-press Hyprland plugin ...` comment and the
-  `make -s -C src/mars-press install || notify-send ...` line, just before `stow hypr`
+  `build "mars-press failed to build" make -s -C src/mars-press install` line under it
+- `packages.txt`: mars-press is named in the comment over the build tools (the tools stay:
+  mars-caret and the overview's capture helper need them too)
 - `.gitignore`: `# built by src/mars-press/Makefile` and the two `mars-press.so` lines under it
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
