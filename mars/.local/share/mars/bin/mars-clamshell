@@ -18,7 +18,9 @@ scale that divides the resolution evenly. 27" 4K -> 1.5, 32" 4K -> 1.25,
 27" 1440p -> 1. An explicit scale on a standalone monitors.lua monitor wins.
 
 The lid's real state comes from /proc/acpi/button/lid, so it doesn't matter
-which of switch:on / switch:off fires. autostart.lua holds a
+which of switch:on / switch:off fires. Only real connectors count as external
+monitors: a headless output (mars-shell's dev host) or Hyprland's FALLBACK once
+put the lid into clamshell mode with nothing to show (2026-11-13). autostart.lua holds a
 handle-lid-switch inhibitor so logind leaves all of this to us.
 Monitor rules come from monitors.lua (nwg-displays), read fresh every time.
 """
@@ -57,6 +59,11 @@ def monitors() -> list[dict]:
 
 def internal(name: str) -> bool:
     return name.startswith(("eDP", "LVDS", "DSI"))
+
+
+def physical(name: str) -> bool:
+    """A real connector (it has a DRM node), not a headless output or FALLBACK."""
+    return any(Path("/sys/class/drm").glob(f"card*-{name}"))
 
 
 def conf_lines() -> dict[str, dict]:
@@ -137,6 +144,14 @@ def clamshell_on(laptop: list[dict], externals: list[dict]) -> None:
 def restore() -> None:
     rules = conf_lines()
     batch(list(rules.values()) if rules else [default(m["name"]) for m in monitors()])
+    # Hyprland applies a rule from `eval` on the next frame it draws. With the panel off
+    # and no other screen (only FALLBACK), nothing draws, so the panel stays dark. A
+    # reload applies the rules at once (Hyprland 0.57.2, ConfigManager.cpp).
+    for _ in range(10):
+        time.sleep(0.1)
+        if not any(m.get("disabled") for m in monitors() if internal(m["name"])):
+            return
+    hyprctl("reload")
 
 
 def suspend() -> None:
@@ -148,7 +163,8 @@ def settle(event: bool) -> None:
     so a shut lid with no external screen means suspend."""
     mons = monitors()
     laptop = [m for m in mons if internal(m["name"])]
-    externals = [m for m in mons if not internal(m["name"]) and not m.get("disabled")]
+    externals = [m for m in mons
+                 if not internal(m["name"]) and physical(m["name"]) and not m.get("disabled")]
     laptop_off = any(m.get("disabled") for m in laptop)
 
     if not lid_closed():
@@ -196,6 +212,8 @@ def watch() -> int:
             name = data.split(",")[1] if "," in data else data
             if internal(name):
                 continue  # our own doing
+            if not physical(name):
+                continue  # headless or FALLBACK: not a screen anyone plugged in
             unplugged = event == "monitorremovedv2" or (pending is not None and pending[1])
             pending = (time.monotonic() + SETTLE, unplugged)
 
