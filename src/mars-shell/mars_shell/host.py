@@ -41,6 +41,7 @@ gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from . import css  # noqa: E402
+from .shared import warm  # noqa: E402
 from .shared.theme import COLORS_CSS, Theme  # noqa: E402
 
 APP_ID = "dev.marsian.shell"
@@ -119,6 +120,7 @@ class Host(Gtk.Application):
         PIDFILE.write_text(f"{os.getpid()}\n")
         self.start_watchdog()
         GLib.idle_add(self.preload)
+        warm.schedule(self)  # the GPU's first offscreen pictures, before an animation needs one
 
     def start_watchdog(self) -> None:
         """Tell systemd we're alive (from the main loop, so a hung loop stops saying it)
