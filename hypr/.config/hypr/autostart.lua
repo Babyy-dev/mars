@@ -9,10 +9,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("uwsm-app -- mars-clamshell watch")
     -- Waits hidden, so the workspace overview (four-finger swipe up) opens quickly
     hl.exec_cmd("uwsm-app -- mars-overview --daemon")
-    -- The bar and the panels' one resident process (projects/mars-shell) isn't started
+    -- The bar and the panels' one resident process (src/mars-shell) isn't started
     -- here: it's a systemd user service (mars-shell.service), restarted if it crashes or
     -- hangs
-    -- Lets apps report their text caret, so mars-emoji opens under it (projects/mars-caret)
+    -- Lets apps report their text caret, so mars-emoji opens under it (src/mars-caret)
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")
     hl.exec_cmd("hyprsunset")
@@ -33,6 +33,6 @@ hl.on("hyprland.start", function()
 
 
     -- (the polkit authentication agent, password/fingerprint prompts, is mars-shell's:
-    -- projects/mars-shell/mars_shell/panels/polkit)
+    -- src/mars-shell/mars_shell/panels/polkit)
     -- hl.exec_cmd("uwsm-app -- elephant")
 end)

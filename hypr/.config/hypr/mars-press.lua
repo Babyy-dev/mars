@@ -1,6 +1,6 @@
 -- mars-press: windows dent in a little where you click (experimental).
--- Plugin source + how to remove it: ~/stow/projects/mars-press/README.md
--- Rebuild after a Hyprland update: make -C ~/stow/projects/mars-press install
+-- Plugin source + how to remove it: ~/stow/src/mars-press/README.md
+-- Rebuild after a Hyprland update: make -C ~/stow/src/mars-press install
 hl.plugin.load(os.getenv("HOME") .. "/.local/share/mars/plugins/mars-press.so")
 
 -- Hyprland loads plugins after the config runs, then runs it again: its options only

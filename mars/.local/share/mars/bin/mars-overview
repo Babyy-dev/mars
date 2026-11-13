@@ -2,7 +2,7 @@
 # Workspace overview: every workspace as a card; zooms out of the current one.
 #   mars-overview            open it (or close it, if it's open)
 #   mars-overview --daemon   start it hidden (mars-overview.service), so the first swipe is quick too
-# The app lives in ~/stow/projects/mars-overview (code, not config, so it isn't a stow package)
+# The app lives in ~/stow/src/mars-overview (code, not config, so it isn't a stow package)
 # and stays running between overviews; this tells the running one, without starting Python.
 pidfile=${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid
 if read -r pid 2>/dev/null <"$pidfile" && grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null; then
@@ -10,6 +10,6 @@ if read -r pid 2>/dev/null <"$pidfile" && grep -qa mars_overview "/proc/$pid/cmd
   kill -USR1 "$pid" && exit 0
 fi
 repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}
-export PYTHONPATH="$repo/projects/mars-overview${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$repo/src/mars-overview${PYTHONPATH:+:$PYTHONPATH}"
 export LD_PRELOAD="/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+ $LD_PRELOAD}"
 exec python3 -m mars_overview "$@"

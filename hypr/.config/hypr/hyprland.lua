@@ -28,9 +28,9 @@ source("windows")
 
 source("autostart")
 
--- experimental: windows dent where you click (projects/mars-press)
+-- experimental: windows dent where you click (src/mars-press)
 source("mars-press")
--- hyprctl marscaret: where the text caret is, for mars-emoji (projects/mars-caret)
+-- hyprctl marscaret: where the text caret is, for mars-emoji (src/mars-caret)
 source("mars-caret")
 
 -------------------

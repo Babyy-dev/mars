@@ -25,7 +25,7 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 # links, services, daemons. Per-machine files stay untracked (monitors.lua).
 
 # ── Progress ──
-# From the keybind, mars-shell's setup sheet (projects/mars-shell/mars_shell/panels/setup.py)
+# From the keybind, mars-shell's setup sheet (src/mars-shell/mars_shell/panels/setup.py)
 # takes the screen: what's happening, then how it went. In a terminal (mars-update) it's
 # lines instead: mars-update shows them.
 started=$SECONDS epoch=$(date +%s)
@@ -58,6 +58,15 @@ problem() {
   notifier_up && notify-send -a Setup -u critical "setup.sh: $1" "$2"
 }
 step "Checking what changed"
+
+# projects/ is src/ now (2026-11-14). A pull moves the code, and leaves behind what git
+# ignores (build outputs, caches) in a projects/ nothing reads any more: out of the repo,
+# kept a while in ~/.cache in case something there mattered. The builds below make it all
+# again under src/.
+if [ -d projects ]; then
+  mkdir -p ~/.cache/mars
+  mv projects ~/.cache/mars/old-projects-"$(date +%Y%m%d-%H%M%S)"
+fi
 
 # ── AUR packages ──
 # packages.txt "aur:" lines that aren't installed: pacman can't fetch them, so build them
@@ -142,28 +151,28 @@ build() { # build "FAILURE MESSAGE" CMD...
   build_msgs+=("$msg")
 }
 # mars-press Hyprland plugin (experimental); must exist before the reload below
-build "mars-press failed to build" make -s -C projects/mars-press install
+build "mars-press failed to build" make -s -C src/mars-press install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
-build "mars-caret failed to build" make -s -C projects/mars-caret install
+build "mars-caret failed to build" make -s -C src/mars-caret install
 # mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
 # work, through Python, ~30 ms slower)
-build "mars-shell-send failed to build" make -s -C projects/mars-shell install
+build "mars-shell-send failed to build" make -s -C src/mars-shell install
 # mars-overview's live window capture (C). Optional: without it the overview uses grim.
-build "" make -s -C projects/mars-overview/capture
+build "" make -s -C src/mars-overview/capture
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
 # A whole hyprlock build when the version changed, and nothing waits for it: detached, and
 # it reports its own failures.
-setsid -f projects/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
+setsid -f src/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
 # Dictation: its venv and ~5 GB of models the first time (minutes), then one GPU compile;
 # a second when nothing changed. Detached; it reports its own failures and says when it's
 # ready, then starts mars-dictate.service.
-setsid -f projects/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
-# The inbox daemons (projects/mars-inbox, Rust): several minutes the first time, nothing
+setsid -f src/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
+# The inbox daemons (src/mars-inbox, Rust): several minutes the first time, nothing
 # when its source didn't change. Detached; it reports its own failures and moves running
 # daemons onto the new binary. No unit is enabled here: adding an account in the Inbox
 # window enables that service's (mars-inbox@.service), so one nobody uses never runs.
-setsid -f projects/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
+setsid -f src/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
 
 # ── Changed since the last run? ──
 # changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)
@@ -257,7 +266,7 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemo
   mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-shell.service \
   mars-dictate.service
 # the dictation daemon holds its code from when it started
-changed mars-dictate projects/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
+changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
 systemctl --user -q is-active mars-shell.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
@@ -387,7 +396,7 @@ if [ "$running" = "$installed" ]; then
   fi
   # mars-shell holds the bar's and panels' code from when it started: when that (or the
   # theme) changed, restart it on the new code (a panel open right now just closes)
-  if changed mars-shell projects/mars-shell "$theme/colors.css" uwsm/.config/uwsm/env; then
+  if changed mars-shell src/mars-shell "$theme/colors.css" uwsm/.config/uwsm/env; then
     systemctl --user restart mars-shell.service
   fi
   # autostart.lua only runs at login, so start mars daemons it gained since then.

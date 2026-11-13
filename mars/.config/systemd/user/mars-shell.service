@@ -1,4 +1,4 @@
-# mars-shell: the bar and every panel, one resident process (projects/mars-shell).
+# mars-shell: the bar and every panel, one resident process (src/mars-shell).
 # If it crashes, or its main loop hangs (it tells systemd it's alive every few seconds:
 # the watchdog), it's restarted; four failures in a minute and it stays down until
 # setup.sh (or a login) starts it again.

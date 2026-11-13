@@ -1,6 +1,6 @@
 #!/bin/sh
 # The volume / brightness pop-up: an OSD panel in mars-shell,
-# projects/mars-shell/mars_shell/panels/osd (its docstring has it all).
+# src/mars-shell/mars_shell/panels/osd (its docstring has it all).
 #   mars-osd volume up|down|+N|-N|mute      speaker volume (up/down: 5%)
 #   mars-osd mic mute                       turn the microphone off/on
 #   mars-osd brightness up|down|+N|-N       screen brightness (up/down: 5%)

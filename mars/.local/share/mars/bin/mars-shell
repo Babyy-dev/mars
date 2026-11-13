@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mars-shell: the one resident process the bar and the panels live in (projects/mars-shell).
+# mars-shell: the one resident process the bar and the panels live in (src/mars-shell).
 #   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, emoji, media,
 #                                        wifi, bluetooth, sound, vpn, notifications
 #   mars-shell send PANEL ARGS...        a panel's command (osd, notifications, bluetooth,
@@ -10,7 +10,7 @@
 # A running host gets the message from mars-shell-send in about a millisecond. With none
 # running, this starts one and hands it the message, so a key still works, just slower.
 repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}
-export PYTHONPATH="$repo/projects/mars-shell${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$repo/src/mars-shell${PYTHONPATH:+:$PYTHONPATH}"
 if [ "${1:-}" = cli ]; then
   panel=$2
   shift 2

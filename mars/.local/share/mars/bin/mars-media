@@ -1,5 +1,5 @@
 #!/bin/sh
-# What's playing: projects/mars-shell/mars_shell/panels/media (its docstring has it all).
+# What's playing: src/mars-shell/mars_shell/panels/media (its docstring has it all).
 #   mars-media                         toggle the panel (in mars-shell)
 #   mars-media play-pause|next|previous   act on the player the bar shows
 shell="$(dirname "$(readlink -f "$0")")/mars-shell"

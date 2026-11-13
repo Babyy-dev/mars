@@ -1,9 +1,9 @@
 [Unit]
-Description=Dictation: hold the Copilot key and talk (projects/mars-dictate)
+Description=Dictation: hold the Copilot key and talk (src/mars-dictate)
 # graphical-session.target, not -pre: typing (wtype) and the indicator need WAYLAND_DISPLAY
 After=graphical-session.target
 PartOf=graphical-session.target
-# installed by projects/mars-dictate/install.sh (setup.sh), which starts this once done
+# installed by src/mars-dictate/install.sh (setup.sh), which starts this once done
 ConditionPathExists=%h/.local/share/mars-dictate/ready
 
 [Service]

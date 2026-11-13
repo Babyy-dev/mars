@@ -1,5 +1,5 @@
 #!/bin/sh
-# Battery and power: projects/mars-shell/mars_shell/panels/power (its docstring has it all).
+# Battery and power: src/mars-shell/mars_shell/panels/power (its docstring has it all).
 #   mars-power              toggle the panel (in mars-shell)
 #   mars-power mode NAME    low-power | quiet | balanced | performance
 #   mars-power limit N      stop charging at N% (50-100)

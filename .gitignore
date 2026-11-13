@@ -7,21 +7,21 @@ __pycache__/
 # rendered by mars-theme (source: theme/templates/btop.theme)
 btop/.config/btop/themes/mars.theme
 
-# built by projects/mars-press/Makefile
-projects/mars-press/mars-press.so
+# built by src/mars-press/Makefile
+src/mars-press/mars-press.so
 mars/.local/share/mars/plugins/mars-press.so
 
-# built by setup.sh (make -C projects/mars-overview/capture)
-projects/mars-overview/capture/build/
+# built by setup.sh (make -C src/mars-overview/capture)
+src/mars-overview/capture/build/
 
-# built by projects/mars-shell/Makefile
-projects/mars-shell/mars-shell-send
+# built by src/mars-shell/Makefile
+src/mars-shell/mars-shell-send
 
-# built by projects/mars-caret/Makefile
-projects/mars-caret/mars-caret
-projects/mars-caret/mars-caret.so
-projects/mars-caret/input-method-unstable-v2-client-protocol.h
-projects/mars-caret/input-method-unstable-v2-protocol.c
+# built by src/mars-caret/Makefile
+src/mars-caret/mars-caret
+src/mars-caret/mars-caret.so
+src/mars-caret/input-method-unstable-v2-client-protocol.h
+src/mars-caret/input-method-unstable-v2-protocol.c
 mars/.local/share/mars/plugins/mars-caret.so
 
 # per machine: nwg-displays writes these; setup.sh creates a default monitors.lua
@@ -29,8 +29,8 @@ mars/.local/share/mars/plugins/mars-caret.so
 hypr/.config/hypr/monitors.conf
 hypr/.config/hypr/monitors.lua
 
-# built by projects/mars-lockcanvas/build.sh
+# built by src/mars-lockcanvas/build.sh
 mars/.local/share/mars/plugins/hyprlock/
 
-# Hyprland version stamps (projects/*/Makefile)
+# Hyprland version stamps (src/*/Makefile)
 .hyprland-version.h

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Emoji picker (Super+.): a panel in mars-shell (projects/mars-shell/mars_shell/panels/emoji).
+# Emoji picker (Super+.): a panel in mars-shell (src/mars-shell/mars_shell/panels/emoji).
 #   mars-emoji                  toggle it
 #   mars-emoji --build-data F   rebuild the emoji data;   --update-kitchen   fetch the stickers list
 shell="$(dirname "$(readlink -f "$0")")/mars-shell"

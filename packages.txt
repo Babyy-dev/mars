@@ -39,17 +39,17 @@ bluez
 wireguard-tools nftables systemd-resolvconf
 # Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
-# building projects/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
+# building src/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
 base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with
 libqalculate sound-theme-freedesktop
 # the calendar (mars-shell's): reading Google's (any) calendars from their iCal links
 python-icalendar python-recurring-ical-events
-# dictation (projects/mars-dictate): the GPU runtime its models run on, and wtype for
+# dictation (src/mars-dictate): the GPU runtime its models run on, and wtype for
 # typing where the input method can't (the clipboard and emoji panels use it too)
 intel-compute-runtime ocl-icd wtype
-# the inbox (projects/mars-inbox): Rust to build its daemons (cmake, above, builds the
+# the inbox (src/mars-inbox): Rust to build its daemons (cmake, above, builds the
 # call codec into them); alsa-lib for a call's microphone and speakers; ffmpeg records
 # a voice message (Opus in Ogg, as WhatsApp plays it)
 rust alsa-lib ffmpeg

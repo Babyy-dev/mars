@@ -1,4 +1,4 @@
--- Dictation (projects/mars-dictate): hold the Copilot key and talk, let go and the text is
+-- Dictation (src/mars-dictate): hold the Copilot key and talk, let go and the text is
 -- typed where you are. Double-tap it for hands-free: it listens until the next press. Esc
 -- cancels (the daemon binds it only while a dictation is on). keyd turns the key into F24
 -- (root/etc/keyd).

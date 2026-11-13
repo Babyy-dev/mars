@@ -1,5 +1,5 @@
 #!/bin/sh
-# VPN: projects/mars-shell/mars_shell/panels/vpn (its docstring has it all).
+# VPN: src/mars-shell/mars_shell/panels/vpn (its docstring has it all).
 #   mars-vpn                    toggle the panel (in mars-shell)
 #   mars-vpn up [PLACE] | down | toggle
 #   mars-vpn import FILE... | remove NAME...

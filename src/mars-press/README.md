@@ -1,0 +1,79 @@
+# mars-press (experimental)
+
+Left or right clicking a window, or tapping it on the touchscreen, presses it in
+a little: the content under the cursor or finger bends inward slightly, then eases back out, in about 0.3 s. Only pixels
+inside the dent circle are touched. The rest of the window is copied exactly, so
+it stays sharp.
+
+It's a Hyprland plugin. On a click it remembers the window and the click point. For
+the next ~0.3 s, right after Hyprland draws that window each frame, the plugin adds a
+small render step that copies the frame and redraws only the circle under the click,
+bent inward. Nothing else in the frame is touched. Inside the dent, pixels are read
+with a sharp bicubic (Catmull-Rom) filter, clamped so text doesn't get halos.
+Plain bilinear filtering visibly blurred text there.
+
+What it costs:
+- **Idle:** one listener on mouse buttons and one on touch-down. Nothing runs per frame, and there are
+  no timers or polling. The plugin is about 100 KB.
+- **During a press (~0.3 s):** each finished frame marks the dent area as needing
+  a redraw, so Hyprland draws exactly one more frame, in step with the screen's
+  refresh. Each frame does two small draws over the dent's box only. When the press
+  ends, the plugin stops listening to frames.
+- **GPU memory:** the shader (a few KB) stays compiled after the first click. The
+  frame copy uses Hyprland's shared scratch buffer, which its own blur already uses.
+- **Not supported:** rotated or flipped monitors. The dent would land in the wrong
+  place there, so they're skipped.
+
+The first version used Hyprland's window transformers instead. That path re-blurs
+the background over the whole screen while active, which darkened everything by
+about 4% (measured), so it was dropped.
+
+The compositor can't tell a button from empty space, so every left/right click on a
+window does it. Clicks while SUPER is held (moving or resizing windows) and clicks on
+fullscreen windows (games, videos) are skipped; set `skip_fullscreen = false` to dent those too.
+
+## Tuning
+
+Edit `hypr/.config/hypr/mars-press.lua`, or try values live:
+
+    hyprctl eval 'hl.config({ plugin = { mars_press = { dent = 0.04 } } })'       # subtler (default 0.06)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { radius = 220 } } })'      # wider bend (default 160)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { shade = 0.03 } } })'      # darken the dent a little (default 0)
+    hyprctl eval 'hl.config({ plugin = { mars_press = { speed = 1.4 } } })'       # snappier
+    hyprctl eval 'hl.config({ plugin = { mars_press = { touch = false } } })'     # clicks only, not taps
+    hyprctl eval 'hl.config({ plugin = { mars_press = { enabled = false } } })'   # off until the next reload
+
+Debugging: `debug_hold = 0.8` freezes the effect at 80% strength, and
+`hyprctl eval 'hl.plugin.mars_press.poke()'` presses the window under the cursor.
+
+## After a Hyprland update
+
+    make -C ~/stow/src/mars-press install && hyprctl reload
+
+`setup.sh` does this too. An out-of-date build refuses to load and shows a
+notification. It doesn't crash Hyprland.
+
+To swap in a new build without logging out, `hyprctl reload` isn't enough because
+Hyprland keeps the already-loaded copy. Run:
+
+    make -C ~/stow/src/mars-press install
+    hyprctl plugin unload ~/.local/share/mars/plugins/mars-press.so
+    hyprctl plugin load ~/.local/share/mars/plugins/mars-press.so
+
+## Everything it touches (to remove it)
+
+New files:
+- `src/mars-press/` (this folder)
+- `hypr/.config/hypr/mars-press.lua` (plus its stow symlink `~/.config/hypr/mars-press.lua`)
+- `~/.local/share/mars/plugins/mars-press.so` (the built plugin). That folder is stowed, so it
+  lands in `mars/.local/share/mars/plugins/` in the repo, git-ignored
+
+Lines added to existing files:
+- `hypr/.config/hypr/hyprland.lua`: the `-- experimental: windows dent ...` comment and
+  `source("mars-press")`
+- `setup.sh`: the `# mars-press Hyprland plugin ...` comment and the
+  `make -s -C src/mars-press install || notify-send ...` line, just before `stow hypr`
+- `.gitignore`: `# built by src/mars-press/Makefile` and the two `mars-press.so` lines under it
+
+To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
+unloads the plugin) and `rm ~/.config/hypr/mars-press.lua` if the symlink remains.

@@ -120,7 +120,7 @@ def load_palette() -> tuple[dict[str, Color], Path]:
 
 
 # mars-shell's springs, so CSS elsewhere (VS Code) moves the way the panels do
-SPRING_PY = REPO / "projects/mars-shell/mars_shell/shared/spring.py"
+SPRING_PY = REPO / "src/mars-shell/mars_shell/shared/spring.py"
 
 
 def load_feels() -> dict[str, tuple[str, int]]:
