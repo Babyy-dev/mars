@@ -26,12 +26,21 @@
 #include <wayland-client.h>
 #include <xf86drm.h>
 
+#include <time.h>
+
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "linux-dmabuf-v1-client-protocol.h"
 
-#define NBUF 2      // per window: one GTK shows, one the compositor fills
+// Per window: one GTK shows, one the overview holds back for its frame rate (gpu.py pace),
+// one the compositor fills. Hyprland (0.57) fills a capture only when it redraws the screen,
+// and fills every capture waiting at that redraw. So a capture is asked for only once the
+// window is due (the interval argument): asked for on every free buffer, each of the
+// overview's redraws re-rendered every window, hidden ones included, and the overview threw
+// most of those frames away. The overview redraws a pixel at the frame rate (gpu.Pulse), so
+// a capture that's due is filled at the next one.
+#define NBUF 3
 #define MAX_OLD 8   // buffers from before a resize, still lent to the overview
 #define MAX_MODS 64
 
@@ -70,6 +79,8 @@ struct win {
 	struct buf bufs[NBUF];
 	struct buf old[MAX_OLD];
 	bool gone;
+	int64_t last_ms;  // when its last frame was ready: the next capture waits for interval_ms
+	bool waiting;     // a capture is due later (main loop's poll timeout)
 };
 
 static int sock = -1;
@@ -82,6 +93,13 @@ static struct gbm_device *gbm;
 static struct win *wins;
 static uint32_t n_wins;
 static uint32_t next_buf_id = 1;
+static int64_t interval_ms;
+
+static int64_t now_ms(void) {
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
 
 static void send_msg(struct msg *m, int *fds, int n) {
 	struct iovec iov = {m, sizeof *m};
@@ -199,6 +217,7 @@ static void frame_ready(void *data, struct ext_image_copy_capture_frame_v1 *f) {
 		b->lent = true;
 		send_simple(MSG_FRAME, w->idx, b->id);
 	}
+	w->last_ms = now_ms();
 	try_capture(w);
 }
 
@@ -228,12 +247,15 @@ static const struct ext_image_copy_capture_frame_v1_listener frame_listener = {
 static void try_capture(struct win *w) {
 	if (w->gone || w->frame || !w->session)
 		return;
+	w->waiting = now_ms() < w->last_ms + interval_ms;
+	if (w->waiting)
+		return;  // the main loop calls again when it's due
 	struct buf *b = NULL;
 	for (int i = 0; i < NBUF; i++)
 		if (w->bufs[i].id && !w->bufs[i].lent)
 			b = &w->bufs[i];
 	if (!b)
-		return;  // both with the overview: the next release starts the next capture
+		return;  // all with the overview: the next release starts the next capture
 	w->capturing = b;
 	w->frame = ext_image_copy_capture_session_v1_create_frame(w->session);
 	ext_image_copy_capture_frame_v1_add_listener(w->frame, &frame_listener, w);
@@ -399,16 +421,17 @@ static void on_reply(const struct reply *r) {
 }
 
 int main(int argc, char **argv) {
-	if (argc < 3) {
-		fprintf(stderr, "usage: mars-overview-capture <socket fd> <toplevel identifier>...\n");
+	if (argc < 4) {
+		fprintf(stderr, "usage: mars-overview-capture <socket fd> <interval ms> <toplevel identifier>...\n");
 		return 2;
 	}
 	sock = atoi(argv[1]);
-	n_wins = argc - 2;
+	interval_ms = atoll(argv[2]);
+	n_wins = argc - 3;
 	wins = calloc(n_wins, sizeof *wins);
 	for (uint32_t i = 0; i < n_wins; i++) {
 		wins[i].idx = i;
-		wins[i].ident = argv[i + 2];
+		wins[i].ident = argv[i + 3];
 		wins[i].batch_fresh = true;
 	}
 
@@ -446,7 +469,16 @@ int main(int argc, char **argv) {
 		while (wl_display_prepare_read(display) != 0)
 			wl_display_dispatch_pending(display);
 		wl_display_flush(display);
-		if (poll(pfd, 2, -1) < 0) {
+		int timeout = -1;  // until the next window is due
+		int64_t now = now_ms();
+		for (uint32_t i = 0; i < n_wins; i++)
+			if (wins[i].waiting) {
+				int64_t left = wins[i].last_ms + interval_ms - now;
+				left = left < 0 ? 0 : left;
+				if (timeout < 0 || left < timeout)
+					timeout = (int)left;
+			}
+		if (poll(pfd, 2, timeout) < 0) {
 			wl_display_cancel_read(display);
 			if (errno == EINTR)
 				continue;
@@ -475,5 +507,8 @@ int main(int argc, char **argv) {
 			if (pfd[1].revents & (POLLHUP | POLLERR))
 				return 0;
 		}
+		for (uint32_t i = 0; i < n_wins; i++)
+			if (wins[i].waiting)
+				try_capture(&wins[i]);
 	}
 }

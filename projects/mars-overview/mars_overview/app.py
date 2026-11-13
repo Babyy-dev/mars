@@ -17,7 +17,7 @@ from gi.repository import Gdk, GLib, Gtk
 from gi.repository import Gtk4LayerShell as LayerShell
 
 from . import capture, gpu, hypr, theme, touch
-from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, LIVE_OTHERS, LIVE_OTHERS_FPS, NAMESPACE,
+from .config import (APP_ID, CAPTURE_WAIT_S, CLOSE_AT, FLICK_MM_S, LIVE_FPS, LIVE_OTHERS, LIVE_OTHERS_FPS, NAMESPACE,
                      OPEN_AT, RESPAWN_S, SHOT_MM, TRAVEL_MM)
 from .view import Overview
 
@@ -79,6 +79,7 @@ class OverviewApp(Gtk.Application):
         self.live = None
         self.gpu = None
         self.gpu_others = None  # other workspaces' windows (LIVE_OTHERS)
+        self.pulse = None       # makes Hyprland fill the captures (gpu.Pulse)
         self.gpu_served = set()  # windows the GPU helper has delivered frames for
         self.gpu_lost = set()    # windows it can't do (grim keeps those fresh instead)
         self.provider = None
@@ -229,7 +230,10 @@ class OverviewApp(Gtk.Application):
 
         self.view = Overview(model, wall, shot, {a: t for a, t in textures.items() if t}, colors, rounding,
                              self.on_choose, self.on_move, self.on_closed, on_opened=self.start_live)
-        self.win.set_child(self.view)
+        self.pulse = gpu.Pulse(self.flush_live)
+        stack = Gtk.Overlay(child=self.view)
+        stack.add_overlay(self.pulse)
+        self.win.set_child(stack)
         self.win.present()
         self.view.grab_focus()
         self.start_gpu()
@@ -257,7 +261,8 @@ class OverviewApp(Gtk.Application):
         self.gpu_lost = set()
         mine = self.current_windows(self.view.model)
         if mine and gpu.GpuLive.available():
-            self.gpu = gpu.GpuLive(mine, self.deliver_texture, self.gpu_gone)
+            self.gpu = gpu.GpuLive(mine, self.deliver_texture, self.gpu_gone, LIVE_FPS, LIVE_FPS)
+            self.pulse.start(LIVE_FPS)
 
     def start_live(self):
         """The zoom is done: from now on keep the cards' pictures fresh with grim: every
@@ -278,7 +283,15 @@ class OverviewApp(Gtk.Application):
                   for w in ws.windows if w.stable_id]
         if LIVE_OTHERS and others and gpu.GpuLive.available():
             # one that can't be captured this way keeps grim's picture from the pass above
-            self.gpu_others = gpu.GpuLive(others, self.deliver_texture, lambda _a: None, LIVE_OTHERS_FPS)
+            # on the current card's clock if it has one, else on its own
+            tick = LIVE_FPS if self.gpu else LIVE_OTHERS_FPS
+            self.gpu_others = gpu.GpuLive(others, self.deliver_texture, lambda _a: None, LIVE_OTHERS_FPS, tick)
+            self.pulse.start(tick)
+
+    def flush_live(self):
+        for g in (self.gpu, self.gpu_others):
+            if g:
+                g.flush()
 
     def deliver(self, address, raw):
         # grim's picture of a window the GPU helper already shows live would be older
@@ -313,6 +326,9 @@ class OverviewApp(Gtk.Application):
             if g:
                 g.stop()
         self.gpu = self.gpu_others = None
+        if self.pulse:
+            self.pulse.stop()
+            self.pulse = None
         self.win.set_visible(False)
         self.win.set_child(None)
         if self.view:
