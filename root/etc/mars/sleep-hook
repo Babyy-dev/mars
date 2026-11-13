@@ -1,0 +1,85 @@
+#!/bin/sh
+# systemd-sleep runs this before and after each phase of a sleep (root/apply.sh links it into
+# /usr/lib/systemd/system-sleep, the only place systemd-sleep looks). $1 is pre or post;
+# SYSTEMD_SLEEP_ACTION says which phase: in a suspend-then-hibernate it's "suspend" first and
+# "hibernate" twelve hours later. Runs while the session is frozen: nothing to talk to.
+
+# The sleep log (/var/lib/mars/sleep.jsonl, read by mars-sleep-log): the battery's charge in
+# µAh at both ends of every phase, so the drain of a sleep reads in milliwatts, not in whole
+# percent. Also the platform's deep-sleep counter (LPIT, µs; restarts at 0 after a hibernate,
+# with the boot) and whether the charger was in.
+log_sleep() {
+  log=/var/lib/mars/sleep.jsonl
+  bat=$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)
+  ac=null
+  for p in /sys/class/power_supply/*; do
+    [ "$(cat "$p/type" 2>/dev/null)" = Mains ] && { ac=$(rd "$p/online"); break; }
+  done
+  mkdir -p /var/lib/mars
+  printf '{"t": %s, "event": "%s", "action": "%s", "charge_uah": %s, "voltage_uv": %s, "ac": %s, "deep_us": %s}\n' \
+    "$(date +%s)" "$1" "${SYSTEMD_SLEEP_ACTION:-$2}" "$(rd "$bat/charge_now")" "$(rd "$bat/voltage_now")" \
+    "$ac" "$(rd /sys/devices/system/cpu/cpuidle/low_power_idle_system_residency_us)" >> $log
+  # keep the last 1000 lines (a few months of sleeps)
+  if [ "$(wc -l < $log)" -gt 1200 ]; then
+    tail -n 1000 $log > $log.new && mv $log.new $log
+  fi
+  chmod 644 $log
+}
+rd() { v=$(cat "$1" 2>/dev/null); echo "${v:-null}"; }
+
+# Off while asleep, back on waking (each is back within a second or two): Bluetooth, and the
+# built-in card reader's USB port (Genesys 05e3:0747), unpowered. Asleep they'd idle at a few
+# mW anyway; this takes them to nothing. What was off stays off: only what this turned off is
+# turned back on (/run/mars-sleep remembers, across a hibernate too). The card reader stays on
+# while a card from it is mounted (cutting it would yank the disk). The fingerprint reader is
+# left alone on purpose: hyprlock unlocks with it the moment the lid opens.
+state=/run/mars-sleep
+# Bluetooth's on/off (the Bluetooth panel's switch) is BlueZ's Powered, not rfkill: only an
+# adapter that's on is blocked, and it's switched on again if unblocking alone doesn't
+powered() {
+  busctl get-property org.bluez "/org/bluez/$1" org.bluez.Adapter1 Powered 2>/dev/null | grep -q true
+}
+radios_off() {
+  mkdir -p $state
+  for r in /sys/class/rfkill/rfkill*; do
+    [ "$(cat "$r/type" 2>/dev/null)" = bluetooth ] && [ "$(cat "$r/soft")" = 0 ] || continue
+    hci=$(cat "$r/name")
+    powered "$hci" && echo "$hci" >> $state/bluetooth
+  done
+  [ -e $state/bluetooth ] && rfkill block bluetooth
+  for dev in /sys/bus/usb/devices/*; do
+    [ "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" = 05e3:0747 ] || continue
+    for b in /sys/block/sd*; do
+      case $(readlink -f "$b") in
+        */"${dev##*/}"/*) grep -q "^/dev/${b##*/}" /proc/mounts && return ;;
+      esac
+    done
+    port=$(readlink -f "$dev/port") || continue
+    peer=$(readlink -f "$port/peer" 2>/dev/null)
+    # the USB 3 port and its USB 2 twin, or the reader comes back on the other one
+    for p in $port $peer; do
+      echo 1 > "$p/disable" 2>/dev/null && echo "$p" >> $state/ports
+    done
+  done
+}
+radios_back() {
+  [ -e $state/ports ] && while read -r p; do echo 0 > "$p/disable"; done < $state/ports
+  if [ -e $state/bluetooth ]; then
+    rfkill unblock bluetooth
+    # BlueZ powers it back itself; if it hasn't within ~1 s, ask (the wake waits on this)
+    while read -r hci; do
+      for _ in 1 2 3 4 5; do
+        powered "$hci" && break
+        sleep 0.2
+      done
+      powered "$hci" || busctl set-property org.bluez "/org/bluez/$hci" org.bluez.Adapter1 Powered b true
+    done < $state/bluetooth
+  fi
+  rm -rf $state
+}
+
+case $1 in
+  pre) log_sleep "$@"; radios_off ;;
+  post) radios_back; log_sleep "$@" ;;
+esac
+exit 0

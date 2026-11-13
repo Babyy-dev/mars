@@ -39,6 +39,7 @@ from mars_shell.shared.spawn import launch
 
 from .things import Thing
 
+GLYPH_HIBERNATE = "\U000F0717"  # a snowflake: frozen to disk
 GLYPH_CHAT = "\U000F0361"       # a speech bubble (the inbox's)
 
 IWD = "net.connman.iwd"
@@ -362,6 +363,12 @@ class Settings:
             out.append(Thing(label, "Session", words.get(label, ""), lambda command=command: launch(*command),
                              glyph, confirm="" if harmless else f"{label} now? Enter again to {label.lower()}",
                              key=f"session:{label}"))
+        # Hibernate on demand (a flight, a bag for the night): no drain at all while it's off.
+        # Only here, not in the CTRL+ALT+DEL menu, so that menu's number keys stay as they are.
+        # Where it can't hibernate (no swap file) systemctl just refuses.
+        out.append(Thing("Hibernate", "Session", "hibernate hibernation flight plane suspend to disk",
+                         lambda: launch("systemctl", "hibernate"), GLYPH_HIBERNATE,
+                         confirm="Hibernate now? Enter again to hibernate", key="session:Hibernate"))
         return out
 
     # ── panels ──

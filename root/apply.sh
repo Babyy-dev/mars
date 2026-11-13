@@ -46,6 +46,11 @@ swapfile=/swapfile
 # the first after-sleep repair for the Galaxy Book: systemd-sleep only runs hooks from
 # /usr/lib, so this one never ran. mars-galaxybook.service replaced it.
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
+# /etc/mars/sleep-hook (the sleep log; Bluetooth and the card reader off while asleep), linked where
+# systemd-sleep looks
+sleep_hook=/usr/lib/systemd/system-sleep/mars
+# the boot menu settings (root/etc/default/grub.d), only where GRUB is the bootloader
+grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ]; }
 # Docker, where it's installed, starts with the first `docker` command (docker.socket) and
 # not at every boot: docker.service was the one unit that made boot wait for the network
 # (network-online.target: 5.4 s of systemd-networkd-wait-online, then 1.7 s of its own), and
@@ -85,6 +90,12 @@ if [ "$mode" = check ]; then
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
   systemctl is-enabled -q mars-galaxybook.service 2>/dev/null || pending+=("enable mars-galaxybook (after every sleep)")
   [ -e $old_sleep_hook ] && pending+=("remove $old_sleep_hook (systemd never ran it)")
+  [ "$(readlink $sleep_hook)" = /etc/mars/sleep-hook ] || pending+=("link $sleep_hook (sleep log; Bluetooth, card reader off while asleep)")
+  if grub_here; then
+    for f in root/etc/default/grub.d/*.cfg; do
+      changed "$f" && pending+=("${f#root} (boot menu; rewrites /boot/grub/grub.cfg)")
+    done
+  fi
   docker_at_boot && pending+=("Docker starts on first use, not at every boot")
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
@@ -268,6 +279,16 @@ done
 rm -f $old_sleep_hook
 systemctl is-enabled -q mars-galaxybook.service || systemctl enable mars-galaxybook.service
 /etc/mars/galaxybook fix || pkg_failed=1
+ln -sfn /etc/mars/sleep-hook $sleep_hook
+# the boot menu stays hidden (root/etc/default/grub.d/mars.cfg); grub-mkconfig checks the
+# new config before it replaces the old one
+if grub_here; then
+  grub=0
+  for src in root/etc/default/grub.d/*.cfg; do
+    changed "$src" && install -Dm644 "$src" "/${src#root/}" && grub=1
+  done
+  [ $grub = 1 ] && { grub-mkconfig -o /boot/grub/grub.cfg || pkg_failed=1; }
+fi
 if docker_at_boot; then
   if grep -qsE '"RestartPolicy":\{"Name":"(always|unless-stopped|on-failure)"' /var/lib/docker/containers/*/hostconfig.json /dev/null; then
     install -Dm644 /dev/null $docker_kept
