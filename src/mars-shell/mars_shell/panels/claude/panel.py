@@ -198,7 +198,9 @@ class ClaudePanel(Panel):
         title, prompt, doing = self.sessions.info(s)
         row.title.set_label(title)
         state = state_text(s, now, doing if s.status != IDLE else "")
-        row.sub.set_label(state[0].upper() + state[1:] if self.one_place else f"{s.project} · {state}")
+        # the folder, unless the header says it, or the title is the folder already (no title yet)
+        bare = self.one_place or title == s.project
+        row.sub.set_label(state[0].upper() + state[1:] if bare else f"{s.project} · {state}")
         tip = " ".join(prompt.split())
         if len(tip) > PROMPT_MAX:
             tip = tip[:PROMPT_MAX - 1].rstrip() + "…"

@@ -170,7 +170,9 @@ class Popup:
     def fill(self, row: Row, s) -> None:
         title, _prompt, doing = self.sessions.info(s)
         row.title.set_label(title)
-        row.sub.set_label(f"{s.project} · {state_text(s, doing=doing, timed=False)}")
+        state = state_text(s, doing=doing, timed=False)
+        # (the folder, unless the title is the folder already: no title yet)
+        row.sub.set_label(state[0].upper() + state[1:] if title == s.project else f"{s.project} · {state}")
 
     # ── the card ──
 
