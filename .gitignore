@@ -34,3 +34,6 @@ mars/.local/share/mars/plugins/hyprlock/
 
 # Hyprland version stamps (src/*/Makefile)
 .hyprland-version.h
+
+# Claude Code: this machine's own permissions (the project's skills are tracked)
+.claude/settings.local.json
