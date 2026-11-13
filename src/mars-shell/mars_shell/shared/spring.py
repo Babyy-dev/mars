@@ -45,12 +45,17 @@ def stiffness(response: float, damping: float) -> tuple[float, float]:
 
 
 # Feels, as (response s, damping). Pick by what the motion means, not by taste per panel.
-ENTER = (0.34, 0.78)   # a panel arriving: settles with a little overshoot
+ENTER = (0.32, 0.60)   # a panel arriving: quick, a visible overshoot (~9% of its way) and back
 LEAVE = (0.20, 1.0)    # a panel going: quick, no overshoot
 FADE = (0.16, 1.0)     # opacity: quicker than the scale it goes with
 LEAVE_LIMIT_MS = 450   # leave() finishes by then even with no frames coming (output off,
                        # screen locked: the compositor stops asking hidden surfaces to draw)
 GLIDE = (0.30, 1.0)    # a value moving (a bar, a number): no overshoot
+DRIFT = (1.6, 1.0)     # something floating away (a reaction rising over a call): slow, easing out
+UNFOLD = (0.24, 0.60)  # a menu opening out of where it was asked for: quick, past it a little and back
+ARRIVE = (0.32, 0.65)  # a message coming into a list, the room opening for it: a little bounce
+FLY = (0.28, 1.0)      # a sent message flying from the field to its place, upward
+FLY_ACROSS = (0.34, 1.0)  # ... and across, a little behind, so its way bends
 SNAP = (0.25, 0.55)    # a toggle's mark (a slash, a shackle): fast, ~15% overshoot
 POP = (0.24, 0.30)     # an icon reacting to a toggle: springy
 WOBBLE = (0.21, 0.20)  # a little head-shake: a few quick, dying swings

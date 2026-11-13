@@ -17,10 +17,11 @@ import time
 from gi.repository import Gio, GLib, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared import menu
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.rows import Group, Pages, Row, box, label
-from mars_shell.shared.tokens import GLASS_ALPHA, GLYPH, PAD
 from mars_shell.shared.spawn import launch
+from mars_shell.shared.tokens import GLASS_ALPHA, GLYPH, PAD
 from mars_shell.shared.window import popover
 
 from .files import import_files, remove_profiles
@@ -29,7 +30,7 @@ from .network import EXIT_FRESH, current_wifi, remember_exit
 from .places import (GET, fetch_places, flag, key_title, place, profile, profiles, resolve,
                      target)
 from .state import HELPER, MULLVAD_NAME, NO_HELPER, PLACES, load_state, notify, read_json, save_state
-from .tunnel import connect_to, disconnect, set_killswitch, status
+from .tunnel import connect_to, disconnect, set_killswitch, set_trusted, status
 from .bar import GLYPH_OFF, GLYPH_WAIT, GLYPHS
 
 WIDTH = 340
@@ -47,8 +48,7 @@ CSS = f"""
 .spacer, button.icon.disclose {{ min-width: 24px; margin-right: -6px; }}
 button.icon.open label {{ transform: rotate(90deg); }}  /* a country's cities showing (the list is rebuilt) */
 button.icon.minus {{ margin-right: -6px; }}  /* centred on the chevrons' line, like .disclose */
-button.icon.minus label {{ font-size: {GLYPH}px; color: @red; }}
-button.plain.remove {{ margin-right: -8px; padding: 2px 8px; }}
+button.icon.minus > label {{ font-size: {GLYPH}px; color: @red; }}
 
 /* the search field's icon on the lead column, its text where row titles start (81), and
    its clear button on the chevrons' line */
@@ -90,7 +90,6 @@ class VpnPanel(Lists, Panel):
         self.marks = {}          # place key -> Row
         self.here = None         # the place the Server row shows (checked in the list)
         self.listed = self.servers_listed = self.trusted_listed = None
-        self.armed = None        # what a remove button was clicked once for
         self.ssid = None
 
     # ── window and pages ──
@@ -113,7 +112,6 @@ class VpnPanel(Lists, Panel):
         self.pages.jump(args[0] if args and args[0] in PAGES else "main")
         self.search.set_text("")
         self.open.clear()
-        self.armed = None
         self.listed = self.servers_listed = self.trusted_listed = None
         self.exit, self.exit_for = None, ()  # where the internet sees you: ask again
         if not os.path.exists(HELPER):
@@ -151,7 +149,6 @@ class VpnPanel(Lists, Panel):
         return content
 
     def go(self, name: str):
-        self.armed = None
         self.pages.go(name)
         self.servers_listed = self.trusted_listed = None
         self.refresh()
@@ -424,14 +421,19 @@ class VpnPanel(Lists, Panel):
         else:
             self.show(["servers"])
 
-    def on_remove(self, ident: str, names: list[str]):
-        if self.armed != ident:  # the first click turns − into "Remove"; the second removes
-            self.armed = ident
-            self.servers_listed = None
+    # Both minus buttons ask first, under the button: a heading and the choice again
+    # (shared/menu.py)
+    def on_remove(self, button: Gtk.Widget, title: str, names: list[str]):
+        def remove():
+            self.hide(then=lambda: in_background(lambda: remove_profiles(names),
+                                                 lambda err: self.after_password(err, "remove")))
+        menu.under(button, lambda: [("Remove", remove, "danger")], heading=f"Remove “{title}”?")
+
+    def on_untrust(self, button: Gtk.Widget, ssid: str):
+        def untrust():
+            set_trusted(ssid, False)
             self.refresh()
-            return
-        self.hide(then=lambda: in_background(lambda: remove_profiles(names),
-                                             lambda err: self.after_password(err, "remove")))
+        menu.under(button, lambda: [("Stop trusting", untrust, "danger")], heading=f"Stop trusting “{ssid}”?")
 
     def after_password(self, err: str | None, what: str, added: int = 0):
         if added and err:  # some went in, some weren't configs

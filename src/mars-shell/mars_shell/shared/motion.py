@@ -9,11 +9,12 @@ Rules every panel follows, so they all feel like one thing:
 """
 
 import math
+import weakref
 
-from gi.repository import GLib, Graphene, Gsk, Gtk
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
 
-from .spring import (AURA, ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, PAGE, POP, PRESS, SNAP, SYLLABLE,  # noqa: F401
-                     STRETCH, TRACK, VOICE, WOBBLE, Envelope, Spring, stiffness)
+from .spring import (ARRIVE, AURA, DRIFT, ENTER, FADE, GLIDE, FLY, FLY_ACROSS, LEAVE, LEAVE_LIMIT_MS, PAGE, POP, PRESS, SNAP, SYLLABLE,  # noqa: F401
+                     STRETCH, TRACK, UNFOLD, VOICE, WOBBLE, Envelope, Spring, stiffness)
 from .tokens import BLUR, CARD
 
 PRESS_SCALE = 0.92  # how far a pressed control sinks (press())
@@ -30,20 +31,38 @@ class Ticker:
         self.widget, self.step = widget, step
         self.tick = None
         self.last = None
+        self.paused = False  # its widget went off screen mid-motion: on again once it's back
+        self.watching = False
 
     @property
     def running(self) -> bool:
-        return self.tick is not None
+        return self.tick is not None or self.paused
 
     def run(self) -> None:
+        self.paused = False
         if self.tick is None:
             self.last = None
             self.tick = self.widget.add_tick_callback(self.on_tick)
+        if not self.watching:  # (through a weak reference: GTK holding it would hold the widget)
+            self.watching = True
+            me = weakref.ref(self)
+            self.widget.connect("unrealize", _ticker_off, me)
+            self.widget.connect("realize", _ticker_on, me)
 
     def stop(self) -> None:
+        self.paused = False
         if self.tick is not None:
             self.widget.remove_tick_callback(self.tick)
             self.tick = None
+
+    def pause(self) -> None:
+        """Off screen (taken out of its window, or the window gone): no frames come, and a
+        tick callback left waiting for them would keep the widget forever. Picked up again
+        from where it was if the widget comes back."""
+        if self.tick is not None:
+            self.widget.remove_tick_callback(self.tick)
+            self.tick = None
+            self.paused = True
 
     def on_tick(self, _widget, clock) -> bool:
         now = clock.get_frame_time() / 1e6
@@ -55,6 +74,18 @@ class Ticker:
         if self.tick == tick:  # (unless the step's ending already started the next run)
             self.tick = None
         return GLib.SOURCE_REMOVE
+
+
+def _ticker_off(_widget, me) -> None:
+    ticker = me()
+    if ticker is not None:
+        ticker.pause()
+
+
+def _ticker_on(_widget, me) -> None:
+    ticker = me()
+    if ticker is not None and ticker.paused:
+        ticker.run()
 
 
 def springs_step(*springs):
@@ -384,6 +415,10 @@ class Nudge(Gtk.Widget):
         super().__init__(layout_manager=Gtk.BinLayout(), **kw)
         child.set_parent(self)
         self.child = child
+        # shown and hidden with its child: a box gives a shown one its spacing, even empty
+        self.set_visible(child.get_visible())
+        child.connect("notify::visible", _follow_visible)  # (holding nothing: see press())
+        self.lift, self.hovered = 1.0, False  # press(lift=): how much it grows under the pointer
         self.x = Spring.feel(feel, 0.0)
         self.scale = Spring.feel(GLIDE, 1.0)
         self.angle = Spring.feel(GLIDE, 0.0)  # degrees
@@ -461,17 +496,195 @@ class Nudge(Gtk.Widget):
         snap.restore()
 
 
-def press(button: Gtk.Button) -> Nudge:
+def _follow_visible(child, _pspec) -> None:
+    if child.get_parent() is not None:
+        child.get_parent().set_visible(child.get_visible())
+
+
+def press(button: Gtk.Button, lift: float = 1.0) -> Nudge:
     """Make `button` sink a little under the finger and spring back up (PRESS), all of it
     (its hover fill too). It goes into a Nudge, which this returns: put that where the
-    button would go. Use this, never a CSS transform transition."""
+    button would go. Use this, never a CSS transform transition.
+
+    lift: how much bigger it grows while the pointer is on it, with a hair of overshoot
+    (one of a row of emoji to pick: the one you'd get stands out).
+
+    The handlers find their Nudge from the button rather than holding it: a handler holding
+    the widget that owns its controller is a loop through GTK that Python's collector can't
+    see, and buttons made for each menu that opens would never be freed."""
     nudge = Nudge(button, halign=button.get_halign(), valign=button.get_valign())
+    nudge.lift = lift
     click = Gtk.GestureClick(propagation_phase=Gtk.PropagationPhase.CAPTURE)  # watches, never claims
-    click.connect("pressed", lambda *_: nudge.set_scale(PRESS_SCALE, feel=PRESS))
+    click.connect("pressed", lambda g, *_: _pressed(g, PRESS_SCALE))
     for signal in ("released", "stopped", "cancel"):
-        click.connect(signal, lambda *_: nudge.set_scale(1.0, feel=PRESS))
+        click.connect(signal, lambda g, *_: _pressed(g, 1.0))
     button.add_controller(click)
+    if lift != 1.0:
+        pointer = Gtk.EventControllerMotion()
+        pointer.connect("enter", lambda c, *_: _hovered(c, True))
+        pointer.connect("leave", lambda c, *_: _hovered(c, False))
+        button.add_controller(pointer)
     return nudge
+
+
+def _pressed(controller, scale: float) -> None:
+    nudge = controller.get_widget().get_parent()
+    if isinstance(nudge, Nudge):
+        nudge.set_scale((nudge.lift if nudge.hovered else 1.0) * scale, feel=PRESS)
+
+
+def _hovered(controller, on: bool) -> None:
+    nudge = controller.get_widget().get_parent()
+    if isinstance(nudge, Nudge):
+        nudge.hovered = on
+        nudge.set_scale(nudge.lift if on else 1.0, feel=SNAP if on else GLIDE)
+
+
+def pop_in(row: Gtk.Widget, start: float = 0.4, gap_ms: int = 16) -> None:
+    """Each press()ed control in `row` grows into place in turn (SNAP), from `start`: a row
+    of choices opening (the reactions over a message, as its menu opens)."""
+    child, turn = row.get_first_child(), 0
+    while child is not None:
+        if isinstance(child, Nudge):
+            child.set_scale(start, animate=False)
+            GLib.timeout_add(turn * gap_ms, _grow, child)
+            turn += 1
+        child = child.get_next_sibling()
+
+
+def _grow(nudge: "Nudge") -> bool:
+    # (gone already, its menu put away: just as it is, no frames asked for)
+    nudge.set_scale(nudge.lift if nudge.hovered else 1.0, animate=nudge.get_mapped(), feel=SNAP)
+    return False
+
+
+class Unfold(Gtk.Popover):
+    """A popover (a menu) opening out of the point it points to: growing on UNFOLD from FROM,
+    a few px nearer that point, and fading in on FADE. leave() takes it away fading and a little smaller (a choice was
+    made); put away any other way (Escape, a click elsewhere) it goes at once, GTK taking it
+    down before it could be drawn going. While it leaves it still holds the keyboard and
+    the pointer (a popover's grab): a key pressed then, or another popover asked for
+    (Unfold.finish_going()), ends it at once."""
+
+    __gtype_name__ = "MarsShellUnfold"
+    FROM = 0.90  # how small it opens from
+    TO = 0.96    # how small it fades out to
+    DROP = 4.0   # px it comes from toward where it was asked for (and goes back), as it fades
+    going = None  # the one leaving now, if one is
+
+    @classmethod
+    def finish_going(cls) -> None:
+        """Take the one leaving away now: a popover opening while it's there wouldn't
+        show (GDK maps a grabbing popup only over the topmost one)."""
+        if cls.going is not None:
+            cls.going.left()
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.scale = Spring.feel(UNFOLD, self.FROM)
+        self.alpha = Spring.feel(FADE, 0.0)
+        self.scale.target = self.alpha.target = 1.0
+        self.leaving = 0  # the timeout that ends leave() with no frames coming
+        self.ticker = Ticker(self, self.on_step)
+        self.connect("map", Unfold._mapped)    # (functions, not closures over it: they'd
+        self.connect("closed", Unfold._closed)  # hold it through GTK, past Python's sight)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", Unfold._key)
+        self.add_controller(keys)
+
+    @staticmethod
+    def _mapped(pop) -> None:
+        pop.ticker.run()
+
+    @staticmethod
+    def _closed(pop) -> None:
+        pop.ticker.stop()
+        if pop.leaving:
+            GLib.source_remove(pop.leaving)
+            pop.leaving = 0
+        if Unfold.going is pop:
+            Unfold.going = None
+
+    @staticmethod
+    def _key(controller, keyval, *_) -> bool:
+        pop = controller.get_widget()
+        if not pop.leaving:
+            return False
+        # a choice was made: nothing in it answers keys any more. What's typed goes on to
+        # what has the focus under it (Reply, then typing at once); Enter, Escape and space
+        # don't (Enter held down after a choice would send).
+        parent = pop.get_parent()
+        pop.left()
+        focus = parent.get_root().get_focus() if parent is not None and parent.get_root() else None
+        if focus is not None and keyval not in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_Escape, Gdk.KEY_space):
+            controller.forward(focus)
+        return True
+
+    def leave(self) -> None:
+        if self.leaving:
+            return
+        if not self.get_mapped():
+            self.popdown()
+            return
+        Unfold.finish_going()
+        Unfold.going = self
+        self.set_can_target(False)
+        self.scale.set_feel(LEAVE)
+        self.scale.target, self.alpha.target = self.TO, 0.0
+        self.leaving = GLib.timeout_add(LEAVE_LIMIT_MS, self.left)
+        self.ticker.run()
+
+    def left(self) -> bool:
+        """Gone, now (the end of leave())."""
+        if self.leaving:
+            GLib.source_remove(self.leaving)  # (fine from inside it: it isn't run again)
+            self.leaving = 0
+        if Unfold.going is self:
+            Unfold.going = None
+        self.popdown()
+        return False
+
+    def on_step(self, dt) -> bool:
+        moving = self.scale.step(dt)
+        moving = self.alpha.step(dt) or moving
+        self.queue_draw()
+        if self.leaving and (not moving or self.alpha.value < 0.02):
+            self.left()
+            return False
+        return moving
+
+    def origin(self) -> tuple[float, float]:
+        """The point it points to, in its own space (inside it): where it opens out of."""
+        w, h = self.get_width(), self.get_height()
+        x, y = w / 2, 0.0
+        parent, surface = self.get_parent(), self.get_surface()
+        native = parent.get_native() if parent is not None else None
+        has, at = self.get_pointing_to()
+        if has and native is not None and isinstance(surface, Gdk.Popup):
+            ok, p = parent.compute_point(native, Graphene.Point().init(at.x + at.width / 2, at.y + at.height / 2))
+            if ok:
+                nx, ny = native.get_surface_transform()
+                sx, sy = self.get_surface_transform()
+                x = p.x + nx - surface.get_position_x() - sx
+                y = p.y + ny - surface.get_position_y() - sy
+        return max(0.0, min(w, x)), max(0.0, min(h, y))
+
+    def do_snapshot(self, snap) -> None:
+        if not self.ticker.running:
+            Gtk.Popover.do_snapshot(self, snap)
+            return
+        x, y = self.origin()
+        s = self.scale.value
+        alpha = max(0.0, min(1.0, self.alpha.value))
+        toward = -1 if y < self.get_height() / 2 else 1  # (opening down from it, or up)
+        snap.push_opacity(alpha)
+        snap.save()
+        snap.translate(Graphene.Point().init(x, y + toward * self.DROP * (1 - alpha)))
+        snap.scale(s, s)
+        snap.translate(Graphene.Point().init(-x, -y))
+        Gtk.Popover.do_snapshot(self, snap)
+        snap.restore()
+        snap.pop()
 
 
 class Glide:
@@ -591,3 +804,214 @@ class Grow(Gtk.Widget):
 
     def do_snapshot(self, snap) -> None:
         self.snapshot_child(self.child, snap)
+
+
+class Rise(Gtk.Widget):
+    """Its one child drifting up `distance` px on the DRIFT spring, fading over the last of
+    the way, drawn moved (nothing around it is laid out again): a reaction floating up over
+    a call. It starts once it's on screen; then(self) once it's at the top, gone from sight
+    (take it out there)."""
+
+    __gtype_name__ = "MarsShellRise"
+    FADES_FROM = 0.6  # of the way up: from here it fades out
+
+    def __init__(self, child: Gtk.Widget, distance: float = 120.0, then=None, **kw):
+        super().__init__(layout_manager=Gtk.BinLayout(), can_target=False, **kw)
+        child.set_parent(self)
+        self.child = child
+        self.distance, self.then = distance, then
+        self.lift = Spring.feel(DRIFT, 0.0)
+        self.lift.target = distance
+        self.ticker = Ticker(self, self.on_step)
+        self.connect("map", lambda w: w.ticker.run())  # (holding nothing: see press())
+
+    def do_dispose(self):
+        self.ticker.stop()
+        if self.child is not None:
+            self.child.unparent()
+            self.child = None
+
+    def on_step(self, dt) -> bool:
+        self.lift.step(dt)
+        self.queue_draw()
+        if self.lift.value < self.distance - 0.5:
+            return True
+        then, self.then = self.then, None
+        if then is not None:
+            then(self)
+        return False
+
+    def do_snapshot(self, snap) -> None:
+        way = min(1.0, self.lift.value / self.distance)
+        alpha = 1.0 if way < self.FADES_FROM else max(0.0, (1 - way) / (1 - self.FADES_FROM))
+        snap.push_opacity(alpha)
+        snap.save()
+        snap.translate(Graphene.Point().init(0, -self.lift.value))
+        self.snapshot_child(self.child, snap)
+        snap.restore()
+        snap.pop()
+
+
+class Arrive(Gtk.Widget):
+    """Its one child, arriving in a list while it's looked at (a message that just came):
+    the room for it opens on the ARRIVE spring, and the child grows out of a bottom corner of
+    `anchor` (a bubble's tail: the start side for theirs, the end side, `end`, for yours) as
+    it does, filling just the room there is, so what's above moves up with it instead of
+    jumping. Or it comes flying (Flights.send): the room opens the same way, and the child
+    shows itself where its picture lands. Once it has arrived it's just the child (a later
+    change of its height is not animated)."""
+
+    __gtype_name__ = "MarsShellArrive"
+
+    def __init__(self, child: Gtk.Widget, anchor: Gtk.Widget | None = None, end: bool = False, **kw):
+        # (drawn whole as it grows: the list's edge, not its own, cuts what's still below)
+        # (and out of the pointer's way till it's in place: drawn moved, it isn't where it's laid out)
+        super().__init__(overflow=Gtk.Overflow.VISIBLE, can_target=False, **kw)
+        child.set_parent(self)
+        self.child, self.anchor, self.end = child, anchor or child, end
+        self.height = Spring.feel(ARRIVE, 0.0)
+        self.ticker = Ticker(self, self.on_step)
+        self.started = False
+        self.arrived = False
+        self.flying = False  # its picture is on its way here (Flights): not drawn here till it lands
+        self.flew = False    # it came that way: whole once landed, not grown out of a corner
+
+    def do_dispose(self):
+        self.ticker.stop()
+        if self.child is not None:
+            self.child.unparent()
+            self.child = None
+
+    def replace(self, child: Gtk.Widget, anchor: Gtk.Widget | None = None) -> None:
+        """Another child in its place (the same message, changed), arriving or not."""
+        self.child.unparent()
+        child.set_parent(self)
+        self.child, self.anchor = child, anchor or child
+        self.queue_resize()
+
+    def picture(self):
+        """The child as drawn here (a render node, in this widget's space): what flies."""
+        shot = Gtk.Snapshot()
+        self.snapshot_child(self.child, shot)
+        return shot.to_node()
+
+    def land(self) -> None:
+        self.flying, self.flew = False, True
+        self.set_can_target(self.arrived)
+        self.queue_draw()
+
+    def on_step(self, dt) -> bool:
+        moving = self.height.step(dt)
+        if not moving:
+            self.arrived = True
+            self.set_can_target(not self.flying)
+        self.queue_resize()
+        return moving
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return self.child.measure(orientation, -1 if not self.arrived else for_size)
+        low, natural, _, _ = self.child.measure(orientation, for_size)
+        if self.arrived:
+            return low, natural, -1, -1
+        if for_size < 0:  # (no width yet: wrapped words would be measured at their narrowest)
+            h = max(0, round(self.height.value))
+            return h, h, -1, -1
+        if not self.started or natural != self.height.target:
+            if not self.started and self.flying:
+                self.height.set_feel(FLY)  # (the room opens as the picture comes up to it)
+            self.started = True
+            self.height.target = natural
+            self.ticker.run()
+        h = max(0, round(self.height.value))
+        return h, h, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        natural = self.child.measure(Gtk.Orientation.VERTICAL, width)[1]
+        if self.arrived:
+            self.child.allocate(width, max(height, natural), -1, None)
+            return
+        # its own height, its bottom on the room's: it grows out of the room's bottom
+        self.child.allocate(width, natural, -1, Gsk.Transform().translate(Graphene.Point().init(0, height - natural)))
+
+    def do_snapshot(self, snap) -> None:
+        if (self.arrived or self.flew) and not self.flying:
+            self.snapshot_child(self.child, snap)
+            return
+        if self.flying or self.height.target <= 0:
+            return
+        # as big as the room that's open, out of the anchor's bottom corner
+        share = max(0.0, self.height.value / self.height.target)
+        ok, b = self.anchor.compute_bounds(self)
+        x = (b.origin.x + b.size.width if self.end else b.origin.x) if ok else 0.0
+        y = self.get_height()
+        snap.push_opacity(min(1.0, share * 2))
+        snap.save()
+        snap.translate(Graphene.Point().init(x, y))
+        snap.scale(max(0.01, share), max(0.01, share))
+        snap.translate(Graphene.Point().init(-x, -y))
+        self.snapshot_child(self.child, snap)
+        snap.restore()
+        snap.pop()
+
+
+class Flights:
+    """Pictures flying over `layer`, which draws them over everything in it (its do_snapshot
+    calls draw() after its children): a sent message, from the field to its place in the
+    list, up on FLY and across a little behind (FLY_ACROSS), so its way bends. Each is an
+    Arrive's child; it shows itself there once its picture lands on it."""
+
+    def __init__(self, layer: Gtk.Widget):
+        self.layer = layer
+        self.flying = []  # [arrive, where from (Graphene.Rect, in layer), up, across]
+        self.ticker = Ticker(layer, self.on_step)
+
+    def send(self, arrive: Arrive, start: Graphene.Rect) -> None:
+        """arrive's child flies from `start`: its anchor's start edge on start's, centred on
+        it top to bottom (the field it was written in)."""
+        up, across = Spring.feel(FLY, 0.0), Spring.feel(FLY_ACROSS, 0.0)
+        up.target = across.target = 1.0
+        arrive.flying = True
+        self.flying.append([arrive, start, up, across])
+        self.ticker.run()
+
+    def clear(self) -> None:
+        """Every one landed at once (what they were flying over is going)."""
+        for arrive, *_ in self.flying:
+            arrive.land()
+        self.flying.clear()
+
+    def on_step(self, dt) -> bool:
+        for flight in list(self.flying):
+            arrive, _start, up, across = flight
+            moving = up.step(dt)
+            moving = across.step(dt) or moving
+            # (in place to the eye: what's left is under a few tenths of a pixel, and slow)
+            close = all(abs(1 - s.value) < 0.002 and abs(s.speed) < 0.02 for s in (up, across))
+            if not moving or close or not arrive.get_mapped():
+                self.flying.remove(flight)
+                arrive.land()
+        self.layer.queue_draw()
+        return bool(self.flying)
+
+    def draw(self, snap) -> None:
+        for arrive, start, up, across in self.flying:
+            ok, end = arrive.anchor.compute_bounds(self.layer)
+            ok_at, at = arrive.compute_point(self.layer, Graphene.Point().init(0, 0))
+            node = arrive.picture() if ok and ok_at else None
+            if node is None:
+                continue
+            w, h = end.size.width, end.size.height
+            from_y = start.origin.y + (start.size.height - h) / 2
+            x = start.origin.x + (end.origin.x - start.origin.x) * across.value
+            y = from_y + (end.origin.y - from_y) * up.value
+            snap.save()
+            snap.translate(Graphene.Point().init(x, y))
+            snap.push_clip(Graphene.Rect().init(0, 0, w, h))  # (the anchor alone: not what's beside it)
+            snap.translate(Graphene.Point().init(at.x - end.origin.x, at.y - end.origin.y))
+            snap.append_node(node)
+            snap.pop()
+            snap.restore()

@@ -1,5 +1,7 @@
 """The Sound panel's sizes, glyphs and own CSS (the rest is shared/theme.py)."""
 
+from mars_shell.shared.glyphs import GLYPH_CHECK  # noqa: F401 (a chosen device's tick; the panel takes it from here)
+
 WIDTH = 340
 APPS_MAX = 260          # px of playing apps before they scroll
 APP_ICON = 22           # px, an app's icon in its row
@@ -9,7 +11,6 @@ SETTINGS = ("pavucontrol",)  # "Sound Settings…" (packages.txt)
 VOLUME = ["\U000F057F", "\U000F0580", "\U000F057E"]  # low, medium, high
 VOLUME_OFF = "\U000F075F"
 MIC, MIC_OFF = "\U000F036C", "\U000F036D"
-GLYPH_CHECK = "\U000F012C"
 DEVICE = {
     "speaker": "\U000F04C3", "headphones": "\U000F02CB", "headset": "\U000F02CE",
     "hdmi": "\U000F0379", "bluetooth": "\U000F00B0", "usb": "\U000F0553", "mic": MIC,

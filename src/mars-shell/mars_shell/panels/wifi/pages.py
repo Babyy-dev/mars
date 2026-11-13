@@ -125,7 +125,6 @@ class Pages:
         d["join"].widget.set_visible(bool(n and not joined))
         d["disconnect"].widget.set_visible(joined)
         d["forget"].widget.set_visible(k is not None)
-        d["forget"].title.set_label("Click Again to Forget" if self.armed == "forget" else "Forget This Network")
         self.relink(self.known_group)
         self.relink(self.action_group)
 

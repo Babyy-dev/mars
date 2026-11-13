@@ -5,6 +5,8 @@ from types import SimpleNamespace
 
 from gi.repository import GLib
 
+from mars_shell.shared import menu
+
 from .bluez import (ADAPTER, CANCELED, CONNECT_TIMEOUT, DEVICE, ERROR_FOR, PAIR_TIMEOUT, REJECTED, error_name,
                     error_text, log, prop)
 
@@ -102,12 +104,12 @@ class Actions:
         (self.disconnect if d.connected else self.connect)(d.path)
 
     def on_forget(self):
+        """Asks first, under the row: a heading and the choice again (shared/menu.py)."""
+        row = self.d["forget"].widget
+        menu.under(row, lambda: [("Forget", self.forget_now, "danger")], heading="Forget this device?", held=row)
+
+    def forget_now(self):
         path = self.detail
-        if self.armed != path:  # the first click asks; the second forgets
-            self.armed = path
-            self.refresh()
-            return
-        self.armed = None
         adapter = prop(self.bluez.get(path, DEVICE), "Adapter")
         if adapter:
             self.bluez.call(adapter, ADAPTER, "RemoveDevice", GLib.Variant("(o)", (path,)),
@@ -274,8 +276,8 @@ class Actions:
         elif d.path in self.busy:
             log(f"{d.name} is busy: {self.busy[d.path]}")
         elif verb == "forget":
-            self.detail = self.armed = d.path  # (the second click)
-            self.on_forget()
+            self.detail = d.path  # (asked for by name: no menu to answer)
+            self.forget_now()
         elif verb == "pair":
             self.pair(d.path)
         elif verb == "connect" and not d.connected:

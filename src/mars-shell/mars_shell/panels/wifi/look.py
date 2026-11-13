@@ -1,5 +1,6 @@
 """The Wi-Fi panel's sizes, glyphs and own CSS (the rest is shared/theme.py)."""
 
+from mars_shell.shared.glyphs import GLYPH_CHECK  # noqa: F401 (a known network's tick; the panel takes it from here)
 from mars_shell.shared.tokens import HEADLINE, INNER, SECONDARY_ALPHA, TITLE
 
 QR_PAD = 14            # px around the small QR code (its quiet zone)
@@ -13,7 +14,7 @@ LINK_MAIN_MS = 6000     # on the main page, where they are a glyph and a word
 HIDDEN_NOTE = "For a network that doesn't show its name. It's saved as hidden, so it joins again by itself."
 
 SIGNAL = ["\U000F092F", "\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928"]  # 0-4 bars
-GLYPH_OFF, GLYPH_LOCK, GLYPH_CHECK = "\U000F092E", "\U000F033E", "\U000F012C"
+GLYPH_OFF, GLYPH_LOCK = "\U000F092E", "\U000F033E"
 GLYPH_REFRESH = "\U000F0450"
 GLYPH_HOTSPOT, GLYPH_DEVICE, GLYPH_LAPTOP = "\U000F0003", "\U000F011C", "\U000F0322"
 GLYPH_EYE, GLYPH_EYE_OFF = "\U000F0208", "\U000F0209"

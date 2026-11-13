@@ -37,7 +37,6 @@ class BluetoothPanel(Pages, Actions, Panel):
         self.busy = {}           # device path -> "connecting" | "disconnecting" | "pairing"
         self.errors = {}         # device path -> (message, until)
         self.error = None        # (message, until): the panel's own line
-        self.armed = None        # the device Forget was clicked once for
         self.detail = None       # device path the details page shows
         self.pairing = None      # device path our Pair is out for (one at a time)
         self.called_off = False  # ...and it was canceled here
@@ -99,7 +98,6 @@ class BluetoothPanel(Pages, Actions, Panel):
 
     def on_show(self, args):
         self.pages.jump("main")
-        self.armed = None
         self.listed = None
         self.order = []
         self.refresh()  # (starts discovery once BlueZ is read: on the first open the manager may still be coming)
@@ -126,7 +124,6 @@ class BluetoothPanel(Pages, Actions, Panel):
         return True
 
     def go(self, name: str):
-        self.armed = None
         self.pages.go(name)
         self.listed = None
         self.refresh()

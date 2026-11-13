@@ -51,11 +51,18 @@ class Avatar(Gtk.Widget):
 
     def __init__(self, size: int = 36, **kw):
         kw.setdefault("valign", Gtk.Align.CENTER)
-        super().__init__(width_request=size, height_request=size, **kw)
+        super().__init__(**kw)
         self.size = size
         self.picture = None
         self.letters = ""
         self.layout = None
+
+    def do_measure(self, _orientation, _for_size):
+        # (its own size, its CSS margins outside it: a size request would take them out of it)
+        return self.size, self.size, -1, -1
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.CONSTANT_SIZE
 
     def set(self, name: str, picture: str = "") -> None:
         """picture: a file, or "" for the initials of `name`."""

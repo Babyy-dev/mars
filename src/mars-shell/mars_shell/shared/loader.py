@@ -6,7 +6,8 @@ Three dots hop in a wave, each on its own POP spring, so they land with a little
 finish(ok) ends it: the dots stop, gather into the middle and fade, and a mark draws itself
 in their place, a check (ok) or a "!" (not), popping up as it does. reset() starts the
 hopping again. Everything runs on the frame clock (motion.Ticker), only while something
-moves and it's on screen. Colors come from CSS (`loader`, and `loader.failed` once
+moves and it's on screen. small=True: the same dots, small and close, hopping lower, for a
+line of text's height (someone typing, in the Inbox). Colors come from CSS (`loader`, and `loader.failed` once
 finish(False)): the dots and the mark are the widget's color."""
 
 import math
@@ -29,9 +30,13 @@ LINE = 3.25        # px, the mark's stroke
 class Loader(Gtk.Widget):
     __gtype_name__ = "MarsLoader"
 
-    def __init__(self, **kw):
+    def __init__(self, small: bool = False, **kw):
         super().__init__(**kw)
-        self.set_size_request(int(SPACING * 2 + DOT * 2 + 8), int(MARK + HOP + 8))
+        # (small: a line's height, no room kept for the mark)
+        self.dot, self.spacing, self.hop = (2.6, 8.0, 4.0) if small else (DOT, SPACING, HOP)
+        size = (int(self.spacing * 2 + self.dot * 2 + 6), int(self.dot * 2 + self.hop + 6)) if small else \
+            (int(SPACING * 2 + DOT * 2 + 8), int(MARK + HOP + 8))
+        self.set_size_request(*size)
         self.ticker = Ticker(self, self.on_step)
         self.hops = [Spring.feel(POP) for _ in range(3)]
         self.spread = Spring.feel(GLIDE, 1.0)  # 1: dots side by side, 0: gathered
@@ -81,7 +86,7 @@ class Loader(Gtk.Widget):
             self.t += dt
             for i, hop in enumerate(self.hops):
                 phase = (self.t - i * STAGGER) % PERIOD
-                hop.target = -HOP if phase < UP else 0.0
+                hop.target = -self.hop if phase < UP else 0.0
             moving = True
         elif self.spread.value < 0.25 and self.mark.target == 0.0:
             # gathered enough: the mark takes over, popping up from small
@@ -98,16 +103,16 @@ class Loader(Gtk.Widget):
     def do_snapshot(self, snap) -> None:
         w, h = self.get_width(), self.get_height()
         color = self.get_color()
-        cx, cy = w / 2, h / 2 + HOP / 2
+        cx, cy = w / 2, h / 2 + self.hop / 2
         dots = max(0.0, 1.0 - self.mark.value * 1.6)  # the dots fade as the mark draws
         if dots > 0:
             fill = color.copy()
             fill.alpha *= dots
             b = Gsk.PathBuilder.new()
             for i, hop in enumerate(self.hops):
-                lift = -hop.value / HOP  # 0 resting, 1 at the top
-                r = DOT * (1 + 0.12 * lift) * (0.6 + 0.4 * dots)
-                b.add_circle(Graphene.Point().init(cx + (i - 1) * SPACING * self.spread.value, cy + hop.value), r)
+                lift = -hop.value / self.hop  # 0 resting, 1 at the top
+                r = self.dot * (1 + 0.12 * lift) * (0.6 + 0.4 * dots)
+                b.add_circle(Graphene.Point().init(cx + (i - 1) * self.spacing * self.spread.value, cy + hop.value), r)
             snap.append_fill(b.to_path(), Gsk.FillRule.WINDING, fill)
         if self.mark.value > 0.01:
             snap.save()

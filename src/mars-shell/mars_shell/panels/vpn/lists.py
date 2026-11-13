@@ -5,6 +5,7 @@ import json
 
 from gi.repository import Gtk
 
+from mars_shell.shared.glyphs import GLYPH_CHECK
 from mars_shell.shared.rows import GLYPH_NEXT, Group, Row, box, label
 
 from .places import endpoint_host, flag, locations
@@ -13,7 +14,7 @@ from .tunnel import set_trusted
 SEARCH_FROM = 8      # places before a search field earns its space
 NAV = 28 + 10        # a sub-page's navigation bar and the air under it
 GLYPH_HOME, GLYPH_EARTH = "\U000F02DC", "\U000F059F"
-GLYPH_CHECK, GLYPH_MINUS = "\U000F012C", "\U000F0376"
+GLYPH_MINUS = "\U000F0376"
 
 
 class Lists:
@@ -101,7 +102,7 @@ class Lists:
     def fill_servers(self):
         groups = locations()
         key = [(g["provider"], sum(len(c["servers"]) for c in g["countries"]), [p["title"] for p in g["servers"]])
-               for g in groups] + [self.armed]
+               for g in groups]
         if key == self.servers_listed:
             return
         self.servers_listed = key
@@ -118,20 +119,16 @@ class Lists:
                     where = " · ".join([p["provider"]] + [endpoint_host(e) for e in p["endpoints"][:1]])
                     items.append((p["title"], where, GLYPH_HOME if p["own"] else GLYPH_EARTH, [p["name"]]))
             for title, sub, glyph, names in items:
-                ident = f"remove:{title}"
-                if self.armed == ident:
-                    button = Gtk.Button(child=label("Remove", "danger", "strong"), css_classes=["plain", "remove"])
-                else:
-                    button = Gtk.Button(child=label(GLYPH_MINUS, xalign=0.5), css_classes=["icon", "minus"],
-                                        tooltip_text="Remove")
-                button.connect("clicked", lambda _b, i=ident, n=names: self.on_remove(i, n))
+                button = Gtk.Button(child=label(GLYPH_MINUS, xalign=0.5), css_classes=["icon", "minus"],
+                                    tooltip_text="Remove")
+                button.connect("clicked", lambda b, t=title, n=names: self.on_remove(b, t, n))
                 row = Row(title, lead=glyph, sub=sub, trail=button, size="tall")
                 self.servers_group.add(row.widget, indent=True)
         if not self.servers_group.count:
             self.servers_group.add(Row("No servers yet", title_cls=("sub",)).widget)
 
     def fill_trusted(self, trusted: list[str]):
-        key = (tuple(trusted), self.ssid, self.armed)
+        key = (tuple(trusted), self.ssid)
         if key == self.trusted_listed:
             return
         self.trusted_listed = key
@@ -139,7 +136,7 @@ class Lists:
         for ssid in trusted:
             button = Gtk.Button(child=label(GLYPH_MINUS, xalign=0.5), css_classes=["icon", "minus"],
                                 tooltip_text="Stop trusting it")
-            button.connect("clicked", lambda _b, s=ssid: (set_trusted(s, False), self.refresh()))
+            button.connect("clicked", lambda b, s=ssid: self.on_untrust(b, s))
             self.trusted_group.add(Row(ssid, trail=button).widget)
         if self.ssid and self.ssid not in trusted:
             self.trusted_group.add(Row(f"Trust “{self.ssid}”", title_cls=("accent",),

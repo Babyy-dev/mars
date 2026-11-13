@@ -51,7 +51,6 @@ class Pages:
         if d.battery is not None:
             self.d["battery"].value.set_label(f"{d.battery}%")
         self.relink(self.info_group)
-        self.d["forget"].title.set_label("Click Again to Forget" if self.armed == d.path else "Forget This Device")
         error = self.errors.get(d.path)
         self.detail_status.set_visible(bool(error))
         if error:

@@ -25,7 +25,7 @@ separator.sep.indent {{ margin-left: {TEXT_INDENT}px; }}  /* inset hairline, sta
 .row  {{ padding: 0 10px; min-height: 36px; }}
 .row.tall  {{ min-height: 48px; }}
 .row.short {{ min-height: 32px; }}
-.row.click:hover {{ background-color: alpha(@fg, {HOVER}); }}
+.row.click:hover, .row.click.held {{ background-color: alpha(@fg, {HOVER}); }}  /* (held: its menu is open) */
 .row.pending {{ background-color: alpha(@fg, {SELECTED}); }}
 
 .lead {{ min-width: 28px; margin-right: 10px; font-family: {FONT_MONO}; font-size: 16px; color: alpha(@fg, 0.75); }}
@@ -40,6 +40,8 @@ separator.sep.indent {{ margin-left: {TEXT_INDENT}px; }}  /* inset hairline, sta
   transition: background-color {STATE_MS}ms ease, color {STATE_MS}ms ease;
 }}
 button.badge label {{ font-family: {FONT_MONO}; font-size: 15px; color: alpha(@fg, 0.85); }}
+/* small: a mark on a face's corner (a "+", a raised hand), ringed in the ground's colour */
+.badge.small {{ min-width: 18px; min-height: 18px; font-size: 11px; box-shadow: 0 0 0 2px @bg; }}
 .badge.on, .lead.badge.on, button.badge.on {{ background-color: @accent; color: @bg; }}
 button.badge.on label {{ color: @bg; }}
 .badge.alert, .lead.badge.alert {{ background-color: @red; color: @bg; }}
@@ -143,11 +145,13 @@ class Row:
                                   **({"icon_name": icon} if isinstance(icon, str) else {"gicon": icon}))
             self.widget.append(self.lead)
         text = box(True, hexpand=True, valign=Gtk.Align.CENTER)
-        self.title = label(title, *title_cls, ellipsize=END)
+        # max_width_chars=1: the title and sub ask for no width of their own and are cut to
+        # what the card gives them, so a long name or message can't widen the card
+        self.title = label(title, *title_cls, ellipsize=END, max_width_chars=1)
         text.append(self.title)
         self.sub = None
         if sub is not None:
-            self.sub = label(sub, "sub", ellipsize=END, hexpand=True, xalign=0)
+            self.sub = label(sub, "sub", ellipsize=END, hexpand=True, xalign=0, max_width_chars=1)
             if sub_lead is not None:
                 sub_lead.add_css_class("sublead")
                 line = box(False)

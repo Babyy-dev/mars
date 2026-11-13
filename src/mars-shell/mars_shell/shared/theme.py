@@ -74,7 +74,8 @@ scrolledwindow > overshoot.left, scrolledwindow > overshoot.right {{ background:
 .glyph.vacant {{ font-size: {GLYPH_VACANT}px; min-width: 0; color: alpha(@fg, {QUIET_ALPHA}); }}  /* stands in for nothing there */
 /* a small, quiet glyph beside text (a lock on a network, a disclosure chevron) */
 .minor    {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
-.empty    {{ font-size: {TITLE}px; color: alpha(@fg, {TERTIARY_ALPHA}); padding: 24px; }}
+/* (label.empty: GTK gives a progress bar's empty trough the class "empty" too) */
+label.empty {{ font-size: {TITLE}px; color: alpha(@fg, {TERTIARY_ALPHA}); padding: 24px; }}
 .accent   {{ color: @accent; }}
 .error, .danger {{ color: @red; }}
 .error    {{ font-size: {SECONDARY}px; }}
@@ -174,7 +175,7 @@ button.primary:hover {{ background: shade(@accent, 1.08); }}
 button.primary:disabled {{ opacity: 0.45; }}
 /* icon: a small square glyph button inside a row */
 button.icon {{ background: transparent; border-radius: {SMALL}px; min-width: 24px; min-height: 24px; padding: 0; }}
-button.icon label {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, 0.55); }}
+button.icon > label {{ font-family: {FONT_MONO}; font-size: {SECONDARY}px; color: alpha(@fg, 0.55); }}
 button.icon:hover {{ background-color: alpha(@fg, {HOVER_BARE}); }}
 /* plain: text that acts, no chrome until hovered */
 button.plain {{ background: transparent; border-radius: {CONTROL}px; padding: 4px 8px; }}
@@ -184,12 +185,19 @@ button.plain.filled {{ background-color: alpha(@fg, {FILL}); }}  /* a quiet seco
 /* a menu of choices beside what they are for (menu.py) */
 popover.menu > contents {{
   background-color: @bg; border-radius: {CONTROL + 4}px; padding: 5px; min-width: 170px;
-  border: 1px solid alpha(@fg, 0.08); box-shadow: 0 8px 24px alpha(black, 0.35);
+  border: 1px solid alpha(@fg, {DIVIDER}); box-shadow: 0 8px 24px alpha(black, 0.35);
 }}
 popover.menu button.item {{ padding: 6px 10px; border-radius: {CONTROL - 2}px; }}
 popover.menu button.item label {{ font-size: {BODY}px; }}
 popover.menu button.item.danger label {{ color: @red; }}
-popover.menu separator {{ margin: 4px 6px; background-color: alpha(@fg, 0.08); min-height: 1px; }}
+/* (glyph, name, detail): the glyph in a column of its own, the detail quiet, at the end */
+popover.menu button.item label.lead {{ min-width: 18px; margin-right: 8px; font-size: {SECONDARY + 1}px;
+  color: alpha(@fg, {SECONDARY_ALPHA}); }}
+popover.menu button.item label.detail {{ margin-left: 12px; font-size: {SECONDARY}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
+popover.menu separator {{ margin: 4px 6px; background-color: alpha(@fg, {DIVIDER}); min-height: 1px; }}
+popover.menu button:focus-visible {{ background-color: alpha(@fg, {SELECTED}); }}  /* where the arrow keys are */
+/* what a menu's choices are for ("Delete this message?"), and its lists' headings (msginfo) */
+popover.menu .menu-heading {{ padding: 4px 10px; }}  /* (a .heading too: its look) */
 button.plain.filled:hover {{ background-color: alpha(@fg, {FILL + HOVER}); }}
 
 /* a tile: a soft square that fills solid when it's the one chosen (button.tile:checked,

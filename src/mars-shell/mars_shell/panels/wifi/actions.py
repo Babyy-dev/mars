@@ -182,11 +182,11 @@ class Actions:
         self.go("main")
 
     def on_forget(self):
-        if self.armed != "forget":
-            self.armed = "forget"
-            self.refresh()
-            return
-        self.armed = None
+        """Asks first, under the row: a heading and the choice again (shared/menu.py)."""
+        row = self.d["forget"].widget
+        menu.under(row, lambda: [("Forget", self.forget_now, "danger")], heading="Forget this network?", held=row)
+
+    def forget_now(self):
         known = self.detail_known()
         if known:
             self.iwd.call(known, KNOWN, "Forget", None,

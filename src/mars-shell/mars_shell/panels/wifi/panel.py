@@ -51,7 +51,6 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.ask_note = None
         self.errors = {}         # network path -> (message, until)
         self.error = None        # (message, until): the panel's own line
-        self.armed = None        # "forget" after one click on Forget
         self.detail = None       # known-network (or network) path the details page shows
         self.detail_from = "main"
         self.listed = None
@@ -153,7 +152,6 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         page = args[0] if args and args[0] in ("other", "saved", "details", "hotspot") else "main"
         self.want_details = page == "details"  # the joined network's, once iwd has been read
         self.pages.jump("main" if self.want_details else page)
-        self.armed = None
         self.listed = self.saved_listed = None
         self.primed = False
         self.linked_at = 0.0
@@ -191,7 +189,6 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
     def go(self, name: str):
         # deeper slides in from the right, except back from a saved network's details to the list
         forward = name != "main" and not (name == "saved" and self.pages.current == "details")
-        self.armed = None
         self.pages.go(name, forward)
         self.saved_listed = None
         if name == "other":

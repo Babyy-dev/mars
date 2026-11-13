@@ -8,6 +8,7 @@ import time
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from mars_shell.shared import menu
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.lightbox import Lightbox
 from mars_shell.shared.motion import Grow
@@ -46,7 +47,7 @@ class HotspotPage:
         self.hs_error = None             # (message, until)
         self.hs_reveal = False
         self.hs_qr_for = None            # (name, password) the QR texture is of
-        self.hs_armed = None             # MAC after one click on Block
+        self.hs_asking = None            # the Block/Remove menu while it's open: the lists hold still under it
         self.hs_listed = None
         self.hs_polling = False          # a poll is out; hs_again: another was asked for meanwhile
         self.hs_again = False
@@ -54,7 +55,6 @@ class HotspotPage:
         self.hs_watch = None             # state.json, while open
         self.hs_conf_watch = None        # the settings (the bar's doorbell changes them too), while open
         self.hs_bound = {}               # hotspot.bound(): which device each pass went to
-        self.hs_pass_armed = None        # pass id after one click on Remove
         self.hs_passes_listed = None
         self.hs_pass_buttons = {}        # pass id -> its row's QR glyph (where its code flies out from)
         self.hs_wait_listed = None
@@ -287,10 +287,10 @@ class HotspotPage:
 
         passes = hotspot.live_passes(s, self.hs_bound)
         here = {c["mac"] for c in self.hs_clients} if on else set()
-        key = ([(g["id"], (self.hs_bound.get(g["id"]) or {}).get("mac") in here,
+        key = [(g["id"], (self.hs_bound.get(g["id"]) or {}).get("mac") in here,
                  str((self.hs_bound.get(g["id"]) or {}).get("name")), int(g["made"] + hotspot.PASS_TTL - time.time()) // 60)
-                for g in passes], self.hs_pass_armed)
-        if key != self.hs_passes_listed:
+                for g in passes]
+        if key != self.hs_passes_listed and not self.hs_asking:
             self.hs_passes_listed = key
             self.draw_passes(passes, here)
 
@@ -303,8 +303,8 @@ class HotspotPage:
         self.hs_blocked.box.set_visible(bool(blocked))
         guests = {b.get("mac") for b in self.hs_bound.values()}
         key = ([(c["mac"], c["name"], c["ip"], c["seconds"] // 60, c["down"] >> 16, c["up"] >> 16, c["mac"] in guests)
-                for c in joined], tuple(blocked), self.hs_armed)
-        if key != self.hs_listed:
+                for c in joined], tuple(blocked))
+        if key != self.hs_listed and not self.hs_asking:
             self.hs_listed = key
             self.draw_devices(joined, blocked, guests)
 
@@ -313,7 +313,7 @@ class HotspotPage:
         for w in pending:
             buttons = box(False, spacing=6)
             block = Gtk.Button(child=label("Block"), css_classes=["plain"])
-            block.connect("clicked", lambda _b, m=w["mac"]: self.block(m, now=True))
+            block.connect("clicked", lambda _b, m=w["mac"]: self.block(m))  # (not let in yet: nothing to ask)
             allow = Gtk.Button(child=label("Allow"), css_classes=["primary"])
             allow.connect("clicked", lambda _b, m=w["mac"]: self.allow(m))
             buttons.append(block)
@@ -330,10 +330,10 @@ class HotspotPage:
         now = time.time()
         for g in passes:
             used = self.hs_bound.get(g["id"])
-            armed = self.hs_pass_armed == g["id"]
-            remove = Gtk.Button(child=label("Remove?" if armed else "Remove", *(["danger"] if armed else []),
-                                            width_chars=7, xalign=0.5), css_classes=["plain"])
-            remove.connect("clicked", lambda _b, i=g["id"]: self.remove_pass(i))
+            remove = Gtk.Button(child=label("Remove", width_chars=7, xalign=0.5), css_classes=["plain"])
+            remove.connect("clicked", lambda b, i=g["id"], u=bool(used): self.confirm(
+                b, "Remove this guest pass?" + (" Its device is sent off." if u else ""), "Remove",
+                lambda: self.remove_pass(i)))
             if used:
                 name = used.get("name") or used["mac"].upper()
                 sub = "Connected" if used["mac"] in here else f"Joined {duration(int(now - used.get('at', now)))} ago"
@@ -357,11 +357,9 @@ class HotspotPage:
             laptop = device_glyph(c["name"]) == GLYPH_LAPTOP
             # what matters first: if it's cut short, it's the address that goes (the tooltip has it)
             bits = [f"↓ {hotspot.mib(c['down'])}  ↑ {hotspot.mib(c['up'])}", c["ip"]]
-            armed = self.hs_armed == c["mac"]
-            block = Gtk.Button(child=label("Block?" if armed else "Block", *(["danger"] if armed else []),
-                                           width_chars=6, xalign=0.5),
-                               css_classes=["plain"])
-            block.connect("clicked", lambda _b, m=c["mac"]: self.block(m))
+            block = Gtk.Button(child=label("Block", width_chars=6, xalign=0.5), css_classes=["plain"])
+            block.connect("clicked", lambda b, m=c["mac"], n=c["name"] or c["mac"].upper(): self.confirm(
+                b, f"Block “{n}”?", "Block", lambda: self.block(m)))
             row = Row(c["name"] or c["mac"].upper(), lead=GLYPH_LAPTOP if laptop else GLYPH_DEVICE,
                       sub=" · ".join(b for b in bits if b), trail=block, size="tall")
             row.sub.add_css_class("num")
@@ -498,13 +496,16 @@ class HotspotPage:
         self.hs["pending"] = [w for w in self.hs.get("pending", []) if w["mac"] != mac]  # before root says so
         self.refresh()
 
-    def block(self, mac: str, now: bool = False):
-        """now: no second click (a device waiting to join, which hasn't been let in)."""
-        if not now and self.hs_armed != mac:
-            self.hs_armed = mac
-            self.refresh()
-            return
-        self.hs_armed = None
+    def confirm(self, button: Gtk.Widget, heading: str, name: str, then):
+        """Asks first, under the button: a heading and the choice again (shared/menu.py)."""
+        def closed(_pop):
+            self.hs_asking = None
+            GLib.idle_add(lambda: self.refresh() and False)  # what changed meanwhile
+        self.hs_asking = menu.under(button, lambda: [(name, then, "danger")], heading=heading)
+        if self.hs_asking:
+            self.hs_asking.connect("closed", closed)
+
+    def block(self, mac: str):
         self.hs_settings = hotspot.block(mac)
         self.hs["pending"] = [w for w in self.hs.get("pending", []) if w["mac"] != mac]
         self.refresh()
@@ -534,12 +535,7 @@ class HotspotPage:
         self.enlarge_qr(g["password"], source, "Guest pass · works on one device")
 
     def remove_pass(self, pass_id: str):
-        """Two clicks; a device that joined with it is sent off (the root side does that)."""
-        if self.hs_pass_armed != pass_id:
-            self.hs_pass_armed = pass_id
-            self.refresh()
-            return
-        self.hs_pass_armed = None
+        """A device that joined with it is sent off (the root side does that)."""
         self.hs_settings = hotspot.edit(lambda d: d.update(passes=[g for g in d["passes"] if g["id"] != pass_id]))
         self.refresh()
 
@@ -548,14 +544,12 @@ class HotspotPage:
             if watch:
                 watch.cancel()
         self.hs_watch = self.hs_conf_watch = None
-        self.hs_pass_armed = None
         self.hs_passes_listed = self.hs_wait_listed = None
         if self.hs_lightbox:
             self.hs_lightbox.close(now=True)
         self.cancel_edits()
         self.hs_edit_msg.set_visible(False)
         self.hs_reveal = False
-        self.hs_armed = None
         self.hs_qr_wrap.set_visible(False)
         self.hs_listed = None
         self.hs_settings = None  # re-read next open (edited by hand, or by the other laptop's sync)
