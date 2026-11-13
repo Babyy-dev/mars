@@ -4,10 +4,12 @@ UCSI), the saved state and history, and the actions the panel, CLI and daemon sh
 
 import fcntl
 import json
+import math
 import os
 import select
 import socket
 import sys
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -112,6 +114,12 @@ def fmt_hours(hours: float) -> str:
     return f"{minutes // 60}h {minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
 
 
+def fmt_eta(hours: float) -> str:
+    """An estimate, so no false precision: 5 min steps under an hour, 10 min above."""
+    step = 5 if hours < 1 else 10
+    return fmt_hours(max(step, step * round(hours * 60 / step)) / 60)
+
+
 # what battery_info() needs, read one by one when the uevent file fails
 BATTERY_ATTRS = ("status", "capacity", "charge_now", "charge_full", "charge_full_design",
                  "current_now", "voltage_now", "cycle_count")
@@ -132,6 +140,75 @@ def uevent(bat: Path) -> dict[str, str]:
     if "capacity" not in out:
         out = {a: read(bat / a) for a in BATTERY_ATTRS if (bat / a).exists()}
     return out
+
+
+# ── time left ─────────────────────────────────────────────────────────────────
+
+ETA_TAU = 300  # s: how quickly the averaged current follows a change in use (63% after this long)
+# The shown time counts down with the clock, and jumps to the fresh estimate only once it
+# drifts this far from it: sooner when it's shorter, more reluctantly when it's longer.
+ETA_DOWN, ETA_UP = 0.05, 0.10
+
+
+def typical_drain(full: int) -> float | None:
+    """µA: how fast the battery usually drains, from the last two days of history (pairs of
+    samples both on battery and no further apart than the sampling allows, so sleep and the
+    time plugged in don't count). None with under half an hour of it to go on."""
+    hist = load_history(2 * HISTORY_HOURS)
+    lost = secs = 0
+    for a, b in zip(hist, hist[1:]):
+        dt = b.get("t", 0) - a.get("t", 0)
+        if not a.get("ac") and not b.get("ac") and 0 < dt <= 2.5 * SAMPLE_EVERY:
+            lost, secs = lost + a.get("c", 0) - b.get("c", 0), secs + dt
+    if secs < 1800 or lost <= 0 or not full:
+        return None
+    return lost / 100 * full / (secs / 3600)
+
+
+class Eta:
+    """Time left (or to the limit), from an averaged current instead of one reading.
+    current_now follows whatever the CPU is doing that second: one idle minute here read
+    anywhere from 0.66 to 1.18 A, i.e. 2h 08m to 3h 48m left.
+
+    The average is time-weighted (readings come every 30 s, plus extras on plug and wake), and
+    starts over whenever the battery switches between draining and charging. Unplugged, it
+    starts from the usual drain rather than the first reading, and drifts to this session's
+    within a few ETA_TAU. Monotonic time stops in suspend, so a sleep isn't averaged in.
+    One instance serves the bar and the panel (both in the shell process), so they agree."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.mode = None
+
+    def __call__(self, mode: str | None, current: int, remaining: float, full: int) -> tuple[float, float] | None:
+        """(hours, averaged µA) for `remaining` µAh at the averaged current, or None.
+        mode: "discharging", "charging", "draining" (on AC, down to the limit), or None."""
+        t = time.monotonic()
+        with self.lock:
+            if mode != self.mode:
+                self.mode, self.avg, self.at, self.shown = mode, None, t, None
+                if mode == "discharging":
+                    self.avg = typical_drain(full)
+            if mode is None:
+                return None
+            if current > 0:
+                if self.avg is None:
+                    self.avg = float(current)
+                else:
+                    self.avg += (current - self.avg) * (1 - math.exp(-(t - self.at) / ETA_TAU))
+                self.at = t
+            if not self.avg or remaining <= 0:
+                return None
+            fresh = remaining / self.avg
+            if self.shown:
+                left = self.shown[0] - (t - self.shown[1]) / 3600
+                if left > 0 and -ETA_DOWN < (fresh - left) / left < ETA_UP:
+                    return left, self.avg
+            self.shown = (fresh, t)
+            return fresh, self.avg
+
+
+eta = Eta()
 
 
 def battery_info() -> dict | None:
@@ -159,17 +236,18 @@ def battery_info() -> dict | None:
     draining = status == "Charging" and capacity > limit
     charging = status == "Charging" and not draining
 
+    target = full * limit / 100
+    mode = "draining" if draining else "charging" if charging else "discharging" if status == "Discharging" else None
+    left = eta(mode, current, {"draining": now - target, "charging": target - now}.get(mode, now), full)
+    avg_watts = left[1] * voltage / 1e12 if left else watts
+
     detail = status
     if draining:
-        target = full * limit / 100
-        eta = f" · {fmt_hours((now - target) / current)}" if current and now > target else ""
-        detail = f"Plugged in · draining to {limit}%{eta}"
-    elif status == "Discharging" and current:
-        detail = f"{watts:.1f} W · {fmt_hours(now / current)} left"
+        detail = f"Plugged in · draining to {limit}%" + (f" · {fmt_eta(left[0])}" if left else "")
+    elif status == "Discharging" and left:
+        detail = f"{avg_watts:.1f} W · {fmt_eta(left[0])} left"
     elif charging and current:
-        target = full * limit / 100
-        eta = f" · {fmt_hours((target - now) / current)} to {limit}%" if target > now else ""
-        detail = f"Charging · {watts:.0f} W{eta}"
+        detail = f"Charging · {avg_watts:.0f} W" + (f" · {fmt_eta(left[0])} to {limit}%" if left else "")
     elif status == "Not charging":
         detail = f"Plugged in · held at {limit}%" if capacity >= limit - 2 else "Plugged in · not charging"
     elif status == "Full":
