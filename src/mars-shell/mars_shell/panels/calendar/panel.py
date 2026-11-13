@@ -377,7 +377,7 @@ class CalendarPanel(Panel):
 
     def get_link(self):
         """Google's settings in the browser; the link it gives is waiting at the next open."""
-        launch("xdg-open", GOOGLE_SETTINGS)
+        launch("xdg-open", GOOGLE_SETTINGS, app=True)
         self.awaiting_link = True
         self.hide()
 
@@ -550,7 +550,7 @@ class CalendarPanel(Panel):
         row.join.set_css_classes(["primary" if soon else "pill", "trail"])
 
     def join(self, link: str):
-        launch("xdg-open", link)
+        launch("xdg-open", link, app=True)
         self.hide()
 
     def timer_row(self, t: dict) -> Row:

@@ -1,9 +1,11 @@
 """What the Wi-Fi panel's clicks do, and its answers to iwd's agent calls."""
 
-import subprocess
 import time
 
 from gi.repository import GLib
+
+from mars_shell.shared import menu
+from mars_shell.shared.spawn import launch
 
 from .iwd import (ADAPTER, CANCELED, DEVICE, ERROR_FOR, JOIN_TIMEOUT, KNOWN, NETWORK, SIGN_IN_URL, STATION,
                   WPS, WPS_TIMEOUT, prop, remote_error)
@@ -245,7 +247,6 @@ class Actions:
         self.iwd.call(s.device, WPS, "PushButton", None, done, timeout=WPS_TIMEOUT)
 
     def on_sign_in(self):
-        subprocess.Popen(["xdg-open", SIGN_IN_URL], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        launch("xdg-open", SIGN_IN_URL, app=True)
         self.portal_for = None  # check again next time it opens
         self.hide()

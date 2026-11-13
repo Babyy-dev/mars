@@ -4,13 +4,13 @@ Sound Settings… (pavucontrol) for the rest. widgets.py has the parts; shared/a
 WirePlumber client it reads and changes things through."""
 
 import shutil
-import subprocess
 
 from gi.repository import Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.rows import Group, Row, box, label
+from mars_shell.shared.spawn import launch
 from mars_shell.shared.window import popover
 
 from mars_shell.shared.audio import Audio
@@ -127,6 +127,4 @@ class SoundPanel(Panel):
         self.audio.set_volume(node_id, volume=value)
 
     def open_settings(self):
-        command = ["uwsm-app", "--", *SETTINGS] if shutil.which("uwsm-app") else list(SETTINGS)
-        self.hide(then=lambda: subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL,
-                                                stderr=subprocess.DEVNULL))
+        self.hide(then=lambda: launch(*SETTINGS, app=True))

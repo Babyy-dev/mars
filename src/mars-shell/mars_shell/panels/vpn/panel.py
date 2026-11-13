@@ -11,7 +11,6 @@ waits until the panel is out of the way: an overlay would cover it.
 """
 
 import os
-import subprocess
 import threading
 import time
 
@@ -21,6 +20,7 @@ from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.rows import Group, Pages, Row, box, label
 from mars_shell.shared.tokens import GLASS_ALPHA, GLYPH, PAD
+from mars_shell.shared.spawn import launch
 from mars_shell.shared.window import popover
 
 from .files import import_files, remove_profiles
@@ -67,10 +67,6 @@ scrolledwindow undershoot.bottom {{ background: linear-gradient(to top, alpha(@b
 def fmt_clock(t: float) -> str:
     s = int(time.time() - t)
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
-
-
-def spawn(*args: str) -> None:
-    subprocess.Popen(list(args), start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def in_background(work, done) -> None:
@@ -213,7 +209,7 @@ class VpnPanel(Lists, Panel):
         for provider, url in GET.items():
             g.add(Row(f"{provider} VPN" if provider == "Proton" else provider,
                       extra=label(GLYPH_OUT, "chev", xalign=0.5, valign=Gtk.Align.CENTER),
-                      on_click=lambda u=url: self.hide(then=lambda: spawn("xdg-open", u))).widget)
+                      on_click=lambda u=url: self.hide(then=lambda: launch("xdg-open", u, app=True))).widget)
 
     def build_on_demand(self, height: int):
         page = self.pages.page("on-demand", "Connect on Demand")
