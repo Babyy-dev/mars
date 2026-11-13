@@ -107,6 +107,9 @@ class Toasts:
                 del self.items[note_id]
             self.stack.remove(toast.revealer)
             if not self.items:
+                # hidden under the pointer (its x clicked), the layer gets no "leave": without
+                # this the next toasts would think they're still held, and never go
+                self.held = False
                 self.win.set_visible(False)
             else:
                 self.update_region()

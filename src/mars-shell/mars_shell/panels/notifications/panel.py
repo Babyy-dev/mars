@@ -116,7 +116,7 @@ class NotificationsPanel(Panel):
 
         self.nothing = box(True)
         self.nothing.append(label(GLYPH_BELL, "glyph", "vacant", xalign=0.5, margin_top=36, margin_bottom=6))
-        self.nothing.append(label("No Notifications", "meta", xalign=0.5, margin_bottom=36))
+        self.nothing.append(label("No notifications", "meta", xalign=0.5, margin_bottom=36))
         main.append(self.nothing)
         popover(self, main, side="start")
 
@@ -199,11 +199,12 @@ class NotificationsPanel(Panel):
             for gone in self.history[HISTORY_MAX:]:
                 self.server.closed(gone.id, DISMISSED)
             del self.history[HISTORY_MAX:]
+        toasted = not self.shown and self.toasts and (not self.dnd or note.urgency == CRITICAL)
         if self.shown:
             self.render()
-        elif self.toasts and (not self.dnd or note.urgency == CRITICAL):
+        if toasted:
             self.toasts.show(note, replaced)
-        elif note.transient:
+        elif note.transient:  # shown nowhere and kept nowhere (the center open, or DND): gone
             self.server.closed(note.id, DISMISSED)
 
     def post(self, app: str, summary: str, body: str, icon: str = "", urgency: int = NORMAL,
