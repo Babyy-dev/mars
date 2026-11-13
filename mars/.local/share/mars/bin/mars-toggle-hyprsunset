@@ -18,12 +18,12 @@ if [[ -e "$STATE" ]]; then
   hyprctl hyprsunset temperature "$temp" >/dev/null
   [[ -n "$gamma" ]] && hyprctl hyprsunset gamma "$gamma" >/dev/null
   rm -f "$STATE"
-  msg="Night light on (${temp}K)"
+  icon=night-light-symbolic msg="Night light on"
 else
   hyprctl hyprsunset identity >/dev/null
   touch "$STATE"
-  msg="Night light off"
+  icon=night-light-disabled-symbolic msg="Night light off"
 fi
 
-notify-send -a hyprsunset -t 1500 \
-  -h string:x-canonical-private-synchronous:hyprsunset "$msg"
+# The same pop-up as every other toggle key (touchpad, camera, Fn lock)
+mars-osd show "$icon" "$msg"
