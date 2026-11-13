@@ -8,22 +8,26 @@ the full window. Opening one marks it read, as it does on the phone.
 Closed, it holds nothing: the rows and the open conversation are dropped.
 """
 
+from functools import partial
+
 from gi.repository import Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.shared.rows import Pages, box, label
 from mars_shell.shared.window import popover
 
-from .chats import ChatList, choices
-from .client import CONNECTED, LOGGED_OUT, PAIRING, Services
+from .chats import ChatList, choices, key
+from .client import CONNECTED, LOGGED_OUT, WAITING, Services
+from .apps import CSS as APPS_CSS, attach
 from .look import CSS as LOOK, GLYPH_INBOX
-from .thread import Thread
+from .chat.reactions import pick_emoji
+from .chat.thread import Thread
 
 WIDTH = 380
 SHOWN = 7             # chats in the peek
 THREAD_HEIGHT = 420   # px, the open conversation
 
-CSS = LOOK + """
+CSS = LOOK + APPS_CSS + """
 .hero { margin: 4px 4px 10px 8px; }
 .thread { min-height: %dpx; }
 """ % THREAD_HEIGHT
@@ -61,7 +65,7 @@ class InboxPanel(Panel):
         full.connect("clicked", lambda _b: self.open_window())
         hero.append(full)
         main.append(hero)
-        self.chats = ChatList(self.pick, limit=SHOWN, pinned_first=False,
+        self.chats = ChatList(self.pick, limit=SHOWN, pinned_first=False, badges=True,
                               on_menu=lambda chat: choices(self.services.get(chat["service"]), chat))
         main.append(self.chats)
         self.vacant = box(True, "vacant", valign=Gtk.Align.FILL)
@@ -73,7 +77,8 @@ class InboxPanel(Panel):
         main.append(self.vacant)
 
         page = self.thread_page = self.pages.page("thread", "")
-        self.thread = Thread(on_read=lambda service, chat: service.mark_read(chat["id"]), attach_button=False,
+        self.thread = Thread(on_read=lambda service, chat: service.mark_read(chat["id"]),
+                             pick_emoji=partial(pick_emoji, self.host), attach_button=False,
                              on_open=lambda chat: self.pick(chat, slide=False),
                              on_view=self.view,
                              css_classes=["thread"])
@@ -174,7 +179,7 @@ class InboxPanel(Panel):
         services = self.services.list
         if not services:
             return "No account yet.\nOpen Inbox to add one."
-        if any(s.state == PAIRING for s in services):
+        if any(s.state in WAITING for s in services):
             return "Waiting to be linked.\nOpen Inbox to finish."
         if all(s.state == LOGGED_OUT for s in services):
             return "Signed out.\nOpen Inbox to link again."
@@ -194,6 +199,7 @@ class InboxPanel(Panel):
             return
         self.thread_page.title.set_label(chat["name"])
         self.thread.open(service, chat)
+        attach(self.thread, service, chat)  # (a channel's footer, a forum's topics: after open)
         self.pages.go("thread") if slide else self.pages.jump("thread")
         self.thread.focus_field()
 
@@ -208,6 +214,9 @@ class InboxPanel(Panel):
             self.thread.on_status(service, *args)
         elif what == "ChatChanged":
             chat = dict(args[0], service=service.name)
+            self.thread.on_chat_changed(service, chat)
+            if self.pending > 0:  # (the list still being asked for takes it too: see InboxWindow.regather)
+                self.gathered = [chat if key(c) == key(chat) else c for c in self.gathered]
             if self.pages.current == "main":
                 if chat.get("archived"):
                     self.load()

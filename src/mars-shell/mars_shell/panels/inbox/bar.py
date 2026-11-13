@@ -15,7 +15,7 @@ from gi.repository import GLib, Gtk
 from mars_shell.shared.tokens import SLIDE_MS
 
 from .call import CallCard
-from .client import CONNECTED, LOGGED_OUT, PAIRING, Services
+from .client import CONNECTED, LOGGED_OUT, WAITING, Services
 from .look import GLYPH_INBOX
 
 RECENT = 40              # chats per service the launcher can name
@@ -85,6 +85,8 @@ class Feed:
                 self.ask_recent(service)
         elif what in ("ChatChanged", "History"):
             self.ask_recent(service, RECENT_SETTLE_MS)
+        elif what == "CallReaction":  # someone in a group call reacted
+            self.call.reaction(service, *args)
         elif what == "Open":  # a notification was clicked: that chat, in the peek panel
             self.bar_panel.host.dispatch(["open", "inbox", service.name, args[0]])
 
@@ -107,7 +109,7 @@ class Feed:
         for s in services:
             if s.state == CONNECTED:
                 lines.append(f"{s.name}: {s.unread} unread" if s.unread else f"{s.name}: nothing unread")
-            elif s.state == PAIRING:
+            elif s.state in WAITING:
                 lines.append(f"{s.name}: waiting to be linked")
             elif s.state == LOGGED_OUT:
                 lines.append(f"{s.name}: signed out")

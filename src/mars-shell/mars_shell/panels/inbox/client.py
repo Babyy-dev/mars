@@ -18,9 +18,17 @@ PROPS = "org.freedesktop.DBus.Properties"
 DBUS = "org.freedesktop.DBus"
 CALL_MS = 20_000  # a send waits on the network
 UPLOAD_MS = 300_000  # and a file on its upload
+# The stand-in daemon a dev host is tried against (dev/fake_inbox.py): only a dev host lists
+# it (devhost.py sets SHOW_DEMO), so the real shell never shows its made-up chats, rings
+# for its calls or opens its "notification clicks" on your screen
+DEMO = PREFIX + "Demo"
+SHOW_DEMO = False
 
 # State, as the daemons say it
 STARTING, PAIRING, CONNECTING, CONNECTED, LOGGED_OUT = "starting", "pairing", "connecting", "connected", "logged-out"
+# scanned, and the account asks for its two-step verification password (PairingCode: its hint)
+PASSWORD = "password"
+WAITING = (PAIRING, PASSWORD)  # for you to finish linking
 
 
 def log(msg: str) -> None:
@@ -70,8 +78,8 @@ class Service:
         call = self.props.get("Call", {})
         return call if call.get("id") else {}
 
-    def start_call(self, chat: str, failed=None) -> None:
-        self.call("StartCall", "(s)", (chat,), failed=failed)
+    def start_call(self, chat: str, failed=None, video: bool = False) -> None:
+        self.call("StartVideoCall" if video else "StartCall", "(s)", (chat,), failed=failed)
 
     @property
     def account(self) -> str:
@@ -126,11 +134,63 @@ class Service:
     def messages(self, chat: str, then, before: int = 0, limit: int = 40) -> None:
         self.call("ListMessages", "(sxu)", (chat, before, limit), then)
 
-    def send(self, chat: str, text: str, then=None, failed=None, reply_to: str = "") -> None:
-        self.call("Send", "(sss)", (chat, text, reply_to), then, failed)
+    def send(self, chat: str, text: str, then=None, failed=None, reply_to: str = "", preview: bool = True) -> None:
+        """preview: with a link's preview, where the text has a link."""
+        self.call("SendText", "(sssb)", (chat, text, reply_to, preview), then, failed)
+
+    def link_preview(self, url: str, then) -> None:
+        """then(the preview a message with `url` would go with: url, title, description,
+        thumb; its title empty if there's none)."""
+        self.call("LinkPreview", "(s)", (url,), then, failed=lambda _why: then(None), timeout=15000)
 
     def send_file(self, chat: str, path: str, caption: str = "", then=None, failed=None) -> None:
         self.call("SendFile", "(sss)", (chat, path, caption), then, failed, timeout=UPLOAD_MS)
+
+    def search(self, chat: str, query: str, limit: int, then) -> None:
+        """then([(chat id, message)]): messages with `query` in their text, the newest first."""
+        self.call("Search", "(ssu)", (chat, query, limit), then, failed=lambda _why: then([]))
+
+    def pin_message(self, chat: str, message: str, seconds: int, failed=None) -> None:
+        """Pins a message for `seconds` (a day, a week or 30 days), or (0) unpins it."""
+        self.call("PinMessage", "(ssu)", (chat, message, seconds), failed=failed)
+
+    def pins(self, chat: str, then) -> None:
+        """then([(message id, its line)]): what's pinned in the chat, the latest first."""
+        self.call("Pins", "(s)", (chat,), then, failed=lambda _why: then([]))
+
+    def played(self, chat: str, message: str) -> None:
+        """A voice message of theirs was played here."""
+        self.call("Played", "(ss)", (chat, message), None)
+
+    def chat_info(self, chat: str, then, failed=None) -> None:
+        """A chat's details (a person's about and number, a group's members)."""
+        self.call("ChatInfo", "(s)", (chat,), then, failed, timeout=30000)
+
+    def block(self, chat: str, blocked: bool, then=None, failed=None) -> None:
+        self.call("Block", "(sb)", (chat, blocked), then, failed)
+
+    def leave(self, chat: str, then=None, failed=None) -> None:
+        self.call("Leave", "(s)", (chat,), then, failed)
+
+    def invite_link(self, chat: str, reset: bool, then, failed=None) -> None:
+        self.call("InviteLink", "(sb)", (chat, reset), then, failed)
+
+    def set_expiration(self, chat: str, seconds: int, then=None, failed=None) -> None:
+        """Messages in the chat disappear after `seconds` (0: they stay)."""
+        self.call("SetExpiration", "(su)", (chat, seconds), then, failed)
+
+    def change_member(self, chat: str, member: str, what: str, then=None, failed=None) -> None:
+        """A group admin's change: "remove", "admin" or "member"."""
+        self.call("ChangeMember", "(sss)", (chat, member, what), then, failed)
+
+    def vote(self, chat: str, message: str, options: list[str], failed=None) -> None:
+        """Chooses `options` (names) in a poll; none takes the vote back."""
+        self.call("Vote", "(ssas)", (chat, message, options), failed=failed)
+
+    def send_poll(self, chat: str, question: str, options: list[str], selectable: int, then=None,
+                  failed=None) -> None:
+        """Asks a poll (selectable: how many may be chosen, 0 any number); then(its id)."""
+        self.call("SendPoll", "(ssasu)", (chat, question, options, selectable), then, failed)
 
     def react(self, chat: str, message: str, emoji: str) -> None:
         """Answer a message with an emoji ("" takes yours back)."""
@@ -190,15 +250,40 @@ class Service:
         """The chat on screen ("" for none): the daemon doesn't notify for it."""
         self.call("Viewing", "(s)", (chat,))
 
-    def media(self, chat: str, message: str, then, failed=None) -> None:
-        self.call("Media", "(ss)", (chat, message), then, failed, timeout=UPLOAD_MS)
+    def media(self, chat: str, message: str, then, failed=None, asked: bool = False) -> None:
+        """asked: you opened it (where the server has lost it, the phone is asked again)."""
+        self.call("MediaAsked" if asked else "Media", "(ss)", (chat, message), then, failed, timeout=UPLOAD_MS)
 
     def more_history(self, chat: str) -> None:
         """Ask for messages older than the daemon holds; they come as its History signal."""
         self.call("MoreHistory", "(s)", (chat,))
 
+    def topics(self, chat: str, then, failed=None) -> None:
+        """A forum's topics, General first: then([(id, title, unread)])."""
+        self.call("Topics", "(s)", (chat,), then, failed)
+
+    def folders(self, then, failed=None) -> None:
+        """The account's folders, in its order: then([(id, title, chats waiting)])."""
+        self.call("Folders", None, (), then, failed)
+
+    def folder_chats(self, folder: int, then, limit: int = 60, failed=None) -> None:
+        """A folder's chats (as chats() gives them), its pinned ones first."""
+        self.call("ListFolder", "(uu)", (folder, limit), then, failed)
+
+    def viewing_topic(self, chat: str, topic: int) -> None:
+        """The forum topic shown (0: all): its messages are fetched (History), and what's
+        sent goes there."""
+        self.call("ViewingTopic", "(su)", (chat, topic))
+
+    def press(self, chat: str, message: str, row: int, column: int, then=None, failed=None) -> None:
+        """One of a bot's buttons under a message: then(the bot's answer, often empty)."""
+        self.call("Press", "(ssuu)", (chat, message, row, column), then, failed)
+
     def logout(self, then=None, failed=None) -> None:
         self.call("Logout", None, (), then, failed)
+
+    def password(self, password: str, then=None, failed=None) -> None:
+        self.call("Password", "(s)", (password,), then, failed)
 
 
 class Services:
@@ -275,6 +360,8 @@ class Services:
                 self.tell(service, "removed", None)
 
     def add(self, name: str) -> None:
+        if name == DEMO and not SHOW_DEMO:
+            return
         old = self.by_name.pop(name, None)
         if old:
             old.close()

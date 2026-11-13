@@ -7,10 +7,13 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.shared.rows import box, label
 
-from .chats import ChatList
-from .look import GLYPH_CLOSE, days_ago
+from ..chats import ChatList
+from ..look import GLYPH_CLOSE, days_ago
 
 SEARCH_MS = 180
+FOUND = 60           # chats (or people) offered at most: the list scrolls
+SHOWN_ROWS = 5.5     # rows seen at once (half of the next one: there's more)
+ROW = 64             # px, a chat's row (look.py: .chat min-height)
 ACTIVITY_S = 25      # "typing…" nobody took back is taken back after this long
 
 
@@ -18,9 +21,10 @@ class ForwardPicker(Gtk.Box):
     """Pick the chat a message goes on to: the recent ones, narrowed by what is typed.
     ask(service, on_pick) shows it; on_pick(chat) once one is clicked."""
 
-    def __init__(self, rows: int = 5):
+    def __init__(self, rows: int = FOUND):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["forwarding"], visible=False)
         self.rows, self.service, self.on_pick, self.timer, self.asking = rows, None, None, 0, 0
+        self.people_only = False
         head = box(False)
         self.title = label("Forward to", "sub", hexpand=True)
         head.append(self.title)
@@ -32,10 +36,14 @@ class ForwardPicker(Gtk.Box):
         self.search.connect("search-changed", self.on_search)
         self.append(self.search)
         self.chats = ChatList(self.picked, limit=rows)
-        self.append(self.chats)
+        self.scroller = Gtk.ScrolledWindow(child=self.chats, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                           propagate_natural_height=True, max_content_height=round(ROW * SHOWN_ROWS))
+        self.append(self.scroller)
 
-    def ask(self, service, on_pick) -> None:
+    def ask(self, service, on_pick, title: str = "Forward to", people_only: bool = False) -> None:
         self.service, self.on_pick = service, on_pick
+        self.title.set_label(title)
+        self.people_only = people_only
         self.search.set_text("")
         self.set_visible(True)
         self.load()
@@ -62,7 +70,9 @@ class ForwardPicker(Gtk.Box):
 
         def got(rows: list[dict]) -> None:
             if asking == self.asking:
-                self.chats.show([dict(row, service=service.name) for row in rows])
+                self.scroller.get_vadjustment().set_value(0)
+                self.chats.show([dict(row, service=service.name) for row in rows
+                                 if not (self.people_only and row.get("group"))])
         service.chats(got, limit=self.rows, search=self.search.get_text().strip())
         return GLib.SOURCE_REMOVE
 

@@ -3,8 +3,6 @@
     (A) Asha                                               a group's members, as "@" is typed
     Replying to Asha: "That ridge looks steep"      [x]    the message it answers
     [picture] IMG_2041.jpg · 2.1 MB                 [x]    a photo or a file
-    👍 ❤️ 😂 😮 😢 🙏                                [x]    or, instead, an emoji for a message
-    Copy  Forward  Edit  Delete for everyone ...    [x]    or what else to do with one
     Editing your message: "See you at six"          [x]    whose text is in the field to change
     ● Recording 0:07                                [x]    a voice message being spoken
     [clip] [ Message                              ] [send, or a microphone while it's empty]
@@ -12,7 +10,7 @@
 Enter sends, Shift+Enter makes a line; the field grows to a few lines, then scrolls. A file
 gets here by the clip button (a file chooser), by pasting a copied file or picture, or by
 being dropped on the conversation; the text is then its caption. Escape steps out of a
-reply, a reaction or a held file before it does anything else (step_back()).
+reply, an edit, a recording or a held file before it does anything else (step_back()).
 
 "@" and a few letters offer whom the chat can name: a group's members and "Everyone"
 (@all), or the person of the chat (on_members(then) fetches them; also while editing);
@@ -22,9 +20,10 @@ part of their id, which the daemon tags as one. Up and Down choose, Tab or Enter
 Typing is told as it happens (on_typing("typing"), then "" once it stops), for the other
 side's "typing…".
 
-It holds no service: on_send(text, path, reply_to), on_react(message_id, emoji),
-on_edit(message_id, text), on_act("forward" | "delete-all" | "delete-me", message),
-on_typing(what) and on_record("start" | "send" | "cancel") are the conversation's (thread.py)."""
+It holds no service: on_send(text, path, reply_to, with_preview), on_edit(message_id, text),
+on_act("share-contact" | "share-place", ...), on_typing(what) and on_record("start" | "send" |
+"cancel") are the conversation's (thread.py). What can be done with a message already sent
+(its menu) is the conversation's too."""
 
 import os
 import re
@@ -32,21 +31,38 @@ import time
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
+from mars_shell.shared import menu
 from mars_shell.shared.avatar import Avatar
 from mars_shell.shared.rows import box, label
 
-from .photo import Photo
-from .look import (DELETE_FOR_S, EDIT_FOR_S, GLYPH_ATTACH, GLYPH_CLOSE, GLYPH_MIC, GLYPH_SEND, KIND_GLYPHS,
-                   REACTIONS)
+from .photo import Photo, preview
+from .placeform import PlaceForm
+from .pollform import PollForm
+from ..look import GLYPH_ATTACH, GLYPH_CLOSE, GLYPH_MIC, GLYPH_REACT, GLYPH_SEND, KIND_GLYPHS
 
 FIELD_LINES = 5      # the field grows to this many lines, then scrolls
 THUMB = 40           # px, a file waiting to be sent
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 TYPING_EVERY_S = 8   # "typing" is said again this often while it goes on
 TYPING_IDLE_S = 5    # and taken back after this long without a key
-MENTION_ROWS = 5     # members offered at once
+MENTION_ROWS = 5.5   # members seen at once (the list scrolls to the rest)
+MENTION_ROW = 36     # px, one member's row
 MENTION_AVATAR = 24
 TYPED_MENTION = re.compile(r"(?:^|\s)@([^\s@]*)$")  # "@" and what follows it, up to the cursor
+# ":" and a word being typed (two letters at least: ":)" and "10:30" aren't asking)
+TYPED_EMOJI = re.compile(r"(?:^|\s):([a-z0-9_+\-]{2,})$", re.I)
+EMOJI_OFFERED = 30   # emoji offered for a typed ":word" at most
+PREVIEW_WAIT_MS = 500  # a link's preview is asked for once typing pauses this long
+LINK = re.compile(r"(?<![\w@])(?:https?://|www\.)\S+", re.IGNORECASE)
+
+
+def first_url(text: str) -> str | None:
+    """The first web address in a text, as written there (as the daemon finds it)."""
+    found = LINK.search(text)
+    if not found:
+        return None
+    url = found.group(0).rstrip(".,!?:;)]}'\">")
+    return url if len(url) > 8 and "." in url else None
 PASTED = os.path.join(GLib.get_user_cache_dir(), "mars/inbox/pasted")  # pictures pasted from the clipboard
 
 
@@ -54,16 +70,55 @@ def size_text(size: int) -> str:
     return f"{size / 1e6:.1f} MB" if size >= 1e5 else f"{max(1, round(size / 1e3))} kB"
 
 
+_emoji_list = None  # the emoji panel's list, read the first time a ":word" is typed
+
+
+def emoji_matching(word: str) -> list[tuple[str, str]]:
+    """(emoji, name) for those named like `word`, best first: the emoji panel's ranking, then
+    how often and lately you've used each (in your skin tone where you chose one)."""
+    global _emoji_list
+    from mars_shell.panels.emoji.data import frecency, load_emoji, score, shared_state, words
+    if _emoji_list is None:
+        try:
+            _emoji_list = load_emoji()
+        except (OSError, ValueError):
+            _emoji_list = []
+    terms = words(word.replace("_", " "))
+    if not terms:
+        return []
+    state, now = shared_state(), time.time()
+    ranked = []
+    for e in _emoji_list:
+        points = score(e, terms)
+        if points is not None:
+            # (equally good: the shorter name, "fire" before "firefighter")
+            ranked.append((points - min(4.0, frecency(state["uses"].get(e.base, []), now)), len(e.name), e.order, e))
+    ranked.sort(key=lambda r: r[:3])
+    return [(e.glyph(state["tones"].get(e.base, 0)), e.name) for *_rank, e in ranked[:EMOJI_OFFERED]]
+
+
+def used_emoji(glyph: str) -> None:
+    """Counted as used, as the emoji panel counts a pick (its most used come first)."""
+    from mars_shell.panels.emoji.data import count_use, save_state, shared_state
+    state = shared_state()
+    count_use(state, next((e.base for e in _emoji_list or () if glyph in (e.base, *e.tones)), glyph))
+    save_state(state)
+
+
 class Composer(Gtk.Box):
     """attach_button=False: no button for the file chooser (a layer that holds the keyboard
     would keep it from the chooser's window); pasting and dropping still attach."""
 
-    def __init__(self, on_send, on_react, attach_button: bool = True, on_edit=None, on_act=None, on_typing=None,
-                 on_record=None, on_members=None):
+    def __init__(self, on_send, attach_button: bool = True, on_edit=None, on_act=None, on_typing=None,
+                 on_record=None, on_members=None, on_poll=None, on_preview=None, pick_emoji=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.on_send, self.on_react = on_send, on_react
+        self.on_send = on_send
         self.on_edit, self.on_act, self.on_typing, self.on_record = on_edit, on_act, on_typing, on_record
-        self.on_members = on_members
+        self.on_members, self.on_poll, self.on_preview = on_members, on_poll, on_preview
+        self.drafting = False     # a draft is being put back (put_draft): not typing
+        self.preview_url = None   # the link whose preview shows above the field
+        self.preview_off = set()  # links sent without their preview (its × was clicked)
+        self.preview_timer = 0
         self.members = None     # the group's [(id, name)], once asked for (None: not yet)
         self.picked = {}        # names put in as mentions -> the digits they go out as
         self.mention_at = None  # where the "@" being typed is (an offset), while members are offered
@@ -77,18 +132,23 @@ class Composer(Gtk.Box):
         self.replying = None    # the message the next send answers
         self.attached = box(False, "attached", visible=False)
         self.reply_strip = box(False, "attached", visible=False)
-        self.react_strip = box(False, "attached", "reacting", visible=False)
-        self.act_strip = box(False, "attached", "acting", visible=False)
         self.edit_strip = box(False, "attached", visible=False)
         self.record_strip = box(False, "attached", "recording", visible=False)
+        self.preview_strip = box(False, "attached", "previewing", visible=False)
         self.mention_list = Gtk.ListBox(css_classes=["rows", "mentioning"], visible=False,
                                         selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True,
                                         can_focus=False)
-        self.mention_list.connect("row-activated", lambda _l, row: self.mention(row.member))
-        self.append(self.mention_list)
-        for strip in (self.reply_strip, self.attached, self.react_strip, self.act_strip, self.edit_strip,
-                      self.record_strip):
+        self.mention_list.connect("row-activated", lambda _l, row: self.choose_row(row))
+        self.mention_scroller = Gtk.ScrolledWindow(child=self.mention_list, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                                   propagate_natural_height=True, visible=False,
+                                                   max_content_height=round(MENTION_ROW * MENTION_ROWS))
+        self.append(self.mention_scroller)
+        for strip in (self.reply_strip, self.preview_strip, self.attached, self.edit_strip, self.record_strip):
             self.append(strip)
+        self.poll_form = PollForm(self.send_poll, self.close_poll)
+        self.append(self.poll_form)
+        self.place_form = PlaceForm(self.send_place, self.close_place)
+        self.append(self.place_form)
 
         self.buffer = Gtk.TextBuffer()
         self.field = Gtk.TextView(buffer=self.buffer, wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False,
@@ -113,15 +173,26 @@ class Composer(Gtk.Box):
                                       tooltip_text="Send (Enter)", sensitive=False)
         self.send_button.connect("clicked", lambda _b: self.send())
         attach = Gtk.Button(label=GLYPH_ATTACH, css_classes=["icon", "attach"], valign=Gtk.Align.END,
-                            tooltip_text="Send a photo or a file (or paste one, or drop it here)",
+                            tooltip_text="Send a photo or a file (or paste one, or drop it here), a poll, a contact or a place"
+                            if on_poll else "Send a photo or a file (or paste one, or drop it here)",
                             visible=attach_button)
-        attach.connect("clicked", lambda _b: self.choose_file())
+        attach.connect("clicked", lambda b: menu.under(b, lambda: [("Photo or file…", self.choose_file),
+                                                                     ("Poll…", self.ask_poll),
+                                                                     ("Contact…", self.share_contact),
+                                                                     ("Place…", self.ask_place)])
+                       if self.on_poll else self.choose_file())
+        # emoji, from the emoji panel (pick_emoji(then, text): see Thread), put in where the cursor is
+        self.pick_emoji = pick_emoji
+        self.emoji_button = Gtk.Button(label=GLYPH_REACT, css_classes=["icon"], valign=Gtk.Align.END,
+                                       tooltip_text="Emoji (or type : and a word)", visible=pick_emoji is not None)
+        self.emoji_button.connect("clicked", lambda _b: self.ask_emoji())
         self.mic_button = Gtk.Button(label=GLYPH_MIC, css_classes=["icon"], valign=Gtk.Align.END,
                                      tooltip_text="Record a voice message", visible=on_record is not None)
         self.mic_button.connect("clicked", lambda _b: self.record())
-        row = box(False, "composer")
+        row = self.row = box(False, "composer")
         row.append(attach)
         row.append(over)
+        row.append(self.emoji_button)
         row.append(self.mic_button)
         row.append(self.send_button)
         self.append(row)
@@ -136,6 +207,17 @@ class Composer(Gtk.Box):
     def focus(self) -> None:
         self.field.grab_focus()
 
+    def ask_emoji(self) -> None:
+        """The emoji panel, for one to put in the message where the cursor is."""
+        if self.pick_emoji is None:
+            return
+        self.focus()
+
+        def picked(emoji: str) -> None:
+            self.buffer.insert_at_cursor(emoji)
+            self.focus()
+        self.pick_emoji(picked, text=True)
+
     def on_typed(self, _buffer=None) -> None:
         if self.text():
             self.said = None
@@ -149,11 +231,20 @@ class Composer(Gtk.Box):
         self.send_button.set_visible(not mic)
         self.tell_typing(bool(self.text().strip()) and self.editing is None)
         self.offer_members()
+        if self.preview_timer:
+            GLib.source_remove(self.preview_timer)
+        self.preview_timer = GLib.timeout_add(PREVIEW_WAIT_MS, self.check_preview)
+
+    def put_draft(self, text: str) -> None:
+        """What was being written here before, back in the field: nobody is told it's typed."""
+        self.drafting = True
+        self.buffer.set_text(text)
+        self.drafting = False
 
     def tell_typing(self, typing: bool) -> None:
         """Say "typing" as it starts and every so often while it goes on; take it back once
         nothing has been typed for a while, or there is nothing left."""
-        if self.on_typing is None:
+        if self.on_typing is None or self.drafting:
             return
         if self.typing_timer:
             GLib.source_remove(self.typing_timer)
@@ -187,7 +278,7 @@ class Composer(Gtk.Box):
             if keyval in (Gdk.KEY_Tab, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
                 row = self.mention_list.get_selected_row()
                 if row is not None:
-                    self.mention(row.member)
+                    self.choose_row(row)
                     return True
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not state & Gdk.ModifierType.SHIFT_MASK:
             self.send()
@@ -199,6 +290,8 @@ class Composer(Gtk.Box):
             return self.record_end("send")
         typed, path = self.text().strip(), self.attachment
         text = self.as_sent(typed)
+        url = first_url(typed)
+        with_preview = url is None or url not in self.preview_off
         if self.editing is not None:
             message, self.typing_told = self.editing, 0.0
             self.clear()
@@ -210,40 +303,131 @@ class Composer(Gtk.Box):
         self.typing_told = 0.0  # (the message itself ends the "typing…" over there)
         reply = self.replying["id"] if self.replying else ""
         self.clear()
-        self.on_send(text, path, reply)
+        self.on_send(text, path, reply, with_preview)
 
     def clear(self) -> None:
         """Empty, with nothing riding along (after a send; as a conversation closes)."""
         self.buffer.set_text("")
         self.attach(None)
         self.reply_to(None)
-        self.react_to(None)
-        self.act_on(None)
         self.edit(None, keep_text=True)
         self.record_end("cancel")
+        self.close_poll()
+        self.close_place()
+        self.show_preview(None)
         self.say(None)
 
     def restore(self, text: str, path: str | None) -> None:
         """Put back what a send that failed took, unless something new was typed since."""
         if not self.text() and self.attachment is None:
-            for name, digits in self.picked.items():
-                text = text.replace(f"@{digits}", f"@{name}")
-            self.buffer.set_text(text)
+            self.buffer.set_text(self.as_read(text))
             self.attach(path)
 
+    # ── a link's preview, while it's typed ──
+
+    def check_preview(self) -> bool:
+        """The first link in the field: its preview above it (asked of the daemon once)."""
+        self.preview_timer = 0
+        url = first_url(self.text())
+        if url is None or url in self.preview_off or self.editing is not None or self.attachment is not None \
+                or self.on_preview is None:
+            self.show_preview(None)
+        elif url != self.preview_url:
+            self.preview_url = url
+
+            def got(shown) -> None:
+                if self.preview_url == url:
+                    self.show_preview(shown if shown and shown.get("title") else None, keep_url=True)
+            self.on_preview(url, got)
+        return GLib.SOURCE_REMOVE
+
+    def show_preview(self, shown: dict | None, keep_url: bool = False) -> None:
+        if not keep_url:
+            self.preview_url = None
+        self.empty(self.preview_strip)
+        self.preview_strip.set_visible(shown is not None)
+        if shown is None:
+            return
+        if shown.get("thumb"):
+            texture = preview(shown["thumb"])
+            if texture is not None:
+                self.preview_strip.append(Photo(texture, 44, 44))
+        words = box(True, hexpand=True, valign=Gtk.Align.CENTER)
+        words.append(label(shown["title"], "title", xalign=0, ellipsize=Pango.EllipsizeMode.END))
+        said = shown.get("description") or shown.get("url", "")
+        words.append(label(said, "sub", xalign=0, ellipsize=Pango.EllipsizeMode.END))
+        self.preview_strip.append(words)
+        url = shown.get("url") or self.preview_url
+
+        def off(_=None) -> None:
+            self.preview_off.add(url)
+            self.show_preview(None)
+        self.preview_strip.append(self.closer("Send it without the preview", off))
+
+    # ── a poll ──
+
+    def share_contact(self) -> None:
+        """Someone to share here as a contact card (the thread asks whom)."""
+        if self.on_act:
+            self.on_act("share-contact", None)
+
+    def ask_poll(self) -> None:
+        """The poll form instead of the message field."""
+        self.reply_to(None)
+        self.edit(None)
+        self.row.set_visible(False)
+        self.poll_form.open()
+
+    def close_poll(self) -> None:
+        if not self.poll_form.get_visible() and self.row.get_visible():
+            return
+        self.poll_form.set_visible(False)
+        self.row.set_visible(True)
+        self.field.grab_focus()
+
+    def ask_place(self) -> None:
+        """The place search instead of the message field."""
+        self.reply_to(None)
+        self.edit(None)
+        self.close_poll()
+        self.row.set_visible(False)
+        self.place_form.open()
+
+    def close_place(self) -> None:
+        if not self.place_form.get_visible() and self.row.get_visible():
+            return
+        self.place_form.close()
+        self.row.set_visible(True)
+        self.field.grab_focus()
+
+    def send_place(self, latitude: float, longitude: float, name: str, address: str) -> None:
+        self.close_place()
+        if self.on_act is not None:
+            self.on_act("share-place", {"latitude": latitude, "longitude": longitude, "name": name,
+                                        "address": address})
+
+    def send_poll(self, question: str, options: list[str], selectable: int) -> None:
+        self.close_poll()
+        if self.on_poll is not None:
+            self.on_poll(question, options, selectable)
+
     def step_back(self) -> bool:
-        """Escape: out of a reply, a reaction or a held file first. False if there was none."""
+        """Escape: out of a reply, an edit, a recording or a held file first. False if there was none."""
+        if self.poll_form.get_visible():
+            self.close_poll()
+            return True
+        if self.place_form.get_visible():
+            self.close_place()
+            return True
         if self.mention_list.get_visible():
             self.mention_shut = self.mention_at
             self.offer_members()
             return True
-        held = (self.replying is not None or self.react_strip.get_visible() or self.attachment is not None
-                or self.act_strip.get_visible() or self.editing is not None or bool(self.recording))
+        held = (self.replying is not None or self.attachment is not None or self.editing is not None
+                or bool(self.recording))
         if not held:
             return False
         self.reply_to(None)
-        self.react_to(None)
-        self.act_on(None)
         self.edit(None)
         self.record_end("cancel")
         self.attach(None)
@@ -263,6 +447,16 @@ class Composer(Gtk.Box):
             text = re.sub(rf"@{re.escape(name)}(?!\w)", f"@{self.picked[name]}", text)
         return text
 
+    def as_read(self, text: str) -> str:
+        """as_sent() undone: the digits back as the names they were put in as."""
+        for name, digits in self.picked.items():
+            text = re.sub(rf"@{digits}(?!\d)", lambda _m, name=name: f"@{name}", text)
+        return text
+
+    def named(self, text: str) -> list[str]:
+        """The names put in as mentions that `text` (as read) has."""
+        return [name for name in self.picked if f"@{name}" in text]
+
     def typed_mention(self) -> tuple[int, str] | None:
         """The "@" being typed, as (its offset, what follows it), if the cursor is in one."""
         cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
@@ -274,8 +468,63 @@ class Composer(Gtk.Box):
             return None
         return cursor.get_offset() - len(found.group(1)) - 1, found.group(1)
 
+    def typed_emoji(self) -> tuple[int, str] | None:
+        """The ":word" being typed, as (the colon's offset, the word), if the cursor ends one."""
+        cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        start = cursor.copy()
+        start.set_line_offset(0)
+        found = TYPED_EMOJI.search(self.buffer.get_text(start, cursor, False))
+        if found is None:
+            return None
+        return cursor.get_offset() - len(found.group(1)) - 1, found.group(1)
+
+    def offer_emoji(self) -> bool:
+        """Emoji named like the ":word" being typed, above the field (the emoji panel's own
+        list and ranking: your most used first among equally good). False: none offered."""
+        typed = self.typed_emoji()
+        if typed is None or typed[0] == self.mention_shut:
+            return False
+        found = emoji_matching(typed[1])
+        if not found:
+            return False
+        self.mention_at = typed[0]
+        while row := self.mention_list.get_first_child():
+            self.mention_list.remove(row)
+        for glyph, name in found:
+            line = box(False, spacing=10)
+            line.append(label(glyph, "suggested-emoji", xalign=0.5, width_chars=2))
+            line.append(label(name, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True))
+            row = Gtk.ListBoxRow(child=line, can_focus=False)
+            row.emoji = (glyph, name)
+            self.mention_list.append(row)
+        self.mention_list.set_visible(True)
+        self.mention_scroller.set_visible(True)
+        self.mention_scroller.get_vadjustment().set_value(0)
+        self.mention_list.select_row(self.mention_list.get_row_at_index(0))
+        return True
+
+    def put_emoji(self, glyph: str) -> None:
+        """The ":word" being typed, made the emoji."""
+        typed = self.typed_emoji()
+        if typed is None:
+            return
+        start = self.buffer.get_iter_at_offset(typed[0])
+        end = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        self.buffer.delete(start, end)
+        self.buffer.insert_at_cursor(glyph)
+        used_emoji(glyph)
+        self.offer_members()
+
+    def choose_row(self, row) -> None:
+        """A row of the list above the field: a member to mention, or an emoji."""
+        if getattr(row, "emoji", None):
+            self.put_emoji(row.emoji[0])
+        else:
+            self.mention(row.member)
+
     def offer_members(self) -> None:
-        """Members whose name has a word starting as typed after "@", above the field."""
+        """Members whose name has a word starting as typed after "@", above the field (else
+        emoji, for a ":word")."""
         typed = self.typed_mention() if self.on_members is not None else None
         if typed is not None and typed[0] != self.mention_shut and self.members is None:
             self.members = []  # (asked; until they come, there are none)
@@ -291,10 +540,12 @@ class Composer(Gtk.Box):
                 words = member[1].removeprefix("~\u202f").casefold().split() + ([member[0]] if member[0] == "all" else [])
                 if not want or any(word.startswith(want) for word in words) or member[1].casefold().startswith(want):
                     shown.append(member)
+        if not shown and self.offer_emoji():
+            return
         self.mention_at = typed[0] if typed else None
         while row := self.mention_list.get_first_child():
             self.mention_list.remove(row)
-        for member in shown[:MENTION_ROWS]:
+        for member in shown:
             line = box(False, spacing=10)
             avatar = Avatar(MENTION_AVATAR)
             avatar.set("@" if member[0] == "all" else member[1].removeprefix("~\u202f"), "")
@@ -306,14 +557,28 @@ class Composer(Gtk.Box):
             row.member = member
             self.mention_list.append(row)
         self.mention_list.set_visible(bool(shown))
+        self.mention_scroller.set_visible(bool(shown))
+        self.mention_scroller.get_vadjustment().set_value(0)
         if shown:
             self.mention_list.select_row(self.mention_list.get_row_at_index(0))
 
     def move_choice(self, step: int) -> None:
         row = self.mention_list.get_selected_row()
         index = (row.get_index() if row else -1) + step
-        count = min(MENTION_ROWS, len(list(self.mention_list)))
-        self.mention_list.select_row(self.mention_list.get_row_at_index(index % count))
+        count = len(list(self.mention_list))
+        if not count:
+            return
+        chosen = self.mention_list.get_row_at_index(index % count)
+        self.mention_list.select_row(chosen)
+        # kept in sight (the typing stays in the field: the row isn't given the focus)
+        found, bounds = chosen.compute_bounds(self.mention_list)
+        if found:
+            seen = self.mention_scroller.get_vadjustment()
+            top, bottom = bounds.get_y(), bounds.get_y() + bounds.get_height()
+            if top < seen.get_value():
+                seen.set_value(top)
+            elif bottom > seen.get_value() + seen.get_page_size():
+                seen.set_value(bottom - seen.get_page_size())
 
     def mention(self, member: tuple) -> None:
         """Put this member in for the "@" being typed."""
@@ -351,7 +616,6 @@ class Composer(Gtk.Box):
         self.reply_strip.set_visible(message is not None)
         if message is None:
             return
-        self.react_to(None)
         who = "You" if message["me"] else (message.get("name") or "them")
         words = box(True, hexpand=True, valign=Gtk.Align.CENTER)
         words.append(label(f"Replying to {who}", "sub"))
@@ -360,58 +624,6 @@ class Composer(Gtk.Box):
         self.reply_strip.append(words)
         self.reply_strip.append(self.closer("Don't reply to it", self.reply_to))
         self.focus()
-
-    def react_to(self, message: dict | None) -> None:
-        """Offer the emoji to answer this message with (None: put them away)."""
-        self.empty(self.react_strip)
-        self.react_strip.set_visible(message is not None)
-        if message is None:
-            return
-        self.reply_to(None)
-        self.act_on(None)
-        row = box(False, hexpand=True, spacing=2)
-        for emoji in REACTIONS:
-            button = Gtk.Button(label=emoji, css_classes=["icon", "emoji"], focusable=False)
-            button.connect("clicked", lambda _b, emoji=emoji: (self.on_react(message["id"], emoji),
-                                                               self.react_to(None)))
-            row.append(button)
-        self.react_strip.append(row)
-        self.react_strip.append(self.closer("Don't react", self.react_to))
-
-    def act_on(self, message: dict | None) -> None:
-        """Offer what else can be done with this message (None: put it away): copy it,
-        send it on, change it (yours, for a quarter of an hour), delete it."""
-        self.empty(self.act_strip)
-        self.act_strip.set_visible(message is not None)
-        if message is None:
-            return
-        self.reply_to(None)
-        self.react_to(None)
-        age = time.time() - message.get("ts", 0)
-        local = message["id"].startswith("call-")  # (a call's line: nothing WhatsApp knows of)
-        choices = []
-        if message.get("text") and message.get("kind", "text") == "text":
-            choices.append(("Copy", lambda: self.get_clipboard().set(message["text"])))
-        deleted = message.get("kind") == "deleted"  # (for everyone: only our own copy is left to remove)
-        if not local and not deleted and self.on_act:
-            choices.append(("Forward", lambda: self.on_act("forward", message)))
-        if message["me"] and message.get("kind", "text") == "text" and age < EDIT_FOR_S and self.on_edit:
-            choices.append(("Edit", lambda: self.edit(message)))
-        if message["me"] and not local and not deleted and age < DELETE_FOR_S and self.on_act:
-            choices.append(("Delete for everyone", lambda: self.on_act("delete-all", message)))
-        if self.on_act:
-            choices.append(("Delete for me", lambda: self.on_act("delete-me", message)))
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, hexpand=True, max_children_per_line=6,
-                           min_children_per_line=2, homogeneous=False, valign=Gtk.Align.CENTER,
-                           halign=Gtk.Align.START, column_spacing=2)
-        for name, call in choices:
-            button = Gtk.Button(label=name, css_classes=["pill"], focusable=False)
-            button.connect("clicked", lambda _b, call=call: (self.act_on(None), call()))
-            flow.append(button)
-        holder = box(False, hexpand=True)
-        holder.append(flow)
-        self.act_strip.append(holder)
-        self.act_strip.append(self.closer("Leave it", self.act_on))
 
     def edit(self, message: dict | None, keep_text: bool = False) -> None:
         """Put one of your messages in the field to change; the next send changes it
@@ -425,8 +637,6 @@ class Composer(Gtk.Box):
             self.on_typed()
             return
         self.reply_to(None)
-        self.react_to(None)
-        self.act_on(None)
         self.attach(None)
         words = box(True, hexpand=True, valign=Gtk.Align.CENTER)
         words.append(label("Editing your message", "sub"))

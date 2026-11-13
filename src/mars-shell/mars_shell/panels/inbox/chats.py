@@ -13,10 +13,11 @@ from mars_shell.shared import menu
 from mars_shell.shared.avatar import Avatar
 from mars_shell.shared.rows import box, label
 
-from .look import GLYPH_MUTED, GLYPH_PIN, when
+from .apps import app_of
+from .look import GLYPH_MUTED, GLYPH_PIN, MUTE_FOR, plain, when
 
 END = Pango.EllipsizeMode.END
-AVATAR = 38
+AVATAR = 44
 
 
 def key(chat: dict) -> tuple:
@@ -34,10 +35,9 @@ def choices(service, chat: dict, failed=None) -> list:
     if chat.get("muted"):
         out.append(("Unmute", lambda: service.mute_chat(chat_id, 0, failed=failed)))
     else:
-        now = int(time.time())
-        out += [("Mute for 8 hours", lambda: service.mute_chat(chat_id, now + 8 * 3600, failed=failed)),
-                ("Mute for a week", lambda: service.mute_chat(chat_id, now + 7 * 86400, failed=failed)),
-                ("Mute always", lambda: service.mute_chat(chat_id, -1, failed=failed))]
+        def mute(seconds: int) -> None:  # (-1: always)
+            service.mute_chat(chat_id, -1 if seconds < 0 else int(time.time()) + seconds, failed=failed)
+        out.append(("Mute…", ("Mute for", [(name, lambda s=seconds: mute(s)) for name, seconds in MUTE_FOR])))
     out.append(None)
     if chat.get("unread") or chat.get("marked"):
         out.append(("Mark as read", lambda: service.mark_read(chat_id)))
@@ -48,11 +48,31 @@ def choices(service, chat: dict, failed=None) -> list:
     return out
 
 
+def badged(avatar: Gtk.Widget) -> tuple[Gtk.Widget, Gtk.Box, Gtk.Label]:
+    """A picture with its app's badge at the bottom right (shown where apps are mixed):
+    (the whole, the badge, its glyph)."""
+    over = Gtk.Overlay(child=avatar, valign=Gtk.Align.CENTER, css_classes=["app-badged"])
+    badge = box(False, "app-badge", halign=Gtk.Align.END, valign=Gtk.Align.END, visible=False)
+    glyph = label("", "app-glyph", xalign=0.5, hexpand=True)
+    badge.append(glyph)
+    over.add_overlay(badge)
+    return over, badge, glyph
+
+
+def show_badge(badge: Gtk.Box, glyph: Gtk.Label, service: str, shown: bool) -> None:
+    app = app_of(service)
+    glyph.set_label(app.glyph)
+    badge.set_css_classes(["app-badge", app.css])
+    badge.set_visible(shown)
+
+
 class ChatRow:
-    def __init__(self, chat: dict, on_click, on_menu=None):
+    def __init__(self, chat: dict, on_click, on_menu=None, badge: bool = False):
         self.widget = box(False, "chat")
         self.avatar = Avatar(AVATAR)
-        self.widget.append(self.avatar)
+        self.badged, self.badge, self.badge_glyph = badged(self.avatar)
+        self.show_badge = badge
+        self.widget.append(self.badged)
         text = box(True, hexpand=True, valign=Gtk.Align.CENTER)
         # max_width_chars=1: they ask for no width of their own (a long line mustn't widen
         # the card) and take what the row has
@@ -67,11 +87,12 @@ class ChatRow:
         self.at = label("@", "count", "at", halign=Gtk.Align.END, visible=False)
         self.muted = label(GLYPH_MUTED, "glyph", "muted", halign=Gtk.Align.END, visible=False)
         self.pin = label(GLYPH_PIN, "glyph", "pin", halign=Gtk.Align.END, visible=False)
-        marks = box(False, halign=Gtk.Align.END, spacing=4)
-        marks.append(self.pin)
-        marks.append(self.muted)
-        marks.append(self.at)
-        marks.append(self.count)
+        # (as tall as a count even when it holds none: the time stays level with the name,
+        # with or without anything under it)
+        marks = box(False, "marks", halign=Gtk.Align.END, spacing=4)
+        for mark in (self.pin, self.muted, self.at, self.count):
+            mark.set_valign(Gtk.Align.CENTER)  # (a dot stays round in that height)
+            marks.append(mark)
         side.append(self.when)
         side.append(marks)
         self.widget.append(side)
@@ -79,14 +100,15 @@ class ChatRow:
         click.connect("released", lambda *_: on_click(self.chat))
         self.widget.add_controller(click)
         if on_menu is not None:
-            menu.attach(self.widget, lambda: on_menu(self.chat))
+            menu.attach(self.widget, lambda: on_menu(self.chat), held=self.widget)
         self.fill(chat)
 
     def fill(self, chat: dict) -> None:
         self.chat = chat
         self.avatar.set(chat["name"], chat.get("picture", ""))
+        show_badge(self.badge, self.badge_glyph, chat.get("service", ""), self.show_badge)
         self.name.set_label(chat["name"])
-        self.last.set_label(" ".join((chat.get("last") or chat.get("about", "")).split()))
+        self.last.set_label(plain(chat.get("last") or chat.get("about", "")))
         self.when.set_label(when(chat.get("ts", 0)))
         unread = chat.get("unread", 0)
         marked = bool(chat.get("marked")) and not unread  # (marked unread by hand: a dot)
@@ -105,17 +127,28 @@ class ChatList(Gtk.Box):
     on_menu(chat): the choices a right click on its row offers (choices()). pinned_first:
     pinned chats stay at the top (False: newest first, whatever is pinned: the peek)."""
 
-    def __init__(self, on_pick, limit: int = 0, on_menu=None, pinned_first: bool = True, **kw):
+    def __init__(self, on_pick, limit: int = 0, on_menu=None, pinned_first: bool = True, badges: bool = False,
+                 **kw):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, **kw)
         self.on_pick, self.limit, self.on_menu, self.pinned_first = on_pick, limit, on_menu, pinned_first
+        self.badges = badges  # each row's app badge (where apps are mixed)
+        self.sectioned = False
         self.rows: dict[tuple, ChatRow] = {}
         self.chosen = None
 
-    def show(self, chats: list[dict]) -> None:
+    def row(self, chat: dict) -> ChatRow:
+        row = self.rows[key(chat)] = ChatRow(chat, self.on_pick, self.on_menu, badge=self.badges)
+        return row
+
+    def show(self, chats: list) -> None:
+        """The chats, in order; or [(heading, chats), ...]: under headings (For you's)."""
         self.clear()
-        for chat in chats[:self.limit or None]:
-            row = self.rows[key(chat)] = ChatRow(chat, self.on_pick, self.on_menu)
-            self.append(row.widget)
+        self.sectioned = bool(chats) and isinstance(chats[0], tuple)
+        for heading, part in chats if self.sectioned else [("", chats)]:
+            if heading and part:
+                self.append(label(heading, "heading", "section", xalign=0))
+            for chat in part[:self.limit or None]:
+                self.append(self.row(chat).widget)
         self.choose(self.chosen)
 
     def pinned(self, chat: dict) -> bool:
@@ -126,6 +159,10 @@ class ChatList(Gtk.Box):
         where they are, at the top). False when the list must be asked for again instead
         (a chat pinned or unpinned)."""
         row = self.rows.get(key(chat))
+        if self.sectioned:  # (where it goes depends on more than its time: asked for again)
+            if row is not None:
+                row.fill(chat)
+            return False
         if bool(self.pinned(chat)) != bool(self.pinned(row.chat) if row else False):
             return False
         if row is not None and self.pinned(chat):
@@ -138,7 +175,7 @@ class ChatList(Gtk.Box):
                     return True
                 self.remove(oldest.widget)
                 del self.rows[key(oldest.chat)]
-            row = self.rows[key(chat)] = ChatRow(chat, self.on_pick, self.on_menu)
+            row = self.row(chat)
             self.prepend(row.widget)
         else:
             row.fill(chat)

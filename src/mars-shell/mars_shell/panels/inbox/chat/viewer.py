@@ -44,7 +44,7 @@ from mars_shell.shared.motion import ENTER, GLIDE, LEAVE, LEAVE_LIMIT_MS, PAGE, 
 from mars_shell.shared.rows import GLYPH_BACK, GLYPH_NEXT, box, label
 from mars_shell.shared.tokens import CONTROL
 
-from .look import GLYPH_CLOSE, GLYPH_INBOX, GLYPH_OPEN, GLYPH_PLAY
+from ..look import GLYPH_CLOSE, GLYPH_INBOX, GLYPH_OPEN, GLYPH_PLAY
 from .photo import VERY_TALL, _decoder, decode, decode_full, preview, scale_of
 from .players import PLAYERS, Feed
 
@@ -369,14 +369,19 @@ class Backdrop(Gtk.Widget):
         hidden = widget.get_opacity()  # (put away under the viewer: see Viewer.step_t)
         widget.set_opacity(1.0)
         shot = Gtk.Snapshot()
-        shot.push_blur(SOFTEN)
-        shot.scale(1 / SHRINK, 1 / SHRINK)
         Gtk.WidgetPaintable.new(widget).snapshot(shot, w, h)
-        shot.pop()
         widget.set_opacity(hidden)
         node = shot.to_node()
-        if node is not None:
-            self.texture = renderer.render_texture(node, Graphene.Rect().init(0, 0, pw, ph))
+        if node is None:
+            return
+        # Drawn at its own size first, then shrunk and blurred: drawn shrunk at once, every
+        # letter and photo would be made again at that size the first time (~15 ms more)
+        whole = renderer.render_texture(node, Graphene.Rect().init(0, 0, w, h))
+        shot = Gtk.Snapshot()
+        shot.push_blur(SOFTEN)
+        shot.append_scaled_texture(whole, Gsk.ScalingFilter.LINEAR, Graphene.Rect().init(0, 0, pw, ph))
+        shot.pop()
+        self.texture = renderer.render_texture(shot.to_node(), Graphene.Rect().init(0, 0, pw, ph))
         self.taken = (w, h)
         self.queue_draw()
 

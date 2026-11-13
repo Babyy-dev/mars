@@ -10,9 +10,12 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
-# (unit id, the name its daemon takes on the bus, how linking goes, in a line)
+# (unit id, the name its daemon takes on the bus, how linking goes, step by step)
 KNOWN = (
-    ("whatsapp", "WhatsApp", "On your phone: WhatsApp, Settings, Linked devices, Link a device. Then point it here."),
+    ("whatsapp", "WhatsApp", ("Open WhatsApp on your phone", "Go to Settings, then Linked devices",
+                              "Tap Link a device", "Point your phone at this code")),
+    ("telegram", "Telegram", ("Open Telegram on your phone", "Go to Settings, then Devices",
+                              "Tap Link Desktop Device", "Point your phone at this code")),
 )
 BINARY = Path.home() / ".local/bin/mars-inbox"
 

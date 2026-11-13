@@ -3,18 +3,25 @@
 viewer by a click (on_view); a GIF and a moving sticker that move in place while the
 conversation lets them (move()); a voice note or a song played in place; what it answers, quoted above it; the reactions it got, under it; its time, and for
 your own how far it got (sent, delivered, read). Beside it, while the pointer is on its
-row, three buttons: answer it, react to it, and the rest (copy, forward, edit, delete)."""
+row, three buttons: answer it, react to it, and its menu (the same as a right click on it)."""
 
 import time
+import zlib
 
 from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
 
+from mars_shell.shared import menu
+from mars_shell.shared.avatar import Avatar
+from mars_shell.shared.glyphs import GLYPH_SEEN
 from mars_shell.shared.rows import box, label
 
+from . import cards
 from .photo import STICKER, Moving, Photo, place, preview
+from .poll import PollView
 from .players import PLAYERS
-from .look import (DELIVERED, FAILED, GLYPH_DELIVERED, GLYPH_FAILED, GLYPH_MORE, GLYPH_PAUSE, GLYPH_PLAY, GLYPH_REACT,
-                   GLYPH_REPLY, GLYPH_SENDING, GLYPH_SENT, KIND_GLYPHS, READ, SENDING, SENT, big, markup)
+from ..look import (DELIVERED, FACE, FAILED, GLYPH_DELIVERED, GLYPH_FAILED, GLYPH_MORE, GLYPH_PAUSE, GLYPH_PLAY,
+                   GLYPH_REACT, GLYPH_REPLY, GLYPH_SENDING, GLYPH_SENT, KIND_GLYPHS, READ, SENDING, SENT, big, emoji_style,
+                   markup, one_time_code)
 
 PICTURES = ("image", "video", "sticker")  # kinds shown as a picture
 
@@ -65,39 +72,144 @@ class Played(Gtk.Widget):
 Played.set_css_name("played")
 
 
+class Snug(Gtk.Widget):
+    """Its one child, as wide as the child naturally is, whatever height it's given. A box
+    holding wrapping words, asked how wide it wants to be at its height, answers "as wide
+    as the words in one line", so a bubble whose words wrap at a picture's width (halign
+    END or START) was laid out as wide as its caption on one line."""
+
+    __gtype_name__ = "MarsInboxSnug"
+
+    def __init__(self, child: Gtk.Widget, **kw):
+        super().__init__(**kw)
+        child.set_parent(self)
+        self.child = child
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return self.child.measure(orientation, -1)
+        # its height at the width it will have: never more than its natural width
+        natural = self.child.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        return self.child.measure(orientation, natural if for_size < 0 else min(for_size, natural))
+
+    def do_size_allocate(self, width, height, baseline):
+        self.child.allocate(width, height, baseline, None)
+
+    def do_dispose(self):
+        if self.child is not None:
+            self.child.unparent()
+            self.child = None
+
+
+HUES = 8   # colours group members' names come in (look.py's .hue-N)
+
+
+def counted(n) -> str:
+    """A count as a glance takes it: 950, 1.2K, 34K, 1.5M (a string given is kept as it is)."""
+    if not isinstance(n, int):
+        return str(n)
+    for size, unit in ((1_000_000, "M"), (1_000, "K")):
+        if n >= size:
+            short = f"{n / size:.1f}".removesuffix(".0") if n < size * 10 else str(n // size)
+            return short + unit
+    return str(n)
+
+
 class Bubble:
-    """One message: `widget` is its row (the bubble, and beside it the two buttons that
-    show while the pointer is on the row: answer it, react to it)."""
+    """One message: `widget` is its row (the bubble, and beside it the three buttons that
+    show while the pointer is on the row: answer it, react to it, its menu)."""
 
     def __init__(self, message: dict, group: bool, run: bool, chars: int, on_media, on_reply=None, on_react=None,
-                 on_play=None, on_more=None, on_mention=None, on_view=None):
+                 on_menu=None, on_play=None, on_mention=None, on_view=None, on_vote=None, on_press=None):
         mine = message["me"]
         self.message, self.run, self.on_view = message, run, on_view
         self.clip = self.clip_media = self.moving = self.fetched = None  # a GIF's, a sticker's motion
         self.play_button = self.progress = None  # a voice note's, a song's
+        self.picture = self.photo = self.poll = self.card = None
+        if message.get("kind") == "notice":
+            # a line about the chat (a setting changed): quiet, in the middle, nobody's bubble
+            self.widget = box(False, "msg", "notice", halign=Gtk.Align.CENTER)
+            self.bubble = box(False, "notice-line")
+            self.text = label(message.get("text", ""), "text", xalign=0.5, wrap=True, justify=Gtk.Justification.CENTER,
+                              max_width_chars=chars)
+            self.stamp = label("", "stamp", visible=False)
+            self.bubble.append(self.text)
+            self.widget.append(self.bubble)
+            self.bubble.set_tooltip_text(time.strftime("%H:%M", time.localtime(message["ts"])))
+            self.row, self.holder = self.widget, self.bubble
+            return
         self.widget = box(False, "msg", "run" if run else "first", halign=Gtk.Align.END if mine else Gtk.Align.START)
+        self.row = self.widget  # (the row itself: `widget` can become what it arrives in, thread.place)
         self.bubble = box(True, "bubble", "mine" if mine else "theirs")
         if message.get("kind") == "deleted":  # (deleted for everyone: nothing left to answer)
             self.bubble.add_css_class("deleted")
             on_reply = on_react = None
+        elif message["id"].startswith(("call-", "sending-")):  # (a call's line, or yours not sent
+            on_reply = on_react = None                         # yet: nothing WhatsApp knows of to answer)
+        # its menu, the one way to it from anywhere: a right click on it (or a long press), its
+        # ⋯, and its React button (the reactions alone); the reactions go over the rest
+        head = (lambda close: on_react(self, close)) if on_react is not None else None
+        choices = (lambda: on_menu(self)) if on_menu is not None else (lambda: [])
         acts = box(False, "acts", valign=Gtk.Align.CENTER)
-        for glyph, tip, call in ((GLYPH_REPLY, "Reply", on_reply), (GLYPH_REACT, "React", on_react),
-                                 (GLYPH_MORE, "Copy, forward, edit, delete", on_more)):
+        for glyph, tip, call in ((GLYPH_REPLY, "Reply", on_reply and (lambda _b: on_reply(self))),
+                                 (GLYPH_REACT, "React", head and (lambda _b: menu.over(self.holder, lambda: [], head, held=self.row))),
+                                 (GLYPH_MORE, "More", on_menu and (lambda b: menu.under(b, choices, head, held=self.row)))):
             if call is not None:
                 button = Gtk.Button(label=glyph, css_classes=["icon"], tooltip_text=tip, focusable=False)
-                button.connect("clicked", lambda _b, call=call: call(self))
+                button.connect("clicked", call)
                 acts.append(button)
-        for part in ((acts, self.bubble) if mine else (self.bubble, acts)):
+        self.holder = Snug(self.bubble)  # (see Snug; it matters under a picture or a wide card)
+        if on_menu is not None:
+            menu.attach(self.holder, choices, head, held=self.row)
+        sender_name = message.get("name") or message.get("sender", "").split("@")[0]
+        hue = f"hue-{zlib.crc32(message.get('sender', '').encode()) % HUES}"
+        if group and not mine:
+            # who said it: their face beside the first of theirs in a row, and room for it after
+            if run:
+                self.widget.append(Gtk.Box(css_classes=["face-room"]))
+            else:
+                face = Avatar(FACE, css_classes=["face", hue], valign=Gtk.Align.START)
+                face.set(sender_name, message.get("avatar", ""))
+                self.widget.append(face)
+        side = self.holder
+        if message.get("buttons"):  # a bot's buttons, under it, as wide as it is
+            side = box(True, "with-keys", spacing=4)
+            side.append(self.holder)
+            side.append(self.keys(message["buttons"], on_press))
+        for part in ((acts, side) if mine else (side, acts)):
             self.widget.append(part)
         if group and not mine and not run:
-            self.bubble.append(label(message.get("name") or message.get("sender", "").split("@")[0], "who"))
+            self.bubble.append(label(sender_name, "who", hue))
         if message.get("quoted"):
             self.bubble.append(label(" ".join(message["quoted"].split()), "quote", ellipsize=Pango.EllipsizeMode.END,
                                      max_width_chars=chars))
         kind, text = message.get("kind", "text"), message.get("text", "")
-        self.picture = self.photo = None
+        across = 300 if chars >= 48 else 240
         if kind in PICTURES:
-            self.show_picture(message, 300 if chars >= 48 else 240, on_media)
+            self.show_picture(message, across, on_media)
+        elif kind == "poll" and message.get("options"):
+            vote = (lambda names: on_vote(self, names)) if on_vote is not None else None
+            self.poll = PollView(message, chars, vote)
+            self.bubble.append(self.poll)
+            text = ""
+        elif kind == "location" and (message.get("latitude") or message.get("longitude") or message.get("title")):
+            self.card = cards.place(message, across)
+            text = ""
+        elif kind == "contact" and (message.get("people") or message.get("title")):
+            self.card = cards.contact(message, on_mention)
+            text = ""
+        elif kind == "document":
+            self.card = cards.document(message, across, lambda: on_media and on_media(self))
+            # "Document: its caption" (or its name, which the card says already)
+            said = text.split(": ", 1)[1] if ": " in text else ""
+            text = "" if said == message.get("title") else said
+        elif kind == "text" and message.get("title"):
+            self.card = cards.link(message, chars, across)
+        if self.card is not None:
+            self.bubble.append(self.card)
         line = box(False)
         if kind in ("voice", "audio") and on_play:
             # played here: a button, how far it is, and how long (once it's known)
@@ -108,7 +220,7 @@ class Bubble:
             line.append(self.play_button)
             line.append(self.progress)
             text = length(message["seconds"]) if message.get("seconds") else ""
-        elif kind != "text" and self.picture is None and kind not in PICTURES:
+        elif kind != "text" and self.picture is None and self.poll is None and self.card is None:
             line.append(label(KIND_GLYPHS.get(kind, ""), "glyph", "kind", valign=Gtk.Align.START))
             if kind in ("image", "sticker", "video", "voice", "audio", "document") and on_media:
                 self.bubble.set_cursor(Gdk.Cursor.new_from_name("pointer"))
@@ -119,19 +231,56 @@ class Bubble:
             # "Photo: the caption" -> the caption, as wide as the picture
             text = text.split(": ", 1)[1] if ": " in text else ""
             chars = 1
+        elif self.card is not None and self.card.has_css_class("wide"):
+            chars = 1  # (the words as wide as the link's picture)
         self.text = Gtk.Label(css_classes=["text"], xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
                               max_width_chars=chars, hexpand=True, visible=bool(text))
+        if chars == 1:
+            # Under a picture or a wide card the words ask for no width of their own (the
+            # picture sets the bubble's), then fill the line they're given: the line says it
+            # doesn't expand, so their filling never reaches up to widen the bubble.
+            line.set_hexpand(False)
         self.text.set_markup(markup(text, message.get("mentions", ())))
         self.text.connect("activate-link", self.on_link, on_mention)
         if kind == "text" and big(text):
             self.bubble.add_css_class("big")
         line.append(self.text)
-        self.stamp = label("", "stamp", "num", valign=Gtk.Align.END, xalign=1)
+        if self.poll is not None:
+            line.append(self.poll.total)
+        # (under a card or a poll with no words beside it: still at the right)
+        self.stamp = label("", "stamp", "num", valign=Gtk.Align.END, xalign=1, hexpand=not text and self.poll is None)
         line.append(self.stamp)
         self.bubble.append(line)
+        code = one_time_code(text) if kind == "text" and not mine and text else None
+        if code:
+            # a one-time code: copied with one click
+            copy = Gtk.Button(label=f"Copy {code}", css_classes=["pill", "code"], halign=Gtk.Align.START,
+                              focusable=False, tooltip_text="Copy the code")
+            copy.connect("clicked", lambda b: (b.get_clipboard().set(code), b.set_label("Copied")))
+            self.bubble.append(copy)
         if message.get("reactions"):
-            self.bubble.append(label(message["reactions"], "reacts", "num", halign=Gtk.Align.START))
+            self.bubble.append(label(emoji_style(message["reactions"]), "reacts", "num", halign=Gtk.Align.START))
         self.set_status(message.get("status", SENT))
+
+    def keys(self, rows, on_press) -> Gtk.Widget:
+        """A bot's buttons, rows of (label, url): a url opens in the browser; any other is
+        on_press(self, row, column) (the bot answers it)."""
+        grid = box(True, "keys", spacing=4)
+        for r, row in enumerate(rows):
+            line = box(False, homogeneous=True, spacing=4)
+            for c, (name, url) in enumerate(row):
+                key = Gtk.Button(label=name, css_classes=["pill", "large", "key"], focusable=False,
+                                 tooltip_text=url or None)
+                key.get_child().set_ellipsize(Pango.EllipsizeMode.END)
+                if url:
+                    key.connect("clicked", lambda _b, url=url: Gtk.UriLauncher.new(url).launch(None, None, None))
+                elif on_press is not None:
+                    key.connect("clicked", lambda _b, r=r, c=c: on_press(self, r, c))
+                else:
+                    key.set_sensitive(False)
+                line.append(key)
+            grid.append(line)
+        return grid
 
     def on_link(self, _label, uri: str, on_mention) -> bool:
         """A name it mentions was clicked: on_mention(id, name); a web link opens as usual."""
@@ -258,6 +407,10 @@ class Bubble:
         at = time.strftime("%H:%M", time.localtime(self.message["ts"]))
         if self.message.get("edited"):
             at = f"edited {at}"
+        if self.message.get("starred"):
+            at = f"\u2605 {at}"  # (starred)
+        if self.message.get("views"):  # (a channel's post: how many have seen it)
+            at = f"{GLYPH_SEEN} {counted(self.message['views'])}  {at}"
         for cls in ("read", "failed"):
             self.stamp.remove_css_class(cls)
         if not self.message["me"]:
