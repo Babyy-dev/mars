@@ -51,6 +51,12 @@ CSS = f"""
 .chat .when {{ font-size: {CAPTION}px; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .chat .tail {{ margin-left: 8px; }}
 .chat .muted, .chat .pin {{ font-size: {SECONDARY}px; min-width: 0; color: alpha(@fg, {TERTIARY_ALPHA}); }}
+.chat .count.at {{ font-weight: 700; }}  /* something unread names you */
+/* to the message that names you, over the conversation's corner */
+button.jump-mention {{
+  margin: 0 10px 10px 0; min-width: 34px; min-height: 34px; border-radius: {PILL}px; padding: 0;
+  background-color: @accent; color: @bg; font-weight: 700; font-size: 15px;
+}}
 .chat .count.marked {{ min-width: 10px; min-height: 10px; padding: 0; }}  /* marked unread: a dot, no number */
 
 /* a conversation */
@@ -68,6 +74,7 @@ CSS = f"""
 .bubble .who {{ font-size: {SECONDARY}px; font-weight: 600; color: alpha(@fg, {SECONDARY_ALPHA}); }}
 .bubble .stamp {{ font-size: {CAPTION}px; color: alpha(@fg, {TERTIARY_ALPHA}); margin-left: 10px; }}
 .bubble .stamp.read {{ color: @accent; }}
+.bubble .text link {{ color: @accent; }}
 .bubble .stamp.failed {{ color: @red; }}
 .bubble .quote {{
   font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); padding: 3px 8px; margin: 1px 0 4px;
@@ -88,6 +95,12 @@ CSS = f"""
 .bubble .shot {{ margin: 0 -6px 0; }}  /* a picture reaches nearly to the bubble's edges */
 .bubble.sticker {{ background-color: transparent; padding: 0; }}
 .bubble.sticker picture {{ background-color: transparent; }}
+/* how long a video is (and how big, until it's here); "GIF" on one that isn't moving */
+.bubble .badge {{
+  font-size: {CAPTION}px; margin: 6px; padding: 1px 7px; border-radius: {PILL}px;
+  background-color: alpha(black, 0.5); color: white;
+}}
+.bubble .playmark.fetched {{ font-size: 13px; font-weight: 600; }}  /* how much has come */
 .bubble .playmark {{
   font-size: 22px; min-width: 46px; min-height: 46px; border-radius: 23px;
   background-color: alpha(black, 0.45); color: white;
@@ -105,6 +118,9 @@ CSS = f"""
 /* forwarding: where to (more.py) */
 .forwarding {{ margin-top: 6px; padding: 8px; border-radius: {CONTROL}px; background-color: alpha(@fg, {FILL}); }}
 .forwarding entry {{ margin: 6px 0 4px; }}
+/* a group's members, offered as "@" is typed */
+list.rows.mentioning {{ margin-top: 6px; padding: 4px; border-radius: {CONTROL}px; background-color: alpha(@fg, {FILL}); }}
+list.rows.mentioning > row {{ padding: 5px 8px; }}
 /* who is typing, above the field */
 .about {{ font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin: 4px 4px 0; }}
 .attached.reacting button.emoji {{ min-width: 34px; min-height: 30px; }}
@@ -126,18 +142,33 @@ EMOJI_ONLY = re.compile(
     r"^(?:[\U0001F000-\U0001FAFF☀-➿⬀-⯿‍️\U0001F1E6-\U0001F1FF\U000E0020-\U000E007F]){1,12}$")
 
 
-def markup(text: str) -> str:
-    """A message's text as Pango markup: links clickable, the chat apps' *bold* and friends
-    (not inside a link: an address keeps its underscores)."""
+def markup(text: str, mentions=()) -> str:
+    """A message's text as Pango markup: links clickable, the people it mentions ("@Asha",
+    the names the daemon put in: `mentions`) set apart as links to "mention:<their index>", the chat apps' *bold* and friends
+    (not inside a link or a name: an address keeps its underscores)."""
     parts = LINK.split(GLib.markup_escape_text(text))
+    # each name once, the longest first ("@Asha K" before "@Asha"); a link to which it was
+    index = {}
+    for i, name in enumerate(mentions):
+        if name:
+            index.setdefault(GLib.markup_escape_text(name), i)
+    names = sorted(index, key=len, reverse=True)
+    named = re.compile("@(" + "|".join(map(re.escape, names)) + r")(?!\w)") if names else None
     for i, part in enumerate(parts):
         if i % 2:
             parts[i] = f'<a href="{part}">{part}</a>'
             continue
-        for mark, tag in MARKS:
-            m = re.escape(mark)
-            part = re.sub(rf"(?<![\w{m}]){m}(?=\S)([^{m}\n]+?)(?<=\S){m}(?![\w{m}])", rf"<{tag}>\1</{tag}>", part)
-        parts[i] = part
+        pieces = named.split(part) if named else [part]
+        for j, piece in enumerate(pieces):
+            if j % 2:  # a name: a link (for the accent, and to open their chat)
+                pieces[j] = (f'<a href="mention:{index[piece]}"><span underline="none" weight="600">'
+                             f'@{piece}</span></a>')
+                continue
+            for mark, tag in MARKS:
+                m = re.escape(mark)
+                piece = re.sub(rf"(?<![\w{m}]){m}(?=\S)([^{m}\n]+?)(?<=\S){m}(?![\w{m}])", rf"<{tag}>\1</{tag}>", piece)
+            pieces[j] = piece
+        parts[i] = "".join(pieces)
     return "".join(parts)
 
 

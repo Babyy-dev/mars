@@ -1,5 +1,6 @@
 """Composer: the field a conversation is answered in, and what rides along with a send:
 
+    (A) Asha                                               a group's members, as "@" is typed
     Replying to Asha: "That ridge looks steep"      [x]    the message it answers
     [picture] IMG_2041.jpg · 2.1 MB                 [x]    a photo or a file
     👍 ❤️ 😂 😮 😢 🙏                                [x]    or, instead, an emoji for a message
@@ -13,6 +14,11 @@ gets here by the clip button (a file chooser), by pasting a copied file or pictu
 being dropped on the conversation; the text is then its caption. Escape steps out of a
 reply, a reaction or a held file before it does anything else (step_back()).
 
+"@" and a few letters offer whom the chat can name: a group's members and "Everyone"
+(@all), or the person of the chat (on_members(then) fetches them; also while editing);
+picked, "@Asha" goes into the field, and out as WhatsApp writes a mention: "@" and the first
+part of their id, which the daemon tags as one. Up and Down choose, Tab or Enter picks.
+
 Typing is told as it happens (on_typing("typing"), then "" once it stops), for the other
 side's "typing…".
 
@@ -21,10 +27,12 @@ on_edit(message_id, text), on_act("forward" | "delete-all" | "delete-me", messag
 on_typing(what) and on_record("start" | "send" | "cancel") are the conversation's (thread.py)."""
 
 import os
+import re
 import time
 
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
 
+from mars_shell.shared.avatar import Avatar
 from mars_shell.shared.rows import box, label
 
 from .photo import Photo
@@ -36,6 +44,9 @@ THUMB = 40           # px, a file waiting to be sent
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 TYPING_EVERY_S = 8   # "typing" is said again this often while it goes on
 TYPING_IDLE_S = 5    # and taken back after this long without a key
+MENTION_ROWS = 5     # members offered at once
+MENTION_AVATAR = 24
+TYPED_MENTION = re.compile(r"(?:^|\s)@([^\s@]*)$")  # "@" and what follows it, up to the cursor
 PASTED = os.path.join(GLib.get_user_cache_dir(), "mars/inbox/pasted")  # pictures pasted from the clipboard
 
 
@@ -48,10 +59,15 @@ class Composer(Gtk.Box):
     would keep it from the chooser's window); pasting and dropping still attach."""
 
     def __init__(self, on_send, on_react, attach_button: bool = True, on_edit=None, on_act=None, on_typing=None,
-                 on_record=None):
+                 on_record=None, on_members=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
         self.on_send, self.on_react = on_send, on_react
         self.on_edit, self.on_act, self.on_typing, self.on_record = on_edit, on_act, on_typing, on_record
+        self.on_members = on_members
+        self.members = None     # the group's [(id, name)], once asked for (None: not yet)
+        self.picked = {}        # names put in as mentions -> the digits they go out as
+        self.mention_at = None  # where the "@" being typed is (an offset), while members are offered
+        self.mention_shut = None  # the "@" whose offer Escape put away
         self.editing = None     # one of your messages, its text in the field to change
         self.recording = 0      # when the voice message being spoken began (0: none)
         self.record_timer = 0
@@ -65,6 +81,11 @@ class Composer(Gtk.Box):
         self.act_strip = box(False, "attached", "acting", visible=False)
         self.edit_strip = box(False, "attached", visible=False)
         self.record_strip = box(False, "attached", "recording", visible=False)
+        self.mention_list = Gtk.ListBox(css_classes=["rows", "mentioning"], visible=False,
+                                        selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=True,
+                                        can_focus=False)
+        self.mention_list.connect("row-activated", lambda _l, row: self.mention(row.member))
+        self.append(self.mention_list)
         for strip in (self.reply_strip, self.attached, self.react_strip, self.act_strip, self.edit_strip,
                       self.record_strip):
             self.append(strip)
@@ -127,6 +148,7 @@ class Composer(Gtk.Box):
         self.mic_button.set_visible(mic)
         self.send_button.set_visible(not mic)
         self.tell_typing(bool(self.text().strip()) and self.editing is None)
+        self.offer_members()
 
     def tell_typing(self, typing: bool) -> None:
         """Say "typing" as it starts and every so often while it goes on; take it back once
@@ -158,6 +180,15 @@ class Composer(Gtk.Box):
         self.on_typed()
 
     def on_key(self, _ctrl, keyval, _code, state) -> bool:
+        if self.mention_list.get_visible():
+            if keyval in (Gdk.KEY_Up, Gdk.KEY_Down):
+                self.move_choice(-1 if keyval == Gdk.KEY_Up else 1)
+                return True
+            if keyval in (Gdk.KEY_Tab, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                row = self.mention_list.get_selected_row()
+                if row is not None:
+                    self.mention(row.member)
+                    return True
         if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not state & Gdk.ModifierType.SHIFT_MASK:
             self.send()
             return True
@@ -166,11 +197,12 @@ class Composer(Gtk.Box):
     def send(self) -> None:
         if self.recording:
             return self.record_end("send")
-        text, path = self.text().strip(), self.attachment
+        typed, path = self.text().strip(), self.attachment
+        text = self.as_sent(typed)
         if self.editing is not None:
             message, self.typing_told = self.editing, 0.0
             self.clear()
-            if text and text != message.get("text", "").strip() and self.on_edit:
+            if typed and typed != message.get("text", "").strip() and self.on_edit:
                 self.on_edit(message["id"], text)
             return
         if not text and path is None:
@@ -194,11 +226,17 @@ class Composer(Gtk.Box):
     def restore(self, text: str, path: str | None) -> None:
         """Put back what a send that failed took, unless something new was typed since."""
         if not self.text() and self.attachment is None:
+            for name, digits in self.picked.items():
+                text = text.replace(f"@{digits}", f"@{name}")
             self.buffer.set_text(text)
             self.attach(path)
 
     def step_back(self) -> bool:
         """Escape: out of a reply, a reaction or a held file first. False if there was none."""
+        if self.mention_list.get_visible():
+            self.mention_shut = self.mention_at
+            self.offer_members()
+            return True
         held = (self.replying is not None or self.react_strip.get_visible() or self.attachment is not None
                 or self.act_strip.get_visible() or self.editing is not None or bool(self.recording))
         if not held:
@@ -210,6 +248,88 @@ class Composer(Gtk.Box):
         self.record_end("cancel")
         self.attach(None)
         return True
+
+    # ── mentions ──
+
+    def new_chat(self) -> None:
+        """Another chat: its members are other people."""
+        self.members, self.picked, self.mention_shut = None, {}, None
+        self.offer_members()
+
+    def as_sent(self, text: str) -> str:
+        """The names put in as mentions, as WhatsApp writes them: "@" and their digits (the
+        longest name first: "@Asha K" isn't "@Asha" and a " K")."""
+        for name in sorted(self.picked, key=len, reverse=True):
+            text = re.sub(rf"@{re.escape(name)}(?!\w)", f"@{self.picked[name]}", text)
+        return text
+
+    def typed_mention(self) -> tuple[int, str] | None:
+        """The "@" being typed, as (its offset, what follows it), if the cursor is in one."""
+        cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        start = cursor.copy()
+        start.set_line_offset(0)
+        before = self.buffer.get_text(start, cursor, False)
+        found = TYPED_MENTION.search(before)
+        if found is None:
+            return None
+        return cursor.get_offset() - len(found.group(1)) - 1, found.group(1)
+
+    def offer_members(self) -> None:
+        """Members whose name has a word starting as typed after "@", above the field."""
+        typed = self.typed_mention() if self.on_members is not None else None
+        if typed is not None and typed[0] != self.mention_shut and self.members is None:
+            self.members = []  # (asked; until they come, there are none)
+
+            def got(members) -> None:
+                self.members = members
+                self.offer_members()
+            self.on_members(got)
+        shown = []
+        if typed is not None and typed[0] != self.mention_shut:
+            want = typed[1].casefold()
+            for member in self.members or ():
+                words = member[1].removeprefix("~\u202f").casefold().split() + ([member[0]] if member[0] == "all" else [])
+                if not want or any(word.startswith(want) for word in words) or member[1].casefold().startswith(want):
+                    shown.append(member)
+        self.mention_at = typed[0] if typed else None
+        while row := self.mention_list.get_first_child():
+            self.mention_list.remove(row)
+        for member in shown[:MENTION_ROWS]:
+            line = box(False, spacing=10)
+            avatar = Avatar(MENTION_AVATAR)
+            avatar.set("@" if member[0] == "all" else member[1].removeprefix("~\u202f"), "")
+            line.append(avatar)
+            line.append(label(member[1], ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True))
+            if member[0] == "all":
+                line.append(label("@all", "sub"))
+            row = Gtk.ListBoxRow(child=line, can_focus=False)
+            row.member = member
+            self.mention_list.append(row)
+        self.mention_list.set_visible(bool(shown))
+        if shown:
+            self.mention_list.select_row(self.mention_list.get_row_at_index(0))
+
+    def move_choice(self, step: int) -> None:
+        row = self.mention_list.get_selected_row()
+        index = (row.get_index() if row else -1) + step
+        count = min(MENTION_ROWS, len(list(self.mention_list)))
+        self.mention_list.select_row(self.mention_list.get_row_at_index(index % count))
+
+    def mention(self, member: tuple) -> None:
+        """Put this member in for the "@" being typed."""
+        typed = self.typed_mention()
+        if typed is None:
+            return
+        if member[0] == "all":  # everyone: written as WhatsApp writes it
+            name = "all"
+        else:
+            name = member[1].removeprefix("~\u202f")
+            self.picked[name] = member[0].split("@")[0]
+        start = self.buffer.get_iter_at_offset(typed[0])
+        end = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        self.buffer.delete(start, end)
+        self.buffer.insert_at_cursor(f"@{name} ")
+        self.focus()
 
     # ── what rides along ──
 
@@ -314,6 +434,10 @@ class Composer(Gtk.Box):
                            max_width_chars=1, hexpand=True))
         self.edit_strip.append(words)
         self.edit_strip.append(self.closer("Leave it as it is", self.edit))
+        # the names it mentions go out as mentions again
+        for name, chat_id in zip(message.get("mentions", []), message.get("mention_ids", [])):
+            if chat_id and not chat_id.endswith("@g.us"):
+                self.picked[name] = chat_id.split("@")[0]
         self.buffer.set_text(message.get("text", ""))
         self.buffer.place_cursor(self.buffer.get_end_iter())
         self.focus()

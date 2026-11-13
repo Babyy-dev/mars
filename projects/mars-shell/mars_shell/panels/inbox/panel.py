@@ -74,6 +74,8 @@ class InboxPanel(Panel):
 
         page = self.thread_page = self.pages.page("thread", "")
         self.thread = Thread(on_read=lambda service, chat: service.mark_read(chat["id"]), attach_button=False,
+                             on_open=lambda chat: self.pick(chat, slide=False),
+                             on_view=self.view,
                              css_classes=["thread"])
         page.append(self.thread)
 
@@ -127,6 +129,11 @@ class InboxPanel(Panel):
         if n < len(rows):
             self.pick(rows[n].chat)
         return True
+
+    def view(self, message: dict) -> None:
+        """A photo or a video clicked: in the Inbox window's viewer (room to look at it)."""
+        if self.thread.service is not None and self.thread.chat is not None:
+            self.open_window(self.thread.service.name, self.thread.chat["id"], message["id"])
 
     def open_window(self, *args: str) -> None:
         self.hide()
@@ -216,6 +223,8 @@ class InboxPanel(Panel):
                 self.load()
         elif what == "Deleted":
             self.thread.on_deleted(service, *args)
+        elif what == "Progress":
+            self.thread.on_progress(service, *args)
         elif what in ("Activity", "Presence"):
             self.thread.on_presence(service, what, args)
         elif what in ("added", "removed", "props"):

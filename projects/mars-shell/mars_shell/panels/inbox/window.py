@@ -14,6 +14,7 @@ from gi.repository import GLib, Gtk
 
 from mars_shell.panel import Panel
 from mars_shell.panels.wifi.qr import QrCode
+from mars_shell.shared import hypr
 from mars_shell.shared.avatar import Avatar
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.rows import box, label
@@ -26,6 +27,7 @@ from .chats import ChatList, choices, key
 from .client import CONNECTED, LOGGED_OUT, PAIRING, Services
 from .look import CSS as LOOK, GLYPH_INBOX, KIND_GLYPHS
 from .thread import Thread
+from .viewer import Viewer
 
 WIDTH, HEIGHT = 1100, 760
 SIDE = 330            # px, the chat list
@@ -47,6 +49,20 @@ CSS = LOOK + f"""
 .qrtile {{ background-color: white; border-radius: {CONTROL + 4}px; padding: 16px; }}
 .qrtile .qr {{ color: black; }}  /* (on the code itself: a camera wants black on white) */
 .steps {{ margin-top: 4px; }}
+/* the viewer, over the whole window */
+/* dark in either theme: the picture is what's lit (its ground: viewer.Backdrop, the
+   conversation dimmed and blurred) */
+.viewer label, .viewer button.icon label {{ color: alpha(white, 0.92); }}
+.viewer .sub {{ color: alpha(white, 0.6); }}
+.viewer-top {{ padding: 12px 14px 8px 20px; }}
+.viewer-top button.icon {{ margin-left: 6px; min-width: 34px; min-height: 34px; }}
+.viewer button.step {{ margin: 0 12px; min-width: 40px; min-height: 40px; border-radius: 20px;
+  background-color: alpha(@fg, 0.10); }}
+.viewer button.step label {{ font-size: 20px; }}
+.viewer-progress {{ font-size: 15px; padding: 10px 16px; border-radius: 22px; background-color: alpha(black, 0.5); color: white; }}
+.viewer-caption {{ padding: 8px 40px 16px; }}
+.viewer-controls {{ padding: 28px 16px 10px; background-image: linear-gradient(to top, alpha(black, 0.55), alpha(black, 0)); }}
+.viewer-strip {{ margin: 0 0 6px; }}
 """
 
 
@@ -76,7 +92,12 @@ class InboxWindow(Panel):
         # on another workspace, or behind what you're working in, it isn't being read
         win.connect("notify::is-active", lambda w, _p: self.thread.attend(w.is_active()))
         outer = box(False)
-        win.set_child(outer)
+        layers = Gtk.Overlay(child=outer)
+        self.unsolid = None  # puts back the window's own see-through (hypr.solid)
+        self.viewer = Viewer(outer, on_closed=self.viewer_closed, hero_of=lambda key: self.thread.in_sight(key),
+                             on_show=lambda key: self.thread.reveal(key))
+        layers.add_overlay(self.viewer)
+        win.set_child(layers)
 
         side = box(True, "side", width_request=SIDE)
         self.headline = label("Inbox", "headline")
@@ -124,6 +145,7 @@ class InboxWindow(Panel):
         pane.append(head)
         self.head_plain = ""  # what the line under the name says when nobody is typing or online
         self.thread = Thread(on_read=lambda service, chat: service.mark_read(chat["id"]), chars=56, vexpand=True,
+                             on_open=lambda chat: self.pick(chat), on_view=self.view,
                              on_about=lambda text: self.head_sub.set_label(text or self.head_plain))
         pane.append(self.thread)
         self.stack.add_named(pane, "thread")
@@ -151,18 +173,52 @@ class InboxWindow(Panel):
         super().show(args)
         args = list(args)
         if len(args) >= 2:
-            self.wanted = (args[0], args[1])
+            self.wanted = (args[0], args[1], args[2] if len(args) >= 3 else "")
             self.go_wanted()
 
     def go_wanted(self) -> None:
-        """Open the chat that was asked for, once its service is there to ask."""
+        """Open the chat that was asked for, once its service is there to ask (and in the
+        viewer, a photo or a video of it: the peek's click on one)."""
         if self.wanted is None:
             return
         service = self.services.get(self.wanted[0])
         if service is None or service.state != CONNECTED:
             return
-        chat_id, self.wanted = self.wanted[1], None
-        service.chat(chat_id, lambda chat: chat and self.shown and self.pick(dict(chat, service=service.name)))
+        (_name, chat_id, message_id), self.wanted = self.wanted, None
+
+        def got(chat) -> None:
+            if not chat or not self.shown:
+                return
+            self.pick(dict(chat, service=service.name))
+            if message_id:
+                self.view_when_here(message_id)
+        service.chat(chat_id, got)
+
+    # ── the viewer ──
+
+    def view(self, message: dict) -> None:
+        self.thread.covered = True
+        self.thread.want_motion()
+        if self.unsolid is None:  # (a photo or a video is shown at full strength)
+            address = hypr.window_of(self.win.get_title())
+            self.unsolid = hypr.solid(address) if address else None
+        self.viewer.open(self.thread.items, self.thread.fetch_for, self.thread.small, message["id"],
+                         stream=self.thread.stream_for)
+
+    def viewer_closed(self) -> None:
+        self.thread.covered = False
+        self.thread.want_motion()
+        if self.unsolid is not None:
+            self.unsolid()
+            self.unsolid = None
+
+    def view_when_here(self, message_id: str, tries: int = 30) -> None:
+        """In the viewer once the conversation has it (its first page is on its way)."""
+        bubble = self.thread.bubbles.get(message_id)
+        if bubble is not None:
+            self.view(bubble.message)
+        elif tries > 0:
+            GLib.timeout_add(100, lambda: self.view_when_here(message_id, tries - 1) and False)
 
     def on_show(self, args):
         self.search.set_text("")
@@ -175,6 +231,7 @@ class InboxWindow(Panel):
 
     def on_hide(self):
         self.wanted = None
+        self.viewer.close(now=True)
         self.thread.close()
         self.chats.clear()
         self.chats.choose(None)
@@ -183,6 +240,9 @@ class InboxWindow(Panel):
             self.search_timer = 0
 
     def on_key(self, name, _state):
+        if self.viewer.get_visible():
+            self.viewer.on_key(name, _state)
+            return True  # (nothing reaches the field under it)
         if name == "Escape":
             if self.search.get_text():
                 self.search.set_text("")
@@ -381,6 +441,7 @@ class InboxWindow(Panel):
             return
         if what == "Message":
             self.thread.on_message(service, args[0], args[1])
+            self.viewer.landed(args[1])
         elif what == "Status":
             self.thread.on_status(service, *args)
         elif what == "ChatChanged":
@@ -396,6 +457,14 @@ class InboxWindow(Panel):
                 self.load(self.limit)
         elif what == "Deleted":
             self.thread.on_deleted(service, *args)
+        elif what == "Progress":
+            self.thread.on_progress(service, *args)
+            if args[3] > 0:
+                self.viewer.show_progress(args[1], min(1.0, args[2] / args[3]))
+            else:  # (nothing of nothing: the fetch stopped)
+                self.viewer.on_failed(args[1])
+        elif what == "Checked":
+            self.viewer.on_checked(args[1], args[2])
         elif what in ("Activity", "Presence"):
             self.thread.on_presence(service, what, args)
         elif what in ("added", "removed", "props"):

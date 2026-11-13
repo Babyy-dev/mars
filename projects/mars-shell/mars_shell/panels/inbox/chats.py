@@ -1,5 +1,5 @@
 """ChatList: chats as rows (picture, name, last line, time, how many unread, pinned or
-muted), the same in the peek panel and the Inbox window. It shows what it's given (show()),
+muted, "@" for one that names you), the same in the peek panel and the Inbox window. It shows what it's given (show()),
 and changes one row in place when its chat does (update()): a new message moves it up to
 the first chat that isn't pinned. A right click on a row offers what can be done to the
 chat (pin, mute, archive, mark unread: choices())."""
@@ -64,11 +64,13 @@ class ChatRow:
         side = box(True, "tail", valign=Gtk.Align.CENTER, spacing=3)
         self.when = label("", "when", "num", xalign=1)
         self.count = label("", "count", "num", halign=Gtk.Align.END)
+        self.at = label("@", "count", "at", halign=Gtk.Align.END, visible=False)
         self.muted = label(GLYPH_MUTED, "glyph", "muted", halign=Gtk.Align.END, visible=False)
         self.pin = label(GLYPH_PIN, "glyph", "pin", halign=Gtk.Align.END, visible=False)
         marks = box(False, halign=Gtk.Align.END, spacing=4)
         marks.append(self.pin)
         marks.append(self.muted)
+        marks.append(self.at)
         marks.append(self.count)
         side.append(self.when)
         side.append(marks)
@@ -93,6 +95,7 @@ class ChatRow:
         (self.count.add_css_class if marked else self.count.remove_css_class)("marked")
         self.muted.set_visible(bool(chat.get("muted")))
         self.pin.set_visible(bool(chat.get("pinned")))
+        self.at.set_visible(bool(chat.get("mentioned")))
         (self.widget.add_css_class if unread or marked else self.widget.remove_css_class)("unread")
         (self.count.add_css_class if chat.get("muted") else self.count.remove_css_class)("quiet")
 

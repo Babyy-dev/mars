@@ -28,7 +28,7 @@ case $1 in
     hyprctl monitors | grep -q "Monitor $out " || hyprctl output create headless $out >/dev/null
     nap 0.8
     hyprctl eval "hl.monitor({ output = \"$out\", mode = \"1600x1000@60\", position = \"auto\", scale = 1 })" >/dev/null
-    hyprctl eval "hl.window_rule({ match = { class = \"^dev\\\\.marsian\\\\.shell\\\\.dev\$\" }, monitor = \"$out\", float = true, no_initial_focus = true, center = true })" >/dev/null
+    hyprctl eval "hl.window_rule({ match = { class = \"^dev\\\\.marsian\\\\.shell\\\\.dev\$\" }, monitor = \"$out\", float = true, no_initial_focus = true, no_focus = true, center = true })" >/dev/null
     host_stop; nap 0.5; host_start ;;
   restart) host_stop; nap 0.6; host_start ;;
   send) shift; python3 "$here/devhost.py" send "$@"; nap 1.2 ;;

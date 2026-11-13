@@ -116,3 +116,32 @@ class Events:
         if self.conn:
             self.conn.close()
         self.conn = self.stream = None
+
+
+def window_of(title: str) -> str | None:
+    """This process's own window titled `title`: its address, for set_prop()."""
+    pid = os.getpid()
+    for client in query("clients") or []:
+        if client.get("pid") == pid and client.get("title") == title:
+            return client.get("address")
+    return None
+
+
+def solid(address: str):
+    """The window drawn fully opaque, whatever the window rules give it (a dash of see-
+    through by default: over a photo or a video, the wallpaper would show through it) ->
+    a function putting back what it had (Hyprland can set a window's property, not unset
+    it: so it is set back to the values read here)."""
+    props = ("opacity", "opacity_inactive")
+    had = {}
+    for prop in props:
+        try:
+            had[prop] = float(request(f"getprop address:{address} {prop}").strip())
+        except (OSError, ValueError):
+            continue
+        dispatch(f"hl.dsp.window.set_prop({{ prop = '{prop}', value = '1', window = 'address:{address}' }})")
+
+    def back() -> None:
+        for prop, value in had.items():
+            dispatch(f"hl.dsp.window.set_prop({{ prop = '{prop}', value = '{value}', window = 'address:{address}' }})")
+    return back

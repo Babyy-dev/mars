@@ -1,20 +1,31 @@
 """Bubble: one message in a conversation (thread.py lists them). Text with the chat apps'
-*bold* and links; a photo or a video in a place its own shape (photo.py), opened by a click; a voice note or a song played in
-place; what it answers, quoted above it; the reactions it got, under it; its time, and for
+*bold* and links; a photo or a video in a place its own shape (photo.py), opened in the
+viewer by a click (on_view); a GIF and a moving sticker that move in place while the
+conversation lets them (move()); a voice note or a song played in place; what it answers, quoted above it; the reactions it got, under it; its time, and for
 your own how far it got (sent, delivered, read). Beside it, while the pointer is on its
 row, three buttons: answer it, react to it, and the rest (copy, forward, edit, delete)."""
 
 import time
 
-from gi.repository import Gdk, Gio, Graphene, Gsk, Gtk, Pango
+from gi.repository import Gdk, Graphene, Gsk, Gtk, Pango
 
 from mars_shell.shared.rows import box, label
 
-from .photo import STICKER, Photo, place, preview
+from .photo import STICKER, Moving, Photo, place, preview
+from .players import PLAYERS
 from .look import (DELIVERED, FAILED, GLYPH_DELIVERED, GLYPH_FAILED, GLYPH_MORE, GLYPH_PAUSE, GLYPH_PLAY, GLYPH_REACT,
                    GLYPH_REPLY, GLYPH_SENDING, GLYPH_SENT, KIND_GLYPHS, READ, SENDING, SENT, big, markup)
 
 PICTURES = ("image", "video", "sticker")  # kinds shown as a picture
+
+
+def length(seconds: int) -> str:
+    return f"{seconds // 3600}:{seconds // 60 % 60:02}:{seconds % 60:02}" if seconds >= 3600 else \
+        f"{seconds // 60}:{seconds % 60:02}"
+
+
+def size_text(size: int) -> str:
+    return f"{size / 1e6:.1f} MB" if size >= 1e5 else f"{max(1, round(size / 1e3))} kB"
 
 
 class Played(Gtk.Widget):
@@ -59,9 +70,10 @@ class Bubble:
     show while the pointer is on the row: answer it, react to it)."""
 
     def __init__(self, message: dict, group: bool, run: bool, chars: int, on_media, on_reply=None, on_react=None,
-                 on_play=None, on_more=None):
+                 on_play=None, on_more=None, on_mention=None, on_view=None):
         mine = message["me"]
-        self.message, self.run = message, run
+        self.message, self.run, self.on_view = message, run, on_view
+        self.clip = self.clip_media = self.moving = self.fetched = None  # a GIF's, a sticker's motion
         self.play_button = self.progress = None  # a voice note's, a song's
         self.widget = box(False, "msg", "run" if run else "first", halign=Gtk.Align.END if mine else Gtk.Align.START)
         self.bubble = box(True, "bubble", "mine" if mine else "theirs")
@@ -95,7 +107,7 @@ class Bubble:
             self.progress = Played(valign=Gtk.Align.CENTER)
             line.append(self.play_button)
             line.append(self.progress)
-            text = ""
+            text = length(message["seconds"]) if message.get("seconds") else ""
         elif kind != "text" and self.picture is None and kind not in PICTURES:
             line.append(label(KIND_GLYPHS.get(kind, ""), "glyph", "kind", valign=Gtk.Align.START))
             if kind in ("image", "sticker", "video", "voice", "audio", "document") and on_media:
@@ -109,7 +121,8 @@ class Bubble:
             chars = 1
         self.text = Gtk.Label(css_classes=["text"], xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
                               max_width_chars=chars, hexpand=True, visible=bool(text))
-        self.text.set_markup(markup(text))
+        self.text.set_markup(markup(text, message.get("mentions", ())))
+        self.text.connect("activate-link", self.on_link, on_mention)
         if kind == "text" and big(text):
             self.bubble.add_css_class("big")
         line.append(self.text)
@@ -120,47 +133,113 @@ class Bubble:
             self.bubble.append(label(message["reactions"], "reacts", "num", halign=Gtk.Align.START))
         self.set_status(message.get("status", SENT))
 
+    def on_link(self, _label, uri: str, on_mention) -> bool:
+        """A name it mentions was clicked: on_mention(id, name); a web link opens as usual."""
+        if not uri.startswith("mention:"):
+            return False
+        i = int(uri.split(":", 1)[1])
+        ids, names = self.message.get("mention_ids", []), self.message.get("mentions", [])
+        if on_mention is not None and i < len(ids) and ids[i]:
+            on_mention(ids[i], names[i])
+        return True
+
     def show_picture(self, message: dict, across: int, on_media) -> None:
         """A photo, a video or a sticker, in a place its own shape: the preview that came
-        with it until it is here. A click opens it (fetching it first, if it isn't here)."""
+        with it until it is here. A click opens it in the viewer (a sticker: nothing). A
+        video says how long it is, and until it is here how big; a GIF says so until it
+        moves."""
         kind, media = message["kind"], message.get("media", "")
-        sticker = kind == "sticker"
+        sticker, gif = kind == "sticker", bool(message.get("gif"))
         sw, sh = message.get("width", 0), message.get("height", 0)
         if sticker:  # (its own shape, within a square)
             fit = STICKER / max(sw, sh) if sw > 0 and sh > 0 else 1
             w, h = (round(sw * fit), round(sh * fit)) if sw > 0 and sh > 0 else (STICKER, STICKER)
         else:
             w, h = place(sw, sh, across)
+        self.place = (w, h)
         thumb = message.get("thumb", "")
         self.photo = Photo(preview(thumb) if thumb else None, w, h, fit=sticker, halign=Gtk.Align.START)
-        if media and kind != "video":
+        if media and sticker and message.get("animated"):
+            self.moving = Moving(self.photo)
+            self.moving.load(media)
+        elif media and kind != "video":
             self.photo.load(media)
-        picture = self.photo
-        if kind == "video":  # (its preview, and a mark saying it plays)
-            picture = Gtk.Overlay(child=self.photo, halign=Gtk.Align.START)
-            picture.add_overlay(label(GLYPH_PLAY, "playmark", xalign=0.5, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
-                                      can_target=False))
+        elif message.get("poster"):  # a fetched video's first frame
+            self.photo.load(message["poster"])
+        picture = self.clip = Gtk.Overlay(child=self.photo, halign=Gtk.Align.START)
+        self.fetched = label("", "playmark", "fetched", xalign=0.5, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                             can_target=False, visible=False)
+        if kind == "video" and not gif:  # (its preview, a mark saying it plays, how long)
+            self.playmark = label(GLYPH_PLAY, "playmark", xalign=0.5, halign=Gtk.Align.CENTER,
+                                  valign=Gtk.Align.CENTER, can_target=False)
+            picture.add_overlay(self.playmark)
+            said = [length(message["seconds"])] if message.get("seconds") else []
+            if not media and message.get("size"):
+                said.append(size_text(message["size"]))
+            if said:
+                picture.add_overlay(label(" · ".join(said), "badge", halign=Gtk.Align.START,
+                                          valign=Gtk.Align.END, can_target=False))
+        if gif:
+            self.gif_badge = label("GIF", "badge", halign=Gtk.Align.START, valign=Gtk.Align.END, can_target=False)
+            picture.add_overlay(self.gif_badge)
+        picture.add_overlay(self.fetched)
         picture.add_css_class("shot")
         if sticker:
             self.bubble.add_css_class("sticker")
-        picture.set_cursor(Gdk.Cursor.new_from_name("pointer"))
-        click = Gtk.GestureClick()
-
-        def clicked(*_a) -> None:
-            path = self.message.get("media", "")
-            if path and kind != "video":
-                Gtk.FileLauncher.new(Gio.File.new_for_path(path)).launch(None, None, None)
-            elif on_media:
-                on_media(self)
-        click.connect("released", clicked)
-        picture.add_controller(click)
+        else:
+            picture.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_a: self.on_view(self) if self.on_view else on_media and on_media(self))
+            picture.add_controller(click)
         self.picture = picture
         self.bubble.append(picture)
 
+    def show_progress(self, fraction: float | None) -> None:
+        """So much of its file has come (None: nothing coming)."""
+        if self.fetched is None:
+            return
+        self.fetched.set_visible(fraction is not None)
+        if fraction is not None:
+            self.fetched.set_label(f"{round(fraction * 100)}%")
+
+    # ── in motion: a GIF, a moving sticker (the conversation says when) ──
+
+    def can_move(self) -> bool:
+        return bool(self.message.get("media")) and (self.moving is not None or bool(self.message.get("gif")))
+
+    def move(self, moving: bool) -> None:
+        """Move (a GIF plays, silent and looping; a sticker steps through its frames), or
+        hold still."""
+        if self.moving is not None:
+            self.moving.move(moving)
+            return
+        if not self.message.get("gif") or not self.message.get("media"):
+            return
+        if moving and self.clip_media is None:
+            media = PLAYERS.take(self.message["media"], loop=True, muted=True)
+            shown = Gtk.Picture(paintable=media, content_fit=Gtk.ContentFit.COVER, can_shrink=True,
+                                width_request=self.place[0], height_request=self.place[1], can_target=False)
+            self.clip.add_overlay(shown)
+            self.clip_media, self.clip_shown = media, shown
+        if self.clip_media is not None:
+            self.clip_media.set_playing(moving)
+        self.gif_badge.set_visible(not moving)
+
+    def release(self) -> None:
+        """Let go of what made it move (a GIF's player), until it moves again."""
+        if self.moving is not None:
+            self.moving.move(False)
+        if self.clip_media is not None:
+            self.clip_shown.set_paintable(None)
+            self.clip.remove_overlay(self.clip_shown)
+            PLAYERS.give(self.clip_media)
+            self.clip_media = self.clip_shown = None
+            self.gif_badge.set_visible(True)
+
     def needs_fetching(self) -> bool:
         """A photo or a sticker that isn't here yet: worth fetching as soon as it shows."""
-        return self.photo is not None and self.message.get("kind") in ("image", "sticker") \
-            and not self.message.get("media")
+        return self.photo is not None and not self.message.get("media") \
+            and (self.message.get("kind") in ("image", "sticker") or bool(self.message.get("gif")))
 
     def show_playing(self, playing: bool, at: float = 0.0, of: float = 0.0) -> None:
         """A voice note's button and bar: playing or not, `at` of `of` seconds."""

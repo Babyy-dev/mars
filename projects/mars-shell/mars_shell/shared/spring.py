@@ -57,6 +57,7 @@ WOBBLE = (0.21, 0.20)  # a little head-shake: a few quick, dying swings
 PRESS = (0.15, 1.0)    # a control sinking under the finger and back up (motion.press)
 STRETCH = (0.275, 0.37)  # a rubber band let go (the OSD pulled past its end): bouncy back
 TRACK = (0.168, 1.0)   # a level following a finger: closely, still not a jump
+PAGE = (0.28, 1.0)     # a page let go of (or stepped to): on with the finger's speed, no overshoot
 LEAD = (0.22, 1.0)     # the front edge of a pill sliding to a new place (the bar's workspace)...
 TRAIL = (0.38, 1.0)    # ...and its back edge, behind it: it stretches as it goes, then gathers
 

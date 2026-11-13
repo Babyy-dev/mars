@@ -99,8 +99,9 @@ class Service:
     # ── what it does ──
 
     def call(self, method: str, signature: str | None, args: tuple, then=None, failed=None,
-             timeout: int = CALL_MS) -> None:
-        """then(result) with the method's (one) return value; failed(message) otherwise."""
+             timeout: int = CALL_MS, all_out: bool = False) -> None:
+        """then(result) with the method's (one) return value (all_out: all of them, as a
+        tuple); failed(message) otherwise."""
         def done(conn, result):
             try:
                 out = conn.call_finish(result).unpack()
@@ -111,7 +112,7 @@ class Service:
                     failed(message)
                 return
             if then:
-                then(out[0] if out else None)
+                then(out if all_out else out[0] if out else None)
         self.conn.call(self.bus_name, PATH, IFACE, method, GLib.Variant(signature, args) if signature else None,
                        None, Gio.DBusCallFlags.NONE, timeout, None, done)
 
@@ -160,6 +161,14 @@ class Service:
 
     def archived(self, then, limit: int = 50) -> None:
         self.call("ListArchived", "(u)", (limit,), then)
+
+    def stream(self, chat: str, message: str, then, failed=None) -> None:
+        """A video to play as it comes: then((file, whole, checked)) at once."""
+        self.call("Stream", "(ss)", (chat, message), then, failed, all_out=True)
+
+    def members(self, chat: str, then, failed=None) -> None:
+        """A group's members but you, as [(id, name)]: whom a message can mention."""
+        self.call("Members", "(s)", (chat,), lambda rows: then([tuple(row) for row in rows]), failed)
 
     def pin(self, chat: str, pinned: bool, failed=None) -> None:
         self.call("Pin", "(sb)", (chat, pinned), failed=failed)
