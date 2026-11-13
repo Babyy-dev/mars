@@ -226,14 +226,23 @@ def _follow(proc):
     added = threading.Event()
 
     def read():
+        # Only a node (a stream) or a link (where it plays) is news. Not a client: each scan's
+        # own pw-dump and wpctl connect as one, so waking on clients made every scan start the
+        # next, a pw-dump every 0.6 s for as long as an app stayed remembered (~3% of a core).
+        fresh = False
         for line in proc.stdout:
             if line.startswith("added:"):
-                added.set()
+                fresh = True
+            elif fresh and line.lstrip().startswith("type:"):
+                fresh = False
+                if "Interface:Node" in line or "Interface:Link" in line:
+                    added.set()
         added.set()  # ended
 
     threading.Thread(target=read, daemon=True).start()
     while proc.poll() is None:
-        added.wait(1)
+        if not added.wait(1):  # (the timeout only notices pw-mon has gone)
+            continue
         time.sleep(SETTLE_S)  # pw-mon's first burst, or a stream and then its links
         added.clear()
         if proc.poll() is None and proc is _watcher:

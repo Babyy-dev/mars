@@ -32,5 +32,9 @@ if [ ! -x "$venv/bin/python" ]; then
   exit 1
 fi
 export PYTHONPATH="$repo/src/mars-dictate${PYTHONPATH:+:$PYTHONPATH}"
+# UTF-8 whatever the locale: a service started before the session's LANG is in systemd's
+# environment gets the C locale, and pw-dump's output (a device named with a "—") then
+# crashed the sound-lowering thread with a UnicodeDecodeError
+export PYTHONUTF8=1
 unset LD_PRELOAD
 exec "$venv/bin/python" -m mars_dictate "$@"
