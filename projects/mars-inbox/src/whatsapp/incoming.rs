@@ -11,7 +11,7 @@ use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
 use whatsapp_rust::waproto::codec;
 
-use super::{APP, LOOKUP, Wa, calls, is_group, kept, media, now_secs, presence};
+use super::{APP, LOOKUP, Wa, calls, is_group, kept, media, mentions, now_secs, presence};
 use crate::bus::State;
 use crate::notify::{self, Notification};
 use crate::store::{Message, preview, status};
@@ -207,6 +207,11 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
         Ok(false) => return,
         Err(e) => return error!("storing a message: {e}"),
     }
+    // One that names you (in a group: or everyone, or answers you) reaches you even muted.
+    let for_you = !source.is_from_me && mentions::names_you(&ctx.client, &ctx.message, source.is_group);
+    if for_you && !viewing {
+        let _ = wa.store.set_mentioned(&chat);
+    }
     if let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(&chat, &id)) {
         bus.message(&chat, shown).await;
     }
@@ -217,19 +222,16 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
     if raw.is_some() && fresh && media::fetch_unasked(&ctx.message) {
         // A small photo is fetched now, so it's there when the chat is opened.
         let (wa, chat, id) = (wa.clone(), chat.clone(), id.clone());
+        // (the message is announced again once it has it)
         tokio::spawn(async move {
-            if media::fetch(&wa, &chat, &id).await.is_ok()
-                && let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(&chat, &id))
-            {
-                bus.message(&chat, shown).await;
-            }
+            let _ = media::fetch(&wa, &chat, &id).await;
         });
     }
-    if source.is_from_me || !fresh || viewing || wa.store.muted(&chat) {
+    if source.is_from_me || !fresh || viewing || (wa.store.muted(&chat) && !for_you) {
         return;
     }
     let who = sender_name(wa, &sender, push_name, source.is_group);
-    announce(wa, &ctx.client, &chat, source.is_group, &who, text).await;
+    announce(wa, &ctx.client, &chat, source.is_group, &who, wa.store.named(&text, source.is_group)).await;
 }
 
 /// A notification for `chat`: a person's is titled with their name, a group's with the

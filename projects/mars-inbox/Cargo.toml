@@ -20,6 +20,12 @@ zbus = { version = "5", default-features = false, features = ["tokio"] }
 # Pre-1.0 with breaking releases: pinned to a commit, moved deliberately.
 # calls: its own codec (MLOW) and the native relay; Opus (built in) for peers that offer only that
 whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "baa3cfa0f1b1cb11a8e8096eb2724fb88202f701", features = ["voip"] }
+# a video checked as it arrives (its streaming sidecar), so it can play before it's whole:
+# the versions whatsapp-rust already builds
+aes = "0.9"
+cbc = "0.2"
+hmac = "0.13"
+sha2 = "0.11"
 # the microphone and the speakers, for calls (ALSA, which PipeWire serves)
 async-channel = "2"
 cpal = "0.18"

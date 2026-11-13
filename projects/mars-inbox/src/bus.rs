@@ -11,13 +11,18 @@
 //!   Send(chat, text, reply_to) -> id      MarkRead(chat)      Viewing(chat)
 //!   SendFile(chat, path, caption) -> id   React(chat, message, emoji)
 //!   Media(chat, message) -> file          MoreHistory(chat)   Logout()
+//!   Stream(chat, message) -> (file, whole, checked): a video's file as it grows
 //!   Edit(chat, message, text)   Delete(chat, message, for_everyone)
 //!   Forward(chat, message, to) -> id    Typing(chat, what): "typing", "recording" or ""
 //!   Record(chat): starts a voice message   StopRecording(send) -> id (empty when dropped)
 //!   StartCall(chat)   Answer()   HangUp() (also declines)   Mute(muted)
 //!   ListArchived(limit)   Pin(chat, pinned)   MuteChat(chat, until): s, 0 unmuted, -1 for ever
 //!   Archive(chat, archived)   MarkUnread(chat)
+//!   Members(chat) -> [(id, name)]: a group's, to mention ("@" and the id's first part)
 //!
+//!   Progress(chat, message, done, total): bytes of a message's media fetched so far
+//!     (0, 0: the fetch stopped, it failed); the message comes again once it is whole
+//!   Checked(chat, message, upto): bytes from its start checked, so playable (Stream)
 //!   Message(chat, message): new, or the same id again when it changed (an edit, its media)
 //!   ChatChanged(chat)   Status(chat, message, status)   Deleted(chat, message)
 //!   History(chat): older messages arrived (empty: of many chats)
@@ -93,6 +98,12 @@ pub trait Backend: Send + Sync + 'static {
     fn mark_read<'a>(&'a self, chat: &'a str) -> Reply<'a, ()>;
     /// The chat's picture as a file, or empty.
     fn picture(&self, chat: &str) -> String;
+    /// Starts fetching a video (or joins the fetch under way) and says at once where its
+    /// file grows, whether it is whole already, and whether it is checked as it comes
+    /// (the `Checked` signal says how far may be played).
+    fn stream<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, (String, bool, bool)> {
+        Box::pin(async { bail!("this service can't play a file before it is whole") })
+    }
     /// Fetches a message's picture or file and returns where it is.
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String>;
     /// The chat on screen right now (empty for none): it needs no notification.
@@ -108,6 +119,11 @@ pub trait Backend: Send + Sync + 'static {
     /// A chat the search names that isn't one yet (a phone number typed in), to start.
     fn address(&self, _search: &str) -> Option<Chat> {
         None
+    }
+    /// A group's members but you, as (id, name): whom a message can mention. A mention is
+    /// written into the text as "@" and the first part of their id.
+    fn members<'a>(&'a self, _chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn pin<'a>(&'a self, _chat: &'a str, _pinned: bool) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service can't pin chats") })
@@ -234,6 +250,10 @@ impl Inbox {
         Ok(chats)
     }
 
+    async fn members(&self, chat: &str) -> fdo::Result<Vec<(String, String)>> {
+        self.backend.members(chat).await.map_err(failed)
+    }
+
     async fn pin(&self, chat: &str, pinned: bool) -> fdo::Result<()> {
         self.backend.pin(chat, pinned).await.map_err(failed)
     }
@@ -316,6 +336,10 @@ impl Inbox {
         self.backend.media(chat, message).await.map_err(failed)
     }
 
+    async fn stream(&self, chat: &str, message: &str) -> fdo::Result<(String, bool, bool)> {
+        self.backend.stream(chat, message).await.map_err(failed)
+    }
+
     async fn more_history(&self, chat: &str) -> fdo::Result<()> {
         self.backend.more_history(chat).await.map_err(failed)
     }
@@ -373,6 +397,13 @@ impl Inbox {
 
     #[zbus(signal)]
     async fn status(emitter: &SignalEmitter<'_>, chat: &str, message: &str, status: u32) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn progress(emitter: &SignalEmitter<'_>, chat: &str, message: &str, done: u64, total: u64)
+    -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn checked(emitter: &SignalEmitter<'_>, chat: &str, message: &str, upto: u64) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn deleted(emitter: &SignalEmitter<'_>, chat: &str, message: &str) -> zbus::Result<()>;
@@ -493,6 +524,16 @@ impl Bus {
 
     pub async fn unread_changed(&self) {
         tell!(self, |inbox| inbox.get().await.unread_changed(inbox.signal_emitter()).await);
+    }
+
+    /// So much of a message's media has come (bytes, of `total`).
+    pub async fn progress(&self, chat: &str, message: &str, done: u64, total: u64) {
+        tell!(self, |inbox| Inbox::progress(inbox.signal_emitter(), chat, message, done, total).await);
+    }
+
+    /// So much of a message's file (from its start) is checked: it may be played.
+    pub async fn checked(&self, chat: &str, message: &str, upto: u64) {
+        tell!(self, |inbox| Inbox::checked(inbox.signal_emitter(), chat, message, upto).await);
     }
 
     /// A message is gone (deleted for everyone).

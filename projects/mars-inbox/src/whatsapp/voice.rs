@@ -140,7 +140,11 @@ async fn send_voice(wa: &Wa, chat: &str, file: &Path, lasted: Duration) -> Resul
     if let Some(drawn) = drawn {
         options = options.with_waveform(drawn);
     }
-    let message = audio_message(uploaded, options);
+    let mut message = audio_message(uploaded, options);
+    // (no "streaming sidecar": whatsapp-rust lays it out unlike WhatsApp; see media::send_file)
+    if let Some(audio) = message.audio_message.as_option_mut() {
+        audio.streaming_sidecar = None;
+    }
     let raw = codec::message_to_vec(&message);
     let sent = client.send_message(to, message).await.map_err(|e| anyhow!("{e}"))?;
     let id = sent.message_id.to_string();

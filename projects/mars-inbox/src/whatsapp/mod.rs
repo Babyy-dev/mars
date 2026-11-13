@@ -15,8 +15,10 @@ mod calls;
 mod chats;
 mod incoming;
 mod media;
+mod mentions;
 mod notes;
 mod presence;
+mod stream;
 mod voice;
 
 use std::collections::HashMap;
@@ -83,6 +85,8 @@ struct Wa {
     recording: Mutex<Option<voice::Recording>>,
     /// When each chat's older messages were last asked of the phone.
     asked: Mutex<HashMap<String, Instant>>,
+    /// Files being fetched, by "chat/message": a second ask joins the first.
+    fetches: Mutex<HashMap<String, Arc<media::Flight>>>,
     /// Set once we mean to go: what happens after isn't a lost connection.
     leaving: Mutex<bool>,
     // Both exist only once the pieces that need `Wa` itself have been built.
@@ -255,6 +259,9 @@ impl Backend for Wa {
                 }
                 _ => wa::Message::text(text),
             };
+            // whom it names, listed beside it, as WhatsApp marks a mention
+            let mut message = message;
+            mentions::mark(client, &to, &mut message, text).await;
             let sent = client.send_message(to, message).await.map_err(|e| anyhow!("{e}"))?;
             let id = sent.message_id.to_string();
             let message = Message {
@@ -344,6 +351,14 @@ impl Backend for Wa {
 
     fn address(&self, search: &str) -> Option<crate::store::Chat> {
         chats::address(search, self.store.meta("account").as_deref())
+    }
+
+    fn stream<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, (String, bool, bool)> {
+        Box::pin(async move { media::stream(self, chat, message).await })
+    }
+
+    fn members<'a>(&'a self, chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async move { mentions::members(self, chat).await })
     }
 
     fn pin<'a>(&'a self, chat: &'a str, pinned: bool) -> Reply<'a, ()> {
@@ -445,6 +460,10 @@ async fn on_connected(wa: &Arc<Wa>, client: Arc<Client>) {
                 let _ = wa.store.set_meta("account", &account);
             }
         }
+        if let Some(lid) = client.lid() {
+            // (a mention of you may name you by it)
+            let _ = wa.store.set_meta("lid", lid.user_base());
+        }
         if let Some(bus) = wa.bus() {
             bus.set_account(&account).await;
         }
@@ -522,6 +541,7 @@ pub async fn run() -> Result<()> {
         presence_turn: tokio::sync::Mutex::new(()),
         recording: Mutex::new(None),
         asked: Mutex::default(),
+        fetches: Mutex::default(),
         leaving: Mutex::new(false),
         client: OnceLock::new(),
         bus: OnceLock::new(),

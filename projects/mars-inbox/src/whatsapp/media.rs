@@ -2,9 +2,12 @@
 //! cache (they can all be fetched again).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
+use log::warn;
+use tokio::sync::watch;
 use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::media::{AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
 use whatsapp_rust::media::{audio_message, document_message, image_message, video_message};
@@ -13,7 +16,7 @@ use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::waproto::codec;
 use whatsapp_rust::{Client, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, UploadOptions};
 
-use super::{LOOKUP, Wa, is_group, now_secs};
+use super::{LOOKUP, Wa, is_group, now_secs, stream};
 use crate::store::{Message, status};
 
 const PICTURE_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -72,14 +75,39 @@ pub async fn picture(wa: &Wa, client: &Client, who: &Jid) -> Option<PathBuf> {
 }
 
 /// A photo's, video's or sticker's size as sent, and the small preview that came with it,
-/// written once to a file beside where its media goes.
+/// written once to a file beside where its media goes; how long a video or a voice message
+/// lasts, how big a file is, a GIF, a sticker that moves.
 pub fn dress(wa: &Wa, chat: &str, shown: &mut crate::store::Shown) {
-    if !matches!(shown.kind.as_str(), "image" | "video" | "sticker") {
+    // (a file the cache has since lost is fetched again)
+    if !shown.media.is_empty() && !Path::new(&shown.media).exists() {
+        shown.media.clear();
+    }
+    if !matches!(shown.kind.as_str(), "image" | "video" | "sticker" | "voice" | "audio" | "document") {
         return;
     }
     let Some(raw) = wa.store.raw(chat, &shown.id).ok().flatten().and_then(|(raw, _)| raw) else { return };
     let Ok(message) = codec::message_decode(&raw) else { return };
     let base = message.get_base_message();
+    if let Some((_, _, size)) = downloadable(&message) {
+        shown.size = size;
+    }
+    if let Some(m) = base.audio_message.as_option() {
+        shown.seconds = m.seconds.unwrap_or(0);
+    }
+    if let Some(m) = base.video_message.as_option() {
+        shown.seconds = m.seconds.unwrap_or(0);
+        shown.gif = m.gif_playback == Some(true);
+        if !shown.media.is_empty() {
+            let poster = poster_path(Path::new(&shown.media));
+            if poster.exists() {
+                shown.poster = poster.to_string_lossy().into_owned();
+            }
+        }
+    }
+    if let Some(m) = base.sticker_message.as_option() {
+        shown.animated = m.is_animated == Some(true);
+    }
+    shown.streams = sidecar_of(&message).is_some();
     let (width, height, preview) = if let Some(m) = base.image_message.as_option() {
         (m.width, m.height, m.jpeg_thumbnail.as_deref())
     } else if let Some(m) = base.video_message.as_option() {
@@ -102,6 +130,55 @@ pub fn dress(wa: &Wa, chat: &str, shown: &mut crate::store::Shown) {
         }
         shown.thumb = path.to_string_lossy().into_owned();
     }
+}
+
+/// A photo or a video as the other side sees it before fetching it.
+#[derive(Default)]
+struct Looked {
+    width: u32,
+    height: u32,
+    seconds: u32,
+    /// A small JPEG (WhatsApp's are about 100 px across).
+    preview: Option<Vec<u8>>,
+}
+
+/// Its shape (the right way up), its length, and a small preview, by ffprobe and ffmpeg.
+fn look_at(path: &str) -> Looked {
+    use std::process::{Command, Stdio};
+    let mut looked = Looked::default();
+    let probed = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["stream=width,height:stream_side_data=rotation:format=duration", "-of", "default=nw=1"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .output();
+    if let Ok(out) = probed {
+        let mut turned = false;
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            match line.split_once('=') {
+                Some(("width", v)) => looked.width = v.parse().unwrap_or(0),
+                Some(("height", v)) => looked.height = v.parse().unwrap_or(0),
+                Some(("duration", v)) => looked.seconds = v.parse::<f64>().map_or(0, |s| s.round() as u32),
+                Some(("rotation", v)) => turned = matches!(v.trim_start_matches('-'), "90" | "270"),
+                _ => {}
+            }
+        }
+        if turned {
+            (looked.width, looked.height) = (looked.height, looked.width);
+        }
+    }
+    let preview = Command::new("ffmpeg")
+        .args(["-v", "error", "-i", path, "-frames:v", "1", "-vf", "scale=100:-2", "-f", "image2", "-c:v", "mjpeg"])
+        .args(["-q:v", "6", "pipe:1"])
+        .stdin(Stdio::null())
+        .output();
+    looked.preview = preview.ok().map(|out| out.stdout).filter(|jpeg| jpeg.starts_with(b"\xFF\xD8"));
+    looked
+}
+
+/// Where a fetched video's first frame goes.
+fn poster_path(video: &Path) -> PathBuf {
+    video.with_extension("poster.jpg")
 }
 
 /// What of a message can be fetched: the part, the file's extension, its size.
@@ -152,16 +229,108 @@ fn downloadable(message: &wa::Message) -> Option<(&dyn Downloadable, String, u64
 /// Whether a message's media is small enough, and of a kind, to fetch unasked.
 pub fn fetch_unasked(message: &wa::Message) -> bool {
     let base = message.get_base_message();
-    (base.image_message.as_option().is_some() || base.sticker_message.as_option().is_some())
+    let gif = base.video_message.as_option().is_some_and(|video| video.gif_playback == Some(true));
+    (base.image_message.as_option().is_some() || base.sticker_message.as_option().is_some() || gif)
         && downloadable(message).is_some_and(|(_, _, size)| size > 0 && size <= AUTO_FETCH_BYTES)
 }
 
-/// Fetches a message's photo or file and returns where it is. Asked again, it's there already.
-pub async fn fetch(wa: &Wa, chat: &str, id: &str) -> Result<String> {
-    let Some((raw, have)) = wa.store.raw(chat, id)? else { bail!("no such message") };
-    if !have.is_empty() && Path::new(&have).exists() {
-        return Ok(have);
+/// A fetch under way: where its file grows, whether it is checked as it comes, and (once
+/// it is over) how it ended.
+pub struct Flight {
+    pub partial: PathBuf,
+    pub checks: bool,
+    over: watch::Sender<Option<Result<String, String>>>,
+}
+
+impl Flight {
+    async fn landed(&self) -> Result<String> {
+        let mut over = self.over.subscribe();
+        loop {
+            if let Some(result) = over.borrow_and_update().clone() {
+                return result.map_err(|e| anyhow!(e));
+            }
+            if over.changed().await.is_err() {
+                bail!("the fetch was dropped");
+            }
+        }
     }
+}
+
+/// What checks a video or voice message as it comes, if it came with that.
+fn sidecar_of(message: &wa::Message) -> Option<stream::Sidecar> {
+    let base = message.get_base_message();
+    let (part, tags): (&dyn Downloadable, Option<&[u8]>) = if let Some(m) = base.video_message.as_option() {
+        (m, m.streaming_sidecar.as_deref())
+    } else if let Some(m) = base.audio_message.as_option() {
+        (m, m.streaming_sidecar.as_deref())
+    } else {
+        return None;
+    };
+    stream::Sidecar::new(part.media_key()?, part.app_info(), tags?)
+}
+
+/// The message's file, if it is here already.
+fn have(wa: &Wa, chat: &str, id: &str) -> Result<Option<String>> {
+    let Some((_raw, have)) = wa.store.raw(chat, id)? else { bail!("no such message") };
+    Ok((!have.is_empty() && Path::new(&have).exists()).then_some(have))
+}
+
+fn flight_key(chat: &str, id: &str) -> String {
+    format!("{chat}/{id}")
+}
+
+/// Fetches a message's photo or file and returns where it is. Asked again, it's there
+/// already; asked while it is being fetched, it waits for that.
+pub async fn fetch(wa: &Wa, chat: &str, id: &str) -> Result<String> {
+    if let Some(path) = have(wa, chat, id)? {
+        return Ok(path);
+    }
+    let under_way = wa.fetches.lock().unwrap().get(&flight_key(chat, id)).cloned();
+    match under_way {
+        Some(flight) => flight.landed().await,
+        None => run(wa, chat, id, None).await,
+    }
+}
+
+/// A video to play as it comes: where its file grows (or is, whole), whether it is whole,
+/// and whether it is checked as it comes (else it plays only once whole). Returns at once;
+/// the fetch goes on, told by Progress and Checked, and the message comes again when done.
+pub async fn stream(wa: &Wa, chat: &str, id: &str) -> Result<(String, bool, bool)> {
+    if let Some(path) = have(wa, chat, id)? {
+        return Ok((path, true, true));
+    }
+    let under_way = wa.fetches.lock().unwrap().get(&flight_key(chat, id)).cloned();
+    if let Some(flight) = under_way {
+        return Ok((flight.partial.to_string_lossy().into_owned(), false, flight.checks));
+    }
+    let (owned, chat_id, message_id) = (wa.arc()?, chat.to_string(), id.to_string());
+    let (started, start) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        if let Err(e) = run(&owned, &chat_id, &message_id, Some(started)).await {
+            warn!("fetching {message_id}: {e}");
+        }
+    });
+    match start.await {
+        Ok(flight) => Ok((flight.partial.to_string_lossy().into_owned(), false, flight.checks)),
+        // (over before it began: it was here already, or it couldn't start)
+        Err(_) => match have(wa, chat, id)? {
+            Some(path) => Ok((path, true, true)),
+            None => bail!("couldn't fetch it"),
+        },
+    }
+}
+
+/// The fetch itself: decrypted as it comes, straight to a file (a video is never held
+/// whole in memory), checked as it comes where it can be, and told as it goes. The file
+/// is there whole or not at all (a half file would be shown as a broken picture); the
+/// message is announced again once it is.
+async fn run(
+    wa: &Wa,
+    chat: &str,
+    id: &str,
+    started: Option<tokio::sync::oneshot::Sender<Arc<Flight>>>,
+) -> Result<String> {
+    let Some((raw, _)) = wa.store.raw(chat, id)? else { bail!("no such message") };
     let raw = raw.ok_or_else(|| anyhow!("this message has nothing to fetch"))?;
     let message = codec::message_decode(&raw).map_err(|e| anyhow!("stored message: {e}"))?;
     let Some((part, ext, size)) = downloadable(&message) else { bail!("this message has nothing to fetch") };
@@ -172,14 +341,88 @@ pub async fn fetch(wa: &Wa, chat: &str, id: &str) -> Result<String> {
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{}.{ext}", file_name(id)));
     let client = wa.client()?;
-    let bytes = client
-        .download(part, DownloadLimits::default())
-        .await
-        .map_err(|e| anyhow!("couldn't fetch it (the phone may need to send it again): {e}"))?;
-    // Written whole or not at all: a half file would be shown as a broken picture.
     let partial = path.with_extension(format!("{ext}.part"));
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, &path)?;
+    let sidecar = sidecar_of(&message);
+    let (writer, mut told) = stream::Checked::create(&partial, sidecar.clone())?;
+    let flight = Arc::new(Flight {
+        partial: partial.clone(),
+        checks: sidecar.is_some(),
+        over: watch::channel(None).0,
+    });
+    let key = flight_key(chat, id);
+    wa.fetches.lock().unwrap().insert(key.clone(), flight.clone());
+    if let Some(started) = started {
+        let _ = started.send(flight.clone());
+    }
+    let bus = wa.bus();
+    let download = client.download_to_writer(part, writer, DownloadLimits::default());
+    tokio::pin!(download);
+    let (mut said, mut when, mut checked, mut checked_when) = (0u64, Instant::now(), 0u64, Instant::now());
+    let fetched = loop {
+        tokio::select! {
+            fetched = &mut download => break fetched,
+            heard = told.changed() => {
+                if heard.is_err() {
+                    break (&mut download).await;
+                }
+                let got = *told.borrow_and_update();
+                let Some(bus) = bus.as_ref() else { continue };
+                // what may be played: the first of it at once, then ten times a second at most
+                if got.checked > checked && (checked == 0 || checked_when.elapsed() >= Duration::from_millis(100)) {
+                    (checked, checked_when) = (got.checked, Instant::now());
+                    bus.checked(chat, id, checked).await;
+                }
+                // a few times a second at most, and only once a percent more has come
+                if got.written.saturating_sub(said) * 100 >= size.max(1)
+                    && when.elapsed() >= Duration::from_millis(150)
+                {
+                    (said, when) = (got.written, Instant::now());
+                    bus.progress(chat, id, got.written, size).await;
+                }
+            }
+        }
+    };
+    let landed = match fetched {
+        Ok(_) => finish(wa, chat, id, &partial, &path, ext.as_str()).await,
+        Err(e) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(anyhow!("couldn't fetch it (the phone may need to send it again): {e}"))
+        }
+    };
+    wa.fetches.lock().unwrap().remove(&key);
+    flight.over.send_replace(Some(landed.as_ref().map(Clone::clone).map_err(|e| e.to_string())));
+    if let Some(bus) = bus.as_ref() {
+        match &landed {
+            Ok(_) => {
+                bus.checked(chat, id, size).await;
+                if let Ok(Some(shown)) = wa.store.message(chat, id) {
+                    bus.message(chat, shown).await; // (as it is now it has its file)
+                }
+            }
+            Err(_) => bus.progress(chat, id, 0, 0).await,
+        }
+    }
+    landed
+}
+
+/// A fetch that came whole: in its place, and a video's first frame made its poster.
+async fn finish(wa: &Wa, chat: &str, id: &str, partial: &Path, path: &Path, ext: &str) -> Result<String> {
+    std::fs::rename(partial, path)?;
+    if ext == "mp4" {
+        // its first frame, sharp, for its place in the conversation (the preview that
+        // came with it is a blur)
+        let (video, poster) = (path.to_path_buf(), poster_path(path));
+        let _ = tokio::task::spawn_blocking(move || {
+            std::process::Command::new("ffmpeg")
+                .args(["-v", "error", "-y", "-i"])
+                .arg(&video)
+                .args(["-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4"])
+                .arg(&poster)
+                .stdin(std::process::Stdio::null())
+                .status()
+        })
+        .await;
+    }
     let path = path.to_string_lossy().into_owned();
     wa.store.set_media(chat, id, &path)?;
     Ok(path)
@@ -249,16 +492,60 @@ pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result
         "audio/ogg" | "audio/mpeg" | "audio/mp4" | "audio/wav" | "audio/flac" => ("audio", MediaType::Audio),
         _ => ("document", MediaType::Document),
     };
+    // what the other side shows before it fetches it: its shape, its length, a preview
+    let looked = if matches!(kind, "image" | "video") {
+        let at = path.to_string();
+        tokio::task::spawn_blocking(move || look_at(&at)).await.unwrap_or_default()
+    } else {
+        Looked::default()
+    };
     let uploaded = client.upload(bytes, media_type, UploadOptions::default()).await.map_err(|e| anyhow!("upload: {e}"))?;
     let message = match kind {
-        "image" => image_message(uploaded, ImageOptions::default().with_caption(caption).with_mimetype(mime)),
-        "video" => video_message(uploaded, VideoOptions::default().with_caption(caption).with_mimetype(mime)),
+        "image" => {
+            let mut options = ImageOptions::default().with_caption(caption).with_mimetype(mime);
+            if let Some(preview) = looked.preview.clone() {
+                options = options.with_jpeg_thumbnail(preview);
+            }
+            image_message(uploaded, options)
+        }
+        "video" => {
+            let mut options = VideoOptions::default().with_caption(caption).with_mimetype(mime);
+            if let Some(preview) = looked.preview.clone() {
+                options = options.with_jpeg_thumbnail(preview);
+            }
+            if looked.seconds > 0 {
+                options = options.with_duration_seconds(looked.seconds);
+            }
+            video_message(uploaded, options)
+        }
         "audio" => audio_message(uploaded, AudioOptions::default().with_mimetype(mime)),
         _ => document_message(
             uploaded,
             DocumentOptions::default().with_file_name(name.as_str()).with_title(name.as_str()).with_caption(caption).with_mimetype(mime),
         ),
     };
+    let mut message = message;
+    if let Some(image) = message.image_message.as_option_mut()
+        && looked.width > 0
+    {
+        (image.width, image.height) = (Some(looked.width), Some(looked.height));
+    }
+    if let Some(video) = message.video_message.as_option_mut()
+        && looked.width > 0
+    {
+        (video.width, video.height) = (Some(looked.width), Some(looked.height));
+    }
+    // whatsapp-rust builds a video's "streaming sidecar" (the checks for playing it as it
+    // comes) with its windows laid out unlike WhatsApp's own (stream.rs): one that doesn't
+    // check out could stop the other side playing it. Without one, it is fetched whole
+    // first, as many are.
+    if let Some(video) = message.video_message.as_option_mut() {
+        video.streaming_sidecar = None;
+    }
+    if let Some(audio) = message.audio_message.as_option_mut() {
+        audio.streaming_sidecar = None;
+    }
+    super::mentions::mark(client, &to, &mut message, caption).await;
     let sent = client.send_message(to, message.clone()).await.map_err(|e| anyhow!("{e}"))?;
     let id = sent.message_id.to_string();
     let text = super::incoming::summary(&message).map_or_else(|| name.clone(), |(_, text)| text);

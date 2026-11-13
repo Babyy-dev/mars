@@ -46,6 +46,14 @@ pub async fn edit(wa: &Wa, chat: &str, message: &str, text: &str) -> Result<()> 
         Some(extended) => extended.text = Some(text.to_string()),
         None => changed = wa::Message::text(text),
     }
+    if let Some(extended) = changed.extended_text_message.as_option_mut()
+        && let Some(context) = extended.context_info.as_option_mut()
+    {
+        // whom it named before is marked again from the new words
+        context.mentioned_jid.clear();
+        context.non_jid_mentions = None;
+    }
+    super::mentions::mark(client, &jid, &mut changed, text).await;
     let id = MessageId::new(message).map_err(|e| anyhow!("{e}"))?;
     let to = MessageRef::new(&jid, id, None, true).map_err(|e| anyhow!("{e}"))?;
     let raw = codec::message_to_vec(&changed);

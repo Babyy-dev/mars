@@ -32,6 +32,9 @@ pub struct Chat {
     pub pinned: bool,
     /// Marked unread by hand (shown as a dot, where there is no count).
     pub marked: bool,
+    /// Something unread there names you, or answers you: shown as "@", and counted even
+    /// while the chat is muted.
+    pub mentioned: bool,
 }
 
 /// One message as the shell shows it.
@@ -61,6 +64,24 @@ pub struct Shown {
     pub height: u32,
     /// A small blurry preview that came with it (a file), to show until it is fetched.
     pub thumb: String,
+    /// How long a video or a voice message lasts (s), and how big its file is (bytes); 0
+    /// when unknown. A video sent as a GIF (silent, looping) is `gif`; a sticker that moves
+    /// is `animated`. The service fills these in.
+    pub seconds: u32,
+    pub size: u64,
+    /// A fetched video's first frame, sharp (a file); empty until then.
+    pub poster: String,
+    /// It can play while it is fetched (it came with what checks it as it comes).
+    pub streams: bool,
+    pub gif: bool,
+    pub animated: bool,
+    /// The people its text names, as they now read in it ("@Asha"; "@all" for everyone in
+    /// a group), to be set apart; and in the same order, whom each means (a person's or a
+    /// group's id; empty for everyone).
+    pub mentions: Vec<String>,
+    pub mention_ids: Vec<String>,
+    /// It names you (or everyone, in a group).
+    pub for_you: bool,
 }
 
 /// How far one of our own messages has got.
@@ -94,7 +115,7 @@ pub struct Store {
     db: Mutex<Connection>,
 }
 
-const VERSION: i32 = 5;
+const VERSION: i32 = 6;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chats (
@@ -107,7 +128,8 @@ CREATE TABLE IF NOT EXISTS chats (
     muted_until INTEGER NOT NULL DEFAULT 0, -- ms; 0 not muted, -1 until unmuted
     archived    INTEGER NOT NULL DEFAULT 0,
     pinned      INTEGER NOT NULL DEFAULT 0, -- when it was pinned (s); 0 not pinned
-    marked      INTEGER NOT NULL DEFAULT 0  -- marked unread by hand
+    marked      INTEGER NOT NULL DEFAULT 0, -- marked unread by hand
+    mentioned   INTEGER NOT NULL DEFAULT 0  -- something unread names you or answers you
 );
 CREATE TABLE IF NOT EXISTS people (
     id          TEXT PRIMARY KEY,
@@ -142,6 +164,13 @@ CREATE TABLE IF NOT EXISTS reactions (
 ) WITHOUT ROWID;
 ";
 
+/// One a text mentions (see `Store::with_names`).
+struct Named {
+    name: String,
+    id: String,
+    mine: bool,
+}
+
 /// From the first store, which kept a person's names on their chat and no status or media.
 const FROM_1: &str = "
 INSERT OR IGNORE INTO people (id, name, push_name) SELECT id, name, push_name FROM chats WHERE is_group = 0;
@@ -173,7 +202,7 @@ const CHAT: &str = concat!(
     "SELECT c.id, c.name, ",
     known!("c.id"),
     ", c.is_group, c.unread, c.last_ts, c.last_text, (c.muted_until < 0 OR c.muted_until > ?1), c.archived,
-        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked
+        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked, c.mentioned
      FROM chats c LEFT JOIN people p ON p.id = c.id"
 );
 
@@ -310,6 +339,16 @@ impl Store {
             }
             // Pins come with the chat settings: ask for them again.
             db.execute_batch("DELETE FROM meta WHERE key = 'synced'")?;
+        }
+        if has_chats && version < 6 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('chats') WHERE name = 'mentioned'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch("ALTER TABLE chats ADD COLUMN mentioned INTEGER NOT NULL DEFAULT 0")?;
+            }
         }
         if version != VERSION {
             db.pragma_update(None, "user_version", VERSION)?;
@@ -562,7 +601,7 @@ impl Store {
         let me = Self::me(&db);
         let sql = format!("{CHAT} WHERE c.last_ts > 0 AND c.archived = 1 ORDER BY c.last_ts DESC LIMIT ?2");
         let mut query = db.prepare_cached(&sql)?;
-        let rows = query.query_map(params![now_ms(), limit], |row| Self::chat_row(row, &me))?;
+        let rows = query.query_map(params![now_ms(), limit], |row| Self::chat_row(&db, row, &me))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -668,7 +707,7 @@ impl Store {
 
     pub fn set_read(&self, chat: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute("UPDATE chats SET unread = 0, marked = 0 WHERE id = ?1", params![chat])?;
+        db.execute("UPDATE chats SET unread = 0, marked = 0, mentioned = 0 WHERE id = ?1", params![chat])?;
         Ok(())
     }
 
@@ -696,16 +735,118 @@ impl Store {
     }
 
     /// Chats with something unread, as WhatsApp counts them: neither muted nor archived,
-    /// and with messages here to read.
+    /// and with messages here to read. One that names you counts even muted.
     pub fn unread(&self) -> u32 {
         let db = self.db.lock().unwrap();
         db.query_row(
             "SELECT COUNT(*) FROM chats
-             WHERE (unread > 0 OR marked) AND last_ts > 0 AND archived = 0 AND NOT (muted_until < 0 OR muted_until > ?1)",
+             WHERE (unread > 0 OR marked) AND last_ts > 0 AND archived = 0
+                AND (mentioned OR NOT (muted_until < 0 OR muted_until > ?1))",
             params![now_ms()],
             |row| row.get(0),
         )
         .unwrap_or(0)
+    }
+
+    /// Something unread in `chat` names you or answers you.
+    pub fn set_mentioned(&self, chat: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET mentioned = 1 WHERE id = ?1", params![chat])?;
+        Ok(())
+    }
+
+    /// `text` with the people it mentions by name (see `with_names`).
+    pub fn named(&self, text: &str, group: bool) -> String {
+        let db = self.db.lock().unwrap();
+        Self::with_names(&db, text, &Self::me(&db), group).0
+    }
+
+    fn name_mentions(db: &Connection, shown: &mut Shown, me: &str, group: bool) {
+        let (text, named) = Self::with_names(db, &shown.text, me, group);
+        shown.text = text;
+        shown.for_you = !shown.me && named.iter().any(|one| one.mine);
+        (shown.mentions, shown.mention_ids) = named.into_iter().map(|one| (one.name, one.id)).unzip();
+        shown.quoted = Self::with_names(db, &shown.quoted, me, group).0;
+    }
+
+    /// A text with each one it mentions named. WhatsApp writes a mention as "@" and the
+    /// first part of an id (a person's number, their hidden id's digits, a group's), and
+    /// says whom it means beside the text, which we needn't keep: the digits find them.
+    /// "@all" in a group is everyone. Gives the text as it reads, and whom it names.
+    fn with_names(db: &Connection, text: &str, me: &str, group: bool) -> (String, Vec<Named>) {
+        if !text.contains('@') {
+            return (text.to_string(), Vec::new());
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut named = Vec::new();
+        let mut rest = text;
+        while let Some(at) = rest.find('@') {
+            out.push_str(&rest[..at]);
+            let after = &rest[at + 1..];
+            let before_ok = out.chars().last().is_none_or(|c| !c.is_alphanumeric() && c != '@');
+            let ends_ok = |len: usize| after[len..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+            let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+            out.push('@');
+            if before_ok && (5..=20).contains(&digits) && ends_ok(digits) {
+                let one = Self::mentioned(db, &after[..digits], me);
+                out.push_str(&one.name);
+                named.push(one);
+                rest = &after[digits..];
+            } else if before_ok && group && after.starts_with("all") && ends_ok(3) {
+                out.push_str("all");
+                named.push(Named { name: "all".to_string(), id: String::new(), mine: true });
+                rest = &after[3..];
+            } else {
+                rest = after;
+            }
+        }
+        out.push_str(rest);
+        (out, named)
+    }
+
+    /// Whom the digits of a mention mean: a person by whichever of their ids we know them
+    /// by, named as a group's member is (yourself: "You"); else a group of yours.
+    fn mentioned(db: &Connection, user: &str, me: &str) -> Named {
+        let sql = format!("SELECT {}", known!("?1"));
+        let own_lid = Self::meta_in(db, "lid");
+        let mut fallback = None;
+        for id in [format!("{user}@lid"), format!("{user}@s.whatsapp.net")] {
+            let found: (String, String, String) = db
+                .prepare_cached(&sql)
+                .and_then(|mut query| query.query_row(params![id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))))
+                .unwrap_or_default();
+            let (saved, own, number) = found;
+            if (!me.is_empty() && (number == me || id == me)) || own_lid.as_deref() == Some(user) {
+                return Named { name: "You".to_string(), id, mine: true };
+            }
+            if !saved.is_empty() || !own.is_empty() {
+                return Named { name: title(&saved, &own, &number, &id, true, false), id, mine: false };
+            }
+            // a number we know is theirs; digits that could be a phone number at all
+            let plausible = id.ends_with("@lid") || user.len() <= 13;
+            if fallback.is_none() && !number.is_empty() && plausible {
+                fallback = Some(Named { name: phone(&number), id, mine: false });
+            }
+        }
+        if let Some(found) = fallback {
+            return found;
+        }
+        // a group (a community's, mentioned in another of its groups)
+        let group = format!("{user}@g.us");
+        let subject: Option<String> = db
+            .query_row("SELECT NULLIF(name, '') FROM chats WHERE id = ?1", params![group], |row| row.get(0))
+            .optional()
+            .ok()
+            .flatten()
+            .flatten();
+        match subject {
+            Some(subject) => Named { name: subject, id: group, mine: false },
+            None => Named { name: user.to_string(), id: String::new(), mine: false },
+        }
+    }
+
+    fn meta_in(db: &Connection, key: &str) -> Option<String> {
+        db.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0)).optional().ok().flatten()
     }
 
     /// The id of the account's own chat with itself, as a phone number id.
@@ -715,7 +856,7 @@ impl Store {
         account.map_or_else(String::new, |account| format!("{}@s.whatsapp.net", account.trim_start_matches('+')))
     }
 
-    fn chat_row(row: &rusqlite::Row, me: &str) -> rusqlite::Result<Chat> {
+    fn chat_row(db: &Connection, row: &rusqlite::Row, me: &str) -> rusqlite::Result<Chat> {
         let id: String = row.get(0)?;
         let subject: String = row.get(1)?;
         let (saved, own, number): (String, String, String) = (row.get(2)?, row.get(3)?, row.get(4)?);
@@ -739,13 +880,14 @@ impl Store {
             group,
             unread: row.get(6)?,
             ts: row.get(7)?,
-            last: row.get(8)?,
+            last: Self::with_names(db, &row.get::<_, String>(8)?, me, group).0,
             muted: row.get(9)?,
             archived: row.get(10)?,
             picture: String::new(),
             about,
             pinned: row.get(12)?,
             marked: row.get(13)?,
+            mentioned: row.get(14)?,
         })
     }
 
@@ -753,7 +895,7 @@ impl Store {
         let db = self.db.lock().unwrap();
         let me = Self::me(&db);
         let sql = format!("{CHAT} WHERE c.id = ?2");
-        Ok(db.query_row(&sql, params![now_ms(), chat], |row| Self::chat_row(row, &me)).optional()?)
+        Ok(db.query_row(&sql, params![now_ms(), chat], |row| Self::chat_row(&db, row, &me)).optional()?)
     }
 
     /// Most recent first; archived chats are left out. With `search` (a part of a name,
@@ -769,7 +911,7 @@ impl Store {
                 "{CHAT} WHERE c.last_ts > 0 AND c.archived = 0 ORDER BY c.pinned DESC, c.last_ts DESC LIMIT ?2"
             );
             let mut query = db.prepare_cached(&sql)?;
-            let rows = query.query_map(params![now_ms(), limit], |row| Self::chat_row(row, &me))?;
+            let rows = query.query_map(params![now_ms(), limit], |row| Self::chat_row(&db, row, &me))?;
             return Ok(rows.collect::<rusqlite::Result<_>>()?);
         }
         let pattern = format!("%{}%", search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
@@ -777,14 +919,14 @@ impl Store {
             "{CHAT} WHERE (c.last_ts > 0 OR c.is_group) AND
                 (c.name LIKE ?3 ESCAPE '\\' OR p.name LIKE ?3 ESCAPE '\\' OR p.push_name LIKE ?3 ESCAPE '\\')
              UNION ALL
-             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0 FROM people p
+             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0, 0 FROM people p
              WHERE p.alias_of = '' AND p.name LIKE ?3 ESCAPE '\\'
                 AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = p.id AND c.last_ts > 0)
              ORDER BY 8 DESC, 12 COLLATE NOCASE LIMIT ?2",
             known!("p.id")
         );
         let mut query = db.prepare_cached(&sql)?;
-        let rows = query.query_map(params![now_ms(), limit, pattern], |row| Self::chat_row(row, &me))?;
+        let rows = query.query_map(params![now_ms(), limit, pattern], |row| Self::chat_row(&db, row, &me))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -829,19 +971,27 @@ impl Store {
     /// skip the ones already had.
     pub fn messages(&self, chat: &str, before: i64, limit: u32) -> Result<Vec<Shown>> {
         let db = self.db.lock().unwrap();
+        let me = Self::me(&db);
         let before = if before <= 0 { i64::MAX } else { before };
         let sql = format!("{} WHERE m.chat = ?1 AND m.ts <= ?2 ORDER BY m.ts DESC, m.id DESC LIMIT ?3", Self::SHOWN);
         let mut query = db.prepare_cached(&sql)?;
         let rows = query.query_map(params![chat, before, limit], Self::shown)?;
         let mut rows: Vec<Shown> = rows.collect::<rusqlite::Result<_>>()?;
         rows.reverse();
+        for row in &mut rows {
+            Self::name_mentions(&db, row, &me, chat.ends_with("@g.us"));
+        }
         Ok(rows)
     }
 
     pub fn message(&self, chat: &str, id: &str) -> Result<Option<Shown>> {
         let db = self.db.lock().unwrap();
         let sql = format!("{} WHERE m.chat = ?1 AND m.id = ?2", Self::SHOWN);
-        Ok(db.query_row(&sql, params![chat, id], Self::shown).optional()?)
+        let mut shown = db.query_row(&sql, params![chat, id], Self::shown).optional()?;
+        if let Some(shown) = shown.as_mut() {
+            Self::name_mentions(&db, shown, &Self::me(&db), chat.ends_with("@g.us"));
+        }
+        Ok(shown)
     }
 
     /// The newest incoming messages of a chat, as (id, sender): what a read receipt names.
@@ -1044,6 +1194,50 @@ mod tests {
         let found = store.chats(10, "asha").unwrap();
         assert_eq!(found.iter().map(|c| (c.id.as_str(), c.ts)).collect::<Vec<_>>(), [("77@lid", 0), ("5@lid", 0)]);
         assert_eq!(store.chats(10, "").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn mentions_read_as_names() {
+        let store = Store::in_memory().unwrap();
+        store.set_meta("account", "+919000000001").unwrap();
+        store.set_meta("lid", "555000000000001").unwrap();
+        store.set_person("111222333444555@lid", Some("Asha"), None).unwrap();
+        store.set_person("222333444555666@lid", None, Some("Ravi")).unwrap();
+        store.set_person("919876543210@s.whatsapp.net", None, None).unwrap();
+        store.set_alias("919876543210@s.whatsapp.net", "333444555666777@lid").unwrap();
+        let text = "@111222333444555 and @222333444555666, @333444555666777 @919811111111 \
+                    @555000000000001 @919000000001 @999888777666555 a@12345678";
+        let chat = "1@g.us";
+        store.add_message(&message(chat, "m", "111222333444555@lid", "", false, 10, text), true, true).unwrap();
+        let shown = store.message(chat, "m").unwrap().unwrap();
+        assert_eq!(
+            shown.text,
+            "@Asha and @~\u{202f}Ravi, @+91 98765 43210 @+91 98111 11111 @You @You @999888777666555 a@12345678"
+        );
+        assert_eq!(shown.mentions.len(), 7);
+        assert!(store.chat(chat).unwrap().unwrap().last.contains("@Asha"));
+        assert_eq!(shown.mention_ids[0], "111222333444555@lid");
+        assert!(shown.for_you);
+        // everyone, in a group; a group of yours, by its digits
+        store.describe_chat("120363000000000001@g.us", true, Some("Hikers"), None, None, None).unwrap();
+        let text = "@all see @120363000000000001";
+        store.add_message(&message(chat, "e", "111222333444555@lid", "", false, 10, text), true, false).unwrap();
+        let shown = store.message(chat, "e").unwrap().unwrap();
+        assert_eq!((shown.text.as_str(), shown.for_you), ("@all see @Hikers", true));
+        assert_eq!(shown.mention_ids, ["", "120363000000000001@g.us"]);
+        // in a chat with one person, "@all" is only words
+        store.add_message(&message("1@lid", "a", "1@lid", "", false, 10, "@all"), false, false).unwrap();
+        assert!(store.message("1@lid", "a").unwrap().unwrap().mentions.is_empty());
+        // one that names you counts even muted, until read
+        store.describe_chat(chat, true, Some("G"), None, Some(-1), None).unwrap();
+        store.set_read(chat).unwrap();
+        assert_eq!(store.unread(), 0);
+        store.add_message(&message(chat, "n", "111222333444555@lid", "", false, 11, "@555000000000001"), true, true).unwrap();
+        assert_eq!(store.unread(), 0);
+        store.set_mentioned(chat).unwrap();
+        assert_eq!((store.unread(), store.chat(chat).unwrap().unwrap().mentioned), (1, true));
+        store.set_read(chat).unwrap();
+        assert_eq!(store.unread(), 0);
     }
 
     #[test]
