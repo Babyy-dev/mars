@@ -15,14 +15,24 @@ first) goes to that session; Later puts them all off. Either way the card goes, 
 bar's Clawd stays orange until they're answered. It has no timeout: it's waiting on you,
 so it doesn't vanish while you're away. Answered, a session leaves it by itself.
 
-It doesn't pop up for a session whose window you're in, while something is fullscreen,
-or while the Claude panel is open (that lists them already); a finished turn gets none
+It doesn't pop up for a chat you're looking at (in VS Code: its tab is the focused
+window's active one), while something is fullscreen, or while the Claude panel is open
+(that lists them already); a finished turn gets none
 (the bar's Clawd hops for that); and what was already asking when the host started is
 left to the bar. Each ask pops up once: a waiting spell is (session id, when it began).
 
 Its own layer, keyboard-less, so typing never stops for it, and only the card takes
 clicks. Under any notification toasts, not over them. Built on the first ask; while it's
-away it holds no rows and its Clawd is still (unmapped: no timers)."""
+away it holds no rows and its Clawd is still (unmapped: no timers).
+
+Claude Code may say the same through a notification of its own (Ghostty sends a
+terminal's; "Claude needs your permission to use Bash"): covers() tells the notification
+center to let it go when this has it already, on the card, or put aside because you're
+looking at that chat or at the panel. Not while something is fullscreen (this kept away
+then; the notification is the center's call), and not for anything else Claude Code
+says ("Claude is waiting for your input": a finished turn, which this doesn't show)."""
+
+import re
 
 from gi.repository import GLib, Gtk
 
@@ -32,12 +42,15 @@ from mars_shell.shared.tokens import SHADOW_PACKED_ROOM
 from mars_shell.shared.window import BAR_HEIGHT, GAP, LIFT, clicks_only_on, hang, layer_window, set_margin
 
 from .clawd import Clawd
-from .jump import app_icon, in_view, jump
+from .jump import LOOKING, app_icon, in_view, jump
 from .sessions import WAITING, state_text
 
 WIDTH = 320
 WAVE_AFTER_MS = 320  # Clawd waves once the card is in (while it enters it's a still picture)
 MISSED_MS = 2500     # how long a row says its window wasn't found
+# Claude Code's notification when it asks (its own words, 2.1): "Claude needs your
+# permission to use Bash", "... needs your input"
+ASKING = re.compile(r"\bClaude needs your (permission|input)\b")
 
 
 def spell(s) -> tuple:
@@ -54,6 +67,7 @@ class Popup:
         # waiting spells already dealt with (shown, put off, or seen where they are)
         self.spells = {spell(s) for s in sessions.list if s.status == WAITING}
         self.on: set = set()          # ... of them, those on the card
+        self.covered: set = set()     # ... those you know of (on the card, or in front of you)
         self.rows: dict = {}          # spell -> its Row, while up
         self.first = None             # the longest waiting (Open)
         self.up = False
@@ -68,16 +82,43 @@ class Popup:
         live = {spell(s) for s in asking}
         self.spells &= live
         self.on &= live
+        self.covered &= live
         arrived = False
         for s in asking:
             if spell(s) in self.spells:
                 continue
             self.spells.add(spell(s))
-            if self.panel_open() or in_view(s, self.sessions.title(s)[0]):
-                continue  # you're looking at it already
+            if self.panel_open():
+                self.covered.add(spell(s))
+                continue  # it lists them
+            seen = in_view(s, self.sessions.title(s)[0])
+            if seen:
+                if seen == LOOKING:
+                    self.covered.add(spell(s))
+                continue  # you're looking at it already, or at a film
             self.on.add(spell(s))
+            self.covered.add(spell(s))
             arrived = True
         self.render([s for s in asking if spell(s) in self.on], arrived)
+
+    def covers(self, note) -> bool | None:
+        """For the notification center (its quiet()): whether this notification is Claude
+        Code asking about a session this has covered already. None: it's Claude Code asking,
+        but not about one of those yet (its status file may come in just after, so the
+        center asks once more a moment later)."""
+        who = f"{note.app_id} {note.app}".lower()
+        if "ghostty" in who:
+            vscode = False
+        elif "vscode" in who or "visual studio code" in who or note.app_id.lower() in ("code", "code-oss"):
+            vscode = True
+        else:
+            return False
+        if not ASKING.search(f"{note.summary} {note.body}"):
+            return False
+        if any(spell(s) in self.covered for s in self.sessions.list
+               if s.status == WAITING and s.vscode == vscode):
+            return True
+        return None
 
     def later(self) -> None:
         """Put them all off (Later, or the panel opening)."""

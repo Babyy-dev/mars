@@ -12,8 +12,11 @@ cliphist wl-clipboard libnotify
 wireplumber brightnessctl pavucontrol
 # dotfiles plumbing
 stow python
-# fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only)
+# fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
+#  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
+#  as in Claude Code's VS Code chat: Noto Sans Mono, Adwaita Mono, Noto Sans Mono CJK)
 otf-geist-mono-nerd
+noto-fonts adwaita-fonts noto-fonts-cjk
 aur: otf-geist
 # screenshots, recording, overview fallback
 grim slurp

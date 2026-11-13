@@ -10,7 +10,7 @@ each time the launcher opens, and dropped when it closes. Nothing runs in betwee
   code, projects       the recent ones (code stow, vsc stow: the same as stow)
 
 A project with its window open has the running dot: Enter goes to that window
-(window.title is the project's name, settings.json), otherwise Enter opens it.
+(its window title starts with the project's name, settings.json), otherwise Enter opens it.
 Shift+Enter opens a terminal in it."""
 
 import json
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from mars_shell.shared.apps import VSCODE, find
+from mars_shell.shared.apps import VSCODE, find, vscode_title, vscode_windows
 from mars_shell.shared.spawn import launch
 
 from .apps import focus
@@ -111,16 +111,15 @@ class Projects:
             p.used = t
             self.projects.append(p)
         self.projects.sort(key=lambda p: -p.used)
-        # a window is a project's when its title is the project's name (window.title is
-        # "${rootName}"); two projects with one name: the one used last
+        # a window is a project's when its title starts with the project's name (window.title
+        # is "${rootName}${separator}${activeEditorShort}"); two projects with one name: the
+        # one used last
         self.open = {}
         self.claimed = set()
-        for w in windows:
-            if (w.get("class") or "").lower() != "code":
-                continue
-            title = w.get("title") or ""
+        for w in vscode_windows(windows):
+            folder, _tab = vscode_title(w.get("title") or "")
             for p in self.projects:
-                if p.uri not in self.open and (title == p.name or title.startswith(p.name + " [")):
+                if p.uri not in self.open and folder == p.name:
                     self.open[p.uri] = w
                     self.claimed.add(f"window:{w['address']}")
                     break

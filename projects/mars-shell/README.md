@@ -27,6 +27,7 @@ mars_shell/
                  whose height springs to its rows), and the rules
     rows.py      settings-style groups of rows (Group, Row), badges, Pages (sub-pages)
     spinner.py   the "working on it" arc (use it, not Gtk.Spinner: see its docstring)
+                 and GlyphSpinner, a glyph stepping through frames (Claude's working mark)
     marquee.py   one line of text that scrolls through itself when it's too long (the
                  bar's song title)
     loader.py    the "this takes a while" dots, ending in a check or a "!" (the setup sheet)
@@ -65,7 +66,8 @@ mars_shell/
 which is what systemd units call.
 
 `dev/` is for trying a panel out of your way: `dev/dev up` puts a private host on a headless
-output (no keyboard on any layer, so it can't take your typing), `dev/dev send open inbox`
+output (no keyboard on any layer, and its window may never take focus, so neither can take
+your typing), `dev/dev send open inbox`
 talks to it, `dev/dev shot` pictures it, `dev/dev down` takes it all away; `dev/fake_inbox.py`
 is a stand-in inbox daemon with made-up chats, for every state of the inbox without an account.
 
@@ -111,7 +113,8 @@ it to `shared/` as a variant and let the panel opt in.
   are Title Case, 12 px semibold, secondary color.
 - **Color:** selection and focus are a soft tint of @fg. @accent means "on" (switches,
   checks, a connected badge, a primary button, the caret). @orange means "waiting on you" (a Claude
-  session asking). The tints are tokens: HOVER
+  session asking). Claude's working mark in the Claude panel is its own #D97757, as
+  Claude Code draws it. The tints are tokens: HOVER
   (added to a resting fill), HOVER_BARE (a bare control), FILL, SELECTED (chosen, or
   pressed), TRACK_ALPHA (a level's empty part), QUIET_ALPHA (disabled, vacant).
 - **Motion:** only `shared/motion.py`: springs with named feels (spring.py; never raw

@@ -31,9 +31,12 @@
     "typescript.surveys.enabled": false,
     "update.mode": "none",
     "window.customTitleBarVisibility": "windowed",
-    // just the project: the title bar shows this too, and the launcher's open-window
-    // match reads it from Hyprland
-    "window.title": "${rootName}",
+    // the project and the active tab ("stow · panel.py"): the title bar shows this too,
+    // and mars-shell reads it from Hyprland (shared/apps.py vscode_title): the launcher
+    // finds a project's open window by it, and the Claude panel which window shows a
+    // chat (a chat's tab is its title), and whether you're looking at it
+    "window.title": "${rootName}${separator}${activeEditorShort}",
+    "window.titleSeparator": " · ",
     // no minimise/maximise/close (Electron draws them, out of CSS's reach): windows tile
     "window.controlsStyle": "hidden",
     "json.schemaDownload.trustedDomains": {

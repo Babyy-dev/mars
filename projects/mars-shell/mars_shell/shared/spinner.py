@@ -6,11 +6,16 @@ picture Presence renders of a panel while it springs in (shared/motion.py) advan
 clock off the frame clock; the SVG then sees time go backward ("gtk_svg_advance: time
 went backward") and stops for good, so a spinner that was there as the panel opened sat
 frozen. This one is a stroked arc turned on the frame clock (motion.Ticker), only while
-it is spinning and on screen."""
+it is spinning and on screen.
+
+GlyphSpinner: the same drop-in, a glyph that steps through frames, for something with a
+"working" mark of its own (Claude's). Stepped, not moving, so a timer (one wake per frame,
+not 120 a second), only while spinning and on screen. A fixed box (CSS), each glyph drawn
+centred in it, so nothing around it moves as they change."""
 
 import math
 
-from gi.repository import Graphene, Gsk, Gtk
+from gi.repository import GLib, Graphene, Gsk, Gtk
 
 from .motion import Ticker
 
@@ -81,3 +86,68 @@ class Spinner(Gtk.Widget):
 
 
 Spinner.set_css_name("spinner")
+
+
+class GlyphSpinner(Gtk.Widget):
+    """frames: the whole cycle, in order. start: the frame it starts on (rows beside each
+    other start apart, so they don't all pulse together). Its size is its CSS min-width
+    and min-height only: the glyph is drawn centred on its ink, never measured, so a wide
+    or tall frame can't move what's around it."""
+
+    __gtype_name__ = "MarsGlyphSpinner"
+
+    def __init__(self, frames, frame_ms: int = 120, spinning: bool = False, start: int = 0, **kw):
+        super().__init__(**kw)
+        self.add_css_class("glyphs")
+        self.frames = list(frames)
+        self.frame_ms = frame_ms
+        self.i = start % len(self.frames)
+        self.timer = 0
+        self.spinning = False
+        self.layouts = {}  # frame -> Pango layout, built once
+        self.connect("map", lambda _w: self.sync())
+        self.connect("unmap", lambda _w: self.sync())
+        self.set_spinning(spinning)
+
+    def set_spinning(self, spinning: bool) -> None:
+        self.spinning = bool(spinning)
+        self.sync()
+
+    def get_spinning(self) -> bool:
+        return self.spinning
+
+    def sync(self) -> None:
+        want = self.spinning and self.get_mapped()
+        if want and not self.timer:
+            self.timer = GLib.timeout_add(self.frame_ms, self.on_step)
+        elif not want and self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        self.queue_draw()
+
+    def on_step(self) -> bool:
+        self.i = (self.i + 1) % len(self.frames)
+        self.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def do_css_changed(self, change) -> None:
+        Gtk.Widget.do_css_changed(self, change)
+        self.layouts.clear()  # the font may have changed
+
+    def do_snapshot(self, snap) -> None:
+        if not self.spinning:
+            return
+        frame = self.frames[self.i]
+        layout = self.layouts.get(frame)
+        if layout is None:
+            layout = self.layouts[frame] = self.create_pango_layout(frame)
+        ink, _logical = layout.get_pixel_extents()
+        x = (self.get_width() - ink.width) / 2 - ink.x
+        y = (self.get_height() - ink.height) / 2 - ink.y
+        snap.save()
+        snap.translate(Graphene.Point().init(x, y))
+        snap.append_layout(layout, self.get_color())
+        snap.restore()
+
+
+GlyphSpinner.set_css_name("spinner")

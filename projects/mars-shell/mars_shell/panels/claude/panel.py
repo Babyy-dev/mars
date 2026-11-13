@@ -3,7 +3,7 @@ out of the bar's Claude icon.
 
   asking      a permission or a question, the longest waiting first     orange, its badge
   finished    done with its turn, and you haven't looked yet            orange, a check
-  working     busy, the latest first                                    a spinner
+  working     busy, the latest first                                    Claude's own spinner, orange, before its step
   done        finished and seen, the latest first
 
 A row is the session's title (yours, or the one Claude gave it), what it's doing for how
@@ -30,7 +30,7 @@ from gi.repository import Gtk
 from mars_shell.panel import Panel
 from mars_shell.shared.motion import Grow
 from mars_shell.shared.rows import Group, Row, box, label
-from mars_shell.shared.spinner import Spinner
+from mars_shell.shared.spinner import GlyphSpinner
 from mars_shell.shared.tokens import QUIET_ALPHA, STATE_MS, TERTIARY_ALPHA
 from mars_shell.shared.window import popover
 
@@ -47,6 +47,12 @@ PROMPT_MAX = 280      # characters of your last message in a row's tooltip
 GLYPH_PERMISSION = "\U000F0BC4"  # a shield with a key
 GLYPH_QUESTION = "\U000F1738"    # a speech bubble with a question mark
 GLYPH_FINISHED = "\U000F012C"    # a check
+# Claude Code's own "working" mark (its VS Code chat, 2.1): out and back, 120 ms a frame,
+# in monospace (these are the fonts that resolves to per glyph), 1.5x its text, #D97757
+WORKING_FRAMES = list("·✢*✶✻✽") + list("✽✻✶*✢·")
+WORKING_FONT = "'Noto Sans Mono', 'Adwaita Mono', 'Noto Sans Mono CJK KR', monospace"
+WORKING_COLOR = "#D97757"
+WORKING_SPREAD = 7    # frames between one working row's mark and the next (coprime with 12)
 
 CSS = f"""
 .hero {{ margin: 4px 4px 12px 8px; }}
@@ -54,6 +60,7 @@ CSS = f"""
 .hero.quiet clawd {{ color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .hero.needs clawd {{ color: @orange; }}
 .row.needs .sub {{ color: @orange; }}
+.row spinner.glyphs {{ color: {WORKING_COLOR}; font-family: {WORKING_FONT}; }}
 .vacant {{ min-height: 120px; }}
 .vacant clawd {{ color: alpha(@fg, {QUIET_ALPHA}); margin-bottom: 12px; }}
 /* the pop-up (popup.py): its own layer, styled from here */
@@ -75,6 +82,9 @@ class ClaudePanel(Panel):
         self.one_place = False        # all in one folder: the header says it, not each row
         self.asked = (self.sessions.asked, self.sessions.questions)  # (Clawd jumps, waves)
         self.popup = Popup(host, self.sessions, lambda: self.shown)  # (popup.py)
+        notes = host.panel("notifications")  # what Claude Code says by notification, it says
+        if notes is not None and hasattr(notes, "quiet"):
+            notes.quiet(self.popup.covers)
 
     # ── building ──
 
@@ -164,8 +174,13 @@ class ClaudePanel(Panel):
         self.group.clear()
         self.rows = []
         now = time.time()
+        working = 0
         for i, s in enumerate(sessions):
-            row = Row("", icon=app_icon(s), sub="", size="tall", trail=self.trail(s),
+            mark = None
+            if self.working(s):
+                mark = GlyphSpinner(WORKING_FRAMES, spinning=True, start=working * WORKING_SPREAD)
+                working += 1
+            row = Row("", icon=app_icon(s), sub="", size="tall", trail=self.trail(s), sub_lead=mark,
                       on_click=lambda i=i: self.go(*self.rows[i]) if i < len(self.rows) else None)
             if s.needs_you:
                 row.widget.add_css_class("needs")
@@ -197,9 +212,12 @@ class ClaudePanel(Panel):
         if s.unseen:
             return label(GLYPH_FINISHED, "badge", "attention", xalign=0.5,
                          tooltip_text="Finished · right-click to mark it seen")
-        if s.status == BUSY:
-            return Spinner(True)
         return None
+
+    @staticmethod
+    def working(s) -> bool:
+        """Busy, and nothing to show in its place (its trail is the badge for one that needs you)."""
+        return s.status == BUSY and not s.unseen
 
     def show_summary(self) -> None:
         n = len(self.sessions.list)

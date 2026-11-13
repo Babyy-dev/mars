@@ -1,6 +1,7 @@
 """The notification center (SUPER+Q, the bar's logo) and everything that happens to a
 notification: the D-Bus server hands it here, it's toasted (unless Do Not Disturb, or
-the center is open), kept in the history, and acted on.
+the center is open), kept in the history, and acted on. Unless another panel shows it
+already (quiet()): then it's let go at once, neither toasted nor kept.
 
   mars-shell toggle notifications                 the center
   mars-shell send notifications dismiss-latest    the newest toast (SUPER+,)
@@ -13,7 +14,7 @@ action; swipe it sideways, right-click it or hover and click its x to dismiss it
 
 import subprocess
 
-from gi.repository import Gdk, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from mars_shell.panel import Panel
 from mars_shell.shared.elastic import elastic
@@ -24,10 +25,11 @@ from mars_shell.shared.window import popover
 
 from .card import GLYPH_BELL, Card
 from .model import CRITICAL, DEFAULT_TIMEOUT, HISTORY_MAX, NORMAL, Note, load_dnd, save_dnd
-from .server import DISMISSED, Server
+from .server import DISMISSED, EXPIRED, Server
 from .toasts import WIDTH, Toasts
 
 GLYPH_MOON = "\U000F0594"
+QUIET_WAIT_MS = 300  # how long a "maybe" (see quiet()) holds a notification back
 GLYPH_CLEAR = "\U000F0156"
 CENTER_HEIGHT = 640  # px, most the list takes before it scrolls
 
@@ -80,6 +82,7 @@ class NotificationsPanel(Panel):
         self.server = None
         self.toasts = None
         self.cards = []          # the center's cards, while it's open
+        self.quieters = []       # see quiet()
 
     # ── startup: the bus name and the toasts exist from the host's start ──
 
@@ -158,7 +161,36 @@ class NotificationsPanel(Panel):
 
     # ── arriving and leaving ──
 
-    def notify(self, note, replaced: bool):
+    def quiet(self, fn) -> None:
+        """For a panel that shows some notifications' news itself (the Claude pop-up, for
+        Claude Code's own "Claude needs your permission"). fn(note) says: True, it's shown
+        already (then the notification goes at once, neither toasted nor kept), False, or
+        None, maybe (it's the kind, but what it's about hasn't reached the panel yet: it's
+        asked again QUIET_WAIT_MS later, and then a maybe is a no)."""
+        self.quieters.append(fn)
+
+    def quieted(self, note, again: bool) -> bool | None:
+        verdicts = []
+        for fn in self.quieters:
+            try:
+                verdicts.append(fn(note))
+            except Exception as e:  # a broken quieter mustn't eat notifications
+                print(f"mars-shell: notifications: quieter: {e!r}", flush=True)
+        if True in verdicts:
+            return True
+        return None if not again and None in verdicts else False
+
+    def notify(self, note, replaced: bool, again: bool = False):
+        if again and note.id not in self.server.live:
+            return  # closed by its app while held back
+        quiet = self.quieted(note, again)
+        if quiet is None:
+            GLib.timeout_add(QUIET_WAIT_MS, lambda: self.notify(note, replaced, again=True) and False)
+            return
+        if quiet:
+            self.forget(note.id)  # (what it replaced too)
+            self.server.closed(note.id, EXPIRED)
+            return
         old = next((i for i, n in enumerate(self.history) if n.id == note.id), None)
         if old is not None:
             self.history.pop(old)

@@ -24,6 +24,28 @@ def by_class(apps: list[Gio.DesktopAppInfo]) -> dict[str, Gio.DesktopAppInfo]:
 
 # VS Code's entry, by every name it has shipped under (1.146 renamed code.desktop)
 VSCODE = ("com.microsoft.VSCode.desktop", "code.desktop", "code-oss.desktop", "visual-studio-code.desktop")
+# ... and its windows' class (lowercase): 1.146 took the new entry's name for it too
+VSCODE_CLASSES = {"com.microsoft.vscode", "code", "code-oss", "vscodium"}
+# window.title is "${rootName}${separator}${activeEditorShort}" (vscode/.../settings.json),
+# with this separator: "stow · panel.py", and a Claude chat's tab is the chat's title
+VSCODE_SEPARATOR = " · "
+
+
+def vscode_windows(windows: list[dict]) -> list[dict]:
+    """The VS Code windows among Hyprland's clients."""
+    return [w for w in windows if (w.get("class") or "").lower() in VSCODE_CLASSES]
+
+
+def vscode_title(title: str) -> tuple[str, str]:
+    """(folder, active tab) from a VS Code window's title: "stow · panel.py" -> ("stow",
+    "panel.py"), "stow" -> ("stow", ""). VS Code's default title ("panel.py - stow -
+    Visual Studio Code") reads too."""
+    title = title.strip()
+    if title.endswith(" - Visual Studio Code"):
+        parts = title.split(" - ")[:-1]
+        return parts[-1], " - ".join(parts[:-1])
+    folder, _, tab = title.partition(VSCODE_SEPARATOR)
+    return folder.split(" [", 1)[0], tab  # (" [Extension Development Host]" and such)
 
 
 def find(*ids: str) -> Gio.DesktopAppInfo | None:

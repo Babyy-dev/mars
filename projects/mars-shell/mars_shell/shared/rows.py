@@ -54,7 +54,7 @@ button.badge.on:hover {{ background-color: shade(@accent, 1.08); }}
 .trail  {{ margin-left: 10px; }}
 /* Geist's 13 px line box is 17 px tall (title + sub: 33): centred in an even row (32/36/48)
    the half pixel left over is floored, and text sits ~0.5 px high. Measured back to ~0. */
-.row > box > label, .row > .value, .row > .check, .row > .lead:not(.badge):not(.flag),
+.row > box > label, .row > box > box > .sub, .row > .value, .row > .check, .row > .lead:not(.badge):not(.flag),
 .row .chev {{ transform: translateY(0.5px); }}
 
 .header {{ margin: 14px 10px 6px; }}
@@ -65,6 +65,10 @@ button.badge.on:hover {{ background-color: shade(@accent, 1.08); }}
 spinner {{ min-width: 14px; min-height: 14px; color: alpha(@fg, 0.55); }}
 .headerbox spinner {{ margin-right: 5px; }}
 .row spinner {{ margin-left: 8px; }}
+.row spinner.sublead {{ margin: 0 4px 0 0; min-height: 0; }}
+/* a GlyphSpinner is a fixed box (it never measures its glyph); 1.5x the text it leads */
+spinner.glyphs {{ min-width: 21px; font-size: 21px; }}
+.row spinner.glyphs.sublead {{ min-width: 18px; font-size: 18px; }}
 .footer {{ font-size: {SECONDARY}px; color: alpha(@fg, {SECONDARY_ALPHA}); margin: 6px 10px 0; }}
 /* a row's value being edited where it is (InlineEdit): the same text, in a field */
 .row text.inline {{
@@ -120,10 +124,11 @@ class Group:
 
 class Row:
     """lead | title over sub | value | check | extra | trail | chevron. Parts left as None
-    aren't there. The lead is a glyph (lead), or an app's icon (icon). value_cls: extra classes for the value ("num" for one that changes)."""
+    aren't there. The lead is a glyph (lead), or an app's icon (icon). value_cls: extra classes for the value ("num" for one that changes).
+    sub_lead: a small widget at the start of the sub's line (a spinner: "✳ Running the tests")."""
 
     def __init__(self, title: str = "", *, lead: str | None = None, lead_cls: str = "", icon=None,
-                 sub: str | None = None,
+                 sub: str | None = None, sub_lead: Gtk.Widget | None = None,
                  value: str | None = None, trail: Gtk.Widget | None = None, chevron: bool = False,
                  check: bool = False, extra: Gtk.Widget | None = None, size: str = "",
                  title_cls: tuple = (), value_cls: tuple = (), on_click=None):
@@ -142,8 +147,15 @@ class Row:
         text.append(self.title)
         self.sub = None
         if sub is not None:
-            self.sub = label(sub, "sub", ellipsize=END)
-            text.append(self.sub)
+            self.sub = label(sub, "sub", ellipsize=END, hexpand=True, xalign=0)
+            if sub_lead is not None:
+                sub_lead.add_css_class("sublead")
+                line = box(False)
+                line.append(sub_lead)
+                line.append(self.sub)
+                text.append(line)
+            else:
+                text.append(self.sub)
         self.widget.append(text)
         self.value = None
         if value is not None:

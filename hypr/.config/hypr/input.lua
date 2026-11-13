@@ -36,3 +36,4 @@ hl.window_rule({ match = { initial_title = "Ghostty" }, scroll_touchpad = 0.8 })
 hl.window_rule({ match = { initial_title = "VSCodium" }, scroll_touchpad = 1.25 })
 hl.window_rule({ match = { initial_class = "code-oss" }, scroll_touchpad = 1.25 })
 hl.window_rule({ match = { initial_class = "Code" }, scroll_touchpad = 1.25 })
+hl.window_rule({ match = { initial_class = "com.microsoft.VSCode" }, scroll_touchpad = 1.25 }) -- 1.146+
