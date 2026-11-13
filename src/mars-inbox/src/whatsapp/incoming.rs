@@ -9,9 +9,10 @@ use whatsapp_rust::Client;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
+use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::waproto::codec;
 
-use super::{APP, LOOKUP, Wa, calls, is_group, kept, media, mentions, now_secs, presence};
+use super::{APP, LOOKUP, Wa, calls, is_group, kept, media, mentions, now_secs, polls, presence, stories};
 use crate::bus::State;
 use crate::notify::{self, Notification};
 use crate::store::{Message, preview, status};
@@ -43,6 +44,8 @@ pub const KINDS: &[EventKind] = &[
     EventKind::ChatPresence,
     EventKind::Presence,
     EventKind::DeleteMessageForMeUpdate,
+    EventKind::UndecryptableMessage,
+    EventKind::StarUpdate,
 ];
 
 /// The kind of a message and the line that stands for it; `None` for what isn't a message
@@ -100,10 +103,8 @@ pub fn summary(message: &wa::Message) -> Option<(&'static str, String)> {
     if base.contacts_array_message.as_option().is_some() {
         return Some(("contact", "Contacts".to_string()));
     }
-    for poll in [&base.poll_creation_message, &base.poll_creation_message_v2, &base.poll_creation_message_v3] {
-        if let Some(poll) = poll.as_option() {
-            return Some(("poll", with("Poll", poll.name.as_deref())));
-        }
+    if let Some(poll) = polls::creation(message) {
+        return Some(("poll", with("Poll", poll.name.as_deref())));
     }
     None
 }
@@ -119,6 +120,17 @@ fn quoted(message: &wa::Message) -> String {
 
 fn has_media(kind: &str) -> bool {
     matches!(kind, "image" | "video" | "voice" | "audio" | "document" | "sticker")
+}
+
+/// Whether the whole message is kept (`raw`): media to fetch, and whatever shows more than
+/// its line (a place, a contact, a poll, a link's preview).
+fn keeps(kind: &str, message: &wa::Message) -> bool {
+    has_media(kind)
+        || matches!(kind, "location" | "contact" | "poll")
+        || message.get_base_message().extended_text_message.as_option().is_some_and(|text| {
+            text.title.as_deref().is_some_and(|title| !title.is_empty())
+                || text.matched_text.as_deref().is_some_and(|url| !url.is_empty())
+        })
 }
 
 /// The id a message's chat is kept under, with whatever was kept under its other id
@@ -150,6 +162,9 @@ fn sender_name(wa: &Wa, sender: &str, push_name: &str, group: bool) -> String {
 
 pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
     let source = &ctx.info.source;
+    if source.chat.is_status_broadcast() {
+        return stories::on_post(wa, &ctx.client, &ctx.info, &ctx.message).await;
+    }
     if !kept(&source.chat) {
         return;
     }
@@ -163,7 +178,36 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
     let fresh = now_secs() - ctx.info.timestamp.timestamp() <= STALE.as_secs() as i64;
 
     if let Some(protocol) = base.protocol_message.as_option() {
+        use wa::message::protocol_message::Type;
+        if protocol.r#type == Some(Type::EPHEMERAL_SETTING) {
+            let who = if source.is_from_me { "You".to_string() } else { sender_name(wa, &sender, push_name, source.is_group) };
+            let text = super::info::timer_notice(&who, protocol.ephemeral_expiration.unwrap_or(0));
+            keep(wa, &ctx.client, &ctx.info, &chat, &wa::Message::default(), "notice", text).await;
+        }
         return on_protocol(wa, &chat, protocol).await;
+    }
+    if let Some(pin) = base.pin_in_chat_message.as_option() {
+        use wa::message::pin_in_chat_message::Type;
+        let Some(target) = pin.key.as_option().and_then(|key| key.id.as_deref()) else { return };
+        let ts = ctx.info.timestamp.timestamp();
+        let who = if source.is_from_me { "You".to_string() } else { sender_name(wa, &sender, push_name, source.is_group) };
+        let (until, said) = if pin.r#type == Some(Type::UNPIN_FOR_ALL) {
+            (0, format!("{who} unpinned a message"))
+        } else {
+            let lasts = ctx
+                .message
+                .message_context_info
+                .as_option()
+                .and_then(|info| info.message_add_on_duration_in_secs)
+                .map_or(super::pins::DEFAULT_S, i64::from);
+            (ts + lasts, format!("{who} pinned a message"))
+        };
+        let _ = wa.store.set_pin(&chat, target, until, ts);
+        return super::pins::tell(wa, &chat, &ctx.info.id.to_string(), ts, &said).await;
+    }
+    if let Some(update) = base.poll_update_message.as_option() {
+        let ts_ms = ctx.info.timestamp.timestamp_millis();
+        return polls::on_vote(wa, &ctx.client, &chat, &source.sender, source.is_from_me, update, ts_ms).await;
     }
     if let Some(reaction) = base.reaction_message.as_option() {
         // A reaction is kept on its message, not as one; only one to something of ours calls for you.
@@ -183,55 +227,124 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
         }
         return;
     }
-    let Some((kind, text)) = summary(&ctx.message) else {
+    if let Some(seconds) = ctx.ephemeral_expiration {
+        let _ = wa.store.set_expiration(&chat, source.is_group, seconds);
+    }
+    // A photo of an album comes wrapped as the album's child: it is shown as itself.
+    let child = album_child(&ctx.message);
+    let message = child.as_deref().unwrap_or(&ctx.message);
+    let Some((kind, text)) = summary(message) else {
         return;
     };
-    let id = ctx.info.id.to_string();
-    let raw = has_media(kind).then(|| codec::message_to_vec(&ctx.message));
+    keep(wa, &ctx.client, &ctx.info, &chat, message, kind, text).await;
+}
+
+/// The photo or video an album's message carries, unwrapped, with the album it's in (where
+/// that's said on the wrapper, it's moved onto the photo: the photo is what's kept).
+fn album_child(message: &wa::Message) -> Option<std::borrow::Cow<'_, wa::Message>> {
+    let child = message.associated_child_message.as_option()?.message.as_option()?;
+    let association = |m: &wa::Message| {
+        m.message_context_info.as_option().and_then(|c| c.message_association.as_option()).cloned()
+    };
+    match (association(child), association(message)) {
+        (None, Some(outer)) => {
+            let mut child = child.clone();
+            let mut context = child.message_context_info.as_option().cloned().unwrap_or_default();
+            context.message_association = whatsapp_rust::buffa::MessageField::some(outer);
+            child.message_context_info = whatsapp_rust::buffa::MessageField::some(context);
+            Some(std::borrow::Cow::Owned(child))
+        }
+        _ => Some(std::borrow::Cow::Borrowed(child)),
+    }
+}
+
+/// The album a photo or video was sent in (the id of the album's own message), or "".
+pub fn album_of(message: &wa::Message) -> String {
+    use wa::message_association::AssociationType;
+    message
+        .message_context_info
+        .as_option()
+        .and_then(|c| c.message_association.as_option())
+        .filter(|a| a.association_type == Some(AssociationType::MEDIA_ALBUM))
+        .and_then(|a| a.parent_message_key.as_option())
+        .and_then(|key| key.id.clone())
+        .unwrap_or_default()
+}
+
+/// A message to show: kept, told to the shell, and announced if it calls for you.
+async fn keep(
+    wa: &Arc<Wa>,
+    client: &Arc<Client>,
+    info: &MessageInfo,
+    chat: &str,
+    content: &wa::Message,
+    kind: &'static str,
+    text: String,
+) {
+    let source = &info.source;
+    let sender = source.sender.to_non_ad_string();
+    let push_name = info.push_name.as_str();
+    let fresh = now_secs() - info.timestamp.timestamp() <= STALE.as_secs() as i64;
+    let id = info.id.to_string();
+    let raw = keeps(kind, content).then(|| codec::message_to_vec(content));
     let message = Message {
-        chat: &chat,
+        chat,
         id: &id,
         sender: &sender,
         sender_name: push_name,
         from_me: source.is_from_me,
-        ts: ctx.info.timestamp.timestamp(),
+        ts: info.timestamp.timestamp(),
         kind,
         text: &text,
-        quoted: &quoted(&ctx.message),
+        quoted: &quoted(content),
         status: status::SENT,
         raw: raw.as_deref(),
     };
-    let viewing = wa.on_screen(&chat);
+    let viewing = wa.on_screen(chat);
     match wa.store.add_message(&message, source.is_group, true) {
         Ok(true) => {}
         Ok(false) => return,
         Err(e) => return error!("storing a message: {e}"),
     }
     // One that names you (in a group: or everyone, or answers you) reaches you even muted.
-    let for_you = !source.is_from_me && mentions::names_you(&ctx.client, &ctx.message, source.is_group);
+    let for_you = !source.is_from_me && mentions::names_you(client, content, source.is_group);
     if for_you && !viewing {
-        let _ = wa.store.set_mentioned(&chat);
+        let _ = wa.store.set_mentioned(chat);
     }
-    if let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(&chat, &id)) {
-        bus.message(&chat, shown).await;
+    if let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(chat, &id)) {
+        bus.message(chat, shown).await;
+    }
+    if kind == "notice" {
+        return;  // (a line about the chat: nothing to fetch, nobody to tell)
     }
     if source.is_from_me {
         // Answered from the phone: whatever we were showing for this chat is seen.
-        wa.notes.forget(&chat).await;
+        wa.notes.forget(chat).await;
     }
-    if raw.is_some() && fresh && media::fetch_unasked(&ctx.message) {
+    if raw.is_some() && fresh && media::fetch_unasked(content) {
         // A small photo is fetched now, so it's there when the chat is opened.
-        let (wa, chat, id) = (wa.clone(), chat.clone(), id.clone());
+        let (wa, chat, id) = (wa.clone(), chat.to_string(), id.clone());
         // (the message is announced again once it has it)
         tokio::spawn(async move {
-            let _ = media::fetch(&wa, &chat, &id).await;
+            let _ = media::fetch(&wa, &chat, &id, false).await;
         });
     }
-    if source.is_from_me || !fresh || viewing || (wa.store.muted(&chat) && !for_you) {
+    if source.is_from_me || !fresh || viewing || (wa.store.muted(chat) && !for_you) {
         return;
     }
     let who = sender_name(wa, &sender, push_name, source.is_group);
-    announce(wa, &ctx.client, &chat, source.is_group, &who, wa.store.named(&text, source.is_group)).await;
+    announce(wa, client, chat, source.is_group, &who, wa.store.named(&text, source.is_group)).await;
+}
+
+/// A message WhatsApp keeps from linked devices (a view-once photo, video or voice
+/// message): only that there is one reaches us, and it is shown as that.
+pub async fn on_unavailable(wa: &Arc<Wa>, client: &Arc<Client>, info: &MessageInfo) {
+    if !kept(&info.source.chat) {
+        return;
+    }
+    let chat = chat_id(wa, client, &info.source).await;
+    let text = "View-once message: open it on your phone".to_string();
+    keep(wa, client, info, &chat, &wa::Message::default(), "once", text).await;
 }
 
 /// A notification for `chat`: a person's is titled with their name, a group's with the
@@ -262,6 +375,13 @@ async fn group_name(wa: &Wa, client: &Client, chat: &Jid) -> Option<String> {
 /// A message about another message: it was deleted for everyone, or edited.
 async fn on_protocol(wa: &Wa, chat: &str, protocol: &wa::message::ProtocolMessage) {
     use wa::message::protocol_message::Type;
+    if protocol.r#type == Some(Type::EPHEMERAL_SETTING) {
+        let _ = wa.store.set_expiration(chat, is_group(chat), protocol.ephemeral_expiration.unwrap_or(0));
+        if let (Some(bus), Ok(Some(changed))) = (wa.bus(), wa.store.chat(chat)) {
+            bus.chat_changed(&changed.id).await;
+        }
+        return;
+    }
     let Some(target) = protocol.key.as_option().and_then(|key| key.id.as_deref()) else { return };
     match protocol.r#type {
         Some(Type::REVOKE) => super::actions::revoked(wa, chat, target).await,
@@ -313,8 +433,17 @@ pub async fn know_number(wa: &Wa, client: &Client, lid: &str) {
 /// Stores a chunk of history; returns the chats it touched.
 async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyhow::Result<Vec<String>> {
     let mut chats = Vec::new();
+    stories::from_history(wa, client, &history.status_v3_messages).await;
     for conversation in &history.conversations {
         let Ok(jid) = conversation.id.parse::<Jid>() else { continue };
+        if jid.is_status_broadcast() {
+            // the day's Status posts, asked of the phone (MoreHistory on status@broadcast)
+            let posts: Vec<wa::WebMessageInfo> = conversation.messages.iter().filter_map(|e| e.message.as_option().cloned()).collect();
+            info!("history: {} Status posts from the phone", posts.len());
+            stories::from_history(wa, client, &posts).await;
+            chats.push(conversation.id.clone());
+            continue;
+        }
         if !kept(&jid) {
             continue;
         }
@@ -333,6 +462,9 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
             muted,
             conversation.archived,
         )?;
+        if let Some(seconds) = conversation.ephemeral_expiration {
+            wa.store.set_expiration(chat, group, seconds)?;
+        }
         if let Some(pinned) = conversation.pinned {
             wa.store.set_pinned(chat, group, i64::from(pinned))?;
         }
@@ -347,6 +479,8 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
             let (Some(key), Some(message)) = (info.key.as_option(), info.message.as_option()) else {
                 continue;
             };
+            let child = album_child(message);
+            let message = child.as_deref().unwrap_or(message);
             let (Some(id), Some((kind, text))) = (key.id.as_deref(), summary(message)) else {
                 continue;
             };
@@ -361,7 +495,11 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
                 None if from_me => String::new(),
                 None => chat.to_string(),
             };
-            let raw = has_media(kind).then(|| codec::message_to_vec(message));
+            let raw = if kind == "poll" {
+                Some(polls::with_secret(message, info.message_secret.as_deref()))
+            } else {
+                keeps(kind, message).then(|| codec::message_to_vec(message))
+            };
             let message = Message {
                 chat,
                 id,
@@ -376,6 +514,9 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
                 raw: raw.as_deref(),
             };
             wa.store.add_message(&message, group, false)?;
+            if kind == "poll" {
+                polls::from_history(wa, client, chat, id, &info.poll_updates).await;
+            }
             for reaction in &info.reactions {
                 let Some(emoji) = reaction.text.as_deref() else { continue };
                 let from_me = reaction.key.as_option().is_some_and(|key| key.from_me == Some(true));
@@ -463,6 +604,25 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
             }
             return;
         }
+        Event::Receipt(receipt) if receipt.source.chat.is_status_broadcast() => {
+            let ids: Vec<String> = receipt.message_ids.iter().map(|id| id.to_string()).collect();
+            match receipt.r#type {
+                // one of theirs, seen on the phone
+                ReceiptType::ReadSelf | ReceiptType::PlayedSelf => stories::seen_elsewhere(wa, &ids).await,
+                // one of ours, seen by someone
+                ReceiptType::Read | ReceiptType::Played | ReceiptType::Delivered if !receipt.source.is_from_me => {
+                    let what = match receipt.r#type {
+                        ReceiptType::Delivered => status::DELIVERED,
+                        ReceiptType::Read => status::READ,
+                        _ => status::PLAYED,
+                    };
+                    let viewer = wa.canon(client, &receipt.source.sender).await;
+                    stories::saw_ours(wa, &viewer, &ids, what, receipt.timestamp.timestamp());
+                }
+                _ => {}
+            }
+            return;
+        }
         Event::Receipt(receipt) => {
             let chat = wa.canon(client, &receipt.source.chat).await;
             match receipt.r#type {
@@ -473,14 +633,30 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
                     chat
                 }
                 ReceiptType::Delivered | ReceiptType::Read | ReceiptType::Played => {
-                    // In a group one member's receipt isn't everyone's: it only ever says delivered.
-                    let reached = match receipt.r#type {
+                    // each person's own, for message info (in a group, the member's)
+                    let group = is_group(&chat);
+                    let who = if group { receipt.source.sender.to_non_ad_string() } else { chat.clone() };
+                    let what = match receipt.r#type {
                         ReceiptType::Delivered => status::DELIVERED,
-                        _ if is_group(&chat) => status::DELIVERED,
-                        _ => status::READ,
+                        ReceiptType::Read => status::READ,
+                        _ => status::PLAYED,
                     };
+                    let at = receipt.timestamp.timestamp();
+                    for id in &receipt.message_ids {
+                        let _ = wa.store.add_receipt(&chat, &id.to_string(), &who, what, at);
+                    }
+                    // In a group one member's receipt isn't everyone's: read once all have.
+                    let size = if group && what != status::DELIVERED { mentions::group_size(wa, &chat).await } else { None };
                     for id in &receipt.message_ids {
                         let id = id.to_string();
+                        let reached = match what {
+                            status::DELIVERED => status::DELIVERED,
+                            _ if !group => status::READ,
+                            _ => match size {
+                                Some(size) if wa.store.readers(&chat, &id).unwrap_or(0) >= size => status::READ,
+                                _ => status::DELIVERED,
+                            },
+                        };
                         if wa.store.set_status(&chat, &id, reached).unwrap_or(false)
                             && let Some(bus) = wa.bus()
                         {
@@ -515,9 +691,24 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
             return;
         }
         Event::GroupUpdate(update) => {
-            let GroupNotificationAction::Subject { subject, .. } = update.action.as_ref() else { return };
             let chat = update.group_jid.to_string();
-            let _ = wa.store.describe_chat(&chat, true, Some(subject), None, None, None);
+            match update.action.as_ref() {
+                GroupNotificationAction::Subject { subject, .. } => {
+                    let _ = wa.store.describe_chat(&chat, true, Some(subject), None, None, None);
+                }
+                // an admin changed the group's disappearing messages (0: off)
+                GroupNotificationAction::Ephemeral { expiration, .. } => {
+                    if wa.store.expiration(&chat) == *expiration {
+                        return;
+                    }
+                    let _ = wa.store.set_expiration(&chat, true, *expiration);
+                    let text = super::info::timer_notice("Someone", *expiration);
+                    let id = super::info::notice_id("timer");
+                    super::pins::tell(wa, &chat, &id, now_secs(), &text).await;
+                    return;
+                }
+                _ => return,
+            }
             chat
         }
         Event::PictureUpdate(update) => {
@@ -575,6 +766,24 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
         }
         Event::ChatPresence(update) => return presence::on_activity(wa, client, update).await,
         Event::Presence(update) => return presence::on_presence(wa, client, update).await,
+        Event::StarUpdate(update) => {
+            // starred or unstarred on another of our devices
+            let chat = wa.canon(client, &update.chat_jid).await;
+            let starred = update.action.starred == Some(true);
+            if wa.store.set_starred(&chat, &update.message_id, starred).unwrap_or(false)
+                && let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(&chat, &update.message_id))
+            {
+                bus.message(&chat, shown).await;
+            }
+            return;
+        }
+        Event::UndecryptableMessage(lost) => {
+            use whatsapp_rust::wacore::types::events::UnavailableType;
+            if lost.is_unavailable && matches!(lost.unavailable_type, UnavailableType::ViewOnce) {
+                on_unavailable(wa, client, &lost.info).await;
+            }
+            return;
+        }
         Event::DeleteMessageForMeUpdate(update) => {
             // Deleted on another of our devices, for us alone.
             let chat = wa.canon(client, &update.chat_jid).await;

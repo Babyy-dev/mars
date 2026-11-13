@@ -121,6 +121,23 @@ pub async fn mark(client: &Client, chat: &Jid, message: &mut wa::Message, text: 
     context!(extended_text_message, image_message, video_message, document_message);
 }
 
+/// How many others are in a group (its members but you), kept ten minutes: for whether all
+/// of them have read a message. None if it can't be found out now.
+pub async fn group_size(wa: &Wa, chat: &str) -> Option<usize> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant};
+    static SIZES: LazyLock<Mutex<HashMap<String, (usize, Instant)>>> = LazyLock::new(Default::default);
+    if let Some((size, at)) = SIZES.lock().unwrap().get(chat)
+        && at.elapsed() < Duration::from_secs(600)
+    {
+        return Some(*size);
+    }
+    let size = members(wa, chat).await.ok()?.len();
+    SIZES.lock().unwrap().insert(chat.to_string(), (size, Instant::now()));
+    Some(size)
+}
+
 /// Whom a message in `chat` can mention, as (id, what to call them): a group's members but
 /// you (the ones with saved names first, then by name), or the person of a chat with one.
 pub async fn members(wa: &Wa, chat: &str) -> Result<Vec<(String, String)>> {

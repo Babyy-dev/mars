@@ -12,6 +12,8 @@ env_logger = { version = "0.11", default-features = false, features = ["auto-col
 # Rides on the SQLite that whatsapp-rust already builds in (libsqlite3-sys 0.38).
 rusqlite = "0.40"
 serde = { version = "1", features = ["derive"] }
+# reading PipeWire's graph (pw-dump) for the camera; the version whatsapp-rust already builds
+serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
 futures-util = { version = "0.3", default-features = false }
 # Same version and features as whatsapp-rust uses, so it is one copy in the binary.
@@ -26,10 +28,8 @@ aes = "0.9"
 cbc = "0.2"
 hmac = "0.13"
 sha2 = "0.11"
-# the microphone and the speakers, for calls (ALSA, which PipeWire serves)
+# frames to and from a call (the microphone and the speakers are PipeWire's pw-record, pw-play)
 async-channel = "2"
-cpal = "0.18"
-ringbuf = "0.6"
 
 [profile.release]
 opt-level = "s"

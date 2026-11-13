@@ -51,8 +51,10 @@ python-icalendar python-recurring-ical-events
 intel-compute-runtime ocl-icd wtype
 # the inbox (src/mars-inbox): Rust to build its daemons (cmake, above, builds the
 # call codec into them); alsa-lib for a call's microphone and speakers; ffmpeg records
-# a voice message (Opus in Ogg, as WhatsApp plays it)
-rust alsa-lib ffmpeg
+# a voice message (Opus in Ogg, as WhatsApp plays it) and makes link previews' pictures;
+# a call's echo canceller is PipeWire's (pactl loads it); video calls: the camera through
+# PipeWire, H.264 by OpenH264 (gst-plugins-bad), decoded on the GPU in the shell
+rust alsa-lib ffmpeg libpulse gstreamer gst-plugin-pipewire gst-plugins-bad gst-plugin-va
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed

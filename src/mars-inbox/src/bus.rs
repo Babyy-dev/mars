@@ -1,8 +1,9 @@
 //! The one shape every service has on the session bus, so the shell never learns a
 //! protocol: `org.mars.Inbox.<Service>` at `/org/mars/Inbox`, interface `org.mars.Inbox1`.
 //!
-//!   State        "starting" | "pairing" | "connecting" | "connected" | "logged-out"
-//!   PairingCode  what to draw as a QR code while pairing, else empty
+//!   State        "starting" | "pairing" | "password" | "connecting" | "connected" | "logged-out"
+//!   PairingCode  what to draw as a QR code while pairing; the password's hint while
+//!                "password" (the account has two-step verification: `Password(text)`)
 //!   Account      who is signed in ("+91 98..."), once known
 //!   Unread       chats with something unread, neither muted nor archived
 //!   Call         the call there is right now (see `Call`), all empty for none
@@ -19,6 +20,7 @@
 //!   ListArchived(limit)   Pin(chat, pinned)   MuteChat(chat, until): s, 0 unmuted, -1 for ever
 //!   Archive(chat, archived)   MarkUnread(chat)
 //!   Members(chat) -> [(id, name)]: a group's, to mention ("@" and the id's first part)
+//!   Press(chat, message, row, col) -> what the bot answered: one of a message's `buttons`
 //!
 //!   Progress(chat, message, done, total): bytes of a message's media fetched so far
 //!     (0, 0: the fetch stopped, it failed); the message comes again once it is whole
@@ -63,12 +65,33 @@ pub struct Call {
     pub muted: bool,
     /// When it started ringing, then when it connected (s).
     pub since: i64,
+    /// Your camera is on; theirs is (their video is coming).
+    pub camera: bool,
+    pub their_video: bool,
+    /// Where the shell reads the call's video (H.264 as it travels; see whatsapp/video.rs):
+    /// theirs, and yours (to show you yourself). Empty without video.
+    pub video_in: String,
+    pub video_out: String,
+    /// Their picture is to be shown turned this many quarter turns (their phone's way up).
+    pub turned: u8,
+    /// What's wrong with your camera: "" nothing, "off" (switched off with the camera key),
+    /// "silent" (on, and no picture has come).
+    pub camera_note: String,
+    /// A screen (or a window) of yours is shared, in your camera's place.
+    pub sharing: bool,
+    /// A group call: who's in it (but you) as (id, name, state: "connected", "ringing"…,
+    /// hand raised), your own hand raised, and the pictures of those whose camera is on as
+    /// (id, pipe, quarter turns): each its own pipe of H.264 (video_in is a two-person call's).
+    pub group: bool,
+    pub people: Vec<(String, String, String, bool)>,
+    pub hand: bool,
+    pub pictures: Vec<(String, String, u8)>,
 }
 
 impl Call {
     /// As the bus carries it: a dict (a property can't be a struct of our own).
     fn dict(self) -> HashMap<String, OwnedValue> {
-        let fields: [(&str, Value); 9] = [
+        let fields: [(&str, Value); 20] = [
             ("id", self.id.into()),
             ("chat", self.chat.into()),
             ("name", self.name.into()),
@@ -78,6 +101,17 @@ impl Call {
             ("video", self.video.into()),
             ("muted", self.muted.into()),
             ("since", self.since.into()),
+            ("camera", self.camera.into()),
+            ("their_video", self.their_video.into()),
+            ("video_in", self.video_in.into()),
+            ("video_out", self.video_out.into()),
+            ("turned", self.turned.into()),
+            ("camera_note", self.camera_note.into()),
+            ("sharing", self.sharing.into()),
+            ("group", self.group.into()),
+            ("people", self.people.into()),
+            ("hand", self.hand.into()),
+            ("pictures", self.pictures.into()),
         ];
         fields
             .into_iter()
@@ -92,6 +126,14 @@ pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 pub trait Backend: Send + Sync + 'static {
     /// Sends a text (answering `reply_to`, a message id, unless empty); returns the new message's id.
     fn send<'a>(&'a self, chat: &'a str, text: &'a str, reply_to: &'a str) -> Reply<'a, String>;
+    /// The same, with a link's preview (`preview`: when the text has a link) or without.
+    fn send_text<'a>(&'a self, chat: &'a str, text: &'a str, reply_to: &'a str, _preview: bool) -> Reply<'a, String> {
+        self.send(chat, text, reply_to)
+    }
+    /// The preview a link in a message would go with (title empty: none).
+    fn link_preview<'a>(&'a self, _url: &'a str) -> Reply<'a, Shown> {
+        Box::pin(async { Ok(Shown::default()) })
+    }
     /// Sends a file from disk (a photo with `caption`, a document under its name); returns the new message's id.
     fn send_file<'a>(&'a self, chat: &'a str, path: &'a str, caption: &'a str) -> Reply<'a, String>;
     /// Tells the service the chat has been read.
@@ -106,13 +148,39 @@ pub trait Backend: Send + Sync + 'static {
     }
     /// Fetches a message's picture or file and returns where it is.
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String>;
+    /// The same, asked for by you (opened): where it's gone from the server, the phone is
+    /// asked to send it again.
+    fn media_asked<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
+        self.media(chat, message)
+    }
     /// The chat on screen right now (empty for none): it needs no notification.
     fn viewing(&self, chat: &str);
     /// Asks the service for messages older than the ones we hold of this chat; they
     /// arrive later, announced by the History signal.
     fn more_history<'a>(&'a self, chat: &'a str) -> Reply<'a, ()>;
+    /// A forum's topics, General first: (id, title, unread).
+    fn topics<'a>(&'a self, _chat: &'a str) -> Reply<'a, Vec<(u32, String, u32)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// The topic of a forum shown now (0: all of it): its newest messages are fetched (the
+    /// History signal says when), older ones on MoreHistory, and what's sent goes there.
+    fn viewing_topic<'a>(&'a self, _chat: &'a str, _topic: u32) -> Reply<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    /// The account's folders of chats, in its order: (id, title, chats waiting to be read).
+    fn folders<'a>(&'a self) -> Reply<'a, Vec<(u32, String, u32)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// A folder's chats, its pinned ones first, then the newest.
+    fn folder_chats<'a>(&'a self, _folder: u32) -> Reply<'a, Vec<Chat>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// Signs out for good: the account forgets this device.
     fn logout(&self) -> Reply<'_, ()>;
+    /// The account's two-step verification password, asked for while State is "password".
+    fn password<'a>(&'a self, _password: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no password to sign in with") })
+    }
 
     /// Fills in what only the service can tell of a message (a photo's size and preview).
     fn dress(&self, _chat: &str, _message: &mut Shown) {}
@@ -120,10 +188,105 @@ pub trait Backend: Send + Sync + 'static {
     fn address(&self, _search: &str) -> Option<Chat> {
         None
     }
+    /// Fetches matches the service holds but the store may not, into the store, before it
+    /// is searched (`chat` empty: in every chat).
+    fn search<'a>(&'a self, _chat: &'a str, _query: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
     /// A group's members but you, as (id, name): whom a message can mention. A mention is
     /// written into the text as "@" and the first part of their id.
     fn members<'a>(&'a self, _chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+    /// Chooses `options` (by name) in a poll; none takes the vote back.
+    fn vote<'a>(&'a self, _chat: &'a str, _message: &'a str, _options: &'a [String]) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no polls") })
+    }
+    /// Asks a poll (`selectable`: how many may be chosen, 0 any number); returns its id.
+    fn send_poll<'a>(&'a self, _chat: &'a str, _question: &'a str, _options: &'a [String], _selectable: u32) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no polls") })
+    }
+    /// Presses a bot's button under a message (`row`, `col` of its `buttons`): what the bot
+    /// answered, to show a moment (empty for nothing).
+    fn press<'a>(&'a self, _chat: &'a str, _message: &'a str, _row: u32, _col: u32) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no buttons") })
+    }
+    /// Stars a message (keeps it among your starred ones), or unstars it.
+    fn star<'a>(&'a self, _chat: &'a str, _message: &'a str, _starred: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no starred messages") })
+    }
+    /// Pins a message in its chat for `seconds` (a day, a week or 30 days), or (0) unpins it.
+    fn pin_message<'a>(&'a self, _chat: &'a str, _message: &'a str, _seconds: u32) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't pin messages") })
+    }
+    /// The messages pinned in a chat now, the latest pinned first: (id, its line).
+    fn pins<'a>(&'a self, _chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// Shares a person (a chat's id) in a chat, as a contact card.
+    fn send_contact<'a>(&'a self, _chat: &'a str, _person: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service can't share contacts") })
+    }
+    /// Shares a place in a chat.
+    fn send_place<'a>(
+        &'a self,
+        _chat: &'a str,
+        _latitude: f64,
+        _longitude: f64,
+        _name: &'a str,
+        _address: &'a str,
+    ) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service can't share places") })
+    }
+    /// Who got one of our messages and when: (id, name, delivered, read, played; s, 0 not yet).
+    fn message_info<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, Vec<(String, String, i64, i64, i64)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    // Status: posts are messages of the chat "status@broadcast" (ListMessages, Message,
+    // Deleted, Media, MessageInfo for who saw one of yours), a day long.
+    /// Someone's post was looked at (they're told, unless your read receipts are off).
+    fn view_status<'a>(&'a self, _id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no Status") })
+    }
+    /// Posts a line on a colour (0xRRGGBB) to whom your Status privacy says; its id.
+    fn post_status<'a>(&'a self, _text: &'a str, _background: u32) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no Status") })
+    }
+    /// Posts a photo or video from disk, with a caption; its id.
+    fn post_status_file<'a>(&'a self, _path: &'a str, _caption: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no Status") })
+    }
+    fn delete_status<'a>(&'a self, _id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no Status") })
+    }
+    /// A voice message of theirs was played here: the sender sees it as played.
+    fn played<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    /// A chat's details: a person's about and number, a group's description and members.
+    fn chat_info<'a>(&'a self, _chat: &'a str) -> Reply<'a, crate::store::ChatInfo> {
+        Box::pin(async { bail!("this service has no details to show") })
+    }
+    fn block<'a>(&'a self, _chat: &'a str, _blocked: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't block") })
+    }
+    fn leave<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't leave groups") })
+    }
+    fn invite_link<'a>(&'a self, _chat: &'a str, _reset: bool) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no invite links") })
+    }
+    /// Messages in the chat disappear after `seconds` (0: they stay).
+    fn set_expiration<'a>(&'a self, _chat: &'a str, _seconds: u32) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no disappearing messages") })
+    }
+    /// A group admin's change to a member: "remove", "admin", "member".
+    fn change_member<'a>(&'a self, _chat: &'a str, _member: &'a str, _what: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't change a group's members") })
+    }
+    /// A group's name (empty: as it is) and description (empty: none).
+    fn describe_group<'a>(&'a self, _chat: &'a str, _subject: &'a str, _description: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't change a group") })
     }
     fn pin<'a>(&'a self, _chat: &'a str, _pinned: bool) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service can't pin chats") })
@@ -173,6 +336,31 @@ pub trait Backend: Send + Sync + 'static {
     fn call(&self) -> Call {
         Call::default()
     }
+    /// Turns your camera on or off in the call there is (a voice call becomes a video call).
+    fn camera<'a>(&'a self, _on: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no video calls") })
+    }
+    /// Your hand up (or down) in a group call.
+    fn raise_hand<'a>(&'a self, _raised: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no group calls") })
+    }
+    /// An emoji for everyone in a group call to see a moment.
+    fn call_react<'a>(&'a self, _emoji: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no group calls") })
+    }
+    /// Someone into the call (a call between two becomes a group call); one in it already
+    /// who isn't on is rung again.
+    fn add_to_call<'a>(&'a self, _person: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no group calls") })
+    }
+    /// Shares a screen or a window (chosen in the desktop's picker) in your camera's place,
+    /// or stops.
+    fn share_screen<'a>(&'a self, _on: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no video calls") })
+    }
+    fn start_video_call<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no video calls") })
+    }
     fn start_call<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service has no calls") })
     }
@@ -192,6 +380,8 @@ pub trait Backend: Send + Sync + 'static {
 pub enum State {
     Starting,
     Pairing,
+    /// Scanned, and the account asks for its two-step verification password.
+    Password,
     Connecting,
     Connected,
     LoggedOut,
@@ -202,6 +392,7 @@ impl State {
         match self {
             State::Starting => "starting",
             State::Pairing => "pairing",
+            State::Password => "password",
             State::Connecting => "connecting",
             State::Connected => "connected",
             State::LoggedOut => "logged-out",
@@ -292,8 +483,129 @@ impl Inbox {
         self.backend.send(chat, text, reply_to).await.map_err(failed)
     }
 
+    async fn send_text(&self, chat: &str, text: &str, reply_to: &str, preview: bool) -> fdo::Result<String> {
+        self.backend.send_text(chat, text, reply_to, preview).await.map_err(failed)
+    }
+
+    async fn link_preview(&self, url: &str) -> fdo::Result<Shown> {
+        self.backend.link_preview(url).await.map_err(failed)
+    }
+
     async fn send_file(&self, chat: &str, path: &str, caption: &str) -> fdo::Result<String> {
         self.backend.send_file(chat, path, caption).await.map_err(failed)
+    }
+
+    async fn vote(&self, chat: &str, message: &str, options: Vec<String>) -> fdo::Result<()> {
+        self.backend.vote(chat, message, &options).await.map_err(failed)
+    }
+
+    async fn send_poll(&self, chat: &str, question: &str, options: Vec<String>, selectable: u32) -> fdo::Result<String> {
+        self.backend.send_poll(chat, question, &options, selectable).await.map_err(failed)
+    }
+
+    async fn press(&self, chat: &str, message: &str, row: u32, col: u32) -> fdo::Result<String> {
+        self.backend.press(chat, message, row, col).await.map_err(failed)
+    }
+
+    /// Messages whose text has `query` in it, the newest first (`chat` empty: in every chat).
+    async fn search(&self, chat: &str, query: &str, limit: u32) -> fdo::Result<Vec<(String, Shown)>> {
+        if let Err(e) = self.backend.search(chat, query).await {
+            warn!("searching the service for {query:?}: {e}");
+        }
+        let found = self.store.search(chat, query, limit.min(200)).map_err(failed)?;
+        let mut out = Vec::with_capacity(found.len());
+        for (chat, id) in found {
+            if let Ok(Some(mut shown)) = self.store.message(&chat, &id) {
+                self.backend.dress(&chat, &mut shown);
+                out.push((chat, shown));
+            }
+        }
+        Ok(out)
+    }
+
+    async fn star(&self, chat: &str, message: &str, starred: bool) -> fdo::Result<()> {
+        self.backend.star(chat, message, starred).await.map_err(failed)
+    }
+
+    /// The starred messages, the newest first: [(chat, message)].
+    async fn starred(&self, limit: u32) -> fdo::Result<Vec<(String, Shown)>> {
+        let found = self.store.starred(limit.min(500)).map_err(failed)?;
+        let mut out = Vec::with_capacity(found.len());
+        for (chat, id) in found {
+            if let Ok(Some(mut shown)) = self.store.message(&chat, &id) {
+                self.backend.dress(&chat, &mut shown);
+                out.push((chat, shown));
+            }
+        }
+        Ok(out)
+    }
+
+    async fn pin_message(&self, chat: &str, message: &str, seconds: u32) -> fdo::Result<()> {
+        self.backend.pin_message(chat, message, seconds).await.map_err(failed)
+    }
+
+    async fn pins(&self, chat: &str) -> fdo::Result<Vec<(String, String)>> {
+        self.backend.pins(chat).await.map_err(failed)
+    }
+
+    async fn send_contact(&self, chat: &str, person: &str) -> fdo::Result<String> {
+        self.backend.send_contact(chat, person).await.map_err(failed)
+    }
+
+    async fn send_place(&self, chat: &str, latitude: f64, longitude: f64, name: &str, address: &str) -> fdo::Result<String> {
+        self.backend.send_place(chat, latitude, longitude, name, address).await.map_err(failed)
+    }
+
+    async fn message_info(&self, chat: &str, message: &str) -> fdo::Result<Vec<(String, String, i64, i64, i64)>> {
+        self.backend.message_info(chat, message).await.map_err(failed)
+    }
+
+    async fn view_status(&self, id: &str) -> fdo::Result<()> {
+        self.backend.view_status(id).await.map_err(failed)
+    }
+
+    async fn post_status(&self, text: &str, background: u32) -> fdo::Result<String> {
+        self.backend.post_status(text, background).await.map_err(failed)
+    }
+
+    async fn post_status_file(&self, path: &str, caption: &str) -> fdo::Result<String> {
+        self.backend.post_status_file(path, caption).await.map_err(failed)
+    }
+
+    async fn delete_status(&self, id: &str) -> fdo::Result<()> {
+        self.backend.delete_status(id).await.map_err(failed)
+    }
+
+    async fn played(&self, chat: &str, message: &str) -> fdo::Result<()> {
+        self.backend.played(chat, message).await.map_err(failed)
+    }
+
+    async fn chat_info(&self, chat: &str) -> fdo::Result<crate::store::ChatInfo> {
+        self.backend.chat_info(chat).await.map_err(failed)
+    }
+
+    async fn block(&self, chat: &str, blocked: bool) -> fdo::Result<()> {
+        self.backend.block(chat, blocked).await.map_err(failed)
+    }
+
+    async fn leave(&self, chat: &str) -> fdo::Result<()> {
+        self.backend.leave(chat).await.map_err(failed)
+    }
+
+    async fn invite_link(&self, chat: &str, reset: bool) -> fdo::Result<String> {
+        self.backend.invite_link(chat, reset).await.map_err(failed)
+    }
+
+    async fn set_expiration(&self, chat: &str, seconds: u32) -> fdo::Result<()> {
+        self.backend.set_expiration(chat, seconds).await.map_err(failed)
+    }
+
+    async fn change_member(&self, chat: &str, member: &str, what: &str) -> fdo::Result<()> {
+        self.backend.change_member(chat, member, what).await.map_err(failed)
+    }
+
+    async fn describe_group(&self, chat: &str, subject: &str, description: &str) -> fdo::Result<()> {
+        self.backend.describe_group(chat, subject, description).await.map_err(failed)
     }
 
     async fn react(&self, chat: &str, message: &str, emoji: &str) -> fdo::Result<()> {
@@ -336,6 +648,10 @@ impl Inbox {
         self.backend.media(chat, message).await.map_err(failed)
     }
 
+    async fn media_asked(&self, chat: &str, message: &str) -> fdo::Result<String> {
+        self.backend.media_asked(chat, message).await.map_err(failed)
+    }
+
     async fn stream(&self, chat: &str, message: &str) -> fdo::Result<(String, bool, bool)> {
         self.backend.stream(chat, message).await.map_err(failed)
     }
@@ -344,8 +660,58 @@ impl Inbox {
         self.backend.more_history(chat).await.map_err(failed)
     }
 
+    /// A forum's topics, General first: [(id, title, unread)].
+    async fn topics(&self, chat: &str) -> fdo::Result<Vec<(u32, String, u32)>> {
+        self.backend.topics(chat).await.map_err(failed)
+    }
+
+    async fn viewing_topic(&self, chat: &str, topic: u32) -> fdo::Result<()> {
+        self.backend.viewing_topic(chat, topic).await.map_err(failed)
+    }
+
+    async fn folders(&self) -> fdo::Result<Vec<(u32, String, u32)>> {
+        self.backend.folders().await.map_err(failed)
+    }
+
+    async fn list_folder(&self, folder: u32, limit: u32) -> fdo::Result<Vec<Chat>> {
+        let mut chats = self.backend.folder_chats(folder).await.map_err(failed)?;
+        chats.truncate(limit as usize);
+        for chat in &mut chats {
+            chat.picture = self.backend.picture(&chat.id);
+        }
+        Ok(chats)
+    }
+
     async fn logout(&self) -> fdo::Result<()> {
         self.backend.logout().await.map_err(failed)
+    }
+
+    async fn password(&self, password: &str) -> fdo::Result<()> {
+        self.backend.password(password).await.map_err(failed)
+    }
+
+    async fn camera(&self, on: bool) -> fdo::Result<()> {
+        self.backend.camera(on).await.map_err(failed)
+    }
+
+    async fn raise_hand(&self, raised: bool) -> fdo::Result<()> {
+        self.backend.raise_hand(raised).await.map_err(failed)
+    }
+
+    async fn call_react(&self, emoji: &str) -> fdo::Result<()> {
+        self.backend.call_react(emoji).await.map_err(failed)
+    }
+
+    async fn add_to_call(&self, person: &str) -> fdo::Result<()> {
+        self.backend.add_to_call(person).await.map_err(failed)
+    }
+
+    async fn share_screen(&self, on: bool) -> fdo::Result<()> {
+        self.backend.share_screen(on).await.map_err(failed)
+    }
+
+    async fn start_video_call(&self, chat: &str) -> fdo::Result<()> {
+        self.backend.start_video_call(chat).await.map_err(failed)
     }
 
     async fn start_call(&self, chat: &str) -> fdo::Result<()> {
@@ -407,6 +773,10 @@ impl Inbox {
 
     #[zbus(signal)]
     async fn deleted(emitter: &SignalEmitter<'_>, chat: &str, message: &str) -> zbus::Result<()>;
+
+    /// Someone in a group call reacted (their name, the emoji): shown a moment over the call.
+    #[zbus(signal)]
+    async fn call_reaction(emitter: &SignalEmitter<'_>, who: &str, emoji: &str) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn history(emitter: &SignalEmitter<'_>, chat: &str) -> zbus::Result<()>;
@@ -539,6 +909,10 @@ impl Bus {
     /// A message is gone (deleted for everyone).
     pub async fn deleted(&self, chat: &str, message: &str) {
         tell!(self, |inbox| Inbox::deleted(inbox.signal_emitter(), chat, message).await);
+    }
+
+    pub async fn call_reaction(&self, who: &str, emoji: &str) {
+        tell!(self, |inbox| Inbox::call_reaction(inbox.signal_emitter(), who, emoji).await);
     }
 
     /// Older messages of `chat` arrived (empty: of many chats; lists are worth reloading).

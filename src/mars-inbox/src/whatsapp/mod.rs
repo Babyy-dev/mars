@@ -13,12 +13,22 @@
 mod actions;
 mod calls;
 mod chats;
+mod details;
 mod incoming;
+mod info;
+mod links;
 mod media;
 mod mentions;
 mod notes;
+// (Telegram's notifications offer the same "Copy" button for codes)
+pub(crate) use notes::one_time_code;
+mod pins;
+mod polls;
 mod presence;
+mod share;
+mod stories;
 mod stream;
+mod video;
 mod voice;
 
 use std::collections::HashMap;
@@ -34,7 +44,7 @@ use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::waproto::codec;
-use whatsapp_rust::{AppStateResyncMode, Client, PresencePolicy, WAPatchName};
+use whatsapp_rust::{AppStateResyncMode, Client, EventDelivery, PresencePolicy, WAPatchName};
 
 use crate::bus::{Backend, Bus, Call, Reply, State};
 use crate::notify::{self, Notification};
@@ -87,6 +97,8 @@ struct Wa {
     asked: Mutex<HashMap<String, Instant>>,
     /// Files being fetched, by "chat/message": a second ask joins the first.
     fetches: Mutex<HashMap<String, Arc<media::Flight>>>,
+    /// Link previews made lately, by address.
+    previews: links::Previews,
     /// Set once we mean to go: what happens after isn't a lost connection.
     leaving: Mutex<bool>,
     // Both exist only once the pieces that need `Wa` itself have been built.
@@ -207,6 +219,10 @@ impl Wa {
         ];
         match client.resync_app_state(all, AppStateResyncMode::Snapshot).await {
             Ok(report) if report.all_synced() => {
+                let dropped = client.stats().events_dropped;
+                if dropped > 0 {
+                    return warn!("{dropped} events didn't fit the queue; syncing again next start");
+                }
                 let _ = self.store.set_meta("synced", "1");
                 info!("contacts and chat settings synced");
             }
@@ -225,6 +241,17 @@ impl Wa {
     }
 }
 
+/// Sends a message to a chat as the chat's disappearing messages say (the library keeps
+/// no timer of its own: one sent without it would stay where the others go).
+async fn send_in(wa: &Wa, client: &Client, chat: &str, to: Jid, message: wa::Message) -> Result<whatsapp_rust::SendResult> {
+    let mut request = whatsapp_rust::SendRequest::new(&to, message);
+    let seconds = wa.store.expiration(chat);
+    if seconds > 0 {
+        request = request.with_options(whatsapp_rust::SendOptions::default().with_ephemeral_expiration(seconds));
+    }
+    client.send(request).await.map_err(|e| anyhow!("{e}"))
+}
+
 /// Under systemd, stop being started at login: nobody is signed in any more.
 fn disable_unit() {
     if let Ok(unit) = std::env::var("MARS_INBOX_UNIT") {
@@ -234,6 +261,17 @@ fn disable_unit() {
 
 impl Backend for Wa {
     fn send<'a>(&'a self, chat: &'a str, text: &'a str, reply_to: &'a str) -> Reply<'a, String> {
+        self.send_text(chat, text, reply_to, true)
+    }
+
+    fn link_preview<'a>(&'a self, url: &'a str) -> Reply<'a, crate::store::Shown> {
+        Box::pin(async move {
+            let made = links::preview(self, url).await;
+            Ok(made.map(|p| links::shown(self, &p)).unwrap_or_default())
+        })
+    }
+
+    fn send_text<'a>(&'a self, chat: &'a str, text: &'a str, reply_to: &'a str, preview: bool) -> Reply<'a, String> {
         Box::pin(async move {
             let to: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
             let client = self.client()?;
@@ -262,7 +300,15 @@ impl Backend for Wa {
             // whom it names, listed beside it, as WhatsApp marks a mention
             let mut message = message;
             mentions::mark(client, &to, &mut message, text).await;
-            let sent = client.send_message(to, message).await.map_err(|e| anyhow!("{e}"))?;
+            // a link's preview, as the phone sends it (made while it was typed, mostly)
+            if preview
+                && let Some(url) = links::first_url(text)
+                && let Ok(Some(made)) = tokio::time::timeout(LOOKUP, links::preview(self, url)).await
+            {
+                links::attach(client, &mut message, &made).await?;
+                kept = Some(codec::message_to_vec(&message));
+            }
+            let sent = send_in(self, client, chat, to, message).await?;
             let id = sent.message_id.to_string();
             let message = Message {
                 chat,
@@ -335,7 +381,11 @@ impl Backend for Wa {
     }
 
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
-        Box::pin(async move { media::fetch(self, chat, message).await })
+        Box::pin(async move { media::fetch(self, chat, message, false).await })
+    }
+
+    fn media_asked<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { media::fetch(self, chat, message, true).await })
     }
 
     fn viewing(&self, chat: &str) {
@@ -347,6 +397,8 @@ impl Backend for Wa {
 
     fn dress(&self, chat: &str, message: &mut crate::store::Shown) {
         media::dress(self, chat, message);
+        details::dress(self, chat, message);
+        polls::dress(self, chat, message);
     }
 
     fn address(&self, search: &str) -> Option<crate::store::Chat> {
@@ -355,6 +407,103 @@ impl Backend for Wa {
 
     fn stream<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, (String, bool, bool)> {
         Box::pin(async move { media::stream(self, chat, message).await })
+    }
+
+    fn vote<'a>(&'a self, chat: &'a str, message: &'a str, options: &'a [String]) -> Reply<'a, ()> {
+        Box::pin(async move { polls::vote(self, chat, message, options).await })
+    }
+
+    fn send_poll<'a>(&'a self, chat: &'a str, question: &'a str, options: &'a [String], selectable: u32) -> Reply<'a, String> {
+        Box::pin(async move { polls::send(self, chat, question, options, selectable).await })
+    }
+
+    fn star<'a>(&'a self, chat: &'a str, message: &'a str, starred: bool) -> Reply<'a, ()> {
+        Box::pin(async move { pins::star(self, chat, message, starred).await })
+    }
+
+    fn pin_message<'a>(&'a self, chat: &'a str, message: &'a str, seconds: u32) -> Reply<'a, ()> {
+        Box::pin(async move { pins::pin(self, chat, message, seconds).await })
+    }
+
+    fn pins<'a>(&'a self, chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async move { self.store.pins(chat) })
+    }
+
+    fn send_contact<'a>(&'a self, chat: &'a str, person: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { share::contact(self, chat, person).await })
+    }
+
+    fn send_place<'a>(
+        &'a self,
+        chat: &'a str,
+        latitude: f64,
+        longitude: f64,
+        name: &'a str,
+        address: &'a str,
+    ) -> Reply<'a, String> {
+        Box::pin(async move { share::place(self, chat, latitude, longitude, name, address).await })
+    }
+
+    fn message_info<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, Vec<(String, String, i64, i64, i64)>> {
+        Box::pin(async move { self.store.receipts(chat, message) })
+    }
+
+    fn view_status<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { stories::view(self, id).await })
+    }
+
+    fn post_status<'a>(&'a self, text: &'a str, background: u32) -> Reply<'a, String> {
+        Box::pin(async move { stories::post_text(self, text, background).await })
+    }
+
+    fn post_status_file<'a>(&'a self, path: &'a str, caption: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { stories::post_file(self, path, caption).await })
+    }
+
+    fn delete_status<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { stories::delete(self, id).await })
+    }
+
+    fn played<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move {
+            let jid: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
+            let client = self.client()?;
+            let Some(shown) = self.store.message(chat, message)? else { return Ok(()) };
+            if shown.me {
+                return Ok(());
+            }
+            // in a group, the receipt names whose message it was
+            let sender: Option<Jid> = if is_group(chat) { shown.sender.parse().ok() } else { None };
+            client.mark_as_played(&jid, sender.as_ref(), &[message]).await.map_err(|e| anyhow!("{e}"))
+        })
+    }
+
+    fn chat_info<'a>(&'a self, chat: &'a str) -> Reply<'a, crate::store::ChatInfo> {
+        Box::pin(async move { info::info(self, chat).await })
+    }
+
+    fn block<'a>(&'a self, chat: &'a str, blocked: bool) -> Reply<'a, ()> {
+        Box::pin(async move { info::block(self, chat, blocked).await })
+    }
+
+    fn leave<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { info::leave(self, chat).await })
+    }
+
+    fn invite_link<'a>(&'a self, chat: &'a str, reset: bool) -> Reply<'a, String> {
+        Box::pin(async move { info::invite_link(self, chat, reset).await })
+    }
+
+    fn set_expiration<'a>(&'a self, chat: &'a str, seconds: u32) -> Reply<'a, ()> {
+        Box::pin(async move { info::set_expiration(self, chat, seconds).await })
+    }
+
+    fn change_member<'a>(&'a self, chat: &'a str, member: &'a str, what: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { info::change_member(self, chat, member, what).await })
+    }
+
+    fn describe_group<'a>(&'a self, chat: &'a str, subject: &'a str, description: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { info::describe_group(self, chat, subject, description).await })
     }
 
     fn members<'a>(&'a self, chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
@@ -410,7 +559,31 @@ impl Backend for Wa {
     }
 
     fn start_call<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
-        Box::pin(async move { calls::start(&self.arc()?, chat).await })
+        Box::pin(async move { calls::start(&self.arc()?, chat, false).await })
+    }
+
+    fn start_video_call<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { calls::start(&self.arc()?, chat, true).await })
+    }
+
+    fn camera<'a>(&'a self, on: bool) -> Reply<'a, ()> {
+        Box::pin(async move { calls::camera(&self.arc()?, on).await })
+    }
+
+    fn raise_hand<'a>(&'a self, raised: bool) -> Reply<'a, ()> {
+        Box::pin(async move { calls::raise_hand(&self.arc()?, raised).await })
+    }
+
+    fn call_react<'a>(&'a self, emoji: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { calls::react(&self.arc()?, emoji).await })
+    }
+
+    fn add_to_call<'a>(&'a self, person: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { calls::add_person(&self.arc()?, person).await })
+    }
+
+    fn share_screen<'a>(&'a self, on: bool) -> Reply<'a, ()> {
+        Box::pin(async move { calls::share_screen(&self.arc()?, on).await })
     }
 
     fn answer(&self) -> Reply<'_, ()> {
@@ -542,12 +715,15 @@ pub async fn run() -> Result<()> {
         recording: Mutex::new(None),
         asked: Mutex::default(),
         fetches: Mutex::default(),
+        previews: links::Previews::default(),
         leaving: Mutex::new(false),
         client: OnceLock::new(),
         bus: OnceLock::new(),
         me: OnceLock::new(),
     });
     let _ = wa.me.set(Arc::downgrade(&wa));
+    // (an echo canceller a crash mid-call left loaded)
+    crate::audio::clear_left_behind();
     for chat in wa.store.chats_ending("@newsletter")? {
         wa.store.delete_chat(&chat)?;
     }
@@ -580,6 +756,9 @@ pub async fn run() -> Result<()> {
         // Never "online" on our own: WhatsApp sends a device that is online the messages'
         // attention, and the phone would stop ringing for them.
         .with_presence_policy(PresencePolicy::Manual)
+        // Room for a whole burst: the contacts come all at once (hundreds, each one event)
+        // and the library drops what doesn't fit in the queue, names and all.
+        .with_event_delivery(EventDelivery::BoundedConcurrent { capacity: 16384, max_concurrency: 16 })
         // What this device says it is when linked (the phone lists it as a desktop program
         // on Linux, which it is), and what the phone then hands over: a year of every chat,
         // as a desktop program asks, and older messages whenever asked for.
@@ -632,6 +811,7 @@ pub async fn run() -> Result<()> {
     }
 
     presence::watch(&wa);
+    stories::sweep(wa.clone());
     let for_buttons = wa.clone();
     tokio::spawn(async move {
         let watched = notify::watch(|outcome| notes::on_outcome(&for_buttons, outcome)).await;

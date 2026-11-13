@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -35,6 +36,44 @@ pub struct Chat {
     /// Something unread there names you, or answers you: shown as "@", and counted even
     /// while the chat is muted.
     pub mentioned: bool,
+    /// Disappearing messages: they go after this long (s); 0 when they stay.
+    pub expiration: u32,
+    /// Someone who isn't among your contacts (or a bot): shown, never counted, never "for you".
+    pub stranger: bool,
+    /// What kind of chat, where the service tells more than person or group: "group",
+    /// "channel" (posts), "forum" (topics), "bot"; empty for a person or a plain chat.
+    pub kind: String,
+    /// You can't write here (a channel of someone else's): the shell shows no field.
+    pub readonly: bool,
+}
+
+/// What the Inbox shows of a chat when asked (the service fills it in).
+#[derive(Debug, Clone, Default, PartialEq, SerializeDict, Type)]
+#[zvariant(signature = "a{sv}")]
+pub struct ChatInfo {
+    pub id: String,
+    pub name: String,
+    pub group: bool,
+    /// A person's "about" line; a group's description.
+    pub about: String,
+    /// A person's number (+...), where known.
+    pub number: String,
+    /// Their picture, full size (a file), or empty.
+    pub picture: String,
+    pub business: bool,
+    pub blocked: bool,
+    /// Disappearing messages: they go after this long (s); 0 when they stay.
+    pub expiration: u32,
+    /// A group: when it was made (s) and by whom, its members as (id, name, role: "member",
+    /// "admin", "owner"; you are among them as "you ..."; their picture as a file, where
+    /// one is kept), whether you are an admin, whether only admins may send, or change its
+    /// settings.
+    pub created: i64,
+    pub creator: String,
+    pub members: Vec<(String, String, String, String)>,
+    pub admin: bool,
+    pub announce: bool,
+    pub locked: bool,
 }
 
 /// One message as the shell shows it.
@@ -51,6 +90,9 @@ pub struct Shown {
     pub text: String,
     /// The message this one answers, as one line; empty for none.
     pub quoted: String,
+    /// Photos and videos sent together share this (the service's id for the batch); the
+    /// shell draws a run of them from one sender as one grid. Empty for none.
+    pub album: String,
     pub status: u32,
     /// The picture or file once fetched, else empty.
     pub media: String,
@@ -82,15 +124,53 @@ pub struct Shown {
     pub mention_ids: Vec<String>,
     /// It names you (or everyone, in a group).
     pub for_you: bool,
+    /// You starred it (here or on the phone).
+    pub starred: bool,
+    /// What it shows besides its text, the service fills these in. A link's preview: its
+    /// address, title and description (`thumb` its picture). A place: its name and address
+    /// as title and description, `url` where it opens, and where it is. A document: its
+    /// file name as title, `mime`, `pages`. A contact: its name as title, and each of the
+    /// people it holds as "name\tnumber\twhatsapp id" (the id empty where they have none).
+    pub url: String,
+    pub title: String,
+    pub description: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub mime: String,
+    pub pages: u32,
+    pub people: Vec<String>,
+    /// A poll (its question is `title`): its options, how many chose each, which you chose,
+    /// and who chose each (names, ", "-joined); how many one may choose (0: any number).
+    pub options: Vec<String>,
+    pub votes: Vec<u32>,
+    pub chosen: Vec<bool>,
+    pub voters: Vec<String>,
+    pub selectable: u32,
+    /// A text Status post's background ("#rrggbb"; empty for none) and its typeface (WhatsApp's
+    /// numbering: 0 plain, 1 serif, 2 script, ...).
+    pub background: String,
+    pub font: u32,
+    /// The forum topic it's in (1: General); 0 outside forums.
+    pub topic: u32,
+    /// A bot's buttons under it, in rows of (label, address): the address only for a button
+    /// that opens a link; the others are pressed (`Press`). The service fills these in.
+    pub buttons: Vec<Vec<(String, String)>>,
+    /// How many have seen it (a channel's post); 0 when not told.
+    pub views: u32,
 }
 
 /// How far one of our own messages has got.
+/// Where Status posts are kept (theirs and ours): as messages, but in no chat of the list.
+pub const STATUS_CHAT: &str = "status@broadcast";
+
 pub mod status {
     #[allow(dead_code)] // what the shell shows before a send returns
     pub const SENDING: u32 = 0;
     pub const SENT: u32 = 1;
     pub const DELIVERED: u32 = 2;
     pub const READ: u32 = 3;
+    /// (a receipt, never a message's status: a voice message of ours was played)
+    pub const PLAYED: u32 = 4;
     pub const FAILED: u32 = 9;
 }
 
@@ -102,7 +182,8 @@ pub struct Message<'a> {
     pub from_me: bool,
     pub ts: i64,
     /// "text", "image", "video", "voice", "audio", "document", "sticker", "location",
-    /// "contact", "poll", "call".
+    /// "contact", "poll", "call"; "notice" for a line about the chat (a setting changed),
+    /// which never counts as unread.
     pub kind: &'a str,
     pub text: &'a str,
     pub quoted: &'a str,
@@ -113,9 +194,12 @@ pub struct Message<'a> {
 
 pub struct Store {
     db: Mutex<Connection>,
+    /// Groups count as unread only when they name you (Telegram: big groups and channels
+    /// are mostly read in passing). WhatsApp counts every unmuted one.
+    quiet_groups: AtomicBool,
 }
 
-const VERSION: i32 = 6;
+const VERSION: i32 = 12;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chats (
@@ -129,7 +213,11 @@ CREATE TABLE IF NOT EXISTS chats (
     archived    INTEGER NOT NULL DEFAULT 0,
     pinned      INTEGER NOT NULL DEFAULT 0, -- when it was pinned (s); 0 not pinned
     marked      INTEGER NOT NULL DEFAULT 0, -- marked unread by hand
-    mentioned   INTEGER NOT NULL DEFAULT 0  -- something unread names you or answers you
+    mentioned   INTEGER NOT NULL DEFAULT 0, -- something unread names you or answers you
+    stranger    INTEGER NOT NULL DEFAULT 0, -- not among your contacts, or a bot: never counted
+    kind        TEXT NOT NULL DEFAULT '',   -- group, channel, forum, bot (where the service tells)
+    readonly    INTEGER NOT NULL DEFAULT 0, -- you can't write here
+    expiration  INTEGER NOT NULL DEFAULT 0  -- disappearing messages: they go after this long (s); 0 off
 );
 CREATE TABLE IF NOT EXISTS people (
     id          TEXT PRIMARY KEY,
@@ -151,6 +239,7 @@ CREATE TABLE IF NOT EXISTS messages (
     raw         BLOB,
     media       TEXT NOT NULL DEFAULT '',
     edited      INTEGER NOT NULL DEFAULT 0,
+    starred     INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (chat, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, ts);
@@ -161,6 +250,31 @@ CREATE TABLE IF NOT EXISTS reactions (
     sender      TEXT NOT NULL,             -- '' for ours
     emoji       TEXT NOT NULL,
     PRIMARY KEY (chat, message, sender)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS pins (
+    chat        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    until       INTEGER NOT NULL,          -- when the pin runs out (s)
+    ts          INTEGER NOT NULL,          -- when it was pinned (s): the latest shows first
+    PRIMARY KEY (chat, message)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS votes (
+    chat        TEXT NOT NULL,
+    poll        TEXT NOT NULL,
+    voter       TEXT NOT NULL,             -- '' for ours
+    options     TEXT NOT NULL,             -- what they chose: the options' hashes, hex, comma-separated
+    ts          INTEGER NOT NULL,          -- when they chose it (ms): an older vote never replaces a newer
+    PRIMARY KEY (chat, poll, voter)
+) WITHOUT ROWID;
+-- who got one of our messages and when: each person's own receipts (message info)
+CREATE TABLE IF NOT EXISTS receipts (
+    chat        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    who         TEXT NOT NULL,
+    delivered   INTEGER NOT NULL DEFAULT 0,  -- s, 0 not yet
+    read        INTEGER NOT NULL DEFAULT 0,
+    played      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (chat, message, who)
 ) WITHOUT ROWID;
 ";
 
@@ -202,7 +316,7 @@ const CHAT: &str = concat!(
     "SELECT c.id, c.name, ",
     known!("c.id"),
     ", c.is_group, c.unread, c.last_ts, c.last_text, (c.muted_until < 0 OR c.muted_until > ?1), c.archived,
-        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked, c.mentioned
+        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked, c.mentioned, c.expiration, c.stranger, c.kind, c.readonly
      FROM chats c LEFT JOIN people p ON p.id = c.id"
 );
 
@@ -266,6 +380,11 @@ pub fn preview(text: &str) -> String {
 }
 
 /// What stands for a chat we have no name for: the number, or the id's first part.
+/// Bytes as lowercase hex.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn fallback_name(id: &str) -> String {
     match id.split_once('@') {
         Some((user, "s.whatsapp.net")) => phone(user),
@@ -350,10 +469,57 @@ impl Store {
                 db.execute_batch("ALTER TABLE chats ADD COLUMN mentioned INTEGER NOT NULL DEFAULT 0")?;
             }
         }
+        if has_chats && version < 7 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('chats') WHERE name = 'expiration'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch("ALTER TABLE chats ADD COLUMN expiration INTEGER NOT NULL DEFAULT 0")?;
+            }
+        }
+        if has_chats && version < 8 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'starred'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch("ALTER TABLE messages ADD COLUMN starred INTEGER NOT NULL DEFAULT 0")?;
+            }
+        }
+        if has_chats && version < 10 {
+            // Contacts past the event queue's first 256 were lost: ask for them again.
+            db.execute_batch("DELETE FROM meta WHERE key = 'synced'")?;
+        }
+        if has_chats && version < 11 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('chats') WHERE name = 'stranger'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch("ALTER TABLE chats ADD COLUMN stranger INTEGER NOT NULL DEFAULT 0")?;
+            }
+        }
+        if has_chats && version < 12 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('chats') WHERE name = 'kind'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch(
+                    "ALTER TABLE chats ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+                     ALTER TABLE chats ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0",
+                )?;
+            }
+        }
         if version != VERSION {
             db.pragma_update(None, "user_version", VERSION)?;
         }
-        Ok(Self { db: Mutex::new(db) })
+        Ok(Self { db: Mutex::new(db), quiet_groups: AtomicBool::new(false) })
     }
 
     fn chat_exists(db: &Connection, chat: &str, is_group: bool) -> rusqlite::Result<()> {
@@ -367,6 +533,9 @@ impl Store {
     /// The chat's last line for this message: who said it, where that isn't plain.
     fn last_line(db: &Connection, m: &Message, is_group: bool) -> String {
         let text = preview(m.text);
+        if m.kind == "notice" {
+            return text;  // (it says who already: "You pinned a message")
+        }
         if m.from_me {
             return format!("You: {text}");
         }
@@ -409,12 +578,15 @@ impl Store {
                 params![m.sender, m.sender_name],
             )?;
         }
+        if m.chat == STATUS_CHAT {
+            return Ok(true); // (a Status post: no chat's last line, nothing unread)
+        }
         let line = Self::last_line(&db, m, is_group);
         db.execute(
             "UPDATE chats SET last_ts = ?2, last_text = ?3 WHERE id = ?1 AND last_ts <= ?2",
             params![m.chat, m.ts, line],
         )?;
-        if live {
+        if live && m.kind != "notice" {
             // Our own message from any device means the chat has been looked at.
             let unread = if m.from_me { "0" } else { "unread + 1" };
             db.execute(&format!("UPDATE chats SET unread = {unread} WHERE id = ?1"), params![m.chat])?;
@@ -452,6 +624,175 @@ impl Store {
         Ok(db.query_row("SELECT COUNT(*) FROM messages WHERE chat = ?1 AND id = ?2", params![chat, message], |row| {
             row.get(0)
         })?)
+    }
+
+    /// All of a message's reactions at once, as (sender, emoji), for a service that tells
+    /// them as a whole (Telegram: counts, and who only in small chats). True if we have it.
+    pub fn set_reactions(&self, chat: &str, message: &str, reactions: &[(String, String)]) -> Result<bool> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM reactions WHERE chat = ?1 AND message = ?2", params![chat, message])?;
+        for (sender, emoji) in reactions {
+            tx.execute(
+                "INSERT OR REPLACE INTO reactions (chat, message, sender, emoji) VALUES (?1, ?2, ?3, ?4)",
+                params![chat, message, sender, emoji],
+            )?;
+        }
+        let have: bool =
+            tx.query_row("SELECT COUNT(*) FROM messages WHERE chat = ?1 AND id = ?2", params![chat, message], |row| row.get(0))?;
+        tx.commit()?;
+        Ok(have)
+    }
+
+    /// The chats holding a message by this id, but those whose id starts with `except`:
+    /// for a service whose deletions name only the message (Telegram, outside channels).
+    pub fn chats_with(&self, message: &str, except: &str) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query =
+            db.prepare_cached("SELECT chat FROM messages WHERE id = ?1 AND (?2 = '' OR substr(chat, 1, length(?2)) != ?2)")?;
+        let rows = query.query_map(params![message, except], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Messages whose text has `query` in it (any case), the newest first: (chat, message).
+    /// `chat` empty: in every chat.
+    pub fn search(&self, chat: &str, query: &str, limit: u32) -> Result<Vec<(String, String)>> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let db = self.db.lock().unwrap();
+        let pattern = format!("%{}%", query.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let mut q = db.prepare_cached(
+            "SELECT chat, id FROM messages WHERE (?1 = '' OR chat = ?1) AND kind NOT IN ('notice', 'deleted')
+             AND text LIKE ?2 ESCAPE '\\' ORDER BY ts DESC LIMIT ?3",
+        )?;
+        let rows = q.query_map(params![chat, pattern, limit], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A message starred, or not any more. True if we have it.
+    pub fn set_starred(&self, chat: &str, id: &str, starred: bool) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.execute("UPDATE messages SET starred = ?3 WHERE chat = ?1 AND id = ?2", params![chat, id, starred])? > 0)
+    }
+
+    /// The starred messages, the newest first: (chat, id).
+    pub fn starred(&self, limit: u32) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let mut q = db.prepare_cached("SELECT chat, id FROM messages WHERE starred = 1 ORDER BY ts DESC LIMIT ?1")?;
+        let rows = q.query_map(params![limit], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A message pinned in its chat until `until` (s), or (until 0) no longer.
+    pub fn set_pin(&self, chat: &str, message: &str, until: i64, ts: i64) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        if until <= 0 {
+            db.execute("DELETE FROM pins WHERE chat = ?1 AND message = ?2", params![chat, message])?;
+        } else {
+            db.execute(
+                "INSERT INTO pins (chat, message, until, ts) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (chat, message) DO UPDATE SET until = excluded.until, ts = excluded.ts",
+                params![chat, message, until, ts],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The messages pinned in a chat now, the latest pinned first: (id, its line).
+    pub fn pins(&self, chat: &str) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let now = now_ms() / 1000;
+        let mut query = db.prepare_cached(
+            "SELECT p.message, COALESCE(m.text, '') FROM pins p LEFT JOIN messages m ON m.chat = p.chat AND m.id = p.message
+             WHERE p.chat = ?1 AND p.until > ?2 ORDER BY p.ts DESC",
+        )?;
+        let me = Self::me(&db);
+        let group = chat.ends_with("@g.us");
+        let rows = query.query_map(params![chat, now], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        let rows: Vec<(String, String)> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(rows.into_iter().map(|(id, text)| (id, preview(&Self::with_names(&db, &text, &me, group).0))).collect())
+    }
+
+    /// Someone's choice in a poll (`voter` '' for ours; `options` the chosen options' hashes,
+    /// none: they took their vote back), unless a later one of theirs is kept already. True
+    /// if we have the poll.
+    pub fn set_vote(&self, chat: &str, poll: &str, voter: &str, options: &[Vec<u8>], ts: i64) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        let options: Vec<String> = options.iter().map(|hash| hex(hash)).collect();
+        db.execute(
+            "INSERT INTO votes (chat, poll, voter, options, ts) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (chat, poll, voter) DO UPDATE SET options = excluded.options, ts = excluded.ts
+             WHERE excluded.ts >= votes.ts",
+            params![chat, poll, voter, options.join(","), ts],
+        )?;
+        Ok(db.query_row("SELECT COUNT(*) FROM messages WHERE chat = ?1 AND id = ?2", params![chat, poll], |row| {
+            row.get(0)
+        })?)
+    }
+
+    /// `who` got one of our messages (status::DELIVERED), read it (READ) or played it
+    /// (PLAYED) at `ts` (s). Reading is getting it too; the first time of each is kept.
+    pub fn add_receipt(&self, chat: &str, message: &str, who: &str, what: u32, ts: i64) -> Result<()> {
+        let (delivered, read, played) = match what {
+            status::PLAYED => (ts, ts, ts),
+            status::READ => (ts, ts, 0),
+            _ => (ts, 0, 0),
+        };
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO receipts (chat, message, who, delivered, read, played) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (chat, message, who) DO UPDATE SET
+                delivered = CASE WHEN receipts.delivered = 0 THEN excluded.delivered ELSE receipts.delivered END,
+                read = CASE WHEN receipts.read = 0 THEN excluded.read ELSE receipts.read END,
+                played = CASE WHEN receipts.played = 0 THEN excluded.played ELSE receipts.played END",
+            params![chat, message, who, delivered, read, played],
+        )?;
+        Ok(())
+    }
+
+    /// Who got one of our messages: (id, name, delivered, read, played; s, 0 not yet), the
+    /// latest readers first.
+    pub fn receipts(&self, chat: &str, message: &str) -> Result<Vec<(String, String, i64, i64, i64)>> {
+        let db = self.db.lock().unwrap();
+        let sql = concat!(
+            "SELECT r.who, r.delivered, r.read, r.played, ", known!("r.who"),
+            " FROM receipts r WHERE r.chat = ?1 AND r.message = ?2 ORDER BY r.read DESC, r.delivered DESC"
+        );
+        let mut query = db.prepare_cached(sql)?;
+        let rows = query.query_map(params![chat, message], |row| {
+            let who: String = row.get(0)?;
+            let (saved, own, number): (String, String, String) = (row.get(4)?, row.get(5)?, row.get(6)?);
+            Ok((who.clone(), title(&saved, &own, &number, &who, true, false), row.get(1)?, row.get(2)?, row.get(3)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many have read one of our messages.
+    pub fn readers(&self, chat: &str, message: &str) -> Result<usize> {
+        let db = self.db.lock().unwrap();
+        let n: i64 = db.query_row(
+            "SELECT COUNT(*) FROM receipts WHERE chat = ?1 AND message = ?2 AND read > 0",
+            params![chat, message],
+            |row| row.get(0),
+        )?;
+        Ok(n as usize)
+    }
+
+    /// Each vote in a poll: (voter, '' for ours; the voter's name; the chosen options' hashes, hex).
+    pub fn votes(&self, chat: &str, poll: &str) -> Result<Vec<(String, String, Vec<String>)>> {
+        let db = self.db.lock().unwrap();
+        let sql = concat!("SELECT v.voter, v.options, ", known!("v.voter"), " FROM votes v WHERE v.chat = ?1 AND v.poll = ?2");
+        let mut query = db.prepare_cached(sql)?;
+        let rows = query.query_map(params![chat, poll], |row| {
+            let (voter, options): (String, String) = (row.get(0)?, row.get(1)?);
+            let (saved, own, number): (String, String, String) = (row.get(2)?, row.get(3)?, row.get(4)?);
+            let name = if voter.is_empty() { "You".to_string() } else { title(&saved, &own, &number, &voter, true, false) };
+            let options = options.split(',').filter(|o| !o.is_empty()).map(str::to_string).collect();
+            Ok((voter, name, options))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The message was changed by its sender. True if we had it.
@@ -493,6 +834,53 @@ impl Store {
             )?;
         }
         Ok(gone)
+    }
+
+    /// Someone's Status post was seen (here, or on the phone). True if it wasn't before.
+    pub fn set_seen(&self, chat: &str, id: &str) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.execute(
+            "UPDATE messages SET status = ?3 WHERE chat = ?1 AND id = ?2 AND from_me = 0 AND status < ?3",
+            params![chat, id, status::READ],
+        )? > 0)
+    }
+
+    /// Messages of `chat` from before `ts` (s) gone, with their receipts; the files they
+    /// had fetched, to delete.
+    pub fn forget_before(&self, chat: &str, ts: i64) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare("SELECT media FROM messages WHERE chat = ?1 AND ts < ?2 AND media != ''")?;
+        let files = query.query_map(params![chat, ts], |row| row.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+        db.execute(
+            "DELETE FROM receipts WHERE chat = ?1 AND message IN (SELECT id FROM messages WHERE chat = ?1 AND ts < ?2)",
+            params![chat, ts],
+        )?;
+        db.execute("DELETE FROM messages WHERE chat = ?1 AND ts < ?2", params![chat, ts])?;
+        Ok(files)
+    }
+
+    /// The people in the address book (each once: under the id they're kept by).
+    pub fn contacts(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare(
+            "SELECT id FROM people WHERE name != '' AND alias_of = '' AND id NOT LIKE '%@g.us' AND id NOT LIKE '%@broadcast'",
+        )?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The other id a person is known by (their number's where this is their hidden one, and
+    /// the other way), if we know it.
+    pub fn other_id(&self, id: &str) -> Option<String> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT id FROM people WHERE alias_of = ?1 UNION SELECT alias_of FROM people WHERE id = ?1 AND alias_of != '' LIMIT 1",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
     }
 
     /// The message was deleted from our own devices: gone altogether. True if we had it.
@@ -595,6 +983,37 @@ impl Store {
         Ok(())
     }
 
+    /// Someone not among your contacts, or a bot (or no longer): never counted unread.
+    /// Only a chat there is already (a group's members aren't made chats by it).
+    pub fn set_stranger(&self, chat: &str, stranger: bool) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET stranger = ?2 WHERE id = ?1", params![chat, stranger])?;
+        Ok(())
+    }
+
+    /// What kind of chat it is: "channel", "forum", ... (set_kind), or empty.
+    pub fn kind(&self, chat: &str) -> String {
+        let db = self.db.lock().unwrap();
+        db.query_row("SELECT kind FROM chats WHERE id = ?1", params![chat], |row| row.get(0)).unwrap_or_default()
+    }
+
+    /// What kind of chat it is ("channel", "forum", ...), and whether you can write in it.
+    pub fn set_kind(&self, chat: &str, kind: &str, readonly: bool) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET kind = ?2, readonly = ?3 WHERE id = ?1", params![chat, kind, readonly])?;
+        Ok(())
+    }
+
+    /// Every chat, archived ones too, most recent first.
+    pub fn every_chat(&self) -> Result<Vec<Chat>> {
+        let db = self.db.lock().unwrap();
+        let me = Self::me(&db);
+        let sql = format!("{CHAT} WHERE c.last_ts > 0 ORDER BY c.last_ts DESC");
+        let mut query = db.prepare_cached(&sql)?;
+        let rows = query.query_map(params![now_ms()], |row| Self::chat_row(&db, row, &me))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The archived chats, most recent first.
     pub fn archived(&self, limit: u32) -> Result<Vec<Chat>> {
         let db = self.db.lock().unwrap();
@@ -646,6 +1065,16 @@ impl Store {
         title(&saved, &own, &number, id, member, is_me)
     }
 
+    /// Their phone number's id (digits@s.whatsapp.net), if we know it.
+    pub fn number_of(&self, id: &str) -> Option<String> {
+        if id.ends_with("@s.whatsapp.net") {
+            return Some(id.to_string());
+        }
+        let db = self.db.lock().unwrap();
+        let sql = format!("SELECT {}", known!("?1"));
+        db.query_row(&sql, params![id], |row| row.get::<_, String>(2)).ok().filter(|number| !number.is_empty())
+    }
+
     /// Whether we know their number.
     pub fn has_number(&self, id: &str) -> bool {
         let db = self.db.lock().unwrap();
@@ -670,6 +1099,10 @@ impl Store {
             tx.execute("DELETE FROM messages WHERE chat = ?1", params![from])?;
             tx.execute("UPDATE OR IGNORE reactions SET chat = ?2 WHERE chat = ?1", params![from, into])?;
             tx.execute("DELETE FROM reactions WHERE chat = ?1", params![from])?;
+            tx.execute("UPDATE OR IGNORE votes SET chat = ?2 WHERE chat = ?1", params![from, into])?;
+            tx.execute("UPDATE OR IGNORE pins SET chat = ?2 WHERE chat = ?1", params![from, into])?;
+            tx.execute("DELETE FROM pins WHERE chat = ?1", params![from])?;
+            tx.execute("DELETE FROM votes WHERE chat = ?1", params![from])?;
             tx.execute(
                 "UPDATE chats SET
                     unread = unread + (SELECT unread FROM chats WHERE id = ?1),
@@ -678,7 +1111,9 @@ impl Store {
                     last_ts = MAX(last_ts, (SELECT last_ts FROM chats WHERE id = ?1)),
                     muted_until = CASE WHEN muted_until != 0 THEN muted_until
                                   ELSE (SELECT muted_until FROM chats WHERE id = ?1) END,
-                    archived = MAX(archived, (SELECT archived FROM chats WHERE id = ?1))
+                    archived = MAX(archived, (SELECT archived FROM chats WHERE id = ?1)),
+                    expiration = CASE WHEN expiration != 0 THEN expiration
+                                 ELSE (SELECT expiration FROM chats WHERE id = ?1) END
                  WHERE id = ?2",
                 params![from, into],
             )?;
@@ -701,6 +1136,8 @@ impl Store {
         let db = self.db.lock().unwrap();
         db.execute("DELETE FROM messages WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM reactions WHERE chat = ?1", params![chat])?;
+        db.execute("DELETE FROM votes WHERE chat = ?1", params![chat])?;
+        db.execute("DELETE FROM pins WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM chats WHERE id = ?1", params![chat])?;
         Ok(())
     }
@@ -734,21 +1171,42 @@ impl Store {
         .unwrap_or(false)
     }
 
+    /// From now on, groups count as unread only when they name you, or are marked by hand.
+    pub fn quiet_groups(&self) {
+        self.quiet_groups.store(true, Ordering::Relaxed);
+    }
+
     /// Chats with something unread, as WhatsApp counts them: neither muted nor archived,
     /// and with messages here to read. One that names you counts even muted.
+    /// With `quiet_groups`, a group counts only when it names you or is marked by hand.
     pub fn unread(&self) -> u32 {
         let db = self.db.lock().unwrap();
         db.query_row(
             "SELECT COUNT(*) FROM chats
              WHERE (unread > 0 OR marked) AND last_ts > 0 AND archived = 0
-                AND (mentioned OR NOT (muted_until < 0 OR muted_until > ?1))",
-            params![now_ms()],
+                AND (mentioned OR NOT (muted_until < 0 OR muted_until > ?1))
+                AND (NOT ?2 OR NOT is_group OR mentioned OR marked)
+                AND (NOT stranger OR mentioned OR marked)",
+            params![now_ms(), self.quiet_groups.load(Ordering::Relaxed)],
             |row| row.get(0),
         )
         .unwrap_or(0)
     }
 
     /// Something unread in `chat` names you or answers you.
+    /// The chat's disappearing messages: they go after `seconds` (0: they stay).
+    pub fn set_expiration(&self, chat: &str, is_group: bool, seconds: u32) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        Self::chat_exists(&db, chat, is_group)?;
+        db.execute("UPDATE chats SET expiration = ?2 WHERE id = ?1", params![chat, seconds])?;
+        Ok(())
+    }
+
+    pub fn expiration(&self, chat: &str) -> u32 {
+        let db = self.db.lock().unwrap();
+        db.query_row("SELECT expiration FROM chats WHERE id = ?1", params![chat], |row| row.get(0)).unwrap_or(0)
+    }
+
     pub fn set_mentioned(&self, chat: &str) -> Result<()> {
         let db = self.db.lock().unwrap();
         db.execute("UPDATE chats SET mentioned = 1 WHERE id = ?1", params![chat])?;
@@ -888,6 +1346,10 @@ impl Store {
             pinned: row.get(12)?,
             marked: row.get(13)?,
             mentioned: row.get(14)?,
+            expiration: row.get(15)?,
+            stranger: row.get(16)?,
+            kind: row.get(17)?,
+            readonly: row.get(18)?,
         })
     }
 
@@ -919,7 +1381,7 @@ impl Store {
             "{CHAT} WHERE (c.last_ts > 0 OR c.is_group) AND
                 (c.name LIKE ?3 ESCAPE '\\' OR p.name LIKE ?3 ESCAPE '\\' OR p.push_name LIKE ?3 ESCAPE '\\')
              UNION ALL
-             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0, 0 FROM people p
+             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0, 0, 0, 0, '', 0 FROM people p
              WHERE p.alias_of = '' AND p.name LIKE ?3 ESCAPE '\\'
                 AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = p.id AND c.last_ts > 0)
              ORDER BY 8 DESC, 12 COLLATE NOCASE LIMIT ?2",
@@ -950,6 +1412,7 @@ impl Store {
             media: row.get(9)?,
             reactions: row.get(10)?,
             edited: row.get(11)?,
+            starred: row.get(15)?,
             ..Shown::default()
         })
     }
@@ -963,7 +1426,7 @@ impl Store {
                  GROUP BY emoji ORDER BY n DESC, emoji)), ''),
             m.edited, ",
         known!("m.sender"),
-        " FROM messages m"
+        ", m.starred FROM messages m"
     );
 
     /// The `limit` messages up to `before` (s; 0 for the newest), oldest first. A page
@@ -1039,6 +1502,24 @@ impl Store {
             )
             .optional()?;
         Ok((count, oldest))
+    }
+
+    /// The oldest message we hold of one thread in a chat (a forum's topic), by number: what
+    /// `topic_of` (read from its raw form) says it's in. 0 when we hold none.
+    pub fn oldest_in_topic(&self, chat: &str, topic: u32, topic_of: impl Fn(&[u8]) -> Option<u32>) -> i32 {
+        let db = self.db.lock().unwrap();
+        let Ok(mut query) = db.prepare("SELECT id, raw FROM messages WHERE chat = ?1 AND raw IS NOT NULL ORDER BY ts ASC")
+        else {
+            return 0;
+        };
+        let Ok(rows) = query.query_map(params![chat], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)))
+        else {
+            return 0;
+        };
+        rows.flatten()
+            .find(|(_, raw)| topic_of(raw) == Some(topic))
+            .and_then(|(id, _)| id.parse().ok())
+            .unwrap_or(0)
     }
 
     /// Chats whose id ends with `suffix` ("@newsletter"), for dropping a kind we don't keep.
@@ -1241,6 +1722,29 @@ mod tests {
     }
 
     #[test]
+    fn quiet_groups_count_only_when_they_name_you() {
+        let store = Store::in_memory().unwrap();
+        store.add_message(&message("1", "a", "1", "", false, 10, "hi"), false, true).unwrap();
+        store.add_message(&message("-5", "a", "2", "", false, 10, "all"), true, true).unwrap();
+        assert_eq!(store.unread(), 2); // (as WhatsApp counts)
+        store.quiet_groups();
+        assert_eq!(store.unread(), 1);
+        store.set_mentioned("-5").unwrap();
+        assert_eq!(store.unread(), 2);
+        store.set_read("-5").unwrap();
+        store.add_message(&message("-5", "b", "2", "", false, 11, "more"), true, true).unwrap();
+        assert_eq!(store.unread(), 1);
+        store.set_marked("-5", true, true).unwrap();
+        assert_eq!(store.unread(), 2);
+        // someone not among your contacts: shown, never counted (a chat there is: none made)
+        store.set_stranger("7", true).unwrap();
+        assert!(store.chat("7").unwrap().is_none());
+        store.set_stranger("1", true).unwrap();
+        assert_eq!(store.unread(), 1);
+        assert!(store.chat("1").unwrap().unwrap().stranger);
+    }
+
+    #[test]
     fn pinned_first_marked_counts_archived_apart() {
         let store = Store::in_memory().unwrap();
         for (chat, ts) in [("1@lid", 10), ("2@lid", 20), ("3@lid", 30)] {
@@ -1265,6 +1769,39 @@ mod tests {
         store.describe_chat("3@lid", false, None, None, None, Some(true)).unwrap();
         assert_eq!(order(&store), ["1@lid", "2@lid"]);
         assert_eq!(store.archived(10).unwrap().into_iter().map(|c| c.id).collect::<Vec<_>>(), ["3@lid"]);
+    }
+
+    #[test]
+    fn receipts_keep_each_persons_first_times() {
+        let store = Store::in_memory().unwrap();
+        store.add_receipt("g@g.us", "m1", "a@lid", status::DELIVERED, 100).unwrap();
+        store.add_receipt("g@g.us", "m1", "a@lid", status::READ, 200).unwrap();
+        store.add_receipt("g@g.us", "m1", "a@lid", status::DELIVERED, 300).unwrap(); // (again: kept)
+        store.add_receipt("g@g.us", "m1", "b@lid", status::PLAYED, 150).unwrap();
+        let got = store.receipts("g@g.us", "m1").unwrap();
+        assert_eq!(got.len(), 2);
+        let a = got.iter().find(|r| r.0 == "a@lid").unwrap();
+        assert_eq!((a.2, a.3, a.4), (100, 200, 0));
+        let b = got.iter().find(|r| r.0 == "b@lid").unwrap();
+        assert_eq!((b.2, b.3, b.4), (150, 150, 150)); // played is read and got
+        assert_eq!(store.readers("g@g.us", "m1").unwrap(), 2);
+        assert_eq!(store.readers("g@g.us", "m2").unwrap(), 0);
+    }
+
+    #[test]
+    fn status_posts_stay_out_of_the_chats_are_seen_and_go_after_a_day() {
+        let store = Store::in_memory().unwrap();
+        let poster = "7@lid";
+        store.add_message(&message(STATUS_CHAT, "p1", poster, "Asha", false, 100, "old"), true, true).unwrap();
+        store.add_message(&message(STATUS_CHAT, "p2", poster, "Asha", false, 200_000, "new"), true, true).unwrap();
+        assert!(store.chats(10, "").unwrap().is_empty(), "a post is in no chat list");
+        assert_eq!(store.unread(), 0);
+        assert!(store.set_seen(STATUS_CHAT, "p2").unwrap());
+        assert!(!store.set_seen(STATUS_CHAT, "p2").unwrap(), "seen once");
+        assert_eq!(store.message(STATUS_CHAT, "p2").unwrap().unwrap().status, status::READ);
+        store.forget_before(STATUS_CHAT, 1000).unwrap();
+        assert!(store.message(STATUS_CHAT, "p1").unwrap().is_none());
+        assert!(store.message(STATUS_CHAT, "p2").unwrap().is_some());
     }
 
     #[test]
@@ -1308,6 +1845,23 @@ mod tests {
         // deleted for us alone: gone
         assert!(store.delete_message(a, "m1").unwrap());
         assert!(store.raw(a, "m1").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_voters_latest_choice_counts() {
+        let store = Store::in_memory().unwrap();
+        store.add_message(&message("c@s.whatsapp.net", "p1", "", "", true, 10, "Poll: lunch?"), false, true).unwrap();
+        assert!(store.set_vote("c@s.whatsapp.net", "p1", "a@lid", &[vec![1, 2]], 200).unwrap());
+        // an older one arriving late changes nothing
+        store.set_vote("c@s.whatsapp.net", "p1", "a@lid", &[vec![3]], 100).unwrap();
+        store.set_vote("c@s.whatsapp.net", "p1", "", &[], 300).unwrap();
+        let mut votes = store.votes("c@s.whatsapp.net", "p1").unwrap();
+        votes.sort();
+        assert_eq!(votes[0].0, "");
+        assert_eq!(votes[0].1, "You");
+        assert!(votes[0].2.is_empty());
+        assert_eq!(votes[1].2, vec!["0102".to_string()]);
+        assert!(!store.set_vote("c@s.whatsapp.net", "nope", "a@lid", &[], 1).unwrap());
     }
 
     #[test]

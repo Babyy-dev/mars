@@ -14,7 +14,11 @@ use whatsapp_rust::media::{audio_message, document_message, image_message, video
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::waproto::codec;
-use whatsapp_rust::{Client, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType, UploadOptions};
+use whatsapp_rust::{
+    Client, MediaReuploadRequest, MessageId, MessageRef, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType,
+    UploadOptions,
+};
+use whatsapp_rust::wacore::media_retry::MediaRetryResult;
 
 use super::{LOOKUP, Wa, is_group, now_secs, stream};
 use crate::store::{Message, status};
@@ -27,7 +31,7 @@ const MAX_BYTES: u64 = 200 * 1024 * 1024;
 /// Nor sent: the file is held in memory while it goes.
 const MAX_SEND_BYTES: u64 = 64 * 1024 * 1024;
 
-fn file_name(id: &str) -> String {
+pub fn file_name(id: &str) -> String {
     id.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
 }
 
@@ -91,6 +95,7 @@ pub fn dress(wa: &Wa, chat: &str, shown: &mut crate::store::Shown) {
     if let Some((_, _, size)) = downloadable(&message) {
         shown.size = size;
     }
+    shown.album = super::incoming::album_of(&message);
     if let Some(m) = base.audio_message.as_option() {
         shown.seconds = m.seconds.unwrap_or(0);
     }
@@ -123,13 +128,19 @@ pub fn dress(wa: &Wa, chat: &str, shown: &mut crate::store::Shown) {
     if let Some(preview) = preview.filter(|p| !p.is_empty())
         && (shown.media.is_empty() || shown.kind == "video")
     {
-        let path = wa.media.join(file_name(chat)).join(format!("{}.thumb", file_name(&shown.id)));
-        if !path.exists() {
-            let _ = std::fs::create_dir_all(path.parent().unwrap_or(&wa.media));
-            let _ = std::fs::write(&path, preview);
-        }
-        shown.thumb = path.to_string_lossy().into_owned();
+        shown.thumb = keep_thumb(wa, chat, &shown.id, preview);
     }
+}
+
+/// The small preview that came with a message, as a file beside where its media goes
+/// (written once): its path.
+pub fn keep_thumb(wa: &Wa, chat: &str, id: &str, preview: &[u8]) -> String {
+    let path = wa.media.join(file_name(chat)).join(format!("{}.thumb", file_name(id)));
+    if !path.exists() {
+        let _ = std::fs::create_dir_all(path.parent().unwrap_or(&wa.media));
+        let _ = std::fs::write(&path, preview);
+    }
+    path.to_string_lossy().into_owned()
 }
 
 /// A photo or a video as the other side sees it before fetching it.
@@ -280,15 +291,17 @@ fn flight_key(chat: &str, id: &str) -> String {
 }
 
 /// Fetches a message's photo or file and returns where it is. Asked again, it's there
-/// already; asked while it is being fetched, it waits for that.
-pub async fn fetch(wa: &Wa, chat: &str, id: &str) -> Result<String> {
+/// already; asked while it is being fetched, it waits for that. asked: you asked for it
+/// (opened it): if the server no longer has it, the phone is asked to send it again, as
+/// WhatsApp does on a tap; a fetch nobody asked for (a photo scrolled into view) never asks.
+pub async fn fetch(wa: &Wa, chat: &str, id: &str, asked: bool) -> Result<String> {
     if let Some(path) = have(wa, chat, id)? {
         return Ok(path);
     }
     let under_way = wa.fetches.lock().unwrap().get(&flight_key(chat, id)).cloned();
     match under_way {
         Some(flight) => flight.landed().await,
-        None => run(wa, chat, id, None).await,
+        None => run(wa, chat, id, None, asked).await,
     }
 }
 
@@ -306,7 +319,7 @@ pub async fn stream(wa: &Wa, chat: &str, id: &str) -> Result<(String, bool, bool
     let (owned, chat_id, message_id) = (wa.arc()?, chat.to_string(), id.to_string());
     let (started, start) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
-        if let Err(e) = run(&owned, &chat_id, &message_id, Some(started)).await {
+        if let Err(e) = run(&owned, &chat_id, &message_id, Some(started), true).await {
             warn!("fetching {message_id}: {e}");
         }
     });
@@ -329,11 +342,12 @@ async fn run(
     chat: &str,
     id: &str,
     started: Option<tokio::sync::oneshot::Sender<Arc<Flight>>>,
+    asked: bool,
 ) -> Result<String> {
     let Some((raw, _)) = wa.store.raw(chat, id)? else { bail!("no such message") };
     let raw = raw.ok_or_else(|| anyhow!("this message has nothing to fetch"))?;
-    let message = codec::message_decode(&raw).map_err(|e| anyhow!("stored message: {e}"))?;
-    let Some((part, ext, size)) = downloadable(&message) else { bail!("this message has nothing to fetch") };
+    let mut message = codec::message_decode(&raw).map_err(|e| anyhow!("stored message: {e}"))?;
+    let Some((_, ext, size)) = downloadable(&message) else { bail!("this message has nothing to fetch") };
     if size > MAX_BYTES {
         bail!("too big to fetch here ({} MB)", size / (1024 * 1024));
     }
@@ -343,7 +357,6 @@ async fn run(
     let client = wa.client()?;
     let partial = path.with_extension(format!("{ext}.part"));
     let sidecar = sidecar_of(&message);
-    let (writer, mut told) = stream::Checked::create(&partial, sidecar.clone())?;
     let flight = Arc::new(Flight {
         partial: partial.clone(),
         checks: sidecar.is_some(),
@@ -354,6 +367,47 @@ async fn run(
     if let Some(started) = started {
         let _ = started.send(flight.clone());
     }
+    let bus = wa.bus();
+    let mut fetched = transfer(wa, client, chat, id, &message, &partial, size).await;
+    if fetched.is_err()
+        && asked
+        && let Some(moved) = reuploaded(wa, client, chat, id, &message).await
+    {
+        // gone from the server (it keeps media a few weeks): the phone sent it again
+        message = moved;
+        if let Err(e) = wa.store.set_raw(chat, id, &codec::message_to_vec(&message)) {
+            warn!("keeping where {id} now is: {e}"); // (the fetch goes on: its flight must land)
+        }
+        fetched = transfer(wa, client, chat, id, &message, &partial, size).await;
+    }
+    let landed = match fetched {
+        Ok(()) => finish(wa, chat, id, &partial, &path, ext.as_str()).await,
+        Err(e) => {
+            let _ = std::fs::remove_file(&partial);
+            Err(anyhow!("couldn't fetch it (the phone may need to send it again): {e}"))
+        }
+    };
+    wa.fetches.lock().unwrap().remove(&key);
+    flight.over.send_replace(Some(landed.as_ref().map(Clone::clone).map_err(|e| e.to_string())));
+    if let Some(bus) = bus.as_ref() {
+        match &landed {
+            Ok(_) => {
+                bus.checked(chat, id, size).await;
+                if let Ok(Some(shown)) = wa.store.message(chat, id) {
+                    bus.message(chat, shown).await; // (as it is now it has its file)
+                }
+            }
+            Err(_) => bus.progress(chat, id, 0, 0).await,
+        }
+    }
+    landed
+}
+
+/// One download of a message's file into `partial`, checked as it comes where it can be,
+/// and told (Progress, Checked) as it goes.
+async fn transfer(wa: &Wa, client: &Client, chat: &str, id: &str, message: &wa::Message, partial: &Path, size: u64) -> Result<()> {
+    let (part, _, _) = downloadable(message).ok_or_else(|| anyhow!("nothing to fetch"))?;
+    let (writer, mut told) = stream::Checked::create(partial, sidecar_of(message))?;
     let bus = wa.bus();
     let download = client.download_to_writer(part, writer, DownloadLimits::default());
     tokio::pin!(download);
@@ -382,27 +436,105 @@ async fn run(
             }
         }
     };
-    let landed = match fetched {
-        Ok(_) => finish(wa, chat, id, &partial, &path, ext.as_str()).await,
+    fetched.map(|_| ()).map_err(|e| anyhow!("{e}"))
+}
+
+/// Media the server no longer has, asked of the phone again (it uploads it anew): the
+/// message as it now is, pointing at the new copy; None if that didn't work out.
+async fn reuploaded(wa: &Wa, client: &Client, chat: &str, id: &str, message: &wa::Message) -> Option<wa::Message> {
+    log::info!("{id} isn't on the server as it was: asking the phone to send it again");
+    let Some(key) = media_key(message).and_then(|k| <[u8; 32]>::try_from(k).ok()) else {
+        warn!("asking the phone for {id} again: it has no media key");
+        return None;
+    };
+    let Some(shown) = wa.store.message(chat, id).ok().flatten() else {
+        warn!("asking the phone for {id} again: the message isn't kept");
+        return None;
+    };
+    let Ok(chat_jid) = chat.parse::<Jid>() else {
+        warn!("asking the phone for {id} again: bad chat {chat}");
+        return None;
+    };
+    let sender: Option<Jid> = if shown.me { None } else { shown.sender.parse().ok() };
+    let target = match MessageId::new(id).map_err(|e| e.to_string()).and_then(|mid| {
+        MessageRef::new(&chat_jid, mid, sender.as_ref(), shown.me).map_err(|e| e.to_string())
+    }) {
+        Ok(target) => target,
         Err(e) => {
-            let _ = std::fs::remove_file(&partial);
-            Err(anyhow!("couldn't fetch it (the phone may need to send it again): {e}"))
+            warn!("asking the phone for {id} again: {e}");
+            return None;
         }
     };
-    wa.fetches.lock().unwrap().remove(&key);
-    flight.over.send_replace(Some(landed.as_ref().map(Clone::clone).map_err(|e| e.to_string())));
-    if let Some(bus) = bus.as_ref() {
-        match &landed {
-            Ok(_) => {
-                bus.checked(chat, id, size).await;
-                if let Ok(Some(shown)) = wa.store.message(chat, id) {
-                    bus.message(chat, shown).await; // (as it is now it has its file)
-                }
-            }
-            Err(_) => bus.progress(chat, id, 0, 0).await,
+    let request = MediaReuploadRequest { target, media_key: &key };
+    let answer = tokio::time::timeout(Duration::from_secs(40), client.media_reupload().request(&request)).await;
+    match answer {
+        Ok(Ok(MediaRetryResult::Success { direct_path })) => {
+            log::info!("the phone sent {id} again");
+            let mut moved = message.clone();
+            set_direct_path(&mut moved, direct_path);
+            Some(moved)
+        }
+        Ok(Ok(other)) => {
+            warn!("asked the phone for {id} again: {other:?}");
+            None
+        }
+        Ok(Err(e)) => {
+            warn!("asked the phone for {id} again: {e}");
+            None
+        }
+        Err(_) => {
+            warn!("asked the phone for {id} again: no answer");
+            None
         }
     }
-    landed
+}
+
+macro_rules! each_media {
+    ($message:expr, $m:ident => $body:expr) => {{
+        let base: &mut wa::Message = $message;
+        if let Some($m) = base.image_message.as_option_mut() { $body }
+        if let Some($m) = base.video_message.as_option_mut() { $body }
+        if let Some($m) = base.audio_message.as_option_mut() { $body }
+        if let Some($m) = base.document_message.as_option_mut() { $body }
+        if let Some($m) = base.sticker_message.as_option_mut() { $body }
+    }};
+}
+
+fn media_key(message: &wa::Message) -> Option<Vec<u8>> {
+    let base = message.get_base_message();
+    base.image_message.as_option().and_then(|m| m.media_key.clone())
+        .or_else(|| base.video_message.as_option().and_then(|m| m.media_key.clone()))
+        .or_else(|| base.audio_message.as_option().and_then(|m| m.media_key.clone()))
+        .or_else(|| base.document_message.as_option().and_then(|m| m.media_key.clone()))
+        .or_else(|| base.sticker_message.as_option().and_then(|m| m.media_key.clone()))
+}
+
+/// Points the message's file at a new copy (its own place on the server), wherever in its
+/// wrappers it is (as get_base_message finds it: sent from another device of ours, in a
+/// disappearing chat, view-once, a document with a caption, edited).
+fn set_direct_path(message: &mut wa::Message, path: String) {
+    let base = base_mut(message);
+    // (the old full address goes too: a downloader trying it first would fetch the old copy)
+    each_media!(&mut *base, m => { m.direct_path = Some(path.clone()); m.url = None; });
+}
+
+fn base_mut(message: &mut wa::Message) -> &mut wa::Message {
+    macro_rules! into {
+        ($current:ident, $field:ident) => {
+            if $current.$field.as_option().is_some_and(|w| w.message.as_option().is_some()) {
+                $current = $current.$field.as_option_mut().unwrap().message.as_option_mut().unwrap();
+            }
+        };
+    }
+    let mut current = message;
+    into!(current, device_sent_message);
+    into!(current, ephemeral_message);
+    into!(current, view_once_message);
+    into!(current, view_once_message_v2);
+    into!(current, view_once_message_v2_extension);
+    into!(current, document_with_caption_message);
+    into!(current, edited_message);
+    current
 }
 
 /// A fetch that came whole: in its place, and a video's first frame made its poster.
@@ -469,11 +601,9 @@ fn mime_of(name: &str, bytes: &[u8]) -> &'static str {
     }
 }
 
-/// Sends a file from disk: a photo or a video as one (with `caption`), anything else as a
-/// document under its own name. Returns the new message's id.
-pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result<String> {
-    let to: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
-    let client = wa.client()?;
+/// A file from disk as a message to send: a photo or a video as one (with `caption`),
+/// anything else as a document under its own name, uploaded. (message, kind, file name)
+pub async fn file_message(client: &Client, path: &str, caption: &str) -> Result<(wa::Message, &'static str, String)> {
     let size = std::fs::metadata(path).map_err(|e| anyhow!("{path}: {e}"))?.len();
     if size == 0 {
         bail!("that file is empty");
@@ -545,8 +675,17 @@ pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result
     if let Some(audio) = message.audio_message.as_option_mut() {
         audio.streaming_sidecar = None;
     }
+    Ok((message, kind, name))
+}
+
+/// Sends a file from disk: a photo or a video as one (with `caption`), anything else as a
+/// document under its own name. Returns the new message's id.
+pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result<String> {
+    let to: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
+    let client = wa.client()?;
+    let (mut message, kind, name) = file_message(client, path, caption).await?;
     super::mentions::mark(client, &to, &mut message, caption).await;
-    let sent = client.send_message(to, message.clone()).await.map_err(|e| anyhow!("{e}"))?;
+    let sent = super::send_in(wa, client, chat, to, message.clone()).await?;
     let id = sent.message_id.to_string();
     let text = super::incoming::summary(&message).map_or_else(|| name.clone(), |(_, text)| text);
     let raw = codec::message_to_vec(&message);

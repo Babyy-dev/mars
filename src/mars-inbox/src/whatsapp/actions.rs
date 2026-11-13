@@ -152,7 +152,7 @@ pub async fn forward(wa: &Wa, chat: &str, message: &str, to: &str) -> Result<Str
     let outgoing = forwarded(content(wa, chat, &original)?.into_base_message())?;
     let (kind, text) = incoming::summary(&outgoing).ok_or_else(|| anyhow!("nothing to forward in that"))?;
     let raw = codec::message_to_vec(&outgoing);
-    let sent = client.send_message(jid, outgoing).await.map_err(|e| anyhow!("{e}"))?;
+    let sent = super::send_in(wa, client, to, jid, outgoing).await?;
     let id = sent.message_id.to_string();
     let stored = Message {
         chat: to,
