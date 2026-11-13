@@ -76,8 +76,9 @@ class EmojiPanel(Grid, Kitchen, Panel):
         self.long_pressed = False
         self.strip_pos = 0
 
-        # Underneath: transparent, full screen, so a click anywhere outside closes it.
-        self.catcher = layer_window(self.host, "emoji-catcher", layer="top", keyboard="none")
+        # Underneath: transparent, full screen, so a click anywhere outside closes it. An
+        # overlay (over a fullscreen app too), kept under the card by a layer rule (windows.lua).
+        self.catcher = layer_window(self.host, "emoji-catcher", keyboard="none")
         self.catcher.set_child(Gtk.Box())
         click = Gtk.GestureClick(button=0)
         click.connect("pressed", lambda *_: self.hide())

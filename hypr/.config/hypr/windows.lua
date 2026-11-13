@@ -22,7 +22,14 @@ hl.window_rule({ match = { class = "zen" }, opacity = "1 0.92" })
 
 -- Remove 1px border around screenshots (slurp's selection layer)
 hl.layer_rule({ match = { namespace = "selection" }, no_anim = true })
-hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true })
+-- A top layer that maps while something is fullscreen stays behind it, like the ones that
+-- were there before (on by default, the bar showed over a fullscreen app whenever setup.sh
+-- restarted mars-shell). The bar is the only top layer.
+hl.config({ layers = { allow_new_top_layers_over_existing_fullscreen = false } })
+
+-- The emoji picker's click-outside catcher is an overlay, so it still works over something
+-- fullscreen; order 1 keeps it under the picker's card (higher sits lower).
+hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true, order = 1 })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):
