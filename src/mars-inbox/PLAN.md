@@ -16,7 +16,8 @@ replies, reactions, a call each way (answered, muted, hung up), voice notes each
 edit, delete for everyone and forward were all seen to arrive on that phone, and its
 typing shows here. Not seen: our own "typing…" on that phone (this account hides its
 "last seen and online" from everyone, which may be why; untested with it shown).
-Telegram and Gmail are not started. Ferdium is still installed and still
+Telegram works (2026-11-14, see README): signed in by QR, 623 chats, 17 MB PSS, back up
+in ~3 s on restart. Gmail is not started. Ferdium is still installed and still
 bound to SUPER+C: it goes when the user says the replacement holds.
 
 Measured here: the WhatsApp daemon rests at about 25 MB (PSS; 17 MB before calls were
@@ -205,13 +206,17 @@ Same daemon interface for each; what differs is whether the service allows it.
 ## Order
 
 Done: the call spike (1), the daemon core and WhatsApp messages (2), the Inbox window
-(3), WhatsApp calls in the shell (4, sound only).
+(3), WhatsApp calls in the shell (4, sound only), Telegram messages (5).
 
 Next:
 
 - **Living with it**: a few days of WhatsApp through this instead of Ferdium, fixing
   what that turns up. Then SUPER+C opens the Inbox, and Ferdium's WhatsApp service goes.
-- **Telegram**, on the same interface. Checked 2026-11-12: `grammers` 0.12.0 (2026-11-08,
+- **Telegram**: done (5), and level with Telegram's web app in Ferdium (2026-11-14):
+  styles, bots' buttons, channels (views, Mute where you can't post), forum topics,
+  folders, polls, pins, search, a chat's details and members' admin, voice messages,
+  albums, "@name" lookup, mentions. Left: calls, stories, sticker and GIF pickers,
+  scheduled sends. What the 2026-11-12 check found: `grammers` 0.12.0 (2026-11-08,
   on crates.io, pure Rust on tokio) has what the daemon needs: sign-in by code and 2FA
   password, a session file, an updates stream with gap filling, send, media up and down,
   dialogs, mark as read, edit and delete events. Unread counts and mute state come from

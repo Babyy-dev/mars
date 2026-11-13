@@ -28,6 +28,11 @@ aes = "0.9"
 cbc = "0.2"
 hmac = "0.13"
 sha2 = "0.11"
+# Telegram: grammers (pure Rust MTProto), its session kept in our own SQLite (no libsql)
+grammers-client = { version = "0.12", default-features = false, features = ["fs"] }
+grammers-session = { version = "0.12", default-features = false }
+grammers-mtsender = "0.12"
+grammers-tl-types = "0.12"
 # frames to and from a call (the microphone and the speakers are PipeWire's pw-record, pw-play)
 async-channel = "2"
 

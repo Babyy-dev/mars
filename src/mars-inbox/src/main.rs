@@ -6,6 +6,8 @@ mod bus;
 mod notify;
 mod screen;
 mod store;
+mod telegram;
+mod voice;
 mod whatsapp;
 
 use std::path::PathBuf;
@@ -51,6 +53,7 @@ async fn main() -> Result<()> {
         .init();
     match std::env::args().nth(1).as_deref() {
         Some("whatsapp") => whatsapp::run().await,
-        _ => bail!("usage: mars-inbox whatsapp"),
+        Some("telegram") => telegram::run().await,
+        _ => bail!("usage: mars-inbox whatsapp|telegram"),
     }
 }

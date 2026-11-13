@@ -1,0 +1,60 @@
+//! Searching what Telegram holds: the store has only the pages of each chat read so far,
+//! so a search first asks Telegram for its matches and keeps them; the store's own search
+//! then finds them among the rest.
+
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, anyhow};
+
+use super::{Tg, sync};
+
+/// The most matches asked of Telegram per search.
+const MATCHES: usize = 50;
+/// A search on screen doesn't wait for Telegram longer than this (the store's matches
+/// show anyway).
+const WAIT: Duration = Duration::from_secs(5);
+/// The same search asked again within this long (the list shown again) isn't asked of
+/// Telegram again: its matches are kept already.
+const AGAIN_AFTER: Duration = Duration::from_secs(60);
+/// The last search asked of Telegram: (chat, query, when).
+static LAST: Mutex<Option<(String, String, Instant)>> = Mutex::new(None);
+
+/// Fetches Telegram's matches for `query` in a chat (empty: in every chat) into the store,
+/// not as new.
+pub async fn fetch(tg: &Tg, chat: &str, query: &str) -> Result<()> {
+    let query = query.trim();
+    // (one letter matches nearly everything: nothing worth asking for)
+    if query.chars().count() < 2 {
+        return Ok(());
+    }
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.as_ref().is_some_and(|(c, q, at)| c == chat && q == query && at.elapsed() < AGAIN_AFTER) {
+            return Ok(());
+        }
+        *last = Some((chat.to_string(), query.to_string(), Instant::now()));
+    }
+    tokio::time::timeout(WAIT, matches(tg, chat, query)).await.map_err(|_| anyhow!("Telegram's matches didn't come"))?
+}
+
+async fn matches(tg: &Tg, chat: &str, query: &str) -> Result<()> {
+    let client = tg.client()?;
+    let mut kept = 0;
+    if chat.is_empty() {
+        let mut found = client.search_all_messages().query(query).limit(MATCHES);
+        while let Some(message) = found.next().await? {
+            kept += usize::from(sync::keep(tg, &message, false)?);
+        }
+    } else {
+        let peer = sync::peer_ref(tg, chat).await?;
+        let mut found = client.search_messages(peer).query(query).limit(MATCHES);
+        while let Some(message) = found.next().await? {
+            kept += usize::from(sync::keep(tg, &message, false)?);
+        }
+    }
+    if kept > 0 {
+        log::info!("search: {kept} older messages fetched");
+    }
+    Ok(())
+}

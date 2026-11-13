@@ -14,13 +14,19 @@ Cargo.toml). That is an unofficial client: WhatsApp's terms don't allow one, and
 account can be restricted for using one. Linking is the consent, per person and per
 machine; nothing here links by itself.
 
+Telegram is the second. It signs in as a desktop device by QR code (and the account's
+two-step password, if it has one) on [grammers](https://codeberg.org/Lonami/grammers)
+0.12, pure Rust MTProto. Telegram welcomes other clients; each needs its own api_id and
+api_hash (my.telegram.org), which are in `telegram-app`.
+
 ## Running
 
 ```
 mars-inbox whatsapp        the WhatsApp daemon (in a terminal it draws the code to scan)
+mars-inbox telegram        the Telegram daemon (its QR code is the bus's PairingCode)
 ```
 
-Normally it is `mars-inbox@whatsapp.service` (mars/.config/systemd/user), which nothing
+Normally it is `mars-inbox@whatsapp.service` (or `@telegram`) (mars/.config/systemd/user), which nothing
 enables by default: adding the account in the Inbox window does, and removing it there
 signs out and disables it. `setup.sh` runs `install.sh` detached: `make install` (cargo,
 release) into `~/.local/bin/mars-inbox`, minutes the first time and nothing when the
@@ -40,6 +46,9 @@ scanned the code.
 ~/.local/state/mars/inbox/whatsapp/inbox.db      chats, messages, names (SQLite)
 ~/.cache/mars/inbox/whatsapp/pictures/           people's and groups' pictures (a week, then fetched again)
 ~/.cache/mars/inbox/whatsapp/media/              photos and files you opened, and small photos as they arrive
+~/.local/state/mars/inbox/telegram/session.db    Telegram's signed-in session (keys, update state)
+~/.local/state/mars/inbox/telegram/inbox.db      its chats and messages: the same store
+~/.cache/mars/inbox/telegram/{pictures,media}/   as WhatsApp's
 ~/.cache/mars/inbox-target/                      the build tree (~1.7 GB; safe to delete)
 ```
 
@@ -50,13 +59,15 @@ scanned the code.
 | | |
 |---|---|
 | properties | `State` (starting, pairing, connecting, connected, logged-out), `PairingCode` (to draw as a QR code), `Account`, `Unread` (chats, not messages), `Call` |
-| chats | `ListChats(limit, search)` (pinned first), `GetChat(id)`, `ListArchived(limit)`: id, name, about, group, unread, ts, last, muted, archived, pinned, marked, mentioned (something unread names you or answers you; such a chat counts in `Unread` even muted), picture. A search also finds contacts and groups with no messages yet, and a typed phone number as a chat to start. `name` is WhatsApp's: the name you saved, else the number, else "~ their own name" (`about` holds that beside a number) |
+| chats | `ListChats(limit, search)` (pinned first), `GetChat(id)`, `ListArchived(limit)`: id, name, about, group, unread, ts, last, muted, archived, pinned, marked, mentioned (something unread names you or answers you; such a chat counts in `Unread` even muted), expiration (disappearing messages: s, 0 off), picture. A search also finds contacts and groups with no messages yet, and a typed phone number as a chat to start. `name` is WhatsApp's: the name you saved, else the number, else "~ their own name" (`about` holds that beside a number) |
 | groups | `Members(chat) -> [(id, name)]`: whom a message can mention. A mention goes in the text as WhatsApp writes it, "@" and the first part of the id; `Send` tags the members it names |
+| details | `ChatInfo(chat)`: a person's about, number, full picture, business, blocked; a group's description, when and by whom it was made, members as (id, name, role, picture), whether you're an admin, announce, locked; both expiration. `Block(chat, blocked)`, `Leave(chat)`, `InviteLink(chat, reset) -> link`, `SetExpiration(chat, s)` (0, a day, 7 or 90 days), `ChangeMember(chat, member, what)` ("remove", "admin", "member"), `DescribeGroup(chat, subject, description)` |
 | chat settings | `Pin(chat, pinned)`, `MuteChat(chat, until)` (s; 0 unmutes, -1 for ever), `Archive(chat, archived)`, `MarkUnread(chat)`: sent as WhatsApp chat settings, so the phone follows |
-| messages | `ListMessages(chat, before, limit)`: id, sender, name, me, ts, kind, text, quoted, status, media, reactions, edited, mentions and mention_ids (the names its text now holds as "@Asha", where WhatsApp's text had "@" and digits, and whom each means: to set apart and to open), for_you (it names you, or everyone), and for a photo, video or sticker width, height and thumb (the small preview that came with it, as a file); seconds (a video's or voice message's length), size (bytes), gif (a video sent as one: silent, looping), animated (a sticker that moves), poster (a fetched video's first frame), streams (it came with what checks it as it comes, so it can play before it is whole). `MoreHistory(chat)` asks the phone for older ones |
-| doing | `Send(chat, text, reply_to) -> id`, `SendFile(chat, path, caption) -> id`, `React(chat, message, emoji)`, `Edit(chat, message, text)`, `Delete(chat, message, for_everyone)`, `Forward(chat, message, to) -> id`, `Typing(chat, what)` ("typing", "recording", ""), `Record(chat)` then `StopRecording(send) -> id` (a voice message), `MarkRead(chat)`, `Viewing(chat)` (on screen: no notification for it; repeat it while it is), `Media(chat, message) -> file` (streamed to disk, told by `Progress`; the message is announced again once it has its file), `Stream(chat, message) -> (file, whole, checked)` (a video to play as it comes: returns at once with where its file grows; `Checked` says how far may be played), `Logout()` |
-| calls | `StartCall(chat)`, `Answer()`, `HangUp()` (declines one that rings), `Mute(muted)` |
-| signals | `Progress(chat, message, done, total)` (bytes of a fetch so far; 0 of 0: it stopped, failed), `Checked(chat, message, upto)` (bytes from its start checked against the video's sidecar), `Message(chat, message)` (new, or the same id again when it changed), `ChatChanged(chat)`, `Status(chat, message, status)`, `Deleted(chat, message)`, `History(chat)`, `Open(chat)` (a notification was clicked), `Activity(chat, who, what)` (someone is typing or recording, or stopped), `Presence(chat, online, last_seen)` (the person of the chat on screen) |
+| messages | `ListMessages(chat, before, limit)`: id, sender, name, me, ts, kind, text, quoted, status, media, reactions, edited, mentions and mention_ids (the names its text now holds as "@Asha", where WhatsApp's text had "@" and digits, and whom each means: to set apart and to open), for_you (it names you, or everyone), and for a photo, video or sticker width, height and thumb (the small preview that came with it, as a file); seconds (a video's or voice message's length), size (bytes), gif (a video sent as one: silent, looping), animated (a sticker that moves), poster (a fetched video's first frame; a link preview's large picture), streams (it came with what checks it as it comes, so it can play before it is whole). Besides its text: a link's preview (url, title, description, thumb), a place (title, description, latitude, longitude, url), a contact card (title, people: "name\tnumber\twhatsapp id"), a document (title: its name, mime, pages), a poll (title: the question, options, votes, chosen: yours, voters: names per option, selectable: 0 any number). kind "notice" is a line about the chat (a timer, a pin). `MoreHistory(chat)` asks the phone for older ones; `Search(chat, query, limit) -> [(chat, message)]` (chat empty: every chat); `Pins(chat) -> [(id, line)]` |
+| doing | `Send(chat, text, reply_to) -> id` (with a link's preview, made here as the phone makes one), `SendText(chat, text, reply_to, preview) -> id`, `LinkPreview(url)` (the preview a link would go with, made once and kept a while: show it while typing), `SendPoll(chat, question, options, selectable) -> id`, `SendContact(chat, person) -> id` (a person's card, as a vCard with their WhatsApp number), `SendPlace(chat, latitude, longitude, name, address) -> id`, `MessageInfo(chat, message) -> [(id, name, delivered, read, played)]` (each person's receipts for one of ours, kept as they come; a group's ticks turn read once all its members have), `Vote(chat, poll, options)` (none: takes the vote back), `PinMessage(chat, message, s)` (a day, 7 or 30 days; 0 unpins), `Played(chat, message)` (a voice message of theirs was played), `SendFile(chat, path, caption) -> id`, `React(chat, message, emoji)`, `Edit(chat, message, text)`, `Delete(chat, message, for_everyone)`, `Forward(chat, message, to) -> id`, `Typing(chat, what)` ("typing", "recording", ""), `Record(chat)` then `StopRecording(send) -> id` (a voice message), `MarkRead(chat)`, `Viewing(chat)` (on screen: no notification for it; repeat it while it is), `Media(chat, message) -> file` (streamed to disk, told by `Progress`; the message is announced again once it has its file), `Stream(chat, message) -> (file, whole, checked)` (a video to play as it comes: returns at once with where its file grows; `Checked` says how far may be played), `Logout()` |
+| calls | `StartCall(chat)`, `StartVideoCall(chat)`, `Answer()` (a video call with the camera on), `HangUp()` (declines one that rings), `Mute(muted)`, `Camera(on)` (a voice call becomes a video call), `ShareScreen(on)` (a screen or a window, chosen in the desktop's ScreenCast picker, sent in the camera's place; stopping brings the camera back if it was on). `Call` carries camera, sharing, camera_note ("off": switched off with the camera key; "silent": no picture came), their_video, turned (their picture's quarter turns, counted counterclockwise as WhatsApp writes them) and video_in / video_out: pipes of H.264 as it travels, theirs and yours, for the shell to decode. Group calls: `StartCall`/`StartVideoCall` on a group rings the whole group; a group's call rings here too and is answered the same way. `RaiseHand(raised)`, `CallReact(emoji)` (a moment, for everyone), `AddToCall(person)` (invites them; a call between two becomes a group call; someone in it who isn't on is rung again). `Call` then carries group, people [(id, name, state, hand)], hand (yours) and pictures [(id, pipe, quarter turns)]: one pipe each, four at most |
+| Status | Posts are messages of the chat `status@broadcast` (in no chat list): `ListMessages`, `Message`, `Deleted`, `Media` as any chat's, a text post's `background` ("#rrggbb") and `font`; status 3 once seen. Kept a day. `ViewStatus(id)` (seen here; they're told unless your read receipts are off), `PostStatus(text, background) -> id` (0xRRGGBB), `PostStatusFile(path, caption) -> id` (a photo or a video), `DeleteStatus(id)`; who saw yours: `MessageInfo("status@broadcast", id)`. Posts go to whom your phone's Status privacy says (all contacts, all but some, only some) |
+| signals | `Progress(chat, message, done, total)` (bytes of a fetch so far; 0 of 0: it stopped, failed), `Checked(chat, message, upto)` (bytes from its start checked against the video's sidecar), `Message(chat, message)` (new, or the same id again when it changed), `ChatChanged(chat)`, `Status(chat, message, status)`, `Deleted(chat, message)`, `History(chat)`, `Open(chat)` (a notification was clicked), `Activity(chat, who, what)` (someone is typing or recording, or stopped), `Presence(chat, online, last_seen)` (the person of the chat on screen), `CallReaction(who, emoji)` (someone in a group call reacted) |
 
 `busctl --user introspect org.mars.Inbox.WhatsApp /org/mars/Inbox` shows it live.
 
@@ -67,18 +78,47 @@ src/main.rs            the command line; where state and cache live
 src/bus.rs             the interface, and Backend: what a service implements
 src/store.rs           chats, messages, names on disk; its tests
 src/notify.rs          desktop notifications
-src/audio.rs           the microphone and speakers as a call wants them; the ring
+src/audio.rs           the microphone and speakers as a call wants them (pw-record, pw-play), the echo canceller; the ring
+src/screen.rs          a screen or window to share in a call, chosen through the ScreenCast portal
 src/whatsapp/mod.rs    the daemon: session, state, what the shell can ask of it
 src/whatsapp/incoming.rs   messages, receipts, history, what other devices changed
 src/whatsapp/notes.rs      its notifications: one per chat, their buttons
 src/whatsapp/media.rs      pictures, and a message's photo or file
-src/whatsapp/calls.rs      voice calls
+src/whatsapp/calls.rs      calls: voice, video, groups (who's in it, hands, reactions, adding someone)
 src/whatsapp/actions.rs    a sent message changed, deleted, sent on
 src/whatsapp/presence.rs   who is online or typing, and saying so of us
 src/whatsapp/voice.rs      recording a voice message (ffmpeg) and sending it
 src/whatsapp/chats.rs      a chat pinned, muted, archived, marked unread; one started by number
 src/whatsapp/mentions.rs   a group's members to mention; whom a text names; whether one names you
 src/whatsapp/stream.rs     a file checked as it comes (the streaming sidecar), to play before it's whole
+src/whatsapp/details.rs    what a message shows besides its line: a link's preview, a place, a contact, a document
+src/whatsapp/polls.rs      polls: asked, voted in, votes decrypted and counted (each voter's latest)
+src/whatsapp/info.rs       a chat's details; block, leave, invite link, disappearing messages, admins' changes
+src/whatsapp/links.rs      link previews made as the phone makes them (og: tags; the large picture uploaded)
+src/whatsapp/pins.rs       messages pinned in a chat
+src/whatsapp/share.rs      sharing a contact (a vCard) or a place
+src/whatsapp/stories.rs    Status: posts kept a day, seen, posted (to whom Status privacy says), deleted
+src/whatsapp/video.rs      a call's video: the camera or a shared screen (GStreamer, OpenH264) out, theirs in, both piped to the shell
+src/telegram/mod.rs        the Telegram daemon: sign-in, start-up, what the shell can ask of it
+src/telegram/session.rs    grammers' session kept in our own SQLite (no second SQLite library)
+src/telegram/login.rs      QR sign-in, moving to the account's home data centre, the two-step password
+src/telegram/sync.rs       ids, the chat list, messages into the store, history pages
+src/telegram/incoming.rs   new, edited and deleted messages; read state, typing, reactions, mutes, folders
+src/telegram/media.rs      pictures, thumbnails, a message's photo or file (fetched again by id: file references expire)
+src/telegram/notes.rs      its notifications (as WhatsApp's)
+src/telegram/format.rs     bold, italic, struck, code both ways (entities to the marks the shell draws, and back); mentions sent as Telegram's
+src/telegram/buttons.rs    a bot's buttons: shown under its message, pressed (an answer, a link, a text sent)
+src/telegram/polls.rs      polls shown with their counts, voted in, asked
+src/telegram/share.rs      sharing a contact or a place; link previews of what's being written
+src/telegram/usernames.rs  "@name" and t.me links in the search, found as the chat to start
+src/telegram/info.rs       a chat's details; members, block, leave, invite link, auto-delete, admins' changes
+src/telegram/pins.rs       pinned messages; starring (kept here: Telegram has no stars)
+src/telegram/search.rs     searching a chat, or every chat, on Telegram's side too
+src/telegram/voice.rs      voice messages recorded and sent (Telegram's waveform), played receipts
+src/telegram/topics.rs     a forum's topics: their list, what's in each, sending into one
+src/telegram/folders.rs    the account's folders, worked out against the chats held
+src/voice.rs               the recorder both apps' voice messages use (PipeWire, Opus), and its waveform
+telegram-app               this client's api_id and api_hash
 ```
 
 `make test` runs the unit tests (no account, no network).
@@ -99,7 +139,14 @@ phone on scrolling up; voice calls one to one, both ways; changing your own mess
 (15 minutes), deleting for everyone or for you, forwarding; voice messages recorded and
 sent; who is typing, and whether the person of the open chat is online; mentions, read
 as names and sent as WhatsApp's, and one that names you or answers you in a group
-notifies (and counts) even while the group is muted.
+notifies (and counts) even while the group is muted; polls (asked, voted in, counted);
+link previews both ways (made here for links sent, with the large picture phones show);
+places, contact cards and documents shown as what they are; view-once messages and album
+photos; a chat's details (about, members and their roles, invite link, block, leave, an
+admin's changes); disappearing messages (set, shown, and kept to by what's sent); pinned
+messages; searching a chat; played receipts for voice messages; media gone from the server
+asked of the phone again; video calls one to one (the camera through PipeWire, OpenH264);
+echo cancelling on calls (PipeWire's, WebRTC's canceller, loaded for the call; the call's own streams open on it, the session's defaults untouched, so an equaliser like EasyEffects stays wired as it was; MARS_INBOX_ECHO_CANCEL=off leaves it out); sharing contacts and places; message info.
 
 It is online only while a chat is on screen here (WhatsApp tells a device about others
 only while it is, and takes the messages' attention from the phone while it is); the
@@ -110,6 +157,36 @@ History: linking asks the phone for a year of every chat (as WhatsApp's desktop 
 does). A store made after the link was (this one first was) holds only what came since,
 and what `MoreHistory` fetched; unlinking and linking again fills it.
 
-Doesn't yet: stickers as pictures in the list preview; group calls and video
-(announced, answered on the phone); status, channels, communities; echo cancelling in
-calls; "@all" as a mention of everyone; link previews, polls, starred messages.
+Doesn't yet: stickers as pictures in the list preview; group calls (announced, answered
+on the phone); status, channels, communities, events; "@all" as a mention of everyone;
+making groups.
+
+## What Telegram does here, and doesn't yet
+
+Ids: a chat is its Bot API id as text (people positive, small groups negative, channels
+and supergroups `-100…`); a message is its number. Telegram keeps every chat's history
+on its servers, so the store holds each chat's last message, the newest 50 of the 20
+chats on top, and whatever was opened or scrolled to (`Viewing`, `MoreHistory`).
+
+Does: sign-in by QR (with the two-step password), the whole chat list with unread counts,
+mutes, pins, archive and marked unread both ways; texts with their styles (bold, italic,
+struck, code; underline and spoilers plain), replies, photos, albums, stickers, GIFs, videos,
+voice notes, documents, contacts, places and polls shown; small photos and stickers fetched
+as they arrive, the rest when opened, with progress; sending texts (styled as typed),
+replies, photos, files, voice messages, contacts, places and polls, with a link's preview;
+mentions sent as Telegram's (the name, linked to them); edit, delete (for everyone, or for
+you outside channels), forward, react, vote; read state both ways and read ticks; typing
+both ways; notifications with Reply, Mark as read and a code's Copy. Bots: their inline and
+keyboard buttons, pressed here (an answer shown, a link opened, the label sent). Channels:
+a post's views; one you can't post in has Mute instead of a field. Forums: the topics over
+the conversation, each with its own messages, what's sent going into the one shown.
+Folders: the account's own, as choices over its chat list. A chat's details (about,
+members and their roles, invite link, block, leave, auto-delete, an admin's changes),
+pinned messages (as they change, here or elsewhere), searching a chat or all of them,
+"@name" and t.me links found as a chat to start, starring (kept here). The bar counts
+one-to-one chats with contacts, and groups only where you're named (or marked unread):
+Telegram's own count is mostly big groups, bots and "joined Telegram" notices.
+
+Doesn't yet: calls (the phone; Telegram's need tgcalls), stories, secret chats (only on
+the device that made them, as in Telegram's own desktop program), sticker and GIF pickers,
+scheduled and silent sends, bots' mini apps and payments (a sentence says to use the phone).
