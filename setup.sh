@@ -399,6 +399,13 @@ if [ "$running" = "$installed" ]; then
   if changed mars-shell src/mars-shell "$theme/colors.css" uwsm/.config/uwsm/env; then
     systemctl --user restart mars-shell.service
   fi
+  # mars-overview holds its code from when it started too: stop it, and the loop below
+  # starts it again on the new code
+  if changed mars-overview src/mars-overview/mars_overview; then
+    read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid" &&
+      grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null && kill "$pid" &&
+      timeout 3 tail --pid="$pid" -f /dev/null  # (gone, or the loop sees it still running)
+  fi
   # autostart.lua only runs at login, so start mars daemons it gained since then.
   # "--daemon" launchers are single-instance; others are checked first.
   grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
