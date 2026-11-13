@@ -18,6 +18,8 @@ import sys
 import time
 from pathlib import Path
 
+from mars_shell.panels.media.common import read_choice  # (no gi: the command line uses this too)
+
 STEP = 5        # % per up/down press
 SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 BACKLIGHT = Path("/sys/class/backlight")
@@ -149,15 +151,28 @@ def set_level(control: str, value: float, unmute: bool = False, mixer=WPCTL) -> 
 
 # ── the player ──
 
+def playerctl(*args: str) -> str:
+    """playerctl on the player the bar and the media panel show (mars-media's choice), so a
+    headset's buttons act on what's on screen; playerctl's own pick if that one is gone."""
+    if name := read_choice():
+        try:
+            done = subprocess.run(["playerctl", "-p", name, *args], capture_output=True, text=True, timeout=3)
+            if done.returncode == 0:
+                return done.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return run("playerctl", *args)
+
+
 def title() -> str:
-    return run("playerctl", "metadata", "--format", "{{title}}").strip()
+    return playerctl("metadata", "--format", "{{title}}").strip()
 
 
 def player(arg: str):
-    run("playerctl", arg)
+    playerctl(arg)
     if arg == "play-pause":
         time.sleep(0.05)
-        playing = run("playerctl", "status").strip() == "Playing"
+        playing = playerctl("status").strip() == "Playing"
         icon = "media-playback-start-symbolic" if playing else "media-playback-pause-symbolic"
         yield {"kind": "message", "icon": icon, "text": title() or ("Playing" if playing else "Paused")}
         return
