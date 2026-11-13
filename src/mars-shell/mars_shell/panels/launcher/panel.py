@@ -7,7 +7,7 @@ thread, and their rows join the list when they come."""
 
 import threading
 
-from gi.repository import Gdk, GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk, Pango
 
 from mars_shell.panel import Panel
 from mars_shell.shared import hypr
@@ -26,7 +26,7 @@ SLOW_AFTER_MS = 250  # typing stopped this long: ask the slow sources
 ICON = 28           # px, a row's icon
 TOP = 0.2           # the card's top, as a fraction of the screen's height (anyrun's)
 PROSE_LINES = 3     # a definition's lines before it's cut short
-RUNNING_ROOM = 6    # px under a running app's icon, for its dot
+RUNNING_GAP = 2     # px between a running app's icon and its dot
 PICKS = 9           # Alt+1..9 opens the row with that number
 
 CSS = f"""
@@ -252,12 +252,7 @@ class LauncherPanel(Panel):
         slot = Gtk.Box(css_classes=["lead-slot"], valign=Gtk.Align.CENTER, hexpand=False)
         slot.set_size_request(ICON, ICON)  # (hexpand=False: a centred child mustn't widen it)
         if result.gicon is not None and result.running:  # a dot under the icon, as in a dock
-            stack = Gtk.Overlay(child=Gtk.Image(gicon=result.gicon, pixel_size=ICON))
-            stack.add_overlay(Gtk.Box(css_classes=["running"], halign=Gtk.Align.CENTER,
-                                      valign=Gtk.Align.END, margin_bottom=0))
-            slot.append(stack)
-            slot.set_size_request(ICON, ICON + RUNNING_ROOM)
-            stack.get_child().set_valign(Gtk.Align.START)
+            slot.append(RunningIcon(result.gicon))
         elif result.gicon is not None:
             slot.append(Gtk.Image(gicon=result.gicon, pixel_size=ICON))
         elif result.swatch:
@@ -269,8 +264,7 @@ class LauncherPanel(Panel):
             slot.append(dot)
         else:
             classes = ["glyph", "symbol"] if result.kind == "Symbol" else ["glyph"]
-            slot.append(Gtk.Label(label=result.glyph, css_classes=classes, hexpand=True,
-                                  halign=Gtk.Align.CENTER))
+            slot.append(IconSized(Gtk.Label(label=result.glyph, css_classes=classes)))
         return slot
 
     # ── keys ──
@@ -329,6 +323,62 @@ class LauncherPanel(Panel):
             return
         (result.alt if alt and result.alt else result.run)()
         self.hide()
+
+
+class RunningIcon(Gtk.Widget):
+    """An open app's icon, its dot under it in the row's padding: the slot stays the icon's
+    size, so a running app's row is as tall as the others (room for the dot made it 6 px
+    taller, and the list's rhythm uneven)."""
+
+    __gtype_name__ = "MarsLauncherRunningIcon"
+
+    def __init__(self, gicon):
+        super().__init__()
+        self.icon = Gtk.Image(gicon=gicon, pixel_size=ICON)
+        self.icon.set_parent(self)
+        self.dot = Gtk.Box(css_classes=["running"])
+        self.dot.set_parent(self)
+
+    def do_measure(self, orientation, for_size):
+        return ICON, ICON, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        self.icon.allocate(width, height, -1, None)
+        w = self.dot.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
+        h = self.dot.measure(Gtk.Orientation.VERTICAL, -1)[1]
+        at = Gsk.Transform().translate(Graphene.Point().init((width - w) / 2, height + RUNNING_GAP))
+        self.dot.allocate(w, h, -1, at)
+
+    def do_dispose(self):
+        for child in (self.icon, self.dot):
+            if child.get_parent() is self:  # (dispose can come twice)
+                child.unparent()
+
+
+class IconSized(Gtk.Widget):
+    """Its child centred in an icon's square, whatever size the child is: a wide symbol (∅,
+    ⟹) spills into the gap beside it instead of pushing its row's title right of the
+    others."""
+
+    __gtype_name__ = "MarsLauncherIconSized"
+
+    def __init__(self, child: Gtk.Widget):
+        super().__init__(hexpand=True)
+        self.child = child
+        child.set_parent(self)
+
+    def do_measure(self, orientation, for_size):
+        return ICON, ICON, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        w = max(width, self.child.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
+        h = max(height, self.child.measure(Gtk.Orientation.VERTICAL, w)[1])
+        at = Gsk.Transform().translate(Graphene.Point().init((width - w) / 2, (height - h) / 2))
+        self.child.allocate(w, h, -1, at)
+
+    def do_dispose(self):
+        if self.child.get_parent() is self:  # (dispose can come twice)
+            self.child.unparent()
 
 
 def draw_swatch(_area, cr, w, h, rgba):
