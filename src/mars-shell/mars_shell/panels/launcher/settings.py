@@ -300,7 +300,7 @@ class Settings:
             if profile == current or profile not in MODES:
                 continue
             label, glyph = MODES[profile][:2]
-            out.append(Thing(f"{label} Mode", "Power", f"{words} {label} saver low quiet",
+            out.append(Thing(f"{label.title()} Mode", "Power", f"{words} {label} saver low quiet",
                              lambda profile=profile: set_profile(profile), glyph, sub=sub,
                              weight=ONE_OF_MANY, key=f"mode:{profile}"))
         sharing = hotspot.state().get("state") == "on"

@@ -64,6 +64,13 @@ class Shortcut:
         pairs = " ".join(a + b for a, b in zip(words_of, words_of[1:]))
         self.fields = [(Text(self.description), 1.0), (Text(pairs), 0.95)]
 
+    @property
+    def keyed(self) -> bool:
+        """Bound only to keys that say what they do (Mute, Play, Brightness Up): shown when
+        asked for ("mute key"), not beside the setting's row, which does it and says how
+        things are ("pause": Already Paused, not a Pause binding that would play)."""
+        return all(k.startswith("xf86") for k in self.keys)
+
 
 def load() -> list[Shortcut]:
     """The described bindings, one per description (its combos together), in config order.
@@ -109,6 +116,8 @@ def match(shortcuts: list[Shortcut], words: list[str]) -> list[Result]:
     tries = [(terms, 1.0), (stems, 0.95)] + [(["".join(terms)], 0.95)] * (len(terms) > 1)
     out = []
     for s in shortcuts:
+        if not asked and s.keyed:
+            continue
         scores = [sc * w for t, w in tries if (sc := best(t, s.fields, loose=False)) is not None]
         score = max(scores, default=None)
         if score is not None and (asked or score >= WORD_OR_BETTER):

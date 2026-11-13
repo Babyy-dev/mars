@@ -48,7 +48,9 @@ def results(text: str, converting: bool = False) -> list[Result]:
     """The timer or reminder the query asks for, said back before Enter sets it.
     converting: it reads as a conversion too ("5 m to ft": a length, but not a timer)."""
     w = read(text)
-    if w is None or (converting and not w.asked and len(w.label.split()) < 2):
+    if w is None:
+        return none_set(text)
+    if converting and not w.asked and len(w.label.split()) < 2:
         return []
     now = time.time()
     if w.kind == "timer":
@@ -61,6 +63,17 @@ def results(text: str, converting: bool = False) -> list[Result]:
     return [Result(title=title, sub=sub, kind=NAMES[w.kind], score=ASKED_SCORE if w.asked else SCORE,
                    glyph=GLYPH_TIMER if w.kind == "timer" else GLYPH_REMINDER,
                    run=lambda: start(w), key="timer:new")]
+
+
+def none_set(text: str) -> list[Result]:
+    """ "timers" with none set: says so, and how to set one, rather than offering to search
+    the web for "timers" (Enter does nothing: key "note")."""
+    words = text.lower().split()
+    if not words or not set(words) <= set(WORDS.split()) or load():
+        return []
+    return [Result(title="No Timers or Reminders Set", kind="Timer", glyph=GLYPH_TIMER, score=SCORE,
+                   sub="Type one to set it: tea 10m, timer 25, dentist tomorrow 9am",
+                   run=lambda: None, key="note")]
 
 
 def things() -> list[Thing]:

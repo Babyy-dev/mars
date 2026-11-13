@@ -112,13 +112,19 @@ def read(text: str, now: float | None = None) -> When | None:
             if not used[k] and NUMBER.match(w):
                 length, used[k] = float(w) * 60, True
                 break
+    # "alarm 7": a bare number after "alarm" is the hour it rings, as if after "at"
+    if trigger == "alarm" and not length and clock is None:
+        for k, w in enumerate(words):
+            if not used[k] and (c := read_clock(["at", w], 1)) is not None:
+                clock, used[k] = c[0], True
+                break
 
     timed = clock is not None or day is not None or weekday is not None or part is not None
     if length and timed:
         return None  # "in 10 min at 5": which?
     if length:
         due = now + length
-        kind = "reminder" if trigger in ("reminder", "alarm") else "timer"
+        kind = trigger if trigger in ("reminder", "alarm") else "timer"  # ("alarm in 10 min": an Alarm)
     elif timed and (clock is not None or trigger):
         due = due_at(now, clock, day, weekday, part, waking=trigger == "alarm")
         if due is None:

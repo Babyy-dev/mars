@@ -154,8 +154,10 @@ class LauncherPanel(Panel):
             # a project row stands in for its window's row
             found = [r for r in found if r.key not in self.projects.claimed]
             found += self.projects.results(words)
-            found += things.match(self.things, things.parse(words))
-            found += timers.results(text, converting=bool(calc.CONVERT.search(text)))
+            converting = bool(calc.CONVERT.search(text))
+            if not converting:  # ("100 c to f": its letters aren't Connect VPN to France)
+                found += things.match(self.things, things.parse(words))
+            found += timers.results(text, converting=converting)
             found += shortcuts.match(self.shortcuts, words)
             found += extras.results(text, words, len(found) + len(self.slow_results))
         found += self.slow_results
