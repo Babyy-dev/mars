@@ -10,8 +10,8 @@ hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg
 cliphist wl-clipboard libnotify
 # volume/brightness keys (mars-osd), the Sound panel and its Sound Settings…
 wireplumber brightnessctl pavucontrol
-# dotfiles plumbing
-stow python
+# dotfiles plumbing (jq: the scripts read hyprctl's JSON with it)
+stow python jq
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
 #  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
 #  as in Claude Code's VS Code chat: Noto Sans Mono, Adwaita Mono, Noto Sans Mono CJK)
