@@ -168,5 +168,7 @@ class Pages:
         else:
             self.hidden_join.get_child().set_label("Join")
             self.hidden_join.set_sensitive(bool(self.hidden_name.get_text().strip()))
+        failed = None if self.wps else self.errors.get("wps")
         self.wps_row.sub.set_label("Waiting for the router… click to stop" if self.wps
-                                   else "Press the router's WPS button, then this")
+                                   else failed[0] if failed else "Press the router's WPS button, then this")
+        (self.wps_row.sub.add_css_class if failed else self.wps_row.sub.remove_css_class)("error")

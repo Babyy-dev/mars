@@ -54,6 +54,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.detail = None       # known-network (or network) path the details page shows
         self.detail_from = "main"
         self.listed = None
+        self.order, self.order_for = {}, None  # draw_list()'s: path -> place, and what it was sorted for
         self.saved_listed = None
         self.wps = False
         self.primed = False      # scanned and asked for levels since this open (iwd may come up late)
@@ -153,6 +154,7 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
         self.want_details = page == "details"  # the joined network's, once iwd has been read
         self.pages.jump("main" if self.want_details else page)
         self.listed = self.saved_listed = None
+        self.order_for = None  # sorted afresh each open
         self.primed = False
         self.linked_at = 0.0
         self.iwd.listen()
@@ -414,9 +416,16 @@ class WifiPanel(Pages, HotspotPage, Actions, Panel):
 
     def draw_list(self, s):
         others = [n for n in s.networks if n.path != s.connected or s.state not in ("connected", "roaming")]
-        level = lambda n: n.dbm if n.dbm is not None else -200  # noqa: E731
-        known = sorted((n for n in others if n.known), key=level, reverse=True)
-        fresh = sorted((n for n in others if not n.known), key=level, reverse=True)
+        # strongest first, sorted again only when which networks there are (or which have a
+        # level yet) changes: a scan finishing with new levels doesn't move a row from under
+        # the pointer (as the Bluetooth panel's lists)
+        heard = (frozenset(n.path for n in others), frozenset(n.path for n in others if n.dbm is not None))
+        if heard != self.order_for:
+            self.order_for = heard
+            level = lambda n: n.dbm if n.dbm is not None else -200  # noqa: E731
+            self.order = {n.path: i for i, n in enumerate(sorted(others, key=level, reverse=True))}
+        known = sorted((n for n in others if n.known), key=lambda n: self.order[n.path])
+        fresh = sorted((n for n in others if not n.known), key=lambda n: self.order[n.path])
         asking = self.asking[0] if self.asking else None
         key = ([(n.path, n.name, n.kind, bars(n.dbm)) for n in known],
                [(n.path, n.name, n.kind, bars(n.dbm)) for n in fresh],

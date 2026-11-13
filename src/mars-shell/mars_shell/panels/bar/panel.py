@@ -537,7 +537,8 @@ class BarPanel(Panel):
         elif n.kind == "connecting":
             glyph, tip = GLYPH_WIFI_WAIT, "Joining…"
         elif n.kind == "disconnected":
-            glyph, tip = GLYPH_WIFI_OFF, "Not connected"
+            # on but joined to nothing: the empty fan, not the struck-through one (that's off)
+            glyph, tip = GLYPH_WIFI[0], "Not connected"
         else:
             glyph, tip = GLYPH_WIFI_OFF, "Wi-Fi is off"
         for bar in self.each(only):

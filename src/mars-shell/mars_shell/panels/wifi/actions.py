@@ -234,6 +234,7 @@ class Actions:
             self.iwd.call(s.device, WPS, "Cancel", None, lambda _r, _e: None)
             return
         self.wps = True
+        self.errors.pop("wps", None)
         self.refresh()
 
         def done(_r, err):
@@ -241,8 +242,11 @@ class Actions:
             if err is None:
                 self.go("main")
             elif not remote_error(err).endswith("Aborted"):
-                self.fail("WPS didn't work: no router answered in time" if remote_error(err).endswith(
-                    ("Timeout", "NotFound", "Failed")) else f"WPS: {err.message}")
+                timeout = remote_error(err).endswith(("Timeout", "NotFound", "Failed"))
+                # on its row too: the main page's line can't be seen from the page it was asked on
+                self.errors["wps"] = ("No router answered in time" if timeout else f"WPS: {err.message}",
+                                      time.monotonic() + ERROR_FOR)
+                self.fail("WPS didn't work: no router answered in time" if timeout else f"WPS: {err.message}")
             self.refresh()
         self.iwd.call(s.device, WPS, "PushButton", None, done, timeout=WPS_TIMEOUT)
 
