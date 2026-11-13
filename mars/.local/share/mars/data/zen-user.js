@@ -10,14 +10,16 @@ user_pref("browser.tabs.unloadOnLowMemory", true);
 // a tab before anything else has to give.
 user_pref("browser.low_commit_space_threshold_percent", 15);
 
-// Zen keeps its own 120-a-second clock instead of taking its timing from the compositor.
-// On Wayland it asks the compositor for a tick per screen refresh, and each ask makes
-// Hyprland redraw: a 24 fps video then had the whole screen redrawn 120 times a second.
-// With its own clock Hyprland redraws only when the picture changes. Measured 2026-11-12
-// with a 24 fps clip: Hyprland's CPU 12.4 % -> 7.7 % (a video player that redraws 24 times
-// reads 7.0 %), the chip 4.7 W -> 4.1 W. Pages still animate 120 times a second (counted
-// with requestAnimationFrame: 120.0, worst gap 9.2 ms against 9.0 before).
-// The first setting alone would fall back to 60; the second is this panel's rate, and on
-// a slower screen it only means Zen ticks more often than the screen shows.
-user_pref("widget.wayland.vsync.enabled", false);
-user_pref("layout.frame_rate", 120);
+// Zen takes its timing from the compositor, which is how it ships. The two lines put that
+// back on machines where it was changed: a setting written from here stays in the profile
+// after its line is deleted, so they say the shipped values out loud.
+// Tried 2026-11-12, undone the day after: Zen's own 120-a-second clock (false and 120).
+// It made a video in view cheaper (11.1 W -> 9.8 W whole laptop: per second Zen then sends
+// only the video's 24 frames, not 24 frames plus ~60 empty requests to be woken at the
+// next refresh). But the compositor's ticks are also the only way Zen learns its window
+// is on a workspace nobody is looking at, and without them a hidden Zen never slowed
+// down: pages kept animating 120 times a second with timers at full rate. Hidden with a
+// video in the front tab: 6.1 W against 5.3 W, Zen at 38 % of a core against 11 %.
+// Hidden is where the browser spends most of its day, so the shipped way wins.
+user_pref("widget.wayland.vsync.enabled", true);
+user_pref("layout.frame_rate", -1);
