@@ -19,6 +19,11 @@ hl.config({
             clickfinger_behavior = true,
         },
     },
+
+    gestures = {
+        workspace_swipe_distance = 400,
+        workspace_swipe_cancel_ratio = 0.3,
+    },
 })
 
 
