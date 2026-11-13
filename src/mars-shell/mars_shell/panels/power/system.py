@@ -54,6 +54,21 @@ SAMPLE_EVERY = 120          # s between history samples
 HISTORY_HOURS = 24          # what the graph shows (the file keeps twice that)
 SLEEP_REPORT_MIN = 15 * 60  # s; shorter sleeps aren't worth a notification
 DEEP_ENOUGH = 0.9           # share of a sleep in S0ix below which it's flagged (healthy: ~99.9%)
+SLEEP_DRAIN_HIGH = 1.5      # %/h; a sleep that surely lost more than this is called a drain
+# The fuel gauge reports charge in whole steps of 1% of full (33 mAh here), so a measured
+# loss of n% means anything from n-1 to n+1. A rate is shown only once that error is small.
+GAUGE_STEP = 1.0            # %
+RATE_MIN_LOST = 3 * GAUGE_STEP
+
+
+def sleep_rate(lost: float, hours: float) -> float | None:
+    """%/h lost asleep, or None when the loss is too few gauge steps to say."""
+    return lost / hours if hours > 0 and lost >= RATE_MIN_LOST else None
+
+
+def sleep_drained(lost: float, hours: float) -> bool:
+    """True only if even the lowest rate the gauge allows is a drain."""
+    return hours > 0 and (lost - GAUGE_STEP) / hours > SLEEP_DRAIN_HIGH
 
 # battery glyphs (bar and panel), by tenths of charge
 GLYPHS = "󰁺󰁻󰁼󰁽󰁾󰁿󰂀󰂁󰂂󰁹"

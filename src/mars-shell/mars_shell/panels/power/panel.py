@@ -3,6 +3,7 @@
 import os
 import threading
 import time
+from datetime import date
 
 from gi.repository import GLib, Gdk, Gtk
 
@@ -16,7 +17,7 @@ from .system import (
     MODES, PROFILE, RAPL, SAMPLE_EVERY, SAVER_AT, TOGGLES, battery_info, charger, cpu_temp,
     fmt_hours, health_trend, limit_path, load_history, load_state, num, on_ac,
     profile_choices, read, save_state, saved_limit, set_full_once, set_limit, set_profile,
-    set_toggle)
+    set_toggle, sleep_rate)
 
 
 WRAP = 34            # chars; wrapped labels would otherwise set the panel width
@@ -308,10 +309,12 @@ class PowerPanel(Panel):
         sleep = state.get("last_sleep")
         sleep_text = ""
         if sleep and sleep.get("hours"):
-            ago = time.time() - sleep["t"]
-            when = "today" if ago < 86400 else f"{round(ago / 86400)}d ago"
-            sleep_text = (f"−{sleep['lost']:g}% over {fmt_hours(sleep['hours'])} · "
-                          f"{sleep['lost'] / sleep['hours']:.1f}%/h")
+            days = (date.today() - date.fromtimestamp(sleep["t"])).days  # by the calendar, not 24 h
+            when = "today" if days <= 0 else "yesterday" if days == 1 else f"{days}d ago"
+            lost = sleep["lost"]  # (rounded to 0.1: a sleep the gauge didn't notice is 0, not "−0%")
+            sleep_text = f"{f'−{lost:g}%' if lost > 0 else 'None lost'} over {fmt_hours(sleep['hours'])}"
+            if (rate := sleep_rate(sleep["lost"], sleep["hours"])) is not None:
+                sleep_text += f" · {rate:.1f}%/h"
             if sleep.get("hibernated"):
                 sleep_text += " · hibernated"
             elif sleep.get("deep", 1) < DEEP_ENOUGH:

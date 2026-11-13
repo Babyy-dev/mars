@@ -15,7 +15,7 @@ from .system import (
     SAMPLE_EVERY, SAVER_AT, SAVER_SCREEN, SLEEP_REPORT_MIN, append_jsonl, battery_info, charger,
     deep_sleep_s, drain_input, fmt_hours, input_nodes, limit_path, load_jsonl, load_state, log, num, on_ac,
     open_inputs, power_event, power_events, profile_choices, read, remember_profile, save_state, set_epp,
-    trim_history, uevents, write)
+    sleep_drained, sleep_rate, trim_history, uevents, write)
 
 
 TICK_EVERY = 30  # s between battery reads with no power_supply uevent. Plug/unplug and status
@@ -256,10 +256,11 @@ class Daemon:
             return  # charged while asleep
         lost = 100 * (before["now"] - after["now"]) / after["full"]
         hours = slept / 3600
-        rate = lost / hours
         last = {"t": int(time.time()), "hours": round(hours, 2), "lost": round(lost, 1)}
-        body = f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)} · {rate:.1f}%/h"
-        title = "Battery drained in sleep" if rate > 1.5 else f"Slept {fmt_hours(hours)}"
+        body = f"{before['capacity']}% → {after['capacity']}% over {fmt_hours(hours)}"
+        if (rate := sleep_rate(lost, hours)) is not None:
+            body += f" · {rate:.1f}%/h"
+        title = "Battery drained in sleep" if sleep_drained(lost, hours) else f"Slept {fmt_hours(hours)}"
         if None not in deep:
             if deep[1] < deep[0]:
                 last["hibernated"] = True
