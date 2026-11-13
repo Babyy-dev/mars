@@ -28,6 +28,10 @@ window {{ background: transparent; font-size: {BODY}px; }}  /* sizes inherit fro
 /* a normal window (window.app_window): an opaque ground under the same rows and groups;
    Hyprland draws its edge and blur, so no .glass */
 window.app {{ background-color: @bg; }}
+/* a layer that only catches clicks (the emoji picker's click-outside layer): GTK draws
+   nothing for a window with nothing visible in it, so it never maps and catches nothing.
+   One step of alpha is drawn but can't be seen. */
+window.catcher {{ background-color: rgba(0, 0, 0, 0.004); }}
 * {{ font-family: {FONT_TEXT}; color: @fg; }}
 .glyph, .mono {{ font-family: {FONT_MONO}; }}
 .num {{ font-feature-settings: "tnum"; }}  /* figures of one width: a changing number holds still */

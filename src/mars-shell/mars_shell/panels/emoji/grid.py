@@ -199,9 +199,9 @@ class Grid:
             elif self.tab == "kitchen" and self.kitchen is None:
                 msg = self.kitchen_msg
             elif self.query:
-                msg = "No Matches"
+                msg = "No matches"
             else:
-                msg = "Nothing Used Yet"
+                msg = "Nothing used yet"
             self.empty.set_label(msg)
             self.body.set_visible_child_name("empty")
             self.update_status()
@@ -250,9 +250,11 @@ class Grid:
         elif isinstance(cur, Mix):
             hint = "↵ paste sticker   ⌫ back"
         elif isinstance(cur, Emoji):
-            hint = ("⌃T tone   " if cur.tones else "") + ("⌃K mix   " if self.kitchen_has(cur) else "") + "⌃↵ more"
+            mix = "kitchen" not in self.hidden_tabs and self.kitchen_has(cur)
+            more = self.on_pick is None  # (one asked for is one: there's no picking several)
+            hint = ("⌃T tone   " if cur.tones else "") + ("⌃K mix   " if mix else "") + ("⌃↵ more" if more else "↵ pick")
         else:
-            hint = "⌃↵ pick more"
+            hint = "⌃↵ pick more" if self.on_pick is None else ""
         self.hint.set_label(hint)
 
     # ── selection ─────────────────────────────────────────────────────

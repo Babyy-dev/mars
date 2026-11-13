@@ -17,8 +17,8 @@ from mars_shell.shared.elastic import elastic
 from mars_shell.shared.motion import FADE, Glide, Presence
 from mars_shell.shared.window import layer_window, set_keyboard, set_margin, set_monitor
 
-from .data import (ALL, DATA, FREQUENT, GROUPS, KAOMOJI, KAOMOJI_DATA, KITCHEN, USES_KEPT, Emoji, Mix,
-                   load_emoji, load_kaomoji, load_state, norm, save_state, words)
+from .data import (ALL, DATA, FREQUENT, GROUPS, KAOMOJI, KAOMOJI_DATA, KITCHEN, Emoji, Mix, count_use, load_emoji,
+                   load_kaomoji, norm, save_state, shared_state, words)
 from .grid import Grid, Row
 from .kitchen import Kitchen
 from .place import placement
@@ -39,10 +39,13 @@ class EmojiPanel(Grid, Kitchen, Panel):
     popover. A full-screen catcher layer underneath closes it on a click anywhere else."""
     name = "emoji"
     css = CSS
+    on_pick = None      # asked for one (ask()): it's handed to this, not typed
+    at_pointer = False  # asked by a click: it opens at the pointer, not at the caret
+    hidden_tabs = frozenset()  # what one asked for can't be (ask()): a mix is a sticker, a kaomoji isn't an emoji
 
     # ── build ─────────────────────────────────────────────────────────
     def build(self):
-        self.state = load_state()
+        self.state = shared_state()
         self.load_error = None
         try:
             self.emoji = load_emoji()
@@ -79,6 +82,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         # Underneath: transparent, full screen, so a click anywhere outside closes it. An
         # overlay (over a fullscreen app too), kept under the card by a layer rule (windows.lua).
         self.catcher = layer_window(self.host, "emoji-catcher", keyboard="none")
+        self.catcher.add_css_class("catcher")  # (drawn, so it maps: theme.py)
         self.catcher.set_child(Gtk.Box())
         click = Gtk.GestureClick(button=0)
         click.connect("pressed", lambda *_: self.hide())
@@ -203,13 +207,28 @@ class EmojiPanel(Grid, Kitchen, Panel):
         handler = self.win.get_frame_clock().connect("after-paint", done)
 
     # ── show / hide ───────────────────────────────────────────────────
+    def ask(self, on_pick, text: bool = False) -> None:
+        """One emoji for whoever asks: on_pick(emoji) once it's picked, instead of typing it;
+        it opens at the pointer. Put away without one: nothing. No Kitchen (its mixes are
+        stickers); text (for a message, not a reaction): kaomoji too."""
+        if self.shown:
+            self.hide()
+        self.on_pick, self.at_pointer = on_pick, True
+        self.hidden_tabs = frozenset({"kitchen"} if text else {"kitchen", "kaomoji"})
+        self.show([])
+
     def on_show(self, _args):
-        connector, x, y, (ox, oy) = placement(POP_W, POP_H)
+        for key, button in self.tab_buttons.items():  # (built by now: the first show builds them)
+            button.set_visible(key not in self.hidden_tabs)
+        if self.tab in self.hidden_tabs:  # (opened again before the last close reset it: on_left)
+            self.set_tab("all")
+        self.update_status()  # (its hints are for picking one, or for typing)
+        connector, x, y, (ox, oy) = placement(POP_W, POP_H, typed=not self.at_pointer)
         for w in (self.win, self.catcher):
             set_monitor(w, connector)
         set_margin(self.win, "l", x - PAD_L)
         set_margin(self.win, "t", y - PAD_T)
-        self.presence.set_origin_px(PAD_L + ox, PAD_T + oy)  # grow out of the caret
+        self.presence.set_origin_px(PAD_L + ox, PAD_T + oy)  # grow out of the caret (or the pointer)
         surface = self.win.get_surface()
         if surface:  # (made click-through by the last hide)
             surface.set_input_region(EVERYWHERE)
@@ -220,6 +239,8 @@ class EmojiPanel(Grid, Kitchen, Panel):
         """Leave (click-through meanwhile, so a click lands on the app), then `then`."""
         if not self.shown:
             return
+        self.on_pick, self.at_pointer = None, False
+        self.hidden_tabs = frozenset()
         self.close_strip()
         self.tray.clear()
         self.kitchen_base = None
@@ -257,6 +278,8 @@ class EmojiPanel(Grid, Kitchen, Panel):
             self.refresh()
 
     def set_tab(self, key: str):
+        if key in self.hidden_tabs:
+            return
         if key == "kitchen":
             self.open_kitchen(None)  # also: Kitchen again goes back to picking the first emoji
             return
@@ -269,7 +292,7 @@ class EmojiPanel(Grid, Kitchen, Panel):
         self.search.grab_focus()
 
     def cycle_tab(self, step: int):
-        keys = list(self.tab_buttons)
+        keys = [k for k in self.tab_buttons if k not in self.hidden_tabs]
         i = keys.index(self.tab) if not self.query else (0 if step > 0 else 1)
         self.set_tab(keys[(i + step) % len(keys)])
 
@@ -300,7 +323,8 @@ class EmojiPanel(Grid, Kitchen, Panel):
             self.cycle_tab(-1 if name == "ISO_Left_Tab" or shift else +1)
         elif ctrl and name in ("t", "T"):
             self.open_strip()
-        elif ctrl and name in ("k", "K") and self.flat and isinstance(self.flat[self.sel][0], Emoji):
+        elif ctrl and name in ("k", "K") and "kitchen" not in self.hidden_tabs and self.flat \
+                and isinstance(self.flat[self.sel][0], Emoji):
             self.open_kitchen(self.flat[self.sel][0])
         elif name == "BackSpace" and self.kitchen_base and not self.search.get_text() and not self.tray:
             self.open_kitchen(None)
@@ -324,9 +348,10 @@ class EmojiPanel(Grid, Kitchen, Panel):
             self.open_kitchen(picked[0])
             return
         if isinstance(picked[0], Mix):
-            self.paste_sticker(picked[0], copy)
+            if self.on_pick is None:  # (a sticker is pasted; one asked for is an emoji)
+                self.paste_sticker(picked[0], copy)
             return
-        if add:
+        if add and self.on_pick is None:
             self.tray.append(picked)
             self.update_status()
             return
@@ -334,9 +359,14 @@ class EmojiPanel(Grid, Kitchen, Panel):
         now = time.time()
         for item, _ in items:
             if isinstance(item, Emoji):
-                self.state["uses"][item.base] = (self.state["uses"].get(item.base, []) + [now])[-USES_KEPT:]
+                count_use(self.state, item.base, now)
         save_state(self.state)
         text = "".join(g for _, g in items)
+        if self.on_pick is not None:
+            on_pick = self.on_pick
+            self.hide()
+            on_pick(picked[1])
+            return
         if copy:
             subprocess.run(["wl-copy", "--", text])  # wl-copy forks and keeps serving it
             self.hide()

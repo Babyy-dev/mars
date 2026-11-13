@@ -33,13 +33,15 @@ def hypr(command: str, fallback: bool = True) -> dict | list | None:
             return None
 
 
-def placement(width: int, height: int) -> tuple[str | None, int, int, tuple[float, float]]:
+def placement(width: int, height: int, typed: bool = True) -> tuple[str | None, int, int, tuple[float, float]]:
     """(monitor connector, x, y, origin): the popover's top-left in monitor-local logical px,
     and the point inside it nearest the caret (or pointer), which it grows out of.
     Under the text caret (above it if there's no room below), else under the pointer when
-    it's over the focused window, else centered on that window; always on screen."""
+    it's over the focused window, else centered on that window; always on screen. typed=False:
+    from the pointer, wherever it is (asked by a click, not by typing: on a message, or on
+    the call card, which is no window)."""
     mons = hypr("monitors") or []
-    caret = hypr("marscaret", fallback=False) or {}  # src/mars-caret plugin
+    caret = (hypr("marscaret", fallback=False) or {}) if typed else {}  # src/mars-caret plugin
     win = hypr("activewindow") or {}
     if caret.get("active") and "x" in caret:
         ax, top, bottom = caret["x"], caret["y"], caret["y"] + max(caret["h"], 1)
@@ -47,7 +49,7 @@ def placement(width: int, height: int) -> tuple[str | None, int, int, tuple[floa
         ptr = hypr("cursorpos") or {}
         ax, top = ptr.get("x"), ptr.get("y")
         bottom = top
-        if win.get("at"):
+        if win.get("at") and (typed or ax is None):
             (wx, wy), (ww, wh) = win["at"], win["size"]
             if ax is None or not (wx <= ax < wx + ww and wy <= top < wy + wh):
                 ax = wx + ww // 2 - width // 2 + 24

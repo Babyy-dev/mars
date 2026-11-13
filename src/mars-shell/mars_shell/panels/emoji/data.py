@@ -222,6 +222,23 @@ def load_state() -> dict:
     return {"uses": uses, "tones": tones}
 
 
+_state = None
+
+
+def shared_state() -> dict:
+    """The one state for this process (the emoji panel, and the Inbox's ":word" emoji, count
+    into the same, so neither saves over the other's uses), read the first time it's asked for."""
+    global _state
+    if _state is None:
+        _state = load_state()
+    return _state
+
+
+def count_use(state: dict, base: str, now: float | None = None) -> None:
+    """One more use of `base` (the most used come first: frecency)."""
+    state["uses"][base] = (state["uses"].get(base, []) + [now if now is not None else time.time()])[-USES_KEPT:]
+
+
 def save_state(state: dict):
     try:
         STATE.parent.mkdir(parents=True, exist_ok=True)
