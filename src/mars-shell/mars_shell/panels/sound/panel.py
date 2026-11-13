@@ -45,8 +45,10 @@ class SoundPanel(Panel):
         self.main.append(self.apps_head)
         self.apps_box = box(True)
         self.apps_group = Group(self.apps_box)
-        self.main.append(elastic(Gtk.ScrolledWindow(child=self.apps_box, hscrollbar_policy=Gtk.PolicyType.NEVER,
-                                                    propagate_natural_height=True, max_content_height=APPS_MAX)))
+        # (shown and hidden itself, not its list: an empty scroller still keeps its height)
+        self.apps_scroll = Gtk.ScrolledWindow(child=self.apps_box, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                              propagate_natural_height=True, max_content_height=APPS_MAX)
+        self.main.append(elastic(self.apps_scroll))
 
         self.missing = label("Sound isn't available: PipeWire or WirePlumber isn't running.", "footer",
                              wrap=True, max_width_chars=40, visible=False)
@@ -96,7 +98,7 @@ class SoundPanel(Panel):
         self.draw_apps(audio.endpoints("stream"))
 
     def draw_apps(self, streams):
-        for w in (self.apps_head, self.apps_box):
+        for w in (self.apps_head, self.apps_scroll):
             w.set_visible(bool(streams))
         labels = [e.label for e in streams]
         titles = [e.detail if labels.count(e.label) > 1 and e.detail else e.label for e in streams]
@@ -124,7 +126,9 @@ class SoundPanel(Panel):
             self.audio.set_volume(current.id, mute=not current.muted)
 
     def on_app_volume(self, node_id: int, value: float):
-        self.audio.set_volume(node_id, volume=value)
+        # an app muted elsewhere has no badge here: dragging it up is how it comes back
+        muted = self.audio.volume(node_id)[1]
+        self.audio.set_volume(node_id, volume=value, mute=False if muted and value > 0 else None)
 
     def open_settings(self):
         self.hide(then=lambda: launch(*SETTINGS, app=True))
