@@ -4,8 +4,9 @@ import os
 import subprocess
 import threading
 
-# The launcher preloads gtk4-layer-shell; nothing we spawn should inherit that.
-CHILD_ENV = {k: v for k, v in os.environ.items() if k != "LD_PRELOAD"}
+# The launcher preloads gtk4-layer-shell and points PYTHONPATH at us; nothing we spawn should
+# inherit either (a browser started from a link would hand them to everything it runs).
+CHILD_ENV = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "PYTHONPATH")}
 
 _running: set[subprocess.Popen] = set()
 _lock = threading.Lock()

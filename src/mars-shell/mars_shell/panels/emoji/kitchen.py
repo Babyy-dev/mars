@@ -2,6 +2,7 @@
 The mashup list is big (11 MB), so it's loaded only while the Kitchen tab is in use and
 let go when the picker closes."""
 
+import os
 import subprocess
 import sys
 import threading
@@ -14,6 +15,7 @@ from gi.repository import GdkPixbuf, GLib, Gdk
 from .data import KITCHEN_CACHE, KITCHEN_IMG, KITCHEN_LIST, Emoji, Mix, norm
 from .style import CELL
 
+ROOT = str(Path(__file__).resolve().parents[3])  # what PYTHONPATH needs for mars_shell
 TYPE_DELAY_MS = 60  # after the picker is gone: let focus return to the app before pasting
 
 class Kitchen:
@@ -29,7 +31,9 @@ class Kitchen:
 
         def work():
             if not KITCHEN_LIST.exists():
-                subprocess.run([sys.executable, "-m", "mars_shell.panels.emoji", "--update-kitchen"])
+                # (the host keeps PYTHONPATH out of what it starts: give this one its own)
+                subprocess.run([sys.executable, "-m", "mars_shell.panels.emoji", "--update-kitchen"],
+                               env={**os.environ, "PYTHONPATH": ROOT})
             # one UTF-8 block per emoji, decoded and split only for the emoji being mixed
             # (as str, any text with an emoji in it costs 4 bytes a character: 11MB -> 44MB)
             try:

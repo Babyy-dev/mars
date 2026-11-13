@@ -320,7 +320,10 @@ class Host(Gtk.Application):
 
 
 def main(args: list[str]) -> int:
-    # layer-shell is loaded by now (the launcher preloads it); keep it out of what panels spawn
+    # layer-shell is loaded and sys.path is set by now (the launcher sets both); keep them
+    # out of what panels spawn: an app started from here (a terminal, an editor) would
+    # otherwise hand them to everything it runs, long after the paths have moved
     os.environ.pop("LD_PRELOAD", None)
+    os.environ.pop("PYTHONPATH", None)
     host = Host()
     return host.run([sys.argv[0], *args])
