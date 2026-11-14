@@ -11,6 +11,7 @@ from mars_shell.shared.avatar import Avatar
 from mars_shell.shared.rows import box, label
 
 from .photo import Photo, preview
+from .map import Map
 
 GLYPH_FILE = "\U000F0214"     # a page with a folded corner
 GLYPH_PDF = "\U000F0226"
@@ -78,15 +79,17 @@ def link(message: dict, chars: int, across: int = 300) -> Gtk.Widget:
 
 
 def place(message: dict, across: int) -> Gtk.Widget:
-    """A place: the map the sender's phone drew of it, its name and address."""
+    """A place: the map the sender's phone drew of it (or one of ours: map.py), its name and address."""
     card = box(True, "card", "place")
     thumb = preview(message["thumb"]) if message.get("thumb") else None
+    lat, lon = message.get("latitude", 0.0), message.get("longitude", 0.0)
     if thumb is not None:
         card.append(Photo(thumb, across, round(across * 0.5)))
+    elif lat or lon:  # (no picture came with it: a map of our own)
+        card.append(Map(lat, lon, across, round(across * 0.5)))
     words = box(False)
     words.append(label(GLYPH_PLACE, "glyph", "kind", valign=Gtk.Align.START))
     column = box(True, hexpand=True)
-    lat, lon = message.get("latitude", 0.0), message.get("longitude", 0.0)
     column.append(lines(message.get("title") or "Location", "title", 2, across // 8))
     if message.get("description"):
         column.append(lines(message["description"], "description", 2, across // 8))
