@@ -18,7 +18,11 @@ doesn't find, so it starts a second VS Code (a new window) instead.
 A terminal: the window whose process is one of the session's ancestors. A terminal
 that keeps all its windows in one process (Ghostty) has them all match; then the one
 whose title is the session's (Claude Code titles its terminal after the session) wins,
-else the one used last."""
+else the one used last.
+
+A session on another machine (a VS Code window there over Remote-SSH: "crossfield [SSH:
+devbox] · README.md") matches only that machine's windows, and one here only this
+machine's. One in a terminal there isn't found: its process isn't here."""
 
 import json
 import os
@@ -26,7 +30,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from mars_shell.shared import hypr
-from mars_shell.shared.apps import VSCODE, VSCODE_CLASSES, find, vscode_title, vscode_windows
+from mars_shell.shared.apps import VSCODE, VSCODE_CLASSES, find, vscode_remote, vscode_title, vscode_windows
 from mars_shell.shared.spawn import launch
 
 from .sessions import Session
@@ -66,7 +70,8 @@ def in_view(s: Session, title: str = "") -> str:
         if (active.get("class") or "").lower() not in VSCODE_CLASSES:
             return ""
         folder, tab = vscode_title(active.get("title") or "")
-        return LOOKING if folder in folders(s.cwd) and same_tab(tab, title) else ""
+        here = vscode_remote(active.get("title") or "") == s.host
+        return LOOKING if here and folder in folders(s.cwd) and same_tab(tab, title) else ""
     window = terminal_window(s, title, hypr.query("clients") or [])
     return LOOKING if window is not None and window.get("address") == active["address"] else ""
 
@@ -98,7 +103,7 @@ def folders(cwd: str) -> list[str]:
 
 
 def vscode_window(s: Session, title: str, windows: list[dict]) -> dict | None:
-    code = vscode_windows(windows)
+    code = [w for w in vscode_windows(windows) if vscode_remote(w.get("title") or "") == s.host]
     names = folders(s.cwd)
     ours = []  # (how deep its folder is in the cwd, how long since it had focus, window)
     for w in code:
@@ -151,6 +156,8 @@ def ancestors(pid: int) -> list[int]:
 
 
 def terminal_window(s: Session, title: str, windows: list[dict]) -> dict | None:
+    if s.host:
+        return None  # its pid is the other machine's
     up = set(ancestors(s.pid))
     mine = [w for w in windows if w.get("pid") in up]
     if len(mine) > 1 and title:

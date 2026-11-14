@@ -40,12 +40,25 @@ def vscode_title(title: str) -> tuple[str, str]:
     """(folder, active tab) from a VS Code window's title: "stow · panel.py" -> ("stow",
     "panel.py"), "stow" -> ("stow", ""). VS Code's default title ("panel.py - stow -
     Visual Studio Code") reads too."""
+    root, tab = _vscode_parts(title)
+    return root.split(" [", 1)[0], tab  # (" [SSH: devbox]", " [Extension Development Host]")
+
+
+def vscode_remote(title: str) -> str:
+    """The machine a VS Code window works on over Remote-SSH, from its title ("crossfield
+    [SSH: devbox] · README.md" -> "devbox"); "" for one on this machine."""
+    root, _tab = _vscode_parts(title)
+    _, mark, rest = root.partition(" [SSH: ")
+    return rest.split("]", 1)[0].strip() if mark else ""
+
+
+def _vscode_parts(title: str) -> tuple[str, str]:
     title = title.strip()
     if title.endswith(" - Visual Studio Code"):
         parts = title.split(" - ")[:-1]
         return parts[-1], " - ".join(parts[:-1])
-    folder, _, tab = title.partition(VSCODE_SEPARATOR)
-    return folder.split(" [", 1)[0], tab  # (" [Extension Development Host]" and such)
+    root, _, tab = title.partition(VSCODE_SEPARATOR)
+    return root, tab
 
 
 def find(*ids: str) -> Gio.DesktopAppInfo | None:

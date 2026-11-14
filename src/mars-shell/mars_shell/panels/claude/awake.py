@@ -7,6 +7,9 @@ the last session is done and sleep is due (you're still away), this sleeps the l
 GRACE_S later. A battery running low, or a hold longer than HOLD_MAX_S, sleeps it anyway.
 Coming back (any input) clears sleep-due: nothing happens.
 
+Only sessions on this machine count: one on another (over Remote-SSH) works on while
+this one sleeps.
+
 Only the idle sleep waits: the lid, the power key and Sleep in the session panel don't
 ask (a closed lid in a bag must sleep)."""
 
@@ -42,7 +45,7 @@ class Awake:
         self.update()
 
     def update(self) -> None:
-        busy = self.sessions.count(BUSY)
+        busy = self.sessions.count(BUSY, here=True)
         self.write(lock_line(busy))
         due = DUE.exists()
         if due and not busy:
@@ -73,7 +76,7 @@ class Awake:
 
     def done(self) -> bool:
         self.grace = 0
-        if DUE.exists() and not self.sessions.count(BUSY):
+        if DUE.exists() and not self.sessions.count(BUSY, here=True):
             self.sleep()
         return GLib.SOURCE_REMOVE
 

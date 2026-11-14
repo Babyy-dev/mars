@@ -26,6 +26,9 @@ it took this turn (a command, in Claude's own words for it; a file it edits), or
 it's asking. While the panel is open (track()), the transcripts of sessions at work are
 watched too, so that line follows them.
 
+Sessions on another machine (a VS Code window there over Remote-SSH, which runs Claude
+Code there) come from remote.py, which reads the same files there and sends them here.
+
 The format isn't a documented interface; if an update changes it, this finds no sessions
 and the bar just doesn't show the icon (Claude Code's hooks would be the fallback)."""
 
@@ -37,6 +40,7 @@ from pathlib import Path
 
 from gi.repository import Gio, GLib
 
+from .remote import Remotes
 from .steps import last_step
 from .text import first_line
 
@@ -57,9 +61,10 @@ RANK = {WAITING: 0, IDLE: 2, BUSY: 2}  # (an unseen finished one: 1; a seen idle
 
 class Session:
     __slots__ = ("pid", "id", "cwd", "started", "status", "waiting_for", "since", "entrypoint",
-                 "name", "named", "proc_start", "unseen")
+                 "name", "named", "proc_start", "unseen", "host")
 
-    def __init__(self, d: dict):
+    def __init__(self, d: dict, host: str = ""):
+        self.host = host  # the machine it runs on over Remote-SSH, "" for this one
         self.pid = int(d["pid"])
         self.id = str(d.get("sessionId") or "")
         self.cwd = str(d.get("cwd") or "")
@@ -123,6 +128,7 @@ class Sessions:
         self.tracking = 0                     # how many want the activity followed (track())
         self.followed: dict[str, Gio.FileMonitor] = {}  # transcript path -> its monitor
         self.watch_dir()
+        self.remote = Remotes(self.changed, self.remote_step)
         self.read()
 
     def watch(self, fn) -> None:
@@ -152,8 +158,8 @@ class Sessions:
 
     def read(self) -> bool:
         """Read every session file again; True if anything shown changed."""
-        found: dict[int, Session] = {}
-        before = {s.pid: s for s in self.list}
+        found: dict[tuple[str, int], Session] = {}
+        before = {(s.host, s.pid): s for s in self.list}
         try:
             entries = list(os.scandir(SESSIONS))
         except OSError:
@@ -167,14 +173,20 @@ class Sessions:
             except (OSError, ValueError, KeyError, TypeError):
                 # caught mid-write: keep what it was
                 pid = e.name.removesuffix(".json")
-                if pid.isdigit() and int(pid) in before:
-                    found[int(pid)] = before[int(pid)]
+                if pid.isdigit() and ("", int(pid)) in before:
+                    found["", int(pid)] = before["", int(pid)]
                 continue
-            if d.get("kind", "interactive") != "interactive" or d.get("spare"):
-                continue  # a script's (claude -p, the SDK), or one started ahead, unused
-            if not alive(s):
+            if wanted(d) and alive(s):
+                found["", s.pid] = s
+        for host, pid, start, body in self.remote.sessions():
+            try:
+                d = json.loads(body)
+                s = Session(d, host)
+            except (ValueError, KeyError, TypeError):
                 continue
-            found[s.pid] = s
+            # its process runs there: the start time it was written with
+            if wanted(d) and start and (not s.proc_start or s.proc_start == start):
+                found[host, pid] = s
         now = time.time()
         for s in found.values():
             was = self.last.get(s.id)
@@ -185,10 +197,10 @@ class Sessions:
                 self.asked += 1
                 self.questions += s.status == WAITING
         self.last = {s.id: s.status for s in found.values()}
-        self.hold(found)
+        self.hold([pid for host, pid in found if not host])
         new = sorted(found.values(), key=Session.key)
-        same = [(s.pid, s.status, s.waiting_for, s.since, s.name, s.unseen) for s in new] == \
-               [(s.pid, s.status, s.waiting_for, s.since, s.name, s.unseen) for s in self.list]
+        same = [(s.host, s.pid, s.status, s.waiting_for, s.since, s.name, s.unseen) for s in new] == \
+               [(s.host, s.pid, s.status, s.waiting_for, s.since, s.name, s.unseen) for s in self.list]
         self.list = new
         live = {s.id for s in new}
         for sid in [k for k in self.titles if k not in live]:
@@ -206,7 +218,7 @@ class Sessions:
         want = set()
         if self.tracking:
             for s in self.list:
-                path = transcript(s) if s.status != IDLE else None
+                path = transcript(s) if s.status != IDLE and not s.host else None
                 if path:
                     want.add(str(path))
         for path in [p for p in self.followed if p not in want]:
@@ -220,14 +232,19 @@ class Sessions:
         if not self.stepping:  # a burst of appends: one look, FOLLOW_MS after the first
             self.stepping = GLib.timeout_add(FOLLOW_MS, self.stepped)
 
+    def remote_step(self) -> None:
+        """A remote session's transcript moved on: as on_step, while followed."""
+        if self.tracking:
+            self.on_step()
+
     def stepped(self) -> bool:
         self.stepping = 0
         for fn in self.watchers:
             fn()
         return GLib.SOURCE_REMOVE
 
-    def hold(self, found: dict) -> None:
-        """A pidfd per session's process: readable when it exits."""
+    def hold(self, found: list[int]) -> None:
+        """A pidfd per session's process here: readable when it exits."""
         for pid in [p for p in self.pidfds if p not in found]:
             fd, source = self.pidfds.pop(pid)
             GLib.source_remove(source)
@@ -251,8 +268,9 @@ class Sessions:
 
     # ── what the bar and the panel ask ──
 
-    def count(self, status: str) -> int:
-        return sum(1 for s in self.list if s.status == status)
+    def count(self, status: str, here: bool = False) -> int:
+        """Sessions in this status (here: only those on this machine)."""
+        return sum(1 for s in self.list if s.status == status and not (here and s.host))
 
     def needing(self) -> int:
         return sum(1 for s in self.list if s.needs_you)
@@ -286,15 +304,21 @@ class Sessions:
         return self.info(s)[2] if s.status != IDLE else ""
 
     def info(self, s: Session) -> tuple[str, str, str]:
-        path = transcript(s)
-        try:
-            st = path.stat() if path else None
-        except OSError:
-            st = None
-        stamp = (st.st_size, st.st_mtime) if st else None
+        if s.host:
+            tail = self.remote.tail(s.host, s.id)  # (version, the lines that matter)
+            stamp = ("remote", tail[0]) if tail else None
+            read = lambda: parse_tail(tail[1]) if tail else {}  # noqa: E731
+        else:
+            path = transcript(s)
+            try:
+                st = path.stat() if path else None
+            except OSError:
+                st = None
+            stamp = (st.st_size, st.st_mtime) if st else None
+            read = lambda: read_tail(path) if st else {}  # noqa: E731
         cached = self.titles.get(s.id)
         if cached is None or cached[0] != stamp:
-            found = read_tail(path) if st else {}
+            found = read()
             cached = self.titles[s.id] = (stamp, found.get("title", ""), found.get("prompt", ""),
                                           found.get("doing", ""))
         _, title, prompt, doing = cached
@@ -321,6 +345,11 @@ def save_seen(seen: dict) -> None:
         tmp.replace(SEEN)
     except OSError:
         pass
+
+
+def wanted(d: dict) -> bool:
+    """Not a script's (claude -p, the SDK), nor one started ahead, unused."""
+    return d.get("kind", "interactive") == "interactive" and not d.get("spare")
 
 
 def alive(s: Session) -> bool:
@@ -357,10 +386,16 @@ def read_tail(path: Path) -> dict:
             data = f.read()
     except OSError:
         return {}
+    return parse_tail(data, cut=len(data) == TAIL)
+
+
+def parse_tail(data: bytes, cut: bool = False) -> dict:
+    """read_tail's reading of a transcript's end (cut: it starts mid-line); remote.py sends
+    only the lines of it that matter."""
     out = {}
     lines = data.split(b"\n")
-    if len(data) == TAIL:
-        lines = lines[1:]  # (cut mid-line)
+    if cut:
+        lines = lines[1:]
     step = None  # the turn's last step: None while looking, "" once your message comes first
     for line in reversed(lines):
         if step is None and b'"isSidechain":true' not in line:
