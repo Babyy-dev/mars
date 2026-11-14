@@ -20,6 +20,7 @@ Template placeholders (in theme/templates/*):
 """
 
 import importlib.util
+import json
 import os
 import re
 import signal
@@ -38,9 +39,11 @@ WALLPAPER_LINK = OUT_DIR / "wallpaper"
 
 # Templates render to OUT_DIR/<name> unless listed here (apps that only
 # read from their own config dir).
-# VS Code registers it on its own. The "_" keeps the id off the Marketplace (no
-# publisher can have one), so VS Code never "updates" it with someone else's extension.
-VSCODE_EXT = HOME / ".vscode/extensions/local_mars.mars-theme"
+# The "_" keeps the id off the Marketplace (no publisher can have one), so VS Code never
+# "updates" it with someone else's extension. register_vscode_ext() lists it as installed.
+VSCODE_EXTS = HOME / ".vscode/extensions"
+VSCODE_EXT = VSCODE_EXTS / "local_mars.mars-theme"
+VSCODE_EXT_ID = "local_mars.mars-theme"
 OUTPUT_OVERRIDES = {
     "btop.theme": HOME / ".config/btop/themes/mars.theme",
     # the "Mars" color theme, plus the stylesheet /etc/mars/vscode-patch loads
@@ -204,6 +207,51 @@ def link_wallpaper(target: Path) -> bool:
     return True
 
 
+def register_vscode_ext() -> bool:
+    """List the Mars theme in VS Code's extensions.json, and take it off .obsolete.
+
+    VS Code only picks up an unlisted extension folder if the folder appears while VS Code
+    is running. A folder that is already there when VS Code starts counts as left over, so
+    VS Code marks it removed on every launch and falls back to its default theme.
+    """
+    listing = VSCODE_EXTS / "extensions.json"
+    if not listing.is_file():
+        return False  # VS Code has never run here; it writes the file itself
+    try:
+        entries = json.loads(listing.read_text() or "[]")
+    except json.JSONDecodeError as e:
+        print(f"mars-theme: can't read {listing} ({e}); not registering the theme",
+              file=sys.stderr)
+        return False
+    changed = False
+    version = json.loads((VSCODE_EXT / "package.json").read_text())["version"]
+    if not any(e.get("identifier", {}).get("id", "").lower() == VSCODE_EXT_ID
+               and e.get("relativeLocation") == VSCODE_EXT.name for e in entries):
+        entries = [e for e in entries
+                   if e.get("identifier", {}).get("id", "").lower() != VSCODE_EXT_ID]
+        entries.append({
+            "identifier": {"id": VSCODE_EXT_ID},
+            "version": version,
+            "location": {"$mid": 1, "path": str(VSCODE_EXT), "scheme": "file"},
+            "relativeLocation": VSCODE_EXT.name,
+        })
+        write_atomic(listing, json.dumps(entries, separators=(",", ":")))
+        changed = True
+
+    obsolete = VSCODE_EXTS / ".obsolete"
+    try:
+        marked = json.loads(obsolete.read_text() or "{}")
+    except (FileNotFoundError, json.JSONDecodeError):
+        marked = {}
+    keys = [k for k in marked if k.lower().startswith(f"{VSCODE_EXT_ID}-")]
+    if keys:
+        for k in keys:
+            del marked[k]
+        write_atomic(obsolete, json.dumps(marked, separators=(",", ":")))
+        changed = True
+    return changed
+
+
 def running(name: str) -> bool:
     return subprocess.run(["pgrep", "-x", name], stdout=subprocess.DEVNULL).returncode == 0
 
@@ -248,6 +296,8 @@ def main() -> int:
 
     changed = [p for p, text in outputs.items() if write_atomic(p, text)]
     wallpaper_changed = link_wallpaper(wallpaper)
+    if register_vscode_ext():
+        changed.append(VSCODE_EXTS / "extensions.json")
     for p in changed:
         print(f"wrote {str(p).replace(str(HOME), '~')}")
     if wallpaper_changed:
