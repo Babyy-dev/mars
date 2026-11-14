@@ -8,10 +8,10 @@ if "libgtk4-layer-shell" not in os.environ.get("LD_PRELOAD", ""):
     os.environ["LD_PRELOAD"] = f"{LAYER_SHELL} {os.environ.get('LD_PRELOAD', '')}".strip()
     os.execv(sys.executable, [sys.executable, "-m", "mars_lens", *sys.argv[1:]])
 
-# The look and motion are mars-shell's design system (src/mars-shell/mars_shell/shared).
+# The look and motion are mars-shell's design system (src/mars-legacy/mars_shell/shared).
 # Lens stays its own process (a rare, heavy screen capture); it only imports those modules.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                                "mars-shell"))
+                                "mars-legacy"))
 
 import gi  # noqa: E402
 

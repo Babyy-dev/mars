@@ -43,7 +43,7 @@ Running `mars-lens` again while it's open closes it.
 
 This is code, not config, so it isn't a stow package. `mars/.local/share/mars/bin/mars-lens` is the launcher. It finds this folder through the repo, so nothing here gets symlinked.
 
-It runs as its own process (not inside mars-shell: it's used rarely and holds a full-screen capture while open), but its widgets use mars-shell's design system: the shared theme, tokens, `Presence` springs and `Spinner` from `../mars-shell/mars_shell/shared`, imported directly (`__main__.py` puts `../mars-shell` on the path). `panel.py`'s CSS holds only what is lens's own.
+It runs as its own process (not inside mars-shell: it's used rarely and holds a full-screen capture while open), but its widgets use mars-shell's design system: the shared theme, tokens, `Presence` springs and `Spinner` from `../mars-legacy/mars_shell/shared`, imported directly (`__main__.py` puts `../mars-shell` on the path). `panel.py`'s CSS holds only what is lens's own.
 
 ```
 mars_lens/

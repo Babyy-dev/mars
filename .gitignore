@@ -14,8 +14,8 @@ mars/.local/share/mars/plugins/mars-press.so
 # built by setup.sh (make -C src/mars-overview/capture)
 src/mars-overview/capture/build/
 
-# built by src/mars-shell/Makefile
-src/mars-shell/mars-shell-send
+# built by setup.sh (make -C src/mars-shell-send)
+src/mars-shell-send/mars-shell-send
 
 # built by src/mars-caret/Makefile
 src/mars-caret/mars-caret

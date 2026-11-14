@@ -37,7 +37,7 @@ mars-overview (20). One host pays that base once.
   lock-screen Now Bar feed) stay separate processes, as now: they don't load GTK
   and are small (10-26 MB).
 
-### Panel protocol (src/mars-shell/mars_shell/panel.py)
+### Panel protocol (src/mars-legacy/mars_shell/panel.py)
 
 ```python
 class Panel:
@@ -58,7 +58,7 @@ frame, per open).
 
 - The host listens on `$XDG_RUNTIME_DIR/mars-shell.sock` (unix datagram). A message is
   words: `toggle power`, `open media`, `osd volume up`.
-- **`mars-shell-send`**, ~40 lines of C (src/mars-shell/send.c, built by
+- **`mars-shell-send`**, ~40 lines of C (src/mars-legacy/send.c, built by
   setup.sh, output gitignored): sends one datagram, ~1 ms. If nothing is listening it
   exits non-zero, and the caller starts the host with that message (`mars-shell
   --then "toggle power"`): the click still works, just cold.
@@ -121,7 +121,7 @@ sees nothing listening), so the cost is one cold open.
 
 ### Judy's laptop (setup.sh path)
 
-- New files are in the stowed `mars` package and `src/mars-shell`; setup.sh builds
+- New files are in the stowed `mars` package and `src/mars-legacy`; setup.sh builds
   `mars-shell-send` (make, like mars-caret) and gitignores it.
 - autostart.lua: `uwsm-app -- mars-shell --daemon` replaces the osd, clipboard and
   emoji daemons, one phase at a time.

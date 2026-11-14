@@ -1,5 +1,5 @@
 """mars-clipboard: searchable, scrollable clipboard history (cliphist backend).
-It lives in mars-shell (src/mars-shell), which imports this file and runs
+It lives in mars-shell (src/mars-legacy), which imports this file and runs
 ClipboardPanel; `mars-clipboard` asks it to toggle (SUPER+V calls mars-shell directly).
 
   type        filter (all words must match; try "image", "video", "color")
