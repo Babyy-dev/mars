@@ -17,6 +17,11 @@ src/mars-overview/capture/build/
 # built by setup.sh (make -C src/mars-shell-send)
 src/mars-shell-send/mars-shell-send
 
+# build trees under src/mars-shell (setup.sh's and the checks' live in ~/.cache/mars; these
+# are a stray cargo or cmake run's)
+src/mars-shell/**/target/
+src/mars-shell/**/build/
+
 # built by src/mars-caret/Makefile
 src/mars-caret/mars-caret
 src/mars-caret/mars-caret.so

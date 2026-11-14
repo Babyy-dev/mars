@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -u
+cd "$(dirname "$0")/.."
+export CARGO_TARGET_DIR=$HOME/.cache/mars/core-target
+failed=()
+
+step() {
+  local name=$1
+  shift
+  echo "== $name"
+  "$@" || failed+=("$name")
+}
+
+step "context file sizes" tools/contextsize.sh
+step "no comments" python3 -I tools/nocomments.py
+step "rust format" bash -c 'cd core && cargo fmt --check -q'
+step "rust lints" bash -c 'cd core && cargo clippy --release --locked --workspace --all-targets -q -- -D warnings'
+step "rust tests" bash -c 'cd core && cargo test --release --locked --no-fail-fast -q'
+step "qml lint" bash -c 'out="${MARS_UI_BUILD_DIR:-$HOME/.cache/mars/ui-build}" && cmake -S ui -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build "$out" --target all_qmllint'
+if command -v clang-format >/dev/null; then
+  step "c++ format" bash -c 'clang-format --dry-run -Werror ui/src/*/*.cpp ui/src/*/*.h ui/src/*.cpp'
+else
+  echo "== c++ format: skipped, clang-format is not installed"
+fi
+
+if ((${#failed[@]})); then
+  echo "FAILED: ${failed[*]}"
+  exit 1
+fi
+echo "all checks passed"
