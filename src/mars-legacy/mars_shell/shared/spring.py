@@ -54,8 +54,7 @@ GLIDE = (0.30, 1.0)    # a value moving (a bar, a number): no overshoot
 DRIFT = (1.6, 1.0)     # something floating away (a reaction rising over a call): slow, easing out
 UNFOLD = (0.24, 0.60)  # a menu opening out of where it was asked for: quick, past it a little and back
 ARRIVE = (0.32, 0.65)  # a message coming into a list, the room opening for it: a little bounce
-FLY = (0.28, 1.0)      # a sent message flying from the field to its place, upward
-FLY_ACROSS = (0.34, 1.0)  # ... and across, a little behind, so its way bends
+FIT = (0.26, 0.75)     # a card taking its content's new size (a page pushed, a list grown, a row opened)
 SNAP = (0.25, 0.55)    # a toggle's mark (a slash, a shackle): fast, ~15% overshoot
 POP = (0.24, 0.30)     # an icon reacting to a toggle: springy
 WOBBLE = (0.21, 0.20)  # a little head-shake: a few quick, dying swings
@@ -96,3 +95,7 @@ class Envelope:
 VOICE = (0.025, 0.22)  # a voice's loudness: up with each syllable, down between words
 AURA = (0.08, 0.45)    # a glow that swells with a voice: slower both ways, no flicker
 SYLLABLE = (0.02, 0.07)  # a voice drawn as it goes by: each syllable its own peak
+WASH = (0.1, 0.0714285714)  # a colour wash over a frozen screen (the lens)
+SHADE = (0.0625, 0.0625)  # a shade or highlight settling over what was chosen there
+SHIFT = (0.0833333333, 0.0833333333)  # the frozen screen sliding out of a sheet's way
+INK = (0.0555555556, 0.0555555556)  # a drawn stroke fading once the finger lets go

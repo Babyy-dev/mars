@@ -192,9 +192,9 @@ class Service:
         """Asks a poll (selectable: how many may be chosen, 0 any number); then(its id)."""
         self.call("SendPoll", "(ssasu)", (chat, question, options, selectable), then, failed)
 
-    def react(self, chat: str, message: str, emoji: str) -> None:
+    def react(self, chat: str, message: str, emoji: str, failed=None) -> None:
         """Answer a message with an emoji ("" takes yours back)."""
-        self.call("React", "(sss)", (chat, message, emoji))
+        self.call("React", "(sss)", (chat, message, emoji), failed=failed)
 
     def edit(self, chat: str, message: str, text: str, failed=None) -> None:
         """Change the text of one of your own messages."""

@@ -67,7 +67,7 @@ def show_badge(badge: Gtk.Box, glyph: Gtk.Label, service: str, shown: bool) -> N
 
 
 class ChatRow:
-    def __init__(self, chat: dict, on_click, on_menu=None, badge: bool = False):
+    def __init__(self, chat: dict, on_click, on_menu=None, badge: bool = False, drafts: dict | None = None):
         self.widget = box(False, "chat")
         self.avatar = Avatar(AVATAR)
         self.badged, self.badge, self.badge_glyph = badged(self.avatar)
@@ -78,8 +78,14 @@ class ChatRow:
         # the card) and take what the row has
         self.name = label("", "name", ellipsize=END, max_width_chars=1, hexpand=True)
         self.last = label("", "sub", ellipsize=END, max_width_chars=1, hexpand=True)
+        # what you began writing there and left: said in its place, after "Draft:"
+        self.drafts = drafts if drafts is not None else {}
+        self.draft_mark = label("Draft:", "sub", "draft", visible=False)
+        line = box(False, spacing=4)
+        line.append(self.draft_mark)
+        line.append(self.last)
         text.append(self.name)
-        text.append(self.last)
+        text.append(line)
         self.widget.append(text)
         side = box(True, "tail", valign=Gtk.Align.CENTER, spacing=3)
         self.when = label("", "when", "num", xalign=1)
@@ -108,7 +114,9 @@ class ChatRow:
         self.avatar.set(chat["name"], chat.get("picture", ""))
         show_badge(self.badge, self.badge_glyph, chat.get("service", ""), self.show_badge)
         self.name.set_label(chat["name"])
-        self.last.set_label(plain(chat.get("last") or chat.get("about", "")))
+        draft = self.drafts.get(key(chat), "").strip()
+        self.draft_mark.set_visible(bool(draft))
+        self.last.set_label(" ".join(draft.split()) if draft else plain(chat.get("last") or chat.get("about", "")))
         self.when.set_label(when(chat.get("ts", 0)))
         unread = chat.get("unread", 0)
         marked = bool(chat.get("marked")) and not unread  # (marked unread by hand: a dot)
@@ -128,17 +136,24 @@ class ChatList(Gtk.Box):
     pinned chats stay at the top (False: newest first, whatever is pinned: the peek)."""
 
     def __init__(self, on_pick, limit: int = 0, on_menu=None, pinned_first: bool = True, badges: bool = False,
-                 **kw):
+                 drafts: dict | None = None, **kw):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, **kw)
         self.on_pick, self.limit, self.on_menu, self.pinned_first = on_pick, limit, on_menu, pinned_first
         self.badges = badges  # each row's app badge (where apps are mixed)
+        self.drafts = drafts  # (service name, chat id) -> what was left written there (Thread.drafts)
         self.sectioned = False
         self.rows: dict[tuple, ChatRow] = {}
         self.chosen = None
 
     def row(self, chat: dict) -> ChatRow:
-        row = self.rows[key(chat)] = ChatRow(chat, self.on_pick, self.on_menu, badge=self.badges)
+        row = self.rows[key(chat)] = ChatRow(chat, self.on_pick, self.on_menu, badge=self.badges, drafts=self.drafts)
         return row
+
+    def redraft(self, chat_key: tuple) -> None:
+        """A chat's draft was left or taken up again: its row says so."""
+        row = self.rows.get(chat_key)
+        if row is not None:
+            row.fill(row.chat)
 
     def show(self, chats: list) -> None:
         """The chats, in order; or [(heading, chats), ...]: under headings (For you's)."""

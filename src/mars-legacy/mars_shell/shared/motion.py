@@ -13,7 +13,7 @@ import weakref
 
 from gi.repository import Gdk, GLib, Graphene, Gsk, Gtk
 
-from .spring import (ARRIVE, AURA, DRIFT, ENTER, FADE, GLIDE, FLY, FLY_ACROSS, LEAVE, LEAVE_LIMIT_MS, PAGE, POP, PRESS, SNAP, SYLLABLE,  # noqa: F401
+from .spring import (ARRIVE, AURA, DRIFT, ENTER, FADE, GLIDE, LEAVE, LEAVE_LIMIT_MS, PAGE, POP, PRESS, SNAP, SYLLABLE,  # noqa: F401
                      STRETCH, TRACK, UNFOLD, VOICE, WOBBLE, Envelope, Spring, stiffness)
 from .tokens import BLUR, CARD
 
@@ -853,13 +853,12 @@ class Rise(Gtk.Widget):
 
 
 class Arrive(Gtk.Widget):
-    """Its one child, arriving in a list while it's looked at (a message that just came):
-    the room for it opens on the ARRIVE spring, and the child grows out of a bottom corner of
-    `anchor` (a bubble's tail: the start side for theirs, the end side, `end`, for yours) as
-    it does, filling just the room there is, so what's above moves up with it instead of
-    jumping. Or it comes flying (Flights.send): the room opens the same way, and the child
-    shows itself where its picture lands. Once it has arrived it's just the child (a later
-    change of its height is not animated)."""
+    """Its one child, arriving in a list while it's looked at (a message that just came, or
+    one you just sent): the room for it opens on the ARRIVE spring, and the child grows out
+    of a bottom corner of `anchor` (a bubble's tail: the start side for theirs, the end side,
+    `end`, for yours) as it does, a little past its size and back, filling just the room
+    there is, so what's above moves up with it instead of jumping. Once it has arrived it's
+    just the child (a later change of its height is not animated)."""
 
     __gtype_name__ = "MarsShellArrive"
 
@@ -873,8 +872,6 @@ class Arrive(Gtk.Widget):
         self.ticker = Ticker(self, self.on_step)
         self.started = False
         self.arrived = False
-        self.flying = False  # its picture is on its way here (Flights): not drawn here till it lands
-        self.flew = False    # it came that way: whole once landed, not grown out of a corner
 
     def do_dispose(self):
         self.ticker.stop()
@@ -889,22 +886,11 @@ class Arrive(Gtk.Widget):
         self.child, self.anchor = child, anchor or child
         self.queue_resize()
 
-    def picture(self):
-        """The child as drawn here (a render node, in this widget's space): what flies."""
-        shot = Gtk.Snapshot()
-        self.snapshot_child(self.child, shot)
-        return shot.to_node()
-
-    def land(self) -> None:
-        self.flying, self.flew = False, True
-        self.set_can_target(self.arrived)
-        self.queue_draw()
-
     def on_step(self, dt) -> bool:
         moving = self.height.step(dt)
         if not moving:
             self.arrived = True
-            self.set_can_target(not self.flying)
+            self.set_can_target(True)
         self.queue_resize()
         return moving
 
@@ -921,8 +907,6 @@ class Arrive(Gtk.Widget):
             h = max(0, round(self.height.value))
             return h, h, -1, -1
         if not self.started or natural != self.height.target:
-            if not self.started and self.flying:
-                self.height.set_feel(FLY)  # (the room opens as the picture comes up to it)
             self.started = True
             self.height.target = natural
             self.ticker.run()
@@ -938,10 +922,10 @@ class Arrive(Gtk.Widget):
         self.child.allocate(width, natural, -1, Gsk.Transform().translate(Graphene.Point().init(0, height - natural)))
 
     def do_snapshot(self, snap) -> None:
-        if (self.arrived or self.flew) and not self.flying:
+        if self.arrived:
             self.snapshot_child(self.child, snap)
             return
-        if self.flying or self.height.target <= 0:
+        if self.height.target <= 0:
             return
         # as big as the room that's open, out of the anchor's bottom corner
         share = max(0.0, self.height.value / self.height.target)
@@ -958,60 +942,3 @@ class Arrive(Gtk.Widget):
         snap.pop()
 
 
-class Flights:
-    """Pictures flying over `layer`, which draws them over everything in it (its do_snapshot
-    calls draw() after its children): a sent message, from the field to its place in the
-    list, up on FLY and across a little behind (FLY_ACROSS), so its way bends. Each is an
-    Arrive's child; it shows itself there once its picture lands on it."""
-
-    def __init__(self, layer: Gtk.Widget):
-        self.layer = layer
-        self.flying = []  # [arrive, where from (Graphene.Rect, in layer), up, across]
-        self.ticker = Ticker(layer, self.on_step)
-
-    def send(self, arrive: Arrive, start: Graphene.Rect) -> None:
-        """arrive's child flies from `start`: its anchor's start edge on start's, centred on
-        it top to bottom (the field it was written in)."""
-        up, across = Spring.feel(FLY, 0.0), Spring.feel(FLY_ACROSS, 0.0)
-        up.target = across.target = 1.0
-        arrive.flying = True
-        self.flying.append([arrive, start, up, across])
-        self.ticker.run()
-
-    def clear(self) -> None:
-        """Every one landed at once (what they were flying over is going)."""
-        for arrive, *_ in self.flying:
-            arrive.land()
-        self.flying.clear()
-
-    def on_step(self, dt) -> bool:
-        for flight in list(self.flying):
-            arrive, _start, up, across = flight
-            moving = up.step(dt)
-            moving = across.step(dt) or moving
-            # (in place to the eye: what's left is under a few tenths of a pixel, and slow)
-            close = all(abs(1 - s.value) < 0.002 and abs(s.speed) < 0.02 for s in (up, across))
-            if not moving or close or not arrive.get_mapped():
-                self.flying.remove(flight)
-                arrive.land()
-        self.layer.queue_draw()
-        return bool(self.flying)
-
-    def draw(self, snap) -> None:
-        for arrive, start, up, across in self.flying:
-            ok, end = arrive.anchor.compute_bounds(self.layer)
-            ok_at, at = arrive.compute_point(self.layer, Graphene.Point().init(0, 0))
-            node = arrive.picture() if ok and ok_at else None
-            if node is None:
-                continue
-            w, h = end.size.width, end.size.height
-            from_y = start.origin.y + (start.size.height - h) / 2
-            x = start.origin.x + (end.origin.x - start.origin.x) * across.value
-            y = from_y + (end.origin.y - from_y) * up.value
-            snap.save()
-            snap.translate(Graphene.Point().init(x, y))
-            snap.push_clip(Graphene.Rect().init(0, 0, w, h))  # (the anchor alone: not what's beside it)
-            snap.translate(Graphene.Point().init(at.x - end.origin.x, at.y - end.origin.y))
-            snap.append_node(node)
-            snap.pop()
-            snap.restore()

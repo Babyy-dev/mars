@@ -88,12 +88,15 @@ fn emoji_of(reaction: &tl::enums::Reaction) -> Option<String> {
 
 /// Telegram tells reactions as counts (and who, only in small chats): each becomes a row,
 /// ours under "" and the others' under stand-in senders, so the store counts them as told.
+/// A "min" update (big channels) doesn't say which is ours: the one we hold stays ours.
 fn set_reactions(tg: &Tg, chat: &str, message: &str, reactions: &tl::types::MessageReactions) -> bool {
+    let held = if reactions.min { tg.store.own_reaction(chat, message) } else { None };
     let mut rows = Vec::new();
     for tl::enums::ReactionCount::Count(count) in &reactions.results {
         let Some(emoji) = emoji_of(&count.reaction) else { continue };
         let mut others = count.count;
-        if count.chosen_order.is_some() {
+        let ours = if reactions.min { held.as_deref() == Some(emoji.as_str()) } else { count.chosen_order.is_some() };
+        if ours && others > 0 {
             rows.push((String::new(), emoji.clone()));
             others -= 1;
         }

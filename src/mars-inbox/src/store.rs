@@ -157,6 +157,8 @@ pub struct Shown {
     pub buttons: Vec<Vec<(String, String)>>,
     /// How many have seen it (a channel's post); 0 when not told.
     pub views: u32,
+    /// The emoji you answered it with ("" for none): one of `reactions`, yours.
+    pub reacted: String,
 }
 
 /// How far one of our own messages has got.
@@ -275,6 +277,12 @@ CREATE TABLE IF NOT EXISTS receipts (
     read        INTEGER NOT NULL DEFAULT 0,
     played      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (chat, message, who)
+) WITHOUT ROWID;
+-- messages whose file the sender's phone was asked to upload again (unasked: once each)
+CREATE TABLE IF NOT EXISTS reasked (
+    chat        TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    PRIMARY KEY (chat, message)
 ) WITHOUT ROWID;
 ";
 
@@ -626,6 +634,19 @@ impl Store {
         })?)
     }
 
+    /// The emoji we answered a message with, if we did (our row: sender '').
+    pub fn own_reaction(&self, chat: &str, message: &str) -> Option<String> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT emoji FROM reactions WHERE chat = ?1 AND message = ?2 AND sender = ''",
+            params![chat, message],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
     /// All of a message's reactions at once, as (sender, emoji), for a service that tells
     /// them as a whole (Telegram: counts, and who only in small chats). True if we have it.
     pub fn set_reactions(&self, chat: &str, message: &str, reactions: &[(String, String)]) -> Result<bool> {
@@ -889,6 +910,7 @@ impl Store {
         let db = self.db.lock().unwrap();
         let gone = db.execute("DELETE FROM messages WHERE chat = ?1 AND id = ?2", params![chat, id])? > 0;
         db.execute("DELETE FROM reactions WHERE chat = ?1 AND message = ?2", params![chat, id])?;
+        db.execute("DELETE FROM reasked WHERE chat = ?1 AND message = ?2", params![chat, id])?;
         if gone {
             db.execute(
                 "UPDATE chats SET last_text = 'Message deleted' WHERE id = ?1
@@ -932,6 +954,14 @@ impl Store {
         let db = self.db.lock().unwrap();
         db.execute("UPDATE messages SET raw = ?3 WHERE chat = ?1 AND id = ?2", params![chat, id, raw])?;
         Ok(())
+    }
+
+    /// Notes that the sender's phone is asked to upload a message's file again: true the
+    /// first time, false if it was asked before.
+    pub fn reask(&self, chat: &str, id: &str) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        let first = db.execute("INSERT OR IGNORE INTO reasked (chat, message) VALUES (?1, ?2)", params![chat, id])?;
+        Ok(first > 0)
     }
 
     pub fn set_media(&self, chat: &str, id: &str, path: &str) -> Result<()> {
@@ -1103,6 +1133,8 @@ impl Store {
             tx.execute("UPDATE OR IGNORE pins SET chat = ?2 WHERE chat = ?1", params![from, into])?;
             tx.execute("DELETE FROM pins WHERE chat = ?1", params![from])?;
             tx.execute("DELETE FROM votes WHERE chat = ?1", params![from])?;
+            tx.execute("UPDATE OR IGNORE reasked SET chat = ?2 WHERE chat = ?1", params![from, into])?;
+            tx.execute("DELETE FROM reasked WHERE chat = ?1", params![from])?;
             tx.execute(
                 "UPDATE chats SET
                     unread = unread + (SELECT unread FROM chats WHERE id = ?1),
@@ -1138,6 +1170,7 @@ impl Store {
         db.execute("DELETE FROM reactions WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM votes WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM pins WHERE chat = ?1", params![chat])?;
+        db.execute("DELETE FROM reasked WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM chats WHERE id = ?1", params![chat])?;
         Ok(())
     }
@@ -1413,6 +1446,7 @@ impl Store {
             reactions: row.get(10)?,
             edited: row.get(11)?,
             starred: row.get(15)?,
+            reacted: row.get(16)?,
             ..Shown::default()
         })
     }
@@ -1426,7 +1460,9 @@ impl Store {
                  GROUP BY emoji ORDER BY n DESC, emoji)), ''),
             m.edited, ",
         known!("m.sender"),
-        ", m.starred FROM messages m"
+        ", m.starred,
+            COALESCE((SELECT emoji FROM reactions r WHERE r.chat = m.chat AND r.message = m.id AND r.sender = ''), '')
+            FROM messages m"
     );
 
     /// The `limit` messages up to `before` (s; 0 for the newest), oldest first. A page
@@ -1877,6 +1913,11 @@ mod tests {
         store.set_reaction(g, "m1", "2@lid", "❤️").unwrap();
         store.set_reaction(g, "m1", "1@lid", "").unwrap();
         assert_eq!(store.message(g, "m1").unwrap().unwrap().reactions, "❤️ 2");
+        // ours, marked as ours
+        assert_eq!(store.message(g, "m1").unwrap().unwrap().reacted, "");
+        store.set_reaction(g, "m1", "", "🙏").unwrap();
+        assert_eq!(store.message(g, "m1").unwrap().unwrap().reacted, "🙏");
+        store.set_reaction(g, "m1", "", "").unwrap();
         // one to a message we don't hold is kept for when it comes, and says so
         assert!(!store.set_reaction(g, "later", "1@lid", "😂").unwrap());
         store.add_message(&message(g, "later", "", "", true, 11, "x"), true, false).unwrap();

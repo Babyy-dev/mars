@@ -83,6 +83,8 @@ class InboxPanel(Panel):
                              on_view=self.view,
                              css_classes=["thread"])
         page.append(self.thread)
+        self.chats.drafts = self.thread.drafts  # (a chat left with something written: "Draft:" in its row)
+        self.thread.on_draft = self.chats.redraft
 
     # ── open and close ──
 

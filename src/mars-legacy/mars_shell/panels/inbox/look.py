@@ -60,6 +60,7 @@ CSS = f"""
 .chat .marks {{ min-height: 18px; }}  /* a .count's height */
 .chat .muted, .chat .pin {{ font-size: {SECONDARY}px; min-width: 0; color: alpha(@fg, {TERTIARY_ALPHA}); }}
 .chat .count.at {{ font-weight: 700; }}  /* something unread names you */
+.chat label.draft {{ color: @accent; font-weight: 500; }}  /* "Draft:", before what you left written there */
 /* waiting for you: the accent (a muted chat's stays quiet) */
 .chat .count:not(.quiet) {{ background-color: @accent; color: @bg; }}
 /* to the message that names you, over the conversation's corner */
@@ -184,10 +185,23 @@ button.to-latest .count {{ margin: -6px -8px 0 0; }}
 }}
 .bubble button.pill.code {{ margin: 6px 0 2px; }}
 .bubble button.pill.code label {{ font-family: {FONT_MONO}; }}
-.bubble .reacts {{
-  font-size: {SECONDARY}px; margin: 4px 0 1px; padding: 1px 7px; border-radius: {PILL}px;
-  background-color: alpha(@fg, {FILL}); color: alpha(@fg, 0.85);
+/* a place's own map (no picture came with it): tiles over a quiet ground, a pin, the credit */
+.bubble .map {{ background-color: alpha(@fg, {FILL}); }}
+.bubble .card.place .map {{ border-radius: {CONTROL}px {CONTROL}px 0 0; }}  /* (as a picture that came with it is) */
+.bubble .map .pin {{ font-size: 30px; color: @accent; margin-bottom: 26px; }}
+.bubble .map .credit {{ font-size: 9px; color: alpha(black, 0.7); background-color: alpha(white, 0.65); padding: 0 4px; border-radius: 3px; margin: 3px; }}
+.bubble .album-more {{ font-size: 26px; font-weight: 600; color: white; background-color: alpha(black, 0.45);
+  border-radius: {CONTROL}px; }}  /* (over its photo exactly: the photo's corners) */  /* +N: an album's photos past four */
+.bubble .reacts {{ margin: 4px 0 1px; }}
+.bubble button.react {{
+  min-height: 0; padding: 1px 7px; border-radius: {PILL}px; border: 1px solid transparent;
+  background-color: alpha(@fg, {FILL}); transition: background-color {STATE_MS}ms ease, border-color {STATE_MS}ms ease;
 }}
+.bubble button.react label {{ font-size: {SECONDARY}px; color: alpha(@fg, 0.85); }}
+.bubble button.react:hover {{ background-color: alpha(@fg, {HOVER}); }}
+/* yours, as it is your own answer: tinted */
+.bubble button.react.mine {{ background-color: alpha(@accent, 0.22); border-color: alpha(@accent, 0.55); }}
+.bubble button.react.mine label {{ color: @fg; }}
 /* a voice note: its button, and how far it has played */
 .bubble button.play {{ min-width: 28px; min-height: 28px; margin-right: 8px; border-radius: {PILL}px; background-color: alpha(@fg, {FILL}); }}
 .bubble button.play label {{ font-size: 15px; color: @fg; }}
@@ -198,8 +212,14 @@ button.to-latest .count {{ margin: -6px -8px 0 0; }}
 .bubble.big .text {{ font-size: 44px; }}                               /* big, and no bubble behind */
 .bubble picture {{ border-radius: {CONTROL}px; margin: 2px 0 4px; background-color: alpha(@fg, 0.06); }}
 .bubble .shot {{ margin: 0 -6px 0; }}  /* a picture reaches nearly to the bubble's edges */
+.bubble .album {{ margin: 0 -6px 0; }}  /* an album's grid does, its photos side by side */
+.bubble .album .shot, .bubble .album picture {{ margin: 0; }}
 .bubble.sticker {{ background-color: transparent; padding: 0; }}
 .bubble.sticker picture {{ background-color: transparent; }}
+/* over a sticker or big emoji: who said it and what it answers, in a small bubble of their own */
+.bubble .lead {{ padding: 5px 10px 6px; margin-bottom: 4px; border-radius: {INNER}px; background-color: alpha(@fg, {FILL}); }}
+.bubble.mine .lead {{ background-color: alpha(@accent, 0.30); }}
+.bubble .lead .quote {{ margin-bottom: 0; }}
 /* how long a video is (and how big, until it's here); "GIF" on one that isn't moving */
 .bubble .badge {{
   font-size: {CAPTION}px; margin: 6px; padding: 1px 7px; border-radius: {PILL}px;

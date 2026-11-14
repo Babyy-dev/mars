@@ -23,7 +23,7 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango
 from mars_shell.shared import menu
 from mars_shell.shared.elastic import elastic
 from mars_shell.shared.loader import Loader
-from mars_shell.shared.motion import Arrive, Flights, Glide, Presence, press
+from mars_shell.shared.motion import Arrive, Glide, Presence, press
 from mars_shell.shared.rows import box, label
 
 from .bubble import Bubble
@@ -102,6 +102,7 @@ class Thread(Gtk.Box):
         self.stuck = True          # at the bottom: stay there as it grows
         self.land_on = None        # the unread line, to show first once laid out
         self.drafts: dict = {}     # (service, chat) -> what was being written there
+        self.on_draft = None       # on_draft((service, chat)): its draft was left there, or taken up
         self.keep_from_end = None  # older ones are being put in above: hold what's in view
         self.settling = False      # moving it ourselves
         self.settle_tick = 0       # a move waiting for the next frame
@@ -178,15 +179,10 @@ class Thread(Gtk.Box):
         self.append(self.composer)
         self.footer = box(True, "app-footer", visible=False)
         self.append(self.footer)
-        self.flights = Flights(self)  # a message just sent, on its way from the field to the list
         self.expected: list[dict] = []  # yours, put in at once, their daemon's copies not come yet
         self.sent_count = 0
         self.connect("map", lambda _w: self.want_motion())
         self.connect("unmap", lambda _w: self.motion())  # (now: it is gone already)
-
-    def do_snapshot(self, snap) -> None:
-        Gtk.Box.do_snapshot(self, snap)
-        self.flights.draw(snap)  # (over all of it: from the field, over the list)
 
     # ── a chat, opened and closed ──
 
@@ -197,6 +193,8 @@ class Thread(Gtk.Box):
         draft = self.drafts.pop((service.name, chat["id"]), "")
         if draft:
             self.composer.put_draft(draft)
+            if self.on_draft is not None:
+                self.on_draft((service.name, chat["id"]))
         self.jump.set_visible(bool(chat.get("mentioned")))
         self.about.reset(bool(chat.get("group")))
         self.serial += 1
@@ -238,10 +236,13 @@ class Thread(Gtk.Box):
             # what was being written stays with its chat, for when it's opened again
             key = (self.service.name, self.chat["id"])
             draft = self.composer.text()
+            had = key in self.drafts
             if draft.strip():
                 self.drafts[key] = draft
             else:
                 self.drafts.pop(key, None)
+            if self.on_draft is not None and (had or draft.strip()):
+                self.on_draft(key)
         self.land_on = None
         self.composer.clear()  # (while there is still a chat to take "typing" back from)
         if self.service is not None and self.service.subs:  # (not one that has left the bus)
@@ -257,7 +258,6 @@ class Thread(Gtk.Box):
         self.set_bar(None)  # (an app's: set again, by the window, for the chat opened next)
         self.set_footer(None)
         self.topic = None
-        self.flights.clear()
         # what belonged to that chat: a search, a way to a message, its pins
         self.seeking = None
         self.find.set_visible(False)
@@ -337,17 +337,16 @@ class Thread(Gtk.Box):
         bubble = self.bubbles.get(start["id"])
         if bubble is None:
             return
+        bubble = self.shown_as(bubble)
         count = min(unread, len(theirs))
         line = label(f"{count} unread message{'s' if count != 1 else ''}", "unread-line", xalign=0.5)
         self.list.insert_child_after(line, bubble.widget.get_prev_sibling())
         self.land_on = line
 
-    def place(self, message: dict, previous: dict | None, before=None, arrive: bool = False,
-              fly: Graphene.Rect | None = None) -> None:
+    def place(self, message: dict, previous: dict | None, before=None, arrive: bool = False) -> None:
         """Build the message's bubble (and a day line when it starts a day), put before `before`
-        (None: at the end). arrive: it just came, while the conversation is looked at: it pops
-        out of its tail's corner (Arrive) instead of appearing, or flies in from `fly` (where
-        it was written, in this widget)."""
+        (None: at the end). arrive: it just came (or you just sent it), while the conversation
+        is looked at: it grows out of its tail's corner (Arrive) instead of appearing."""
         def put(widget):
             if before is None and self.typing_row is not None:  # (the dots stay last)
                 self.list.insert_child_after(widget, self.typing_row.get_prev_sibling())
@@ -362,6 +361,14 @@ class Thread(Gtk.Box):
                and previous.get("sender") == message.get("sender") and message["ts"] - previous["ts"] < RUN_S)
         bubble = self.bubble(message, run)
         self.bubbles[message["id"]] = bubble
+        # a photo of the album the one before began: drawn in that one's grid, no bubble of its own
+        head = self.album_head(previous, message) if run else None
+        if head is not None and bubble.groups():
+            head.join(bubble)
+            self.want(bubble)
+            if bubble.can_move():
+                self.want_motion()
+            return
         if bubble.can_move():
             self.want_motion()
         shown = self.in_topic(message)
@@ -369,10 +376,51 @@ class Thread(Gtk.Box):
             bubble.widget.set_visible(False)
         if arrive and shown and self.get_mapped():
             bubble.widget = Arrive(bubble.widget, bubble.holder, end=message["me"])  # (the list's child from now on)
-            if fly is not None:
-                self.flights.send(bubble.widget, fly)
         put(bubble.widget)
         self.want(bubble)
+
+    def album_head(self, previous: dict | None, message: dict) -> Bubble | None:
+        """The bubble an album's photo is drawn in, if `message` goes on the album `previous`
+        is a photo of (the same sender's, in a row)."""
+        album = message.get("album")
+        if not album or previous is None or previous.get("album") != album:
+            return None
+        before = self.bubbles.get(previous["id"])
+        if before is None or not before.groups():
+            return None
+        return before.head or before
+
+    def dissolve(self, bubble: Bubble) -> list[Bubble]:
+        """The album `bubble` is drawn in, undone: each photo in a row of its own, in order
+        (it's about to change, or go); the album's bubbles, or [] for a bubble in none."""
+        head = bubble.head or (bubble if bubble.members else None)
+        if head is None:
+            return []
+        rest = head.scatter()
+        after = head.widget
+        for member in rest:
+            self.list.insert_child_after(member.widget, after)
+            member.widget.set_visible(after.get_visible())
+            after = member.widget
+        return [head, *rest]
+
+    def regroup(self, bubbles: list[Bubble]) -> None:
+        """An album's photos (each in its own row, in order) drawn together again: each run of
+        ones that can be (Bubble.groups) in its first one's grid."""
+        head = None
+        for bubble in bubbles:
+            if not bubble.groups():
+                head = None
+            elif head is None:
+                head = bubble
+            else:
+                if bubble.widget.get_parent() is self.list:
+                    self.list.remove(bubble.widget)
+                head.join(bubble)
+
+    def shown_as(self, bubble: Bubble) -> Bubble:
+        """The bubble that's in the list for `bubble`: the album's it's drawn in, or itself."""
+        return bubble.head or bubble
 
     def want(self, bubble: Bubble) -> None:
         """A photo not here yet is fetched by itself, a few at a time, as WhatsApp does."""
@@ -392,16 +440,16 @@ class Thread(Gtk.Box):
         return Bubble(message, bool(self.chat and self.chat.get("group")), run, self.chars, self.fetch_media,
                       on_reply=lambda bubble: self.composer.reply_to(bubble.message),
                       on_react=self.reactions_for, on_menu=self.menu_for, on_play=self.play,
-                      on_mention=self.open_mentioned, on_view=self.view, on_vote=self.vote, on_press=self.press)
+                      on_mention=self.open_mentioned, on_view=self.view, on_vote=self.vote, on_press=self.press,
+                      on_reacted=lambda bubble, emoji: self.react(bubble.message["id"], emoji))
 
-    def add(self, message: dict, arrive: bool = False, fly: Graphene.Rect | None = None) -> None:
-        """A message at the end: one the page brought, or a new one (arrive: it just came;
-        fly: from there)."""
+    def add(self, message: dict, arrive: bool = False) -> None:
+        """A message at the end: one the page brought, or a new one (arrive: it just came)."""
         known = self.bubbles.get(message["id"])
         if known is not None:
             self.redo(known, message)
             return
-        self.place(message, self.last, arrive=arrive, fly=fly)
+        self.place(message, self.last, arrive=arrive)
         self.last = message
         if self.first is None:
             self.first = message
@@ -442,8 +490,10 @@ class Thread(Gtk.Box):
                 if known is not None and known["id"] == message["id"]:
                     known.update(message)
             return
+        album = self.dissolve(old)  # (an album's photo: each in its own row till it's done)
         new = self.bubble(message, old.run)
         old.release()
+        self.bubbles[message["id"]] = new
         if isinstance(old.widget, Arrive):  # (arriving still, maybe: it goes on, the new one in it)
             old.widget.replace(new.widget, new.holder)
             new.widget = old.widget
@@ -451,7 +501,8 @@ class Thread(Gtk.Box):
             new.widget.set_visible(old.widget.get_visible())  # (in the topic shown, or not)
             self.list.insert_child_after(new.widget, old.widget)
             self.list.remove(old.widget)
-        self.bubbles[message["id"]] = new
+        if album:
+            self.regroup([new if b is old else b for b in album])
         self.want(new)
         if new.can_move():
             self.want_motion()
@@ -464,9 +515,12 @@ class Thread(Gtk.Box):
         if service is self.service and self.chat is not None and chat_id == self.chat["id"] and bubble:
             if self.player is not None and self.player[0] == message_id:
                 self.stop_playing()
+            album = self.dissolve(bubble)
             bubble.release()
-            self.list.remove(bubble.widget)
             del self.bubbles[message_id]
+            self.list.remove(bubble.widget)
+            if album:  # (the rest of its album, together again)
+                self.regroup([b for b in album if b is not bubble])
 
     def on_history(self, service, chat_id: str) -> None:
         """Older messages reached the daemon: the ones before what's shown can be asked for."""
@@ -741,6 +795,7 @@ class Thread(Gtk.Box):
         bubble = self.bubbles.get(message_id)
         if bubble is None:
             return
+        bubble = self.shown_as(bubble)
         ok, at = bubble.widget.compute_point(self.list, Graphene.Point())
         if not ok:
             return
@@ -802,7 +857,7 @@ class Thread(Gtk.Box):
             service.send(chat_id, text, then=sent, failed=not_sent, reply_to=reply, preview=preview)
 
     def expect(self, text: str, reply: str) -> dict:
-        """Your message, in the list at once, flying up from the field where it was written, a
+        """Your message, in the list at once, growing out of its tail's corner, a
         clock for its ticks; the daemon's own copy takes its place once it's sent (came())."""
         self.sent_count += 1
         quoted = self.bubbles[reply].message.get("text", "") if reply in self.bubbles else ""
@@ -810,8 +865,7 @@ class Thread(Gtk.Box):
         mine = {"id": f"sending-{self.sent_count}", "sender": "", "name": "", "me": True, "ts": int(time.time()),
                 "kind": "text", "text": shown, "mentions": self.composer.named(shown), "status": SENDING,
                 "quoted": quoted, "as_sent": text, "reply": reply}
-        ok, field = self.composer.field.compute_bounds(self)
-        self.add(mine, arrive=True, fly=field if ok else None)
+        self.add(mine, arrive=True)
         self.expected.append(mine)  # (after: it isn't its own copy)
         return mine
 
@@ -867,11 +921,14 @@ class Thread(Gtk.Box):
         bubble = self.bubbles.pop(mine["id"], None)
         before = None
         if bubble is not None:
-            shown = {b.widget: b for b in self.bubbles.values()}
+            shown = {b.widget: b for b in self.bubbles.values() if b.head is None}
             w = bubble.widget.get_prev_sibling()
             while w is not None and w not in shown:
                 w = w.get_prev_sibling()
-            before = shown[w].message if w is not None else None
+            before = shown[w] if w is not None else None
+            if before is not None and before.members:  # (an album: its last photo is what's last)
+                before = before.members[-1]
+            before = before.message if before is not None else None
             day = bubble.widget.get_prev_sibling()
             after = bubble.widget.get_next_sibling()
             if day is not None and day.has_css_class("day") and (after is None or after is self.typing_row):
@@ -913,7 +970,7 @@ class Thread(Gtk.Box):
         mine = [b for b in self.bubbles.values() if b.message.get("for_you")]
         if mine:
             self.jump.set_visible(False)
-            newest = max(mine, key=lambda b: b.message.get("ts", 0))
+            newest = self.shown_as(max(mine, key=lambda b: b.message.get("ts", 0)))
             ok, at = newest.widget.compute_point(self.list, Graphene.Point())
             if ok:
                 self.stuck = False
@@ -986,6 +1043,7 @@ class Thread(Gtk.Box):
         bubble = self.bubbles.get(message_id)
         if bubble is None:
             return
+        bubble = self.shown_as(bubble)
         bubble.bubble.add_css_class("found")
         GLib.timeout_add(FLASH_MS, lambda: bubble.bubble.remove_css_class("found") and False)
 
@@ -1055,7 +1113,7 @@ class Thread(Gtk.Box):
 
     def react(self, message_id: str, emoji: str) -> None:
         if self.service is not None:
-            self.service.react(self.chat["id"], message_id, emoji)
+            self.service.react(self.chat["id"], message_id, emoji, failed=self.complain)
 
     def menu_for(self, bubble) -> list:
         """A message's menu (a right click on it, or its ⋯; reactions_for() goes over it):
@@ -1194,6 +1252,7 @@ class Thread(Gtk.Box):
         elif what == "info":
             def got(rows) -> None:
                 bubble = self.bubbles.get(message["id"])
+                bubble = self.shown_as(bubble) if bubble is not None else None
                 if self.service is service and bubble is not None and bubble.widget.get_mapped():
                     msginfo.show(bubble.holder, rows, bool(self.chat.get("group")), message.get("kind") == "voice",
                                  held=bubble.row)

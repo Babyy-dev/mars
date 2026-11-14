@@ -24,6 +24,7 @@ from ..look import (DELIVERED, FACE, FAILED, GLYPH_DELIVERED, GLYPH_FAILED, GLYP
                    markup, one_time_code)
 
 PICTURES = ("image", "video", "sticker")  # kinds shown as a picture
+ALBUM_GAP = 2  # px between an album's photos
 
 
 def length(seconds: int) -> str:
@@ -107,6 +108,17 @@ class Snug(Gtk.Widget):
 HUES = 8   # colours group members' names come in (look.py's .hue-N)
 
 
+def reaction_counts(text: str) -> list[tuple[str, int]]:
+    """A message's reactions as the daemon says them ("👍 2 ❤️") -> [(emoji, how many)]."""
+    out: list[list] = []
+    for word in text.split():
+        if word.isdigit() and out:
+            out[-1][1] = int(word)
+        else:
+            out.append([word, 1])
+    return [(emoji, count) for emoji, count in out]
+
+
 def counted(n) -> str:
     """A count as a glance takes it: 950, 1.2K, 34K, 1.5M (a string given is kept as it is)."""
     if not isinstance(n, int):
@@ -123,12 +135,18 @@ class Bubble:
     show while the pointer is on the row: answer it, react to it, its menu)."""
 
     def __init__(self, message: dict, group: bool, run: bool, chars: int, on_media, on_reply=None, on_react=None,
-                 on_menu=None, on_play=None, on_mention=None, on_view=None, on_vote=None, on_press=None):
+                 on_menu=None, on_play=None, on_mention=None, on_view=None, on_vote=None, on_press=None,
+                 on_reacted=None):
         mine = message["me"]
         self.message, self.run, self.on_view = message, run, on_view
         self.clip = self.clip_media = self.moving = self.fetched = None  # a GIF's, a sticker's motion
         self.play_button = self.progress = None  # a voice note's, a song's
         self.picture = self.photo = self.poll = self.card = None
+        self.members: list | None = None  # an album's photos, this one first, drawn here as a grid
+        self.head: "Bubble | None" = None  # the bubble this one's photo is drawn in (an album's first)
+        self.grid = self.more = None
+        self.choices = self.menu_head = None
+        self.picture_after = None  # what its photo came after in its own bubble (to put it back)
         if message.get("kind") == "notice":
             # a line about the chat (a setting changed): quiet, in the middle, nobody's bubble
             self.widget = box(False, "msg", "notice", halign=Gtk.Align.CENTER)
@@ -153,6 +171,8 @@ class Bubble:
         # ⋯, and its React button (the reactions alone); the reactions go over the rest
         head = (lambda close: on_react(self, close)) if on_react is not None else None
         choices = (lambda: on_menu(self)) if on_menu is not None else (lambda: [])
+        self.choices = choices if on_menu is not None else None
+        self.menu_head = head
         acts = box(False, "acts", valign=Gtk.Align.CENTER)
         for glyph, tip, call in ((GLYPH_REPLY, "Reply", on_reply and (lambda _b: on_reply(self))),
                                  (GLYPH_REACT, "React", head and (lambda _b: menu.over(self.holder, lambda: [], head, held=self.row))),
@@ -181,12 +201,18 @@ class Bubble:
             side.append(self.keys(message["buttons"], on_press))
         for part in ((acts, side) if mine else (side, acts)):
             self.widget.append(part)
-        if group and not mine and not run:
-            self.bubble.append(label(sender_name, "who", hue))
-        if message.get("quoted"):
-            self.bubble.append(label(" ".join(message["quoted"].split()), "quote", ellipsize=Pango.EllipsizeMode.END,
-                                     max_width_chars=chars))
         kind, text = message.get("kind", "text"), message.get("text", "")
+        # who said it and what it answers, above it; over a sticker or big emoji (no bubble
+        # behind them) in a small bubble of their own, so they don't float loose
+        lead = self.bubble
+        if (group and not mine and not run or message.get("quoted")) and (kind == "sticker" or kind == "text" and big(text)):
+            lead = box(True, "lead", halign=Gtk.Align.START)
+            self.bubble.append(lead)
+        if group and not mine and not run:
+            lead.append(label(sender_name, "who", hue))
+        if message.get("quoted"):
+            lead.append(label(" ".join(message["quoted"].split()), "quote", ellipsize=Pango.EllipsizeMode.END,
+                              max_width_chars=chars))
         across = 300 if chars >= 48 else 240
         if kind in PICTURES:
             self.show_picture(message, across, on_media)
@@ -259,8 +285,28 @@ class Bubble:
             copy.connect("clicked", lambda b: (b.get_clipboard().set(code), b.set_label("Copied")))
             self.bubble.append(copy)
         if message.get("reactions"):
-            self.bubble.append(label(emoji_style(message["reactions"]), "reacts", "num", halign=Gtk.Align.START))
+            self.bubble.append(self.reactions(message, on_reacted if on_react is not None else None))
         self.set_status(message.get("status", SENT))
+
+    def reactions(self, message: dict, on_reacted) -> Gtk.Widget:
+        """Its reactions, a pill each (how many, past one); yours tinted. A click on yours
+        takes it back, on another answers with that one too: on_reacted(self, emoji or "")."""
+        row = box(False, "reacts", spacing=4, halign=Gtk.Align.START)
+        mine = emoji_style(message.get("reacted", ""))
+        counts: dict[str, int] = {}  # ("❤" and "❤️" are one: counted together)
+        for emoji, count in reaction_counts(message["reactions"]):
+            counts[emoji_style(emoji)] = counts.get(emoji_style(emoji), 0) + count
+        for emoji, count in counts.items():
+            ours = emoji == mine
+            pill = Gtk.Button(label=f"{emoji} {count}" if count > 1 else emoji, css_classes=["react", "num"],
+                              focusable=False, sensitive=on_reacted is not None,
+                              tooltip_text="Take yours back" if ours else f"React {emoji}")
+            if ours:
+                pill.add_css_class("mine")
+            if on_reacted is not None:
+                pill.connect("clicked", lambda _b, e=("" if ours else emoji): on_reacted(self, e))
+            row.append(pill)
+        return row
 
     def keys(self, rows, on_press) -> Gtk.Widget:
         """A bot's buttons, rows of (label, url): a url opens in the browser; any other is
@@ -342,6 +388,76 @@ class Bubble:
             picture.add_controller(click)
         self.picture = picture
         self.bubble.append(picture)
+        if self.choices is not None:  # (its own menu, wherever its picture is drawn: an album's grid)
+            menu.attach(picture, self.choices, self.menu_head, held=self.row)
+
+    # ── an album: photos sent together, in the first one's bubble as a grid ──
+
+    def groups(self) -> bool:
+        """Its photo can go in an album's grid: a plain photo or video, nothing of its own
+        to show beside it (no caption, no reactions; not deleted). One with any is a bubble
+        of its own, as WhatsApp shows it."""
+        message = self.message
+        return (self.picture is not None and message.get("kind") in ("image", "video") and not message.get("gif")
+                and not message.get("reactions")
+                and message.get("text", "") in ("", "Photo", "Video") and not message["id"].startswith("sending-"))
+
+    def join(self, member: "Bubble") -> None:
+        """`member` (a photo of the same album, after this one) drawn in this bubble's grid."""
+        if self.members is None:
+            self.members = [self]
+            self.grid = Gtk.Grid(row_spacing=ALBUM_GAP, column_spacing=ALBUM_GAP, css_classes=["album"],
+                                 halign=Gtk.Align.START)
+            self.picture_after = self.picture.get_prev_sibling()
+            self.bubble.insert_child_after(self.grid, self.picture)
+            self.bubble.remove(self.picture)
+        member.picture_after = member.picture.get_prev_sibling()
+        member.bubble.remove(member.picture)
+        member.head = self
+        self.members.append(member)
+        self.lay_out()
+
+    def scatter(self) -> list:
+        """The grid undone: each photo back in its own bubble, its own size (the album is
+        about to change); the others, in order (their rows aren't in the list yet)."""
+        if self.members is None:
+            return []
+        if self.more is not None and self.more.get_parent() is not None:
+            self.more.get_parent().remove_overlay(self.more)
+        self.more = None
+        for member in self.members:
+            if member.picture.get_parent() is self.grid:
+                self.grid.remove(member.picture)
+            member.photo.size = member.place
+            member.photo.queue_resize()
+            member.picture.set_halign(Gtk.Align.START)
+            member.bubble.insert_child_after(member.picture, member.picture_after)
+            member.head = None
+        self.bubble.remove(self.grid)
+        rest, self.members, self.grid = self.members[1:], None, None
+        return rest
+
+    def lay_out(self) -> None:
+        """The grid as its members are now: 2 side by side; 3 as one wide over two; 4 or more
+        as two by two, the last saying how many more there are."""
+        while child := self.grid.get_first_child():
+            self.grid.remove(child)
+        if self.more is not None and self.more.get_parent() is not None:
+            self.more.get_parent().remove_overlay(self.more)
+        shown = self.members[:4]
+        across = self.place[0]
+        half = (across - ALBUM_GAP) // 2
+        spots = {2: [(0, 0, 1, half, round(half * 1.3)), (1, 0, 1, half, round(half * 1.3))],
+                 3: [(0, 0, 2, across, half), (0, 1, 1, half, half), (1, 1, 1, half, half)]}.get(
+                     len(shown), [(i % 2, i // 2, 1, half, half) for i in range(4)])
+        for member, (x, y, wide, w, h) in zip(shown, spots):
+            member.photo.size = (w, h)
+            member.photo.queue_resize()
+            member.picture.set_halign(Gtk.Align.FILL)
+            self.grid.attach(member.picture, x, y, wide, 1)
+        if len(self.members) > 4:
+            self.more = label(f"+{len(self.members) - 4}", "album-more", xalign=0.5, can_target=False)
+            shown[-1].picture.add_overlay(self.more)
 
     def show_progress(self, fraction: float | None) -> None:
         """So much of its file has come (None: nothing coming)."""
