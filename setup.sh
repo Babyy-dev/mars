@@ -74,8 +74,21 @@ fi
 # below, in the same password prompt. -d skips makepkg's dependency check: pacman -U
 # installs the dependencies from the repos. A build left from a run whose password prompt
 # was cancelled is installed as it is, not built again.
+# The AUR keeps one git repo per package base, which can build several packages
+# (otf-geist is one of geist-font's eleven): the base is looked up, and only the package
+# asked for is installed.
 aur_cache=${XDG_CACHE_HOME:-$HOME/.cache}/mars/aur
-aur_built=() aur_todo=() aur_pids=()
+aur_built=() aur_todo=() aur_pids=() aur_dirs=()
+declare -A aur_ok  # builds that finished well
+declare -A aur_base_pid  # a base's folder -> its build (two packages of one base: one build)
+# the files of the package $1 among the ones the PKGBUILD here would make
+aur_files() {
+  local f name
+  while read -r f; do
+    name=${f##*/} name=${name%-*} name=${name%-*} name=${name%-*}  # -ver-rel-arch.pkg.tar.*
+    [ "$name" = "$1" ] && echo "$f"
+  done < <(makepkg --packagelist)
+}
 for pkg in $(sed -n 's/^aur:[[:space:]]*//p' packages.txt); do
   pacman -T "$pkg" >/dev/null || aur_todo+=("$pkg")
 done
@@ -83,27 +96,41 @@ if [ ${#aur_todo[@]} -gt 0 ]; then
   step "Building ${aur_todo[*]} from the AUR. Your password comes after."
   mkdir -p "$aur_cache"
   for pkg in "${aur_todo[@]}"; do
+    base=$(curl -fsS --max-time 15 "https://aur.archlinux.org/rpc/v5/info?arg[]=$pkg" |
+      jq -r '.results[0].PackageBase // empty' 2>/dev/null)
+    dir=$aur_cache/${base:-$pkg}
+    aur_dirs+=("$dir")
+    if [ -n "$base" ] && [ -n "${aur_base_pid[$dir]}" ]; then
+      aur_pids+=("${aur_base_pid[$dir]}")
+      continue
+    fi
     (
-      if [ -d "$aur_cache/$pkg/.git" ]; then
-        git -C "$aur_cache/$pkg" pull -q --ff-only
+      [ -n "$base" ] || { echo "$pkg: not found on the AUR"; exit 1; }
+      # (a clone with no commits: one of the package's own name, before the base was looked up)
+      git -C "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1 || rm -rf "$dir"
+      if [ -d "$dir/.git" ]; then
+        git -C "$dir" pull -q --ff-only
       else
-        git clone -q "https://aur.archlinux.org/$pkg.git" "$aur_cache/$pkg"
+        git clone -q "https://aur.archlinux.org/$base.git" "$dir"
       fi || exit 1
-      cd "$aur_cache/$pkg" || exit 1
-      while read -r f; do [ -f "$f" ] && exit 0; done < <(makepkg --packagelist)
+      cd "$dir" || exit 1
+      while read -r f; do [ -f "$f" ] && exit 0; done < <(aur_files "$pkg")
       makepkg -df --noconfirm
-    ) >"$aur_cache/$pkg.log" 2>&1 &
+    ) >"$dir.log" 2>&1 &
     aur_pids+=($!)
+    aur_base_pid[$dir]=$!
   done
   for i in "${!aur_todo[@]}"; do
     pkg=${aur_todo[i]}
-    if ! wait "${aur_pids[i]}"; then
-      problem "$pkg (AUR) failed to build" "see $aur_cache/$pkg.log"
+    # (a second wait on a pid gets 127: the first one's result is kept)
+    if ! { [ -n "${aur_ok[${aur_pids[i]}]}" ] || wait "${aur_pids[i]}"; }; then
+      problem "$pkg (AUR) failed to build" "see ${aur_dirs[i]}.log"
       continue
     fi
+    aur_ok[${aur_pids[i]}]=1
     while read -r f; do
       [ -f "$f" ] && aur_built+=("$f")
-    done < <(cd "$aur_cache/$pkg" && makepkg --packagelist)
+    done < <(cd "${aur_dirs[i]}" && aur_files "$pkg")
   done
 fi
 
