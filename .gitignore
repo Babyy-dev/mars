@@ -37,3 +37,4 @@ mars/.local/share/mars/plugins/hyprlock/
 
 # Claude Code: this machine's own permissions (the project's skills are tracked)
 .claude/settings.local.json
+*.plan.md

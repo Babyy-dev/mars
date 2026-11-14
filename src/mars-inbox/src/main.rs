@@ -1,5 +1,5 @@
 //! mars-inbox: one small daemon per messaging service, no UI of its own.
-//! The shell shows what these report; see PLAN.md.
+//! The shell shows what these report.
 
 mod audio;
 mod bus;

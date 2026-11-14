@@ -5,8 +5,7 @@ keeping its own connection, storing its chats, sending its notifications, ringin
 its calls, and offering the same interface on the session bus. The shell (the bar's
 count, the peek panel, the Inbox window, the call card: `src/mars-shell`,
 `panels/inbox`) only shows what they report, so it never learns a protocol, and a daemon
-works whether or not anything is open. PLAN.md has the why, the measurements and what's
-next.
+works whether or not anything is open.
 
 WhatsApp is the service there is. It runs as a linked device, like WhatsApp Web, on
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) (pinned to a commit in
