@@ -1,0 +1,293 @@
+use std::collections::HashSet;
+use std::fs;
+use std::mem;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+use std::time::Instant;
+
+use futures_util::StreamExt;
+use serde_json::json;
+use tokio::sync::oneshot;
+use tokio::time::Instant as TokioInstant;
+
+use super::bus::{self, Bus, Request, Serving};
+use super::center::{Asking, Center, Out};
+use super::dnd_file;
+use super::note::{self, Apps, Call, Note, NoteError, Parsed, Picture};
+use super::picture;
+use super::row::row;
+use crate::module::Ctx;
+use crate::options::Profile;
+use crate::util;
+
+const TIME_WORDS_REFRESH: Duration = Duration::from_secs(30);
+const CENTER_SURFACE: &str = "notifications";
+const PICTURES_DIR_MODE: u32 = 0o700;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ServerState {
+    Starting,
+    Owned,
+    Lost,
+}
+
+impl ServerState {
+    fn as_str(self) -> &'static str {
+        match self {
+            ServerState::Starting => "starting",
+            ServerState::Owned => "owned",
+            ServerState::Lost => "lost",
+        }
+    }
+}
+
+pub(super) struct Runner {
+    pub(super) ctx: Ctx,
+    bus: Bus,
+    server: ServerState,
+    pub(super) center: Center,
+    apps: Apps,
+    pictures_dir: PathBuf,
+    pictures_written: HashSet<PathBuf>,
+    pictures_serial: u64,
+    center_shown: bool,
+}
+
+impl Runner {
+    pub(super) async fn start(ctx: Ctx) -> anyhow::Result<Runner> {
+        let dnd = dnd_file::load();
+        ctx.state(
+            "notify",
+            json!({"dnd": dnd, "server": ServerState::Starting.as_str()}),
+        );
+        let bus = bus::start(serving(&ctx)).await?;
+        let pictures_dir = ctx.opts.dir.join("notify");
+        fs::create_dir_all(&pictures_dir)?;
+        crate::set_mode(&pictures_dir, PICTURES_DIR_MODE)?;
+        Ok(Runner {
+            server: if bus.owned {
+                ServerState::Owned
+            } else {
+                ServerState::Lost
+            },
+            center: Center::new(dnd),
+            apps: Apps::from_env(),
+            bus,
+            pictures_dir,
+            pictures_written: HashSet::new(),
+            pictures_serial: 0,
+            center_shown: false,
+            ctx,
+        })
+    }
+
+    pub(super) async fn run(mut self) -> anyhow::Result<()> {
+        let mut shown_rx = self.ctx.shown();
+        self.center_shown = shown_rx.borrow().contains(CENTER_SURFACE);
+        self.center.set_panel_open(self.center_shown);
+        let mut name_lost = zbus::fdo::DBusProxy::new(&self.bus.conn)
+            .await?
+            .receive_name_lost()
+            .await?;
+        let mut time_words =
+            tokio::time::interval_at(TokioInstant::now() + TIME_WORDS_REFRESH, TIME_WORDS_REFRESH);
+        self.publish();
+        loop {
+            let due = self.center.next_deadline().map(TokioInstant::from_std);
+            tokio::select! {
+                request = self.bus.calls.recv() => match request {
+                    Some(Request::Notify(call, reply)) => self.arrived(call, reply).await,
+                    Some(Request::Close(id)) => {
+                        let out = self.center.close_by_app(id, Instant::now());
+                        self.apply(out).await;
+                    }
+                    None => anyhow::bail!("the D-Bus server stopped"),
+                },
+                () = util::sleep_until(due) => self.due().await,
+                cmd = self.ctx.cmd() => self.command(cmd).await,
+                changed = shown_rx.changed() => {
+                    changed?;
+                    let shown = shown_rx.borrow().contains(CENTER_SURFACE);
+                    if shown != self.center_shown {
+                        self.center_shown = shown;
+                        self.center.set_panel_open(shown);
+                        time_words.reset();
+                    }
+                }
+                _ = time_words.tick(), if self.center_shown => {}
+                Some(signal) = name_lost.next() => self.name_lost(&signal),
+            }
+            self.publish();
+            self.sweep_pictures().await;
+        }
+    }
+
+    fn name_lost(&mut self, signal: &zbus::fdo::NameLost) {
+        if signal
+            .args()
+            .is_ok_and(|args| args.name().as_str() == self.bus.name)
+        {
+            log::warn!("notify: lost the bus name to another server");
+            self.server = ServerState::Lost;
+        }
+    }
+
+    async fn arrived(&mut self, call: Call, reply: oneshot::Sender<Result<u32, NoteError>>) {
+        let key = note::sync_key(&call.hints);
+        let id = self.center.ids.assign(call.replaces_id, key.as_deref());
+        let parsed = note::parse(id, call, &self.apps, util::now_s());
+        let Parsed { mut note, picture } = match parsed {
+            Ok(parsed) => parsed,
+            Err(malformed) => {
+                log::warn!("notify: a malformed Notify: {malformed}");
+                answer_caller(reply, Err(malformed));
+                return;
+            }
+        };
+        self.center.ids.make_live(id);
+        answer_caller(reply, Ok(id));
+        note.picture_file = self.picture_file(id, picture).await;
+        self.notify(note, Asking::First, Instant::now()).await;
+    }
+
+    pub(super) async fn notify(&mut self, note: Note, asking: Asking, now: Instant) {
+        let verdict = self.ctx.quieters.verdict(&note);
+        let out = self.center.notify(note, asking, verdict, now);
+        self.apply(out).await;
+    }
+
+    async fn due(&mut self) {
+        let now = Instant::now();
+        let out = self.center.expire_due_toasts(now);
+        self.apply(out).await;
+        self.center.take_down_sent_replies(now);
+        for note in self.center.due_waiting(now) {
+            self.notify(note, Asking::Again, now).await;
+        }
+    }
+
+    async fn picture_file(&mut self, id: u32, picture: Picture) -> Option<String> {
+        let image = match picture {
+            Picture::None => return None,
+            Picture::ExistingFile(path) => return Some(path),
+            Picture::Pixels(image) => image,
+        };
+        self.pictures_serial += 1;
+        let path = self
+            .pictures_dir
+            .join(format!("{id}-{}.png", self.pictures_serial));
+        let written_to = path.clone();
+        let written =
+            tokio::task::spawn_blocking(move || picture::write(&image, &written_to)).await;
+        match written {
+            Ok(Ok(())) => {
+                let file = path.to_str().map(String::from);
+                self.pictures_written.insert(path);
+                file
+            }
+            Ok(Err(error)) => {
+                log::warn!("notify: writing {}: {error}", path.display());
+                None
+            }
+            Err(error) => {
+                log::warn!("notify: writing {}: {error}", path.display());
+                None
+            }
+        }
+    }
+
+    async fn sweep_pictures(&mut self) {
+        let used: HashSet<PathBuf> = self
+            .center
+            .notes()
+            .filter_map(|note| note.picture_file.as_ref().map(PathBuf::from))
+            .collect();
+        let unused: HashSet<PathBuf>;
+        (self.pictures_written, unused) = mem::take(&mut self.pictures_written)
+            .into_iter()
+            .partition(|path| used.contains(path));
+        for path in unused {
+            if let Err(error) = tokio::fs::remove_file(&path).await {
+                log::warn!("notify: removing {}: {error}", path.display());
+            }
+        }
+    }
+
+    pub(super) async fn apply(&self, out: Vec<Out>) {
+        for effect in out {
+            match effect {
+                Out::Closed { id, reason } => self.bus.closed(id, reason.code()).await,
+                Out::Invoked { id, key } => self.bus.invoked(id, &key).await,
+                Out::Replied { id, text } => self.bus.replied(id, &text).await,
+                Out::Token { id, token } => self.bus.token(id, &token).await,
+                Out::OsdWords(words) => {
+                    self.ctx
+                        .hub
+                        .tell("osd", "osd.front", json!({ "words": words }));
+                }
+                Out::CopyToClipboard(code) => {
+                    if self.ctx.acting().is_ok() {
+                        copy_to_clipboard(&code);
+                    }
+                }
+                Out::SaveDnd(on) => {
+                    if let Err(error) =
+                        tokio::task::spawn_blocking(move || dnd_file::save(on)).await
+                    {
+                        log::warn!("notify: saving Do Not Disturb: {error}");
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn publish(&self) {
+        let now = util::now_s();
+        let history = &self.center.history_newest_first;
+        let kept: HashSet<u32> = history.iter().map(|note| note.id).collect();
+        self.ctx.list(
+            "notify.list",
+            history.iter().map(|note| row(note, now)).collect(),
+        );
+        let toasts = self.center.toasts().map(|note| {
+            if kept.contains(&note.id) {
+                json!({"id": note.id.to_string()})
+            } else {
+                row(note, now)
+            }
+        });
+        self.ctx.list("notify.toasts", toasts.collect());
+        self.ctx.state(
+            "notify",
+            json!({"dnd": self.center.dnd, "server": self.server.as_str()}),
+        );
+    }
+}
+
+fn serving(ctx: &Ctx) -> Serving {
+    if ctx.opts.profile == Profile::Live || ctx.opts.allow.contains(ctx.id) {
+        Serving::TheDesktop
+    } else {
+        Serving::ItsOwnName
+    }
+}
+
+fn answer_caller(reply: oneshot::Sender<Result<u32, NoteError>>, answer: Result<u32, NoteError>) {
+    if reply.send(answer).is_err() {
+        log::debug!("notify: a Notify caller left before its answer");
+    }
+}
+
+fn copy_to_clipboard(code: &str) {
+    let mut wl_copy = Command::new("wl-copy");
+    wl_copy
+        .arg("--")
+        .arg(code)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Err(error) = util::spawn_detached(wl_copy) {
+        log::warn!("notify: wl-copy: {error}");
+    }
+}

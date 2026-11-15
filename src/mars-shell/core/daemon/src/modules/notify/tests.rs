@@ -1,0 +1,795 @@
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::process;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::center::{Asking, Center, CloseReason, HISTORY_MAX, Out, Post};
+use super::note::{
+    self, Apps, CRITICAL, Call, Hint, Image, LOW, NORMAL, Note, NoteError, Parsed, Picture, Reply,
+};
+use super::quiet::Verdict;
+use super::row::row;
+use super::{code, markup};
+
+const GOLDENS: &str = include_str!("../../../../goldens/notify.jsonl");
+const GOLDEN_LANGUAGES: [&str; 5] = ["de_DE.UTF-8", "de_DE", "de.UTF-8", "de", "C"];
+const DIFFERENCES_SHOWN: usize = 12;
+
+fn image_hint(described: &Value) -> Hint {
+    let width = i32::try_from(described[0].as_i64().unwrap()).unwrap();
+    let height = i32::try_from(described[1].as_i64().unwrap()).unwrap();
+    let alpha = described[2].as_bool().unwrap();
+    let channels = if alpha { 4 } else { 3 };
+    Hint::Image(Image {
+        width,
+        height,
+        rowstride: width * channels,
+        alpha,
+        bits: 8,
+        channels,
+        data: vec![0; usize::try_from(width * channels * height).unwrap()],
+    })
+}
+
+fn hints_of(described: &Value) -> HashMap<String, Hint> {
+    described
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, typed)| {
+            let value = &typed[1];
+            let hint = match typed[0].as_str().unwrap() {
+                "s" => Hint::Str(value.as_str().unwrap().into()),
+                "b" => Hint::Bool(value.as_bool().unwrap()),
+                "image" => image_hint(value),
+                _ => Hint::Int(value.as_i64().unwrap()),
+            };
+            (name.clone(), hint)
+        })
+        .collect()
+}
+
+fn golden_apps(dir: &Path, first_line: &str) -> Apps {
+    let desktop_files: Value = serde_json::from_str(first_line).unwrap();
+    for (name, text) in desktop_files["in"].as_object().unwrap() {
+        let file = dir.join("applications").join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text.as_str().unwrap()).unwrap();
+    }
+    Apps {
+        dirs: vec![dir.to_path_buf()],
+        langs: GOLDEN_LANGUAGES.map(String::from).to_vec(),
+    }
+}
+
+fn call_of(described: &Value) -> Call {
+    let text = |name: &str| described[name].as_str().unwrap().to_string();
+    Call {
+        app_name: text("app"),
+        replaces_id: 0,
+        app_icon: text("icon"),
+        summary: text("summary"),
+        body: text("body"),
+        actions: described["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|action| action.as_str().unwrap().into())
+            .collect(),
+        hints: hints_of(&described["hints"]),
+        timeout: i32::try_from(described["timeout"].as_i64().unwrap()).unwrap(),
+    }
+}
+
+fn parsed_as_python_shows_it(parsed: Result<Parsed, NoteError>) -> Value {
+    let Ok(Parsed { note, picture }) = parsed else {
+        return json!({"error": "ValueError"});
+    };
+    let actions: Vec<Value> = note
+        .actions_but_default
+        .iter()
+        .map(|(key, label)| json!([key, label]))
+        .collect();
+    json!({
+        "app": note.app, "app_id": note.app_id, "icon": note.theme_icon,
+        "summary": note.summary, "body": note.body_as_sent, "actions": actions,
+        "default": note.default, "urgency": note.urgency,
+        "timeout": note.timeout.map_or(0, |timeout| timeout.as_millis()),
+        "transient": note.transient, "resident": note.resident, "code": note.code,
+        "image": match picture {
+            Picture::None => Value::Null,
+            Picture::ExistingFile(path) => json!(path),
+            Picture::Pixels(image) => json!(format!("data:{}x{}", image.width, image.height)),
+        },
+    })
+}
+
+fn golden_answer(function: &str, input: &Value, apps: &Apps) -> Value {
+    match function {
+        "parse" => parsed_as_python_shows_it(note::parse(7, call_of(input), apps, 0.0)),
+        "sync" => json!(note::sync_key(&hints_of(input))),
+        "code" => json!(code::one_time_code(
+            input[0].as_str().unwrap(),
+            input[1].as_str().unwrap()
+        )),
+        "markup" => json!(markup::sanitize(input.as_str().unwrap())),
+        other => panic!("no golden function {other}"),
+    }
+}
+
+#[test]
+fn the_notify_python_goldens_hold() {
+    let mut lines = GOLDENS.lines();
+    let dir = env::temp_dir().join(format!("mars-core-apps-{}", process::id()));
+    let apps = golden_apps(&dir, lines.next().unwrap());
+    let (mut count, mut wrong) = (0, Vec::new());
+    for line in lines {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let (function, input, want) = (case["fn"].as_str().unwrap(), &case["in"], &case["out"]);
+        let got = golden_answer(function, input, &apps);
+        if got != *want {
+            wrong.push(format!("{function}({input}) = {got}\n   Python: {want}"));
+        }
+        count += 1;
+    }
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(count > 2000, "{count}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {count} differ:\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(DIFFERENCES_SHOWN)].join("\n")
+    );
+}
+
+fn note(id: u32, urgency: i64) -> Note {
+    Note {
+        id,
+        app: "App".into(),
+        app_id: "app".into(),
+        theme_icon: String::new(),
+        summary: format!("n{id}"),
+        body_as_sent: String::new(),
+        actions_but_default: vec![],
+        default: false,
+        urgency,
+        timeout: note::default_timeout(urgency),
+        transient: false,
+        resident: false,
+        picture_file: None,
+        code: None,
+        arrived_epoch_s: 0.0,
+        reply: None,
+        reply_error: None,
+    }
+}
+
+fn arrive(
+    c: &mut Center,
+    mut n: Note,
+    replaces: u32,
+    key: Option<&str>,
+    now: Instant,
+) -> (u32, Vec<Out>) {
+    let id = c.ids.assign(replaces, key);
+    c.ids.make_live(id);
+    n.id = id;
+    (id, c.notify(n, Asking::First, Verdict::NotShown, now))
+}
+
+fn toast_ids(c: &Center) -> Vec<u32> {
+    c.toasts().map(|n| n.id).collect()
+}
+
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+#[test]
+fn a_toast_leaves_on_time_and_the_note_stays_in_the_center() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (id, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(out.is_empty());
+    assert_eq!(c.next_deadline(), Some(t0 + MS(6000)));
+    assert!(c.expire_due_toasts(t0 + MS(5999)).is_empty() && toast_ids(&c) == [id]);
+    assert!(
+        c.expire_due_toasts(t0 + MS(6000)).is_empty(),
+        "no signal: it is still in the center"
+    );
+    assert!(toast_ids(&c).is_empty() && c.history_newest_first.len() == 1);
+    let (low, _) = arrive(&mut c, note(0, LOW), 0, None, t0);
+    assert_eq!(c.next_deadline(), Some(t0 + MS(4000)), "low: 4 s");
+    c.expire_due_toasts(t0 + MS(4000));
+    let (crit, _) = arrive(&mut c, note(0, CRITICAL), 0, None, t0);
+    assert_eq!(c.next_deadline(), None, "critical: until dismissed");
+    assert_eq!(toast_ids(&c), [crit]);
+    assert_ne!(low, crit);
+}
+
+#[test]
+fn a_transient_toast_is_closed_with_reason_2_when_it_leaves() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut n = note(0, NORMAL);
+    n.transient = true;
+    let (id, _) = arrive(&mut c, n, 0, None, t0);
+    assert!(c.history_newest_first.is_empty(), "not kept");
+    assert_eq!(
+        c.expire_due_toasts(t0 + MS(6000)),
+        [Out::Closed {
+            id,
+            reason: CloseReason::Dismissed
+        }]
+    );
+    c.set_dnd(true);
+    let mut n = note(0, NORMAL);
+    n.transient = true;
+    let (id, out) = arrive(&mut c, n, 0, None, t0);
+    assert_eq!(
+        out,
+        [Out::Closed {
+            id,
+            reason: CloseReason::Dismissed
+        }]
+    );
+}
+
+#[test]
+fn three_toasts_at_most_the_oldest_goes_to_the_center() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let ids: Vec<u32> = (0..4)
+        .map(|i| arrive(&mut c, note(0, NORMAL), 0, None, t0 + MS(i)).0)
+        .collect();
+    assert_eq!(toast_ids(&c), [ids[3], ids[2], ids[1]], "newest on top");
+    assert_eq!(c.history_newest_first.len(), 4);
+}
+
+#[test]
+fn a_replacement_keeps_its_place_and_starts_its_timer_again() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (a, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let (b, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let (again, _) = arrive(&mut c, note(0, NORMAL), a, None, t0 + MS(5000));
+    assert_eq!(again, a, "replaces_id live: same id");
+    assert_eq!(toast_ids(&c), [b, a], "its place kept");
+    c.expire_due_toasts(t0 + MS(6000));
+    assert_eq!(
+        toast_ids(&c),
+        [a],
+        "b went on time; a was armed again at 5 s"
+    );
+    c.expire_due_toasts(t0 + MS(11000));
+    assert!(toast_ids(&c).is_empty());
+    assert_eq!(
+        c.history_newest_first
+            .iter()
+            .map(|n| n.id)
+            .collect::<Vec<_>>(),
+        [a, b],
+        "the replaced one moved to the top"
+    );
+}
+
+#[test]
+fn hovering_holds_the_toasts_then_each_gets_half_its_whole_timeout() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (a, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    c.set_hovered(true, t0 + MS(5000));
+    assert_eq!(c.next_deadline(), None);
+    let (b, _) = arrive(&mut c, note(0, LOW), 0, None, t0 + MS(6000));
+    assert_eq!(
+        c.next_deadline(),
+        None,
+        "one arriving while held gets no timer"
+    );
+    c.set_hovered(false, t0 + MS(20000));
+    c.expire_due_toasts(t0 + MS(21999));
+    assert_eq!(toast_ids(&c), [b, a]);
+    c.expire_due_toasts(t0 + MS(22000));
+    assert_eq!(toast_ids(&c), [a]);
+    c.expire_due_toasts(t0 + MS(23000));
+    assert!(toast_ids(&c).is_empty());
+    let mut n = note(0, NORMAL);
+    n.timeout = Some(MS(1000));
+    arrive(&mut c, n, 0, None, t0);
+    c.set_hovered(true, t0);
+    c.set_hovered(false, t0);
+    assert_eq!(c.next_deadline(), Some(t0 + MS(1500)));
+}
+
+#[test]
+fn sync_keys_replace_and_a_live_replaces_id_wins() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let key = "x-canonical-private-synchronous:vpn";
+    let (a, _) = arrive(&mut c, note(0, NORMAL), 0, Some(key), t0);
+    let (a2, _) = arrive(&mut c, note(0, NORMAL), 0, Some(key), t0);
+    assert_eq!(a, a2, "same key: one notification");
+    let (other, _) = arrive(&mut c, note(0, NORMAL), 0, Some("synchronous:vpn"), t0);
+    assert_ne!(other, a, "same value under another hint name: no collision");
+    let (b, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let (b2, _) = arrive(&mut c, note(0, NORMAL), b, Some(key), t0);
+    assert_eq!(b2, b, "a live replaces_id beats the key");
+    let (c3, _) = arrive(&mut c, note(0, NORMAL), 0, Some(key), t0);
+    assert_eq!(c3, b, "and the key now points at it");
+    assert_eq!(
+        c.close_by_app(b, t0),
+        [Out::Closed {
+            id: b,
+            reason: CloseReason::ClosedByApp
+        }]
+    );
+    let (fresh, _) = arrive(&mut c, note(0, NORMAL), 0, Some(key), t0);
+    assert!(fresh != b && fresh != a, "a closed note's key is forgotten");
+    assert!(c.close_by_app(b, t0).is_empty(), "closed once, never twice");
+}
+
+#[test]
+fn ids_wrap_after_u32_max_back_to_1() {
+    let mut c = Center::new(false);
+    assert_eq!(c.ids.assign(0, None), 1);
+    c.ids.set_next(u32::MAX);
+    assert_eq!(c.ids.assign(0, None), u32::MAX);
+    assert_eq!(c.ids.assign(0, None), 1, "never 0");
+}
+
+#[test]
+fn the_history_keeps_50_and_closes_the_oldest() {
+    let t0 = Instant::now();
+    let dnd_keeps_toasts_out_of_the_way = true;
+    let mut c = Center::new(dnd_keeps_toasts_out_of_the_way);
+    let (first, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    for _ in 1..HISTORY_MAX {
+        arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    }
+    let (_, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert_eq!(
+        out,
+        [Out::Closed {
+            id: first,
+            reason: CloseReason::Dismissed
+        }]
+    );
+    assert_eq!(c.history_newest_first.len(), HISTORY_MAX);
+}
+
+#[test]
+fn the_dismiss_keys_expire_toasts_and_keep_the_notes() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (a, _) = arrive(&mut c, note(0, CRITICAL), 0, None, t0);
+    let (b, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(c.dismiss_latest().is_empty(), "no NotificationClosed");
+    assert_eq!(toast_ids(&c), [a]);
+    assert!(c.dismiss_all().is_empty());
+    assert!(toast_ids(&c).is_empty(), "the critical one too");
+    assert_eq!(c.history_newest_first.len(), 2);
+    assert_eq!(
+        c.dismiss(b),
+        [Out::Closed {
+            id: b,
+            reason: CloseReason::Dismissed
+        }],
+        "dismissing a card closes it"
+    );
+}
+
+#[test]
+fn a_click_sends_the_token_first_then_the_action_and_dismisses() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut n = note(0, NORMAL);
+    n.default = true;
+    let (id, _) = arrive(&mut c, n.clone(), 0, None, t0);
+    let out = c.invoke(id, "default", Some("tok")).unwrap();
+    assert_eq!(
+        out,
+        [
+            Out::Token {
+                id,
+                token: "tok".into()
+            },
+            Out::Invoked {
+                id,
+                key: "default".into()
+            },
+            Out::Closed {
+                id,
+                reason: CloseReason::Dismissed
+            }
+        ]
+    );
+    n.resident = true;
+    let (r, _) = arrive(&mut c, n, 0, None, t0);
+    assert_eq!(
+        c.invoke(r, "reply", None).unwrap(),
+        [Out::Invoked {
+            id: r,
+            key: "reply".into()
+        }],
+        "resident: it stays"
+    );
+    let (plain, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(c.invoke(plain, "default", None).unwrap().is_empty());
+    assert!(
+        !toast_ids(&c).contains(&plain),
+        "no default action: the click puts the toast away"
+    );
+    assert_eq!(
+        c.history_newest_first
+            .iter()
+            .filter(|n| n.id == plain)
+            .count(),
+        1,
+        "and it stays in the center"
+    );
+    assert!(c.invoke(999, "default", None).is_none());
+}
+
+fn live_note(c: &mut Center) -> Note {
+    let id = c.ids.assign(0, None);
+    c.ids.make_live(id);
+    note(id, NORMAL)
+}
+
+#[test]
+fn a_note_shown_elsewhere_is_closed_as_expired_and_kept_nowhere() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let held = live_note(&mut c);
+    let id = held.id;
+    assert_eq!(
+        c.notify(held, Asking::First, Verdict::ShownElsewhere, t0),
+        [Out::Closed {
+            id,
+            reason: CloseReason::Expired
+        }]
+    );
+    assert!(c.history_newest_first.is_empty() && toast_ids(&c).is_empty());
+}
+
+#[test]
+fn a_maybe_is_held_back_300_ms_and_then_counts_as_no() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let held = live_note(&mut c);
+    let id = held.id;
+    assert!(c.notify(held, Asking::First, Verdict::Maybe, t0).is_empty());
+    assert_eq!(c.next_deadline(), Some(t0 + MS(300)));
+    assert!(c.due_waiting(t0 + MS(299)).is_empty());
+    let mut due = c.due_waiting(t0 + MS(300));
+    assert_eq!(due.len(), 1);
+    c.notify(due.remove(0), Asking::Again, Verdict::Maybe, t0 + MS(300));
+    assert_eq!(toast_ids(&c), [id]);
+}
+
+#[test]
+fn a_note_its_app_closed_while_held_back_is_dropped() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let held = live_note(&mut c);
+    let gone = held.id;
+    c.notify(held, Asking::First, Verdict::Maybe, t0);
+    c.close_by_app(gone, t0);
+    let mut due = c.due_waiting(t0 + MS(300));
+    assert!(
+        c.notify(due.remove(0), Asking::Again, Verdict::NotShown, t0)
+            .is_empty()
+    );
+    assert!(!toast_ids(&c).contains(&gone));
+}
+
+#[test]
+fn opening_the_center_takes_the_toasts_without_closing_them() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut n = note(0, NORMAL);
+    n.transient = true;
+    let (id, _) = arrive(&mut c, n.clone(), 0, None, t0);
+    c.set_panel_open(true);
+    assert!(toast_ids(&c).is_empty());
+    assert!(
+        c.ids.is_live(id),
+        "the transient one stays live: never closed (a suspicious spot, kept)"
+    );
+    let (shown_id, out) = arrive(&mut c, n, 0, None, t0);
+    assert_eq!(
+        out,
+        [Out::Closed {
+            id: shown_id,
+            reason: CloseReason::Dismissed
+        }],
+        "while open: no toast, a transient one closes"
+    );
+}
+
+fn vpn_post(summary: &str) -> Post<'_> {
+    Post {
+        app: "VPN",
+        summary,
+        body: "",
+        icon: "",
+        urgency: NORMAL,
+        key: Some("vpn"),
+        transient: false,
+    }
+}
+
+#[test]
+fn post_and_notify_send_with_the_same_key_replace_each_other() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let posted = c.post(&vpn_post("Reconnecting"), 0.0);
+    let posted_id = posted.id;
+    c.notify(posted, Asking::First, Verdict::NotShown, t0);
+    let (sent, _) = arrive(
+        &mut c,
+        note(0, NORMAL),
+        0,
+        Some("x-canonical-private-synchronous:vpn"),
+        t0,
+    );
+    assert_eq!(sent, posted_id);
+    let again = c.post(&vpn_post("Back"), 0.0);
+    assert_eq!(again.id, posted_id);
+}
+
+#[test]
+fn do_not_disturb_says_so_and_keeps_toasts_away_but_critical() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (crit, _) = arrive(&mut c, note(0, CRITICAL), 0, None, t0);
+    arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let out = c.set_dnd(true);
+    assert_eq!(
+        out,
+        [
+            Out::SaveDnd(true),
+            Out::OsdWords(vec![
+                "show".into(),
+                "notifications-disabled-symbolic".into(),
+                "Do Not Disturb On".into()
+            ])
+        ]
+    );
+    assert_eq!(toast_ids(&c), [crit]);
+    arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let (crit2, _) = arrive(&mut c, note(0, CRITICAL), 0, None, t0);
+    assert_eq!(toast_ids(&c), [crit2, crit]);
+    c.set_panel_open(true);
+    assert_eq!(
+        c.set_dnd(false),
+        [Out::SaveDnd(false)],
+        "no OSD pill while the center is open"
+    );
+}
+
+#[test]
+fn clearing_a_group_closes_its_notes_only() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut other = note(0, NORMAL);
+    other.app_id = "other".into();
+    let (a, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    let (o, _) = arrive(&mut c, other, 0, None, t0);
+    assert_eq!(
+        c.clear(Some("app")),
+        [Out::Closed {
+            id: a,
+            reason: CloseReason::Dismissed
+        }]
+    );
+    assert_eq!(
+        c.history_newest_first
+            .iter()
+            .map(|n| n.id)
+            .collect::<Vec<_>>(),
+        [o]
+    );
+    assert_eq!(toast_ids(&c), [o]);
+}
+
+#[test]
+fn a_one_time_code_is_copied_and_its_toast_goes() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut n = note(0, NORMAL);
+    n.code = Some("123456".into());
+    let (id, _) = arrive(&mut c, n, 0, None, t0);
+    let out = c.copy_code(id).unwrap();
+    assert_eq!(out[0], Out::CopyToClipboard("123456".into()));
+    assert_eq!(
+        out[1],
+        Out::OsdWords(vec![
+            "show".into(),
+            "edit-copy-symbolic".into(),
+            "Copied 123456".into()
+        ])
+    );
+    assert!(toast_ids(&c).is_empty() && c.history_newest_first.len() == 1);
+}
+
+fn chat_note() -> Note {
+    let mut n = note(0, NORMAL);
+    n.default = true;
+    n.actions_but_default = [
+        ("inline-reply", "Reply"),
+        ("copy:123456", "Copy 123456"),
+        ("mark-read", "Mark as read"),
+        ("mute", "Mute"),
+    ]
+    .map(|(key, label)| (key.to_string(), label.to_string()))
+    .to_vec();
+    n
+}
+
+fn reply_of(c: &Center, id: u32) -> Option<Reply> {
+    c.notes().find(|n| n.id == id).and_then(|n| n.reply.clone())
+}
+
+#[test]
+fn a_reply_is_signalled_and_the_note_waits_for_its_app() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (id, _) = arrive(&mut c, chat_note(), 0, None, t0);
+    assert_eq!(
+        c.reply(id, "on my way").unwrap(),
+        [Out::Replied {
+            id,
+            text: "on my way".into()
+        }],
+        "no dismissal: only the app knows whether it went"
+    );
+    assert_eq!(
+        reply_of(&c, id),
+        Some(Reply::Sending {
+            text: "on my way".into()
+        })
+    );
+    assert!(c.ids.is_live(id) && toast_ids(&c) == [id]);
+    assert!(c.reply(id, "again").is_none(), "one reply at a time");
+}
+
+#[test]
+fn only_a_live_note_with_an_inline_reply_action_takes_a_reply() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (plain, _) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(c.reply(plain, "hi").is_none());
+    assert!(c.reply(999, "hi").is_none());
+}
+
+#[test]
+fn closed_by_its_app_while_sending_it_shows_sent_then_goes() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (id, _) = arrive(&mut c, chat_note(), 0, None, t0);
+    c.reply(id, "on my way");
+    assert_eq!(
+        c.close_by_app(id, t0 + MS(200)),
+        [Out::Closed {
+            id,
+            reason: CloseReason::ClosedByApp
+        }]
+    );
+    assert_eq!(reply_of(&c, id), Some(Reply::Sent));
+    assert!(!c.ids.is_live(id));
+    assert!(
+        c.invoke(id, "default", None).is_none(),
+        "closed: no more actions"
+    );
+    assert_eq!(c.next_deadline(), Some(t0 + MS(1700)));
+    c.take_down_sent_replies(t0 + MS(1699));
+    assert!(c.notes().any(|n| n.id == id));
+    c.take_down_sent_replies(t0 + MS(1700));
+    assert!(
+        c.notes().all(|n| n.id != id),
+        "gone from the toasts and the center"
+    );
+    assert_eq!(c.next_deadline(), None);
+}
+
+#[test]
+fn a_replacement_with_the_error_hint_fails_the_reply_and_keeps_its_text() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (id, _) = arrive(&mut c, chat_note(), 0, None, t0);
+    c.reply(id, "on my way");
+    arrive(&mut c, chat_note(), id, None, t0);
+    assert_eq!(
+        reply_of(&c, id),
+        Some(Reply::Sending {
+            text: "on my way".into()
+        }),
+        "a new message meanwhile changes nothing"
+    );
+    let mut refused = chat_note();
+    refused.reply_error = Some("Not connected".into());
+    arrive(&mut c, refused, id, None, t0);
+    let failed = Reply::Failed {
+        text: "on my way".into(),
+        error: "Not connected".into(),
+    };
+    assert_eq!(reply_of(&c, id), Some(failed.clone()));
+    arrive(&mut c, chat_note(), id, None, t0);
+    assert_eq!(
+        reply_of(&c, id),
+        Some(failed),
+        "kept through later messages"
+    );
+    assert!(
+        c.reply(id, "on my way").is_some(),
+        "and it can be sent again"
+    );
+    assert!(
+        c.close_by_app(id, t0).len() == 1 && reply_of(&c, id) == Some(Reply::Sent),
+        "then sent"
+    );
+}
+
+#[test]
+fn an_error_hint_with_no_reply_sent_is_ignored() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let mut n = chat_note();
+    n.reply_error = Some("Not connected".into());
+    let (id, _) = arrive(&mut c, n, 0, None, t0);
+    assert_eq!(reply_of(&c, id), None);
+}
+
+#[test]
+fn the_reply_hint_and_action_are_read_from_the_call() {
+    let apps = Apps {
+        dirs: vec![],
+        langs: vec![],
+    };
+    let call = Call {
+        app_name: "Chat".into(),
+        actions: ["default", "Open", "inline-reply", "Reply"]
+            .map(String::from)
+            .to_vec(),
+        hints: HashMap::from([(
+            "x-mars-reply-error".to_string(),
+            Hint::Str("Not connected".into()),
+        )]),
+        timeout: -1,
+        ..Call::default()
+    };
+    let parsed = note::parse(7, call, &apps, 0.0).unwrap();
+    assert_eq!(parsed.note.reply_label(), Some("Reply"));
+    assert_eq!(parsed.note.reply_error.as_deref(), Some("Not connected"));
+}
+
+#[test]
+fn a_row_shows_the_reply_apart_from_the_buttons() {
+    let mut n = chat_note();
+    n.id = 3;
+    let shown = row(&n, 0.0);
+    assert_eq!(
+        shown["reply"],
+        json!({"label": "Reply", "state": "", "text": "", "error": ""})
+    );
+    assert_eq!(
+        shown["actions"],
+        json!([
+            ["copy:123456", "Copy 123456"],
+            ["mark-read", "Mark as read"]
+        ]),
+        "three buttons in all, Reply first"
+    );
+    n.reply = Some(Reply::Failed {
+        text: "on my way".into(),
+        error: "Not connected".into(),
+    });
+    assert_eq!(
+        row(&n, 0.0)["reply"],
+        json!({"label": "Reply", "state": "failed", "text": "on my way", "error": "Not connected"})
+    );
+    assert_eq!(row(&note(4, NORMAL), 0.0)["reply"], Value::Null);
+}
