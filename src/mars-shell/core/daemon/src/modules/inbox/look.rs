@@ -1,0 +1,306 @@
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use regex::Regex;
+use serde_json::{Map, Value};
+use std::mem;
+use std::sync::LazyLock;
+
+use crate::modules::media::unicode;
+use crate::modules::vpn::model::truthy;
+use crate::util::py;
+
+const SECONDS_PER_MINUTE: i64 = 60;
+const SECONDS_PER_HOUR: i64 = 3600;
+const SECONDS_PER_DAY: f64 = 86_400.0;
+
+pub(super) static BLOCK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)```(.+?)```").expect("the block pattern is valid"));
+pub(super) static LINK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"https?://[^\s\x1c-\x1f<>"']+[^\s\x1c-\x1f<>"'.,;:!?)\]]"#)
+        .expect("the link pattern is valid")
+});
+
+pub(super) fn word(c: char) -> bool {
+    c == '_' || unicode::alnum(c)
+}
+
+fn is_edge(neighbour: Option<&char>, mark: char) -> bool {
+    neighbour.is_none_or(|&c| !(word(c) || c == mark))
+}
+
+fn closing_mark(chars: &[char], open: usize, mark: char) -> Option<usize> {
+    let before = open.checked_sub(1).and_then(|i| chars.get(i));
+    let first_inside = *chars.get(open + 1)?;
+    if chars[open] != mark || !is_edge(before, mark) || py::space(first_inside) {
+        return None;
+    }
+    let close = (open + 1..chars.len()).find(|&i| chars[i] == mark || chars[i] == '\n')?;
+    let closes = chars[close] == mark
+        && close >= open + 2
+        && !py::space(chars[close - 1])
+        && is_edge(chars.get(close + 1), mark);
+    closes.then_some(close)
+}
+
+pub(super) enum Piece {
+    Plain(String),
+    Marked(String),
+}
+
+pub(super) fn split_marks(text: &str, mark: char) -> Vec<Piece> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut pieces = Vec::new();
+    let mut plain = String::new();
+    let mut at = 0;
+    while at < chars.len() {
+        if let Some(close) = closing_mark(&chars, at, mark) {
+            pieces.push(Piece::Plain(mem::take(&mut plain)));
+            pieces.push(Piece::Marked(chars[at + 1..close].iter().collect()));
+            at = close + 1;
+        } else {
+            plain.push(chars[at]);
+            at += 1;
+        }
+    }
+    pieces.push(Piece::Plain(plain));
+    pieces
+}
+
+fn unmark(text: &str, mark: char) -> String {
+    split_marks(text, mark)
+        .into_iter()
+        .map(|piece| match piece {
+            Piece::Plain(words) | Piece::Marked(words) => words,
+        })
+        .collect()
+}
+
+pub(super) fn plain(text: &str) -> String {
+    let unblocked = BLOCK.replace_all(text, "$1");
+    let mut joined = String::with_capacity(unblocked.len());
+    let mut at = 0;
+    let piece = |part: &str, out: &mut String| {
+        let mut p = unmark(part, '`');
+        for m in ['*', '_', '~'] {
+            p = unmark(&p, m);
+        }
+        out.push_str(&p);
+    };
+    for link in LINK.find_iter(&unblocked) {
+        piece(&unblocked[at..link.start()], &mut joined);
+        joined.push_str(link.as_str());
+        at = link.end();
+    }
+    piece(&unblocked[at..], &mut joined);
+    py::split(&joined).join(" ")
+}
+
+fn local(t: i64, tz: &TimeZone) -> Option<jiff::Zoned> {
+    Timestamp::from_second(t)
+        .ok()
+        .map(|ts| ts.to_zoned(tz.clone()))
+}
+
+pub(super) fn day_start(t: i64, tz: &TimeZone) -> i64 {
+    let Some(z) = local(t, tz) else { return t };
+    tz.to_ambiguous_zoned(z.date().to_datetime(jiff::civil::Time::midnight()))
+        .compatible()
+        .map_or(t, |m| m.timestamp().as_second())
+}
+
+pub(super) fn days_ago(t: i64, now: i64, tz: &TimeZone) -> i64 {
+    py::round((day_start(now, tz) - day_start(t, tz)) as f64 / SECONDS_PER_DAY)
+}
+
+pub(super) fn fmt(t: i64, tz: &TimeZone, f: &str) -> String {
+    local(t, tz)
+        .map(|z| z.strftime(f).to_string())
+        .unwrap_or_default()
+}
+
+pub(super) fn when(t: i64, now: i64, tz: &TimeZone) -> String {
+    if t == 0 {
+        return String::new();
+    }
+    match days_ago(t, now, tz) {
+        d if d <= 0 => fmt(t, tz, "%H:%M"),
+        1 => "Yesterday".into(),
+        d if d < 7 => fmt(t, tz, "%a"),
+        _ => fmt(t, tz, "%-d %b"),
+    }
+}
+
+pub(super) fn day_name(t: i64, now: i64, tz: &TimeZone) -> String {
+    match days_ago(t, now, tz) {
+        d if d <= 0 => "Today".into(),
+        1 => "Yesterday".into(),
+        d if d < 7 => fmt(t, tz, "%A"),
+        d if d > 300 => fmt(t, tz, "%-d %B %Y"),
+        _ => fmt(t, tz, "%A %-d %B"),
+    }
+}
+
+pub(super) fn last_seen(t: i64, now: i64, tz: &TimeZone) -> String {
+    match days_ago(t, now, tz) {
+        d if d <= 0 => format!("last seen {}", fmt(t, tz, "%H:%M")),
+        1 => format!("last seen yesterday {}", fmt(t, tz, "%H:%M")),
+        _ => format!("last seen {}", fmt(t, tz, "%-d %b")),
+    }
+}
+
+pub(super) fn ago(t: i64, now: i64, tz: &TimeZone) -> String {
+    let seconds = (now - t).max(0);
+    if seconds < SECONDS_PER_MINUTE {
+        "now".into()
+    } else if seconds < SECONDS_PER_HOUR {
+        format!("{} min ago", seconds / SECONDS_PER_MINUTE)
+    } else if days_ago(t, now, tz) <= 0 {
+        format!("{} h ago", seconds / SECONDS_PER_HOUR)
+    } else {
+        format!("yesterday {}", fmt(t, tz, "%H:%M"))
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Python's int() of a float: toward zero, saturating past the range"
+)]
+pub(super) fn int(v: Option<&Value>) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
+            .unwrap_or(0),
+        Some(Value::Bool(b)) => i64::from(*b),
+        _ => 0,
+    }
+}
+
+pub(super) fn text<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
+    m.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+pub(super) struct App {
+    pub name: &'static str,
+    pub glyph: &'static str,
+    pub tint: &'static str,
+    pub status: bool,
+    pub calls: bool,
+    pub groups_for_you: bool,
+}
+
+const APPS: [App; 3] = [
+    App {
+        name: "WhatsApp",
+        glyph: "\u{F05A3}",
+        tint: "green",
+        status: true,
+        calls: true,
+        groups_for_you: true,
+    },
+    App {
+        name: "Telegram",
+        glyph: "\u{F2C6}",
+        tint: "accent_alt",
+        status: false,
+        calls: false,
+        groups_for_you: false,
+    },
+    App {
+        name: "Gmail",
+        glyph: "\u{F02AB}",
+        tint: "orange",
+        status: false,
+        calls: false,
+        groups_for_you: false,
+    },
+];
+const UNKNOWN: App = App {
+    name: "",
+    glyph: "\u{F0361}",
+    tint: "fg",
+    status: false,
+    calls: false,
+    groups_for_you: false,
+};
+pub(super) const GLYPH_FOR_YOU: &str = "\u{F02D1}";
+pub(super) const GLYPH_ALL: &str = "\u{F0361}";
+
+pub(super) fn app_of(service: &str) -> &'static App {
+    APPS.iter()
+        .find(|a| a.name.to_lowercase() == service.to_lowercase())
+        .unwrap_or(&UNKNOWN)
+}
+
+pub(super) fn app_name(service: &str) -> String {
+    let app = app_of(service);
+    if app.name.is_empty() {
+        service.to_string()
+    } else {
+        app.name.to_string()
+    }
+}
+
+pub(super) fn for_you(chat: &Map<String, Value>) -> bool {
+    let t = |k: &str| truthy(chat.get(k));
+    if t("archived") || !(t("unread") || t("marked")) {
+        return false;
+    }
+    if t("mentioned") {
+        return true;
+    }
+    if t("muted") || t("stranger") {
+        return false;
+    }
+    !t("group") || app_of(text(chat, "service")).groups_for_you
+}
+
+#[cfg(test)]
+mod goldens {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    const GOLDENS: &str = include_str!("../../../../goldens/inbox_look.jsonl");
+
+    #[test]
+    fn text_times_and_for_you_against_their_python() {
+        let (mut texts, mut times, mut chats) = (0, 0, 0);
+        let mut zones: HashMap<String, TimeZone> = HashMap::new();
+        for line in GOLDENS.lines() {
+            let c: Value = serde_json::from_str(line).unwrap();
+            if let Some(t) = c.get("plain").and_then(Value::as_str) {
+                assert_eq!(plain(t), c["out"].as_str().unwrap(), "{line}");
+                texts += 1;
+            } else if let Some(zone) = c.get("zone").and_then(Value::as_str) {
+                let tz = zones
+                    .entry(zone.to_string())
+                    .or_insert_with(|| TimeZone::get(zone).unwrap());
+                let (now, t) = (c["now"].as_i64().unwrap(), c["t"].as_i64().unwrap());
+                assert_eq!(when(t, now, tz), c["when"].as_str().unwrap(), "{line}");
+                if t != 0 {
+                    assert_eq!(
+                        day_name(t, now, tz),
+                        c["day_name"].as_str().unwrap(),
+                        "{line}"
+                    );
+                    assert_eq!(
+                        last_seen(t, now, tz),
+                        c["last_seen"].as_str().unwrap(),
+                        "{line}"
+                    );
+                }
+                assert_eq!(ago(t, now, tz), c["ago"].as_str().unwrap(), "{line}");
+                times += 1;
+            } else if let Some(chat) = c.get("chat") {
+                assert_eq!(
+                    for_you(chat.as_object().unwrap()),
+                    c["for_you"].as_bool().unwrap(),
+                    "{line}"
+                );
+                chats += 1;
+            }
+        }
+        assert_eq!((texts, times, chats), (2556, 5160, 600));
+    }
+}
