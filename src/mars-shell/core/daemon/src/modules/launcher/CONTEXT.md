@@ -1,0 +1,294 @@
+# launcher
+
+Facts the code can't show. The spec is today's `panels/launcher/` (panel.py, results.py,
+settings.py, things.py, calc.py, when.py, timers.py, extras.py, lookup.py, apps.py,
+projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
+(`goldens.rs` rebuilds its frozen world from the file's first lines).
+
+## The typing path
+
+- `launcher.query {gen, text}` is fire-and-forget, latest wins; `launcher.results` is the
+  answer. The sources run in panel.py's `LauncherPanel.update` order: calc, apps (a project's
+  row stands in for its window's), projects, Things, timers, shortcuts, extras (the web
+  fallback when nothing else matched), then the slow rows; a stable sort by score, so equal
+  scores keep that order; the first 8 are shown.
+- A query that also reads as a conversion skips the Things: "100 c to f" is not "Connect VPN
+  to France".
+- The slow side (a conversion through qalc, a look-up) is asked 250 ms after typing stops, one
+  job at a time; a query asked while qalc runs waits, and only the newest one does. An answer
+  for an older generation is dropped. qalc's answers are remembered (64), a failure is not.
+- What the sources read is collected again on each open (`ui.shown` gains `launcher`), as
+  panel.py did: desktop entries, the frecency file, Hyprland's `clients` and `binds`
+  (read-only queries), VS Code's storage, timers.json, the Things.
+- Not built: the look-ups over the network (`:def`, `:de`), so their copy rows don't exist yet.
+
+## Rows on the wire
+
+- `key` is the row's stable identity: the ui keeps its selection on it across updates.
+- An app's icon is a theme name or a path (Gio's `GIcon.to_string()`); a path goes out as
+  `lead.path`, a name as `lead.icons`.
+- A `Symbol` row's glyph is drawn large in the text font (`lead.symbol`).
+- `keep` asks the ui to leave the selection where it is (a slow answer joined, a Thing changed
+  while shown, a row was armed).
+
+## Where the Things come from
+
+settings.py read the system itself (the bar's iwd and BlueZ clients, WirePlumber, the VPN bar
+file, sysfs, the players, the inbox feed). Here every source is another module's topic
+(`live.rs` `TOPICS`), never a read of the system. Where a panel's topic says less than
+settings.py read, the owning module publishes the launcher's part too:
+
+- `wifi.networks` rows carry `connected` (iwd's Network.Connected, true while joining as well:
+  settings.py then offers "Disconnect from …"). The joined network is `wifi.current`, not a row.
+- `bluetooth.paired` (state): the first adapter by path, its Powered, and every Paired device of
+  any adapter by path, named Alias or Name or "Device". The panel's lists can't stand in: they
+  are the chosen adapter's, Paired or Bonded, and empty while Bluetooth is off, where
+  settings.py still offers "Connect AirPods" (switching Bluetooth on first).
+- `vpn` has `target` and `target_title` (places.target(), key_title()); `vpn.places` is
+  published while `launcher` shows too, and its country rows carry `cc`. A server's key is its
+  bare name (`mars-vpn up NAME`), the place row's id is `server/NAME`.
+- Sound rows exist with no PipeWire at all (level() was (0, False)); the sinks offered are
+  `audio.sinks` rows that aren't the default (the list holds only offered ones and the default).
+
+Order differs in one place: settings.py listed Wi-Fi networks in the object manager's hash
+order; here the joined one comes first, then the panel's order. Only ties in the ranking see it.
+
+## Live while shown (a decision)
+
+settings.py built the Things once per open; only Volume's and Brightness's numbers were read at
+each keystroke. Here a source is rebuilt whenever one of its topics changes while the launcher
+shows, and the results are published again with `keep`. The alternative (frozen per open) left
+a row saying "Turn Wi-Fi Off" after Wi-Fi went off elsewhere; and the VPN places reach the hub a
+moment after the launcher opens, which a frozen build would miss.
+
+## What Enter does
+
+Each Thing carries an `Act`: core commands of the module that owns the change, translated from
+the Python's `run` by the table in make_launcher.py (iwd Powered -> `wifi.power`, BlueZ ->
+`bluetooth.*`, WirePlumber -> `audio.set`/`audio.default`, osd set_level -> `display.brightness`,
+mars-toggle-hyprsunset -> `display.nightlight {on: not now}`, mars-vpn -> `vpn.up/down`,
+set_profile -> `power.mode`, hotspot systemctl -> `hotspot.power`, set_dnd -> `notify.dnd`,
+media control -> `media.control`, the session commands -> `session.*`, a panel's show() and
+`open inbox SERVICE CHAT` -> `ui.open`, timers.cancel -> `launcher.cancel_timer`). Steps run in
+order, each only after the one before worked (Bluetooth on, then connect, as the Python's
+callback did); a failed connect posts "Couldn't connect NAME" with the error, as notify-send did.
+A verb not built yet answers `unknown`/`unavailable` and nothing happens (logged).
+
+A project's Shift+Enter is `spawn.cmd {argv: [], terminal: true, folder: PATH}`: projects.py ran
+`$TERMINAL --working-directory=PATH` (the terminal's flag, not the process's folder). A project
+without a window opens with `spawn.cmd {argv: [code, PATH], app: true}` (a remote one with
+`--folder-uri URI`).
+
+## Apps
+
+An app's Enter is `spawn.app {desktop_id}` (an action's `{desktop_id, action}`); a running app's
+Shift+Enter opens another the same way. An entry with `Terminal=true` runs in `$TERMINAL -e`
+(`spawn.cmd {argv, terminal: true}`) with its Exec line split as GLib's g_shell_parse_argv
+splits it (`shell_words.rs`; field codes like `%F` dropped). An Exec line that doesn't split
+(an open quote) falls back to `spawn.app`, as apps.py did. Each opening counts as a use in
+`launcher.json` (frecency.py's `record`: 20 stamps kept per app, written through a `.tmp`).
+Going to a window (a window's row, a running app's or open project's Enter) is
+`hypr.focus_window {address}`; a running app's Enter counts a use, a window's or project's
+doesn't (apps.py's go_to vs focus).
+
+## The other rows' Enter (goldens: `core/goldens/make_launcher_act.py`)
+
+- Copy rows (the calculator's plain digits, a colour's hex or Shift+Enter rgb(), a symbol) are
+  `clipboard.copy {text}`, which is spawn.py's copy(): `wl-copy -- TEXT`.
+- Web rows are `spawn.open {uri}` (xdg-open as an app), the query quoted as `quote_plus`.
+- `:sh CMD` is `spawn.cmd {argv: [$SHELL, -c, CMD], app: true}`; Shift+Enter runs
+  `CMD; exec $SHELL` in `$TERMINAL`. `$SHELL` is core's own (systemd gives user services the
+  login shell), else `/bin/sh`.
+- A key binding is `hypr.run_binding {keys}` (its first keys); hypr waits the 150 ms.
+- A new timer is `launcher.set_timer {kind, label, length, due}`, sent back to the launcher.
+
+## Keeping timers (timers.py)
+
+- `$XDG_STATE_HOME/mars/timers.json` is shared with the Python (its ring and snooze processes,
+  its rearm): changed only under an exclusive `flock`, rewritten in place, entries kept as they
+  are (fields core doesn't know survive).
+- A timer is a transient systemd user timer `mars-timer-ID` (`systemd-run --user --collect
+  --on-calendar=LOCAL TIME`, never sooner than 1 s from now, AccuracySec=1s). Its command is
+  `mars-core-ctl --dir CORE_DIR call launcher.ring {"id": ID}` (INTERFACE 9 Q8), the ctl
+  beside core's own binary: a dev core's timers ring into that dev core. One whose core isn't
+  running is lost to that core until a core re-arms it.
+- The length counts from Enter, not from typing (`set_timer`'s due is used only without one).
+- `launcher.ring` takes the entry off, plays the freedesktop alarm with pw-play and shows a
+  critical notification through `notify-send --wait` in a shell, as timers.py's ring did: Snooze
+  runs `mars-core-ctl … launcher.snooze`, which sets a new one 5 minutes on. An id already gone
+  (cancelled as it came due) does nothing.
+- At the module's start a core that may act sets again every pending timer systemd doesn't list
+  (a reboot), as the host's rearm() did; one past due rings a second later.
+- A timer systemd-run refuses is posted as "Couldn't set NAME" and answered `failed`; it stays
+  in the file, as in the Python.
+
+## Confirm rows and stale Enters
+
+In panel.py a confirm row's arm lived on the row widget: the first Enter showed `confirm`, the
+second ran it, and any rebuild of the rows (a keystroke, a slow answer joining) lost the arm.
+Core keeps that rule: the first `launcher.activate` of a confirm row arms it (reply `armed`,
+results `armed`), the second does it, and new rows (another generation, or rows that differ)
+disarm. Results carry `rev`; an activate with `rev` acts on the rows of that publication, so an
+Enter that raced a live change does what the row said when the user pressed it.
+
+## The calculator (`calc/`, from calc.py)
+
+Arithmetic is worked out here with Python's own number rules, so answers match calc.py digit for
+digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment after typing stops.
+
+- What counts as a sum: there has to be an operator, a known function call, or a leading `=`.
+  A lone number isn't a sum.
+- `%` straight after a number is a percent ("15% of 80"; `of` multiplies). `x + y%` means
+  x·(1 + y/100). So "-7 % 3" is not a sum (it reads as "-(7/100) 3"), but "(-7) % 3" is 2.
+- calc.py refuses a power whose exponent is above 10,000 or whose result would pass 1,000,000
+  bits. Here those count as "not a sum" too.
+- Every `Raised` stands for an exception calc.py catches (ZeroDivisionError, OverflowError,
+  ValueError, TypeError). The query is then not a sum.
+- The numbers follow CPython, not IEEE shortcuts:
+  - int/int and int→float are correctly rounded (`long_true_divide`, `_PyLong_Frexp`: a 55-bit
+    quotient plus a sticky bit, then round half-even to 53 bits).
+  - The result is scaled by two powers of two, so a tiny result doesn't underflow on the way.
+  - `//` and `%` on floats work as `float_divmod` does them.
+  - `**` raises on overflow and on 0 to a negative power.
+  - A negative base to a fractional power gives a complex number. Only `abs()` turns one back
+    into a real answer; a complex answer is not shown.
+  - Bools are ints.
+- `round(x, n)` rounds the exact binary value half-even (`float.__round__`). An n above 323
+  returns x unchanged. An n below -308 gives ±0. A float n is a TypeError.
+- `log` of an int too big for a float goes through frexp (`loghelper`). `ln(x, b)` is
+  `math.log(x, b)`. `fact` takes only ints from 0 to 1000.
+- The parser accepts only the part of Python's grammar that calc.py's `walk` evaluates.
+  Anything else, Python would either fail to parse or refuse to walk; both mean "not a sum", so
+  here it simply doesn't parse.
+  - Precedence and associativity are Python's (`-2**2` is -4, `2**3**2` is 512).
+  - Limits copied from CPython: 200 nested brackets (its tokenizer) and 900 levels of unary or
+    power nesting.
+  - Refused: a name character right after a number ("invalid decimal literal"), augmented
+    assignment (`**=`, `+=`), imaginary literals, keywords, and leading zeros in a decimal int
+    unless every digit is 0. `True` and `False` are numbers.
+  - Underscores must sit singly between digits (`0x_1` is allowed).
+- How an answer is written (`shown`): grouped digits for display, plain digits to copy.
+  - Floats use Python's `.10g`. Rust's `{:e}` rounds the exact value, as CPython's dtoa does,
+    so the digits match.
+  - A float that is a whole number below 1e15 is shown as an int.
+  - An int longer than 30 characters isn't grouped.
+  - An int past 13,280 bits (4,000 digits at about 3.32 bits each) is written as mantissa e
+    exponent. Python's `str(int)` refuses above 4,300 digits.
+- qalc queries:
+  - The conversion pattern's greedy `.*` takes the last connector, so "10 in to cm" means
+    inches.
+  - The target is sent as `to -UNIT`, which makes qalc answer in that unit alone.
+  - Temperatures (f, c, k, °f, °c) are spelled out at both ends.
+  - Units people type in lowercase that qalc reads differently are fixed: kb→kB, mb→MB, gb→GB,
+    tb→TB, kmh/kph→km/h.
+  - The core may only ask qalc when it is allowed to act: on a currency's first use, qalc
+    fetches exchange rates into the user's files.
+- qalc answers are dropped when the line is empty, contains "error", or repeats the question.
+  They are also dropped when they contain `×` or `·` and the query didn't: that means qalc
+  couldn't turn the units into the ones asked for.
+
+## Times, timers and reminders (`when.rs`, `timers.rs`, from when.py and timers.py)
+
+- A query is a timer or a reminder when it holds a length or a time, in any order. The words
+  left over become its label, with glue words ("to", "me", "the", …) trimmed from both ends.
+- Local time uses jiff in the given zone (the system's in use, a fixed one in the goldens). The
+  arithmetic is done on the naive local time, then the zone is applied, as Python's naive
+  datetimes and `.timestamp()` do.
+- Digits are ASCII only, here and in the colour parser. Python's `\d` and `int()` also accept
+  other scripts' digits; that difference is accepted.
+- A bare number counts as a time only after "at" or "by", so "brightness 40" stays a number.
+  After "timer", a bare number is minutes ("timer 25"). After "alarm", it is the hour the alarm
+  rings ("alarm 7", and an alarm's 7 is the morning).
+- A length and a time together ("in 10 min at 5") is ambiguous, so it gives nothing.
+- An hour without am/pm:
+  - before 7 means the afternoon;
+  - with a weekday or a later day it means the morning;
+  - otherwise it means whichever of the two comes next.
+- A part of the day alone gives its hour: morning 9, afternoon 14, evening 18, night 20.
+- A due time more than 366 days away gives nothing.
+- `timers.rs` reads them, `timer_units.rs` computes what timers.py ran (golden-tested), and
+  `timer_commands.rs` keeps them. See "Keeping timers".
+- `Phrasing::Conversion`: when the query also reads as a conversion ("5 m to ft"), it is a length but not
+  a timer, unless a timer word was used or the label has two or more words.
+- "timers" with none set shows a note row (key `note`: Enter does nothing).
+
+## Smaller sources (`extras.rs`, `text.rs`, from extras.py, lookup.py, results.py)
+
+- The web rows answer `?query`. A single web row is also the fallback when no other source
+  finds anything. `:sh CMD` is a shell row.
+- The look-ups (lookup.py, not built) own `:def word`, `:de text` and `:en>fr text`. While one
+  of those is typed, the slow side doesn't run qalc.
+- Symbols come from Python's unicodedata (`goldens/make_symbols.py` writes `symbols.tsv`). Each
+  name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
+  first.
+- The colour row's HSL comes from `colorsys.rgb_to_hls` (Python 3.12+).
+- Matching (`text.rs`): each candidate's `Text` is built once, when the index loads, not on
+  every keystroke.
+  - Initials match from two letters up ("vsc" → Visual Studio Code).
+  - Scattered letters ("frfx" → firefox) are tried only in a row's first field, only for names
+    (`Letters::MayScatter`), and only from the first word start that fits. That is why "fire" doesn't match
+    "libreoffice writer".
+
+## Apps and windows (apps.py, shared/frecency.py)
+
+- Use counts come from `~/.local/state/mars/launcher.json` (`{"uses": {key: [stamps]}}`), read
+  only here: recording a use belongs to activation. As `Uses.__init__`: one stamp that isn't a
+  number (Python's `float()`: numbers, bools, numeric strings) drops the whole file; each key
+  keeps its last 20 stamps. Frecency is a sum of halvings with a 3-day half-life.
+- With nothing typed: the 8 most used keys, the first 5 that are installed apps, as "Frequent".
+- Score ties go to the shorter name (`- len(name)/100`: "k" finds kitty before longer names).
+- A desktop action ("New Private Window") shows only when a query word matches its label
+  ("firefox private").
+- A running app's Enter goes to its window, Shift+Enter opens another ("new window").
+- Windows are `hyprctl clients`: mapped, with a title, ordered by `focusHistoryID` (missing
+  sorts last as 99). A window's app is found by its class (else initialClass), lowercased,
+  against StartupWMClass first, then the desktop id without `.desktop`, then that id's last
+  dotted part ("org.gnome.Nautilus" -> "nautilus").
+
+## Projects (projects.py)
+
+- Read from VS Code's own `~/.config/Code/User/workspaceStorage/*/workspace.json`: `folder`
+  when truthy, else `workspace`; non-strings and `vscode-userdata:` URIs are skipped. Last use
+  is the mtime of the folder's `state.vscdb` (else the folder's), the newest among folders
+  naming the same URI.
+- A local project whose path isn't a directory is dropped. That drops `.code-workspace` files
+  too, as today.
+- Remote URIs: `ssh-remote+<hex of JSON {hostName, user}>` shows as `user@host`;
+  `ssh-remote+alias` as the alias. URIs are split and unquoted as Python's `urlparse` and
+  `unquote` do (bad `%` escapes kept as they are).
+- A VS Code window (classes com.microsoft.vscode, code, code-oss, vscodium) is matched to the
+  newest unmatched project whose name equals the title's folder: `… - FOLDER - Visual Studio
+  Code`, or `FOLDER [..] · TAB`. That project's row stands in for the window's row.
+- "code", "vscode", "vsc", "project(s)" alone list the 5 newest. Recency adds up to 8,
+  decaying as e^(-age / 7 days).
+
+## Shortcuts (shortcuts.py)
+
+- From Hyprland's `j/binds` (read-only). Kept: binds with a description, not mouse, release
+  or submap ones, and not `switch:` keys. A bind with no key name uses `code:KEYCODE`.
+- Modmask bits are Hyprland's: 64 SUPER, 4 CTRL, 8 ALT, 1 SHIFT. Keys are stored as
+  `hypr/shortcuts.lua` names them ("SUPER+SHIFT+code:10") and shown as people read them
+  ("Super+Shift+1"): X keycodes 10-19 are the digit row, 20 is `-`, 21 is `=`; XF86 keys not in the
+  name table are split into words at capitals and digits.
+- A description is also matched with each two adjacent words run together ("full screen"
+  matches "fullscreen"), and the query is retried stemmed (-ing, -er, -ed, -s, leaving at
+  least 3 letters) and joined.
+- Without "shortcut(s)/keybind(s)/hotkey(s)/…" in the query: fewer than 3 letters in total find
+  nothing (they are an app's first letters), only word-start matches or better show, at most
+  3, and binds on labelled keys only (all XF86: Mute, Play) are left out.
+
+## Things (things.py, settings.py)
+
+- The number word is ASCII digits only; Python's `\d` also takes other scripts' digits (as in
+  when.rs).
+- A stated Thing ("Wi-Fi Is Already On") shows only when the query has its verb. With no
+  nouns, the verb itself must match the Thing's name ("mute", "pause").
+- Sources keep settings.py's order (wifi, bluetooth, sound, display, vpn, power + hotspot,
+  notifications, media, session, inbox, panels); `live::TOPICS` maps topics to them, and the
+  hotspot belongs to the power source as in settings.py. A source that answers None gives no
+  rows, as settings.py did when the bar's client was missing.
+- Power modes and their glyphs are `power/system.py` MODES; the session rows are
+  `panels/session.py` ACTIONS. Lock and Sleep act at once; the rest end what's running and
+  confirm first.
+- Volume's level is Python's `round()` (half to even) of the sink's volume × 100.
+- The fixture's Bluetooth kinds are `bluetooth/bluez.py` KINDS (Icon -> kind).
