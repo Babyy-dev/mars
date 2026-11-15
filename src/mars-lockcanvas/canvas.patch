@@ -1,8 +1,34 @@
+diff --git a/src/auth/Fingerprint.cpp b/src/auth/Fingerprint.cpp
+index 9e26dad..a44e11b 100644
+--- a/src/auth/Fingerprint.cpp
++++ b/src/auth/Fingerprint.cpp
+@@ -186,7 +186,7 @@ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
+         case MATCH_INVALID: Log::logger->log(Log::WARN, "fprint: unknown status: {}", result); break;
+         case MATCH_NO_MATCH:
+             stopVerify();
+-            if (m_sDBUSState.retries >= 3) {
++            if (m_sDBUSState.retries >= 15) {
+                 m_sFailureReason = "Fingerprint auth disabled (too many failed attempts)";
+             } else {
+                 done                         = false;
+@@ -196,9 +196,10 @@ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
+             }
+             break;
+         case MATCH_UNKNOWN_ERROR:
++            // the reader gives up after 30 s without a finger; listen again
+             stopVerify();
+-            m_sFailureReason = "Fingerprint auth disabled (unknown error)";
+-            break;
++            g_pHyprlock->addTimer(std::chrono::milliseconds(2000), [](ASP<CTimer> self, void* data) { ((CFingerprint*)data)->startVerify(); }, this);
++            return;
+         case MATCH_MATCHED:
+             stopVerify();
+             authenticated = true;
 diff --git a/src/config/ConfigManager.cpp b/src/config/ConfigManager.cpp
-index 7eef5f7..765bd43 100644
+index a7872f5..bf1d343 100644
 --- a/src/config/ConfigManager.cpp
 +++ b/src/config/ConfigManager.cpp
-@@ -306,6 +306,15 @@ void CConfigManager::init() {
+@@ -307,6 +307,15 @@ void CConfigManager::init() {
      SHADOWABLE("image");
      CLICKABLE("image");
  
@@ -18,7 +44,7 @@ index 7eef5f7..765bd43 100644
      m_config.addSpecialCategory("input-field", Hyprlang::SSpecialCategoryOptions{.key = nullptr, .anonymousKeyBased = true});
      m_config.addSpecialConfigValue("input-field", "monitor", Hyprlang::STRING{""});
      m_config.addSpecialConfigValue("input-field", "size", LAYOUTCONFIG("400,90"));
-@@ -483,6 +492,24 @@ std::vector<CConfigManager::SWidgetConfig> CConfigManager::getWidgetConfigs() {
+@@ -484,6 +493,24 @@ std::vector<CConfigManager::SWidgetConfig> CConfigManager::getWidgetConfigs() {
          // clang-format on
      }
  
@@ -44,7 +70,7 @@ index 7eef5f7..765bd43 100644
      for (auto& k : keys) {
          // clang-format off
 diff --git a/src/core/hyprlock.cpp b/src/core/hyprlock.cpp
-index 9a66eea..2a9ac7e 100644
+index 8f7c500..cf6db40 100644
 --- a/src/core/hyprlock.cpp
 +++ b/src/core/hyprlock.cpp
 @@ -2,6 +2,7 @@
@@ -55,7 +81,7 @@ index 9a66eea..2a9ac7e 100644
  #include "../renderer/AsyncResourceManager.hpp"
  #include "../auth/Auth.hpp"
  #include "../auth/Fingerprint.hpp"
-@@ -700,8 +701,10 @@ void CHyprlock::handleKeySym(xkb_keysym_t sym, bool composed) {
+@@ -704,8 +705,10 @@ void CHyprlock::handleKeySym(xkb_keysym_t sym, bool composed) {
  }
  
  void CHyprlock::onClick(uint32_t button, bool down, const Vector2D& pos) {
@@ -67,7 +93,7 @@ index 9a66eea..2a9ac7e 100644
  
      if (!m_focusedOutput.lock())
          return;
-@@ -711,6 +714,7 @@ void CHyprlock::onClick(uint32_t button, bool down, const Vector2D& pos) {
+@@ -715,6 +718,7 @@ void CHyprlock::onClick(uint32_t button, bool down, const Vector2D& pos) {
          return;
  
      const auto SCALEDPOS = pos * m_focusedOutput->m_sessionLockSurface->fractionalScale;
@@ -75,7 +101,7 @@ index 9a66eea..2a9ac7e 100644
      const auto widgets   = g_pRenderer->getOrCreateWidgetsFor(*m_focusedOutput->m_sessionLockSurface);
      for (const auto& widget : widgets) {
          if (widget->containsPoint(SCALEDPOS))
-@@ -729,6 +733,7 @@ void CHyprlock::onHover(const Vector2D& pos) {
+@@ -733,6 +737,7 @@ void CHyprlock::onHover(const Vector2D& pos) {
      bool       cursorChanged     = false;
  
      const auto SCALEDPOS = pos * m_focusedOutput->m_sessionLockSurface->fractionalScale;
@@ -106,7 +132,7 @@ index 44da8b7..596adf6 100644
                  continue;
 diff --git a/src/renderer/widgets/Canvas.cpp b/src/renderer/widgets/Canvas.cpp
 new file mode 100644
-index 0000000..23b6d85
+index 0000000..5baa126
 --- /dev/null
 +++ b/src/renderer/widgets/Canvas.cpp
 @@ -0,0 +1,322 @@
