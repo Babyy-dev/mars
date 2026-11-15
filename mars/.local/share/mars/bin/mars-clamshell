@@ -6,9 +6,12 @@
                          monitor hotplug
 
 Lid closed + external monitor   laptop screen off, external made standalone
-Lid closed, no external         suspend (hypridle locks first)
+Lid closed, no external         suspend (hypridle locks first), unless kept awake
+Lid closed, kept awake          the Claude panel's lid toggle is on and Claude works here:
+                                lock, screen off, sleep-due left for mars-shell, which
+                                sleeps once Claude is done (or too hot, battery low, 3 h)
 Lid open                        monitors.lua re-applied (laptop screen back,
-                                mirroring restored)
+                                mirroring restored); the lid toggle goes off again
 External unplugged while shut   laptop screen back on, then suspend
 
 Scale is picked per monitor from its pixel density (EDID physical size): an
@@ -37,6 +40,10 @@ from pathlib import Path
 MONITORS_LUA = Path.home() / ".config/hypr/monitors.lua"
 LID = Path("/proc/acpi/button/lid")
 SETTLE = 2.0  # s: hotplug comes in bursts, and our own changes echo back as events
+SHELL = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-shell"
+LID_ARMED = SHELL / "lid-awake"      # the Claude panel's lid toggle (panels/claude/awake.py)
+CLAUDE_BUSY = SHELL / "claude-busy"  # a Claude Code session here is working
+SLEEP_DUE = SHELL / "sleep-due"      # mars-shell sleeps once Claude is done
 REFERENCE_PPI = {"internal": 150, "external": 110}  # comfortable density at each viewing distance
 
 
@@ -158,6 +165,25 @@ def suspend() -> None:
     subprocess.run(["mars-sleep"])
 
 
+def kept_awake() -> bool:
+    return LID_ARMED.exists() and CLAUDE_BUSY.exists()
+
+
+def keep_awake() -> None:
+    """Lid shut, Claude working: lock and go dark, and let mars-shell sleep when it's done."""
+    subprocess.run(["loginctl", "lock-session"])
+    hyprctl("dispatch", 'hl.dsp.dpms({ action = "off" })')
+    SLEEP_DUE.touch()
+
+
+def lid_opened() -> None:
+    """The toggle was for one close; a kept-awake screen comes back on."""
+    if LID_ARMED.exists():
+        LID_ARMED.unlink(missing_ok=True)
+        SLEEP_DUE.unlink(missing_ok=True)
+        hyprctl("dispatch", 'hl.dsp.dpms({ action = "on" })')
+
+
 def settle(event: bool) -> None:
     """Bring the monitors in line with the lid. event: a lid/unplug just happened,
     so a shut lid with no external screen means suspend."""
@@ -183,7 +209,7 @@ def settle(event: bool) -> None:
         if laptop_off:
             restore()  # so there's a screen when it wakes up
         if event:
-            suspend()
+            keep_awake() if kept_awake() else suspend()
 
 
 def watch() -> int:
@@ -221,6 +247,8 @@ def watch() -> int:
 def main(args: list[str]) -> int:
     if args == ["lid"]:
         time.sleep(0.2)  # let the ACPI lid state catch up with the input event
+        if not lid_closed():
+            lid_opened()
         settle(event=True)
         return 0
     if args == ["watch"]:

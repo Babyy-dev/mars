@@ -18,3 +18,4 @@ GLYPH_NEXT, GLYPH_PREVIOUS = "\U000F04AD", "\U000F04AE"
 GLYPH_SETTINGS = "\U000F0493"    # a cog: a panel
 GLYPH_CHECK = "\U000F012C"      # a tick: the choice that stands (a menu's, a row's)
 GLYPH_SEEN = "\U000F06D0"      # an open eye: how many have seen it (a channel post's views)
+GLYPH_LAPTOP = "\U000F0322"     # a laptop: the lid

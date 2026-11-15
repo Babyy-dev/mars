@@ -19,21 +19,26 @@ jumps as one finishes, blinks and glances at the list when all is quiet, and sle
 the times move on every half minute.
 Closed, it holds nothing but its widgets: the rows are dropped.
 
+Under the list, a switch keeps Claude working through the next lid close, once (awake.py):
+it turns itself off when the lid opens.
+
 It also owns the pop-up for a session that asks (popup.py), so the bar loads it (not
 builds it) at startup; opening it puts that pop-up away.
 """
 
 import time
 
-from gi.repository import Gtk
+from gi.repository import Gio, Gtk
 
 from mars_shell.panel import Panel
+from mars_shell.shared.glyphs import GLYPH_LAPTOP
 from mars_shell.shared.motion import Grow
 from mars_shell.shared.rows import Group, Row, box, label
 from mars_shell.shared.spinner import GlyphSpinner
 from mars_shell.shared.tokens import QUIET_ALPHA, STATE_MS, TERTIARY_ALPHA
 from mars_shell.shared.window import popover
 
+from .awake import LID_ARMED, arm_lid, lid_armed
 from .clawd import Clawd
 from .jump import app_icon, jump
 from .popup import Popup
@@ -44,6 +49,8 @@ LIST_MAX = 430        # px: more sessions than fit scroll
 TICK_MS = 30_000      # the times ("4 min") move on
 MISSED_MS = 2500      # how long a row says its window wasn't found
 PROMPT_MAX = 280      # characters of your last message in a row's tooltip
+LID_OFF_SUB = "Only for the next close"
+LID_ON_SUB = "On · sleeps once Claude is done"
 GLYPH_PERMISSION = "\U000F0BC4"  # a shield with a key
 GLYPH_QUESTION = "\U000F1738"    # a speech bubble with a question mark
 GLYPH_FINISHED = "\U000F012C"    # a check
@@ -62,6 +69,7 @@ CSS = f"""
 .row.needs .sub {{ color: @orange; }}
 .row spinner.glyphs {{ color: {WORKING_COLOR}; font-family: {WORKING_FONT}; }}
 .vacant {{ min-height: 120px; }}
+.lid {{ margin-top: 8px; }}
 .vacant clawd {{ color: alpha(@fg, {QUIET_ALPHA}); margin-bottom: 12px; }}
 /* the pop-up (popup.py): its own layer, styled from here */
 .popup .hero {{ margin: 2px 4px 10px 8px; }}
@@ -119,6 +127,16 @@ class ClaudePanel(Panel):
         scroller = Gtk.ScrolledWindow(child=body, propagate_natural_height=True, max_content_height=LIST_MAX,
                                       hscrollbar_policy=Gtk.PolicyType.NEVER)
         outer.append(Grow(scroller))
+
+        lid = box(True, "lid")
+        self.lid_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.lid_switch.connect("state-set", lambda _w, on: arm_lid(on) or False)
+        self.lid_row = Row("Keep working with the lid closed", lead=GLYPH_LAPTOP, sub="", extra=self.lid_switch)
+        Group(lid).add(self.lid_row.widget)
+        outer.append(lid)
+        self.lid_watch = Gio.File.new_for_path(str(LID_ARMED)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+        self.lid_watch.connect("changed", lambda *_a: self.show_lid())
+        self.show_lid()
 
     # ── open and close ──
 
@@ -237,6 +255,12 @@ class ClaudePanel(Panel):
             (self.hero.add_css_class if cls == state else self.hero.remove_css_class)(cls)
         self.clawd.set_mode(state)
         self.clear.set_visible(any(s.unseen for s in self.sessions.list))
+
+    def show_lid(self) -> None:
+        on = lid_armed()
+        if self.lid_switch.get_active() != on:
+            self.lid_switch.set_active(on)
+        self.lid_row.sub.set_label(LID_ON_SUB if on else LID_OFF_SUB)
 
     def go(self, s, row: Row) -> None:
         title, _ = self.sessions.title(s)
