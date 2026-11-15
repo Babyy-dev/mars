@@ -1,0 +1,582 @@
+mod actions;
+mod agent;
+mod doorbell;
+#[cfg(test)]
+mod goldens;
+mod hotspot;
+mod portal;
+mod signal;
+pub(super) mod view;
+
+use std::collections::{BTreeMap, HashMap};
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::fs;
+
+use mars_core_proto::Kind;
+use serde_json::{Map, Value, json};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::task;
+use tokio::time::{self, Instant};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+
+use crate::hub::Shown;
+use crate::mailbox::{Cmd, CmdError};
+use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use crate::modules::media::mpris::json_of;
+use crate::util::http::{self, Http};
+use crate::util::inotify::{self, Inotify};
+use crate::util::objmgr::{self, Objects};
+use crate::util::py;
+use crate::util::{now_s, sleep_until};
+use actions::{Acting, Finished};
+use agent::{AGENT_PATH, Agent, AgentRequest};
+use doorbell::Doorbell;
+use signal::{SIGNAL_AGENT_PATH, SignalLevels};
+
+const LINK_REFRESH_MAIN: Duration = Duration::from_secs(6);
+const LINK_REFRESH_DETAILS: Duration = Duration::from_secs(2);
+const REWATCH: Duration = Duration::from_secs(30);
+const SIGNAL_LEVEL_PER_DBM: f64 = 100.0;
+const HOTSPOT_INTERFACE: &str = "ap0";
+
+pub(super) struct Wifi;
+
+impl Module for Wifi {
+    fn id(&self) -> &'static str {
+        "wifi"
+    }
+
+    fn topics(&self) -> Vec<(String, Kind)> {
+        vec![
+            ("wifi".into(), Kind::State),
+            ("wifi.networks".into(), Kind::List),
+            ("wifi.saved".into(), Kind::List),
+            ("wifi.link".into(), Kind::State),
+            ("wifi.bar".into(), Kind::State),
+            ("wifi.hotspot".into(), Kind::State),
+            ("hotspot".into(), Kind::State),
+        ]
+    }
+
+    fn timeout(&self, verb: &str) -> Option<Duration> {
+        (verb != "wifi.join").then_some(DEFAULT_COMMAND_TIMEOUT)
+    }
+
+    fn run(&self, ctx: Ctx) -> BoxFuture {
+        Box::pin(async move { Watcher::new(ctx).await?.run().await })
+    }
+}
+
+fn hotspot_state_path() -> PathBuf {
+    env::var_os("MARS_HOTSPOT_STATE")
+        .filter(|v| !v.is_empty())
+        .map_or_else(
+            || PathBuf::from("/run/mars-hotspot/state.json"),
+            PathBuf::from,
+        )
+}
+
+fn hotspot_settings_path() -> PathBuf {
+    env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(
+            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".config"),
+            PathBuf::from,
+        )
+        .join("mars/hotspot.json")
+}
+
+async fn hotspot_state(path: &Path) -> Map<String, Value> {
+    let parsed = fs::read_to_string(path)
+        .await
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    if let Some(Value::Object(state)) = parsed {
+        return state;
+    }
+    let mut off = Map::new();
+    off.insert("state".into(), "off".into());
+    off
+}
+
+fn watch_hotspot_settings(inotify: &Inotify) {
+    let Some(settings_dir) = hotspot_settings_path().parent().map(Path::to_path_buf) else {
+        return;
+    };
+    if let Err(e) = inotify.add(&settings_dir, inotify::dir_changes()) {
+        log::debug!("wifi: hotspot settings not watched: {e}");
+    }
+}
+
+fn output_of(program: &str, args: &[&str]) -> String {
+    Command::new(program)
+        .args(args)
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+fn addresses(ifname: &str) -> Map<String, Value> {
+    let run = |args: &[&str]| output_of(args[0], &args[1..]);
+    let mut out = Map::new();
+    for k in ["ip4", "ip6", "router", "dns"] {
+        out.insert(k.into(), Value::Null);
+    }
+    let addr = run(&["ip", "-j", "addr", "show", "dev", ifname]);
+    let routes = run(&["ip", "-j", "route", "show", "default", "dev", ifname]);
+    if let (Ok(Value::Array(links)), Ok(routes)) = (
+        serde_json::from_str::<Value>(if addr.is_empty() { "[]" } else { &addr }),
+        serde_json::from_str::<Value>(if routes.is_empty() { "[]" } else { &routes }),
+    ) {
+        for link in &links {
+            for a in link
+                .get("addr_info")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let fam = a.get("family").and_then(Value::as_str);
+                if fam == Some("inet") && out["ip4"].is_null() {
+                    out.insert("ip4".into(), a.get("local").cloned().unwrap_or(Value::Null));
+                } else if fam == Some("inet6")
+                    && a.get("scope").and_then(Value::as_str) == Some("global")
+                    && out["ip6"].is_null()
+                {
+                    out.insert("ip6".into(), a.get("local").cloned().unwrap_or(Value::Null));
+                }
+            }
+        }
+        if let Some(gw) = routes
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|r| r.get("gateway").filter(|g| py::truthy(g)).cloned())
+        {
+            out.insert("router".into(), gw);
+        }
+    }
+    let dns = run(&["resolvectl", "dns", ifname]);
+    let servers: Vec<&str> = dns
+        .split_once(':')
+        .map_or("", |(_, r)| r)
+        .split_whitespace()
+        .take(2)
+        .collect();
+    if !servers.is_empty() {
+        out.insert("dns".into(), servers.join(", ").into());
+    }
+    out
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Hidden,
+    Main,
+    Details,
+    Hotspot,
+}
+
+impl Panel {
+    fn from_shown(shown: &Shown) -> Panel {
+        if shown.contains("wifi.details") {
+            Panel::Details
+        } else if shown.contains("wifi.hotspot") {
+            Panel::Hotspot
+        } else if shown.contains("wifi") {
+            Panel::Main
+        } else {
+            Panel::Hidden
+        }
+    }
+
+    fn link_refresh(self) -> Option<Duration> {
+        match self {
+            Panel::Hidden => None,
+            Panel::Main => Some(LINK_REFRESH_MAIN),
+            Panel::Details | Panel::Hotspot => Some(LINK_REFRESH_DETAILS),
+        }
+    }
+}
+
+enum LinkRefresh {
+    Keep,
+    Stop,
+    Now,
+}
+
+impl LinkRefresh {
+    fn next_link(self, planned: Option<Instant>) -> Option<Instant> {
+        match self {
+            LinkRefresh::Keep => planned,
+            LinkRefresh::Stop => None,
+            LinkRefresh::Now => Some(Instant::now()),
+        }
+    }
+}
+
+struct Watcher {
+    ctx: Ctx,
+    conn: zbus::Connection,
+    updates: UnboundedReceiver<objmgr::Update>,
+    objs: Option<Objects>,
+    signals: BTreeMap<String, f64>,
+    diag: Option<Map<String, Value>>,
+    info: Map<String, Value>,
+    info_for: Option<String>,
+    http: Arc<dyn Http>,
+    portal: Option<bool>,
+    portal_for: Option<String>,
+    portal_at: Option<Instant>,
+    portal_answers: UnboundedSender<(String, Option<bool>)>,
+    portal_heard: UnboundedReceiver<(String, Option<bool>)>,
+    order: view::Order,
+    panel: Panel,
+    levels_asked: bool,
+    was_scanning: bool,
+    hotspot: Map<String, Value>,
+    stations: Vec<hotspot::Station>,
+    bound: Map<String, Value>,
+    hotspot_asked: Option<hotspot::Asked>,
+    acting: Acting,
+    finished: UnboundedReceiver<Finished>,
+    agent_requests: UnboundedReceiver<AgentRequest>,
+    signal: SignalLevels,
+    doorbell: Option<Doorbell>,
+    doorbell_news: UnboundedReceiver<doorbell::News>,
+}
+
+impl Watcher {
+    async fn new(ctx: Ctx) -> anyhow::Result<Watcher> {
+        let conn = objmgr::system_bus().await?;
+        let updates = objmgr::mirror(conn.clone(), view::IWD).await?;
+        let (agent_tx, agent_requests) = mpsc::unbounded_channel();
+        let signal = SignalLevels::new();
+        let (doorbell_tx, doorbell_news) = mpsc::unbounded_channel();
+        let mut doorbell = None;
+        if ctx.opts.may_act(ctx.id) {
+            let agent = Agent { requests: agent_tx };
+            conn.object_server().at(AGENT_PATH, agent).await?;
+            conn.object_server()
+                .at(SIGNAL_AGENT_PATH, signal.agent())
+                .await?;
+            doorbell = Doorbell::connect(&ctx, doorbell_tx)
+                .await
+                .inspect_err(|error| log::warn!("wifi: no hotspot doorbell: {error}"))
+                .ok();
+        }
+        let (finished_tx, finished) = mpsc::unbounded_channel();
+        let (portal_answers, portal_heard) = mpsc::unbounded_channel();
+        Ok(Watcher {
+            ctx,
+            conn,
+            updates,
+            objs: None,
+            signals: BTreeMap::new(),
+            diag: None,
+            info: Map::new(),
+            info_for: None,
+            http: Arc::from(http::from_env()),
+            portal: None,
+            portal_for: None,
+            portal_at: None,
+            portal_answers,
+            portal_heard,
+            order: view::Order::default(),
+            panel: Panel::Hidden,
+            levels_asked: false,
+            was_scanning: false,
+            hotspot: hotspot_state(&hotspot_state_path()).await,
+            stations: Vec::new(),
+            bound: Map::new(),
+            hotspot_asked: None,
+            acting: Acting::new(finished_tx),
+            finished,
+            agent_requests,
+            signal,
+            doorbell,
+            doorbell_news,
+        })
+    }
+
+    async fn run(mut self) -> anyhow::Result<()> {
+        let mut shown_rx = self.ctx.shown();
+        self.panel = Panel::from_shown(&shown_rx.borrow());
+        let state_path = hotspot_state_path();
+        let state_dir = state_path.parent().map(PathBuf::from).unwrap_or_default();
+        let inotify = Inotify::new()?;
+        let mut watching = inotify.add(&state_dir, inotify::dir_changes()).is_ok();
+        watch_hotspot_settings(&inotify);
+        let mut link_at: Option<Instant> = None;
+        self.ring_doorbell();
+        self.publish().await;
+        loop {
+            tokio::select! {
+                update = self.updates.recv() => {
+                    let Some(objects) = update else { anyhow::bail!("the system bus went away") };
+                    self.iwd_changed(objects).await;
+                    if self.panel != Panel::Hidden {
+                        link_at.get_or_insert_with(Instant::now);
+                    }
+                }
+                events = inotify.events(), if watching => {
+                    events?;
+                    self.reread_hotspot(&state_path).await;
+                }
+                () = sleep_until(self.hotspot_asked.as_ref().map(hotspot::Asked::deadline)) => {
+                    self.reread_hotspot(&state_path).await;
+                }
+                () = time::sleep(REWATCH), if !watching => {
+                    watching = inotify.add(&state_dir, inotify::dir_changes()).is_ok();
+                    if watching {
+                        self.reread_hotspot(&state_path).await;
+                    }
+                }
+                () = sleep_until(link_at) => {
+                    link_at = self.panel.link_refresh().map(|every| Instant::now() + every);
+                    self.link().await;
+                }
+                changed = shown_rx.changed() => {
+                    changed?;
+                    let panel = Panel::from_shown(&shown_rx.borrow());
+                    link_at = self.panel_changed(panel).await.next_link(link_at);
+                }
+                cmd = self.ctx.cmd() => self.answer(cmd).await,
+                Some(done) = self.finished.recv() => self.finished(done).await,
+                Some((network, captive)) = self.portal_heard.recv() => {
+                    self.portal_answered(&network, captive).await;
+                }
+                Some(request) = self.agent_requests.recv() => self.agent_asks(request).await,
+                Some(news) = self.signal.news.recv() => self.signal_heard(news).await,
+                Some(news) = self.doorbell_news.recv() => self.doorbell_heard(news).await,
+                () = sleep_until(self.acting.next_expiry()) => {
+                    self.acting.expire(Instant::now());
+                    self.publish().await;
+                }
+            }
+        }
+    }
+
+    async fn reread_hotspot(&mut self, state_path: &Path) {
+        self.hotspot = hotspot_state(state_path).await;
+        self.settle_hotspot_ask(Instant::now());
+        self.ring_doorbell();
+        self.publish().await;
+    }
+
+    async fn iwd_changed(&mut self, objects: Option<Objects>) {
+        let iwd_came = self.objs.is_none() && objects.is_some();
+        self.objs = objects;
+        if iwd_came {
+            self.register_agent();
+            self.signal.forget_registration();
+        }
+        self.after_change().await;
+    }
+
+    async fn panel_changed(&mut self, panel: Panel) -> LinkRefresh {
+        let was_hidden = self.panel == Panel::Hidden;
+        self.panel = panel;
+        if panel == Panel::Hidden {
+            self.cancel_ask();
+            self.publish().await;
+            return LinkRefresh::Stop;
+        }
+        if !was_hidden {
+            return LinkRefresh::Keep;
+        }
+        self.levels_asked = false;
+        self.after_change().await;
+        LinkRefresh::Now
+    }
+
+    async fn answer(&mut self, cmd: Cmd) {
+        let verb = cmd.verb.as_str();
+        if ["hotspot.qr", "hotspot.random_password"].contains(&verb) {
+            return self.hotspot_act(cmd).await;
+        }
+        if verb.starts_with("hotspot.") {
+            if let Err(refused) = self.ctx.acting() {
+                return cmd.reply.err(refused);
+            }
+            return self.hotspot_act(cmd).await;
+        }
+        if verb.starts_with("wifi.") || verb.starts_with("prompt.") {
+            return self.act(cmd).await;
+        }
+        let refusal = CmdError::unknown(format!("no command {verb}"));
+        cmd.reply.err(refusal);
+    }
+
+    async fn after_change(&mut self) {
+        let s = view::read(self.objs.as_ref(), &self.signals);
+        if self.panel != Panel::Hidden {
+            let offline = view::OFFLINE.contains(&s.state.as_str());
+            let scan_finished = self.was_scanning && !s.scanning;
+            let opening = !self.levels_asked && !offline;
+            if opening || scan_finished {
+                self.levels_asked = true;
+                self.ask_signal_levels(&s).await;
+            }
+            if opening && self.ctx.opts.may_act(self.ctx.id) {
+                self.scan_quietly(&s);
+            }
+        }
+        self.was_scanning = s.scanning;
+        self.follow_signal_of(&s);
+        self.publish().await;
+    }
+
+    async fn ask_signal_levels(&mut self, s: &view::Read) {
+        let Some(dev) = &s.device else { return };
+        if let Ok(list) = objmgr::get::<Vec<(OwnedObjectPath, i16)>>(
+            &self.conn,
+            view::IWD,
+            dev,
+            view::STATION,
+            "GetOrderedNetworks",
+        )
+        .await
+        {
+            self.signals = list
+                .into_iter()
+                .map(|(p, level)| (p.to_string(), f64::from(level) / SIGNAL_LEVEL_PER_DBM))
+                .collect();
+        }
+    }
+
+    async fn link(&mut self) {
+        self.poll_hotspot().await;
+        let s = view::read(self.objs.as_ref(), &self.signals);
+        if !view::joined_states(&s.state) {
+            self.diag = None;
+            self.portal_for = None;
+            self.portal = None;
+            self.publish().await;
+            return;
+        }
+        let Some(dev) = s.device.as_ref() else { return };
+        let diagnostics = objmgr::get::<HashMap<String, OwnedValue>>(
+            &self.conn,
+            view::IWD,
+            dev,
+            view::DIAG,
+            "GetDiagnostics",
+        )
+        .await;
+        self.diag = diagnostics
+            .ok()
+            .map(|m| m.into_iter().map(|(k, v)| (k, json_of(&v))).collect());
+        if self.info_for != s.connected {
+            self.info_for.clone_from(&s.connected);
+            let ifname = s.ifname;
+            if let Ok(info) = task::spawn_blocking(move || addresses(&ifname)).await {
+                self.info = info;
+            }
+        }
+        self.look_for_portal(s.connected.as_deref());
+        self.publish().await;
+    }
+
+    fn look_for_portal(&mut self, network: Option<&str>) {
+        let Some(network) = network else { return };
+        let now = Instant::now();
+        let fresh = self.portal_for.as_deref() == Some(network)
+            && self
+                .portal_at
+                .is_some_and(|at| now.duration_since(at) < portal::RECHECK_AFTER);
+        if fresh {
+            return;
+        }
+        if self.portal_for.as_deref() != Some(network) {
+            self.portal = None;
+        }
+        self.portal_for = Some(network.to_string());
+        self.portal_at = Some(now);
+        let http = Arc::clone(&self.http);
+        let answers = self.portal_answers.clone();
+        let network = network.to_string();
+        task::spawn(async move {
+            let captive = portal::check(http).await;
+            answers.send((network, captive)).ok();
+        });
+    }
+
+    async fn portal_answered(&mut self, network: &str, captive: Option<bool>) {
+        if self.portal_for.as_deref() == Some(network) {
+            self.portal = captive;
+            self.publish().await;
+        }
+    }
+
+    async fn poll_hotspot(&mut self) {
+        self.bound = hotspot::bound().await;
+        if self.hotspot_on() {
+            self.stations = task::spawn_blocking(hotspot::stations)
+                .await
+                .unwrap_or_default();
+        } else {
+            self.stations.clear();
+        }
+    }
+
+    fn hotspot_on(&self) -> bool {
+        self.hotspot.get("state").and_then(Value::as_str) == Some("on")
+    }
+
+    async fn publish(&mut self) {
+        let s = view::read(self.objs.as_ref(), &self.signals);
+        let asked = self.hotspot_asked_power();
+        let running = hotspot::running(&self.hotspot, asked);
+        let summary = match (running, self.hotspot_on()) {
+            (false, _) => "Off".to_string(),
+            (true, false) if asked.is_some() => "Starting…".to_string(),
+            _ => view::hotspot_summary(&self.hotspot, self.stations.len()),
+        };
+        let (mut main, mut rows) = view::main(&s, self.diag.as_ref(), &summary, &mut self.order);
+        self.acting.overlay(&s, &mut main, &mut rows);
+        if self.portal == Some(true) && main["current"].is_object() {
+            main["portal"] = true.into();
+        }
+        self.ctx.state("wifi", main);
+        self.ctx.list("wifi.networks", rows);
+        self.ctx.list("wifi.saved", view::saved(&s, now_s()));
+        let info = if self.info_for == s.connected {
+            self.info.clone()
+        } else {
+            Map::new()
+        };
+        self.ctx
+            .state("wifi.link", view::link(&s, self.diag.as_ref(), &info));
+        let on = self.hotspot_on();
+        self.ctx.state(
+            "wifi.bar",
+            view::bar(self.objs.as_ref(), on, self.signal.bars_by_station()),
+        );
+        let settings = hotspot::settings().await;
+        let pending = if on {
+            self.hotspot.get("pending").cloned().unwrap_or(json!([]))
+        } else {
+            json!([])
+        };
+        let name = settings.as_ref().and_then(|s| s.get("name")).cloned();
+        self.ctx.state(
+            "wifi.hotspot",
+            json!({"state": self.hotspot.get("state"), "running": running,
+                   "summary": summary, "name": name, "pending": pending, "clients": self.stations.len()}),
+        );
+        let shown = hotspot::Shown {
+            state: &self.hotspot,
+            asked,
+            settings: settings.as_ref(),
+            stations: &self.stations,
+            bound: &self.bound,
+            summary,
+        };
+        self.ctx.state("hotspot", hotspot::topic(&shown));
+    }
+}

@@ -1,0 +1,467 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test stops at the first value it didn't expect, at the line that met it"
+)]
+
+pub mod common;
+
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+use std::process::{self, Command};
+use std::time::Duration;
+
+use common::{Core, calls, eventually, logging_script, snap};
+use mars_core_proto::Role;
+use mars_core_proto::client::{CallError, Client};
+use serde_json::{Value, json};
+
+const STOCKHOLM_1: &str = "se-sto-wg-001";
+const STOCKHOLM_2: &str = "se-sto-wg-002";
+const NO_ACCESS: &str = "No permission: run setup.sh, which installs mars-vpn's polkit rule.";
+const LIST_KILLSWITCHES: &str =
+    "systemctl list-units --plain --no-legend --state=active mars-vpn-killswitch@*.service";
+const WG_SAYS: &str = "RTNETLINK answers: Operation not supported";
+
+struct World {
+    root: PathBuf,
+}
+
+impl World {
+    fn made_up(name: &str) -> World {
+        let root = env::temp_dir().join(format!("mars-core-vpn-act-{}-{name}", process::id()));
+        fs::remove_dir_all(&root).ok();
+        let world = World { root };
+        for dir in [
+            "sys/class/net",
+            "run",
+            "etc/mars",
+            "state/mars",
+            "bin",
+            "runtime/mars-vpn",
+        ] {
+            fs::create_dir_all(world.root.join(dir)).unwrap();
+        }
+        fs::write(world.root.join("etc/mars/vpn-helper"), "").unwrap();
+        fs::write(
+            world.root.join("var-index"),
+            json!([
+                {"name": STOCKHOLM_1, "provider": "Mullvad", "endpoints": ["198.51.100.1:51820"], "full": true},
+                {"name": STOCKHOLM_2, "provider": "Mullvad", "endpoints": ["198.51.100.2:51820"], "full": true},
+                {"name": "home", "endpoints": ["203.0.113.9:51820"], "full": true},
+                {"name": "broken", "endpoints": ["203.0.113.10:51820"], "full": true}])
+            .to_string(),
+        )
+        .unwrap();
+        fs::create_dir_all(world.root.join("var/lib/mars-vpn")).unwrap();
+        fs::rename(
+            world.root.join("var-index"),
+            world.root.join("var/lib/mars-vpn/profiles.json"),
+        )
+        .unwrap();
+        fs::write(
+            world.state("vpn-places.json"),
+            json!({STOCKHOLM_1: ["SE", "Sweden", "Stockholm"], STOCKHOLM_2: ["SE", "Sweden", "Stockholm"]})
+                .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            world.state("vpn.json"),
+            json!({"last": STOCKHOLM_1}).to_string(),
+        )
+        .unwrap();
+        world.write_fakes();
+        world
+    }
+
+    fn state(&self, name: &str) -> PathBuf {
+        self.root.join("state/mars").join(name)
+    }
+
+    fn bin(&self) -> PathBuf {
+        self.root.join("bin")
+    }
+
+    fn vpn_json(&self) -> Value {
+        serde_json::from_str(&fs::read_to_string(self.state("vpn.json")).unwrap()).unwrap()
+    }
+
+    fn interface_up(&self, name: &str) -> bool {
+        self.root.join("sys/class/net").join(name).exists()
+    }
+
+    fn write_fakes(&self) {
+        let net = self.root.join("sys/class/net");
+        let bin = self.bin();
+        let active = bin.join("killswitches");
+        let deny = bin.join("deny");
+        logging_script(
+            &bin,
+            "systemctl",
+            &format!(
+                r#"NET={net}; ACTIVE={active}
+[ "$1" = "--no-ask-password" ] && shift
+verb=$1; shift
+if [ "$verb" = list-units ]; then cat "$ACTIVE" 2>/dev/null; exit 0; fi
+for unit in "$@"; do
+  name=${{unit#*@}}; name=${{name%.service}}
+  case "$verb $unit" in
+    "start wg-quick@broken.service")
+      echo "Job for $unit failed because the control process exited with error code." >&2; exit 1;;
+    "start wg-quick@"*)
+      mkdir -p "$NET/$name/statistics"; echo DEVTYPE=wireguard > "$NET/$name/uevent"
+      for c in rx_bytes tx_bytes rx_packets tx_packets; do echo 0 > "$NET/$name/statistics/$c"; done;;
+    "stop wg-quick@"*) rm -rf "$NET/$name";;
+    "reload-or-restart mars-vpn-killswitch@"*)
+      if [ -e {deny} ]; then echo "Failed to reload-or-restart $unit: Access denied" >&2; exit 4; fi
+      grep -qx "$unit" "$ACTIVE" 2>/dev/null || echo "$unit" >> "$ACTIVE";;
+    "stop mars-vpn-killswitch@"*) grep -vx "$unit" "$ACTIVE" > "$ACTIVE.new"; mv "$ACTIVE.new" "$ACTIVE";;
+  esac
+done"#,
+                net = net.display(),
+                active = active.display(),
+                deny = deny.display()
+            ),
+        );
+        logging_script(
+            &bin,
+            "journalctl",
+            &format!(
+                "echo '[#] ip link add broken type wireguard'; echo '{WG_SAYS}'; echo '[#] ip link delete dev broken'"
+            ),
+        );
+        logging_script(
+            &bin,
+            "ping",
+            r#"case "$*" in
+  *198.51.100.2*) echo "rtt min/avg/max/mdev = 4.1/5.000/5.9/0.4 ms";;
+  *) echo "rtt min/avg/max/mdev = 39.0/40.000/41.0/0.4 ms";;
+esac"#,
+        );
+        logging_script(&bin, "curl", "exit 22");
+        logging_script(
+            &bin,
+            "pkexec",
+            &format!(
+                "cat {dir}/pkexec-says >&2; exit $(cat {dir}/pkexec-exit)",
+                dir = bin.display()
+            ),
+        );
+    }
+
+    fn start_core(&self) -> Core {
+        Core::start_with(
+            &["--modules", "vpn"],
+            &[
+                ("MARS_SYSROOT", self.root.to_str().unwrap()),
+                ("XDG_STATE_HOME", self.root.join("state").to_str().unwrap()),
+                (
+                    "XDG_RUNTIME_DIR",
+                    self.root.join("runtime").to_str().unwrap(),
+                ),
+                ("PATH", &format!("{}:/usr/bin", self.bin().display())),
+            ],
+        )
+    }
+
+    fn calls_since(&self, before: usize) -> Vec<String> {
+        calls(&self.bin()).split_off(before)
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.root).ok();
+    }
+}
+
+fn act(c: &mut Client, verb: &str, args: Value) -> Result<Value, CallError> {
+    c.call(verb, args).unwrap()
+}
+
+fn failure(c: &mut Client, verb: &str, args: Value) -> (String, String) {
+    let e = act(c, verb, args).unwrap_err();
+    (e.code, e.msg)
+}
+
+fn wg(verb: &str, name: &str) -> String {
+    format!("systemctl --no-ask-password {verb} wg-quick@{name}.service")
+}
+
+fn killswitch(verb: &str, name: &str) -> String {
+    format!("systemctl --no-ask-password {verb} mars-vpn-killswitch@{name}.service")
+}
+
+fn switching_on_goes_to_the_last_server(world: &World, core: &Core, c: &mut Client) {
+    assert_eq!(act(c, "vpn.up", json!({})), Ok(json!({})));
+    assert_eq!(
+        world.calls_since(0),
+        [wg("start", STOCKHOLM_1), LIST_KILLSWITCHES.to_string()]
+    );
+    let state = world.vpn_json();
+    assert_eq!(
+        (&state["profile"], &state["last"], &state["location"]),
+        (
+            &json!(STOCKHOLM_1),
+            &json!(STOCKHOLM_1),
+            &json!(format!("server/{STOCKHOLM_1}"))
+        )
+    );
+    assert!(
+        state["up_since"].is_f64() && state["changed"].is_f64(),
+        "{state}"
+    );
+    assert!(world.interface_up(STOCKHOLM_1));
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "vpn")["kind"] == "connecting"
+    });
+    assert_eq!(snap(&core.socket(), "vpn")["busy"], Value::Null);
+}
+
+fn the_kill_switch_follows_the_tunnel(world: &World, c: &mut Client) {
+    let before = calls(&world.bin()).len();
+    assert_eq!(act(c, "vpn.killswitch", json!({"on": true})), Ok(json!({})));
+    assert_eq!(
+        world.calls_since(before),
+        [killswitch("reload-or-restart", STOCKHOLM_1)]
+    );
+    assert_eq!(world.vpn_json()["killswitch"], true);
+
+    let before = calls(&world.bin()).len();
+    act(c, "vpn.pick", json!({"place": "Mullvad/SE"})).unwrap();
+    assert_eq!(
+        world.calls_since(before),
+        Vec::<String>::new(),
+        "already there"
+    );
+    assert_eq!(world.vpn_json()["location"], "Mullvad/SE");
+
+    let before = calls(&world.bin()).len();
+    act(c, "vpn.pick", json!({"place": "server/home"})).unwrap();
+    assert_eq!(
+        world.calls_since(before),
+        [
+            killswitch("reload-or-restart", "home"),
+            wg("stop", STOCKHOLM_1),
+            wg("start", "home"),
+            killswitch("reload-or-restart", "home"),
+            LIST_KILLSWITCHES.to_string(),
+            killswitch("stop", STOCKHOLM_1),
+        ]
+    );
+    assert!(world.interface_up("home") && !world.interface_up(STOCKHOLM_1));
+}
+
+fn a_place_goes_to_its_fastest_server(world: &World, c: &mut Client) {
+    let before = calls(&world.bin()).len();
+    act(c, "vpn.pick", json!({"place": "Mullvad/SE"})).unwrap();
+    let mut seen = world.calls_since(before);
+    let mut pings: Vec<String> = seen.drain(..2).collect();
+    pings.sort();
+    assert_eq!(
+        pings,
+        [
+            "ping -c 1 -W 1 -n -q 198.51.100.1",
+            "ping -c 1 -W 1 -n -q 198.51.100.2"
+        ]
+    );
+    assert_eq!(
+        seen,
+        [
+            killswitch("reload-or-restart", STOCKHOLM_2),
+            wg("stop", "home"),
+            wg("start", STOCKHOLM_2),
+            killswitch("reload-or-restart", STOCKHOLM_2),
+            LIST_KILLSWITCHES.to_string(),
+            killswitch("stop", "home"),
+        ]
+    );
+    assert_eq!(world.vpn_json()["profile"], STOCKHOLM_2);
+}
+
+fn switching_off_lowers_everything(world: &World, c: &mut Client) {
+    let before = calls(&world.bin()).len();
+    assert_eq!(act(c, "vpn.down", json!({})), Ok(json!({})));
+    assert_eq!(
+        world.calls_since(before),
+        [
+            LIST_KILLSWITCHES.to_string(),
+            killswitch("stop", STOCKHOLM_2),
+            wg("stop", STOCKHOLM_2),
+        ]
+    );
+    let state = world.vpn_json();
+    assert!(
+        state.get("profile").is_none() && state.get("up_since").is_none(),
+        "{state}"
+    );
+    assert_eq!(state["killswitch"], true, "the switch stays armed");
+    let before = calls(&world.bin()).len();
+    act(c, "vpn.killswitch", json!({"on": false})).unwrap();
+    assert_eq!(world.calls_since(before), [LIST_KILLSWITCHES]);
+    assert!(world.vpn_json().get("killswitch").is_none());
+}
+
+fn a_failed_start_says_what_wg_quick_said(world: &World, core: &Core, c: &mut Client) {
+    let before = calls(&world.bin()).len();
+    assert_eq!(
+        failure(c, "vpn.up", json!({"place": "broken"})),
+        ("failed".to_string(), WG_SAYS.to_string())
+    );
+    let seen = world.calls_since(before);
+    assert_eq!(seen[0], wg("start", "broken"));
+    assert!(seen[1].starts_with("journalctl _SYSTEMD_UNIT=wg-quick@broken.service --since -2min"));
+    assert_eq!(seen[2..], [LIST_KILLSWITCHES]);
+    assert!(world.vpn_json().get("profile").is_none());
+    assert_eq!(snap(&core.socket(), "vpn")["error"], WG_SAYS);
+}
+
+fn toggles_on_and_off(world: &World, c: &mut Client) {
+    act(c, "vpn.toggle", json!({})).unwrap();
+    assert_eq!(
+        world.vpn_json()["profile"],
+        STOCKHOLM_2,
+        "to the place last picked"
+    );
+    act(c, "vpn.toggle", json!({})).unwrap();
+    assert!(world.vpn_json().get("profile").is_none());
+    assert!(!world.interface_up(STOCKHOLM_2));
+}
+
+fn a_refused_kill_switch_is_not_left_armed(world: &World, c: &mut Client) {
+    act(c, "vpn.up", json!({"place": "home"})).unwrap();
+    fs::write(world.bin().join("deny"), "").unwrap();
+    assert_eq!(
+        failure(c, "vpn.killswitch", json!({"on": true})),
+        ("failed".to_string(), NO_ACCESS.to_string())
+    );
+    assert!(world.vpn_json().get("killswitch").is_none());
+    fs::remove_file(world.bin().join("deny")).unwrap();
+    act(c, "vpn.down", json!({})).unwrap();
+}
+
+fn trusts_networks_and_sets_auto(world: &World, c: &mut Client) {
+    assert_eq!(
+        failure(c, "vpn.trust", json!({})),
+        (
+            "failed".to_string(),
+            "Not on Wi-Fi; name the network".to_string()
+        )
+    );
+    act(c, "vpn.trust", json!({"ssid": "Cafe"})).unwrap();
+    act(c, "vpn.trust", json!({"ssid": "Attic"})).unwrap();
+    assert_eq!(world.vpn_json()["trusted"], json!(["Attic", "Cafe"]));
+    act(c, "vpn.untrust", json!({"ssid": "Cafe"})).unwrap();
+    assert_eq!(world.vpn_json()["trusted"], json!(["Attic"]));
+    act(c, "vpn.untrust", json!({"ssid": "Attic"})).unwrap();
+    assert!(world.vpn_json().get("trusted").is_none());
+    act(c, "vpn.auto", json!({"on": false})).unwrap();
+    assert_eq!(world.vpn_json()["auto"], false);
+}
+
+fn removing_goes_through_the_helper(world: &World, c: &mut Client) {
+    let bin = world.bin();
+    fs::write(bin.join("pkexec-exit"), "126").unwrap();
+    fs::write(bin.join("pkexec-says"), "").unwrap();
+    let before = calls(&bin).len();
+    assert_eq!(
+        failure(c, "vpn.remove", json!({"names": ["home"]})),
+        ("failed".to_string(), "Cancelled".to_string())
+    );
+    let helper = world.root.join("etc/mars/vpn-helper");
+    assert_eq!(
+        world.calls_since(before),
+        [format!("pkexec {} remove home", helper.display())]
+    );
+    fs::write(bin.join("pkexec-exit"), "1").unwrap();
+    fs::write(bin.join("pkexec-says"), "vpn-helper: home is in use\n").unwrap();
+    assert_eq!(
+        failure(c, "vpn.remove", json!({"names": ["home"]})),
+        ("failed".to_string(), "home is in use".to_string())
+    );
+    fs::write(bin.join("pkexec-exit"), "0").unwrap();
+    assert_eq!(
+        act(c, "vpn.remove", json!({"names": ["home"]})),
+        Ok(json!({}))
+    );
+}
+
+fn importing_goes_through_the_helper(world: &World, c: &mut Client) {
+    assert_eq!(
+        failure(c, "vpn.import", json!({"paths": []})),
+        ("failed".to_string(), "Nothing to add".to_string())
+    );
+    let files = world.root.join("files");
+    fs::create_dir_all(files.join("zipped")).unwrap();
+    let config = "[Interface]\nPrivateKey = x\n[Peer]\nEndpoint = 192.0.2.1:51820\n";
+    fs::write(files.join("Mullvad nl-ams-wg-001.conf"), config).unwrap();
+    fs::write(files.join("zipped/se-got-wg-002.conf"), config).unwrap();
+    fs::write(files.join("zipped/readme.conf"), "not one").unwrap();
+    let zipped = Command::new("bsdtar")
+        .args(["-a", "-cf", "../servers.zip", "."])
+        .current_dir(files.join("zipped"))
+        .status()
+        .unwrap();
+    assert!(zipped.success());
+    fs::write(files.join("notes.txt"), "").unwrap();
+    let chosen: Vec<String> = ["Mullvad nl-ams-wg-001.conf", "servers.zip", "notes.txt"]
+        .iter()
+        .map(|name| files.join(name).display().to_string())
+        .collect();
+    let bin = world.bin();
+    fs::write(bin.join("pkexec-exit"), "0").unwrap();
+    let before = calls(&bin).len();
+    let reply = act(c, "vpn.import", json!({"paths": chosen})).unwrap();
+    assert_eq!(reply["added"], 2);
+    assert_eq!(reply["message"], "Added 2 servers");
+    assert_eq!(reply["skipped"], "Skipped 2 that weren't WireGuard configs");
+    let helper = world.root.join("etc/mars/vpn-helper");
+    let seen = world.calls_since(before);
+    let expected = format!("pkexec {} import nl-ams-wg-001 ", helper.display());
+    assert!(seen[0].starts_with(&expected), "{seen:?}");
+    assert!(seen[0].contains(" se-got-wg-002 "), "{seen:?}");
+    assert!(seen[1].starts_with("curl "), "Mullvad's places: {seen:?}");
+    let work = world.root.join("runtime/mars-vpn");
+    assert_eq!(fs::read_dir(work).unwrap().count(), 0, "the keys are gone");
+}
+
+#[test]
+fn panel_verbs_run_the_same_units_and_files_as_mars_vpn() {
+    let world = World::made_up("panel");
+    let core = world.start_core();
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "vpn")["ready"] == true
+    });
+    let mut c = core.client(Role::Ctl);
+    switching_on_goes_to_the_last_server(&world, &core, &mut c);
+    the_kill_switch_follows_the_tunnel(&world, &mut c);
+    a_place_goes_to_its_fastest_server(&world, &mut c);
+    switching_off_lowers_everything(&world, &mut c);
+    a_failed_start_says_what_wg_quick_said(&world, &core, &mut c);
+    toggles_on_and_off(&world, &mut c);
+    a_refused_kill_switch_is_not_left_armed(&world, &mut c);
+    trusts_networks_and_sets_auto(&world, &mut c);
+    removing_goes_through_the_helper(&world, &mut c);
+    importing_goes_through_the_helper(&world, &mut c);
+}
+
+#[test]
+fn unreadable_state_is_kept_aside() {
+    let world = World::made_up("aside");
+    fs::write(world.state("vpn.json"), "{not json").unwrap();
+    let core = world.start_core();
+    let mut c = core.client(Role::Ctl);
+    act(&mut c, "vpn.auto", json!({"on": true})).unwrap();
+    assert_eq!(world.vpn_json(), json!({"auto": true}));
+    let aside: Vec<String> = fs::read_dir(world.root.join("state/mars"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("vpn.json.unreadable-"))
+        .collect();
+    assert_eq!(aside.len(), 1, "{aside:?}");
+    assert_eq!(
+        fs::read_to_string(world.state(&aside[0])).unwrap(),
+        "{not json"
+    );
+}

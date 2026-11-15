@@ -1,0 +1,612 @@
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+use zbus::zvariant::ObjectPath;
+
+use super::agent::{AGENT_PATH, AgentError, AgentRequest, Passphrase};
+use super::view::{self, ADAPTER, DEVICE, IWD, KNOWN, NETWORK, OFFLINE, Read, STATION};
+use super::{Panel, Watcher};
+use crate::mailbox::{Cmd, CmdError, Reply};
+use crate::util::bus_call::{self, CallError, Target};
+use crate::util::expiring::Expiring;
+use crate::util::send_if_listening;
+
+const ERROR_LASTS: Duration = Duration::from_secs(8);
+const JOIN_WITHIN: Duration = Duration::from_mins(3);
+const CALL_WITHIN: Duration = Duration::from_secs(25);
+const AGENT_MANAGER_PATH: &str = "/net/connman/iwd";
+const AGENT_MANAGER: &str = "net.connman.iwd.AgentManager";
+const WRONG_PASSWORD: &str = "That password didn't work. Try again.";
+const NOT_NOW: &str = "not now";
+const CANCELED: &str = "canceled";
+const WPS_WITHIN: Duration = Duration::from_secs(130);
+const WPS: &str = "net.connman.iwd.SimpleConfiguration";
+const SIGN_IN_URL: &str = "http://neverssl.com";
+const NEEDS_PASSWORD: &str = "That network needs a password.";
+const WPS_NO_ROUTER: &str = "WPS didn't work: no router answered in time";
+const WPS_NO_ROUTER_ENDS: [&str; 3] = ["Timeout", "NotFound", "Failed"];
+const QUIET_JOIN_ENDS: [&str; 4] = ["Aborted", "Canceled", "InProgress", "Busy"];
+const WRONG_PASSWORD_ENDS: [&str; 3] = ["Failed", "Aborted", "Timeout"];
+
+struct Asking {
+    prompt: String,
+    network: String,
+    answer: Passphrase,
+}
+
+pub(super) enum Act {
+    Join(String),
+    Power,
+    Disconnect,
+    Forget,
+    AutoJoin,
+    Hidden(String),
+    Wps,
+    StopWps,
+}
+
+impl Act {
+    fn failure(&self, error: &CallError) -> String {
+        match self {
+            Act::Power if is_blocked(error) => "Wi-Fi is blocked (airplane mode?)".into(),
+            Act::Power => format!("Couldn't switch Wi-Fi: {error}"),
+            Act::Disconnect => format!("Couldn't disconnect: {error}"),
+            Act::Forget => format!("Couldn't forget it: {error}"),
+            Act::AutoJoin => format!("Couldn't change Auto-Join: {error}"),
+            Act::Join(_) => "Couldn't join".into(),
+            Act::Hidden(name) => hidden_failure(name, error),
+            Act::Wps if WPS_NO_ROUTER_ENDS.contains(&error.short_name()) => WPS_NO_ROUTER.into(),
+            Act::Wps | Act::StopWps => format!("WPS: {error}"),
+        }
+    }
+}
+
+fn hidden_failure(name: &str, error: &CallError) -> String {
+    match error.short_name() {
+        "NotFound" => format!("No hidden network called “{name}” in range."),
+        "NotHidden" | "ServiceSetOverlap" => {
+            format!("“{name}” isn't hidden: pick it from the list.")
+        }
+        "InvalidFormat" => "Passwords are 8 to 63 characters.".into(),
+        "Failed" => "Couldn't join. Check the name and password.".into(),
+        _ => format!("Couldn't join: {error}"),
+    }
+}
+
+fn is_blocked(error: &CallError) -> bool {
+    error.to_string().to_lowercase().contains("rfkill") || error.short_name() == "NotAvailable"
+}
+
+fn join_failure(error_name: &str) -> Option<&'static str> {
+    match error_name {
+        "NotConfigured" => Some("Enterprise network: needs setup first"),
+        "NotSupported" => Some("iwd can't join this kind of network"),
+        "InvalidFormat" => Some("Passwords are 8 to 63 characters"),
+        "NotFound" => Some("Out of range"),
+        "NoAgent" => Some("Couldn't ask for a password"),
+        "AlreadyConnected" => None,
+        _ => Some("Couldn't join"),
+    }
+}
+
+pub(super) struct Finished {
+    act: Act,
+    outcome: Result<(), CallError>,
+    reply: Reply,
+}
+
+pub(super) struct Acting {
+    joining: Option<String>,
+    hidden: Option<(String, String)>,
+    hidden_needs_password: bool,
+    wps: bool,
+    asking: Option<Asking>,
+    gave: Option<String>,
+    ask_note: Option<String>,
+    row_errors: BTreeMap<String, Expiring>,
+    panel_error: Option<Expiring>,
+    finished: mpsc::UnboundedSender<Finished>,
+}
+
+impl Acting {
+    pub(super) fn new(finished: mpsc::UnboundedSender<Finished>) -> Acting {
+        Acting {
+            joining: None,
+            hidden: None,
+            hidden_needs_password: false,
+            wps: false,
+            asking: None,
+            gave: None,
+            ask_note: None,
+            row_errors: BTreeMap::new(),
+            panel_error: None,
+            finished,
+        }
+    }
+
+    pub(super) fn next_expiry(&self) -> Option<Instant> {
+        self.row_errors
+            .values()
+            .chain(&self.panel_error)
+            .map(|error| error.until)
+            .min()
+    }
+
+    pub(super) fn expire(&mut self, now: Instant) {
+        self.row_errors.retain(|_, error| error.is_live(now));
+        self.panel_error = self.panel_error.take().filter(|error| error.is_live(now));
+    }
+
+    pub(super) fn overlay(&self, s: &Read, state: &mut Value, rows: &mut [Value]) {
+        if let Some(error) = &self.panel_error {
+            state["error"] = error.text.clone().into();
+        }
+        let asking = self.asking.as_ref().map(|a| a.network.as_str());
+        for row in rows {
+            let id = row["id"].as_str().unwrap_or_default().to_string();
+            let joining = self.joining.as_deref() == Some(id.as_str());
+            let connecting = s.state == "connecting" && s.connected.as_deref() == Some(id.as_str());
+            row["joining"] = joining.into();
+            row["asking"] = (asking == Some(id.as_str())).into();
+            if asking == Some(id.as_str()) {
+                row["sub"] = "Asking for the password".into();
+            } else if joining || connecting {
+                row["sub"] = "Joining…".into();
+            } else if let Some(error) = self.row_errors.get(&id) {
+                row["sub"] = error.text.clone().into();
+                row["error"] = error.text.clone().into();
+            }
+        }
+    }
+}
+
+fn text_arg(cmd: &Cmd, name: &str) -> Option<String> {
+    cmd.args.get(name).and_then(Value::as_str).map(String::from)
+}
+
+fn missing(name: &str) -> CmdError {
+    CmdError::bad_request(format!("{name}: missing"))
+}
+
+fn tell_iwd(answer: Passphrase, passphrase: Result<String, AgentError>) {
+    if answer.send(passphrase).is_err() {
+        log::debug!("wifi: iwd stopped waiting for the password");
+    }
+}
+
+impl Watcher {
+    pub(super) async fn act(&mut self, cmd: Cmd) {
+        if let Err(refused) = self.ctx.acting() {
+            return cmd.reply.err(refused);
+        }
+        let s = view::read(self.objs.as_ref(), &self.signals);
+        match cmd.verb.as_str() {
+            "wifi.join" => self.join(cmd, &s),
+            "wifi.power" => self.power(cmd, &s),
+            "wifi.scan" => {
+                self.scan_quietly(&s);
+                cmd.reply.ok(json!({}));
+            }
+            "wifi.disconnect" => self.disconnect(cmd, &s),
+            "wifi.forget" => self.forget(cmd),
+            "wifi.autojoin" => self.autojoin(cmd),
+            "wifi.join_hidden" => self.join_hidden(cmd, &s),
+            "wifi.wps" => self.wps(cmd, &s),
+            "wifi.signin" => self.sign_in(cmd),
+            "prompt.answer" => self.answer_prompt(cmd),
+            "prompt.cancel" => {
+                self.cancel_ask();
+                cmd.reply.ok(json!({}));
+            }
+            verb => cmd
+                .reply
+                .err(CmdError::unavailable(format!("{verb} isn't built yet"))),
+        }
+        self.publish().await;
+    }
+
+    fn spawn_call<F>(&self, act: Act, reply: Reply, call: F)
+    where
+        F: Future<Output = Result<(), CallError>> + Send + 'static,
+    {
+        let finished = self.acting.finished.clone();
+        self.ctx.spawn(async move {
+            let outcome = call.await;
+            send_if_listening(
+                &finished,
+                Finished {
+                    act,
+                    outcome,
+                    reply,
+                },
+            );
+        });
+    }
+
+    fn join(&mut self, cmd: Cmd, s: &Read) {
+        let Some(network) = text_arg(&cmd, "network") else {
+            return cmd.reply.err(missing("network"));
+        };
+        if s.connected.as_deref() == Some(network.as_str()) && view::joined_states(&s.state) {
+            return cmd.reply.ok(json!({"joined": true}));
+        }
+        if self
+            .acting
+            .asking
+            .as_ref()
+            .is_some_and(|asking| asking.network != network)
+        {
+            self.cancel_ask();
+        }
+        if self.acting.joining.as_deref() == Some(network.as_str()) {
+            return cmd.reply.ok(json!({"joining": true}));
+        }
+        self.start_join(network, None, cmd.reply);
+    }
+
+    fn start_join(&mut self, network: String, note: Option<String>, reply: Reply) {
+        self.acting.joining = Some(network.clone());
+        self.acting.ask_note = note;
+        self.acting.row_errors.remove(&network);
+        let conn = self.conn.clone();
+        let path = network.clone();
+        self.spawn_call(Act::Join(network), reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &path,
+                interface: NETWORK,
+            };
+            bus_call::call(&conn, &target, "Connect", &(), JOIN_WITHIN).await
+        });
+    }
+
+    pub(super) async fn finished(&mut self, done: Finished) {
+        let Finished {
+            act,
+            outcome,
+            reply,
+        } = done;
+        match (act, outcome) {
+            (Act::Join(network), outcome) => self.joined(network, outcome, reply),
+            (Act::Hidden(name), outcome) => self.hidden_joined(&name, outcome, reply),
+            (Act::Wps, outcome) => self.wps_ended(outcome, reply),
+            (_, Ok(())) => reply.ok(json!({})),
+            (act, Err(error)) => {
+                log::info!("wifi: {error}");
+                let text = act.failure(&error);
+                self.acting.panel_error = Some(Expiring::lasting(text.clone(), ERROR_LASTS));
+                reply.err(CmdError::new("failed", text));
+            }
+        }
+        self.publish().await;
+    }
+
+    fn joined(&mut self, network: String, outcome: Result<(), CallError>, reply: Reply) {
+        let gave = self.acting.gave.take().as_deref() == Some(network.as_str());
+        if self.acting.joining.as_deref() == Some(network.as_str()) {
+            self.acting.joining = None;
+        }
+        let Err(error) = outcome else {
+            return reply.ok(json!({"joined": true}));
+        };
+        let name = error.short_name();
+        if !gave && QUIET_JOIN_ENDS.contains(&name) {
+            return reply.ok(json!({"joined": false}));
+        }
+        if gave && WRONG_PASSWORD_ENDS.contains(&name) {
+            return self.start_join(network, Some(WRONG_PASSWORD.into()), reply);
+        }
+        let Some(text) = join_failure(name) else {
+            return reply.ok(json!({"joined": true}));
+        };
+        log::info!("wifi: join {network}: {error}");
+        self.acting
+            .row_errors
+            .insert(network, Expiring::lasting(text.into(), ERROR_LASTS));
+        reply.ok(json!({"joined": false, "error": text}));
+    }
+
+    fn join_hidden(&mut self, cmd: Cmd, s: &Read) {
+        let name = text_arg(&cmd, "name")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if name.is_empty() {
+            return cmd.reply.err(missing("name"));
+        }
+        let Some(device) = s.device.clone() else {
+            return cmd.reply.err(CmdError::not_found("no Wi-Fi device".into()));
+        };
+        if self.acting.hidden.is_some() {
+            return cmd.reply.ok(json!({"joining": true}));
+        }
+        let password = text_arg(&cmd, "password").unwrap_or_default();
+        self.acting.hidden = Some((name.clone(), password));
+        self.acting.hidden_needs_password = false;
+        let conn = self.conn.clone();
+        let asked = name.clone();
+        self.spawn_call(Act::Hidden(name), cmd.reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: STATION,
+            };
+            bus_call::call(
+                &conn,
+                &target,
+                "ConnectHiddenNetwork",
+                &(asked,),
+                JOIN_WITHIN,
+            )
+            .await
+        });
+    }
+
+    fn hidden_joined(&mut self, name: &str, outcome: Result<(), CallError>, reply: Reply) {
+        self.acting.hidden = None;
+        let needs_password = std::mem::take(&mut self.acting.hidden_needs_password);
+        let Err(error) = outcome else {
+            return reply.ok(json!({}));
+        };
+        log::info!("wifi: hidden {name}: {error}");
+        let text = if needs_password {
+            NEEDS_PASSWORD.into()
+        } else {
+            Act::Hidden(name.into()).failure(&error)
+        };
+        reply.err(CmdError::new("failed", text));
+    }
+
+    fn wps(&mut self, cmd: Cmd, s: &Read) {
+        let Some(on) = cmd.args.get("on").and_then(Value::as_bool) else {
+            return cmd.reply.err(missing("on"));
+        };
+        let Some(device) = s.device.clone() else {
+            return cmd.reply.err(CmdError::not_found("no Wi-Fi device".into()));
+        };
+        if on && self.acting.wps {
+            return cmd.reply.ok(json!({"wps": true}));
+        }
+        let conn = self.conn.clone();
+        if !on {
+            return self.spawn_call(Act::StopWps, cmd.reply, async move {
+                let target = Target {
+                    service: IWD,
+                    path: &device,
+                    interface: WPS,
+                };
+                bus_call::call(&conn, &target, "Cancel", &(), CALL_WITHIN).await
+            });
+        }
+        self.acting.wps = true;
+        self.spawn_call(Act::Wps, cmd.reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: WPS,
+            };
+            bus_call::call(&conn, &target, "PushButton", &(), WPS_WITHIN).await
+        });
+    }
+
+    fn wps_ended(&mut self, outcome: Result<(), CallError>, reply: Reply) {
+        self.acting.wps = false;
+        match outcome {
+            Ok(()) => reply.ok(json!({})),
+            Err(error) if error.short_name() == "Aborted" => {
+                reply.err(CmdError::new("aborted", "WPS was stopped".into()));
+            }
+            Err(error) => {
+                log::info!("wifi: wps: {error}");
+                let text = Act::Wps.failure(&error);
+                self.acting.panel_error = Some(Expiring::lasting(text.clone(), ERROR_LASTS));
+                reply.err(CmdError::new("failed", text));
+            }
+        }
+    }
+
+    fn sign_in(&mut self, cmd: Cmd) {
+        self.portal_for = None;
+        self.ctx
+            .hub
+            .tell("spawn", "spawn.open", json!({"uri": SIGN_IN_URL}));
+        cmd.reply.ok(json!({}));
+    }
+
+    fn power(&mut self, cmd: Cmd, s: &Read) {
+        let Some(on) = cmd.args.get("on").and_then(Value::as_bool) else {
+            return cmd.reply.err(missing("on"));
+        };
+        let Some(device) = s.device.clone() else {
+            return cmd.reply.err(CmdError::not_found("no Wi-Fi device".into()));
+        };
+        let adapter = s.adapter.clone().filter(|_| on && !s.adapter_on);
+        if !on {
+            self.signals.clear();
+        }
+        let conn = self.conn.clone();
+        self.spawn_call(Act::Power, cmd.reply, async move {
+            if let Some(adapter) = adapter {
+                let target = Target {
+                    service: IWD,
+                    path: &adapter,
+                    interface: ADAPTER,
+                };
+                bus_call::set_flag(&conn, &target, "Powered", true, CALL_WITHIN).await?;
+            }
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: DEVICE,
+            };
+            bus_call::set_flag(&conn, &target, "Powered", on, CALL_WITHIN).await
+        });
+    }
+
+    pub(super) fn scan_quietly(&self, s: &Read) {
+        let Some(device) = s.device.clone() else {
+            return;
+        };
+        if OFFLINE.contains(&s.state.as_str()) {
+            return;
+        }
+        let conn = self.conn.clone();
+        self.ctx.spawn(async move {
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: STATION,
+            };
+            if let Err(error) = bus_call::call(&conn, &target, "Scan", &(), CALL_WITHIN).await {
+                log::debug!("wifi: scan: {error}");
+            }
+        });
+    }
+
+    fn disconnect(&self, cmd: Cmd, s: &Read) {
+        let Some(device) = s.device.clone() else {
+            return cmd.reply.err(CmdError::not_found("no Wi-Fi device".into()));
+        };
+        let conn = self.conn.clone();
+        self.spawn_call(Act::Disconnect, cmd.reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &device,
+                interface: STATION,
+            };
+            bus_call::call(&conn, &target, "Disconnect", &(), CALL_WITHIN).await
+        });
+    }
+
+    fn forget(&self, cmd: Cmd) {
+        let Some(known) = text_arg(&cmd, "known") else {
+            return cmd.reply.err(missing("known"));
+        };
+        let conn = self.conn.clone();
+        self.spawn_call(Act::Forget, cmd.reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &known,
+                interface: KNOWN,
+            };
+            bus_call::call(&conn, &target, "Forget", &(), CALL_WITHIN).await
+        });
+    }
+
+    fn autojoin(&self, cmd: Cmd) {
+        let (Some(known), Some(on)) = (
+            text_arg(&cmd, "known"),
+            cmd.args.get("on").and_then(Value::as_bool),
+        ) else {
+            return cmd.reply.err(missing("known and on"));
+        };
+        let conn = self.conn.clone();
+        self.spawn_call(Act::AutoJoin, cmd.reply, async move {
+            let target = Target {
+                service: IWD,
+                path: &known,
+                interface: KNOWN,
+            };
+            bus_call::set_flag(&conn, &target, "AutoConnect", on, CALL_WITHIN).await
+        });
+    }
+
+    pub(super) async fn agent_asks(&mut self, request: AgentRequest) {
+        match request {
+            AgentRequest::Passphrase { network, answer } => self.ask_passphrase(network, answer),
+            AgentRequest::Cancel => self.cancel_ask(),
+        }
+        self.publish().await;
+    }
+
+    fn ask_passphrase(&mut self, network: String, answer: Passphrase) {
+        if let Some((_, password)) = &self.acting.hidden {
+            if password.is_empty() {
+                self.acting.hidden_needs_password = true;
+                return tell_iwd(answer, Err(AgentError::Canceled("no password".into())));
+            }
+            return tell_iwd(answer, Ok(password.clone()));
+        }
+        let joining_another = self
+            .acting
+            .joining
+            .as_ref()
+            .is_some_and(|joining| *joining != network);
+        if self.panel == Panel::Hidden || joining_another {
+            return tell_iwd(answer, Err(AgentError::Canceled(NOT_NOW.into())));
+        }
+        self.cancel_ask();
+        let s = view::read(self.objs.as_ref(), &self.signals);
+        let name = s
+            .networks
+            .iter()
+            .find(|n| n.path == network)
+            .map(|n| n.name.as_str());
+        let fields = json!({"network": network, "name": name, "note": self.acting.ask_note});
+        let prompt = self
+            .ctx
+            .hub
+            .prompt_add(self.ctx.id, "wifi.passphrase", &fields);
+        self.acting.joining.get_or_insert_with(|| network.clone());
+        self.acting.asking = Some(Asking {
+            prompt,
+            network,
+            answer,
+        });
+    }
+
+    fn answer_prompt(&mut self, cmd: Cmd) {
+        let id = text_arg(&cmd, "id");
+        let Some(asking) = self
+            .acting
+            .asking
+            .take_if(|asking| Some(&asking.prompt) == id.as_ref())
+        else {
+            return cmd
+                .reply
+                .err(CmdError::not_found("no such question from iwd".into()));
+        };
+        let passphrase = text_arg(&cmd, "text").unwrap_or_default();
+        if passphrase.is_empty() {
+            self.acting.asking = Some(asking);
+            return cmd.reply.err(missing("text"));
+        }
+        self.ctx.hub.prompt_remove(&asking.prompt);
+        self.acting.gave = Some(asking.network);
+        tell_iwd(asking.answer, Ok(passphrase));
+        cmd.reply.ok(json!({}));
+    }
+
+    pub(super) fn cancel_ask(&mut self) {
+        let Some(asking) = self.acting.asking.take() else {
+            return;
+        };
+        self.ctx.hub.prompt_remove(&asking.prompt);
+        tell_iwd(asking.answer, Err(AgentError::Canceled(CANCELED.into())));
+    }
+
+    pub(super) fn register_agent(&self) {
+        if !self.ctx.opts.may_act(self.ctx.id) {
+            return;
+        }
+        let conn = self.conn.clone();
+        self.ctx.spawn(async move {
+            let target = Target {
+                service: IWD,
+                path: AGENT_MANAGER_PATH,
+                interface: AGENT_MANAGER,
+            };
+            let agent = ObjectPath::from_static_str_unchecked(AGENT_PATH);
+            match bus_call::call(&conn, &target, "RegisterAgent", &(agent,), CALL_WITHIN).await {
+                Err(error) if error.short_name() != "AlreadyExists" => {
+                    log::warn!("wifi: no password agent: {error}");
+                }
+                Ok(()) | Err(_) => {}
+            }
+        });
+    }
+}
