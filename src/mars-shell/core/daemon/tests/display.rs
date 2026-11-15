@@ -1,0 +1,393 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test stops at the first value it didn't expect, at the line that met it"
+)]
+
+pub mod common;
+
+use std::env;
+use std::fs;
+use std::os::unix::net::UnixDatagram;
+use std::path::{Path, PathBuf};
+use std::process;
+use std::time::Duration;
+
+use common::{Core, SHORT_WAIT, eventually, next, snap};
+use mars_core_proto::client::Client;
+use mars_core_proto::{FromCore, Role};
+use serde_json::{Value, json};
+
+fn scratch(name: &str) -> PathBuf {
+    let d = env::temp_dir().join(format!("mars-core-display-{}-{name}", process::id()));
+    fs::remove_dir_all(&d).unwrap_or_default();
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn write(p: &Path, text: &str) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, text).unwrap();
+}
+
+fn tree_text(root: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                let text = fs::read_to_string(&p).unwrap_or_default();
+                out.push((p, text));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn backlight(root: &Path) -> PathBuf {
+    root.join("sys/class/backlight/intel_backlight")
+}
+
+fn make_tree(root: &Path, run: &Path) {
+    let bl = backlight(root);
+    write(&bl.join("brightness"), "12\n");
+    write(&bl.join("max_brightness"), "400\n");
+    write(&bl.join("actual_brightness"), "12\n");
+    let second = root.join("sys/class/backlight/zz_other");
+    write(&second.join("brightness"), "1\n");
+    write(&second.join("max_brightness"), "1\n");
+    let led = root.join("sys/class/leds/samsung-galaxybook::kbd_backlight");
+    write(&led.join("brightness"), "2\n");
+    write(&led.join("max_brightness"), "3\n");
+    write(&run.join("mars-hyprsunset-off"), "");
+}
+
+fn assert_display_followed(core: &Core, root: &Path, run: &Path) {
+    let d = snap(&core.socket(), "display");
+    assert_eq!(
+        d,
+        json!({"backlight": {"device": "intel_backlight", "value": 12, "max": 400, "level": 0.03, "percent": 3},
+               "kbd": {"level": 2, "max": 3}, "nightlight": false})
+    );
+    write(&backlight(root).join("brightness"), "200\n");
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "display")["backlight"]["percent"] == 50
+    });
+    fs::remove_file(run.join("mars-hyprsunset-off")).unwrap();
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "display")["nightlight"] == true
+    });
+    write(&run.join("mars-hyprsunset-off"), "");
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "display")["nightlight"] == false
+    });
+}
+
+fn next_osd(ui: &mut Client) -> (String, Value) {
+    match next(ui, SHORT_WAIT) {
+        FromCore::Ev { ev, data } => (ev.into_owned(), data.into_owned()),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn assert_osd_pops_up(core: &Core, ui: &mut Client) {
+    let door = UnixDatagram::unbound().unwrap();
+    let send = |words: &[&str]| {
+        door.send_to(words.join("\0").as_bytes(), core.front())
+            .unwrap();
+    };
+    send(&["send", "osd", "volume", "up"]);
+    send(&["send", "osd", "brightness", "down"]);
+    send(&["send", "osd", "level", "x"]);
+    send(&[
+        "send",
+        "osd",
+        "show",
+        "night-light-symbolic",
+        "Night",
+        "light",
+        "on",
+    ]);
+    let (ev, data) = next_osd(ui);
+    assert_eq!(ev, "osd.show");
+    assert_eq!(
+        data,
+        json!({"kind": "message", "icon": "night-light-symbolic", "text": "Night light on"})
+    );
+    send(&[
+        "send",
+        "osd",
+        "level",
+        "keyboard-brightness-symbolic",
+        "2",
+        "3",
+    ]);
+    let (_, data) = next_osd(ui);
+    assert_eq!(data["steps"], 3);
+    assert_eq!(data["value"], json!(2.0 / 3.0));
+    ui.call("osd.level", json!({"icon": "k", "n": 1, "max": 20}))
+        .unwrap()
+        .unwrap();
+    let (_, data) = next_osd(ui);
+    assert_eq!(
+        (data["steps"].clone(), data["value"].clone()),
+        (json!(0), json!(0.05))
+    );
+}
+
+#[test]
+fn backlights_and_night_light_followed_osd_pops_up() {
+    let root = scratch("sys");
+    let run = scratch("run");
+    make_tree(&root, &run);
+    let before = tree_text(&root);
+    let core = Core::start_with(
+        &["--modules", "display,osd", "--observe"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
+        ],
+    );
+    assert_display_followed(&core, &root, &run);
+    let mut ui = core.client(Role::Ui);
+    ui.sub(&["osd"]).unwrap().unwrap();
+    assert_osd_pops_up(&core, &mut ui);
+    for (verb, args) in [
+        ("osd.volume", json!({"step": "up"})),
+        ("osd.brightness", json!({"step": "down"})),
+        ("osd.mic", json!({})),
+        ("osd.player", json!({"cmd": "next"})),
+        ("display.brightness", json!({"step": "up"})),
+        ("display.nightlight", json!({"on": true})),
+    ] {
+        assert_eq!(
+            ui.call(verb, args).unwrap().unwrap_err().code,
+            "denied",
+            "{verb}"
+        );
+    }
+    let mut want = before;
+    for (p, t) in &mut want {
+        if p.ends_with("intel_backlight/brightness") {
+            *t = "200\n".into();
+        }
+    }
+    assert_eq!(tree_text(&root), want);
+    drop(core);
+    fs::remove_dir_all(&root).unwrap();
+    fs::remove_dir_all(&run).unwrap();
+}
+
+fn brightness_from_the_panel_and_the_keys(root: &Path, ui: &mut Client, bin: &Path) {
+    ui.call("display.brightness", json!({"set": 0.5}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        common::calls(bin),
+        ["brightnessctl -q -d intel_backlight set 200"]
+    );
+    ui.call("display.brightness", json!({"set": 0.0}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        common::calls(bin)[1],
+        "brightnessctl -q -d intel_backlight set 4"
+    );
+    write(&backlight(root).join("brightness"), "12\n");
+    ui.call("osd.brightness", json!({"step": "up"}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        common::calls(bin)[2],
+        "brightnessctl -q -d intel_backlight --min-value=4 set +5%"
+    );
+    let (_, popup) = next_osd(ui);
+    assert_eq!(
+        popup,
+        json!({"kind": "level", "icon": "sun", "value": 0.25, "before": 0.03, "muted": false,
+               "push": 0, "number": true, "control": "brightness"})
+    );
+}
+
+fn night_light_toggles_only_when_it_changes(core: &Core, ui: &mut Client, bin: &Path) {
+    let before = common::calls(bin).len();
+    ui.call("display.nightlight", json!({"on": false}))
+        .unwrap()
+        .unwrap();
+    ui.call("display.nightlight", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || common::calls(bin).len() == before + 1);
+    assert_eq!(common::calls(bin)[before], "mars-toggle-hyprsunset ");
+    assert_eq!(snap(&core.socket(), "display")["nightlight"], false);
+}
+
+#[test]
+fn brightness_and_night_light_act_through_their_programs() {
+    let root = scratch("sys-act");
+    let run = scratch("run-act");
+    let bin = scratch("bin-act");
+    make_tree(&root, &run);
+    common::logging_script(
+        &bin,
+        "brightnessctl",
+        &format!(
+            "echo 100 > {}\n",
+            backlight(&root).join("brightness").display()
+        ),
+    );
+    common::logging_script(&bin, "mars-toggle-hyprsunset", "");
+    let core = Core::start_with(
+        &["--modules", "display,osd"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
+            ("PATH", bin.to_str().unwrap()),
+        ],
+    );
+    let mut ui = core.client(Role::Ui);
+    ui.sub(&["osd"]).unwrap().unwrap();
+    brightness_from_the_panel_and_the_keys(&root, &mut ui, &bin);
+    night_light_toggles_only_when_it_changes(&core, &mut ui, &bin);
+    drop(core);
+    for dir in [root, run, bin] {
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+const BOOSTED_FROM_100: [i64; 8] = [170, 231, 283, 325, 358, 381, 395, 400];
+const BACK_TO_100: [i64; 8] = [330, 269, 217, 175, 142, 119, 105, 100];
+
+fn fake_brightnessctl(bin: &Path, root: &Path) {
+    let file = backlight(root).join("brightness");
+    let body = format!(
+        "for word in \"$@\"; do last=$word; done\n\
+         case \"$3:$last\" in intel_backlight:*[!0-9]*) ;; intel_backlight:*) echo $last > {} ;; esac\n",
+        file.display()
+    );
+    common::logging_script(bin, "brightnessctl", &body);
+}
+
+fn calls_since(bin: &Path, from: usize) -> Vec<String> {
+    common::calls(bin)[from..].to_vec()
+}
+
+fn set_values(values: &[i64]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| format!("brightnessctl -q -d intel_backlight set {value}"))
+        .collect()
+}
+
+fn steps_and_keyboard(root: &Path, ui: &mut Client, bin: &Path) {
+    ui.call("display.brightness", json!({"step": "up"}))
+        .unwrap()
+        .unwrap();
+    ui.call("display.brightness", json!({"step": "-10"}))
+        .unwrap()
+        .unwrap();
+    write(&backlight(root).join("brightness"), "4\n");
+    ui.call("display.brightness", json!({"step": "down"}))
+        .unwrap()
+        .unwrap();
+    let wrong = ui.call("display.brightness", json!({"step": "x"})).unwrap();
+    assert_eq!(wrong.unwrap_err().code, "bad_request");
+    ui.call("display.kbd", json!({"level": 3}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        common::calls(bin),
+        [
+            "brightnessctl -q -d intel_backlight --min-value=4 set +5%",
+            "brightnessctl -q -d intel_backlight --min-value=4 set 10%-",
+            "brightnessctl -q -d samsung-galaxybook::kbd_backlight set 3",
+        ]
+    );
+}
+
+fn boost_goes_up_and_back(root: &Path, ui: &mut Client, bin: &Path) {
+    write(&backlight(root).join("brightness"), "100\n");
+    let from = common::calls(bin).len();
+    ui.call("display.boost", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || calls_since(bin, from).len() == 8);
+    assert_eq!(calls_since(bin, from), set_values(&BOOSTED_FROM_100));
+    ui.call("display.boost", json!({"on": false}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || calls_since(bin, from).len() == 16);
+    assert_eq!(calls_since(bin, from)[8..], set_values(&BACK_TO_100));
+}
+
+fn boost_leaves_a_brightness_set_meanwhile(root: &Path, ui: &mut Client, bin: &Path) {
+    let from = common::calls(bin).len();
+    ui.call("display.boost", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || calls_since(bin, from).len() == 8);
+    write(&backlight(root).join("brightness"), "250\n");
+    ui.call("display.boost", json!({"on": false}))
+        .unwrap()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(calls_since(bin, from).len(), 8);
+}
+
+fn boost_ends_when_the_ui_goes(core: &Core, root: &Path, bin: &Path) {
+    write(&backlight(root).join("brightness"), "100\n");
+    let from = common::calls(bin).len();
+    let mut ui = core.client(Role::Ui);
+    ui.call("ui.shown", json!({"surfaces": ["lightbox"]}))
+        .unwrap()
+        .unwrap();
+    ui.call("display.boost", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    eventually(SHORT_WAIT, || calls_since(bin, from).len() == 8);
+    drop(ui);
+    eventually(SHORT_WAIT, || calls_since(bin, from).len() == 16);
+    assert_eq!(calls_since(bin, from)[8..], set_values(&BACK_TO_100));
+}
+
+#[test]
+fn steps_keyboard_light_and_the_lightbox_boost() {
+    let root = scratch("sys-boost");
+    let run = scratch("run-boost");
+    let bin = scratch("bin-boost");
+    make_tree(&root, &run);
+    fake_brightnessctl(&bin, &root);
+    let core = Core::start_with(
+        &["--modules", "display"],
+        &[
+            ("MARS_SYSROOT", root.to_str().unwrap()),
+            ("XDG_RUNTIME_DIR", run.to_str().unwrap()),
+            ("PATH", format!("{}:/usr/bin", bin.display()).as_str()),
+        ],
+    );
+    let mut ui = core.client(Role::Ui);
+    steps_and_keyboard(&root, &mut ui, &bin);
+    boost_goes_up_and_back(&root, &mut ui, &bin);
+    boost_leaves_a_brightness_set_meanwhile(&root, &mut ui, &bin);
+    drop(ui);
+    boost_ends_when_the_ui_goes(&core, &root, &bin);
+    let observing = Core::start_with(
+        &["--modules", "display", "--observe"],
+        &[("MARS_SYSROOT", root.to_str().unwrap())],
+    );
+    let mut ui = observing.client(Role::Ui);
+    for (verb, args) in [
+        ("display.boost", json!({"on": true})),
+        ("display.kbd", json!({"level": 1})),
+        ("display.brightness", json!({"step": "up"})),
+    ] {
+        assert_eq!(ui.call(verb, args).unwrap().unwrap_err().code, "denied");
+    }
+    drop((core, observing));
+    for dir in [root, run, bin] {
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -1,0 +1,211 @@
+use std::time::Duration;
+
+use serde_json::Value;
+use serde_json::json;
+
+use crate::modules::display::Backlight;
+use crate::modules::display::Direction;
+use crate::modules::display::Step;
+use crate::modules::display::Stepped;
+use crate::modules::display::step_command;
+use crate::util::py;
+
+const VOLUME_AT_TOP: f64 = 0.995;
+const VOLUME_AT_BOTTOM: f64 = 0.005;
+const PLAYER_STATUS_SETTLE: Duration = Duration::from_millis(50);
+const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
+const MOST_LEVEL_STEPS_DRAWN: i64 = 12;
+
+pub(super) const ACTIONS: [&str; 6] = ["volume", "mic", "brightness", "player", "show", "level"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Device {
+    Sink,
+    Source,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum MuteChange {
+    Toggle,
+    To(bool),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) enum BacklightReading {
+    Missing,
+    Unreadable,
+    Read(Backlight),
+}
+
+pub(super) trait World {
+    fn level(&mut self, device: Device) -> (f64, bool);
+    fn nudge(&mut self, device: Device, delta: f64);
+    fn set_muted(&mut self, device: Device, change: MuteChange);
+    fn backlight(&mut self) -> BacklightReading;
+    fn brightnessctl(&mut self, args: &[String]);
+    fn player(&mut self, command: &str);
+    fn player_playing(&mut self) -> bool;
+    fn player_title(&mut self) -> String;
+    fn sleep(&mut self, pause: Duration);
+    fn show(&mut self, popup: Value);
+}
+
+fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
+    let (before, muted) = world.level(Device::Sink);
+    let mut push = 0;
+    if arg == "mute" {
+        world.set_muted(Device::Sink, MuteChange::Toggle);
+    } else {
+        let step = Step::parse(arg)?;
+        let up = step.direction == Direction::Up;
+        if up && before >= VOLUME_AT_TOP {
+            push = 1;
+        } else if !up && before <= VOLUME_AT_BOTTOM {
+            push = -1;
+        } else {
+            let share = step.percent as f64 / 100.0;
+            world.nudge(Device::Sink, if up { share } else { -share });
+        }
+        if up && muted {
+            world.set_muted(Device::Sink, MuteChange::To(false));
+        }
+    }
+    let (value, muted) = world.level(Device::Sink);
+    world.show(json!({
+        "kind": "level", "icon": "speaker", "value": value, "before": before, "muted": muted,
+        "push": push, "number": true, "control": "volume",
+    }));
+    Some(())
+}
+
+fn mic(world: &mut dyn World) {
+    world.set_muted(Device::Source, MuteChange::Toggle);
+    let (_, muted) = world.level(Device::Source);
+    if muted {
+        world.show(message("microphone-disabled-symbolic", "Microphone off"));
+    } else {
+        world.show(message("audio-input-microphone-symbolic", "Microphone on"));
+    }
+}
+
+fn brightness(arg: &str, world: &mut dyn World) -> Option<()> {
+    let backlight = match world.backlight() {
+        BacklightReading::Missing => return Some(()),
+        BacklightReading::Unreadable => return None,
+        BacklightReading::Read(backlight) => backlight,
+    };
+    let step = Step::parse(arg)?;
+    let push = match step_command(&backlight, step) {
+        Stepped::AtTop => 1,
+        Stepped::AtFloor => -1,
+        Stepped::Brightnessctl(args) => {
+            world.brightnessctl(&args);
+            0
+        }
+    };
+    let Backlight {
+        brightness: now,
+        max_brightness: top,
+        ..
+    } = backlight;
+    let BacklightReading::Read(after) = world.backlight() else {
+        return None;
+    };
+    if top == 0 {
+        return None;
+    }
+    world.show(json!({
+        "kind": "level", "icon": "sun", "value": after.brightness as f64 / top as f64,
+        "before": now as f64 / top as f64, "muted": false, "push": push, "number": true,
+        "control": "brightness",
+    }));
+    Some(())
+}
+
+fn message(icon: &str, text: &str) -> Value {
+    json!({"kind": "message", "icon": icon, "text": text})
+}
+
+fn player_title(world: &mut dyn World) -> String {
+    py::strip(&world.player_title()).to_string()
+}
+
+fn play_pause(world: &mut dyn World) {
+    world.sleep(PLAYER_STATUS_SETTLE);
+    let playing = world.player_playing();
+    let icon = if playing {
+        "media-playback-start-symbolic"
+    } else {
+        "media-playback-pause-symbolic"
+    };
+    let title = player_title(world);
+    let text = match (title.is_empty(), playing) {
+        (false, _) => title.as_str(),
+        (true, true) => "Playing",
+        (true, false) => "Paused",
+    };
+    world.show(message(icon, text));
+}
+
+fn player(arg: &str, world: &mut dyn World) {
+    world.player(arg);
+    if arg == "play-pause" {
+        play_pause(world);
+        return;
+    }
+    let (icon, label) = match arg {
+        "next" => ("media-skip-forward-symbolic", "Next"),
+        "previous" => ("media-skip-backward-symbolic", "Previous"),
+        other => ("media-playback-start-symbolic", other),
+    };
+    world.show(message(icon, label));
+    world.sleep(PLAYER_TRACK_SETTLE);
+    let title = player_title(world);
+    if !title.is_empty() {
+        world.show(message(icon, &title));
+    }
+}
+
+fn level(icon: &str, n: &str, top: &str) -> Option<Value> {
+    let n = py::int(n)?;
+    let top = 1.max(py::int(top)?);
+    let steps = if top <= MOST_LEVEL_STEPS_DRAWN {
+        top
+    } else {
+        0
+    };
+    Some(json!({
+        "kind": "level", "icon": icon, "value": n as f64 / top as f64, "before": null,
+        "muted": false, "push": 0, "number": false, "steps": steps,
+    }))
+}
+
+#[must_use]
+pub(super) fn changes_only_the_screen(name: &str) -> bool {
+    matches!(name, "show" | "level")
+}
+
+pub(super) fn act(args: &[String], world: &mut dyn World) {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = match words.as_slice() {
+        ["volume", arg] => volume(arg, world),
+        ["mic"] | ["mic", _] => {
+            mic(world);
+            Some(())
+        }
+        ["brightness", arg] => brightness(arg, world),
+        ["player", arg] => {
+            player(arg, world);
+            Some(())
+        }
+        ["show", icon, text @ ..] => {
+            world.show(message(icon, &text.join(" ")));
+            Some(())
+        }
+        ["level", icon, n, top] => level(icon, n, top).map(|popup| world.show(popup)),
+        _ => None,
+    };
+    if done.is_none() {
+        log::info!("osd: {}: refused (wrong arguments)", words.join(" "));
+    }
+}

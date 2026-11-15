@@ -1,0 +1,309 @@
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+use jiff::tz::TimeZone;
+use rustix::time::ClockId;
+use serde_json::{Map, Value, json};
+use tokio::time::Instant;
+
+use super::boost::Boost;
+use super::info::{self, Eta, HISTORY_SPAN, Info, ReadTime};
+use super::sys::{self, Charger, Sys};
+use super::view;
+use super::watch::{Daemon, Notice, Woke, World, WriteError};
+use crate::hub::Hub;
+use crate::util::{mono, now_s, sleep_until};
+
+const HISTORY: &str = "power-history.jsonl";
+const HEALTH: &str = "power-health.jsonl";
+const URGENCY_NORMAL: i64 = 1;
+const URGENCY_CRITICAL: i64 = 2;
+const LONGEST_WAIT: Duration = Duration::from_hours(1);
+const NANOSECONDS_PER_SECOND: f64 = 1e9;
+
+#[derive(Clone)]
+pub(super) enum Effects {
+    Act(Hub),
+    LogOnly,
+}
+
+pub(super) struct Machine {
+    sys: Arc<Sys>,
+    eta: Eta,
+    tz: TimeZone,
+    effects: Effects,
+    panel_shown: bool,
+}
+
+fn boot_seconds() -> f64 {
+    let t = rustix::time::clock_gettime(ClockId::Boottime);
+    t.tv_sec as f64 + t.tv_nsec as f64 / NANOSECONDS_PER_SECOND
+}
+
+impl Machine {
+    fn acting(&self) -> Option<&Hub> {
+        match &self.effects {
+            Effects::Act(hub) => Some(hub),
+            Effects::LogOnly => None,
+        }
+    }
+
+    fn append(&self, name: &str, entry: &Value) {
+        if self.acting().is_none() {
+            return log::info!("power (observing): would add to {name}: {entry}");
+        }
+        let appended = fs::create_dir_all(&self.sys.state_dir).and_then(|()| {
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(self.sys.state_file(name))?;
+            writeln!(file, "{entry}")
+        });
+        if let Err(e) = appended {
+            log::warn!("power: {name}: {e}");
+        }
+    }
+
+    fn rewrite_history(&self, keep: &[Value]) -> std::io::Result<()> {
+        let path = self.sys.state_file(HISTORY);
+        let temporary = path.with_extension("tmp");
+        let mut text = String::new();
+        for sample in keep {
+            text.push_str(&sample.to_string());
+            text.push('\n');
+        }
+        fs::create_dir_all(&self.sys.state_dir)?;
+        fs::write(&temporary, text)?;
+        fs::rename(&temporary, &path)
+    }
+}
+
+impl World for Machine {
+    fn mono(&self) -> f64 {
+        mono()
+    }
+    fn boot(&self) -> f64 {
+        boot_seconds()
+    }
+    fn wall(&self) -> f64 {
+        now_s()
+    }
+    fn today(&self) -> String {
+        view::today(now_s(), &self.tz).to_string()
+    }
+    fn on_ac(&mut self) -> bool {
+        self.sys.on_ac()
+    }
+    fn battery_info(&mut self) -> Option<Info> {
+        let at = ReadTime {
+            mono: mono(),
+            wall: now_s(),
+        };
+        info::battery_info(&self.sys, &mut self.eta, at)
+    }
+    fn load_state(&mut self) -> Map<String, Value> {
+        self.sys.load_state()
+    }
+    fn health_last_day(&mut self) -> Option<Value> {
+        self.sys
+            .load_jsonl(HEALTH)
+            .last()
+            .and_then(|e| e.get("d"))
+            .cloned()
+    }
+    fn limit_path(&mut self) -> Option<PathBuf> {
+        self.sys.limit_path()
+    }
+    fn number_or_minus_one(&mut self, path: &Path) -> i64 {
+        sys::num(path, -1)
+    }
+    fn profile(&mut self) -> String {
+        self.sys.profile()
+    }
+    fn profile_choices(&mut self) -> Vec<String> {
+        self.sys.profile_choices()
+    }
+    fn charger(&mut self) -> Option<Charger> {
+        self.sys.charger()
+    }
+    fn deep_sleep_seconds(&mut self) -> Option<f64> {
+        self.sys.deep_sleep_seconds()
+    }
+    fn panel_open(&mut self) -> bool {
+        self.panel_shown
+    }
+    fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError> {
+        if self.acting().is_none() {
+            log::info!(
+                "power (observing): would write {value} to {}",
+                path.display()
+            );
+            return Ok(());
+        }
+        fs::write(path, value).map_err(|e| WriteError::from_io(&e))
+    }
+    fn write_profile(&mut self, profile: &str) -> Result<(), WriteError> {
+        let path = self.sys.path(sys::PROFILE);
+        self.write(&path, profile)
+    }
+    fn save_state(&mut self, changes: Map<String, Value>) {
+        if self.acting().is_none() {
+            return log::info!("power (observing): would save {}", Value::Object(changes));
+        }
+        let changes = changes
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        if let Err(e) = self.sys.save_state(changes) {
+            log::warn!("power: power.json: {e}");
+        }
+    }
+    fn append_history(&mut self, entry: Value) {
+        self.append(HISTORY, &entry);
+    }
+    fn append_health(&mut self, entry: Value) {
+        self.append(HEALTH, &entry);
+    }
+    fn trim_history(&mut self) {
+        if self.acting().is_none() {
+            return;
+        }
+        let keep = self.sys.load_history(HISTORY_SPAN * 2, now_s());
+        if let Err(e) = self.rewrite_history(&keep) {
+            log::warn!("power: {HISTORY}: {e}");
+        }
+    }
+    fn notify(&mut self, notice: &Notice) {
+        let urgency = if notice.urgency == "critical" {
+            URGENCY_CRITICAL
+        } else {
+            URGENCY_NORMAL
+        };
+        let post = json!({"app": "Power", "summary": notice.title, "body": notice.body,
+                          "icon": notice.icon, "urgency": urgency, "key": notice.tag});
+        match self.acting() {
+            Some(hub) => drop(hub.tell("notify", "notify.post", post)),
+            None => log::info!("power (observing): would notify {post}"),
+        }
+    }
+    fn osd(&mut self, profile: &str) {
+        let Some(mode) = info::mode(profile) else {
+            return;
+        };
+        let popup = json!({"icon": mode.osd_icon, "text": mode.label});
+        match self.acting() {
+            Some(hub) => drop(hub.tell("osd", "osd.show", popup)),
+            None => log::info!("power (observing): would show {popup}"),
+        }
+    }
+    fn run(&mut self, argv: &[&str]) -> String {
+        let Some((program, args)) = argv.split_first() else {
+            return String::new();
+        };
+        if self.acting().is_none() {
+            log::info!("power (observing): would run {}", argv.join(" "));
+            return String::new();
+        }
+        Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default()
+    }
+    fn log(&mut self, msg: &str) {
+        log::info!("power: {msg}");
+    }
+}
+
+pub(super) enum BoostEvent {
+    Input,
+    HoldRanOut,
+}
+
+pub(super) struct Background {
+    running: Option<(Daemon, Machine)>,
+    boost: Boost,
+}
+
+impl Background {
+    pub(super) async fn start(sys: Arc<Sys>, effects: Effects) -> anyhow::Result<Background> {
+        let boost = Boost::new(Arc::clone(&sys), &effects);
+        let mut machine = Machine {
+            sys,
+            eta: Eta::default(),
+            tz: TimeZone::try_system().unwrap_or(TimeZone::UTC),
+            effects,
+            panel_shown: false,
+        };
+        let running = tokio::task::spawn_blocking(move || {
+            let mut daemon = Daemon::new(&mut machine);
+            daemon.start(&mut machine);
+            (daemon, machine)
+        })
+        .await?;
+        let mut background = Background {
+            running: Some(running),
+            boost,
+        };
+        background.follow_profile().await;
+        Ok(background)
+    }
+
+    fn daemon(&self) -> &Daemon {
+        &self
+            .running
+            .as_ref()
+            .expect("the daemon is only out on the pool inside turn()")
+            .0
+    }
+
+    pub(super) fn due(&self) -> Instant {
+        let left = self.daemon().due - mono();
+        Instant::now() + Duration::from_secs_f64(left.clamp(0.0, LONGEST_WAIT.as_secs_f64()))
+    }
+
+    async fn follow_profile(&mut self) {
+        self.boost.rescan().await;
+        let profile = self.daemon().last_profile.clone();
+        self.boost.follow(&profile).await;
+    }
+
+    pub(super) async fn turn(&mut self, woke: Woke, panel_shown: bool) -> anyhow::Result<()> {
+        let (mut daemon, mut machine) = self
+            .running
+            .take()
+            .expect("turns are awaited one at a time");
+        machine.panel_shown = panel_shown;
+        let running = tokio::task::spawn_blocking(move || {
+            daemon.turn(&mut machine, woke);
+            (daemon, machine)
+        })
+        .await?;
+        self.running = Some(running);
+        self.follow_profile().await;
+        Ok(())
+    }
+
+    pub(super) async fn boost_event(&self) -> BoostEvent {
+        tokio::select! {
+            () = self.boost.first_input() => BoostEvent::Input,
+            () = sleep_until(self.boost.until()) => BoostEvent::HoldRanOut,
+        }
+    }
+
+    pub(super) async fn boosted(&mut self, event: BoostEvent) {
+        match event {
+            BoostEvent::Input => self.boost.acted().await,
+            BoostEvent::HoldRanOut => self.boost.hold_ran_out().await,
+        }
+        if let Some((daemon, machine)) = self.running.as_mut() {
+            daemon.woke(&*machine);
+        }
+    }
+}

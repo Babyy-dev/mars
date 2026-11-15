@@ -1,0 +1,156 @@
+use std::time::Duration;
+
+use serde_json::Value;
+use serde_json::json;
+
+use super::actions;
+use super::actions::BacklightReading;
+use super::actions::Device;
+use super::actions::MuteChange;
+use super::actions::World;
+use crate::modules::display::Backlight;
+
+const GOLDENS: &str = include_str!("../../../../goldens/osd.jsonl");
+
+struct Recorded {
+    volume: f64,
+    muted: bool,
+    calls: Vec<Value>,
+    shown: Vec<Value>,
+    backlight: Option<Backlight>,
+    brightness_after_brightnessctl: i64,
+    status: String,
+    title: String,
+}
+
+fn device_name(device: Device) -> &'static str {
+    match device {
+        Device::Sink => "sink",
+        Device::Source => "source",
+    }
+}
+
+impl World for Recorded {
+    fn level(&mut self, _device: Device) -> (f64, bool) {
+        (self.volume, self.muted)
+    }
+    fn nudge(&mut self, device: Device, delta: f64) {
+        self.calls
+            .push(json!(["nudge", device_name(device), delta]));
+        self.volume = (self.volume + delta).clamp(0.0, 1.0);
+    }
+    fn set_muted(&mut self, device: Device, change: MuteChange) {
+        let muted = match change {
+            MuteChange::Toggle => None,
+            MuteChange::To(muted) => Some(muted),
+        };
+        self.calls
+            .push(json!(["set_muted", device_name(device), muted]));
+        self.muted = muted.unwrap_or(!self.muted);
+    }
+    fn backlight(&mut self) -> BacklightReading {
+        self.backlight
+            .clone()
+            .map_or(BacklightReading::Missing, BacklightReading::Read)
+    }
+    fn brightnessctl(&mut self, args: &[String]) {
+        let mut call = vec![Value::from("brightnessctl")];
+        call.extend(args.iter().map(|a| Value::from(a.clone())));
+        self.calls.push(Value::Array(call));
+        if let Some(backlight) = &mut self.backlight {
+            backlight.brightness = self.brightness_after_brightnessctl;
+        }
+    }
+    fn player(&mut self, command: &str) {
+        self.calls.push(json!([command]));
+    }
+    fn player_playing(&mut self) -> bool {
+        self.calls.push(json!(["status"]));
+        self.status == "Playing"
+    }
+    fn player_title(&mut self) -> String {
+        self.calls
+            .push(json!(["metadata", "--format", "{{title}}"]));
+        format!("{}\n", self.title)
+    }
+    fn sleep(&mut self, _pause: Duration) {}
+    fn show(&mut self, popup: Value) {
+        self.shown.push(popup);
+    }
+}
+
+fn recorded_world(case: &Value) -> Recorded {
+    Recorded {
+        volume: case["vol"].as_f64().unwrap_or(0.0),
+        muted: case["muted"].as_bool().unwrap_or(false),
+        calls: Vec::new(),
+        shown: Vec::new(),
+        backlight: case["device"].as_str().map(|name| Backlight {
+            name: name.to_string(),
+            brightness: case["now"].as_i64().unwrap(),
+            max_brightness: case["top"].as_i64().unwrap(),
+        }),
+        brightness_after_brightnessctl: case["after_run"].as_i64().unwrap_or(0),
+        status: case["status"].as_str().unwrap_or("").to_string(),
+        title: case["title"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+#[test]
+fn actions_against_their_python() {
+    let mut cases = 0;
+    let mut popups = 0;
+    for line in GOLDENS.lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        if case["case"] == "percent" {
+            continue;
+        }
+        assert!(case.get("raised").is_none(), "{case}");
+        let args: Vec<String> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap().to_string())
+            .collect();
+        let mut world = recorded_world(&case);
+        actions::act(&args, &mut world);
+        let got = world.shown.clone();
+        assert_eq!(Value::Array(got.clone()), case["shows"], "{case}");
+        if let Some(calls) = case.get("calls") {
+            assert_eq!(Value::Array(world.calls.clone()), *calls, "{case}");
+        }
+        if let Some(after) = case.get("after") {
+            assert_eq!(json!([world.volume, world.muted]), *after, "{case}");
+        }
+        cases += 1;
+        popups += got.len();
+    }
+    assert!(cases > 1000 && popups > 800, "{cases} {popups}");
+}
+
+#[test]
+fn the_launchers_brightness_percent_and_the_floor() {
+    let mut cases = 0;
+    for line in GOLDENS.lines() {
+        let case: Value = serde_json::from_str(line).unwrap();
+        if case["case"] != "percent" {
+            continue;
+        }
+        let level = case["level"].as_i64().unwrap();
+        let top = case["top"].as_i64().unwrap();
+        assert_eq!(
+            json!(crate::modules::display::percent(level, top)),
+            case["out"],
+            "{case}"
+        );
+        if top > 0 {
+            assert_eq!(
+                json!(crate::modules::display::floor_of(top)),
+                case["floor"],
+                "{case}"
+            );
+        }
+        cases += 1;
+    }
+    assert!(cases > 30, "{cases}");
+}

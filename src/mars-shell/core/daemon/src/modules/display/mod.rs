@@ -1,0 +1,368 @@
+mod backlight;
+mod boost;
+
+#[cfg(test)]
+pub(crate) use backlight::floor_of;
+pub(crate) use backlight::{
+    Backlight, Direction, Step, Stepped, brightnessctl, read_first, step_command,
+};
+
+use std::fs::File;
+use std::io;
+use std::io::Read;
+use std::io::Seek;
+use std::os::fd::OwnedFd;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use mars_core_proto::Kind;
+use serde_json::Value;
+use serde_json::json;
+use tokio::io::Interest;
+use tokio::io::unix::AsyncFd;
+
+use crate::mailbox::Cmd;
+use crate::mailbox::CmdError;
+use crate::module::BoxFuture;
+use crate::module::Ctx;
+use crate::module::Module;
+use crate::util;
+use crate::util::inotify;
+use crate::util::inotify::Inotify;
+use crate::util::inotify::Watch;
+use crate::util::py;
+use backlight::BacklightError;
+use backlight::first_backlight;
+use backlight::read_int;
+use backlight::sysroot;
+use boost::Boost;
+
+const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
+const NIGHT_LIGHT_OFF_FLAG: &str = "mars-hyprsunset-off";
+const NIGHT_LIGHT_TOGGLE: &str = "mars-toggle-hyprsunset";
+const LOOK_FOR_BACKLIGHT_EVERY: Duration = Duration::from_secs(30);
+const VERBS: [&str; 4] = [
+    "display.brightness",
+    "display.nightlight",
+    "display.kbd",
+    "display.boost",
+];
+
+pub(super) struct Display;
+
+impl Module for Display {
+    fn id(&self) -> &'static str {
+        "display"
+    }
+
+    fn topics(&self) -> Vec<(String, Kind)> {
+        vec![("display".into(), Kind::State)]
+    }
+
+    fn run(&self, ctx: Ctx) -> BoxFuture {
+        Box::pin(async move { run(ctx).await })
+    }
+}
+
+fn runtime_dir() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
+}
+
+#[must_use]
+pub(super) fn percent(level: i64, top: i64) -> Option<i64> {
+    (top != 0).then(|| py::round(100.0 * level as f64 / top as f64))
+}
+
+fn keyboard_led(root: &Path) -> PathBuf {
+    root.join("sys/class/leds").join(KBD_LED)
+}
+
+fn backlight_state(dev: &Path) -> Option<Value> {
+    let value = read_int(&dev.join("brightness"))?;
+    let top = read_int(&dev.join("max_brightness"))?;
+    let name = dev.file_name()?.to_string_lossy().into_owned();
+    let level = if top > 0 {
+        value as f64 / top as f64
+    } else {
+        0.0
+    };
+    Some(json!({
+        "device": name, "value": value, "max": top, "level": level, "percent": percent(value, top),
+    }))
+}
+
+fn keyboard_state(led: &Path) -> Option<Value> {
+    let level = read_int(&led.join("brightness"))?;
+    let top = read_int(&led.join("max_brightness"))?;
+    Some(json!({"level": level, "max": top}))
+}
+
+fn read(root: &Path, runtime: &Path) -> Value {
+    json!({
+        "backlight": first_backlight(root).and_then(|dev| backlight_state(&dev)),
+        "kbd": keyboard_state(&keyboard_led(root)),
+        "nightlight": night_light_is_on(runtime),
+    })
+}
+
+async fn read_off_the_loop(root: &Path, runtime: &Path) -> anyhow::Result<Value> {
+    let (root, runtime) = (root.to_path_buf(), runtime.to_path_buf());
+    Ok(tokio::task::spawn_blocking(move || read(&root, &runtime)).await?)
+}
+
+fn read_to_rearm(file: &mut File) {
+    let mut text = String::new();
+    drop(file.read_to_string(&mut text));
+}
+
+struct KernelNotified {
+    file: File,
+    fd: AsyncFd<OwnedFd>,
+}
+
+impl KernelNotified {
+    fn open(path: &Path) -> io::Result<KernelNotified> {
+        let mut file = File::open(path)?;
+        read_to_rearm(&mut file);
+        let dup: OwnedFd = file.try_clone()?.into();
+        // SAFETY: the OwnedFd stays open and keeps its number for as long as the AsyncFd owns it
+        let fd = unsafe { AsyncFd::register_with_interest(dup, Interest::PRIORITY)? };
+        Ok(KernelNotified { file, fd })
+    }
+
+    async fn changed(&mut self) -> io::Result<()> {
+        let mut guard = self.fd.ready(Interest::PRIORITY).await?;
+        if self.file.rewind().is_ok() {
+            read_to_rearm(&mut self.file);
+        }
+        guard.clear_ready();
+        Ok(())
+    }
+}
+
+async fn changed(attribute: &mut Option<KernelNotified>) -> io::Result<()> {
+    match attribute {
+        Some(attribute) => attribute.changed().await,
+        None => std::future::pending().await,
+    }
+}
+
+struct Watches {
+    backlight: Option<PathBuf>,
+    backlight_changed: Option<KernelNotified>,
+    keyboard_changed: Option<KernelNotified>,
+    backlight_file_wds: Vec<i32>,
+}
+
+impl Watches {
+    fn open(root: &Path, ino: &Inotify) -> Watches {
+        let backlight = first_backlight(root);
+        let backlight_changed = backlight
+            .as_ref()
+            .and_then(|dev| KernelNotified::open(&dev.join("actual_brightness")).ok());
+        let keyboard_changed =
+            KernelNotified::open(&keyboard_led(root).join("brightness_hw_changed")).ok();
+        let backlight_file_wds = if backlight_changed.is_none() {
+            backlight
+                .iter()
+                .filter_map(|dev| {
+                    ino.add(&dev.join("brightness"), Watch::CLOSE_WRITE | Watch::MODIFY)
+                        .ok()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Watches {
+            backlight,
+            backlight_changed,
+            keyboard_changed,
+            backlight_file_wds,
+        }
+    }
+
+    fn close(self, ino: &Inotify) {
+        for wd in self.backlight_file_wds {
+            ino.remove(wd);
+        }
+    }
+}
+
+fn night_light_is_on(runtime: &Path) -> bool {
+    !runtime.join(NIGHT_LIGHT_OFF_FLAG).exists()
+}
+
+async fn off_the_loop<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, BacklightError> + Send + 'static,
+) -> Result<T, CmdError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| CmdError::new("internal", e.to_string()))?
+        .map_err(|e| CmdError::new("failed", e.to_string()))
+}
+
+async fn change_brightness(args: &Value) -> Result<Value, CmdError> {
+    if let Some(share) = args.get("set").and_then(Value::as_f64) {
+        off_the_loop(move || backlight::set_share(share)).await?;
+        return Ok(json!({}));
+    }
+    let step = args
+        .get("step")
+        .and_then(Value::as_str)
+        .and_then(Step::parse)
+        .ok_or_else(|| {
+            CmdError::bad_request(
+                "set: a share of full brightness, or step: up, down, +N or -N".into(),
+            )
+        })?;
+    off_the_loop(move || backlight::step(step)).await?;
+    Ok(json!({}))
+}
+
+async fn set_keyboard(args: &Value) -> Result<Value, CmdError> {
+    let level = args
+        .get("level")
+        .and_then(Value::as_i64)
+        .filter(|level| *level >= 0)
+        .ok_or_else(|| CmdError::bad_request("level: the keyboard light's step".into()))?;
+    let set: Vec<String> = ["-q", "-d", KBD_LED, "set"]
+        .map(String::from)
+        .into_iter()
+        .chain([level.to_string()])
+        .collect();
+    off_the_loop(move || brightnessctl(&set)).await?;
+    Ok(json!({}))
+}
+
+async fn boost(args: &Value, boost: &mut Boost) -> Result<Value, CmdError> {
+    let on = args
+        .get("on")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
+    let backlight = off_the_loop(read_first).await?;
+    match (on, &backlight) {
+        (true, Some(backlight)) => boost.up(backlight),
+        (true, None) => {}
+        (false, _) => boost.down(backlight.as_ref()),
+    }
+    Ok(json!({}))
+}
+
+async fn take_boost_step(boost: &mut Boost) {
+    let Some(value) = boost.take_step() else {
+        return;
+    };
+    let written = off_the_loop(move || match read_first()? {
+        Some(backlight) => backlight::set_value(&backlight, value),
+        None => Ok(()),
+    })
+    .await;
+    if let Err(error) = written {
+        log::warn!("display: the lightbox's brightness: {}", error.msg);
+    }
+}
+
+async fn ui_went_away(ctx: &Ctx, boost: &mut Boost) {
+    let ui_connected = ctx
+        .hub
+        .get("ui.shown")
+        .is_some_and(|shown| shown["ui"] == true);
+    if ui_connected || !boost.is_up() {
+        return;
+    }
+    match off_the_loop(read_first).await {
+        Ok(backlight) => boost.down(backlight.as_ref()),
+        Err(error) => log::warn!("display: putting the brightness back: {}", error.msg),
+    }
+}
+
+fn set_night_light(args: &Value, runtime: &Path) -> Result<Value, CmdError> {
+    let on = args
+        .get("on")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
+    if on != night_light_is_on(runtime) {
+        let mut toggle = std::process::Command::new(NIGHT_LIGHT_TOGGLE);
+        toggle
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        util::spawn_detached(toggle)
+            .map_err(|e| CmdError::new("failed", format!("{NIGHT_LIGHT_TOGGLE}: {e}")))?;
+    }
+    Ok(json!({}))
+}
+
+async fn answer_command(
+    ctx: &Ctx,
+    cmd: &Cmd,
+    runtime: &Path,
+    lightbox: &mut Boost,
+) -> Result<Value, CmdError> {
+    let verb = cmd.verb.as_str();
+    if !VERBS.contains(&verb) {
+        return Err(CmdError::unknown(format!("no command {verb}")));
+    }
+    ctx.acting()?;
+    match verb {
+        "display.brightness" => change_brightness(&cmd.args).await,
+        "display.nightlight" => set_night_light(&cmd.args, runtime),
+        "display.kbd" => set_keyboard(&cmd.args).await,
+        _ => boost(&cmd.args, lightbox).await,
+    }
+}
+
+async fn run(ctx: Ctx) -> anyhow::Result<()> {
+    let root = sysroot();
+    let runtime = runtime_dir();
+    let ino = Inotify::new()?;
+    let night_light_wd = ino.add(&runtime, inotify::dir_changes()).ok();
+    let mut lightbox = Boost::default();
+    let mut ui = ctx.hub.follow(&["ui.shown"]);
+    loop {
+        let mut watches = Watches::open(&root, &ino);
+        ctx.state("display", read_off_the_loop(&root, &runtime).await?);
+        loop {
+            tokio::select! {
+                r = changed(&mut watches.backlight_changed) => if r.is_err() { break },
+                r = changed(&mut watches.keyboard_changed) => if r.is_err() {
+                    watches.keyboard_changed = None;
+                },
+                events = ino.events() => {
+                    let events = events?;
+                    let relevant = events.iter().any(|e| {
+                        (Some(e.wd) == night_light_wd
+                            && e.name.as_deref() == Some(NIGHT_LIGHT_OFF_FLAG))
+                            || watches.backlight_file_wds.contains(&e.wd)
+                    });
+                    if !relevant {
+                        continue;
+                    }
+                }
+                () = tokio::time::sleep(LOOK_FOR_BACKLIGHT_EVERY), if watches.backlight.is_none() => break,
+                () = util::sleep_until(lightbox.next_step_at()) => {
+                    take_boost_step(&mut lightbox).await;
+                    continue;
+                }
+                _ = ui.changed_topics() => {
+                    ui_went_away(&ctx, &mut lightbox).await;
+                    continue;
+                }
+                cmd = ctx.cmd() => {
+                    let reply = answer_command(&ctx, &cmd, &runtime, &mut lightbox).await;
+                    if reply.is_ok() {
+                        ctx.state("display", read_off_the_loop(&root, &runtime).await?);
+                    }
+                    cmd.reply.send(reply);
+                    continue;
+                }
+            }
+            ctx.state("display", read_off_the_loop(&root, &runtime).await?);
+        }
+        watches.close(&ino);
+    }
+}
