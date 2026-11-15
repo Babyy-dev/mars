@@ -1,0 +1,91 @@
+use std::io;
+use std::io::Read;
+use std::io::Write;
+use std::os::unix::net::UnixStream as BlockingUnixStream;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use serde_json::Value;
+use tokio::io::AsyncReadExt;
+use tokio::io::AsyncWriteExt;
+use tokio::net::UnixStream;
+
+const QUERY_TIMEOUT: Duration = Duration::from_millis(500);
+const QUERY_SOCKET: &str = ".socket.sock";
+const EVENT_SOCKET: &str = ".socket2.sock";
+
+fn instance_dir() -> io::Result<PathBuf> {
+    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not in Hyprland"))?;
+    Ok(mars_core_proto::paths::runtime_dir()
+        .join("hypr")
+        .join(signature))
+}
+
+fn json_request(what: &str) -> String {
+    format!("j/{what}")
+}
+
+fn parse_answer(what: &str, bytes: &[u8]) -> io::Result<Value> {
+    serde_json::from_slice(bytes)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("j/{what}: {e}")))
+}
+
+async fn request(text: &str) -> io::Result<Vec<u8>> {
+    let socket = instance_dir()?.join(QUERY_SOCKET);
+    let ask = async {
+        let mut stream = UnixStream::connect(socket).await?;
+        stream.write_all(text.as_bytes()).await?;
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).await?;
+        Ok::<_, io::Error>(answer)
+    };
+    tokio::time::timeout(QUERY_TIMEOUT, ask)
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, format!("{text}: no answer")))?
+}
+
+pub(crate) async fn query(what: &str) -> io::Result<Value> {
+    let answer = request(&json_request(what)).await?;
+    parse_answer(what, &answer)
+}
+
+pub(super) async fn lua(verb: LuaVerb, code: &str) -> io::Result<String> {
+    let answer = request(&format!("{} {code}", verb.as_str())).await?;
+    Ok(String::from_utf8_lossy(&answer).trim().to_string())
+}
+
+pub(crate) async fn dispatch(code: &str) -> io::Result<String> {
+    lua(LuaVerb::Dispatch, code).await
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LuaVerb {
+    Dispatch,
+    Eval,
+}
+
+impl LuaVerb {
+    fn as_str(self) -> &'static str {
+        match self {
+            LuaVerb::Dispatch => "dispatch",
+            LuaVerb::Eval => "eval",
+        }
+    }
+}
+
+pub(crate) async fn events() -> io::Result<UnixStream> {
+    UnixStream::connect(instance_dir()?.join(EVENT_SOCKET)).await
+}
+
+pub(crate) fn query_blocking(what: &str) -> io::Result<Value> {
+    let mut stream = BlockingUnixStream::connect(instance_dir()?.join(QUERY_SOCKET))?;
+    stream.set_read_timeout(Some(QUERY_TIMEOUT))?;
+    stream.set_write_timeout(Some(QUERY_TIMEOUT))?;
+    stream.write_all(json_request(what).as_bytes())?;
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer)?;
+    parse_answer(what, &answer)
+}
