@@ -1,0 +1,36 @@
+[package]
+name = "mars-core"
+description = "The shell's system daemon: every module of system logic, one socket for the ui"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mars-core-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+log.workspace = true
+env_logger.workspace = true
+tokio.workspace = true
+rustix.workspace = true
+zbus.workspace = true
+futures-util.workspace = true
+regex.workspace = true
+fastrand.workspace = true
+jiff.workspace = true
+num-bigint.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+png.workspace = true
+zune-jpeg.workspace = true
+toml_edit.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true

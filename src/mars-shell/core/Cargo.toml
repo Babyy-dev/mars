@@ -1,0 +1,65 @@
+[workspace]
+resolver = "3"
+members = ["proto", "daemon", "ctl", "bench", "recolour"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+mars-core-proto = { path = "proto" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+anyhow = "1.0.104"
+thiserror = { version = "2.0.21", default-features = false }
+log = "0.4.35"
+env_logger = { version = "0.11.11", default-features = false, features = ["auto-color", "humantime"] }
+tokio = { version = "1.54.1", features = ["rt", "net", "time", "signal", "io-util", "sync", "macros", "process"] }
+rustix = { version = "1.1.6", features = ["fs", "process", "net", "time"] }
+zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3.34", default-features = false }
+regex = "1.13.1"
+fastrand = { version = "2.5.0", default-features = false, features = ["std"] }
+num-bigint = "0.5.1"
+num-integer = "0.1.46"
+num-traits = "0.2.19"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+png = "0.18.1"
+zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "x86"] }
+jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
+toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }
+jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+similar_names = "allow"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+string_add = "warn"
+let_underscore_must_use = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+rc_buffer = "warn"

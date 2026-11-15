@@ -1,0 +1,274 @@
+# Integration tests
+
+Each file here is its own test crate, run against a real `mars-core` binary started with
+`--profile test` in a temp directory of its own (`common::Core`). The test profile sets the
+parent-death signal, so a core never outlives the test that started it.
+
+## Conventions every test file follows
+
+The top of each file, before anything else:
+
+```rust
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test stops at the first value it didn't expect, at the line that met it"
+)]
+
+pub mod common;
+```
+
+- `unwrap_used`: clippy's `allow-unwrap-in-tests` covers only `#[test]` functions, not the
+  helpers beside them or in `common`. The crate-level `expect` covers both. It is always
+  fulfilled because `common`'s helpers unwrap; keep at least one unwrap there, or every test
+  crate's `expect` turns into an unfulfilled-expectation warning.
+- `pub mod common`, not `mod common`: each test crate uses a different part of `common`, and
+  `pub` keeps the parts it doesn't use from being reported as dead code (an `allow(dead_code)`
+  would trip `allow_attributes`, and an `expect` would fail in a crate that uses it all).
+- A file names what it tests in its own name and test names; it carries no header comment.
+  Facts about the fakes it stands up (what a fake bus logs, which commands are refused) go in
+  this file under the test's name, when the code can't show them.
+
+## Fake programs
+
+`common::logging_script(dir, NAME, body)` writes a shell script that appends `NAME ARGS...` to
+`dir/calls` and then runs `body`; `common::calls(dir)` reads the lines back. A test that lets core
+act puts such a folder first on PATH (or alone, when the scripts use only builtins), so wpctl,
+brightnessctl, wtype, wl-copy, uwsm-app and the like are never run for real.
+
+## Timeouts
+
+`common::next`, `until` and `eventually` take whole seconds (`secs: u64`): every call site passes
+a small literal, and a `Duration` there would only add `Duration::from_secs` to each one. The
+seconds are a limit for a slow machine, not a timing the test checks.
+
+## audio.rs
+
+Runs a private `pipewire` of the test's own (null sinks "Desk Speakers" twice, an "Effects" sink
+with `node.link-group`, a "Desk Mic" source, a dummy driver, the "default" metadata; no
+devices, nothing of the session's) and changes it with pw-cli and pw-metadata. The core reaches
+it through a socket proxy that logs every request the core sends as (interface, opcode); it
+learns bound objects' interfaces from the registry binds it sees go by. The test ends by
+checking the core sent only reads: core hello (1), sync (2), pong (3), get_registry (5),
+client update_properties (2), registry bind (1), Node/Device enum_params (2). Skipped, with a
+line on stderr, where pipewire, pw-cli or pw-metadata isn't installed.
+
+## calendar.rs
+
+A config file and a cache of the test's own (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`), holding
+made-up calendars dated from today, and the launcher's timers file in the core's state folder.
+The test writes the second calendar's cache file itself, standing in for the Python's download
+(the cache name is the SHA-256 of the `https://` form of a `webcal://` link). The events use
+floating times, which core reads as local time. A topic with arguments
+(`calendar.events/FROM/TO`) exists only while some client follows it, so a second client
+follows it for the whole test while the first one subscribes and unsubscribes to read it. The
+links hold the `secret` word, which must never appear in a topic. The core runs `--observe`, so
+every acting verb answers `denied`.
+
+## clipboard.rs
+
+`cliphist` and `ffmpeg` are shell scripts put first on PATH; each appends its arguments to
+`calls` in their folder, which is how the test tells a fresh read of the history from a
+thumbnail served from the cache (two list reads, one decode, one ffmpeg over two openings).
+
+## conformance.rs
+
+Protocol conformance (INTERFACE.md 7.5) against a test-profile core and its `test` modules.
+
+## display.rs
+
+The acting test's `brightnessctl` writes 100 into the fake backlight, standing in for the
+change; the test puts 12 back before the OSD's step so the pop-up's before and after differ.
+The boost test's `brightnessctl` writes a plain number given for intel_backlight into the
+fake file (as the real one would), so each eased step is read back; the ui that goes away sends
+`ui.shown` first, because the hub's `ui` flag only changes with a ui's surfaces.
+
+
+A fake sysfs tree (`MARS_SYSROOT`) with two backlights (the first by name counts) and the
+keyboard LED, and a runtime dir of the test's own for the night light's flag. Brightness changes
+are file writes, followed by inotify (regular files give no POLLPRI). The OSD is driven through
+the front door's `send osd ...` datagrams, as mars-osd sends them. The core runs in observe
+mode: what acts answers `denied`, and the tree after the test differs from before only by the
+test's own write.
+
+## emoji.rs
+
+- Each `Machine` (fake Hyprland, stickers folder) has scratch dirs of its own name, because the
+  tests run in parallel and the Hyprland socket can be bound once.
+
+- The core gets a HOME of its own with the repo's `emoji.tsv` and `kaomoji.tsv` copied in;
+  a test core keeps its state and cache under its own dir (`state/mars`, `cache/mars`), so the
+  test writes `emoji.json` and the Kitchen list there the way the Python picker would.
+- A fake Hyprland listens on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock`, answers `j/WHAT` from a
+  table the test can change between calls, and records the questions in order (so the test
+  sees that the pointer isn't asked once a caret is known). An answer that isn't JSON stands
+  for the mars-caret plugin being absent.
+- Stickers come from a `file://` folder through `MARS_CORE_KITCHEN_IMG` (read by a test core
+  only). The fire sticker has no file there, which is how a failed download is made.
+
+## hypr.rs
+
+A fake Hyprland on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock` answers `j/WHAT` from a table and
+anything else `ok`, except a request naming the window `0xbad` (an error line), and records
+every request. No `.socket2.sock`: the module retries the events every 2 s and answers commands
+meanwhile. The launcher part gives it two windows (firefox, a VS Code window on a project in
+the test's own workspaceStorage) and one binding; `HOME` is the test dir so the project is
+local. Bindings come back lowercased from shortcuts.py's key names ("SUPER+q").
+
+## front_modules.rs
+
+record, setup and dictate driven through the front door the way mars-toggle-screen-record,
+setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty directory so
+`record.toggle` can't find the real script (it would record).
+
+## launcher.rs
+
+- Each core gets a world of its own in the temp dir: two desktop entries, `XDG_DATA_DIRS` at
+  an empty folder, and `HYPRLAND_INSTANCE_SIGNATURE=none`, so the Hyprland queries fail and
+  there are no windows or bindings.
+- A fake `qalc` first on PATH sleeps the given delay, then prints `= 3.107 mi (QUERY)`: the row
+  shows what core asked qalc, and the delay lets a test type on while it runs.
+- The Things test adds the display module over a made-up backlight (`MARS_SYSROOT`, 200 of
+  400) and a runtime dir of its own: `mars-hyprsunset-off` there is the flag
+  mars-toggle-hyprsunset writes when the night light goes off.
+
+`copy_web_shell_and_timer_rows_act` runs launcher, clipboard and spawn acting with every
+program they start (uwsm-app, wl-copy, systemd-run, systemctl, pw-play, notify-send) a logging
+script; `SHELL=/bin/sh`. notify-send prints nothing, which is Dismiss, so the ring's shell ends
+without starting mars-core-ctl. A timer systemd forgot is put in the core's own state dir and
+the core restarted, which is when it sets them again.
+
+## modules.rs
+
+The read-only modules against fakes: a colours file (written beside and renamed over, as
+mars-theme does), a fake Hyprland (`.socket.sock` answers `j/` queries from a table and counts
+the workspace queries; `.socket2.sock` sends what the test pushes, `CLOSE` drops it), and a fake
+`~/.claude` with a real `sleep` process to hold. `procStart` is field 22 of `/proc/PID/stat`, as
+Claude Code writes it.
+
+## net.rs
+
+wifi and bluetooth over a private system bus: a `dbus-daemon` of the test's own (config in a
+temp dir), given to core as `DBUS_SYSTEM_BUS_ADDRESS`, with fake iwd and BlueZ served by the test
+over zbus. Every fake method logs its call. The hotspot's state file comes through
+`MARS_HOTSPOT_STATE`. Connected shows 4 bars until the signal-level agent hears otherwise; the
+fake station logs who registered the agent so the test can call `Changed` on that name. Acting
+cores get a private session bus too, so the hotspot's doorbell never reaches the desktop's
+notifications. The bus config has no DOCTYPE line; dbus-daemon doesn't need it.
+
+- The observing core must call only GetOrderedNetworks and GetDiagnostics, and both; its acting
+  verbs answer `denied`.
+- The acting core is answered by fakes that call back into core the way the real daemons do: the
+  psk network's Connect asks core's agent (`RequestPassphrase`) on the caller's name and fails
+  `Failed` for any password but "right"; the open one fails `NotFound`; a BlueZ device's Pair asks
+  `RequestConfirmation` and fails `AuthenticationCanceled` when refused. Joins and pairs are sent
+  from a second client so the ui client is free to answer the prompt.
+
+## power.rs
+
+The core runs over a copy of the recorded tree (`tests/fixtures/sysroot`: BAT1 at 79 %, AC,
+charging at 0 A under an 80 % limit so "Charging" with no estimate yet, four profiles, two
+firmware switches, a USB-C PD charger at 3 A, no RAPL counter so the CPU line is the temperature
+alone) and a state dir of the test's own (`MARS_POWER_STATE_DIR`). A test waits for
+`power.firmware`, published last in a read, before reading the others. Fn+F11 is played by
+writing the profile file, which a recorded tree has watched by inotify; write access is taken
+away with mode 0444 on that file. The writes test adds `cpu0`, `cpu1` and a `cpufreq` folder
+with energy preferences (only `cpuN` count) and plays unplugging with `ADP1/online`. The guard test starts a dev core that may act
+(`--allow power`) with a state dir outside its scratch dir and expects exit code 2; an
+observing core, or the core's own scratch dir, starts. Whether the details are open is saved to
+power.json only by a core that may act; in observe mode it stays in memory.
+
+## session.rs
+
+The fake compositor is a Unix socket given as `WAYLAND_DISPLAY`, speaking the few Wayland
+messages of `hyprland_lock_notifier_v1` (one unrelated global first, so core must pick the
+notifier by its interface name). Sleep and resume come from logind's signal on the system bus
+and aren't faked: the test core has no system bus of the test's.
+
+## media.rs
+
+The fake players (`common::mpris`) log PlayPause, Next, Previous and SetPosition. The scenario
+test runs `media` and `osd` acting, after the lyrics have loaded from the replayed answers;
+picking another player and back starts the lyrics lookup again, so the shift waits for them.
+Every media core has fake `cava` (writes its pid, prints one fixed frame every 50 ms) and fake
+`pactl` (`subscribe` follows an events file, `list` prints a JSON file the test writes) first on
+PATH, so the real ones never run once a test shows the panel. The cover test serves an image
+from `goldens/media_panel.jsonl` on a local HTTP server (404 for `maxresdefault.jpg`) and lets
+the core fetch from it with `MARS_CORE_COVER_URLS`; curl is the real one. Stream pids are the
+test process's own, which is also the fake endpoints' D-Bus peer.
+
+## notify.rs
+
+`Bus::core` waits for `notify {server: owned}`: the socket answers before the bus name is
+taken, and a slow (debug) build lost that race.
+
+## spawn.rs
+
+Test cores whose PATH holds only fake programs: shell scripts (builtins only) that write how
+they were started to `LOG/NAME.PID` and end, so no real app is ever started. The tests prove
+what each command runs (through the fake uwsm-app or not), in a session of its own, on
+/dev/null, in which folder, with which environment, reaped by core (gone from the process
+table: a zombie would stay until its parent waits); that observe mode starts nothing; and the
+Sound panel's `settings` flag following PATH (looked at again when the panel shows, as
+sound/panel.py's `on_show` does; a file that isn't executable doesn't count, as
+`shutil.which`).
+## vpn.rs
+
+A made-up tree under `MARS_SYSROOT` (`/sys/class/net`, `/var/lib/mars-vpn/profiles.json`,
+`/etc/mars/vpn-helper`, `/run`), with the user's state dir through `XDG_STATE_HOME`. A test gets
+no uevents, so after the WireGuard interface appears the test writes vpn.json again to make core
+look; from then on core re-reads a quiet tunnel's counters every 3 s, which is how it sees the
+packets arrive. The kill switch shows when `/run/mars-vpn` appears (the watch on `/run`). The
+server row is the server last used, not its country, so no place row is ticked. The core runs
+`--observe`, so every acting verb answers `denied` (acting: vpn_act.rs).
+
+## vpn_act.rs
+
+The made-up tree plus fake `systemctl` (a started `wg-quick@NAME` makes the WireGuard
+interface in the fake sysfs, a stopped one removes it; kill switch units are kept "active" in a
+file `list-units` prints; `wg-quick@broken` fails; a `deny` file makes the kill switch answer
+"Access denied"), `journalctl` (wg-quick's lines), `ping` (198.51.100.2 is the fastest) and
+`pkexec` (exit code and stderr from files), first on PATH. A `sh` whose command line holds
+`mars_shell.panels.vpn daemon` stands in for the Python daemon and counts its SIGUSR1s.
+
+## hotspot.rs
+
+wifi over a private system bus with no iwd. Fake `systemctl` writes state.json "on" for a
+start (nothing with a `stuck` file, so the 8 s "Couldn't start" runs; "not found" with a
+`missing` file) and removes it for a stop; fake `iw` prints a two-station dump; leases and
+the bound passes file are the test's. The real `qrencode` draws the code. USER is `tester`.
+Every core gets a private session bus; the doorbell test serves a fake notification server
+there that logs Notify and CloseNotification and emits ActionInvoked.
+
+## inbox_read.rs, inbox_act.rs (common/demo.rs)
+
+Both run mars-shell's `dev/fake_inbox.py` (the Demo daemon) on a private session bus, never a real
+account, with a bus monitor recording every method call to an `org.mars.Inbox.*` name and its
+arguments (`Structure`'s text). `common::demo::whatsapp` stands in for a WhatsApp daemon with a
+Status (four posts; bo@x muted). The read test's core observes, so only READ methods may be
+called; the acting test's core acts. The Demo daemon sends a text's Message 600 ms after
+SendText answers, which is the window in which `sending-1` shows.
+
+## inbox_conversation.rs
+
+Also on the Demo daemon (its methods the conversation needs were added to fake_inbox.py: Vote,
+Press, SendPoll/Contact/Place, ChatInfo, Block, Leave, InviteLink, SetExpiration, ChangeMember,
+PinMessage, Record, StopRecording, Password, the call's, Folders, ViewingTopic, Star and Starred
+for real, a Progress signal, `topic` on two trek messages, and a SendText of "!fail" that
+fails). A fake HTTP server in the test answers map tiles (or 429) and Nominatim searches; a fake
+portal on the private bus answers OpenFile with a Response signal; a logging `systemctl` on PATH.
+A monitor writes a `u` argument as `uint32 N`, an `x` as `int64 N`, and an empty body as "".
+The dev core in it shares the first core's map cache, to show a dev core reads cached tiles and
+downloads nothing.
+
+## polkit.rs
+
+The agent over a private system bus: the test serves a fake polkitd (it records who registered
+for which session and calls the agent back as polkitd does) and a fake logind whose
+GetSessionByPID fails, so the session comes from the user's `Display` (`7`). The helper is a
+shell script given as `MARS_POLKIT_HELPER`: it logs how it was started, the cookie and each
+answer, says a fingerprint-style info line (first run only: PAM's info would clear the wrong-password error), asks once and says SUCCESS only for "right". The
+real helper, its socket and PAM are never reached. The no-ui test waits out core's 10 s.
+
+## Shared bus
+
+`common::Bus::start(BusKind::Session | System)` starts a private `dbus-daemon` (unique dir per call, dies with the test process); inbox, inbox_read, media, net and notify use it. Wait limits are `Duration`s (`SHORT_WAIT` 2 s, `LONG_WAIT` 5 s). `common::die_with_parent` is the one place a spawned helper is tied to the test's life.

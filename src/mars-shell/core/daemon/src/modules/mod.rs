@@ -1,0 +1,84 @@
+mod audio;
+mod bluetooth;
+mod calendar;
+mod claude;
+mod clipboard;
+mod core;
+mod dictate;
+mod display;
+mod emoji;
+mod gesture;
+mod hypr;
+mod inbox;
+pub(super) mod launcher;
+mod lens;
+pub(super) mod media;
+mod notify;
+mod osd;
+mod polkit;
+mod portal;
+mod power;
+mod record;
+mod session;
+mod settings;
+mod setup;
+mod spawn;
+mod test;
+pub(super) mod theme;
+mod vpn;
+pub(super) mod wallpaper;
+mod wifi;
+
+use std::sync::Arc;
+
+use crate::module::Module;
+
+use crate::options::{Options, Profile};
+pub(super) use notify::Quieters;
+
+pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>> {
+    let mut all: Vec<Arc<dyn Module>> = vec![
+        Arc::new(theme::Theme),
+        Arc::new(portal::Portal),
+        Arc::new(wallpaper::Wallpaper),
+        Arc::new(settings::Settings),
+        Arc::new(hypr::Hypr),
+        Arc::new(claude::Claude),
+        Arc::new(notify::Notify),
+        Arc::new(launcher::Launcher),
+        Arc::new(lens::Lens),
+        Arc::new(media::Media),
+        Arc::new(power::Power),
+        Arc::new(record::Record),
+        Arc::new(setup::Setup),
+        Arc::new(dictate::Dictate),
+        Arc::new(wifi::Wifi),
+        Arc::new(bluetooth::Bluetooth),
+        Arc::new(audio::Audio),
+        Arc::new(display::Display),
+        Arc::new(osd::Osd),
+        Arc::new(emoji::Emoji),
+        Arc::new(clipboard::Clipboard),
+        Arc::new(calendar::Calendar),
+        Arc::new(vpn::Vpn),
+        Arc::new(inbox::Inbox),
+        Arc::new(gesture::Gesture),
+        Arc::new(session::Session),
+        Arc::new(spawn::Spawn),
+        Arc::new(polkit::Polkit),
+    ];
+    if opts.profile == Profile::Test {
+        all.push(Arc::new(test::Test::new("test")));
+        all.push(Arc::new(test::Test::new("test2")));
+    }
+    if let Some(wanted) = &opts.modules {
+        for id in wanted {
+            if !all.iter().any(|module| module.id() == id) {
+                anyhow::bail!("no module {id} in the {} profile", opts.profile.name());
+            }
+        }
+    }
+    all.retain(|module| opts.wants(module.id()));
+    all.insert(0, Arc::new(core::Core));
+    Ok(all)
+}

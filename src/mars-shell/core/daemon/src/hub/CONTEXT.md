@@ -1,0 +1,58 @@
+# The hub
+
+Every topic's current value, every client, and the fan-out between them (INTERFACE section 2).
+
+## Publishing
+
+- Modules publish whole values; the hub turns them into merge patches (state) and list ops
+  (list), counts `seq`, and queues the change for each subscriber. Everything a command changed
+  is queued before its reply, because the module publishes (queueing synchronously under the
+  hub lock) before it answers.
+- Core's own topics are ready at once. A module's topics are placeholders (`ready: false`)
+  until its first publish, which sends everyone a fresh snapshot, not a patch against the
+  placeholder. A module that stops turns its state and list topics back to `ready: false`.
+- A publish to a topic with arguments that nobody follows any more is normal (its module
+  hasn't heard `topic.close` yet) and only logged at debug.
+- Verbs go by their prefix (`module.verb`); `ui.*`, `prompt.*` and `core.*` are core's.
+
+## Locking
+
+One hub lock, never held across an await and never while module code runs. Lock order: the hub,
+then a client's outbox. A poisoned lock is a bug: nothing panics under it.
+
+A lock, not an owner task with messages: every module task, every connection's reader, the
+listener and the front door call the hub synchronously and some need its answer at once
+(`get`, `mailbox`, `prompt_add`'s id, `follow`). Publishing must stay synchronous so a change is
+queued before the reply that follows it; replies go straight to the client's outbox, so a hub
+task would let a reply overtake the change it answers. Critical sections are short map updates.
+
+The outbox and mailbox locks are the insides of two queues no tokio channel provides: the
+outbox coalesces streams and drops changes for a dirty topic, the mailbox replaces a queued
+latest-wins command in place and is drained when its module restarts.
+
+## Clients
+
+- A second ui (or locker) replaces the first, which gets `bye why=replaced`. `welcome` is the
+  first line queued.
+- A closed connection takes its subscriptions and its part of `ui.shown` with it; prompts stay
+  (they live in core, not in the module or the ui, so a restart or reconnect loses none).
+- Only the active ui may follow `ui` (INTERFACE 2.5). A `ui.*` event with no ui connected waits
+  up to 5 s for one (2.10). Only the ui's and the locker's surfaces count for `ui.shown`.
+  Its `ui` turns true as a ui connects, before it says what it shows (polkit waits on it).
+
+## Back-pressure (outbox.rs, INTERFACE 2.7)
+
+Core never blocks a module on a client: publishing only queues. Over 4 MiB queued, state and
+list changes are not queued and the topic is marked dirty; streams keep only their newest
+unsent value at any size; events and replies always queue. Once the writer drains under 1 MiB,
+every dirty topic gets one fresh `snap`, so a slow client catches up with the present, not with
+history. Over 32 MiB, or a write blocked for 10 s: `bye why=lagging` and the connection closes;
+the client reconnects. Lines are written in batches of about 64 KiB, one syscall per burst.
+
+## Prompts (prompts.rs, INTERFACE 2.9)
+
+Rows (never a secret in them) in arrival order, each with the module that owns it so
+`prompt.answer` reaches it. Fields can't change a row's id. A module that stops (fails or panics) takes its rows
+with it: their answers would reach nobody, and a sheet over a dead row would never close.
+
+`build_id` is `MARS_BUILD` at compile time, else the crate version.

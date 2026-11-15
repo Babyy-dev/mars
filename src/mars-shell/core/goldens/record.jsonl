@@ -1,0 +1,846 @@
+{"pid": null, "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": null, "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "  ", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "self", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": "self", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": "self", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "self", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "self", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": "self", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": "self", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": "self", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "self", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "self", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": "self", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": "self", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": "self", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "self", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "self\n", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self\n", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "self\n", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "self\n", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": " self 99", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": " self 99", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": " self 99", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": " self 99", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "dead", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "dead", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "0", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "0", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "0", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": "0", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "0", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": "0", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "0", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "0", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": "0", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": "0", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": "0", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "0", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "0", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": "0", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": "0", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": "0", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "0", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "0", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "0", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "0", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "-0", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": "-0", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "-0", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "-0", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": "-0", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": "-0", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": "-0", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "-0", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "-0", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "-0", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "1794600000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1794600000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1794600000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000.75\n", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000.75\n", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000.75\n", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1794600000.75\n", "now": 1794603661.0, "on": true, "text": "61:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600000.75\n", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600003.5 extra", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600003.5 extra", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600003.5 extra", "now": 1794600061.999, "on": true, "text": "0:58", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600003.5 extra", "now": 1794603661.0, "on": true, "text": "60:57", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1794600003.5 extra", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0.0", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0.0", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0.0", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0.0", "now": 1794603661.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "0.0", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": false}
+{"pid": "+self", "start": "1794600100", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600100", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600100", "now": 1794600061.999, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1794600100", "now": 1794603661.0, "on": true, "text": "59:21", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1794600100", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1e9", "now": 1794600000.0, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1e9", "now": 1794600000.5, "on": true, "text": "13243333:20", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1e9", "now": 1794600061.999, "on": true, "text": "13243334:21", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1e9", "now": 1794603661.0, "on": true, "text": "13243394:21", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1e9", "now": 1794599990.0, "on": true, "text": "13243333:10", "beat": false, "ticking": true}
+{"pid": "+self", "start": "-5", "now": 1794600000.0, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "+self", "start": "-5", "now": 1794600000.5, "on": true, "text": "29910000:05", "beat": true, "ticking": true}
+{"pid": "+self", "start": "-5", "now": 1794600061.999, "on": true, "text": "29910001:06", "beat": false, "ticking": true}
+{"pid": "+self", "start": "-5", "now": 1794603661.0, "on": true, "text": "29910061:06", "beat": false, "ticking": true}
+{"pid": "+self", "start": "-5", "now": 1794599990.0, "on": true, "text": "29909999:55", "beat": true, "ticking": true}
+{"pid": "+self", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "+self", "start": "1_794_600_000", "now": 1794600000.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1_794_600_000", "now": 1794600000.5, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "+self", "start": "1_794_600_000", "now": 1794600061.999, "on": true, "text": "1:01", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1_794_600_000", "now": 1794603661.0, "on": true, "text": "61:01", "beat": true, "ticking": true}
+{"pid": "+self", "start": "1_794_600_000", "now": 1794599990.0, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"pid": "1_0", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "1_0", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "abc", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": null, "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": null, "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": null, "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": null, "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": null, "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000.75\n", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000.75\n", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000.75\n", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000.75\n", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600000.75\n", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600003.5 extra", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600003.5 extra", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600003.5 extra", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600003.5 extra", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600003.5 extra", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0.0", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0.0", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0.0", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0.0", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "0.0", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600100", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600100", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600100", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600100", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1794600100", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1e9", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1e9", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1e9", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1e9", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1e9", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "-5", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "-5", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "-5", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "-5", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "-5", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "nan_", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "nan_", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "nan_", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "nan_", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "nan_", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1_794_600_000", "now": 1794600000.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1_794_600_000", "now": 1794600000.5, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1_794_600_000", "now": 1794600061.999, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1_794_600_000", "now": 1794603661.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "self.0", "start": "1_794_600_000", "now": 1794599990.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"pid": "99999999999", "start": null, "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": null, "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": null, "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": null, "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": null, "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000.75\n", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000.75\n", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000.75\n", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000.75\n", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600000.75\n", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600003.5 extra", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600003.5 extra", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600003.5 extra", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600003.5 extra", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600003.5 extra", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0.0", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0.0", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0.0", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0.0", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "0.0", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600100", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600100", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600100", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600100", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1794600100", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1e9", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1e9", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1e9", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1e9", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1e9", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "-5", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "-5", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "-5", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "-5", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "-5", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "nan_", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "nan_", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "nan_", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "nan_", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "nan_", "now": 1794599990.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1_794_600_000", "now": 1794600000.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1_794_600_000", "now": 1794600000.5, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1_794_600_000", "now": 1794600061.999, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1_794_600_000", "now": 1794603661.0, "raises": "OverflowError"}
+{"pid": "99999999999", "start": "1_794_600_000", "now": 1794599990.0, "raises": "OverflowError"}
+{"run": "start", "now": 1794600000.2, "on": true, "text": "0:00", "beat": false, "ticking": true}
+{"run": "tick", "now": 1794600001.2, "on": true, "text": "0:01", "beat": true, "ticking": true}
+{"run": "tick", "now": 1794600002.2, "on": true, "text": "0:02", "beat": false, "ticking": true}
+{"run": "tick", "now": 1794600060.7, "on": true, "text": "1:00", "beat": false, "ticking": true}
+{"run": "die", "now": 1794600061.0, "on": false, "text": null, "beat": false, "ticking": false}
+{"run": "tick", "now": 1794600062.0, "on": false, "text": null, "beat": false, "ticking": false}

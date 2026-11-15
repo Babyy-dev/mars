@@ -1,0 +1,110 @@
+# mars-core
+
+The shell's system daemon (INTERFACE.md). One tokio thread runs the hub and every module; a
+module's panic ends only that module's task and the supervisor restarts it. Module code lives
+in `modules/`; this folder is the host around it. The hub has its own `hub/CONTEXT.md`.
+
+## Start-up order (main.rs)
+
+- systemd's variables are read and removed, and the dev/test scratch dirs exported, before any
+  thread exists: changing the environment is only sound then.
+- The blocking pool's threads go after 10 s idle, so an idle core has none (INTERFACE 5.1).
+- Each socket file is removed on exit only if core made it; one systemd passed in stays.
+- The state directory is 0700 and each socket in it 0600; the peer's uid is checked per
+  connection as well.
+
+## Profiles (options.rs, INTERFACE 8.1)
+
+- live: `$XDG_RUNTIME_DIR/mars/core.sock` (or `MARS_CORE_DIR`), the front door at
+  `$XDG_RUNTIME_DIR/mars-shell.sock`, the pidfile `$XDG_RUNTIME_DIR/mars-core.pid`.
+- dev: everything under `$XDG_RUNTIME_DIR/mars-dev/` (or `--dir`), beside the live shell, in
+  observe mode: commands that would change the system answer `denied`, except for modules
+  named by `--allow`.
+- test: everything under `--dir`; the test modules unless `--modules`; it dies with the process
+  that started it (the parent-death signal) and its stall check runs every 200 ms.
+- Dev and test move `XDG_STATE_HOME` and `XDG_CACHE_HOME` to a scratch place under their dir, so
+  modules and their children never write the live shell's files. The user's own value stays in
+  `MARS_CORE_USER_<VAR>` for a reader that must see the real thing (cliphist's history lives in
+  `XDG_CACHE_HOME`): `options::user_dir`.
+- A dev core allowed to act for power refuses a `MARS_POWER_STATE_DIR` outside its own dir:
+  the side-by-side runs point it at the live `~/.local/state/mars`, which is fine only while
+  power observes.
+
+## Connections (conn.rs, listen.rs)
+
+- The first line must be `hello`: a wrong `proto` gets `bye why=proto` with core's number, an
+  unknown role `bye why=role`, anything else `bye why=hello`. A client built differently from
+  core is only logged.
+- The reader never waits for a command to finish (modules answer through the client's outbox),
+  so one slow command doesn't hold up the next.
+- The pidfile allows one core per directory: a pidfile naming a live `mars-core` other than
+  this one refuses the start. A socket that still answers is never taken over; a stale file is.
+- Accept and receive errors (EMFILE and the like) wait 100 ms so the loop doesn't spin.
+
+## The front door (front.rs, INTERFACE 2.10)
+
+The old datagram socket with the old word format (words joined by NUL, at most 4096 bytes), so
+`mars-shell-send`, the key bindings, setup.sh and mars-dictate work unchanged. Datagrams are
+handled in arrival order; each is also told on `core.front` (`{words, to}`), so
+`mars-core-ctl sub core.front` shows where each went. A front door that something still
+receives on (the Python shell, another core) is never taken. `open setup` first tells setup
+to clear its dismissed flag, then the ui opens it. Words for a module go as
+`MODULE.front {words}`: in order, no reply, never coalesced (held keys must all arrive).
+
+## Mailboxes (mailbox.rs, INTERFACE 2.4, 2.7)
+
+- Commands to one module run in the order sent. Fire-and-forget commands (no id) are
+  latest-wins: one that finds an earlier unprocessed one with the same key (`Module::latest_key`:
+  the verb, or the verb and its target) takes its place, like the OSD worker's `wanted` value in
+  the Python. A module may give no key for a verb whose every command counts (the OSD's key
+  presses and wheel steps), and those queue in order. 64 waiting means `err busy`.
+- Exactly one reply for every command with an id: a `Reply` dropped unsent (the module panicked
+  or forgot) answers `err internal`; the timer per command (`Module::timeout`, 30 s unless the
+  module says otherwise, none for one waiting on the user) answers `err timeout`. Whichever
+  comes first wins; a late answer is dropped. A forwarded command keeps its first timer.
+- The hub's own notes (`topic.open`, `topic.close`) are never refused or merged.
+
+## Modules (module.rs, supervisor.rs, INTERFACE 5.3)
+
+- A module keeps its state inside its task, so a restart starts clean. It never calls another
+  module: it reads their topics from the hub and sends them commands.
+- A topic name ending in `/*` declares a family with arguments (`hypr.bar/*` →
+  `hypr.bar/eDP-1`): one exists while someone follows it, and the module hears
+  `topic.open {topic, args}` and `topic.close {topic}`. After a restart it hears `topic.open`
+  again for every one still followed.
+- A failed or panicked module is logged, marked `restarting` in `core.modules`, its waiting
+  commands are answered `unavailable`, its state and list topics turn `ready: false`, and it
+  starts again after 1 s, doubling to 60 s; a run longer than a minute resets the backoff.
+
+## Stall detector (stall.rs, INTERFACE 5.3)
+
+Every task core runs is wrapped so each poll records which task holds the loop thread and since
+when; a small thread looks at the watchdog's cadence and logs a poll longer than a second, once
+per poll. The systemd watchdog restarts core on a real hang; this says which module it was. The
+record is restored on drop so a module's panic unwinding through a poll doesn't leave it
+looking stuck.
+
+The record is process-global (statics in stall.rs), the one global state core keeps on purpose:
+it is a hook on every poll of every task, spawned from places that share no handle (hub,
+mailboxes, connections, modules), and it is read from a plain thread that has no other way in.
+
+## Blocking work
+
+Module tasks share the one loop thread. Reading or writing a file's contents per event or per
+command goes through `tokio::fs` or `spawn_blocking`; start-up before serving, a lone stat or
+mkdir, and files on the runtime tmpfs stay inline. The touchpad reader and the stall checker
+are plain threads of their own, so their sleeps block nothing.
+
+## systemd (systemd.rs, INTERFACE 5.6)
+
+`Type=notify` without a crate: `READY=1` once serving, `WATCHDOG=1` from the loop thread at half
+the watchdog period, and socket activation (`LISTEN_FDS` from fd 3, named `core` and `front` by
+the socket unit). Passed fds come inheritable and are made close-on-exec. The variables are
+removed so programs core starts don't see them.
+
+## Command log (cmdlog.rs, INTERFACE 5.4, 5.5)
+
+Every command is logged at debug level (`MARS_CORE_LOG=debug`, or `mars_core::cmd=debug` for
+these alone), with secrets replaced before the line is made: passwords, passphrases and PINs
+never reach a log line. `inbox.call_method` passes D-Bus arguments through, so any method about
+a password hides all of them.

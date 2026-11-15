@@ -1,0 +1,298 @@
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use mars_core_proto::{FromCore, Role};
+use serde_json::Value;
+use tokio::sync::Notify;
+
+use crate::hub::{ClientId, Outbox, line};
+use crate::module::Module;
+
+pub(super) const CAPACITY: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Delivery {
+    LatestWins,
+    InOrder,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Caller {
+    pub client: ClientId,
+    pub role: Option<Role>,
+}
+
+pub(super) struct Cmd {
+    pub verb: String,
+    pub args: Value,
+    pub from: Caller,
+    pub reply: Reply,
+}
+
+impl Cmd {
+    pub(super) fn short(&self) -> &str {
+        self.verb
+            .split_once('.')
+            .map_or(self.verb.as_str(), |(_, short)| short)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct CmdError {
+    pub code: &'static str,
+    pub msg: String,
+    pub detail: Option<Value>,
+}
+
+impl CmdError {
+    pub(super) fn new(code: &'static str, msg: String) -> CmdError {
+        CmdError {
+            code,
+            msg,
+            detail: None,
+        }
+    }
+    pub(super) fn bad_request(msg: String) -> CmdError {
+        CmdError::new("bad_request", msg)
+    }
+    pub(super) fn unknown(msg: String) -> CmdError {
+        CmdError::new("unknown", msg)
+    }
+    pub(super) fn denied(msg: String) -> CmdError {
+        CmdError::new("denied", msg)
+    }
+    pub(super) fn unavailable(msg: String) -> CmdError {
+        CmdError::new("unavailable", msg)
+    }
+    pub(super) fn not_found(msg: String) -> CmdError {
+        CmdError::new("not_found", msg)
+    }
+    pub(super) fn with_detail(mut self, detail: Value) -> CmdError {
+        self.detail = Some(detail);
+        self
+    }
+}
+
+enum Dest {
+    Client(Arc<Outbox>, String),
+    Local(tokio::sync::oneshot::Sender<Result<Value, CmdError>>),
+}
+
+impl Dest {
+    fn send(self, answer: Result<Value, CmdError>) {
+        match self {
+            Dest::Client(out, id) => match answer {
+                Ok(data) => out.push(line(&FromCore::Ok {
+                    id: id.as_str().into(),
+                    data: Cow::Owned(data),
+                })),
+                Err(error) => send_err(&out, &id, error),
+            },
+            Dest::Local(asker) => {
+                if asker.send(answer).is_err() {
+                    log::debug!("an answer nobody waited for any more");
+                }
+            }
+        }
+    }
+}
+
+struct Unanswered {
+    to: Option<Dest>,
+    timer: Option<tokio::task::AbortHandle>,
+}
+
+struct Slot(Mutex<Unanswered>);
+
+impl Slot {
+    fn new(to: Dest) -> Arc<Slot> {
+        Arc::new(Slot(Mutex::new(Unanswered {
+            to: Some(to),
+            timer: None,
+        })))
+    }
+
+    fn take(&self) -> Option<Dest> {
+        let mut unanswered = lock(&self.0);
+        if let Some(timer) = unanswered.timer.take() {
+            timer.abort();
+        }
+        unanswered.to.take()
+    }
+}
+
+pub(super) struct Reply {
+    slot: Option<Arc<Slot>>,
+}
+
+impl Reply {
+    pub(super) fn none() -> Reply {
+        Reply { slot: None }
+    }
+
+    pub(super) fn to(out: &Arc<Outbox>, id: Option<String>) -> Reply {
+        Reply {
+            slot: id.map(|id| Slot::new(Dest::Client(Arc::clone(out), id))),
+        }
+    }
+
+    #[must_use]
+    pub(super) fn local() -> (
+        Reply,
+        tokio::sync::oneshot::Receiver<Result<Value, CmdError>>,
+    ) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        (
+            Reply {
+                slot: Some(Slot::new(Dest::Local(tx))),
+            },
+            rx,
+        )
+    }
+
+    fn wanted(&self) -> bool {
+        self.slot.is_some()
+    }
+
+    fn arm(&self, after: Duration) {
+        let Some(slot) = &self.slot else { return };
+        let mut unanswered = lock(&slot.0);
+        if unanswered.timer.is_some() {
+            return;
+        }
+        let weak = Arc::downgrade(slot);
+        let task = crate::stall::spawn("core", async move {
+            tokio::time::sleep(after).await;
+            let Some(slot) = weak.upgrade() else { return };
+            let to = lock(&slot.0).to.take();
+            if let Some(dest) = to {
+                dest.send(Err(CmdError::new(
+                    "timeout",
+                    format!("no answer within {} s", after.as_secs_f64()),
+                )));
+            }
+        });
+        unanswered.timer = Some(task.abort_handle());
+    }
+
+    pub(super) fn ok(self, data: Value) {
+        self.send(Ok(data));
+    }
+
+    pub(super) fn err(self, error: CmdError) {
+        self.send(Err(error));
+    }
+
+    pub(super) fn send(mut self, answer: Result<Value, CmdError>) {
+        if let Some(dest) = self.slot.take().and_then(|slot| slot.take()) {
+            dest.send(answer);
+        }
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        if let Some(dest) = self.slot.take().and_then(|slot| slot.take()) {
+            dest.send(Err(CmdError::new(
+                "internal",
+                "the module ended without answering".into(),
+            )));
+        }
+    }
+}
+
+fn send_err(out: &Outbox, id: &str, error: CmdError) {
+    out.push(line(&FromCore::Err {
+        id: Some(id.into()),
+        code: error.code.into(),
+        msg: error.msg.into(),
+        detail: error.detail.map(Cow::Owned),
+    }));
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("no code panics under a mailbox lock")
+}
+
+struct Queued {
+    latest_key: Option<String>,
+    cmd: Cmd,
+}
+
+pub(super) struct Mailbox {
+    queue: Mutex<VecDeque<Queued>>,
+    wake: Notify,
+    running: AtomicBool,
+    module: Arc<dyn Module>,
+}
+
+impl Mailbox {
+    pub(super) fn new(module: Arc<dyn Module>) -> Arc<Mailbox> {
+        Arc::new(Mailbox {
+            queue: Mutex::new(VecDeque::new()),
+            wake: Notify::new(),
+            running: AtomicBool::new(false),
+            module,
+        })
+    }
+
+    pub(super) fn push(&self, cmd: Cmd, delivery: Delivery) -> Result<(), Cmd> {
+        if let Some(after) = self.module.timeout(&cmd.verb) {
+            cmd.reply.arm(after);
+        }
+        let mut queue = lock(&self.queue);
+        let latest_key = (delivery == Delivery::LatestWins && !cmd.reply.wanted())
+            .then(|| self.module.latest_key(&cmd.verb, &cmd.args))
+            .flatten();
+        if let Some(key) = &latest_key
+            && let Some(earlier) = queue
+                .iter_mut()
+                .find(|queued| queued.latest_key.as_ref() == Some(key))
+        {
+            earlier.cmd = cmd;
+            return Ok(());
+        }
+        if queue.len() >= CAPACITY {
+            return Err(cmd);
+        }
+        queue.push_back(Queued { latest_key, cmd });
+        drop(queue);
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    pub(super) fn push_internal(&self, cmd: Cmd) {
+        lock(&self.queue).push_back(Queued {
+            latest_key: None,
+            cmd,
+        });
+        self.wake.notify_one();
+    }
+
+    pub(super) async fn recv(&self) -> Cmd {
+        loop {
+            if let Some(queued) = lock(&self.queue).pop_front() {
+                return queued.cmd;
+            }
+            self.wake.notified().await;
+        }
+    }
+
+    pub(super) fn drain(&self) -> Vec<Cmd> {
+        lock(&self.queue)
+            .drain(..)
+            .map(|queued| queued.cmd)
+            .collect()
+    }
+
+    pub(super) fn set_running(&self, on: bool) {
+        self.running.store(on, Ordering::Relaxed);
+    }
+
+    pub(super) fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed)
+    }
+}

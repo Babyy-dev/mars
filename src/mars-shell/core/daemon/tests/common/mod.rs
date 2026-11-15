@@ -1,0 +1,288 @@
+pub mod demo;
+pub mod mpris;
+
+use std::env;
+use std::fs;
+use std::fs::File;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process;
+use std::process::Child;
+use std::process::Command;
+use std::process::Stdio;
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::Ordering;
+use std::thread;
+use std::time::Duration;
+use std::time::Instant;
+
+use mars_core_proto::FromCore;
+use mars_core_proto::client::Client;
+use mars_core_proto::{Msg, Role};
+use rustix::process::Pid;
+use rustix::process::Signal;
+
+pub const SHORT_WAIT: Duration = Duration::from_secs(2);
+pub const LONG_WAIT: Duration = Duration::from_secs(5);
+const STARTUP_LIMIT: Duration = Duration::from_secs(5);
+const STARTUP_POLL: Duration = Duration::from_millis(10);
+const STOP_LIMIT: Duration = Duration::from_secs(3);
+const STOP_POLL: Duration = Duration::from_millis(5);
+const EVENTUALLY_POLL: Duration = Duration::from_millis(20);
+
+static NEXT_CORE_NUMBER: AtomicU32 = AtomicU32::new(0);
+
+pub struct Core {
+    pub dir: PathBuf,
+    args: Vec<String>,
+    env: Vec<(String, String)>,
+    child: Option<Child>,
+}
+
+impl Core {
+    #[must_use]
+    pub fn start(args: &[&str]) -> Core {
+        Core::start_with(args, &[])
+    }
+
+    #[must_use]
+    pub fn start_with(args: &[&str], env: &[(&str, &str)]) -> Core {
+        let dir = env::temp_dir().join(format!(
+            "mars-core-test-{}-{}",
+            process::id(),
+            NEXT_CORE_NUMBER.fetch_add(1, Ordering::Relaxed)
+        ));
+        remove_dir_if_present(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut core = Core {
+            dir,
+            args: args.iter().map(ToString::to_string).collect(),
+            env: env
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect(),
+            child: None,
+        };
+        core.spawn();
+        core
+    }
+
+    fn spawn(&mut self) {
+        let log = File::create(self.dir.join("core.log")).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mars-core"));
+        command
+            .args(["--profile", "test", "--dir"])
+            .arg(&self.dir)
+            .args(&self.args)
+            .env("MARS_CORE_LOG", "info")
+            .envs(self.env.iter().map(|(name, value)| (name, value)))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(log);
+        self.child = Some(command.spawn().expect("mars-core starts"));
+        let deadline = Instant::now() + STARTUP_LIMIT;
+        while Client::connect(&self.socket(), Role::Ctl).is_err() {
+            assert!(
+                Instant::now() < deadline,
+                "core didn't come up: {}",
+                self.log()
+            );
+            thread::sleep(STARTUP_POLL);
+        }
+    }
+
+    #[must_use]
+    pub fn socket(&self) -> PathBuf {
+        self.dir.join("core.sock")
+    }
+
+    #[must_use]
+    pub fn front(&self) -> PathBuf {
+        self.dir.join("front.sock")
+    }
+
+    #[must_use]
+    pub fn client(&self, role: Role) -> Client {
+        Client::connect(&self.socket(), role).expect("connects")
+    }
+
+    #[must_use]
+    pub fn log(&self) -> String {
+        fs::read_to_string(self.dir.join("core.log")).unwrap_or_default()
+    }
+
+    pub fn restart(&mut self) {
+        self.stop();
+        self.spawn();
+    }
+
+    pub fn stop(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        terminate_if_running(&child);
+        let deadline = Instant::now() + STOP_LIMIT;
+        while matches!(child.try_wait(), Ok(None)) {
+            if Instant::now() > deadline {
+                kill_if_running(&mut child);
+                return;
+            }
+            thread::sleep(STOP_POLL);
+        }
+    }
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.stop();
+        remove_dir_if_present(&self.dir);
+    }
+}
+
+fn terminate_if_running(child: &Child) {
+    let pid = Pid::from_raw(i32::try_from(child.id()).unwrap()).unwrap();
+    rustix::process::kill_process(pid, Signal::TERM).ok();
+}
+
+fn kill_if_running(child: &mut Child) {
+    child.kill().ok();
+    child.wait().ok();
+}
+
+pub fn remove_dir_if_present(dir: &Path) {
+    fs::remove_dir_all(dir).ok();
+}
+
+pub fn next(client: &mut Client, within: Duration) -> Msg {
+    client
+        .recv_timeout(within)
+        .expect("reads")
+        .expect("a message in time")
+}
+
+#[track_caller]
+pub fn until(client: &mut Client, within: Duration, mut wanted: impl FnMut(&Msg) -> bool) -> Msg {
+    let deadline = Instant::now() + within;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "nothing matched in {within:?}");
+        if let Some(msg) = client.recv_timeout(left).expect("reads")
+            && wanted(&msg)
+        {
+            return msg;
+        }
+    }
+}
+
+#[track_caller]
+pub fn eventually(within: Duration, mut holds: impl FnMut() -> bool) {
+    let deadline = Instant::now() + within;
+    while !holds() {
+        assert!(Instant::now() < deadline, "not true within {within:?}");
+        thread::sleep(EVENTUALLY_POLL);
+    }
+}
+
+#[must_use]
+pub fn snap(socket: &Path, topic: &str) -> serde_json::Value {
+    let mut client = Client::connect(socket, Role::Ctl).unwrap();
+    client.sub(&[topic]).unwrap().unwrap();
+    match client.recv().unwrap() {
+        FromCore::Snap { data, .. } => data.into_owned(),
+        other => panic!("expected a snap, got {other:?}"),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum BusKind {
+    Session,
+    System,
+}
+
+impl BusKind {
+    fn name(self) -> &'static str {
+        match self {
+            BusKind::Session => "session",
+            BusKind::System => "system",
+        }
+    }
+}
+
+pub struct Bus {
+    pub dir: PathBuf,
+    pub address: String,
+    child: Child,
+}
+
+impl Bus {
+    #[must_use]
+    pub fn start(kind: BusKind) -> Bus {
+        static NEXT_BUS: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT_BUS.fetch_add(1, Ordering::Relaxed);
+        let dir = env::temp_dir().join(format!("mars-core-bus-{}-{number}", process::id()));
+        remove_dir_if_present(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("bus");
+        let conf = dir.join("bus.conf");
+        fs::write(
+            &conf,
+            format!(
+                r#"<busconfig><type>{}</type><listen>unix:path={}</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
+</busconfig>"#,
+                kind.name(),
+                socket.display()
+            ),
+        )
+        .unwrap();
+        let mut command = Command::new("dbus-daemon");
+        command
+            .arg(format!("--config-file={}", conf.display()))
+            .args(["--nofork", "--nopidfile"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        die_with_parent(&mut command);
+        let child = command.spawn().expect("dbus-daemon starts");
+        eventually(STARTUP_LIMIT, || socket.exists());
+        Bus {
+            address: format!("unix:path={}", socket.display()),
+            dir,
+            child,
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        kill_if_running(&mut self.child);
+        remove_dir_if_present(&self.dir);
+    }
+}
+
+pub fn die_with_parent(command: &mut Command) {
+    // SAFETY: between fork and exec it only calls prctl, which is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            rustix::process::set_parent_process_death_signal(Some(Signal::TERM)).map_err(Into::into)
+        });
+    }
+}
+
+pub fn logging_script(dir: &Path, name: &str, body: &str) {
+    let path = dir.join(name);
+    let logs_call = format!("echo \"{name} $*\" >> {}/calls", dir.display());
+    fs::write(&path, format!("#!/bin/sh\n{logs_call}\n{body}")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[must_use]
+pub fn calls(dir: &Path) -> Vec<String> {
+    fs::read_to_string(dir.join("calls"))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect()
+}
