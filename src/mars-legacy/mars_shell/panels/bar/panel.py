@@ -334,6 +334,7 @@ class BarPanel(Panel):
         self.visible = visible
         for bar in self.bars.values():
             bar.win.set_visible(visible)
+        self.inbox.bars_shown()
 
     # ── monitors ──
 

@@ -77,7 +77,7 @@ class Feed:
     def on_change(self, service, what, args) -> None:
         if what in ("added", "removed", "props"):
             self.refresh()
-            self.call.show(service, {} if what == "removed" else service.props.get("Call", {}))
+            self.show_call(service, what == "removed")
             if what == "removed":
                 self.recent.pop(service.name, None)
             elif service.state == CONNECTED and service.name not in self.recent:
@@ -86,9 +86,19 @@ class Feed:
         elif what in ("ChatChanged", "History"):
             self.ask_recent(service, RECENT_SETTLE_MS)
         elif what == "CallReaction":  # someone in a group call reacted
-            self.call.reaction(service, *args)
-        elif what == "Open":  # a notification was clicked: that chat, in the peek panel
+            if self.bar_panel.visible:
+                self.call.reaction(service, *args)
+        elif what == "Open" and self.bar_panel.visible:  # a notification was clicked: that chat, in the peek panel
             self.bar_panel.host.dispatch(["open", "inbox", service.name, args[0]])
+
+    def show_call(self, service, gone: bool = False) -> None:
+        """The service's call on the card; none while the bars are hidden (another shell is in charge)."""
+        shown = self.bar_panel.visible and not gone
+        self.call.show(service, service.props.get("Call", {}) if shown else {})
+
+    def bars_shown(self) -> None:
+        for service in self.services.list:
+            self.show_call(service)
 
     def ask_recent(self, service, after_ms: int = 0) -> None:
         """Fetch the service's latest chats (after a burst of changes has settled)."""
