@@ -1,0 +1,128 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Popover {
+    id: sound
+    name: "sound"
+    end: true
+    contentReady: sinkRows.ready && sourceRows.ready && streamRows.ready && recordingRows.ready
+
+    readonly property var audioState: audio.data
+    readonly property var effectsState: effectsTopic.data ?? ({})
+    readonly property bool missing: !!audioState.missing
+    readonly property real mainHeight: mainPage.implicitHeight
+    property string side: "output"
+    property var trail: ["main"]
+    property string tuned: ""
+    property int stageIndex: -1
+    property int appNode: -1
+    property bool appRecording: false
+
+    readonly property bool tunedIsMic: sourceRows.list.some(row => row.name === tuned)
+    readonly property var tuning: tuningOf(tuned)
+    readonly property var rack: tuning ? tuning.rack : []
+    readonly property var stage: stageIndex >= 0 && stageIndex < rack.length ? rack[stageIndex] : null
+
+    function tuningOf(device: string): var {
+        return effectsState.devices ? (effectsState.devices[device] ?? null) : null
+    }
+    function deviceLabel(device: string): string {
+        const row = sinkRows.list.concat(sourceRows.list).find(r => r.name === device)
+        return row ? row.label : device
+    }
+    function setVolume(level: var, v: real): void {
+        if (!level)
+            return
+        Core.send("audio.set", level.muted && v > 0 ? { node: level.node, volume: v, mute: false } : { node: level.node, volume: v })
+    }
+    function toggleMute(level: var): void {
+        if (level)
+            Core.call("audio.set", { node: level.node, mute: !level.muted }, Core.logged("sound: mute"))
+    }
+    function pick(kind: string, name: string): void {
+        Core.call("audio.default", { kind: kind, name: name }, Core.logged("sound: default"))
+    }
+    function go(page: string): void {
+        trail = trail.concat([page])
+        pages.go(page, true)
+    }
+    function back(): void {
+        if (trail.length < 2)
+            return
+        trail = trail.slice(0, -1)
+        pages.go(trail[trail.length - 1], false)
+    }
+    function openDevice(device: string): void {
+        tuned = device
+        go("device")
+    }
+    function openTuning(device: string): void {
+        tuned = device
+        go("tuning")
+    }
+    function openStage(index: int): void {
+        stageIndex = index
+        go("effect")
+    }
+    function openApp(node: int, recording: bool): void {
+        appNode = node
+        appRecording = recording
+        go("app")
+    }
+    function titleOf(page: string): string {
+        switch (page) {
+        case "main": return "Sound"
+        case "device": return tunedIsMic ? "Input" : "Output"
+        case "tuning": return tunedIsMic ? "Voice Effects" : "Tuning"
+        case "effect": return stage ? (soundNames.kinds[stage.kind] ?? "") : ""
+        case "add": return "Add Effect"
+        }
+        return ""
+    }
+    function setEffect(path: string, value: var): void {
+        Core.send("audio.effects.set", { device: tuned, path: path, value: value })
+    }
+    function editEffects(verb: string, args: var): void {
+        Core.call(verb, Object.assign({ device: tuned }, args), Core.logged(`sound: ${verb}`))
+    }
+
+    onOpening: words => {
+        side = words[0] === "input" ? "input" : "output"
+        trail = ["main"]
+        pages.jump("main")
+    }
+    onKeyPressed: event => {
+        if (event.key !== Qt.Key_Escape || trail.length < 2)
+            return
+        back()
+        event.accepted = true
+    }
+
+    Topic { id: audio; name: "audio" }
+    Topic { id: sinkRows; name: sound.inUse ? "audio.sinks" : "" }
+    Topic { id: sourceRows; name: sound.inUse ? "audio.sources" : "" }
+    Topic { id: streamRows; name: sound.inUse ? "audio.streams" : "" }
+    Topic { id: recordingRows; name: sound.inUse ? "audio.recording" : "" }
+    Topic { id: effectsTopic; name: sound.inUse ? "audio.effects" : "" }
+
+    SoundNames { id: soundNames }
+    Menu { id: sharedMenu }
+
+    PanelCard {
+        id: card
+
+        Pages {
+            id: pages
+            width: card.contentWidth
+            backLabel: sound.trail.length > 1 ? sound.titleOf(sound.trail[sound.trail.length - 2]) : ""
+            onBack: sound.back()
+
+            SoundMainPage { id: mainPage; panel: sound; names: soundNames; sinks: sinkRows; sources: sourceRows; streams: streamRows; recordings: recordingRows }
+            SoundDevicePage { panel: sound; names: soundNames }
+            SoundTuningPage { panel: sound; names: soundNames; menu: sharedMenu }
+            SoundEffectPage { panel: sound; names: soundNames; menu: sharedMenu }
+            SoundAddPage { panel: sound; names: soundNames }
+            SoundAppPage { panel: sound; names: soundNames; sinks: sinkRows; sources: sourceRows; streams: streamRows; recordings: recordingRows }
+        }
+    }
+}

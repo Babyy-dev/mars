@@ -1,0 +1,253 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+AppWindow {
+    id: win
+    name: "dictation"
+    title: "Dictation"
+    implicitWidth: Tokens.dictationWidth
+    implicitHeight: Tokens.dictationHeight
+
+    readonly property bool isOpen: shown
+    signal gone()
+    onShownChanged: if (!shown) gone()
+    function open(a: var): void {
+        const tab = a && a.length ? a[0] : ""
+        if (tabs.map(t => t[0]).indexOf(tab) >= 0)
+            current = tab
+        if (shown)
+            raise()
+        else
+            historyPage.toTop()
+        shown = true
+        Shell.setShown(name, true)
+    }
+
+    readonly property var tabs: [["history", "History"], ["words", "Words"], ["snippets", "Snippets"], ["settings", "Settings"]]
+    property string current: "history"
+    readonly property var switches: [
+        ["While You Talk", [
+            ["live", "Type as you talk", "Words go into the field while you speak"],
+            ["hands_free", "Double-tap for hands-free", "Keeps listening until you press the key again"],
+            ["pill", "Show the pill", "Off: a plain line of text instead"]]],
+        ["Cleanup and Learning", [
+            ["cleanup", "Clean up corrections and lists", "“No, six” fixes what came before; a 2.3 GB model, loaded only when needed"],
+            ["learn", "Learn from your fixes", "A misheard word you fix right after dictating is written your way from then on"]]]]
+    readonly property var lowerChoices: [["speakers", "On speakers"], ["always", "Always"], ["never", "Never"]]
+    readonly property var unloadChoices: [[5, "5 min"], [30, "30 min"], [120, "2 hours"], [0, "Never"]]
+
+    readonly property var settings: settingsTopic.data
+    readonly property var history: historyTopic.list
+    readonly property var words: wordsTopic.list
+    readonly property var snippets: snippetsTopic.list
+    property string copied: ""
+    property bool confirming: false
+
+    Topic { id: settingsTopic; name: win.shown ? "dictate.settings" : "" }
+    Topic { id: historyTopic; name: win.shown ? "dictate.history" : "" }
+    Topic { id: wordsTopic; name: win.shown ? "dictate.words" : "" }
+    Topic { id: snippetsTopic; name: win.shown ? "dictate.snippets" : "" }
+
+    function cmd(verb: string, args: var): void {
+        Core.call(verb, args, Core.logged(`dictation: ${verb}`))
+    }
+    function setSetting(key: string, value: var): void { cmd("dictate.setting", { key: key, value: value }) }
+    function clearHistory(): void {
+        if (!confirming) {
+            confirming = true
+            confirmTimer.restart()
+            return
+        }
+        confirming = false
+        cmd("dictate.history_clear", {})
+    }
+    Timer { id: confirmTimer; interval: Tokens.confirmAgainMs; onTriggered: win.confirming = false }
+    Timer { id: copiedTimer; interval: Tokens.copiedMs; onTriggered: win.copied = "" }
+
+    component Removable: SettingsRow {
+        id: removable
+        signal removed()
+        size: "tall"
+        trail: Component {
+            Button { kind: "icon"; glyph: Tokens.glyphClose; onClicked: removable.removed() }
+        }
+    }
+    component SwitchRow: SettingsRow {
+        id: switchRow
+        required property string key
+        size: "tall"
+        trail: Component {
+            Switch {
+                checked: !!win.settings[switchRow.key]
+                enabled: win.settings[switchRow.key] !== undefined
+                onToggled: on => {
+                    win.setSetting(switchRow.key, on)
+                    checked = Qt.binding(() => !!win.settings[switchRow.key])
+                }
+            }
+        }
+    }
+    component ChoiceRow: SettingsRow {
+        id: choiceRow
+        required property string key
+        required property var options
+        size: "tall"
+        trail: Component {
+            PillRow {
+                choices: choiceRow.options.map(option => ({ key: option[0], name: option[1] }))
+                chosen: win.settings[choiceRow.key] ?? null
+                onPicked: key => win.setSetting(choiceRow.key, key)
+            }
+        }
+    }
+
+    Item {
+        width: win.width
+        height: win.height
+
+        WindowTabs {
+            id: topBar
+            title: "Dictation"
+            tabs: win.tabs
+            current: win.current
+            onPicked: key => win.current = key
+        }
+
+        WindowPage {
+            id: historyPage
+            current: win.current === "history"
+            below: topBar.height
+            windowWidth: win.width
+            windowHeight: win.height
+            LineAction {
+                visible: win.settings.history === false
+                text: "History is off: nothing new is kept."
+                action: "Turn On"
+                onActed: win.setSetting("history", true)
+            }
+            Repeater {
+                model: win.history
+                Column {
+                    id: entry
+                    required property var modelData
+                    required property int index
+                    readonly property bool startsDay: index === 0 || win.history[index - 1].day !== modelData.day
+                    width: historyPage.width
+                    Header { visible: entry.startsDay; first: entry.index === 0; text: entry.modelData.day ?? "" }
+                    Removable {
+                        indent: true
+                        titleLines: Tokens.historyLines
+                        title: entry.modelData.text
+                        iconNames: entry.modelData.icons && entry.modelData.icons.length ? entry.modelData.icons : null
+                        lead: entry.modelData.icons && entry.modelData.icons.length ? "" : Tokens.glyphMic
+                        sub: win.copied === entry.modelData.id ? "Copied" : (entry.modelData.sub ?? "")
+                        subTone: win.copied === entry.modelData.id ? "accent" : ""
+                        tip: "Click to copy"
+                        clickable: true
+                        onClicked: {
+                            win.cmd("dictate.copy", { text: entry.modelData.text })
+                            win.copied = entry.modelData.id
+                            copiedTimer.restart()
+                        }
+                        onRemoved: win.cmd("dictate.forget", { t: entry.modelData.t })
+                    }
+                }
+            }
+            EmptyState {
+                visible: win.history.length === 0
+                glyph: Tokens.glyphHistory
+                text: "Nothing dictated in the last 7 days"
+            }
+            LineAction {
+                visible: win.history.length > 0
+                footer: true
+                text: "Kept 7 days, on this laptop only."
+                action: win.confirming ? "Clear All?" : "Clear History"
+                onActed: win.clearHistory()
+            }
+        }
+
+        WindowPage {
+            current: win.current === "words"
+            below: topBar.height
+            windowWidth: win.width
+            windowHeight: win.height
+            Header { first: true; text: "Add a Word" }
+            PairAdder { first: "Heard as (Rhea)"; second: "Written as (Judy)"; onAdded: (heard, meant) => win.cmd("dictate.word_add", { heard: heard, meant: meant }) }
+            Footer { text: "Names and words it gets wrong for you. Fix one right after a dictation and it's learned; or select your fix and press Ctrl+Alt+Copilot." }
+            Header { text: "Your Words" }
+            Group {
+                width: parent.width
+                visible: win.words.length > 0
+                Repeater {
+                    model: win.words
+                    Removable {
+                        required property var modelData
+                        title: modelData.meant
+                        sub: `heard as “${modelData.id}”`
+                        onRemoved: win.cmd("dictate.word_remove", { heard: modelData.id })
+                    }
+                }
+            }
+            Footer { visible: win.words.length === 0; text: "None yet" }
+        }
+
+        WindowPage {
+            current: win.current === "snippets"
+            below: topBar.height
+            windowWidth: win.width
+            windowHeight: win.height
+            Header { first: true; text: "Add a Snippet" }
+            PairAdder { first: "Say (my email)"; second: "Puts in (\\n for a new line)"; onAdded: (phrase, text) => win.cmd("dictate.snippet_add", { phrase: phrase, text: text }) }
+            Footer { text: "Say the phrase on its own, as a whole sentence, and the text goes in instead. In a longer sentence it's just words." }
+            Header { text: "Your Snippets" }
+            Group {
+                width: parent.width
+                visible: win.snippets.length > 0
+                Repeater {
+                    model: win.snippets
+                    Removable {
+                        required property var modelData
+                        title: `“${modelData.id}”`
+                        sub: String(modelData.text).replace(/\n/g, " ↵ ")
+                        onRemoved: win.cmd("dictate.snippet_remove", { phrase: modelData.id })
+                    }
+                }
+            }
+            Footer { visible: win.snippets.length === 0; text: "None yet" }
+        }
+
+        WindowPage {
+            id: settingsPage
+            current: win.current === "settings"
+            below: topBar.height
+            windowWidth: win.width
+            windowHeight: win.height
+            Repeater {
+                model: win.switches
+                Column {
+                    id: section
+                    required property var modelData
+                    required property int index
+                    width: settingsPage.width
+                    Header { first: section.index === 0; text: section.modelData[0] }
+                    Group {
+                        width: parent.width
+                        Repeater {
+                            model: section.modelData[1]
+                            SwitchRow { required property var modelData; key: modelData[0]; title: modelData[1]; sub: modelData[2] }
+                        }
+                        ChoiceRow { visible: section.index === 0; key: "lower"; options: win.lowerChoices; title: "Lower other sound"; sub: "So the mic doesn't hear it; headphones don't need it" }
+                    }
+                }
+            }
+            Header { text: "Privacy and Memory" }
+            Group {
+                width: parent.width
+                SwitchRow { key: "history"; title: "Keep history"; sub: "7 days, on this laptop only" }
+                ChoiceRow { key: "unload_after"; options: win.unloadChoices; title: "Free memory when unused"; sub: "Speech to text takes ~1 GB; it's back in ~3 s" }
+            }
+            Footer { text: "Changes count from your next dictation." }
+        }
+    }
+}
