@@ -1,0 +1,198 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+LayerSurface {
+    id: panel
+
+    property bool isOpen: false
+    property var model: null
+    property bool tracking: false
+    property bool closing: false
+    property bool composed: false
+    property int zoomWs: 0
+    property int hover: -1
+    property string hoverWindow: ""
+    property int selected: -1
+    property string swipe: ""
+    property string arrival: ""
+    readonly property bool interactive: shown && !closing && camera.value >= 0.999 && !camera.moving
+    readonly property real progress: camera.value
+    signal gone()
+
+    name: "overview"
+    layer: LayerSurface.Overlay
+    anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
+    exclusiveZone: -1
+    keyboard: LayerSurface.KeyboardExclusive
+    output: Shell.pinnedOutput !== "" ? Shell.pinnedOutput : (model ? model.monitor : "")
+
+    function toggle(a: var): void { isOpen ? cancel(false) : open(a) }
+    function open(a: var): void { begin(false) }
+    function close(): void { cancel(false) }
+
+    function begin(followFingers: bool): void {
+        if (isOpen)
+            return
+        isOpen = true
+        tracking = followFingers
+        closing = false
+        composed = false
+        hover = -1
+        hoverWindow = ""
+        selected = -1
+        arrival = ""
+        camera.jump(0)
+        Core.call("hypr.overview", { monitor: Shell.pinnedOutput }, (ok, model) => {
+            if (!panel.isOpen)
+                return
+            if (!ok) {
+                panel.finish()
+                return
+            }
+            panel.watch(model)
+        })
+    }
+
+    function watch(read: var): void {
+        model = read
+        zoomWs = read.active
+        const mine = []
+        const others = []
+        for (const space of read.workspaces)
+            for (const w of space.windows)
+                if (w.stable_id !== "")
+                    (space.num === read.active ? mine : others).push(w.stable_id)
+        panel.capture.tickRate = mine.length ? Tokens.overviewLiveFps : Tokens.overviewOthersFps
+        panel.capture.start(read.monitor, read.wallpaper)
+        panel.capture.watch(mine, Tokens.overviewLiveFps)
+        panel.capture.watch(others, Tokens.overviewOthersFps)
+        panel.shotWait.restart()
+    }
+
+    function reveal(): void {
+        panel.shotWait.stop()
+        if (!isOpen || shown || !model)
+            return
+        shown = true
+        Shell.setShown(name, true)
+        keyCatcher.forceActiveFocus()
+    }
+
+    function finish(): void {
+        panel.shotWait.stop()
+        panel.capture.stop()
+        shown = false
+        Shell.setShown(name, false)
+        isOpen = false
+        model = null
+        gone()
+    }
+
+    function settle(): void {
+        if (!shown) {
+            tracking = false
+            return
+        }
+        arrival = ""
+        camera.ease(1, Math.max(Tokens.overviewShortestMs, Tokens.overviewOpenMs * Math.min(1, Math.abs(1 - progress) * Tokens.overviewPace)), Zoom.EaseOut)
+    }
+
+    function closeTo(num: int, ms: int, curve: int): void {
+        if (closing)
+            return
+        closing = true
+        stage.forget()
+        zoomWs = num
+        arrival = "closed"
+        camera.ease(0, ms, curve)
+    }
+
+    function cancel(released: bool): void {
+        if (!shown) {
+            if (isOpen)
+                finish()
+            return
+        }
+        if (released)
+            closeTo(model.active, Math.max(Tokens.overviewShortestMs, Tokens.overviewCloseMs * Math.min(1, progress * Tokens.overviewPace)), Zoom.EaseOut)
+        else
+            closeTo(model.active, Tokens.overviewCloseMs, Zoom.EaseInOut)
+    }
+
+    function choose(num: int, address: string): void {
+        if (closing)
+            return
+        if (address !== "")
+            Core.call("hypr.focus_window", { address: address }, Core.logged("overview: focus window"))
+        else if (num !== model.active)
+            Core.call("hypr.focus_workspace", { num: num }, Core.logged("overview: focus workspace"))
+        closeTo(num, Tokens.overviewCloseMs, Zoom.EaseInOut)
+    }
+
+    function moveWindow(win: var, from: int, to: int): void {
+        const read = JSON.parse(JSON.stringify(model))
+        const source = read.workspaces.find(s => s.num === from)
+        const moving = source.windows.find(w => w.address === win.address)
+        source.windows = source.windows.filter(w => w !== moving)
+        read.workspaces.find(s => s.num === to).windows.push(moving)
+        model = read
+        Core.call("hypr.move_window", { address: win.address, num: to }, Core.logged("overview: move window"))
+        panel.reread.restart()
+    }
+
+    function track(p: real): void {
+        if (closing)
+            return
+        const stretched = p > 1 ? 1 + (p - 1) * Tokens.overviewStretch : p
+        camera.follow(Math.max(0, Math.min(Tokens.overviewStretchMost, stretched)))
+    }
+
+    onFirstFrame: {
+        if (!tracking) {
+            arrival = ""
+            camera.ease(1, Tokens.overviewOpenMs, Zoom.EaseOut)
+        }
+    }
+
+    Item {
+        id: keyCatcher
+        width: panel.width
+        height: panel.height
+        Keys.onPressed: event => panel.keys.pressed(event)
+
+        Zoom {
+            id: camera
+            followRate: Tokens.overviewFollowRate
+            onArrived: {
+                const meant = panel.arrival
+                panel.arrival = ""
+                if (meant === "closed")
+                    panel.finish()
+            }
+        }
+
+        OverviewStage {
+            id: stage
+            anchors.fill: parent
+            overview: panel
+            capture: panel.capture
+            zoom: camera.value
+        }
+    }
+
+    readonly property OverviewKeys keys: OverviewKeys { overview: panel; columns: stage.columns }
+    readonly property LiveCapture capture: LiveCapture { onScreenReady: panel.reveal() }
+    readonly property OverviewSwipe swipes: OverviewSwipe { overview: panel }
+    readonly property Timer shotWait: Timer { interval: Tokens.overviewShotWaitMs; onTriggered: panel.reveal() }
+    readonly property Timer reread: Timer {
+        interval: Tokens.overviewMovedReadMs
+        onTriggered: Core.call("hypr.overview", { monitor: Shell.pinnedOutput }, (ok, model) => {
+            if (!ok || !panel.isOpen || panel.closing)
+                return
+            panel.model = model
+            panel.composed = true
+            if (panel.selected !== -1 && !model.workspaces.some(s => s.num === panel.selected))
+                panel.selected = model.active
+        })
+    }
+}
