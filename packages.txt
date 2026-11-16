@@ -40,7 +40,7 @@ wireguard-tools nftables systemd-resolvconf
 # Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
 # building src/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
-base-devel pkgconf wayland wayland-protocols cmake ninja hyprwayland-scanner
+base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with
 libqalculate sound-theme-freedesktop
@@ -54,7 +54,12 @@ intel-compute-runtime ocl-icd wtype
 # a voice message (Opus in Ogg, as WhatsApp plays it) and makes link previews' pictures;
 # a call's echo canceller is PipeWire's (pactl loads it); video calls: the camera through
 # PipeWire, H.264 by OpenH264 (gst-plugins-bad), decoded on the GPU in the shell
-rust alsa-lib ffmpeg libpulse gstreamer gst-plugin-pipewire gst-plugins-bad gst-plugin-va
+rust alsa-lib ffmpeg libpulse gstreamer gst-plugin-pipewire gst-plugins-bad gst-plugin-va gst-plugins-base gst-plugins-good
+# the shell (src/mars-shell): mars-core is Rust (above); mars-ui is Qt Quick (its CMake asks
+# for Qt 6.12), its bar and panels layer-shell-qt surfaces, theme icons SVG, stickers and
+# clipboard pictures WebP, and the Inbox's viewer plays video
+qt6-base>=6.12 qt6-declarative>=6.12 qt6-wayland qt6-shadertools qt6-svg qt6-imageformats
+qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed
@@ -65,3 +70,5 @@ rust alsa-lib ffmpeg libpulse gstreamer gst-plugin-pipewire gst-plugins-bad gst-
 gone: anyrun waybar swayosd polkit-kde-agent dunst wofi
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
+# lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
+curl

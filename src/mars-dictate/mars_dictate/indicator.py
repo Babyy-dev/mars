@@ -1,5 +1,5 @@
-"""What the screen shows while dictating: mars-shell's dictation panel
-(mars_shell/panels/dictate), told over mars-shell's socket.
+"""What the screen shows while dictating: mars-shell's dictation pill,
+told over mars-shell's socket (either shell listens on it).
 
 Each call is one datagram straight to $XDG_RUNTIME_DIR/mars-shell.sock ("send dictate ..."),
 no subprocess: the mic level goes ~31 times a second (every 32 ms chunk) and costs a

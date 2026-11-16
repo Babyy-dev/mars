@@ -1,3 +1,3 @@
 #!/bin/sh
-# Power menu (CTRL+ALT+DEL): a panel in mars-shell (src/mars-shell/mars_shell/panels/session.py)
+# Power menu (CTRL+ALT+DEL): a panel in mars-shell
 exec "$(dirname "$(readlink -f "$0")")/mars-shell" toggle session "$@"

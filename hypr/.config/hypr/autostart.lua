@@ -7,11 +7,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd('systemd-inhibit --what=handle-power-key --who=Hyprland --why="Power key bound in bindings/media.lua" sleep infinity')
     hl.exec_cmd('systemd-inhibit --what=handle-lid-switch --who=Hyprland --why="Lid handled by mars-clamshell" sleep infinity')
     hl.exec_cmd("uwsm-app -- mars-clamshell watch")
-    -- Waits hidden, so the workspace overview (four-finger swipe up) opens quickly
-    hl.exec_cmd("uwsm-app -- mars-overview --daemon")
-    -- The bar and the panels' one resident process (src/mars-shell) isn't started
-    -- here: it's a systemd user service (mars-shell.service), restarted if it crashes or
-    -- hangs
+    -- The bar and the panels (src/mars-shell) aren't started here: they're systemd user
+    -- services (mars-core.service, mars-ui.service), restarted if they crash or hang
     -- Lets apps report their text caret, so mars-emoji opens under it (src/mars-caret)
     hl.exec_cmd("uwsm-app -- mars-caret")
     -- hl.exec_cmd("uwsm app -- kidex")
@@ -33,6 +30,6 @@ hl.on("hyprland.start", function()
 
 
     -- (the polkit authentication agent, password/fingerprint prompts, is mars-shell's:
-    -- src/mars-shell/mars_shell/panels/polkit)
+    -- mars-core's polkit module)
     -- hl.exec_cmd("uwsm-app -- elephant")
 end)

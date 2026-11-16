@@ -10,17 +10,14 @@ hl.bind("SUPER + F11", dsp.window.fullscreen({ mode = "fullscreen" }), { descrip
 hl.bind("SUPER + ALT + F11", dsp.window.fullscreen({ mode = "maximized" }), { description = "Full width" })
 
 local directions = {
-    { arrow = "LEFT", vim = "H", dir = "left" },
-    { arrow = "DOWN", vim = "J", dir = "down" },
-    { arrow = "UP", vim = "K", dir = "up" },
-    { arrow = "RIGHT", vim = "L", dir = "right" },
+    { arrow = "LEFT", dir = "left" },
+    { arrow = "DOWN", dir = "down" },
+    { arrow = "UP", dir = "up" },
+    { arrow = "RIGHT", dir = "right" },
 }
 
 for _, d in ipairs(directions) do
     hl.bind("SUPER + " .. d.arrow, dsp.focus({ direction = d.dir }), { description = "Move focus " .. d.dir })
-end
-for _, d in ipairs(directions) do
-    hl.bind("SUPER + " .. d.vim, dsp.focus({ direction = d.dir }), { description = "Move focus " .. d.dir })
 end
 
 -- code:10..19 are the 1..0 keys, by position (so they work on any layout)
@@ -37,9 +34,6 @@ hl.bind("SUPER + SHIFT + TAB", dsp.focus({ workspace = "e-1" }), { description =
 
 for _, d in ipairs(directions) do
     hl.bind("SUPER + SHIFT + " .. d.arrow, dsp.window.swap({ direction = d.dir }), { description = "Swap window " .. d.dir })
-end
-for _, d in ipairs(directions) do
-    hl.bind("SUPER + SHIFT + " .. d.vim, dsp.window.swap({ direction = d.dir }), { description = "Swap window " .. d.dir })
 end
 
 -- Cycle like ms windwos, revealing the window on top
@@ -72,7 +66,7 @@ resize("SUPER + ALT + SHIFT + code:21", "Expand window down", 0, 10)
 hl.bind("SUPER + mouse:272", dsp.window.drag(), { mouse = true, description = "Move window" }) -- lmb
 hl.bind("SUPER + mouse:273", dsp.window.resize(), { mouse = true, description = "Resize window" }) -- rmb
 
-hl.bind("SUPER + ESCAPE", dsp.exec_cmd("mars-overview"), { description = "Workspace overview" })
+hl.bind("SUPER + ESCAPE", dsp.exec_cmd("mars-shell toggle overview"), { description = "Workspace overview" })
 
 -- grouping shit
 hl.bind("SUPER + G", dsp.group.toggle(), { description = "Toggle window grouping" })

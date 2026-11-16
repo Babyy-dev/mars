@@ -1,14 +1,17 @@
 #!/bin/sh
-# The volume / brightness pop-up: an OSD panel in mars-shell,
-# src/mars-shell/mars_shell/panels/osd (its docstring has it all).
+# The volume / brightness pop-up: mars-shell's OSD (mars-core's osd module acts, mars-ui
+# shows the pop-up).
 #   mars-osd volume up|down|+N|-N|mute      speaker volume (up/down: 5%)
 #   mars-osd mic mute                       turn the microphone off/on
 #   mars-osd brightness up|down|+N|-N       screen brightness (up/down: 5%)
 #   mars-osd player next|previous|play-pause
 #   mars-osd show ICON TEXT                 a theme icon and a line of text
 #   mars-osd level ICON N MAX               a level in steps (keyboard backlight)
-# mars-shell does it and shows the pop-up; with no mars-shell running, the action still
-# happens, with no pop-up.
+# With no shell listening, mars-shell starts the chosen one and hands it the words.
 [ "${1:-}" = --daemon ] && exit 0  # (was the pop-up itself; mars-shell is autostarted now)
-[ $# -gt 0 ] && ~/.local/bin/mars-shell-send send osd "$@" 2>/dev/null && exit 0
-exec "$(dirname "$(readlink -f "$0")")/mars-shell" cli osd "$@"
+if [ $# -eq 0 ]; then
+  sed -n '4,9s/^# //p' "$0" >&2
+  exit 2
+fi
+~/.local/bin/mars-shell-send send osd "$@" 2>/dev/null && exit 0
+exec "$(dirname "$(readlink -f "$0")")/mars-shell" send osd "$@"

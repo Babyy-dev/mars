@@ -1,3 +1,5 @@
+# The legacy shell's background half (src/mars-legacy). With the new shell, mars-core does
+# this itself, so it runs only while the legacy one is switched on (mars-shell-switch).
 [Unit]
 Description=Galaxy Book power: AC/battery modes, charge limit, battery saver, sleep report
 After=graphical-session-pre.target
@@ -6,6 +8,7 @@ ConditionPathExists=/sys/firmware/acpi/platform_profile
 
 [Service]
 Type=simple
+ExecCondition=%h/.local/share/mars/bin/mars-shell-switch is legacy
 Restart=always
 RestartSec=2
 ExecStart=%h/.local/share/mars/bin/mars-power daemon

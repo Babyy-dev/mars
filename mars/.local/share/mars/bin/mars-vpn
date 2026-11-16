@@ -1,11 +1,52 @@
 #!/bin/sh
-# VPN: src/mars-shell/mars_shell/panels/vpn (its docstring has it all).
+# VPN: mars-shell's vpn module (src/mars-shell/core/daemon/src/modules/vpn), which also
+# connects on Wi-Fi you don't trust and brings a dropped tunnel back.
 #   mars-vpn                    toggle the panel (in mars-shell)
 #   mars-vpn up [PLACE] | down | toggle
 #   mars-vpn import FILE... | remove NAME...
 #   mars-vpn killswitch on|off | auto on|off | trust|untrust [SSID]
 #   mars-vpn status             one line
-#   mars-vpn daemon             the background half (mars-vpn-daemon.service)
-shell="$(dirname "$(readlink -f "$0")")/mars-shell"
-[ $# -eq 0 ] && exec "$shell" toggle vpn
-exec "$shell" cli vpn "$@"
+#   mars-vpn daemon             the legacy shell's background half (mars-vpn-daemon.service)
+# With the legacy shell switched on (SUPER+SHIFT+L), the Python one answers instead.
+here="$(dirname "$(readlink -f "$0")")"
+[ $# -eq 0 ] && exec "$here/mars-shell" toggle vpn
+if [ "$1" = daemon ] || "$here/mars-shell-switch" is legacy; then
+  exec "$here/mars-legacy" cli vpn "$@"
+fi
+ctl=~/.local/bin/mars-core-ctl
+call() { "$ctl" call "$@" >/dev/null; }
+usage() {
+  sed -n '4,8p' "$0" | sed 's/^# *//' >&2
+  exit 2
+}
+switch() {
+  case "$2" in
+    on) call "$1" on=true ;;
+    off) call "$1" on=false ;;
+    *) usage ;;
+  esac
+}
+cmd=$1
+shift
+case "$cmd $#" in
+  "status 0") "$ctl" call vpn.status | jq -r .text ;;
+  "up 0") call vpn.up ;;
+  "up 1") call vpn.up "$(jq -nc --arg place "$1" '{place: $place}')" ;;
+  "down 0") call vpn.down ;;
+  "toggle 0") call vpn.toggle ;;
+  "killswitch 1") switch vpn.killswitch "$1" ;;
+  "auto 1") switch vpn.auto "$1" ;;
+  "trust 0" | "untrust 0") call "vpn.$cmd" ;;
+  "trust 1" | "untrust 1") call "vpn.$cmd" "$(jq -nc --arg ssid "$1" '{ssid: $ssid}')" ;;
+  "remove "[1-9]*) call vpn.remove "$(jq -nc '{names: $ARGS.positional}' --args "$@")" ;;
+  "import "[1-9]*)
+    reply=$("$ctl" call vpn.import "$(realpath -m -- "$@" | jq -Rnc '{paths: [inputs]}')") || exit 1
+    echo "$reply" | jq -r .message
+    skipped=$(echo "$reply" | jq -r '.skipped // empty')
+    [ -z "$skipped" ] || {
+      echo "mars-vpn: $skipped" >&2
+      exit 1
+    }
+    ;;
+  *) usage ;;
+esac

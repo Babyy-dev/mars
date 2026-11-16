@@ -1,10 +1,24 @@
 #!/bin/sh
-# Battery and power: src/mars-shell/mars_shell/panels/power (its docstring has it all).
+# Battery and power: mars-shell's power module (src/mars-shell/core/daemon/src/modules/power),
+# which also keeps the modes, the charge limit, battery saver and the sleep report.
 #   mars-power              toggle the panel (in mars-shell)
 #   mars-power mode NAME    low-power | quiet | balanced | performance
-#   mars-power limit N      stop charging at N% (50-100)
+#   mars-power limit N      stop charging at N% (50-100, in steps of 5)
 #   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-#   mars-power daemon       the background half (mars-power-daemon.service)
-shell="$(dirname "$(readlink -f "$0")")/mars-shell"
-[ $# -eq 0 ] && exec "$shell" toggle power
-exec "$shell" cli power "$@"
+#   mars-power daemon       the legacy shell's background half (mars-power-daemon.service)
+# With the legacy shell switched on (SUPER+SHIFT+L), the Python one answers instead.
+here="$(dirname "$(readlink -f "$0")")"
+[ $# -eq 0 ] && exec "$here/mars-shell" toggle power
+if [ "$1" = daemon ] || "$here/mars-shell-switch" is legacy; then
+  exec "$here/mars-legacy" cli power "$@"
+fi
+call() { ~/.local/bin/mars-core-ctl call "$@" >/dev/null; }
+case "$1 $#" in
+  "mode 2") call power.mode name="$2" ;;
+  "limit 2") call power.limit value="$2" ;;
+  "full-once 1") call power.full_once on=true ;;
+  *)
+    sed -n '4,7p' "$0" | sed 's/^# *//' >&2
+    exit 2
+    ;;
+esac

@@ -1,3 +1,5 @@
+# The legacy shell's background half (src/mars-legacy). With the new shell, mars-core does
+# this itself, so it runs only while the legacy one is switched on (mars-shell-switch).
 [Unit]
 Description=VPN: auto-connect on untrusted Wi-Fi, reconnect when the tunnel drops
 After=graphical-session-pre.target
@@ -5,6 +7,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
+ExecCondition=%h/.local/share/mars/bin/mars-shell-switch is legacy
 Restart=always
 RestartSec=2
 ExecStart=%h/.local/share/mars/bin/mars-vpn daemon

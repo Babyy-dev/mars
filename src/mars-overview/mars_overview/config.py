@@ -8,7 +8,7 @@ NAMESPACE = "mars-overview"  # layer-shell namespace (hyprland layerrules match 
 
 # Shown even while empty, like the bar's persistent-workspaces.
 PERSISTENT = range(1, 6)
-# Workspace labels, as the bar shows them (mars-shell's panels/bar/panel.py LABELS): ws 1
+# Workspace labels, as mars-shell's bar shows them: ws 1
 # is home, the rest count from 1; past 10, LABEL_OTHER.
 LABELS = {1: "\uf405", **{i: str(i - 1) for i in range(2, 11)}}
 LABEL_OTHER = "\uea71"

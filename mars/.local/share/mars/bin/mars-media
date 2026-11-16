@@ -1,7 +1,15 @@
 #!/bin/sh
-# What's playing: src/mars-shell/mars_shell/panels/media (its docstring has it all).
-#   mars-media                         toggle the panel (in mars-shell)
+# What's playing: mars-shell's media panel, and its player (mars-core's media module).
+#   mars-media                            toggle the panel
 #   mars-media play-pause|next|previous   act on the player the bar shows
-shell="$(dirname "$(readlink -f "$0")")/mars-shell"
-[ $# -eq 0 ] && exec "$shell" toggle media
-exec "$shell" cli media "$@"
+here="$(dirname "$(readlink -f "$0")")"
+case ${1:-} in
+  "") exec "$here/mars-shell" toggle media ;;
+  play-pause | next | previous) ;;
+  *)
+    sed -n '3,4s/^# //p' "$0" >&2
+    exit 2
+    ;;
+esac
+"$here/mars-shell-switch" is legacy && exec "$here/mars-shell" cli media "$@"
+exec ~/.local/bin/mars-core-ctl call media.control cmd="$1" >/dev/null

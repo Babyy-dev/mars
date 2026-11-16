@@ -34,10 +34,7 @@ hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
 -- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):
 -- Hyprland fades each in and out whole, which takes the compositor's blur behind their
--- glass with it (a GTK fade can't reach it); the cards themselves spring in and out on
--- their own (mars_shell/shared/motion.py, Presence). Their blur comes from `backdrop-filter`
--- in their CSS: GTK 4.24 asks for it itself (ext-background-effect), so Hyprland's blur
--- layer rules have no effect on them (mars_shell/shared/theme.py, .glass).
+-- glass with it; the cards themselves spring in and out on their own.
 for _, layer in ipairs({ "mars-session", "mars-power", "mars-clipboard", "mars-emoji", "mars-wifi",
     "mars-bluetooth", "mars-sound", "mars-vpn", "mars-osd", "mars-dictate", "mars-media", "mars-notifications",
     "mars-toasts", "mars-claude-popup", "mars-polkit", "mars-setup", "mars-launcher", "mars-lightbox", "mars-calendar",
@@ -48,10 +45,10 @@ end
 -- Float LocalSend and fzf file picker
 hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center = true })
 
--- mars-shell's normal windows (shared/window.py app_window): the class is the host's, the
+-- mars-shell's normal windows: the class is the shell's, the
 -- title says which. Settings-sized, floating.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
--- The Inbox (panels/inbox/window.py): chats at the left, a conversation at the right.
+-- The Inbox: chats at the left, a conversation at the right.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
 
 -- Picture-in-picture overlays

@@ -1,4 +1,4 @@
 #!/bin/sh
-# Bluetooth panel (the bar's Bluetooth click), in mars-shell: src/mars-shell/mars_shell/panels/bluetooth
+# Bluetooth panel (the bar's Bluetooth click), in mars-shell
 #   mars-bluetooth   toggle it
 exec "$(dirname "$(readlink -f "$0")")/mars-shell" toggle bluetooth "$@"

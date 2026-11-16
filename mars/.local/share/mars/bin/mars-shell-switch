@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# mars-shell-switch: which shell runs, mars-shell (src/mars-shell: mars-core.service and
+# mars-ui.service) or the Python one it replaced (src/mars-legacy: mars-legacy.service),
+# the way back while the new one settles in. One at a time: they hold the same socket
+# (keys, scripts), the notification name, the polkit agent, the bar and the Inbox's call card.
+#   mars-shell-switch                the other one (SUPER+SHIFT+L); it says so in a pop-up
+#   mars-shell-switch start          the chosen one, the other stopped (setup.sh)
+#   mars-shell-switch is new|legacy  is it the one to run? (the services' ExecCondition, the
+#                                    legacy power and VPN daemons' too)
+# The choice is kept over logins in ~/.local/state/mars/shell ("legacy"; none: the new
+# one). The new one runs only once setup.sh has built it: until then, the legacy one does.
+state=${XDG_STATE_HOME:-$HOME/.local/state}/mars
+choice=$state/shell
+send=~/.local/bin/mars-shell-send
+new_units=(mars-core.service mars-ui.service)
+legacy_units=(mars-legacy.service mars-swaybg.service)
+# the legacy shell's background halves (power modes and battery saver, VPN auto-connect and
+# reconnects): mars-core does their work itself
+legacy_daemons=(mars-power-daemon.service mars-vpn-daemon.service)
+
+built() { [ -x ~/.local/bin/mars-core ] && [ -x ~/.local/bin/mars-ui ]; }
+runs() {
+  if [ "$(cat "$choice" 2>/dev/null)" != legacy ] && built; then echo new; else echo legacy; fi
+}
+
+start() {
+  local to stop
+  if [ "$(runs)" = new ]; then
+    to=("${new_units[@]}") stop=("${legacy_units[@]}")
+  else
+    to=("${legacy_units[@]}") stop=("${new_units[@]}")
+  fi
+  if systemctl --user -q is-active "${stop[@]}"; then
+    systemctl --user stop "${stop[@]}"
+    # launcher timers ring through the shell that set them: the one starting sets them again
+    # (each sets the ones systemd doesn't list when it starts)
+    systemctl --user stop 'mars-timer-*.timer'
+  fi
+  systemctl --user start "${to[@]}"
+  [ "$(runs)" = new ] && pkill -x swaybg
+  if [ "$(runs)" = new ]; then
+    systemctl --user stop "${legacy_daemons[@]}"
+  else
+    systemctl --user start "${legacy_daemons[@]}"
+  fi
+}
+
+# the new ui is up once its bar shows (a pop-up before that would go nowhere); the legacy
+# host listens before its service counts as started
+wait_for_bar() {
+  local pid
+  for _ in $(seq 100); do
+    pid=$(systemctl --user show -p MainPID --value mars-ui.service)
+    [ "$pid" != 0 ] && hyprctl layers -j 2>/dev/null |
+      jq -e --argjson pid "$pid" '[.[].levels[][] | select(.namespace == "mars-bar" and .pid == $pid)] | length > 0' >/dev/null &&
+      return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+case ${1:-} in
+  is)
+    [ "$(runs)" = "${2:-}" ]
+    exit
+    ;;
+  start)
+    start
+    exit
+    ;;
+  "") ;;
+  *)
+    echo "usage: mars-shell-switch [start | is new|legacy]" >&2
+    exit 2
+    ;;
+esac
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/mars-shell-switch.lock"
+flock -n 9 || exit 0 # a second press while it switches
+choose() {
+  mkdir -p "$state"
+  if [ "$1" = legacy ]; then echo legacy >"$choice"; else rm -f "$choice"; fi
+}
+from=$(runs)
+if [ "$from" = new ]; then
+  to=legacy label="Legacy shell"
+else
+  to=new label="New shell"
+  if ! built; then
+    notify-send -u critical "The new shell isn't built yet" "setup.sh builds it (SUPER+SHIFT+R)"
+    exit 1
+  fi
+fi
+choose "$to"
+if ! start; then
+  # back to the one that ran, so there's a shell (and someone to show this)
+  choose "$from"
+  start
+  notify-send -u critical "Couldn't start the ${label,}" "journalctl --user -u mars-core -u mars-ui -u mars-legacy"
+  exit 1
+fi
+[ "$to" = new ] && wait_for_bar
+"$send" send osd show video-display-symbolic "$label"

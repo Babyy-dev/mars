@@ -1,0 +1,29 @@
+# mars-shell's system half (src/mars-shell/core): every module of system logic, the
+# notification daemon, the polkit agent, and the socket the ui, the keys and the scripts
+# talk to. mars-ui.service draws it. If it crashes, or its loop hangs (it tells systemd it's
+# alive: the watchdog), it's restarted; four failures in a minute and it stays down until
+# setup.sh (or a login) starts it again. It runs while the new shell is the one switched on
+# (mars-shell-switch, SUPER+SHIFT+L; the other is mars-legacy.service).
+[Unit]
+Description=mars-shell: the system half (mars-core)
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=4
+
+[Service]
+Type=notify
+ExecCondition=%h/.local/share/mars/bin/mars-shell-switch is new
+ExecStart=%h/.local/bin/mars-core --profile live
+Restart=always
+RestartSec=1
+WatchdogSec=15
+TimeoutAbortSec=3
+# only core itself: what it started (apps, wl-copy, a timer's ring) outlives a restart;
+# its own long-lived helpers go with it (they're told when it dies)
+KillMode=process
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,28 +1,30 @@
 #!/usr/bin/env bash
-# mars-shell: the one resident process the bar and the panels live in (src/mars-shell).
-#   mars-shell toggle|open|close PANEL   a panel: session, power, clipboard, emoji, media,
-#                                        wifi, bluetooth, sound, vpn, notifications
+# mars-shell: the bar and every panel (src/mars-shell): mars-core, the system half, and
+# mars-ui, what you see, both systemd user services (mars-core.service, mars-ui.service).
+#   mars-shell toggle|open|close PANEL   a panel: launcher, session, power, clipboard, emoji,
+#                                        media, wifi, bluetooth, sound, vpn, notifications,
+#                                        calendar, claude, dictation, inbox, messages, lens,
+#                                        overview
 #   mars-shell send PANEL ARGS...        a panel's command (osd, notifications, bluetooth,
 #                                        bar toggle)
-#   mars-shell --daemon                  start it with nothing open (mars-shell.service)
-#   mars-shell cli PANEL [ARGS...]       a panel's command line (its daemon, bar feed,
-#                                        actions), run on its own, without GTK
-# A running host gets the message from mars-shell-send in about a millisecond. With none
-# running, this starts one and hands it the message, so a key still works, just slower.
-repo=${MARS_DOTFILES:-$(cd "$(dirname "$(readlink -f "$0")")/../../../../.." && pwd)}
-export PYTHONPATH="$repo/src/mars-shell${PYTHONPATH:+:$PYTHONPATH}"
-if [ "${1:-}" = cli ]; then
-  panel=$2
-  shift 2
-  exec python3 -m "mars_shell.panels.$panel" "$@"
-fi
+#   mars-shell --daemon                  start it with nothing open
+#   mars-shell cli PANEL [ARGS...]       a panel's command line, run on its own: still the
+#                                        Python shell's (mars-legacy cli)
+# Keys and scripts reach it through mars-shell-send in about a millisecond
+# ($XDG_RUNTIME_DIR/mars-shell.sock); with the legacy shell switched on (SUPER+SHIFT+L,
+# mars-shell-switch) the same words reach that one. With nothing listening (a restart, a
+# crash), this starts the chosen shell and hands it the message once it's up.
+here=$(dirname "$(readlink -f "$0")")
+[ "${1:-}" = cli ] && exec "$here/mars-legacy" "$@"
 send=~/.local/bin/mars-shell-send
-if [ -x "$send" ]; then
-  if [ "${1:-}" = --daemon ] || [ $# -eq 0 ]; then
-    "$send" ping 2>/dev/null && exit 0
-  else
-    "$send" "$@" && exit 0
-  fi
-fi
-export LD_PRELOAD="/usr/lib/libgtk4-layer-shell.so${LD_PRELOAD:+ $LD_PRELOAD}"
-exec python3 -m mars_shell "$@"
+words=("$@")
+if [ $# -eq 0 ] || [ "$1" = --daemon ]; then words=(ping); fi
+"$send" "${words[@]}" 2>/dev/null && exit 0
+"$here/mars-shell-switch" is legacy && exec "$here/mars-legacy" "$@"
+systemctl --user start mars-core.service mars-ui.service || exit 1
+for _ in $(seq 50); do
+  "$send" "${words[@]}" 2>/dev/null && exit 0
+  sleep 0.1
+done
+echo "mars-shell: mars-core isn't listening (journalctl --user -u mars-core)" >&2
+exit 1

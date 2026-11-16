@@ -5,8 +5,8 @@
 #   mars-toggle-touchpad restore   reapply the current state (Hyprland forgets
 #                                  it on a config reload: bindings/media.lua runs this)
 #
-# The flag file is the state, and also tells mars-overview (which reads the
-# touchpad itself) to ignore four-finger swipes. It lives in the runtime dir,
+# The flag file is the state, and also tells mars-core (which reads the
+# touchpad itself for the overview's four-finger swipes) to ignore them. It lives in the runtime dir,
 # so the touchpad is back on after logging in again.
 
 FLAG=$XDG_RUNTIME_DIR/mars-touchpad-off

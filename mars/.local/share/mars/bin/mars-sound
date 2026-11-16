@@ -1,4 +1,4 @@
 #!/bin/sh
-# Sound panel (the bar's volume click), in mars-shell: src/mars-shell/mars_shell/panels/sound
+# Sound panel (the bar's volume click), in mars-shell
 #   mars-sound    toggle it
 exec "$(dirname "$(readlink -f "$0")")/mars-shell" toggle sound "$@"

@@ -30,10 +30,12 @@ hl.bind("CTRL + SHIFT + PRINT", dsp.exec_cmd("mars-toggle-screen-record --clipbo
 
 hl.bind("SUPER + V", dsp.exec_cmd("mars-shell toggle clipboard"), { description = "Clipboard history" })
 hl.bind("SUPER + period", dsp.exec_cmd("mars-emoji"), { description = "Emoji picker" })
-hl.bind("SUPER + A", dsp.exec_cmd("mars-lens"), { description = "Circle to search" })
+hl.bind("SUPER + A", dsp.exec_cmd("mars-shell toggle lens"), { description = "Circle to search" })
 
 hl.bind("SUPER + Q", dsp.exec_cmd("mars-shell toggle notifications"), { description = "Notifications" })
 
 hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("mars-shell send bar toggle"), { description = "Hide or show the bar" })
+-- The new shell or the legacy Python one, the way back while the new one settles in
+hl.bind("SUPER + SHIFT + L", dsp.exec_cmd("mars-shell-switch"), { description = "Switch to the other shell (new or legacy)" })
 
 hl.bind("SUPER + SHIFT + R", dsp.exec_cmd("~/stow/setup.sh"), { description = "Apply dotfiles updates (setup.sh)" })

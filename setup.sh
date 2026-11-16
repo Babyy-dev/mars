@@ -25,7 +25,7 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 # links, services, daemons. Per-machine files stay untracked (monitors.lua).
 
 # ── Progress ──
-# From the keybind, mars-shell's setup sheet (src/mars-shell/mars_shell/panels/setup.py)
+# From the keybind, the shell's setup sheet (mars-core's setup module, in src/mars-shell)
 # takes the screen: what's happening, then how it went. In a terminal (mars-update) it's
 # lines instead: mars-update shows them.
 started=$SECONDS epoch=$(date +%s)
@@ -39,9 +39,9 @@ notifier_up() {
     --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null |
     grep -q true
 }
-# sheet VERB [TEXT]: tell the sheet (step, pause, done, problems). Straight to the host's
-# socket, never through `mars-shell`: with no host (mid-restart) that would start a second
-# one, outside mars-shell.service. No host, no sheet; the run doesn't wait for one.
+# sheet VERB [TEXT]: tell the sheet (step, pause, done, problems). Straight to the shell's
+# socket, never through `mars-shell`: with nothing listening (mid-restart) that would start
+# the shell and wait for it. No shell, no sheet; the run doesn't wait for one.
 send=~/.local/bin/mars-shell-send
 sheet() {
   [ -t 0 ] || [ ! -x "$send" ] || "$send" send setup "$1" "$epoch" "${@:2}" 2>/dev/null
@@ -181,11 +181,9 @@ build() { # build "FAILURE MESSAGE" CMD...
 build "mars-press failed to build" make -s -C src/mars-press install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 build "mars-caret failed to build" make -s -C src/mars-caret install
-# mars-shell-send: how keys and clicks reach mars-shell in ~1 ms (without it they still
-# work, through Python, ~30 ms slower)
-build "mars-shell-send failed to build" make -s -C src/mars-shell install
-# mars-overview's live window capture (C). Optional: without it the overview uses grim.
-build "" make -s -C src/mars-overview/capture
+# mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share
+# the socket)
+build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
 # A whole hyprlock build when the version changed, and nothing waits for it: detached, and
@@ -216,6 +214,21 @@ changed() {
   echo "$now" >"$stamps/$name"
 }
 theme=~/.config/mars/theme
+
+# mars-shell (src/mars-shell): mars-core (Rust) and mars-ui (Qt Quick), installed into
+# ~/.local/bin, only when their source changed (or they aren't there). Several minutes the
+# first time, build trees in ~/.cache/mars; meanwhile the legacy shell runs, as the new one
+# runs only once it's built (mars-shell-switch). A failed build is tried again next run.
+shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell/core/Cargo.lock
+  src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
+  src/mars-shell/core/recolour
+  src/mars-shell/ui/CMakeLists.txt src/mars-shell/ui/feels.json src/mars-shell/ui/src
+  src/mars-shell/ui/qml src/mars-shell/ui/shaders)
+if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || [ ! -x ~/.local/bin/mars-core ] ||
+  [ ! -x ~/.local/bin/mars-recolour ]; then
+  build "mars-shell failed to build" sh -c 'nice -n 15 make -s -C src/mars-shell install || { rm -f "$0"; exit 1; }' \
+    "$stamps/mars-shell-src"
+fi
 
 stow -R zsh
 mars-reset-zsh
@@ -286,22 +299,27 @@ find ~/.config/systemd/user -xtype l -lname "$PWD/*" | while read -r l; do
   rm "$l"
 done
 systemctl --user daemon-reload
-# mars-shell became a service (restarted if it crashes or hangs). A host an older login
-# started (autostart.lua) would keep the service's from starting, as it's single-instance:
-# stop that one first. reset-failed: after a fix, start it again even if it gave up earlier.
-if ! systemctl --user -q is-active mars-shell.service &&
+# The shell is mars-core.service + mars-ui.service (src/mars-shell), or mars-legacy.service
+# (src/mars-legacy, the Python one it replaced) while you've switched to that one
+# (SUPER+SHIFT+L) or the new one isn't built yet. All three are enabled, and each runs only
+# when it's the one (mars-shell-switch is new|legacy). mars-shell.service was the Python
+# one's unit before: its link went above, which stopped it. A Python host started outside a
+# service (no shell listening when a key came) would keep both from taking the socket: stop
+# it first. reset-failed: after a fix, start them again even if they gave up earlier.
+if ! systemctl --user -q is-active mars-core.service mars-legacy.service &&
   read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-shell.pid" && kill "$pid" 2>/dev/null; then
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
 fi
-systemctl --user reset-failed mars-shell.service 2>/dev/null
-# (mars-dictate.service waits for its install.sh to finish: it starts it then)
+systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.service 2>/dev/null
+# (mars-dictate.service waits for its install.sh to finish: it starts it then; the power
+# and VPN daemons run only with the legacy shell, as mars-core does their work)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-shell.service \
-  mars-dictate.service
+  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-core.service \
+  mars-ui.service mars-legacy.service mars-dictate.service
 # the dictation daemon holds its code from when it started
 changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
-systemctl --user -q is-active mars-shell.service && pkill -x anyrun
+systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
 systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service \
@@ -403,11 +421,7 @@ if [ ${#build_pids[@]} -gt 0 ]; then
   for i in "${!build_pids[@]}"; do
     wait "${build_pids[i]}" && continue
     cat "${build_logs[i]}" >&2
-    if [ -n "${build_msgs[i]}" ]; then
-      problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
-    else
-      echo "setup.sh: mars-overview-capture didn't build; the overview falls back to grim" >&2
-    fi
+    problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
   done
 fi
 # A rebuilt mars-caret replaces the file the running one was started from: stop that one,
@@ -427,18 +441,19 @@ if [ "$running" = "$installed" ]; then
     step "Reloading Hyprland"
     hyprctl reload >/dev/null
   fi
-  # mars-shell holds the bar's and panels' code from when it started: when that (or the
-  # theme) changed, restart it on the new code (a panel open right now just closes)
-  if changed mars-shell src/mars-shell "$theme/colors.css" uwsm/.config/uwsm/env; then
-    systemctl --user restart mars-shell.service
+  # The shell holds its code from when it started: when the build above installed new
+  # binaries (or the session's environment changed), restart it on them (a panel open right
+  # now just closes). The legacy one reads the theme at start as well.
+  if changed mars-shell ~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env; then
+    systemctl --user try-restart mars-core.service mars-ui.service
   fi
-  # mars-overview holds its code from when it started too: stop it, and the loop below
-  # starts it again on the new code
-  if changed mars-overview src/mars-overview/mars_overview; then
-    read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid" &&
-      grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null && kill "$pid" &&
-      timeout 3 tail --pid="$pid" -f /dev/null  # (gone, or the loop sees it still running)
+  if changed mars-legacy src/mars-legacy "$theme/colors.css" uwsm/.config/uwsm/env; then
+    systemctl --user try-restart mars-legacy.service
   fi
+  # The workspace overview moved into mars-shell: stop the Python one (src/mars-overview) still
+  # waiting from before, or both would open on a four-finger swipe
+  read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid" &&
+    grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null && kill "$pid"
   # autostart.lua only runs at login, so start mars daemons it gained since then.
   # "--daemon" launchers are single-instance; others are checked first.
   grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
@@ -450,6 +465,10 @@ if [ "$running" = "$installed" ]; then
     hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
   done
 fi
+
+# The chosen shell, the other stopped: the first time, that's the new one taking over from
+# the legacy one once its build is done
+mars/.local/share/mars/bin/mars-shell-switch start
 
 # ── Done ──
 took=$((SECONDS - started))s
