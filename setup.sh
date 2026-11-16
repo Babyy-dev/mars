@@ -232,6 +232,12 @@ d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
 stow -R ghostty
+# The screen-sharing portal gives up after 5 quick failures, as when Hyprland restarts under
+# it; its drop-in keeps it retrying.
+d=~/.config/systemd/user/xdg-desktop-portal-hyprland.service.d
+[ -L "$d" ] && rm "$d"
+mkdir -p "$d"
+stow -R mars
 killall -SIGUSR2 ghostty
 
 stow -R btop
