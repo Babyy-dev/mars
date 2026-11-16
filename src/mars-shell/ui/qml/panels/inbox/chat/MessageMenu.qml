@@ -1,0 +1,92 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: messageMenu
+
+    required property ChatView chatView
+    property var message: ({})
+    property Item anchorRow: null
+    property var infoRows: []
+
+    function prepare(about: var, row: Item): void {
+        message = about
+        anchorRow = row
+        menu.held = row
+        const id = about.id ?? ""
+        const answerable = about.kind !== "deleted" && !id.startsWith("call-") && !id.startsWith("sending-")
+        menu.overChoices = answerable ? reactions : null
+    }
+    function openAt(about: var, row: Item, at: Item, x: real, y: real): void {
+        prepare(about, row)
+        menu.popup(at, x, y, choicesFor(about), "")
+    }
+    function openUnder(about: var, row: Item, button: Item): void {
+        prepare(about, row)
+        menu.under(button, choicesFor(about), "")
+    }
+    function react(about: var, row: Item, bubble: Item): void {
+        prepare(about, row)
+        menu.over(bubble, [], "")
+    }
+    function showInfo(about: var, rows: var): void {
+        infoRows = rows
+        menu.overChoices = infoCard
+        menu.under(anchorRow ?? chatView, [], "")
+    }
+
+    function choicesFor(about: var): var {
+        const id = about.id ?? ""
+        const now = Date.now() / 1000
+        const copy = ["Copy", () => chatView.copy(about.text ?? "")]
+        if (id.startsWith("sending-"))
+            return about.ticks === "failed" ? [["Send again", () => chatView.sendAgain(about)], copy, null,
+                                               ["Delete", () => chatView.dropUnsent(about), "danger"]]
+                                            : [copy]
+        const known = !id.startsWith("call-") && about.kind !== "deleted"
+        const text = (about.kind ?? "text") === "text"
+        const answer = known ? [["Reply", () => chatView.reply(about)]] : []
+        const acts = []
+        if (text && about.text)
+            acts.push(copy)
+        if (known)
+            acts.push(["Forward…", () => chatView.forwardMessage(about)])
+        if (about.me && text && now < (about.edit_until ?? 0))
+            acts.push(["Edit", () => chatView.edit(about)])
+        if (known) {
+            acts.push([about.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !about.starred })])
+            acts.push(chatView.pins.some(pin => pin.id === id)
+                      ? ["Unpin", () => chatView.act("pin_message", { message: id, length: "" })]
+                      : ["Pin…", ["Pin for", pinLengths(id)]])
+            if (about.me)
+                acts.push(["Info", () => chatView.act("message_info", { message: id }, answer => showInfo(about, answer.sections ?? []))])
+        }
+        const whom = [["Delete for me", () => chatView.act("delete", { message: id, everyone: false }), "danger"]]
+        if (known && about.me && now < (about.delete_until ?? 0))
+            whom.unshift(["Delete for everyone", () => chatView.act("delete", { message: id, everyone: true }), "danger"])
+        const groups = [answer, acts, [["Delete…", ["Delete this message?", whom], "danger"]]].filter(group => group.length)
+        return groups.reduce((all, group) => all.length ? all.concat([null], group) : group, [])
+    }
+    function pinLengths(id: string): var {
+        return [["24 hours", "day"], ["7 days", "week"], ["30 days", "month"]]
+            .map(([name, length]) => [name, () => chatView.act("pin_message", { message: id, length: length })])
+    }
+
+    Menu { id: menu }
+
+    Component {
+        id: reactions
+        ReactionRow {
+            more: false
+            Component.onCompleted: popIn()
+            onPicked: emoji => {
+                menu.leave()
+                messageMenu.chatView.react(messageMenu.message.id, emoji)
+            }
+        }
+    }
+    Component {
+        id: infoCard
+        MessageInfoCard { rows: messageMenu.infoRows }
+    }
+}

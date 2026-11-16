@@ -1,0 +1,132 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+DarkStage {
+    id: composer
+    property string service: ""
+    property int hue: 0
+    property string path: ""
+    property string said: ""
+    readonly property bool postable: path !== "" || card.typed.trim() !== ""
+
+    visible: false
+
+    function show(on: string): void {
+        service = on
+        path = ""
+        said = ""
+        caption.text = ""
+        card.clear()
+        hue = (hue + 1) % Tokens.statusColours.length
+        visible = true
+        card.focusField()
+    }
+    function close(): void { visible = false }
+    function stepColour(): void {
+        hue = (hue + 1) % Tokens.statusColours.length
+        card.focusField()
+    }
+    function pickFile(): void {
+        Core.call("inbox.pick_file", { purpose: "status" }, (ok, reply) => {
+            if (ok && reply.path)
+                composer.path = reply.path
+            else if (!ok)
+                composer.said = reply.message ?? reply.code ?? ""
+        })
+    }
+    function post(): void {
+        if (!postable)
+            return
+        const what = path !== "" ? { service: service, path: path, caption: caption.text.trim() }
+                                 : { service: service, text: card.typed.trim(), background: Tokens.statusColours[hue] }
+        Core.call("inbox.status_post", what, (ok, reply) => {
+            if (ok)
+                composer.close()
+            else
+                composer.said = reply.message ?? reply.code ?? ""
+        })
+    }
+
+    FocusScope {
+        anchors.fill: parent
+        focus: composer.visible
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape) {
+                composer.close()
+                event.accepted = true
+            }
+        }
+
+        Item {
+            id: heading
+            x: Tokens.statusTopX
+            y: Tokens.statusTopAbove
+            width: parent.width - 2 * x
+            height: buttons.height
+            Txt { anchors.verticalCenter: parent.verticalCenter; role: "title"; color: composer.ink; text: "My status" }
+            Row {
+                id: buttons
+                anchors.right: parent.right
+                spacing: Tokens.controlGap
+                Button { visible: composer.path === ""; kind: "icon"; glyph: Tokens.glyphPalette; glyphColor: composer.ink; onClicked: composer.stepColour() }
+                Button { kind: "icon"; glyph: Tokens.glyphImage; glyphColor: composer.ink; onClicked: composer.pickFile() }
+                Button { objectName: "inbox.compose.close"; kind: "icon"; glyph: Tokens.glyphClose; glyphColor: composer.ink; onClicked: composer.close() }
+            }
+        }
+
+        TextCard {
+            id: card
+            visible: composer.path === ""
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: heading.y + heading.height + Tokens.statusStageY + Tokens.chatTailGap
+            height: foot.y - y - Tokens.statusStageY
+            width: Math.min(parent.width - 2 * Tokens.statusStageX, height * upright)
+            editable: true
+            hint: "Type a status"
+            ground: Tokens.statusColours[composer.hue]
+        }
+        RoundImage {
+            visible: composer.path !== ""
+            x: Tokens.statusStageX
+            y: card.y
+            width: parent.width - 2 * x
+            height: card.height
+            radius: Tokens.card
+            fillMode: Image.PreserveAspectFit
+            source: composer.path !== "" ? "file://" + composer.path : ""
+        }
+
+        Column {
+            id: foot
+            anchors.bottom: parent.bottom
+            width: parent.width
+            spacing: Tokens.chatTailGap
+            bottomPadding: Tokens.statusFootBelow
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: Tokens.chatTailGap
+                Field {
+                    id: caption
+                    visible: composer.path !== ""
+                    width: Tokens.statusReplyWidth
+                    placeholder: "Add a caption"
+                    onAccepted: composer.post()
+                }
+                PillButton {
+                    objectName: "inbox.compose.post"
+                    large: true
+                    kind: "go"
+                    text: "Post"
+                    enabledPill: composer.postable
+                    onClicked: composer.post()
+                }
+            }
+            Txt {
+                anchors.horizontalCenter: parent.horizontalCenter
+                role: "sub"
+                color: composer.subInk
+                text: composer.said
+            }
+        }
+    }
+}

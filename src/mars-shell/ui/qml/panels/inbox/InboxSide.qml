@@ -1,0 +1,119 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: side
+    required property InboxWindow host
+    readonly property var views: host.overview.views ?? []
+    readonly property var viewNamed: views.find(view => view && view.view === host.view) ?? ({})
+    readonly property bool accountView: host.view !== "you" && host.view !== "all"
+    readonly property bool searching: host.query !== "" || host.archived
+
+    function focusSearch(): void { search.input.forceActiveFocus() }
+    function clearSearch(): void { search.text = "" }
+    function switcherChoices(): var {
+        return views.map(view => view === null ? null
+            : [[view.glyph, view.name, view.unread], () => side.host.switchTo(view.view)].concat(view.view === side.host.view ? ["current"] : []))
+    }
+
+    Column {
+        id: heading
+        x: Tokens.inboxSideX
+        y: Tokens.inboxSideTop
+        width: side.width - 2 * Tokens.inboxSideX
+        spacing: Tokens.pad
+
+        MenuTitle {
+            id: switcher
+            objectName: "inbox.switcher"
+            x: Tokens.inboxSideInset
+            text: side.host.archived ? "Archived" : (side.viewNamed.name ?? "")
+            onClicked: menu.under(switcher, side.switcherChoices(), "")
+        }
+        Field {
+            id: search
+            objectName: "inbox.search"
+            x: Tokens.inboxSideInset
+            width: parent.width - 2 * Tokens.inboxSideInset
+            visible: !side.host.archived
+            kind: "search"
+            placeholder: side.accountView ? `Search ${side.viewNamed.name ?? ""}` : "Search"
+            onTextChanged: side.host.typed(text)
+        }
+        FolderBar {
+            x: Tokens.inboxSideInset
+            width: parent.width - 2 * Tokens.inboxSideInset
+            service: side.accountView && !side.host.archived ? side.host.view : ""
+            chosen: side.host.folder
+            onPicked: folder => side.host.folder = folder
+        }
+        StatusStrip {
+            width: parent.width
+            visible: side.host.statusShown && !side.searching
+            people: side.host.statusPeople
+            onOpened: person => side.host.openStatus(person)
+            onPostAsked: side.host.postStatus()
+        }
+    }
+
+    ScrollBox {
+        id: list
+        objectName: "inbox.chats"
+        x: Tokens.inboxSideX
+        y: heading.y + heading.height + Tokens.chatTailGap
+        width: side.width - 2 * Tokens.inboxSideX
+        height: footer.y - y
+        maxHeight: height
+        ChatRows {
+            id: rows
+            rows: side.host.rows
+            drafts: side.host.drafts
+            chosenId: side.host.chosen ? `${side.host.chosen.service}/${side.host.chosen.chat}` : ""
+            onPicked: chat => side.host.pick(chat)
+            onMenuAsked: (chat, row, x, y) => chatMenu.offer(chat, row, x, y)
+        }
+        Connections {
+            target: list.flick
+            function onContentYChanged(): void {
+                const flick = list.flick
+                if (side.host.hasMore && flick.contentY > flick.contentHeight - flick.height - Tokens.inboxMoreReach)
+                    side.host.showMore()
+            }
+        }
+    }
+
+    Row {
+        id: footer
+        x: Tokens.inboxSideX + Tokens.inboxSideInset
+        y: side.height - height - Tokens.inboxSideX
+        width: side.width - 2 * x
+        Button {
+            id: accounts
+            objectName: "inbox.accounts"
+            text: "Accounts"
+            onClicked: side.host.showAccounts()
+        }
+        Item { width: footer.width - accounts.width - archived.width - starred.width; height: 1 }
+        Button {
+            id: archived
+            objectName: "inbox.archived"
+            text: side.host.archived ? "Back to chats" : "Archived"
+            onClicked: side.host.showArchived(!side.host.archived)
+        }
+        Button {
+            id: starred
+            objectName: "inbox.starred"
+            text: "Starred"
+            onClicked: side.host.showStarred()
+        }
+    }
+
+    Hairline {
+        vertical: true
+        anchors.right: parent.right
+        height: parent.height
+    }
+
+    ChatMenu { id: chatMenu }
+    Menu { id: menu }
+}

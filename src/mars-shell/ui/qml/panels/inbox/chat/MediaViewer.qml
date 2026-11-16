@@ -1,0 +1,159 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtMultimedia
+
+FocusScope {
+    id: viewer
+
+    required property ChatView chatView
+    required property Topic rowsTopic
+    required property Item covered
+    property bool shown: false
+    property string currentId
+
+    readonly property var items: shown ? pictures(rowsTopic.list) : []
+    readonly property int at: items.findIndex(item => item.id === currentId)
+    readonly property var current: at >= 0 ? items[at] : ({})
+    readonly property bool film: current.kind === "video" && !current.gif
+    readonly property string file: current.media ?? ""
+
+    parent: covered.parent
+    x: covered.x
+    y: covered.y
+    width: covered.width
+    height: covered.height
+    visible: shown || stage.moving
+
+    function pictures(rows: var): var {
+        const found = []
+        for (const row of rows)
+            if (row.type === "msg")
+                for (const message of [row].concat(row.grid ?? []))
+                    if (message.kind === "image" || message.kind === "video")
+                        found.push(message)
+        return found.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0))
+    }
+    function openAt(messageId: string): void {
+        currentId = messageId
+        shownPicture.fit()
+        shown = true
+        stage.enter()
+        forceActiveFocus()
+        fetchCurrent()
+    }
+    function close(): void {
+        if (!shown)
+            return
+        shown = false
+        player.stop()
+        stage.leave()
+        chatView.focusField()
+    }
+    function step(by: int): void {
+        const next = at + by
+        if (next < 0 || next >= items.length)
+            return
+        player.stop()
+        currentId = items[next].id
+        fetchCurrent()
+    }
+    function fetchCurrent(): void {
+        if (current.id && !current.media)
+            Core.call("inbox.fetch", chatView.args({ message: current.id, open: false }), Core.logged("inbox: fetch for the viewer"))
+    }
+    function showInChat(): void {
+        const id = currentId
+        close()
+        chatView.seek(id, current.ts ?? 0)
+    }
+
+    Keys.onPressed: event => {
+        const control = event.modifiers & Qt.ControlModifier
+        if (event.key === Qt.Key_Escape)
+            close()
+        else if (event.key === Qt.Key_Left)
+            stage.turn(-1)
+        else if (event.key === Qt.Key_Right)
+            stage.turn(1)
+        else if (event.key === Qt.Key_Home)
+            step(-at)
+        else if (event.key === Qt.Key_End)
+            step(items.length - 1 - at)
+        else if (event.key === Qt.Key_Space && film)
+            player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
+        else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal)
+            shownPicture.zoomBy(1)
+        else if (event.key === Qt.Key_Minus)
+            shownPicture.zoomBy(-1)
+        else if (event.key === Qt.Key_0)
+            shownPicture.fit()
+        else if (event.key === Qt.Key_C && control)
+            chatView.act("copy_media", { message: currentId })
+        event.accepted = true
+    }
+
+    MediaStage {
+        id: stage
+        objectName: "inbox.viewer"
+        anchors.fill: parent
+        behind: viewer.covered
+        title: viewer.current.me ? "You" : viewer.current.name ?? ""
+        sub: [viewer.current.moment ?? "", viewer.items.length > 1 ? `${viewer.at + 1} of ${viewer.items.length}` : ""]
+             .filter(part => part !== "").join(" · ")
+        caption: viewer.current.caption ?? ""
+        said: viewer.file === "" && viewer.shown ? "Fetching…" : ""
+        at: viewer.at
+        count: viewer.items.length
+        fingersTurn: viewer.shown && shownPicture.zoom <= 1
+        media: shownPicture.shownRect
+        strip: viewerStrip
+        actions: [{ glyph: Tokens.glyphInbox, tip: "Show in chat", then: () => viewer.showInChat() },
+                  { glyph: "\u{F018F}", tip: "Copy (Ctrl+C)", then: () => viewer.chatView.act("copy_media", { message: viewer.currentId }) },
+                  { glyph: Tokens.glyphOutward, tip: "Open in an app",
+                    then: () => Core.call("spawn.open", { uri: "file://" + viewer.file }, Core.logged("inbox: open outside")) },
+                  { glyph: Tokens.glyphClose, tip: "Close (Escape)", then: () => viewer.close() }]
+        onStepped: by => viewer.step(by)
+        onScrolled: (pixels, angle, phased, at) => shownPicture.scrolled(pixels, angle, phased, at)
+        onDismissed: viewer.close()
+        before: ViewerPicture {
+            anchors.fill: parent
+            gutter: stage.gutter
+            message: viewer.items[viewer.at - 1] ?? {}
+        }
+        after: ViewerPicture {
+            anchors.fill: parent
+            gutter: stage.gutter
+            message: viewer.items[viewer.at + 1] ?? {}
+        }
+        ViewerPicture {
+            id: shownPicture
+            anchors.fill: parent
+            gutter: stage.gutter
+            message: viewer.current
+            live: viewer.shown
+            playing: player.playbackState === MediaPlayer.PlayingState
+            VideoOutput {
+                id: output
+                anchors.fill: parent
+                visible: viewer.film && viewer.file !== ""
+            }
+        }
+        ViewerStrip {
+            id: viewerStrip
+            objectName: "inbox.viewer.strip"
+            parent: stage.stripPlace
+            width: stage.width
+            items: viewer.items
+            at: viewer.at
+            towardNext: stage.towardNext
+            onPicked: index => viewer.step(index - viewer.at)
+        }
+    }
+    MediaPlayer {
+        id: player
+        source: viewer.shown && viewer.film && viewer.file !== "" ? "file://" + viewer.file : ""
+        videoOutput: output
+        audioOutput: AudioOutput {}
+        onSourceChanged: if (source.toString() !== "") play()
+    }
+}

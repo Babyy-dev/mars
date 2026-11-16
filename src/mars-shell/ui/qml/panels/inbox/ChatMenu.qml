@@ -1,0 +1,34 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Menu {
+    id: chatMenu
+
+    readonly property var muteFor: [["8 hours", 8 * 3600], ["7 days", 7 * 86400], ["Always", -1]]
+
+    function act(verb: string, chat: var, more: var): void {
+        Core.call(verb, Object.assign({ service: chat.service, chat: chat.chat }, more), Core.logged(`inbox: ${verb}`))
+    }
+    function choicesFor(chat: var): var {
+        if (!chat.ts)
+            return []
+        const out = []
+        if (!chat.archived)
+            out.push([chat.pinned ? "Unpin" : "Pin", () => act("inbox.pin", chat, { pinned: !chat.pinned })])
+        if (chat.muted)
+            out.push(["Unmute", () => act("inbox.mute", chat, { seconds: 0 })])
+        else
+            out.push(["Mute…", ["Mute for", muteFor.map(choice => [choice[0], () => act("inbox.mute", chat, { seconds: choice[1] })])]])
+        out.push(null)
+        if (chat.unread || chat.marked)
+            out.push(["Mark as read", () => act("inbox.mark_read", chat, {})])
+        else
+            out.push(["Mark as unread", () => act("inbox.mark_unread", chat, {})])
+        out.push([chat.archived ? "Unarchive" : "Archive", () => act("inbox.archive", chat, { archived: !chat.archived })])
+        return out
+    }
+    function offer(chat: var, row: Item, x: real, y: real): void {
+        held = row
+        popup(row, x, y, choicesFor(chat), "")
+    }
+}
