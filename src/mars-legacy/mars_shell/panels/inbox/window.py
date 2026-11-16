@@ -94,6 +94,8 @@ CSS = LOOK + APPS_CSS + ACCOUNTS_CSS + f"""
 .status-face .ring {{ padding: 2px; border-radius: 999px; border: 2px solid transparent; }}
 .status-face .ring.unseen {{ border-color: @accent; }}
 .status-face .ring.seen {{ border-color: alpha(@fg, 0.25); }}
+.status-face.muted {{ opacity: 0.45; }}  /* someone whose Status is muted: there, quiet */
+.status-strip separator.muted-gap {{ margin: 10px 6px 22px; background-color: alpha(@fg, 0.15); min-width: 1px; }}
 .status-face .badge {{ margin: 0 2px 2px 0; }}
 .status-viewer {{ background-color: alpha(#0b0d10, 0.97); }}
 .status-viewer label, .status-viewer button.icon > label {{ color: alpha(white, 0.92); }}
@@ -154,7 +156,9 @@ class InboxWindow(Panel):
         layers.add_overlay(self.viewer)
         # Status: whoever posted, over the chats; their posts (and a post of yours) over everything
         self.book = StatusBook(self.status_changed)
-        self.status_viewer = StatusViewer(on_post=self.post_status, on_closed=self.status_closed)
+        self.status_viewer = StatusViewer(on_post=self.post_status, on_closed=self.status_closed,
+                                          on_mute=lambda person, muted: self.book.mute(
+                                              person, muted, failed=self.status_viewer_said))
         layers.add_overlay(self.status_viewer)
         self.composer = StatusComposer(on_closed=self.status_closed)
         layers.add_overlay(self.composer)
@@ -249,6 +253,8 @@ class InboxWindow(Panel):
                              on_open=lambda chat: self.pick(chat), on_view=self.view,
                              on_about=lambda text: self.head_sub.set_label(text or self.head_plain))
         pane.append(self.thread)
+        self.chats.drafts = self.thread.drafts  # (a chat left with something written: "Draft:" in its row)
+        self.thread.on_draft = self.chats.redraft
         # the details: a card grown out of the right edge, over the conversation
         over = Gtk.Overlay(child=pane)
         self.details = Details(on_close=self.close_details, on_say=self.thread.complain,
@@ -332,6 +338,10 @@ class InboxWindow(Panel):
         if service is not None:
             self.solid()
             self.composer.open(service)
+
+    def status_viewer_said(self, why: str) -> None:
+        """Something the Status viewer was asked to do couldn't be done: said under the post."""
+        self.status_viewer.said.set_label(why[:1].upper() + why[1:])
 
     def status_closed(self) -> None:
         if not self.status_viewer.get_visible() and not self.composer.get_visible():

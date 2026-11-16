@@ -123,7 +123,7 @@ from mars_shell.panels.inbox import client as inbox_client
 inbox_client.SHOW_DEMO = True  # (the real shell leaves it out)
 READ_ONLY = {"ListChats", "ListArchived", "Members", "GetChat", "ListMessages", "LinkPreview", "Search",
              "Starred", "Pins", "MessageInfo", "ChatInfo", "Media", "Stream",
-             "Topics", "ViewingTopic", "Folders", "ListFolder"}  # (ViewingTopic: fetches a topic's page; reads only)
+             "Topics", "ViewingTopic", "Folders", "ListFolder", "MutedStatuses"}  # (ViewingTopic: fetches a topic's page; reads only)
 _call = inbox_client.Service.call
 def quiet_call(self, method, *args, **kw):
     if self.name != "Demo" and method not in READ_ONLY:

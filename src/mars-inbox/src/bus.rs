@@ -259,6 +259,14 @@ pub trait Backend: Send + Sync + 'static {
     fn delete_status<'a>(&'a self, _id: &'a str) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service has no Status") })
     }
+    /// Someone's Status, hidden from the list (muted) or shown again; on every device.
+    fn mute_status<'a>(&'a self, _sender: &'a str, _muted: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't mute a Status") })
+    }
+    /// Whose Status is muted (their ids).
+    fn muted_statuses<'a>(&'a self) -> Reply<'a, Vec<String>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// A voice message of theirs was played here: the sender sees it as played.
     fn played<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, ()> {
         Box::pin(async { Ok(()) })
@@ -574,6 +582,14 @@ impl Inbox {
 
     async fn delete_status(&self, id: &str) -> fdo::Result<()> {
         self.backend.delete_status(id).await.map_err(failed)
+    }
+
+    async fn mute_status(&self, sender: &str, muted: bool) -> fdo::Result<()> {
+        self.backend.mute_status(sender, muted).await.map_err(failed)
+    }
+
+    async fn muted_statuses(&self) -> fdo::Result<Vec<String>> {
+        self.backend.muted_statuses().await.map_err(failed)
     }
 
     async fn played(&self, chat: &str, message: &str) -> fdo::Result<()> {

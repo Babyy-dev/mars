@@ -789,6 +789,13 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
             let chat = wa.canon(client, &update.chat_jid).await;
             return super::actions::gone(wa, &chat, &update.message_id).await;
         }
+        Event::UserStatusMuteUpdate(update) => {
+            // someone's Status muted (or not) on another of our devices: kept under both of their
+            // ids (number and hidden one), as their posts may carry either
+            let ids = super::stories::ids_of(client, &update.jid).await;
+            super::stories::set_muted(wa, &ids, update.muted);
+            return;
+        }
         Event::StreamReplaced(_) => {
             // Two of us on one session can't both stay: the newer has it, and we go quietly.
             warn!("another program connected with this session; leaving it to that one");

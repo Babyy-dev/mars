@@ -9,8 +9,8 @@ publish = false
 anyhow = "1"
 log = "0.4"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
-# Rides on the SQLite that whatsapp-rust already builds in (libsqlite3-sys 0.38).
-rusqlite = "0.40"
+# Rides on the SQLite that whatsapp-rust already builds in (libsqlite3-sys 0.40).
+rusqlite = "0.42"
 serde = { version = "1", features = ["derive"] }
 # reading PipeWire's graph (pw-dump) for the camera; the version whatsapp-rust already builds
 serde_json = "1"
@@ -21,7 +21,7 @@ ureq = { version = "3.3", default-features = false, features = ["rustls"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 # Pre-1.0 with breaking releases: pinned to a commit, moved deliberately.
 # calls: its own codec (MLOW) and the native relay; Opus (built in) for peers that offer only that
-whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "baa3cfa0f1b1cb11a8e8096eb2724fb88202f701", features = ["voip"] }
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "941404c15364854fc040c290246209d276d851c6", features = ["voip"] }
 # a video checked as it arrives (its streaming sidecar), so it can play before it's whole:
 # the versions whatsapp-rust already builds
 aes = "0.9"

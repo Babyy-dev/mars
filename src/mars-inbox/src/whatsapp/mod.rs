@@ -39,7 +39,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Result, anyhow, bail};
 use log::{error, info, warn};
 use whatsapp_rust::prelude::*;
-use whatsapp_rust::proto_helpers::build_quote_context;
+use whatsapp_rust::proto_helpers::{build_quote_context, build_quote_context_with_info};
 use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::wacore::store::device::default_history_sync_config;
@@ -295,6 +295,23 @@ impl Backend for Wa {
                     kept = Some(codec::message_to_vec(&answer));
                     answer
                 }
+                // an answer to someone's Status: quoted from there, sent to them
+                _ if !reply_to.is_empty() && let Some(post) = self.store.message(crate::store::STATUS_CHAT, reply_to)? => {
+                    let raw = self.store.raw(crate::store::STATUS_CHAT, reply_to)?.and_then(|(raw, _)| raw);
+                    let content = raw
+                        .and_then(|raw| codec::message_decode(&raw).ok())
+                        .unwrap_or_else(|| wa::Message::text(post.text.clone()));
+                    let poster: Jid = post.sender.parse().map_err(|e| anyhow!("bad status sender {}: {e}", post.sender))?;
+                    let status: Jid = crate::store::STATUS_CHAT.parse().map_err(|e| anyhow!("{e}"))?;
+                    let said = crate::store::preview(&post.text);
+                    quoted = if said.is_empty() { "Status".to_string() } else { format!("Status · {said}") };
+                    let answer = wa::Message::text_with_context(
+                        text,
+                        build_quote_context_with_info(reply_to, &poster, &status, &to, &content),
+                    );
+                    kept = Some(codec::message_to_vec(&answer));
+                    answer
+                }
                 _ => wa::Message::text(text),
             };
             // whom it names, listed beside it, as WhatsApp marks a mention
@@ -462,6 +479,14 @@ impl Backend for Wa {
 
     fn delete_status<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {
         Box::pin(async move { stories::delete(self, id).await })
+    }
+
+    fn mute_status<'a>(&'a self, sender: &'a str, muted: bool) -> Reply<'a, ()> {
+        Box::pin(async move { stories::mute(self, sender, muted).await })
+    }
+
+    fn muted_statuses<'a>(&'a self) -> Reply<'a, Vec<String>> {
+        Box::pin(async move { Ok(stories::muted(self)) })
     }
 
     fn played<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, ()> {

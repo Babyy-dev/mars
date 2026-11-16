@@ -35,7 +35,7 @@ from mars_shell.shared.motion import press
 from mars_shell.shared.rows import box, label
 
 from ...chat import msginfo
-from ...look import GLYPH_CLOSE, GLYPH_PAUSE, GLYPH_PLAY, GLYPH_PLUS, KIND_GLYPHS, days_ago
+from ...look import GLYPH_CLOSE, GLYPH_MORE, GLYPH_PAUSE, GLYPH_PLAY, GLYPH_PLUS, KIND_GLYPHS, days_ago
 from ...chat.photo import Photo
 from ...chat.players import PLAYERS
 
@@ -87,6 +87,7 @@ class Person:
         self.posts: list[dict] = []
         self.name = "My status" if me else sender
         self.picture = ""
+        self.muted = False  # their posts kept to the end, quiet (muted on any of your devices)
 
     @property
     def key(self) -> tuple:
@@ -94,7 +95,8 @@ class Person:
 
     @property
     def unseen(self) -> bool:
-        return not self.me and any(int(p.get("status", 0)) < 3 for p in self.posts)
+        """Something of theirs not looked at yet (never said of someone muted)."""
+        return not self.me and not self.muted and any(int(p.get("status", 0)) < 3 for p in self.posts)
 
     @property
     def latest(self) -> int:
@@ -114,10 +116,26 @@ class StatusBook:
         self.on_changed = on_changed
         self.posts: dict[tuple, dict] = {}  # (service name, id) -> post (with "service": the Service)
         self.faces: dict[tuple, tuple[str, str]] = {}  # (service name, sender) -> (name, picture)
+        self.muted: set[tuple] = set()  # (service name, sender): whose Status is muted
 
     def load(self, services) -> None:
         for service in services:
             service.messages(STATUS_CHAT, lambda rows, s=service: self.got(s, rows), limit=ASKED)
+            service.call("MutedStatuses", None, (), then=lambda ids, s=service: self.got_muted(s, ids),
+                         failed=lambda _why: None)  # (a service without Status mutes: none)
+
+    def got_muted(self, service, ids) -> None:
+        self.muted = {k for k in self.muted if k[0] != service.name} | {(service.name, i) for i in ids or ()}
+        self.on_changed()
+
+    def mute(self, person: "Person", muted: bool, failed=None) -> None:
+        """Their Status muted (to the end of the row, quiet) or shown again, on every device."""
+        key = (person.service.name, person.sender)
+
+        def done(_result) -> None:
+            (self.muted.add if muted else self.muted.discard)(key)
+            self.on_changed()
+        person.service.call("MuteStatus", "(sb)", (person.sender, muted), then=done, failed=failed)
 
     def got(self, service, rows) -> None:
         for k in [k for k in self.posts if k[0] == service.name]:
@@ -147,7 +165,7 @@ class StatusBook:
 
     def people(self) -> list[Person]:
         """Everyone with a post of the day: yours first (one per service), then whoever has
-        something unseen, the latest first, then the rest."""
+        something unseen, the latest first, then the rest; whoever is muted last."""
         since = time.time() - LASTS
         found: dict[tuple, Person] = {}
         for post in sorted(self.posts.values(), key=lambda p: (p.get("ts", 0), p["id"])):
@@ -165,7 +183,9 @@ class StatusBook:
                         person.name, person.picture = face[0] or person.name, face[1]
             person.posts.append(post)
         people = list(found.values())
-        people.sort(key=lambda p: (not p.me, not p.unseen, -p.latest))
+        for person in people:
+            person.muted = not person.me and (person.service.name, person.sender) in self.muted
+        people.sort(key=lambda p: (not p.me, p.muted, not p.unseen, -p.latest))
         return people
 
     def face(self, person: Person, then) -> None:
@@ -218,7 +238,11 @@ class StatusStrip(Gtk.Box):
         self.set_visible(True)
         if not any(p.me for p in people):
             self.row.append(self.item(None))
+        divided = False
         for person in people:
+            if person.muted and not divided:  # (the muted after a line, as "Muted updates")
+                divided = True
+                self.row.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, css_classes=["muted-gap"]))
             self.row.append(self.item(person))
             self.book.face(person, lambda _p: self.show(self.services))
 
@@ -244,12 +268,15 @@ class StatusStrip(Gtk.Box):
         column.append(label(name, "name", xalign=0.5, ellipsize=Pango.EllipsizeMode.END, max_width_chars=7,
                             width_chars=7))
         button = Gtk.Button(child=column, css_classes=["plain", "status-face"], focusable=False)
+        if person is not None and person.muted:
+            button.add_css_class("muted")
         if person is None:
             button.set_tooltip_text("Post a Status")
             button.connect("clicked", lambda _b: self.on_post(self.services[0] if self.services else None))
         else:
             when = ago(person.latest)
-            button.set_tooltip_text(f"My status · {when}" if mine else f"{person.name} · {when}")
+            muted = " · muted" if person.muted else ""
+            button.set_tooltip_text(f"My status · {when}" if mine else f"{person.name} · {when}{muted}")
             button.connect("clicked", lambda _b: self.on_open(person))
         return press(button)
 
@@ -285,9 +312,9 @@ class StatusViewer(Gtk.Box):
     starts at their first unseen; on_post(service) asks for a post of yours (Add);
     on_closed() once it's put away."""
 
-    def __init__(self, on_post, on_closed):
+    def __init__(self, on_post, on_closed, on_mute=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, css_classes=["status-viewer"], visible=False)
-        self.on_post, self.on_closed = on_post, on_closed
+        self.on_post, self.on_closed, self.on_mute = on_post, on_closed, on_mute
         self.people: list[Person] = []
         self.person: Person | None = None
         self.index = 0
@@ -316,6 +343,11 @@ class StatusViewer(Gtk.Box):
                                        focusable=False, valign=Gtk.Align.CENTER)
         self.pause_button.connect("clicked", lambda _b: self.set_paused(not self.paused))
         head.append(self.pause_button)
+        # theirs: mute (or unmute) what they post, in a menu
+        self.more_button = Gtk.Button(label=GLYPH_MORE, css_classes=["icon"], tooltip_text="More", focusable=False,
+                                      valign=Gtk.Align.CENTER, visible=False)
+        self.more_button.connect("clicked", lambda b: self.hold(menu.under(b, self.more_choices)))
+        head.append(self.more_button)
         close = Gtk.Button(label=GLYPH_CLOSE, css_classes=["icon"], tooltip_text="Close (Escape)", focusable=False,
                            valign=Gtk.Align.CENTER)
         close.connect("clicked", lambda _b: self.close())
@@ -416,6 +448,7 @@ class StatusViewer(Gtk.Box):
         self.showing += 1
         self.face.set("You" if person.me else person.name, "" if person.me else person.picture)
         self.who.set_label("My status" if person.me else person.name)
+        self.more_button.set_visible(not person.me and self.on_mute is not None)
         self.when.set_label(ago(int(post.get("ts", 0))))
         kind = post.get("kind", "text")
         text = post.get("text", "")
@@ -578,7 +611,7 @@ class StatusViewer(Gtk.Box):
             return self.go(self.person, self.index + 1)
         # on to the next person with something unseen (else: done)
         after = self.people[self.people.index(self.person) + 1:] if self.person in self.people else []
-        following = next((p for p in after if p.unseen), None)
+        following = next((p for p in after if p.unseen and p.muted == self.person.muted), None)
         if following is None:
             return self.close()
         self.go(following, following.first_unseen())
@@ -639,7 +672,9 @@ class StatusViewer(Gtk.Box):
         self.reply.set_text("")
         self.get_root().set_focus(None)
         first = person.name.split()[0] if person.name.split() else person.name
-        person.service.send(person.sender, text, then=lambda _id: self.said.set_label(f"Sent to {first}"),
+        # (an answer to this post: it shows quoted over the message in your chat with them)
+        person.service.send(person.sender, text, reply_to=post["id"],
+                            then=lambda _id: self.said.set_label(f"Sent to {first}"),
                             failed=lambda why: self.said.set_label(why))
 
     def show_seen(self) -> None:
@@ -661,6 +696,16 @@ class StatusViewer(Gtk.Box):
             ("Delete for everyone", lambda: person.service.call("DeleteStatus", "(s)", (post["id"],),
                                                                 failed=lambda why: self.said.set_label(why)),
              "danger")], heading="Delete this post?"))
+
+    def more_choices(self) -> list:
+        """Their Status muted or shown again (muted: at the end of the row, quiet)."""
+        person = self.person
+        if person is None or person.me or self.on_mute is None:
+            return []
+        first = person.name.split()[0] if person.name.split() else person.name
+        if person.muted:
+            return [(f"Unmute {first}'s status", lambda: self.on_mute(person, False))]
+        return [(f"Mute {first}'s status", lambda: self.on_mute(person, True))]
 
     def hold(self, pop) -> None:
         """Stay on this post while `pop` (a menu, a card about it) is open: it's what it's about."""

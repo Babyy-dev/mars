@@ -300,3 +300,53 @@ pub fn sweep(wa: Arc<Wa>) {
         }
     });
 }
+
+// ── muted: someone's Status kept out of the list (WhatsApp's "Mute status updates") ──
+
+const MUTED_KEY: &str = "status_muted";
+
+/// Whose Status is muted, by id.
+pub fn muted(wa: &Wa) -> Vec<String> {
+    wa.store.meta(MUTED_KEY).map(|kept| kept.lines().map(str::to_string).collect()).unwrap_or_default()
+}
+
+static MUTING: Mutex<()> = Mutex::new(()); // (one change to the list at a time: none lost)
+
+/// Kept here: someone's Status muted, or not (as the phone or this computer said), under
+/// each of their ids: their posts may come under either (a number, or the hidden one).
+pub fn set_muted(wa: &Wa, ids: &[String], muted: bool) {
+    let _one = MUTING.lock().unwrap();
+    let mut all = self::muted(wa);
+    all.retain(|one| !ids.contains(one));
+    if muted {
+        all.extend(ids.iter().cloned());
+    }
+    all.sort();
+    all.dedup();
+    if let Err(e) = wa.store.set_meta(MUTED_KEY, &all.join("\n")) {
+        warn!("keeping the muted Status list: {e}");
+    }
+}
+
+/// Both of someone's ids (as given, and the other where the account knows it).
+pub async fn ids_of(client: &Client, jid: &Jid) -> Vec<String> {
+    let jid = jid.to_non_ad();
+    let mut ids = vec![jid.to_string()];
+    if let Ok(Some(entry)) = client.get_lid_pn_entry(&jid).await {
+        for other in [Jid::lid(&*entry.lid), Jid::pn(&*entry.phone_number)] {
+            if !ids.contains(&other.to_string()) {
+                ids.push(other.to_string());
+            }
+        }
+    }
+    ids
+}
+
+/// `sender`'s Status muted or shown again, on every device.
+pub async fn mute(wa: &Wa, sender: &str, muted: bool) -> Result<()> {
+    let jid: Jid = sender.parse().map_err(|e| anyhow!("bad id {sender}: {e}"))?;
+    let client = wa.client()?;
+    client.chat_actions().set_user_status_mute(&jid, muted).await.map_err(|e| anyhow!("{e}"))?;
+    set_muted(wa, &ids_of(client, &jid).await, muted);
+    Ok(())
+}

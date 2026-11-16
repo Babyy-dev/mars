@@ -6,7 +6,7 @@ out, new messages, edits, deletions, reactions, a call that rings, connects and 
   python3 fake_inbox.py do WHAT    pair | connect | connecting | logout | ring | calling | active | endcall |
                                    message | edit | delete | open |
                                    typing | idle"""
-import os, sys, time
+import os, struct, subprocess, sys, time, zlib
 from gi.repository import Gio, GLib
 
 NAME, PATH, IFACE = "org.mars.Inbox.Demo", "/org/mars/Inbox", "org.mars.Inbox1"
@@ -19,6 +19,8 @@ XML = f"""<node><interface name="{IFACE}">
   <method name="ListArchived"><arg direction="in" type="u"/><arg direction="out" type="aa{{sv}}"/></method>
   <method name="Members"><arg direction="in" type="s"/><arg direction="out" type="a(ss)"/></method>
   <method name="Pin"><arg direction="in" type="s"/><arg direction="in" type="b"/></method>
+  <method name="MuteStatus"><arg direction="in" type="s"/><arg direction="in" type="b"/></method>
+  <method name="MutedStatuses"><arg direction="out" type="as"/></method>
   <method name="MuteChat"><arg direction="in" type="s"/><arg direction="in" type="x"/></method>
   <method name="Archive"><arg direction="in" type="s"/><arg direction="in" type="b"/></method>
   <method name="MarkUnread"><arg direction="in" type="s"/></method>
@@ -47,6 +49,29 @@ XML = f"""<node><interface name="{IFACE}">
   <method name="PostStatus"><arg direction="in" type="s"/><arg direction="in" type="u"/><arg direction="out" type="s"/></method>
   <method name="PostStatusFile"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="out" type="s"/></method>
   <method name="DeleteStatus"><arg direction="in" type="s"/></method>
+  <method name="Vote"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="as"/></method>
+  <method name="Press"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="u"/><arg direction="in" type="u"/><arg direction="out" type="s"/></method>
+  <method name="SendPoll"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="as"/><arg direction="in" type="u"/><arg direction="out" type="s"/></method>
+  <method name="SendContact"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="out" type="s"/></method>
+  <method name="SendPlace"><arg direction="in" type="s"/><arg direction="in" type="d"/><arg direction="in" type="d"/><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="out" type="s"/></method>
+  <method name="ChatInfo"><arg direction="in" type="s"/><arg direction="out" type="a{{sv}}"/></method>
+  <method name="Block"><arg direction="in" type="s"/><arg direction="in" type="b"/></method>
+  <method name="Leave"><arg direction="in" type="s"/></method>
+  <method name="InviteLink"><arg direction="in" type="s"/><arg direction="in" type="b"/><arg direction="out" type="s"/></method>
+  <method name="SetExpiration"><arg direction="in" type="s"/><arg direction="in" type="u"/></method>
+  <method name="ChangeMember"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="s"/></method>
+  <method name="PinMessage"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="in" type="u"/></method>
+  <method name="Record"><arg direction="in" type="s"/></method>
+  <method name="StopRecording"><arg direction="in" type="b"/><arg direction="out" type="s"/></method>
+  <method name="Password"><arg direction="in" type="s"/></method>
+  <method name="StartVideoCall"><arg direction="in" type="s"/></method>
+  <method name="Camera"><arg direction="in" type="b"/></method>
+  <method name="ShareScreen"><arg direction="in" type="b"/></method>
+  <method name="RaiseHand"><arg direction="in" type="b"/></method>
+  <method name="CallReact"><arg direction="in" type="s"/></method>
+  <method name="AddToCall"><arg direction="in" type="s"/></method>
+  <method name="Folders"><arg direction="out" type="a(usu)"/></method>
+  <method name="ViewingTopic"><arg direction="in" type="s"/><arg direction="in" type="u"/></method>
   <method name="MessageInfo"><arg direction="in" type="s"/><arg direction="in" type="s"/><arg direction="out" type="a(ssxxx)"/></method>
   <property name="State" type="s" access="read"/><property name="PairingCode" type="s" access="read"/>
   <property name="Account" type="s" access="read"/><property name="Unread" type="u" access="read"/>
@@ -57,6 +82,7 @@ XML = f"""<node><interface name="{IFACE}">
   <signal name="Deleted"><arg type="s"/><arg type="s"/></signal>
   <signal name="History"><arg type="s"/></signal>
   <signal name="Open"><arg type="s"/></signal>
+  <signal name="Progress"><arg type="s"/><arg type="s"/><arg type="t"/><arg type="t"/></signal>
   <signal name="Activity"><arg type="s"/><arg type="s"/><arg type="s"/></signal>
 </interface></node>"""
 
@@ -72,7 +98,12 @@ def chat_v(c): return {"id": V("s", c["id"]), "name": V("s", c["name"]), "group"
                        "pinned": V("b", c.get("pinned", False)), "marked": V("b", c.get("marked", False))}
 def msg_v(m): return {"id": V("s", m["id"]), "sender": V("s", m["sender"]), "name": V("s", m["name"]), "me": V("b", m["me"]), "ts": V("x", m["ts"]),
                       "kind": V("s", m["kind"]), "text": V("s", m["text"]), "quoted": V("s", m.get("quoted", "")), "status": V("u", m.get("status", 1)), "media": V("s", m.get("media", "")), "reactions": V("s", m.get("reactions", "")),
-                      "background": V("s", m.get("background", ""))}
+                      "background": V("s", m.get("background", "")), "reacted": V("s", m.get("reacted", "")),
+                      "album": V("s", m.get("album", "")), "latitude": V("d", m.get("latitude", 0.0)),
+                      "longitude": V("d", m.get("longitude", 0.0)), "title": V("s", m.get("title", "")),
+                      "starred": V("b", m.get("starred", False)), "topic": V("u", m.get("topic", 0)),
+                      "gif": V("b", m.get("gif", False)), "thumb": V("s", m.get("thumb", "")),
+                      "width": V("u", m.get("width", 0)), "height": V("u", m.get("height", 0))}
 def m(i, who, me, ago, text, kind="text", **kw): return dict(id=f"m{i}", sender="" if me else who, name="" if me else who, me=me, ts=now - ago, kind=kind, text=text, **kw)
 CHATS = [
     dict(id="asha@demo", name="Asha Rao", group=False, unread=2, ts=now - 60, last="Are we still on for Saturday?", muted=False),
@@ -81,31 +112,66 @@ CHATS = [
     dict(id="mum@demo", name="Mum", group=False, unread=0, ts=now - 86400 * 9, last="Voice message", muted=False),
 ]
 MSGS = {
-    "asha@demo": [m(1, "Asha Rao", False, 86400 + 4000, "Did you see the *forecast*?"), m(2, "", True, 86400 + 3900, "Yes. Rain till noon, then clear", status=3, reactions="👍 2 ❤️"),
+    "asha@demo": [m(1, "Asha Rao", False, 86400 + 4000, "Did you see the *forecast*?"), m(2, "", True, 86400 + 3900, "Yes. Rain till noon, then clear", status=3, reactions="👍 2 ❤️", reacted="👍"),
                   m(3, "Asha Rao", False, 86400 + 3800, "ok good"), m(4, "Asha Rao", False, 3700, "Photo", kind="image"),
                   m(5, "", True, 3600, "That ridge looks steep. Here's the route: https://example.org/routes/ridge_loop?v=2", status=3),
                   m(6, "", True, 3590, "😅", status=2), m(7, "Asha Rao", False, 200, "It's fine, _trust me_", quoted="That ridge looks steep. Here's the route"),
                   m(8, "Asha Rao", False, 60, "Are we still on for Saturday?")],
-    "trek@demo": [m(1, "Dev", False, 900, "Who has the tent?"), m(2, "Mira Shah", False, 800, "Me. And the big tarp"), m(3, "Mira Shah", False, 790, "Voice message", kind="voice"),
-                  m(4, "", True, 700, "I'll do food", status=2), m(5, "Dev", False, 600, "I'll bring the stove")],
-    "bo@demo": [m(1, "Bo Lindqvist", False, 86400 * 2 + 100, "Can you send the receipt?"), m(2, "", True, 86400 * 2, "Photo: the receipt", kind="image", status=3)],
-    "mum@demo": [m(1, "Mum", False, 86400 * 9, "Voice message", kind="voice")],
+    "trek@demo": [m(1, "Dev", False, 900, "Who has the tent?", topic=1), m(2, "Mira Shah", False, 800, "Me. And the big tarp", topic=1), m(3, "Mira Shah", False, 790, "Voice message", kind="voice"),
+                  m(4, "", True, 700, "I'll do food", status=2), m(5, "Dev", False, 600, "I'll bring the stove"),
+                  m(6, "Mira Shah", False, 500, "Sticker", kind="sticker", quoted="I'll bring the stove"), m(7, "Dev", False, 400, "😂😂😂", quoted="Me. And the big tarp")],
+    "bo@demo": [m(1, "Bo Lindqvist", False, 86400 * 2 + 100, "Can you send the receipt?"), m(2, "", True, 86400 * 2, "Photo: the receipt", kind="image", status=3)]
+               + [m(10 + i, "Bo Lindqvist", False, 3000 - i, "Photo", kind="image", album="alb1") for i in range(5)]
+               + [m(20, "", True, 2000, "Location", kind="location", status=3, latitude=28.6129, longitude=77.2295, title="India Gate")]
+               + [m(21, "Bo Lindqvist", False, 1500, "GIF", kind="video", gif=True, width=480, height=360),
+                  m(22, "", True, 1400, "Photo", kind="image", status=3, width=320, height=240)],
+    "mum@demo": [m(1, "Mum", False, 86400 * 9, "Voice message", kind="voice"),
+                 m(2, "Mum", False, 500, "Location", kind="location", latitude=18.9220, longitude=72.8347, title="Gateway of India")],
 }
 # Status (status@broadcast): a line on a colour, a photo, one of yours; its picture made here
 STATUS = "status@broadcast"
+MUTED = set()  # whose Status is muted (MuteStatus)
 SEND_MS = 600  # how long a sent text takes to come back as a Message (the real daemon: once WhatsApp has it)
+
+def png(w, h, rows):
+    """An 8-bit RGB PNG from its rows of bytes (no Pillow needed)."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    raw = b"".join(b"\0" + row for row in rows)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 def sample_photo():
     path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "mars-inbox-demo-status.png")
     if not os.path.exists(path):
-        from PIL import Image, ImageDraw
-        im = Image.new("RGB", (900, 1200))
-        draw = ImageDraw.Draw(im)
-        for y in range(1200):
-            draw.line([(0, y), (900, y)], fill=(40 + y // 12, 90 + y // 20, 160 - y // 15))
-        draw.ellipse((300, 250, 600, 550), fill=(250, 200, 90))
-        im.save(path)
+        w, h, cx, cy, r = 900, 1200, 450, 400, 150  # a sky fading down, a sun in it
+        rows = []
+        for y in range(h):
+            row = bytearray(bytes((40 + y // 12, 90 + y // 20, 160 - y // 15)) * w)
+            if abs(y - cy) <= r:
+                half = int((r * r - (y - cy) ** 2) ** 0.5)
+                row[3 * (cx - half):3 * (cx + half + 1)] = bytes((250, 200, 90)) * (2 * half + 1)
+            rows.append(bytes(row))
+        with open(path, "wb") as f:
+            f.write(png(w, h, rows))
     return path
+def sample_clip(kind):
+    """A made-up moving test picture (ffmpeg's testsrc2): `mp4` a GIF as the apps send it
+    (a silent H.264 video), `gif` a real GIF image, `thumb` the small preview that comes with one."""
+    run = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    path = os.path.join(run, f"mars-inbox-demo-clip.{'jpg' if kind == 'thumb' else kind}")
+    if not os.path.exists(path):
+        size = "320x240" if kind == "gif" else "480x360"
+        made = {"mp4": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-an"],
+                "gif": ["-vf", "split[a][b];[a]palettegen[p];[b][p]paletteuse"],
+                "thumb": ["-frames:v", "1", "-vf", "scale=40:-1"]}[kind]
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=20:duration=3", *made, path], check=True)
+    return path
+for clip in MSGS["bo@demo"]:
+    if clip.get("gif"):
+        clip.update(thumb=sample_clip("thumb"), media=sample_clip("mp4"))
+    elif clip["id"] == "m22":
+        clip.update(media=sample_clip("gif"))
 MSGS[STATUS] = [
     dict(id="st1", sender="asha@demo", name="Asha Rao", me=False, ts=now - 5400, kind="text", text="Trek on Saturday! Who's in? 🥾", background="#5696ff"),
     dict(id="st2", sender="asha@demo", name="Asha Rao", me=False, ts=now - 1800, kind="image", text="Sunrise from the ridge", media=sample_photo()),
@@ -154,6 +220,7 @@ def demo(what):
     elif what == "open": emit("Open", "(s)", "asha@demo")
     elif what == "typing": emit("Activity", "(sss)", "asha@demo", "asha@demo", "typing")
     elif what == "idle": emit("Activity", "(sss)", "asha@demo", "asha@demo", "")
+    elif what == "progress": emit("Progress", "(sstt)", "asha@demo", "m4", 50, 200)
 
 def on_call(_c, _s, _p, _i, method, params, inv):
     a = params.unpack()
@@ -196,8 +263,39 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         q = a[1].lower()
         hits = [(cid, x) for cid, xs in MSGS.items() if cid != STATUS and (not a[0] or cid == a[0]) for x in xs if q in x["text"].lower()]
         out = V("(a(sa{sv}))", ([(cid, msg_v(x)) for cid, x in sorted(hits, key=lambda h: -h[1]["ts"])[:a[2]]],))
-    elif method == "Starred": out = V("(a(sa{sv}))", ([],))
+    elif method == "Starred":
+        hits = [(cid, x) for cid, xs in MSGS.items() for x in xs if x.get("starred")]
+        out = V("(a(sa{sv}))", ([(cid, msg_v(x)) for cid, x in hits][:a[0]],))
+    elif method == "Star":
+        mm = next(x for x in MSGS[a[0]] if x["id"] == a[1]); mm["starred"] = a[2]; emit("Message", "(sa{sv})", a[0], msg_v(mm))
+    elif method == "Folders": out = V("(a(usu))", ([(1, "Trips", 5), (2, "Family", 0)],))
+    elif method == "Press": out = V("(s)", (f"Pressed {a[2]},{a[3]}",))
+    elif method in ("SendPoll", "SendContact", "SendPlace"):
+        mid = f"{method[4].lower()}{int(time.time() * 1000)}"
+        kind, text, extra = {"SendPoll": ("poll", "Poll", {"title": a[1] if method == "SendPoll" else ""}),
+                             "SendContact": ("contact", "Contact", {}),
+                             "SendPlace": ("location", "Location", {})}[method]
+        if method == "SendPlace":
+            extra = {"latitude": a[1], "longitude": a[2], "title": a[3]}
+        add(a[0], dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind=kind, text=text, status=1, **extra))
+        out = V("(s)", (mid,))
+    elif method == "ChatInfo":
+        c = chat(a[0])
+        members = [("dev@demo", "Dev", "admin", ""), ("mira@demo", "Mira Shah", "member", ""), ("me@demo", "You", "you owner", "")]
+        info = {"id": V("s", c["id"]), "name": V("s", c["name"]), "group": V("b", c["group"]), "about": V("s", " Out on the hills "),
+                "number": V("s", "" if c["group"] else "+00 5550 1234"), "picture": V("s", ""), "business": V("b", False),
+                "blocked": V("b", c.get("blocked", False)), "expiration": V("u", c.get("expiration", 0)),
+                "created": V("x", now - 86400 * 400 if c["group"] else 0), "creator": V("s", "Dev" if c["group"] else ""),
+                "members": V("a(ssss)", members if c["group"] else []), "admin": V("b", c["group"]),
+                "announce": V("b", False), "locked": V("b", False)}
+        out = V("(a{sv})", (info,))
+    elif method == "Block": chat(a[0])["blocked"] = a[1]
+    elif method == "SetExpiration": chat(a[0])["expiration"] = a[1]
+    elif method == "InviteLink": out = V("(s)", ("https://chat.example/invite/demo",))
+    elif method == "StopRecording": out = V("(s)", (f"r{int(time.time() * 1000)}" if a[0] else "",))
     elif method == "Pins": out = V("(a(ss))", ([],))
+    elif method in ("SendText", "Send") and a[1] == "!fail":  # (a send that doesn't go, for tests)
+        return inv.return_dbus_error("org.mars.Inbox.Error", "not sent: made to fail")
     elif method in ("SendText", "Send"):
         mid = f"s{int(time.time() * 1000)}"
         q = next((x["text"] for x in MSGS[a[0]] if x["id"] == a[2]), "")
@@ -217,8 +315,12 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         mid = f"f{int(time.time() * 1000)}"
         add(a[0], dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind="image", text=("Photo: " + a[2]) if a[2] else "Photo", status=1, media=a[1]))
         out = V("(s)", (mid,))
+    elif method == "MuteStatus":
+        (MUTED.add if a[1] else MUTED.discard)(a[0])
+    elif method == "MutedStatuses": out = V("(as)", (sorted(MUTED),))
     elif method == "React":
-        mm = next(x for x in MSGS[a[0]] if x["id"] == a[1]); mm["reactions"] = a[2]
+        mm = next(x for x in MSGS[a[0]] if x["id"] == a[1]); mm["reacted"] = a[2]
+        mm["reactions"] = (a[2] + " " + mm.get("reactions", "")).strip() if a[2] else mm.get("reactions", "")
         emit("Message", "(sa{sv})", a[0], msg_v(mm))
     elif method == "MarkRead":
         c = chat(a[0]); c["unread"] = 0; c["marked"] = False; emit("ChatChanged", "(a{sv})", chat_v(c)); changed("Unread")
