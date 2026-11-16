@@ -2,10 +2,9 @@
 and a podcast or a song's words would be written down as if you said them. Headphones
 don't need it.
 
-Out loud or not is mars-shell's call (shared/audio_endpoints.py: icon_of, out_loud), the
-same one that picks the Sound panel's icons, so the two always agree: the laptop's speaker
-and HDMI are out loud, its headphone jack isn't, and a Bluetooth device goes by the kind
-it says it is (one that doesn't say counts as out loud: lowering costs little).
+Out loud or not is endpoints.py's call, the same one the Sound panel's icons make, so the
+two agree: the laptop's speaker and HDMI are out loud, its headphone jack isn't, and a
+Bluetooth device goes by the kind it says it is (one that doesn't say counts as out loud: lowering costs little).
 
 The setting "lower": "speakers" (the default), "always" or "never". Each app playing goes
 to LOWER_TO of its own level, never the output's (no volume OSD on every dictation), after
@@ -27,10 +26,8 @@ import json
 import subprocess
 import threading
 import time
-from importlib.util import module_from_spec, spec_from_file_location
-from pathlib import Path
 
-from . import settings
+from . import endpoints, settings
 from .paths import DATA
 
 LOWER_TO = 0.4  # of each app's level, on wpctl's cubic scale: about -24 dB
@@ -39,20 +36,7 @@ DOWN_S, UP_S, STEPS = 0.12, 0.4, 5  # the fades
 CHANGED = 0.02  # an app's level this far from where we put it: the user changed it
 SETTLE_S = 0.15  # after something's added, for the rest of it (a stream, then its links)
 STATE = DATA / "lowered.json"
-ENDPOINTS = Path(__file__).resolve().parents[2] / "mars-shell/mars_shell/shared/audio_endpoints.py"
 ENV = None  # set from insert.ENV on first use (no LD_PRELOAD in children)
-
-_endpoints = None
-
-
-def _ae():
-    """mars-shell's audio_endpoints, loaded from its file: it's standard library only."""
-    global _endpoints
-    if _endpoints is None:
-        spec = spec_from_file_location("mars_audio_endpoints", ENDPOINTS)
-        _endpoints = module_from_spec(spec)
-        spec.loader.exec_module(_endpoints)
-    return _endpoints
 
 
 def _env():
@@ -117,7 +101,6 @@ def streams(mode):
         if o.get("type") == "PipeWire:Interface:Link":
             info = o.get("info") or {}
             into.setdefault(info.get("output-node-id"), set()).add(info.get("input-node-id"))
-    ae = _ae()
     loud = {}
 
     def out_loud(sink_id):
@@ -126,15 +109,15 @@ def streams(mode):
             device = by_id.get(int(p.get("device.id", -1))) if str(p.get("device.id", "")).isdigit() else None
             dp = props(device)
             routes = (((device or {}).get("info") or {}).get("params") or {}).get("Route") or []
-            loud[sink_id] = ae.out_loud(ae.icon_of("sink", p, dp, ae.route_for(p, routes)))
+            loud[sink_id] = endpoints.is_out_loud(p, dp, endpoints.route_for(p, routes))
         return loud[sink_id]
 
     out = []
     for o in objects:
         p = props(o)
-        if p.get("media.class") != ae.STREAM:
+        if p.get("media.class") != endpoints.STREAM:
             continue  # not an app's sound
-        sinks = [s for s in into.get(o["id"], ()) if props(by_id.get(s)).get("media.class") == ae.SINK]
+        sinks = [s for s in into.get(o["id"], ()) if props(by_id.get(s)).get("media.class") == endpoints.SINK]
         lower = bool(sinks) and mode in ("speakers", "always") and (mode == "always" or any(map(out_loud, sinks)))
         out.append((o["id"], p.get("object.serial"), app_of(p), lower))
     return out
