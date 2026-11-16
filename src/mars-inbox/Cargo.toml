@@ -14,7 +14,7 @@ rusqlite = "0.42"
 serde = { version = "1", features = ["derive"] }
 # reading PipeWire's graph (pw-dump) for the camera; the version whatsapp-rust already builds
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false }
 # Same version and features as whatsapp-rust uses, so it is one copy in the binary.
 ureq = { version = "3.3", default-features = false, features = ["rustls"] }

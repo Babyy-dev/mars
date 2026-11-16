@@ -17,7 +17,7 @@ use log::{info, warn};
 use whatsapp_rust::Client;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::call::{CallAction, IncomingCall};
-use whatsapp_rust::voip::{CallEvent, CallHandle};
+use whatsapp_rust::voip::{CallEvent, CallHandle, VideoState};
 use whatsapp_rust::wacore::voip_control::CallPhase;
 
 use super::video::{self, Video};
@@ -46,11 +46,8 @@ struct Live {
     connected: i64,
     /// The echo canceller in front of the microphone and speakers while the call lasts.
     echo: Option<crate::audio::EchoCancel>,
-    /// Its video, once there is any either way.
+    /// Its video, once there is any either way (or our camera is asked for).
     video: Option<Arc<Video>>,
-    /// Our video direction is on in the call (stopped: the camera went off, and the call
-    /// was told so).
-    sending: bool,
     /// The camera was on when a screen began to be shared (it comes back when sharing stops).
     camera_before_share: bool,
 }
@@ -58,6 +55,8 @@ struct Live {
 #[derive(Default)]
 pub struct Calls {
     live: Mutex<Option<Live>>,
+    /// One telling of our video at a time (see `tell_ours`).
+    telling: tokio::sync::Mutex<()>,
 }
 
 /// How a call came to its end, for the line it leaves in the chat.
@@ -187,7 +186,8 @@ async fn finish(wa: &Wa, id: &str, end: End) {
 }
 
 /// The call is at `state` now. Once it's on, a mute chosen while it rang is told to them
-/// (the library keeps that one to this side: no device had the call yet).
+/// (the library keeps that one to this side: no device had the call yet), and so is what
+/// there is of our video.
 async fn moved_to(wa: &Arc<Wa>, handle: &CallHandle, state: &str) {
     if !wa.calls.set_state(handle.call_id(), state) {
         return;
@@ -196,6 +196,12 @@ async fn moved_to(wa: &Arc<Wa>, handle: &CallHandle, state: &str) {
         if let Err(e) = handle.set_muted(true).await {
             warn!("telling them we're muted: {e}");
         }
+    }
+    // (a video call that came on with our camera switched off: they see it off)
+    if state == "active"
+        && let Err(e) = tell_ours(wa).await
+    {
+        warn!("telling them of our video: {e}");
     }
     changed(wa).await;
 }
@@ -218,8 +224,13 @@ fn watch(wa: Arc<Wa>, handle: CallHandle) {
                     info!("call {id}: media at the end {:?}", handle.media_stats());
                     // (why is in what the call said last, if it said)
                     let mut last = Vec::new();
+                    let mut relay_refused = false;
                     while let Some(event) = events.as_mut().and_then(|e| e.try_recv().ok()) {
+                        relay_refused |= matches!(event, CallEvent::RelayAllocateFailed(_));
                         last.push(format!("{event:?}"));
+                    }
+                    if relay_refused {
+                        give_up(&id, &handle).await;
                     }
                     info!("call {id}: ended ({:?}) {}", handle.phase(), last.join("; "));
                     break;
@@ -238,6 +249,11 @@ fn watch(wa: Arc<Wa>, handle: CallHandle) {
                     Some(CallEvent::MediaSetupFailed(why)) => warn!("call {id}: {why}"),
                     Some(CallEvent::PeerVideoStateChanged { state, upgrade_token, .. }) => {
                         on_their_video(&wa, &handle, state, upgrade_token).await;
+                    }
+                    // the relay turned us away: the library ends it here, but not over there
+                    Some(CallEvent::RelayAllocateFailed(code)) => {
+                        warn!("call {id}: the relay refused us ({code})");
+                        give_up(&id, &handle).await;
                     }
                     Some(CallEvent::RelayAllocated) => {
                         info!("call {id}: relay allocated");
@@ -417,7 +433,7 @@ async fn on_offer(
         ..Call::default()
     };
     *wa.calls.live.lock().unwrap() =
-        Some(Live { info, offer: Some(call.clone()), handle: None, ring, note: 0, connected: 0, echo: None, video: None, sending: false, camera_before_share: false });
+        Some(Live { info, offer: Some(call.clone()), handle: None, ring, note: 0, connected: 0, echo: None, video: None, camera_before_share: false });
     changed(wa).await;
     info!("call {id}: ringing");
     let note = notify::send(Notification {
@@ -501,7 +517,6 @@ pub async fn answer(wa: &Arc<Wa>) -> Result<()> {
                 live.echo = echo;
                 if let Some(pictures) = pictures.clone() {
                     live.set_video(pictures);
-                    live.sending = true;
                 }
                 live.info.state = "connecting".to_string();
                 std::mem::take(&mut live.note)
@@ -549,7 +564,8 @@ pub async fn start(wa: &Arc<Wa>, chat: &str, with_video: bool) -> Result<()> {
             None => placed.start().await,
         }
     } else {
-        let placed = voip.call(&peer).audio(mic, speaker);
+        // (Opus, as when answering: MLOW's decoder drops a phone's 10 ms frames)
+        let placed = voip.call(&peer).audio_opus(mic, speaker);
         match &pictures {
             Some(pictures) => {
                 pictures.camera_on();
@@ -582,12 +598,11 @@ pub async fn start(wa: &Arc<Wa>, chat: &str, with_video: bool) -> Result<()> {
     };
     info!("call {}: calling", info.id);
     *wa.calls.live.lock().unwrap() =
-        Some(Live { info, offer: None, handle: Some(handle.clone()), ring: None, note: 0, connected: 0, echo, video: None, sending: false, camera_before_share: false });
+        Some(Live { info, offer: None, handle: Some(handle.clone()), ring: None, note: 0, connected: 0, echo, video: None, camera_before_share: false });
     if let Some(pictures) = pictures
         && let Some(live) = wa.calls.live.lock().unwrap().as_mut()
     {
         live.set_video(pictures);
-        live.sending = true;
     }
     changed(wa).await;
     watch(wa.clone(), handle);
@@ -635,13 +650,36 @@ mod tests {
         assert_eq!(length(120), "2 min");
         assert_eq!(length(125), "2 min 5 s");
     }
+
+    #[test]
+    fn what_the_call_is_told_of_our_video() {
+        use VideoState::*;
+        // a voice call whose camera couldn't come on (switched off with the key) the first
+        // time it was asked for: once it does, the call becomes a video call, not a resume
+        assert_eq!(to_tell(Disabled, Disabled, true, false), Tell::Start);
+        assert_eq!(to_tell(Disabled, Disabled, false, true), Tell::Nothing);
+        // their camera on, ours never was: ours opened beside it
+        assert_eq!(to_tell(Disabled, Enabled, true, false), Tell::Resume);
+        // stopped (the camera off, or switched off with the key), back
+        assert_eq!(to_tell(Stopped, Enabled, true, false), Tell::Resume);
+        assert_eq!(to_tell(Stopped, Stopped, true, false), Tell::Resume);
+        // a video call placed or answered with the camera switched off: they see it off
+        assert_eq!(to_tell(Enabled, Enabled, false, true), Tell::Stop);
+        // a camera still starting, or a pipeline being started again: nothing yet
+        assert_eq!(to_tell(Enabled, Enabled, false, false), Tell::Nothing);
+        assert_eq!(to_tell(Enabled, Enabled, true, false), Tell::Nothing);
+        assert_eq!(to_tell(Stopped, Enabled, false, true), Tell::Nothing);
+        // an asking under way, either way
+        assert_eq!(to_tell(UpgradeRequestV2, Disabled, true, false), Tell::Nothing);
+        assert_eq!(to_tell(Disabled, UpgradeRequestV2, true, false), Tell::Nothing);
+    }
 }
 
 impl Live {
-    /// The call has video now: where the shell finds it, and whether our camera is on.
+    /// The call has video (or our camera is asked for): where the shell finds it, and whether
+    /// our camera is on.
     fn set_video(&mut self, pictures: Arc<Video>) {
         let (theirs, ours) = video::pipe_paths();
-        self.info.video = true;
         self.info.camera = pictures.camera();
         self.info.sharing = pictures.sharing();
         self.info.video_in = theirs.to_string_lossy().into_owned();
@@ -653,6 +691,7 @@ impl Live {
 /// A call's video, its "the shell began to show theirs" asking them for a picture to start on.
 fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
     let (weak, turned, noted, grouped) = (Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa));
+    let flowed = Arc::downgrade(wa);
     Video::new(
         Box::new(move || {
             let Some(wa) = weak.upgrade() else { return };
@@ -691,6 +730,14 @@ fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
                 }
             });
         }),
+        Arc::new(move || {
+            let (Some(wa), Ok(runtime)) = (flowed.upgrade(), tokio::runtime::Handle::try_current()) else { return };
+            runtime.spawn(async move {
+                if let Err(e) = tell_ours(&wa).await {
+                    warn!("telling them of our video: {e}");
+                }
+            });
+        }),
         Box::new(move |pictures| {
             let Some(wa) = grouped.upgrade() else { return };
             if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
@@ -705,23 +752,18 @@ fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
 async fn on_their_video(
     wa: &Arc<Wa>,
     handle: &CallHandle,
-    state: whatsapp_rust::voip::VideoState,
+    state: VideoState,
     token: Option<whatsapp_rust::voip::VideoUpgradeToken>,
 ) {
-    use whatsapp_rust::voip::VideoState;
     let id = handle.call_id().to_string();
     info!("call {id}: their video {state:?}");
     match state {
         VideoState::UpgradeRequest | VideoState::UpgradeRequestV2 => {
             let Some(token) = token else { return };
             let Some(pictures) = existing_or_new_video(wa) else { return };
-            match handle.accept_video(token, video::Source(pictures.clone()), video::Sink(pictures)).await {
-                Ok(()) => {
-                    if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
-                        live.sending = true; // (our direction is on, with nothing in it until the camera is)
-                    }
-                }
-                Err(e) => warn!("call {id}: taking their video: {e}"),
+            // (our direction is on, with nothing in it until the camera is)
+            if let Err(e) = handle.accept_video(token, video::Source(pictures.clone()), video::Sink(pictures)).await {
+                warn!("call {id}: taking their video: {e}");
             }
             set_their_video(wa, true).await;
         }
@@ -752,6 +794,7 @@ async fn set_their_video(wa: &Arc<Wa>, on: bool) {
     let moved = match wa.calls.live.lock().unwrap().as_mut() {
         Some(live) if live.info.their_video != on => {
             live.info.their_video = on;
+            live.info.video |= on;
             true
         }
         _ => false,
@@ -811,68 +854,128 @@ enum Picture {
 }
 
 async fn picture(wa: &Arc<Wa>, want: Picture) -> Result<()> {
-    let (handle, had, sending) = {
+    {
         let live = wa.calls.live.lock().unwrap();
         let live = live.as_ref().ok_or_else(|| anyhow!("no call"))?;
-        (live.handle.clone().ok_or_else(|| anyhow!("the call isn't on yet"))?, live.video.clone(), live.sending)
-    };
-    let set_sending = |value: bool| {
-        if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
-            live.sending = value;
-        }
-    };
+        live.handle.as_ref().ok_or_else(|| anyhow!("the call isn't on yet"))?;
+    }
     match want {
         Picture::Off => {
+            let had = wa.calls.live.lock().unwrap().as_ref().and_then(|live| live.video.clone());
             if let Some(pictures) = had {
                 pictures.camera_off();
-                if sending {
-                    if let Err(e) = handle.stop_video().await {
-                        warn!("telling them the camera went off: {e}");
-                    }
-                    set_sending(false);
-                }
             }
         }
-        want => {
-            let fresh = had.is_none();
+        Picture::Screen(screen) => {
             let pictures = existing_or_new_video(wa).ok_or_else(|| anyhow!("the call is over"))?;
-            match want {
-                Picture::Screen(screen) => {
-                    if !pictures.share(screen) {
-                        bail!("the screen can't be shared");
-                    }
-                }
-                _ => {
-                    if !pictures.camera_on() {
-                        bail!("the camera is switched off");
-                    }
-                }
+            if !pictures.share(screen) {
+                bail!("the screen can't be shared");
             }
-            let (source, sink) = (video::Source(pictures.clone()), video::Sink(pictures.clone()));
-            let told = if fresh {
-                handle.start_video(source, sink).await
-            } else if !sending {
-                handle.resume_video(source, sink).await
-            } else {
-                Ok(())
-            };
-            if let Err(e) = told {
-                pictures.camera_off();
-                bail!("{e}");
-            }
-            set_sending(true);
         }
+        // (switched off with the camera key, it comes on with the key: the call is told then)
+        Picture::Camera => existing_or_new_video(wa).ok_or_else(|| anyhow!("the call is over"))?.camera_on(),
     }
+    let told = tell_ours(wa).await;
     if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
         live.info.camera = live.video.as_ref().is_some_and(|v| v.camera());
         live.info.sharing = live.video.as_ref().is_some_and(|v| v.sharing());
     }
     changed(wa).await;
-    Ok(())
+    told
 }
 
-/// Who's in a group call now (you aside), and whose hand is up, from the library's roster.
-/// True if it changed.
+/// What the call is to be told of our video, from what it holds of it now (ours, theirs)
+/// and what there is of our picture.
+#[derive(Debug, PartialEq, Eq)]
+enum Tell {
+    Nothing,
+    /// A voice call becomes a video call (they're asked).
+    Start,
+    /// Our direction, stopped, taken back up (or first opened, theirs being on).
+    Resume,
+    /// Our direction stopped: their phone shows our camera off, not a picture standing still.
+    Stop,
+}
+
+/// `flowing`: our picture is flowing. `none_wanted`: no picture is to be sent (the camera
+/// off, or switched off with the camera key); a camera still starting is neither.
+fn to_tell(ours: VideoState, theirs: VideoState, flowing: bool, none_wanted: bool) -> Tell {
+    let sending = !ours.is_inactive_for_call_mode();
+    if flowing && !sending {
+        if theirs.is_upgrade_request() {
+            Tell::Nothing // (their asking is answered by taking it: on_their_video)
+        } else if ours == VideoState::Stopped || !theirs.is_inactive_for_call_mode() {
+            Tell::Resume
+        } else {
+            Tell::Start
+        }
+    } else if !flowing && none_wanted && ours == VideoState::Enabled {
+        Tell::Stop
+    } else {
+        Tell::Nothing
+    }
+}
+
+/// The call told what there is of our video, once it's on: our picture flowing is sent
+/// (a voice call made a video call, a stopped direction taken back up), none is stopped.
+/// What the call holds is asked of the library, so a camera that couldn't come on before
+/// leaves nothing wrong behind. Our picture can't be sent: the camera goes off.
+async fn tell_ours(wa: &Arc<Wa>) -> Result<()> {
+    let _one = wa.calls.telling.lock().await;
+    let (handle, pictures) = {
+        let live = wa.calls.live.lock().unwrap();
+        match live.as_ref() {
+            Some(Live { handle: Some(handle), video: Some(pictures), info, .. }) if info.state == "active" => {
+                (handle.clone(), pictures.clone())
+            }
+            _ => return Ok(()),
+        }
+    };
+    let Some((ours, theirs)) = handle.video_states() else { return Ok(()) };
+    let flowing = pictures.flowing();
+    let none_wanted = pictures.blocked() || (!pictures.camera() && !pictures.sharing());
+    let tell = to_tell(ours, theirs, flowing, none_wanted);
+    if tell == Tell::Nothing {
+        return Ok(());
+    }
+    let id = handle.call_id().to_string();
+    info!("call {id}: our video: {tell:?} (ours {ours:?}, theirs {theirs:?})");
+    let (source, sink) = (video::Source(pictures.clone()), video::Sink(pictures.clone()));
+    let told = match tell {
+        Tell::Start => handle.start_video(source, sink).await,
+        Tell::Resume => handle.resume_video(source, sink).await,
+        Tell::Stop => handle.stop_video().await,
+        Tell::Nothing => Ok(()),
+    };
+    match told {
+        Ok(()) => {
+            if tell != Tell::Stop
+                && let Some(live) = wa.calls.live.lock().unwrap().as_mut()
+            {
+                live.info.video = true;
+            }
+            Ok(())
+        }
+        Err(e) if tell == Tell::Stop => bail!("telling them our camera went off: {e}"),
+        Err(e) => {
+            pictures.camera_off();
+            if let Some(live) = wa.calls.live.lock().unwrap().as_mut() {
+                live.info.camera = false;
+                live.info.sharing = false;
+            }
+            changed(wa).await;
+            bail!("{e}")
+        }
+    }
+}
+
+/// A call that can't go on (the relay refused us): the other side told it's over too, or
+/// their phone rings on until it gives up (the library stops only its own end).
+async fn give_up(id: &str, handle: &CallHandle) {
+    let ended = handle.terminate().await;
+    info!("call {id}: ended over there too ({ended:?})");
+}
+
 /// Our own ids (lid and phone number), as a group call's roster names its people.
 fn me(wa: &Wa) -> Vec<String> {
     wa.client()
@@ -902,6 +1005,8 @@ fn log_roster(id: &str, handle: &CallHandle) {
     info!("call {id}: roster {}", people.join(" | "));
 }
 
+/// Who's in a group call now (you aside), and whose hand is up, from the library's roster.
+/// True if it changed.
 fn people(wa: &Wa, handle: &CallHandle) -> bool {
     let Some(state) = handle.group_state() else { return false };
     let me = me(wa);

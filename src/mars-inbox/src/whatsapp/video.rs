@@ -5,7 +5,9 @@
 //!
 //! The camera is PipeWire's (its libcamera node: the laptop's own camera, not the relay),
 //! or whatever GStreamer source MARS_INBOX_CAMERA names (`videotestsrc is-live=true` to
-//! try it without one). A shared screen takes the camera's place (a call between two
+//! try it without one). Asked for while the camera key has it switched off, it waits for
+//! the key, the call going on without our picture; switched off mid-call, our picture
+//! stops at once and comes back with the key. A shared screen takes the camera's place (a call between two
 //! people has no second picture: sharing is sending the screen as our video), larger and
 //! sharper, for text to be read on a phone.
 
@@ -22,6 +24,10 @@ use std::time::{Duration, Instant};
 use log::{info, warn};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
+use tokio::sync::Notify;
+use zbus::Connection;
+use zbus::proxy::CacheProperties;
+use zbus::zvariant::OwnedObjectPath;
 
 use crate::screen::Screen;
 use whatsapp_rust::voip::{VideoFrame, VideoSink, VideoSource};
@@ -138,18 +144,35 @@ pub struct Video {
     /// What's wrong with your camera, for the call to say: "" nothing, "off" (switched off
     /// with the camera key), "silent" (on, and no picture has come).
     on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
+    /// Our picture began to flow, or stopped flowing, or the camera key switched it off:
+    /// what the call is told of our video may have to follow.
+    on_flow: Arc<dyn Fn() + Send + Sync>,
     to_call: (async_channel::Sender<Vec<u8>>, async_channel::Receiver<Vec<u8>>),
     from_call: async_channel::Sender<VideoFrame>,
     ours: Mutex<Option<Pipe>>,
     sending: Mutex<Option<Sending>>,
     /// Which pipeline is the newest (an older one's end says nothing about this one).
     generation: AtomicU32,
+    /// The camera is asked for: on, or to come on as soon as it can (the camera key switched
+    /// back on, its device back after PipeWire's session manager restarted).
+    wanted: AtomicBool,
+    /// The camera is asked for, and the camera key has it switched off.
+    blocked: AtomicBool,
+    /// A task follows the camera key and the camera (see `follow`).
+    following: AtomicBool,
+    nudge: Notify,
+    closed: AtomicBool,
+    keys: Keys,
 }
 
 /// Our picture as it's being made: the pipeline, and the screen it shows (None: the camera).
 struct Sending {
     _pipeline: Child,
     screen: Option<Screen>,
+    generation: u32,
+    /// A picture has come from it (a shared screen counts from the start: a still one may
+    /// give none for a while).
+    flowing: Arc<AtomicBool>,
 }
 
 impl Video {
@@ -157,13 +180,26 @@ impl Video {
     /// on_turned(quarter turns): their picture is to be shown turned (their phone turned);
     /// on_note: what's wrong with your camera changed (see `Video::on_note`); "share-ended":
     /// the shared screen's stream ended (its window closed, the portal stopped it).
+    /// on_flow: see `Video::on_flow`.
     /// on_group(pictures): in a group call, whose pictures are where now, as (their id, the
     /// pipe, quarter turns), in the order they first came (GROUP_PICTURES at most).
     pub fn new(
         on_theirs_opened: Box<dyn Fn() + Send>,
         on_turned: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
+        on_flow: Arc<dyn Fn() + Send + Sync>,
         on_group: Box<dyn Fn(Vec<(String, String, u8)>) + Send>,
+    ) -> Arc<Video> {
+        Self::with_keys(on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Systemd)
+    }
+
+    fn with_keys(
+        on_theirs_opened: Box<dyn Fn() + Send>,
+        on_turned: Box<dyn Fn(u8) + Send>,
+        on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
+        on_flow: Arc<dyn Fn() + Send + Sync>,
+        on_group: Box<dyn Fn(Vec<(String, String, u8)>) + Send>,
+        keys: Keys,
     ) -> Arc<Video> {
         let (theirs_path, ours_path) = pipe_paths();
         let theirs = Pipe::open(theirs_path, Some(on_theirs_opened));
@@ -204,45 +240,60 @@ impl Video {
         });
         Arc::new(Video {
             on_note,
+            on_flow,
             to_call: async_channel::bounded(4),
             from_call,
             ours: Mutex::new(Some(Pipe::open(ours_path, None))),
             sending: Mutex::new(None),
             generation: AtomicU32::new(0),
+            wanted: AtomicBool::new(false),
+            blocked: AtomicBool::new(false),
+            following: AtomicBool::new(false),
+            nudge: Notify::new(),
+            closed: AtomicBool::new(false),
+            keys,
         })
     }
 
-    /// The camera on (a shared screen it replaces). false: it can't be.
-    pub fn camera_on(self: &Arc<Self>) -> bool {
-        self.start(None)
+    /// The camera asked for (a shared screen it replaces): on now if it can be, else as soon
+    /// as it can (switched back on with the camera key, say), as a phone's camera comes back
+    /// to a call. The call goes on without our picture meanwhile.
+    pub fn camera_on(self: &Arc<Self>) {
+        if self.closed.load(Ordering::Relaxed) {
+            return;
+        }
+        {
+            let mut slot = self.sending.lock().unwrap();
+            if slot.as_ref().is_some_and(|now| now.screen.is_some()) {
+                self.generation.fetch_add(1, Ordering::Relaxed);
+                *slot = None; // (the screen stops: killed as it's dropped)
+            }
+        }
+        self.wanted.store(true, Ordering::Relaxed);
+        self.nudge.notify_one();
+        if !self.following.swap(true, Ordering::Relaxed) {
+            tokio::spawn(follow(Arc::downgrade(self)));
+        }
     }
 
     /// The screen (or window) chosen in the portal, in the camera's place. false: it can't be.
     pub fn share(self: &Arc<Self>, screen: Screen) -> bool {
-        self.start(Some(screen))
+        self.wanted.store(false, Ordering::Relaxed);
+        self.blocked.store(false, Ordering::Relaxed);
+        let source = format!("pipewiresrc path={} do-timestamp=true keepalive-time=500 always-copy=true", screen.node);
+        self.launch(Some(screen), source)
     }
 
-    fn start(self: &Arc<Self>, screen: Option<Screen>) -> bool {
+    /// A pipeline making our picture from `source`: the screen's, or (None) the camera's.
+    /// false: it couldn't be started, or the camera is no longer wanted.
+    fn launch(self: &Arc<Self>, screen: Option<Screen>, source: String) -> bool {
         let mut slot = self.sending.lock().unwrap();
         let sharing = screen.is_some();
-        if !sharing && slot.as_ref().is_some_and(|now| now.screen.is_none()) {
-            return true;
-        }
-        if !sharing && switched_off() {
-            info!("the camera is switched off (the camera key)");
-            (self.on_note)("off");
+        if !sharing && (!self.wanted.load(Ordering::Relaxed) || self.closed.load(Ordering::Relaxed)) {
             return false;
         }
-        let (source, width, height, bitrate, usage) = match &screen {
-            Some(screen) => (
-                format!("pipewiresrc path={} do-timestamp=true keepalive-time=500 always-copy=true", screen.node),
-                SCREEN_WIDTH,
-                SCREEN_HEIGHT,
-                SCREEN_BITRATE,
-                "screen",
-            ),
-            None => (camera_source(), WIDTH, HEIGHT, BITRATE, "camera"),
-        };
+        let (width, height, bitrate, usage) =
+            if sharing { (SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_BITRATE, "screen") } else { (WIDTH, HEIGHT, BITRATE, "camera") };
         let what = if sharing { "the screen" } else { "the camera" };
         let pipeline = format!(
             "{source} ! videoconvert ! videoscale add-borders=true ! videorate ! \
@@ -282,11 +333,16 @@ impl Video {
             });
         }
         let generation = self.generation.fetch_add(1, Ordering::Relaxed) + 1;
-        *slot = Some(Sending { _pipeline: child, screen }); // (the one before stops: killed as it's dropped)
+        let flowing = Arc::new(AtomicBool::new(sharing));
+        *slot = Some(Sending { _pipeline: child, screen, generation, flowing: flowing.clone() }); // (the one before stops: killed as it's dropped)
+        drop(slot);
         info!("{what} on ({source})");
         let video: Weak<Video> = Arc::downgrade(self);
-        let on_note = self.on_note.clone();
+        let (on_note, on_flow) = (self.on_note.clone(), self.on_flow.clone());
         on_note("");
+        if sharing {
+            on_flow();
+        }
         tokio::spawn(async move {
             let current = |video: &Weak<Video>| video.upgrade().is_some_and(|v| v.generation.load(Ordering::Relaxed) == generation);
             let mut splitter = AnnexBAuSplitter::default();
@@ -314,13 +370,8 @@ impl Video {
                 };
                 let n = match n {
                     Ok(0) | Err(_) => {
-                        if current(&video) {
-                            if sharing {
-                                info!("the shared screen's stream ended");
-                                on_note("share-ended");
-                            } else if !pictured {
-                                on_note("silent"); // (it stopped before a single picture)
-                            }
+                        if let Some(video) = video.upgrade() {
+                            video.ended(generation, sharing, pictured);
                         }
                         break;
                     }
@@ -329,7 +380,11 @@ impl Video {
                 if !pictured {
                     pictured = true;
                     if current(&video) {
+                        flowing.store(true, Ordering::Relaxed);
                         on_note("");
+                        if !sharing {
+                            on_flow();
+                        }
                     }
                 }
                 splitter.push(&chunk[..n], &mut units);
@@ -346,18 +401,59 @@ impl Video {
         true
     }
 
-    /// Our picture off: the camera's, or the shared screen's.
+    /// The pipeline of `generation` ended by itself. A camera's is started again by
+    /// `follow` while the camera is still wanted (PipeWire's session manager restarting
+    /// takes the camera away a moment: the camera key's relay does that as it comes on).
+    fn ended(&self, generation: u32, sharing: bool, pictured: bool) {
+        let mut slot = self.sending.lock().unwrap();
+        if slot.as_ref().is_none_or(|now| now.generation != generation) {
+            return;
+        }
+        let was = slot.take();
+        drop(slot);
+        let flowed = was.as_ref().is_some_and(|was| was.flowing.load(Ordering::Relaxed));
+        drop(was);
+        if sharing {
+            info!("the shared screen's stream ended");
+            (self.on_note)("share-ended");
+            return;
+        }
+        warn!("the camera's picture ended");
+        if !pictured {
+            (self.on_note)("silent"); // (it stopped before a single picture)
+        }
+        if flowed {
+            (self.on_flow)();
+        }
+        self.nudge.notify_one();
+    }
+
+    /// The camera's pipeline stopped (the camera still wanted): the camera key switched it off.
+    fn stop_camera(&self) -> bool {
+        let mut slot = self.sending.lock().unwrap();
+        if !slot.as_ref().is_some_and(|now| now.screen.is_none()) {
+            return false;
+        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        *slot = None;
+        true
+    }
+
+    /// Our picture off: the camera's (asked for or not yet on), or the shared screen's.
     pub fn camera_off(&self) {
+        self.wanted.store(false, Ordering::Relaxed);
+        self.blocked.store(false, Ordering::Relaxed);
         self.generation.fetch_add(1, Ordering::Relaxed);
         if let Some(was) = self.sending.lock().unwrap().take() {
             info!("{} off", if was.screen.is_some() { "screen sharing" } else { "camera" });
         }
+        self.nudge.notify_one();
         (self.on_note)("");
     }
 
-    /// The camera is on (not a shared screen).
+    /// The camera is asked for (on, or waiting to come on), not a shared screen.
     pub fn camera(&self) -> bool {
-        self.sending.lock().unwrap().as_ref().is_some_and(|now| now.screen.is_none())
+        self.wanted.load(Ordering::Relaxed)
     }
 
     /// A screen is being shared.
@@ -365,9 +461,20 @@ impl Video {
         self.sending.lock().unwrap().as_ref().is_some_and(|now| now.screen.is_some())
     }
 
+    /// Our picture is flowing: the camera's (a picture has come), or a shared screen's.
+    pub fn flowing(&self) -> bool {
+        self.sending.lock().unwrap().as_ref().is_some_and(|now| now.flowing.load(Ordering::Relaxed))
+    }
+
+    /// The camera is asked for, and the camera key has it switched off.
+    pub fn blocked(&self) -> bool {
+        self.blocked.load(Ordering::Relaxed)
+    }
+
     /// The call is over: the camera off, and both pipes let go of (the library may hold on
     /// to its ends of this a while yet).
     pub fn close(&self) {
+        self.closed.store(true, Ordering::Relaxed);
         self.camera_off();
         self.ours.lock().unwrap().take();
         self.from_call.close();
@@ -381,33 +488,147 @@ impl Drop for Video {
     }
 }
 
-/// The camera key turned the camera off: on this laptop the camera's relay service stopped
-/// (mars-toggle-camera). Where there is no such service, never.
-fn switched_off() -> bool {
-    let state = std::process::Command::new("systemctl")
-        .args(["--user", "is-active", "camera-relay.service"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    let Ok(state) = state else { return false };
-    let state = String::from_utf8_lossy(&state.stdout);
-    // (a unit that doesn't exist reads "inactive" too: is it there at all?)
-    matches!(state.trim(), "inactive" | "failed" | "deactivating")
-        && std::process::Command::new("systemctl")
-            .args(["--user", "cat", "camera-relay.service"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
+/// How often the camera key is looked at while the camera is wanted.
+const FOLLOW_EVERY: Duration = Duration::from_secs(1);
+/// A camera pipeline that ended is started again after this, doubling up to RETRY_AT_MOST
+/// while it keeps ending before a picture.
+const RETRY_FIRST: Duration = Duration::from_secs(1);
+const RETRY_AT_MOST: Duration = Duration::from_secs(10);
+
+/// While the camera is wanted: the camera key followed (switched off, our picture stops at
+/// once; back on, it starts again), and a camera pipeline that ended started again.
+async fn follow(video: Weak<Video>) {
+    let mut bus: Option<Connection> = None;
+    let mut retry = RETRY_FIRST;
+    let mut next_try = Instant::now();
+    let mut said_missing = false;
+    loop {
+        let Some(this) = video.upgrade() else { return };
+        if this.closed.load(Ordering::Relaxed) || !this.wanted.load(Ordering::Relaxed) {
+            this.following.store(false, Ordering::Relaxed);
+            // (asked for again just as this was leaving: stay)
+            if this.closed.load(Ordering::Relaxed)
+                || !this.wanted.load(Ordering::Relaxed)
+                || this.following.swap(true, Ordering::Relaxed)
+            {
+                return;
+            }
+        }
+        let key = this.keys.read(&mut bus).await;
+        if key == Key::Off {
+            if this.stop_camera() {
+                info!("the camera key switched the camera off: our picture stopped");
+            }
+            if !this.blocked.swap(true, Ordering::Relaxed) {
+                info!("the camera is switched off (the camera key): it comes on with the key");
+                (this.on_note)("off");
+                (this.on_flow)();
+            }
+        } else {
+            if this.blocked.swap(false, Ordering::Relaxed) {
+                info!("the camera key switched the camera back on");
+                (this.on_note)("");
+                next_try = Instant::now();
+                retry = RETRY_FIRST;
+            }
+            if this.flowing() {
+                retry = RETRY_FIRST;
+            }
+            let running = this.sending.lock().unwrap().is_some();
+            if !running && Instant::now() >= next_try {
+                match camera_source(key) {
+                    Some(source) => {
+                        said_missing = false;
+                        this.launch(None, source);
+                        next_try = Instant::now() + retry;
+                        retry = (retry * 2).min(RETRY_AT_MOST);
+                    }
+                    None if !said_missing => {
+                        said_missing = true;
+                        info!("waiting for the camera to be in PipeWire's graph");
+                    }
+                    None => {}
+                }
+            }
+        }
+        tokio::select! {
+            () = this.nudge.notified() => {}
+            () = tokio::time::sleep(FOLLOW_EVERY) => {}
+        }
+    }
 }
 
-/// The GStreamer source the camera is read from.
-fn camera_source() -> String {
+/// The camera key's switch on this laptop: the camera's relay service, which
+/// mars-toggle-camera stops to switch the camera off. A laptop without it has no camera key.
+const CAMERA_KEY_UNIT: &str = "camera-relay.service";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Key {
+    /// There is no camera key (no such service): the camera is never switched off.
+    Missing,
+    On,
+    Off,
+}
+
+/// Where the camera key is read.
+enum Keys {
+    Systemd,
+    #[cfg(test)]
+    Fake(Arc<Mutex<Key>>),
+}
+
+impl Keys {
+    async fn read(&self, bus: &mut Option<Connection>) -> Key {
+        match self {
+            Keys::Systemd => {
+                if bus.is_none() {
+                    *bus = Connection::session().await.ok();
+                }
+                let Some(connection) = bus.as_ref() else { return Key::Missing };
+                match relay_state(connection).await {
+                    Ok(key) => key,
+                    Err(e) => {
+                        warn!("reading the camera key: {e}");
+                        Key::Missing
+                    }
+                }
+            }
+            #[cfg(test)]
+            Keys::Fake(key) => *key.lock().unwrap(),
+        }
+    }
+}
+
+/// The relay service's state, from systemd (the user's): on only once it's all the way up
+/// (its start restarts PipeWire's session manager, which takes the camera away a moment).
+async fn relay_state(bus: &Connection) -> zbus::Result<Key> {
+    let manager = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(bus)
+        .destination("org.freedesktop.systemd1")?
+        .path("/org/freedesktop/systemd1")?
+        .interface("org.freedesktop.systemd1.Manager")?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
+    let path: OwnedObjectPath = manager.call("LoadUnit", &(CAMERA_KEY_UNIT,)).await?;
+    let unit = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(bus)
+        .destination("org.freedesktop.systemd1")?
+        .path(path)?
+        .interface("org.freedesktop.systemd1.Unit")?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .await?;
+    if unit.get_property::<String>("LoadState").await? == "not-found" {
+        return Ok(Key::Missing);
+    }
+    Ok(if unit.get_property::<String>("ActiveState").await? == "active" { Key::On } else { Key::Off })
+}
+
+/// The GStreamer source the camera is read from; None: the camera isn't there yet.
+fn camera_source(key: Key) -> Option<String> {
     if let Ok(chosen) = std::env::var("MARS_INBOX_CAMERA")
         && !chosen.trim().is_empty()
     {
-        return chosen;
+        return Some(chosen);
     }
     // the libcamera node (the relay PipeWire also lists is a stand-in that may give nothing)
     let dump = std::process::Command::new("pw-dump").stdin(Stdio::null()).output().ok();
@@ -421,8 +642,10 @@ fn camera_source() -> String {
         })
     });
     match found {
-        Some(node) => format!("pipewiresrc target-object={node} do-timestamp=true"),
-        None => "pipewiresrc do-timestamp=true".to_string(),
+        Some(node) => Some(format!("pipewiresrc target-object={node} do-timestamp=true")),
+        // (with a relay, its libcamera node is the camera: none yet, it is still coming)
+        None if key == Key::Missing => Some("pipewiresrc do-timestamp=true".to_string()),
+        None => None,
     }
 }
 
@@ -447,5 +670,129 @@ pub struct Sink(pub Arc<Video>);
 impl VideoSink for Sink {
     fn playout(&self) -> async_channel::Sender<VideoFrame> {
         self.0.from_call.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// Waits up to `seconds` for our next access unit to the call.
+    async fn next_frame(frames: &async_channel::Receiver<Vec<u8>>, seconds: u64) -> Option<Vec<u8>> {
+        tokio::time::timeout(Duration::from_secs(seconds), frames.recv()).await.ok()?.ok()
+    }
+
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+    }
+
+    fn drain(frames: &async_channel::Receiver<Vec<u8>>) {
+        while frames.try_recv().is_ok() {}
+    }
+
+    /// Reads the start of what our own picture's pipe gives the shell (to show us ourselves),
+    /// opened as the shell opens it, for up to `seconds`.
+    fn preview_start(seconds: u64) -> Vec<u8> {
+        use std::io::Read;
+        let path = pipe_paths().1;
+        let mut pipe =
+            std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path).expect("no preview pipe");
+        let until = Instant::now() + Duration::from_secs(seconds);
+        let mut got = Vec::new();
+        let mut chunk = [0u8; 4096];
+        while got.len() < 64 && Instant::now() < until {
+            match pipe.read(&mut chunk) {
+                Ok(n) => got.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                Err(e) => panic!("reading the preview: {e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        got
+    }
+
+    /// The camera key followed through a call, with GStreamer's test picture for a camera
+    /// (needs gst-launch-1.0 with openh264enc): `cargo test -- --ignored camera_key`.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "runs GStreamer for about 20 s"]
+    async fn the_camera_follows_the_camera_key() {
+        let runtime_dir = std::env::temp_dir().join(format!("mars-inbox-test-{}", std::process::id()));
+        std::fs::create_dir_all(&runtime_dir).unwrap();
+        // SAFETY: set before anything here reads the environment; this test runs alone (ignored)
+        unsafe {
+            std::env::set_var("XDG_RUNTIME_DIR", &runtime_dir);
+            std::env::set_var("MARS_INBOX_CAMERA", "videotestsrc is-live=true");
+        }
+        let notes = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+        let flows = Arc::new(AtomicUsize::new(0));
+        let key = Arc::new(Mutex::new(Key::Off));
+        let (noted, flowed) = (notes.clone(), flows.clone());
+        let video = Video::with_keys(
+            Box::new(|| {}),
+            Box::new(|_| {}),
+            Arc::new(move |note| noted.lock().unwrap().push(note)),
+            Arc::new(move || {
+                flowed.fetch_add(1, Ordering::Relaxed);
+            }),
+            Box::new(|_| {}),
+            Keys::Fake(key.clone()),
+        );
+        let frames = Source(video.clone()).frames();
+        let last_note = || notes.lock().unwrap().last().copied();
+
+        // asked for while switched off: it waits, saying so, and nothing is sent
+        video.camera_on();
+        settle().await;
+        assert!(video.camera() && video.blocked() && !video.flowing());
+        assert_eq!(last_note(), Some("off"));
+        assert_eq!(flows.load(Ordering::Relaxed), 1);
+        assert!(frames.try_recv().is_err());
+
+        // the key on: the picture comes by itself, a keyframe first
+        *key.lock().unwrap() = Key::On;
+        let first = next_frame(&frames, 8).await.expect("no picture after the key came on");
+        assert!(au_has_idr(&first));
+        assert!(video.flowing() && !video.blocked());
+        assert_eq!(last_note(), Some(""));
+        assert_eq!(flows.load(Ordering::Relaxed), 2);
+
+        // our own picture reaches the shell's preview whether or not the call is told of it
+        let preview = tokio::task::spawn_blocking(|| preview_start(8)).await.unwrap();
+        assert!(preview.starts_with(&[0, 0, 0, 1]) || preview.starts_with(&[0, 0, 1]), "no preview: {} bytes", preview.len());
+
+        // the key off mid-call: the picture stops at once
+        *key.lock().unwrap() = Key::Off;
+        settle().await;
+        assert!(video.blocked() && !video.flowing() && video.camera());
+        assert_eq!(last_note(), Some("off"));
+        assert_eq!(flows.load(Ordering::Relaxed), 3);
+        drain(&frames);
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        assert!(frames.try_recv().is_err(), "a picture went out with the camera switched off");
+
+        // back on: back
+        *key.lock().unwrap() = Key::On;
+        let again = next_frame(&frames, 8).await.expect("no picture after the key came back on");
+        assert!(au_has_idr(&again));
+
+        // the pipeline ended by itself (the camera taken away a moment): started again
+        video.sending.lock().unwrap().as_mut().unwrap()._pipeline.start_kill().unwrap();
+        settle().await;
+        drain(&frames);
+        let restarted = next_frame(&frames, 8).await.expect("not started again after it ended");
+        assert!(au_has_idr(&restarted) || next_frame(&frames, 4).await.is_some());
+        assert!(video.flowing());
+
+        // off: off for good, and the follower leaves
+        video.camera_off();
+        settle().await;
+        drain(&frames);
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        assert!(frames.try_recv().is_err());
+        assert!(!video.camera() && !video.flowing() && !video.following.load(Ordering::Relaxed));
+
+        video.close();
+        let _ = std::fs::remove_dir_all(&runtime_dir);
     }
 }

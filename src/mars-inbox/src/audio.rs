@@ -15,7 +15,7 @@ use std::time::Duration;
 use anyhow::{Result, anyhow};
 use log::warn;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 
 pub const RATE: u32 = 16_000;
 /// 60 ms.
@@ -36,30 +36,58 @@ fn pw_cat(tool: &str, target: Option<&str>, latency_ms: u32) -> Command {
     command
 }
 
+/// A stream that ended while its channel lives is opened again after this, doubling up to
+/// REOPEN_AT_MOST while it keeps ending: PipeWire's session manager restarting (the camera
+/// key's relay restarts it as the camera comes on) ends pw-record and pw-play, and the call
+/// would go on deaf and mute.
+const REOPEN_FIRST: Duration = Duration::from_millis(200);
+const REOPEN_AT_MOST: Duration = Duration::from_secs(2);
+/// A stream that lasted this long had settled: its next end starts from REOPEN_FIRST.
+const SETTLED: Duration = Duration::from_secs(10);
+/// Reopenings logged per stream (one that can't stay open would fill the log).
+const REOPENS_LOGGED: u32 = 5;
+
 /// Opens the microphone (`target`: a source's name, else the default): frames of it arrive
 /// on the channel until the receiver is dropped.
 pub fn microphone(target: Option<&str>) -> Result<async_channel::Receiver<Vec<i16>>> {
-    let mut child = pw_cat("pw-record", target, 20)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| anyhow!("microphone: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or_else(|| anyhow!("microphone: no output"))?;
+    let target = target.map(str::to_string);
+    recording(move || pw_cat("pw-record", target.as_deref(), 20).stdin(Stdio::null()).stdout(Stdio::piped()).spawn())
+}
+
+/// Frames read from what `open` starts (raw 16-bit samples on its stdout), opened again
+/// whenever it ends, until the receiver is dropped.
+fn recording(
+    open: impl Fn() -> std::io::Result<Child> + Send + 'static,
+) -> Result<async_channel::Receiver<Vec<i16>>> {
+    let mut child = open().map_err(|e| anyhow!("microphone: {e}"))?;
     let (frames, out) = async_channel::bounded::<Vec<i16>>(3);
     tokio::spawn(async move {
-        let _child = child; // (killed when this ends)
         let mut bytes = vec![0u8; FRAME * 2];
         let (mut count, mut peak) = (0u64, 0u16);
-        while !frames.is_closed() {
-            if let Err(e) = stdout.read_exact(&mut bytes).await {
-                warn!("microphone: {e}");
-                break;
+        let mut reopen = Reopen::default();
+        'streams: while !frames.is_closed() {
+            let Some(mut stdout) = child.stdout.take() else { break };
+            while !frames.is_closed() {
+                if let Err(e) = stdout.read_exact(&mut bytes).await {
+                    let _ = child.start_kill();
+                    child = loop {
+                        reopen.wait("microphone", &e).await;
+                        if frames.is_closed() {
+                            break 'streams;
+                        }
+                        match open() {
+                            Ok(child) => break child,
+                            Err(e) => warn!("microphone: {e}"),
+                        }
+                    };
+                    continue 'streams;
+                }
+                let frame: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                count += 1;
+                peak = peak.max(frame.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0));
+                // A full channel means the call can't keep up: this frame is lost, not queued.
+                let _ = frames.try_send(frame);
             }
-            let frame: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-            count += 1;
-            peak = peak.max(frame.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0));
-            // A full channel means the call can't keep up: this frame is lost, not queued.
-            let _ = frames.try_send(frame);
         }
         log::info!("microphone: {count} frames, loudest {peak}");
     });
@@ -69,29 +97,81 @@ pub fn microphone(target: Option<&str>) -> Result<async_channel::Receiver<Vec<i1
 /// Opens the speakers (`target`: a sink's name, else the default): frames sent on the
 /// channel play until the sender is dropped.
 pub fn speaker(target: Option<&str>) -> Result<async_channel::Sender<Vec<i16>>> {
-    let mut child = pw_cat("pw-play", target, 40)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()
-        .map_err(|e| anyhow!("speakers: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or_else(|| anyhow!("speakers: no input"))?;
+    let target = target.map(str::to_string);
+    playing(move || pw_cat("pw-play", target.as_deref(), 40).stdin(Stdio::piped()).stdout(Stdio::null()).spawn())
+}
+
+/// Frames sent on the channel written to what `open` starts (on its stdin), opened again
+/// whenever it ends, until the sender is dropped.
+fn playing(open: impl Fn() -> std::io::Result<Child> + Send + 'static) -> Result<async_channel::Sender<Vec<i16>>> {
+    let mut child = open().map_err(|e| anyhow!("speakers: {e}"))?;
     let (frames, incoming) = async_channel::bounded::<Vec<i16>>(64);
     tokio::spawn(async move {
-        let _child = child;
+        let mut stdin = child.stdin.take();
         let mut bytes = Vec::with_capacity(FRAME * 2);
         let (mut count, mut peak) = (0u64, 0u16);
+        let mut reopen = Reopen::default();
         while let Ok(frame) = incoming.recv().await {
             count += 1;
             peak = peak.max(frame.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0));
             bytes.clear();
             bytes.extend(frame.iter().flat_map(|s| s.to_le_bytes()));
-            if stdin.write_all(&bytes).await.is_err() {
-                break;
+            let written = match stdin.as_mut() {
+                Some(stdin) => stdin.write_all(&bytes).await,
+                None => Err(std::io::ErrorKind::BrokenPipe.into()),
+            };
+            if let Err(e) = written {
+                let _ = child.start_kill();
+                // (the frames that come meanwhile are dropped: a gap, not a delay)
+                reopen.wait("speakers", &e).await;
+                if incoming.is_closed() {
+                    break;
+                }
+                while incoming.try_recv().is_ok() {}
+                match open() {
+                    Ok(opened) => {
+                        child = opened;
+                        stdin = child.stdin.take();
+                    }
+                    Err(e) => {
+                        warn!("speakers: {e}");
+                        stdin = None;
+                    }
+                }
             }
         }
         log::info!("speakers: {count} frames, loudest {peak}");
     });
     Ok(frames)
+}
+
+/// When a stream that ended is opened again (see REOPEN_FIRST).
+struct Reopen {
+    pause: Duration,
+    opened: std::time::Instant,
+    times: u32,
+}
+
+impl Default for Reopen {
+    fn default() -> Self {
+        Reopen { pause: REOPEN_FIRST, opened: std::time::Instant::now(), times: 0 }
+    }
+}
+
+impl Reopen {
+    /// Waits before the next opening.
+    async fn wait(&mut self, what: &str, why: &std::io::Error) {
+        if self.opened.elapsed() >= SETTLED {
+            self.pause = REOPEN_FIRST;
+        }
+        self.times += 1;
+        if self.times <= REOPENS_LOGGED {
+            warn!("{what}: {why}: opened again in {:?}", self.pause);
+        }
+        tokio::time::sleep(self.pause).await;
+        self.pause = (self.pause * 2).min(REOPEN_AT_MOST);
+        self.opened = std::time::Instant::now();
+    }
 }
 
 /// One period of the ring, as frames: two soft notes, then quiet.
@@ -238,5 +318,44 @@ mod tests {
         assert!(peak > 2000 && peak < 9000, "peak {peak}");
         // it ends in quiet
         assert!(frames.last().unwrap().iter().all(|&s| s == 0));
+    }
+
+    fn sh(script: &str, stdin: Stdio, stdout: Stdio) -> std::io::Result<Child> {
+        Command::new("sh").args(["-c", script]).stdin(stdin).stdout(stdout).kill_on_drop(true).spawn()
+    }
+
+    #[tokio::test]
+    async fn a_microphone_that_ends_is_opened_again() {
+        let opened = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = opened.clone();
+        // each one gives two frames, then ends (as PipeWire's session manager restarting does)
+        let frames = recording(move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            sh(&format!("head -c {} /dev/zero", FRAME * 4), Stdio::null(), Stdio::piped())
+        })
+        .unwrap();
+        for _ in 0..7 {
+            let frame = tokio::time::timeout(Duration::from_secs(3), frames.recv()).await.unwrap().unwrap();
+            assert_eq!(frame.len(), FRAME);
+        }
+        assert!(opened.load(Ordering::Relaxed) >= 4);
+    }
+
+    #[tokio::test]
+    async fn speakers_that_end_are_opened_again() {
+        let opened = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = opened.clone();
+        // each one takes a frame, then ends
+        let frames = playing(move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+            sh(&format!("head -c {} >/dev/null", FRAME * 2), Stdio::piped(), Stdio::null())
+        })
+        .unwrap();
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while opened.load(Ordering::Relaxed) < 3 && std::time::Instant::now() < until {
+            let _ = frames.try_send(vec![0; FRAME]);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(opened.load(Ordering::Relaxed) >= 3);
     }
 }
