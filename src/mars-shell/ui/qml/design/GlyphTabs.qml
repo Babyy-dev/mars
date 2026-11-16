@@ -1,0 +1,63 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: tabs
+
+    property var choices: []
+    property string current
+    property string namePrefix: "tab."
+    signal picked(string key)
+
+    readonly property real gapAbove: 4
+    readonly property real tabHeight: 30
+    readonly property int symbolSize: 17
+    readonly property int scriptSize: 15
+    readonly property real restingOpacity: 0.5
+
+    implicitHeight: 1 + gapAbove + tabHeight
+
+    Hairline { width: tabs.width }
+    Row {
+        y: 1 + tabs.gapAbove
+        Repeater {
+            model: tabs.choices
+            Item {
+                id: tab
+                required property var modelData
+                readonly property bool active: modelData.key === tabs.current
+                readonly property string face: modelData.face ?? "emoji"
+                objectName: tabs.namePrefix + modelData.key
+                width: tabs.width / tabs.choices.length
+                height: tabs.tabHeight
+                Tint {
+                    anchors.fill: parent
+                    radius: Tokens.inner
+                    level: tab.active ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+                }
+                Item {
+                    anchors.fill: parent
+                    opacity: tab.active ? 1 : tabs.restingOpacity
+                    layer.enabled: !tab.active
+                    layer.effect: ShaderEffect {
+                        fragmentShader: "qrc:/shaders/grey.frag.qsb"
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: tab.modelData.glyph
+                        color: Theme.fg
+                        font.family: tab.face === "symbol" ? Tokens.fontMono : tab.face === "script" ? Tokens.fontScript : Tokens.fontEmoji
+                        font.pixelSize: tab.face === "symbol" ? tabs.symbolSize : tab.face === "script" ? tabs.scriptSize : Math.round(Tokens.glyph * Tokens.emojiScale)
+                        font.weight: tab.face === "script" ? Font.DemiBold : Font.Normal
+                        renderType: Text.NativeRendering
+                    }
+                }
+                HoverHandler {
+                    id: hover
+                    onHoveredChanged: hovered ? Tip.hover(tab, tab.modelData.tip) : Tip.leave(tab)
+                }
+                TapHandler { onTapped: tabs.picked(tab.modelData.key) }
+            }
+        }
+    }
+}

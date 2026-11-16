@@ -1,0 +1,30 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: grow
+
+    property bool open: true
+    default property alias content: holder.data
+    readonly property real natural: open ? holder.childrenRect.height : 0
+    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+
+    implicitWidth: holder.childrenRect.width
+    implicitHeight: Math.max(0, Math.round(h.value))
+    clip: true
+
+    onNaturalChanged: mapped ? h.target = natural : h.jump(natural)
+    Component.onCompleted: h.jump(natural)
+
+    function settle(): void { h.jump(h.target) }
+
+    Spring { id: h; feel: Feels.glide }
+    property CardFollows follows: CardFollows { item: grow; moving: h.running }
+
+    Item {
+        id: holder
+        width: grow.width
+        height: grow.natural
+        enabled: grow.open
+    }
+}

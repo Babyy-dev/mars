@@ -1,0 +1,159 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: card
+
+    required property LiveCapture capture
+    required property var workspace
+    required property rect place
+    required property real zoom
+    required property real lens
+    required property size monitor
+    property real barStrip: 0
+    property real rounding: 0
+    property bool current: false
+    property bool shotShown: false
+    property string hoverWindow: ""
+    property string dragged: ""
+    property bool picked: false
+    readonly property real shrink: place.width / Math.max(1, monitor.width)
+    readonly property real corner: Tokens.overviewCorner * zoom * lens
+    readonly property real strip: barStrip * shrink
+    readonly property var windows: workspace.windows ?? []
+    readonly property var framed: capture.framed
+    readonly property bool live: windows.every(w => framed.includes(w.stable_id))
+    readonly property bool settled: zoom >= 0.999
+    readonly property var hovered: settled ? windows.find(w => w.address === hoverWindow) ?? null : null
+    readonly property real hoverTint: 0.10
+    readonly property int labelDrop: 2
+    readonly property real hoverEdge: 0.7
+    readonly property real hoverEdgeWidth: 1.5
+    readonly property real newDim: 0.55
+    readonly property real newMark: 0.8
+    readonly property int newMarkSize: 28
+    readonly property real nameAlpha: 0.7
+    readonly property int nameLeast: 8
+    readonly property int nameShare: 12
+    readonly property var edgeWidth: ({ current: 2.5, picked: 2, plain: 1 })
+    readonly property var edgeAlpha: ({ current: 1, picked: 0.55, plain: 0.12 })
+    readonly property string edge: current ? "current" : picked ? "picked" : "plain"
+    readonly property size wall: capture.wallpaperSize
+    readonly property real cover: wall.width > 0 ? Math.max(width / wall.width, height / wall.height) : 1
+
+    x: place.x
+    y: place.y
+    width: place.width
+    height: place.height
+
+    Rectangle {
+        anchors.fill: parent
+        visible: card.wall.width <= 0
+        radius: card.corner
+        color: Theme.bgAlt
+    }
+    LivePicture {
+        capture: card.capture
+        key: "wallpaper"
+        width: card.wall.width * card.cover
+        height: card.wall.height * card.cover
+        x: (card.width - width) / 2
+        y: (card.height - height) / 2
+        clipRect: Qt.rect(-x, -y, card.width, card.height)
+        clipRadius: card.corner
+    }
+    Repeater {
+        model: card.windows
+        Item {
+            id: shown
+            required property var modelData
+            readonly property bool framed: card.framed.includes(modelData.stable_id)
+            x: modelData.x * card.shrink
+            y: modelData.y * card.shrink
+            width: modelData.w * card.shrink
+            height: modelData.h * card.shrink
+            visible: modelData.address !== card.dragged
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !shown.framed
+                radius: card.rounding * card.shrink
+                color: Theme.bgAlt
+                Text {
+                    anchors.centerIn: parent
+                    text: shown.modelData.class
+                    color: Theme.alpha(Theme.fg, card.nameAlpha)
+                    font.family: Tokens.fontText
+                    font.pixelSize: Math.max(card.nameLeast, Math.min(Tokens.title, shown.width / card.nameShare))
+                    renderType: Text.QtRendering
+                }
+            }
+            LivePicture {
+                anchors.fill: parent
+                capture: card.capture
+                key: shown.modelData.stable_id
+                radius: card.rounding * card.shrink
+                clipRect: Qt.rect(-shown.x, -shown.y, card.width, card.height)
+                clipRadius: card.corner
+                tint: card.hovered === shown.modelData ? Theme.alpha(Theme.fg, card.hoverTint) : "transparent"
+            }
+        }
+    }
+    LivePicture {
+        anchors.fill: parent
+        visible: card.current && card.shotShown && !card.live
+        capture: card.capture
+        key: "screen"
+        radius: card.corner
+        bandTop: card.strip
+    }
+    LivePicture {
+        anchors.fill: parent
+        visible: card.current && card.shotShown && card.strip > 0 && card.zoom < 1
+        opacity: 1 - card.zoom
+        capture: card.capture
+        key: "screen"
+        radius: card.corner
+        bandBottom: card.strip
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: card.workspace.new === true
+        radius: card.corner
+        color: Theme.alpha(Theme.bg, card.newDim * card.zoom)
+        Text {
+            anchors.centerIn: parent
+            text: "+"
+            color: Theme.alpha(Theme.fg, card.newMark * card.zoom)
+            font.family: Tokens.fontMono
+            font.pixelSize: card.newMarkSize
+            renderType: Text.QtRendering
+        }
+    }
+    RingEdge {
+        visible: card.hovered !== null
+        x: card.hovered ? card.hovered.x * card.shrink : 0
+        y: card.hovered ? card.hovered.y * card.shrink : 0
+        width: card.hovered ? card.hovered.w * card.shrink : 0
+        height: card.hovered ? card.hovered.h * card.shrink : 0
+        radius: card.rounding * card.shrink
+        thickness: card.hoverEdgeWidth
+        color: Theme.alpha(Theme.fg, card.hoverEdge)
+    }
+    RingEdge {
+        anchors.fill: parent
+        radius: card.corner
+        thickness: card.edgeWidth[card.edge]
+        color: Theme.alpha(Theme.fg, card.edgeAlpha[card.edge] * card.zoom)
+    }
+    CardLabel {
+        visible: card.zoom > 0.01
+        x: card.width / 2
+        y: card.height + (Tokens.overviewLabel / 2 + card.labelDrop) * card.lens
+        scale: card.lens
+        text: card.workspace.new ? "new" : card.workspace.label
+        filled: card.current
+        strong: card.picked
+        strength: card.zoom
+    }
+}

@@ -1,0 +1,105 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+QtObject {
+    id: edit
+
+    property SettingsRow row: null
+    property var commit: text => ""
+    property bool mono: false
+    property int maxLength: 0
+    property string was: ""
+    property bool editing: false
+    property bool waiting: false
+    property bool _leaving: false
+    readonly property Field field: inlineField
+    readonly property int unlimitedLength: 32767
+    signal done()
+    signal failed(string why)
+
+    function begin(text: string): void {
+        if (editing || !row)
+            return
+        was = text
+        inlineField.text = text
+        inlineField.error = false
+        editing = true
+        row.editing = true
+        inlineField.parent = row.editSlot
+        inlineField.input.cursorPosition = inlineField.input.length
+        inlineField.focusField()
+    }
+    function setText(text: string): void {
+        inlineField.setText(text)
+    }
+    function save(leaving: bool): void {
+        if (!editing || waiting)
+            return
+        const text = inlineField.text
+        if (text !== was) {
+            const answer = commit(text)
+            if (answer === null) {
+                waiting = true
+                _leaving = leaving
+                return
+            }
+            const why = answer ?? ""
+            if (why !== "") {
+                failed(why)
+                if (leaving)
+                    end()
+                else
+                    inlineField.error = true
+                return
+            }
+        }
+        end()
+    }
+    function resolve(why: string): void {
+        if (!waiting)
+            return
+        waiting = false
+        if (why === "" || why === undefined || why === null) {
+            end()
+            return
+        }
+        failed(why)
+        if (_leaving)
+            end()
+        else
+            inlineField.error = true
+    }
+    function cancel(): void {
+        if (editing) {
+            waiting = false
+            end()
+        }
+    }
+    function end(): void {
+        editing = false
+        was = ""
+        if (row)
+            row.editing = false
+        inlineField.parent = null
+        done()
+    }
+
+    property Field _field: Field {
+        id: inlineField
+        kind: "inline"
+        textAlign: 1
+        mono: edit.mono
+        maxLength: edit.maxLength > 0 ? edit.maxLength : edit.unlimitedLength
+        width: parent ? parent.width : 0
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        onAccepted: edit.save(false)
+        onEdited: error = false
+        onFocusedChanged: if (!focused && edit.editing) edit.save(true)
+        onKeyPressed: event => {
+            if (event.key === Qt.Key_Escape) {
+                edit.cancel()
+                event.accepted = true
+            }
+        }
+    }
+}

@@ -1,0 +1,44 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: bar
+    property real value: 0
+    property real thick: 5
+    property int steps: 0
+    property real fillAlpha: 1
+    property color color: Theme.fg
+    implicitHeight: thick
+
+    readonly property real _gap: 4
+    readonly property int _n: Math.max(1, steps)
+    readonly property real _seg: steps > 0 ? (width - _gap * (steps - 1)) / steps : width
+    readonly property real _v: Math.min(1, Math.max(0, value))
+
+    Repeater {
+        model: bar._n
+        Item {
+            id: seg
+            required property int index
+            readonly property real share: bar.steps > 0 ? Math.min(1, Math.max(0, bar._v * bar.steps - index)) : bar._v
+            readonly property real fillW: bar._seg * share
+            x: index * (bar._seg + bar._gap)
+            width: bar._seg
+            height: bar.thick
+            y: (bar.height - bar.thick) / 2
+            Rectangle {
+                width: Math.max(parent.width, bar.thick)
+                height: parent.height
+                radius: height / 2
+                color: Theme.alpha(bar.color, Tokens.trackAlpha)
+            }
+            Rectangle {
+                visible: seg.fillW > 0
+                width: Math.max(seg.fillW, bar.thick)
+                height: parent.height
+                radius: height / 2
+                color: Theme.alpha(bar.color, (bar.steps > 0 ? 1 : bar.fillAlpha) * Math.min(1, seg.fillW / bar.thick))
+            }
+        }
+    }
+}

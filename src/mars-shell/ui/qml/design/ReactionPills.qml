@@ -1,0 +1,58 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Flow {
+    id: pills
+
+    property var reactions: []
+    property bool answerable: true
+    signal picked(string emoji)
+
+    readonly property real padX: 7
+    readonly property real padY: 1
+    readonly property real above: 4
+    readonly property real below: 1
+    readonly property real wordsAlpha: 0.85
+    readonly property real mineAlpha: 0.22
+    readonly property real mineEdgeAlpha: 0.55
+
+    spacing: Tokens.chatMarkGap
+    topPadding: above
+    bottomPadding: below
+
+    Repeater {
+        model: pills.reactions
+        delegate: Rectangle {
+            id: pill
+            required property var modelData
+            readonly property bool mine: !!modelData.mine
+            implicitWidth: label.implicitWidth + 2 * pills.padX
+            implicitHeight: label.implicitHeight + 2 * pills.padY
+            radius: height / 2
+            color: mine ? Theme.alpha(Theme.accent, pills.mineAlpha)
+                        : Theme.alpha(Theme.fg, Tokens.fill + (hover.hovered && pills.answerable ? Tokens.hover : 0))
+            border.width: 1
+            border.color: mine ? Theme.alpha(Theme.accent, pills.mineEdgeAlpha) : "transparent"
+            Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
+            Txt {
+                id: label
+                anchors.centerIn: parent
+                num: true
+                text: pill.modelData.count > 1 ? `${pill.modelData.emoji} ${pill.modelData.count}` : pill.modelData.emoji
+                font.pixelSize: Tokens.secondary
+                color: pill.mine ? Theme.fg : Theme.alpha(Theme.fg, pills.wordsAlpha)
+            }
+            HoverHandler {
+                id: hover
+                enabled: pills.answerable
+                onHoveredChanged: hovered ? Tip.hover(pill, pill.mine ? "Take yours back" : `React ${pill.modelData.emoji}`)
+                                          : Tip.leave(pill)
+            }
+            TapHandler {
+                enabled: pills.answerable
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: pills.picked(pill.mine ? "" : pill.modelData.emoji)
+            }
+        }
+    }
+}

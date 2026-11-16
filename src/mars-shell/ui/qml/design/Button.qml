@@ -1,0 +1,94 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Nudge {
+    id: button
+
+    property string kind: "plain"
+    property string text
+    property string glyph
+    property bool filled: false
+    property bool sinks: false
+    property bool checked: false
+    property bool rounded: false
+    property color glyphColor: "transparent"
+    property int glyphSize: 0
+    readonly property bool down: tap.pressed
+    readonly property bool hovering: hover.hovered
+    signal clicked()
+
+    pressed: sinks && tap.pressed
+    hovered: hover.hovered
+    opacity: enabled ? 1 : (kind === "primary" ? Tokens.disabledAlpha : 0.5)
+    layer.enabled: !enabled
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            event.accepted = true
+            button.clicked()
+        }
+    }
+    readonly property real naturalWidth: isIcon ? Math.max(Tokens.iconButton, row.implicitWidth)
+                                                : row.implicitWidth + 2 * (isPrimary ? primaryPadX : rounded ? roundedPadX : plainPadX)
+    readonly property real naturalHeight: isIcon ? Tokens.iconButton
+                                                 : isPrimary ? Math.max(Tokens.buttonHeight, row.implicitHeight)
+                                                 : row.implicitHeight + 2 * (rounded ? roundedPadY : plainPadY)
+    implicitWidth: naturalWidth
+    implicitHeight: naturalHeight
+
+    readonly property bool isIcon: kind === "icon"
+    readonly property bool isPrimary: kind === "primary"
+    readonly property real primaryPadX: 14
+    readonly property real plainPadX: 8
+    readonly property real plainPadY: 4
+    readonly property real roundedPadX: 14
+    readonly property real roundedPadY: 6
+
+    Rectangle {
+        id: body
+        width: Math.max(button.naturalWidth, button.width)
+        height: button.height > 0 ? button.height : button.naturalHeight
+        radius: button.rounded ? height / 2 : button.isIcon ? Tokens.small : Tokens.control
+        color: button.isPrimary ? (hover.hovered ? Theme.shade(Theme.accent, 1.08) : Theme.accent)
+             : (tap.pressed || button.checked) && !button.isIcon ? Theme.alpha(Theme.fg, Tokens.selected)
+             : button.filled ? Theme.alpha(Theme.fg, Tokens.fill + (hover.hovered ? Tokens.hover : 0))
+             : hover.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
+             : Theme.alpha(Theme.fg, 0)
+        Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
+
+        Row {
+            id: row
+            anchors.centerIn: parent
+            spacing: Tokens.controlGap
+            Glyph {
+                visible: button.glyph !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.glyph
+                font.pixelSize: button.glyphSize > 0 ? button.glyphSize : button.isIcon ? Tokens.secondary : Tokens.body
+                color: button.glyphColor.a > 0 ? button.glyphColor
+                     : button.isPrimary ? Theme.bg
+                     : button.isIcon ? Theme.alpha(Theme.fg, Tokens.buttonGlyphAlpha) : Theme.fg
+            }
+            Txt {
+                visible: button.text !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.text
+                font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
+                color: button.isPrimary ? Theme.bg : Theme.fg
+            }
+        }
+
+        HoverHandler { id: hover }
+        TapHandler {
+            id: tap
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: button.clicked()
+        }
+    }
+
+    FocusRing {
+        visible: button.activeFocus
+        around: body
+        cornerRadius: body.radius
+    }
+}

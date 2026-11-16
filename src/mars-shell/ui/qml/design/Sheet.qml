@@ -1,0 +1,88 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: sheet
+
+    property string name
+    property bool isOpen: false
+    property point origin: Qt.point(0.5, 0.5)
+    property bool cache: true
+    property bool backdropCloses: true
+    default property alias card: cardPresence.content
+    readonly property alias presence: cardPresence
+    readonly property var window: sheetLayer.window
+    readonly property var surfaces: [sheetLayer]
+    signal opening(var args)
+    signal gone()
+    signal keyPressed(var event)
+
+    function toggle(a: var): void { isOpen ? close() : open(a) }
+    function open(a: var): void {
+        if (isOpen)
+            return
+        isOpen = true
+        opening(a ?? [])
+        Shell.setShown(name, true)
+        frost.show(() => {
+            if (!sheet.isOpen)
+                return
+            sheetLayer.shown = true
+            cardPresence.enter()
+            scope.forceActiveFocus()
+        })
+    }
+    function close(): void {
+        if (!isOpen)
+            return
+        isOpen = false
+        Shell.setShown(name, false)
+        frost.hide()
+        cardPresence.settle()
+        sheetLayer.shown = false
+        gone()
+    }
+
+    Frost { id: frost }
+
+    LayerSurface {
+        id: sheetLayer
+        name: sheet.name
+        layer: LayerSurface.Overlay
+        anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
+        exclusiveZone: -1
+        keyboard: LayerSurface.KeyboardExclusive
+
+        MouseArea {
+            width: sheetLayer.width
+            height: sheetLayer.height
+            acceptedButtons: Qt.AllButtons
+            onPressed: if (sheet.backdropCloses) sheet.close()
+        }
+
+        FocusScope {
+            id: scope
+            width: sheetLayer.width
+            height: sheetLayer.height
+            focus: true
+            Keys.onPressed: event => {
+                sheet.keyPressed(event)
+                if (!event.accepted && event.key === Qt.Key_Escape) {
+                    sheet.close()
+                    event.accepted = true
+                }
+            }
+            Presence {
+                id: cardPresence
+                anchors.centerIn: parent
+                width: implicitWidth
+                height: implicitHeight
+                origin: sheet.origin
+                cache: sheet.cache
+                fitsCard: true
+                holdAt: Qt.point(0.5, 0.5)
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: -1 }
+            }
+        }
+    }
+}
