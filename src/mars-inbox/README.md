@@ -144,7 +144,7 @@ places, contact cards and documents shown as what they are; view-once messages a
 photos; a chat's details (about, members and their roles, invite link, block, leave, an
 admin's changes); disappearing messages (set, shown, and kept to by what's sent); pinned
 messages; searching a chat; played receipts for voice messages; media gone from the server
-asked of the phone again; video calls one to one (the camera through PipeWire, OpenH264);
+asked of the phone again (on opening it; a photo or sticker on screen, once by itself); video calls one to one (the camera through PipeWire, OpenH264);
 echo cancelling on calls (PipeWire's, WebRTC's canceller, loaded for the call; the call's own streams open on it, the session's defaults untouched, so an equaliser like EasyEffects stays wired as it was; MARS_INBOX_ECHO_CANCEL=off leaves it out); sharing contacts and places; message info.
 
 It is online only while a chat is on screen here (WhatsApp tells a device about others

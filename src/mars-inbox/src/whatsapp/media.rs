@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow, bail};
 use log::warn;
 use tokio::sync::watch;
-use whatsapp_rust::download::{DownloadLimits, Downloadable, MediaType};
+use whatsapp_rust::download::{ClientDownloadError, DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::media::{AudioOptions, DocumentOptions, ImageOptions, VideoOptions};
 use whatsapp_rust::media::{audio_message, document_message, image_message, video_message};
 use whatsapp_rust::prelude::*;
@@ -18,10 +18,11 @@ use whatsapp_rust::{
     Client, MediaReuploadRequest, MessageId, MessageRef, ProfilePictureRequest, ProfilePictureTarget, ProfilePictureType,
     UploadOptions,
 };
+use whatsapp_rust::wacore::download::MediaDecryptionError;
 use whatsapp_rust::wacore::media_retry::MediaRetryResult;
 
 use super::{LOOKUP, Wa, is_group, now_secs, stream};
-use crate::store::{Message, status};
+use crate::store::{Message, Store, status};
 
 const PICTURE_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 /// A photo this size or smaller is fetched as it arrives, so it's there when you look.
@@ -290,18 +291,29 @@ fn flight_key(chat: &str, id: &str) -> String {
     format!("{chat}/{id}")
 }
 
+/// Who wants a message's file, which says what a fetch may do when the server no longer
+/// has it (WhatsApp keeps media a few weeks): ask the sender's phone to upload it again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Nobody yet (fetched as it arrived): the phone is never troubled for it.
+    Unasked,
+    /// On screen (a photo or a sticker of the chat that's open): the phone is asked once
+    /// per message, as WhatsApp's own clients ask when one comes into view.
+    Shown,
+    /// Opened: the phone is asked whenever it's needed, as WhatsApp does on a tap.
+    Opened,
+}
+
 /// Fetches a message's photo or file and returns where it is. Asked again, it's there
-/// already; asked while it is being fetched, it waits for that. asked: you asked for it
-/// (opened it): if the server no longer has it, the phone is asked to send it again, as
-/// WhatsApp does on a tap; a fetch nobody asked for (a photo scrolled into view) never asks.
-pub async fn fetch(wa: &Wa, chat: &str, id: &str, asked: bool) -> Result<String> {
+/// already; asked while it is being fetched, it waits for that.
+pub async fn fetch(wa: &Wa, chat: &str, id: &str, ask: Ask) -> Result<String> {
     if let Some(path) = have(wa, chat, id)? {
         return Ok(path);
     }
     let under_way = wa.fetches.lock().unwrap().get(&flight_key(chat, id)).cloned();
     match under_way {
         Some(flight) => flight.landed().await,
-        None => run(wa, chat, id, None, asked).await,
+        None => run(wa, chat, id, None, ask).await,
     }
 }
 
@@ -319,7 +331,7 @@ pub async fn stream(wa: &Wa, chat: &str, id: &str) -> Result<(String, bool, bool
     let (owned, chat_id, message_id) = (wa.arc()?, chat.to_string(), id.to_string());
     let (started, start) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
-        if let Err(e) = run(&owned, &chat_id, &message_id, Some(started), true).await {
+        if let Err(e) = run(&owned, &chat_id, &message_id, Some(started), Ask::Opened).await {
             warn!("fetching {message_id}: {e}");
         }
     });
@@ -342,11 +354,11 @@ async fn run(
     chat: &str,
     id: &str,
     started: Option<tokio::sync::oneshot::Sender<Arc<Flight>>>,
-    asked: bool,
+    ask: Ask,
 ) -> Result<String> {
     let Some((raw, _)) = wa.store.raw(chat, id)? else { bail!("no such message") };
     let raw = raw.ok_or_else(|| anyhow!("this message has nothing to fetch"))?;
-    let mut message = codec::message_decode(&raw).map_err(|e| anyhow!("stored message: {e}"))?;
+    let message = codec::message_decode(&raw).map_err(|e| anyhow!("stored message: {e}"))?;
     let Some((_, ext, size)) = downloadable(&message) else { bail!("this message has nothing to fetch") };
     if size > MAX_BYTES {
         bail!("too big to fetch here ({} MB)", size / (1024 * 1024));
@@ -356,10 +368,9 @@ async fn run(
     let path = dir.join(format!("{}.{ext}", file_name(id)));
     let client = wa.client()?;
     let partial = path.with_extension(format!("{ext}.part"));
-    let sidecar = sidecar_of(&message);
     let flight = Arc::new(Flight {
         partial: partial.clone(),
-        checks: sidecar.is_some(),
+        checks: sidecar_of(&message).is_some(),
         over: watch::channel(None).0,
     });
     let key = flight_key(chat, id);
@@ -367,32 +378,154 @@ async fn run(
     if let Some(started) = started {
         let _ = started.send(flight.clone());
     }
-    let bus = wa.bus();
-    let mut fetched = transfer(wa, client, chat, id, &message, &partial, size).await;
-    if fetched.is_err()
-        && asked
-        && let Some(moved) = reuploaded(wa, client, chat, id, &message).await
+    let courier = Network { wa, client, chat, id, partial, path, ext, size, flight, key };
+    deliver(&wa.store, chat, id, message, ask, &courier).await
+}
+
+/// A download that didn't come: why, and whether that says the server no longer has the
+/// file (refused, or no longer the file the message describes: its upload ran out).
+struct Missed {
+    gone: bool,
+    why: anyhow::Error,
+}
+
+impl From<anyhow::Error> for Missed {
+    fn from(why: anyhow::Error) -> Self {
+        Self { gone: false, why }
+    }
+}
+
+/// Whether a download's failure says the server no longer has the file.
+fn gone(e: &ClientDownloadError) -> bool {
+    use whatsapp_rust::ErrorChainExt;
+    match e {
+        ClientDownloadError::ReferenceRejected(_) => true,
+        ClientDownloadError::HostsUnreachable(_) | ClientDownloadError::NoHostsAfterRefresh(_) => {
+            matches!(e.http_status(), Some(401 | 403 | 404 | 410))
+                || e.sources().any(|c| c.is::<MediaDecryptionError>())
+        }
+        ClientDownloadError::WriterCleanup { failure, .. } => gone(failure),
+        _ => false,
+    }
+}
+
+/// What a fetch does in the world: download, ask the phone, put the file in its place, say
+/// how it went. (The network's own is `Network`; the rule of when to ask the phone, in
+/// `deliver`, is the same for any.)
+trait Courier {
+    /// One download of the message's file.
+    async fn transfer(&self, message: &wa::Message) -> Result<(), Missed>;
+    /// The sender's phone asked to upload the file again: the message as it now is,
+    /// pointing at the new copy; None if that didn't work out.
+    async fn resend(&self, message: &wa::Message) -> Option<wa::Message>;
+    /// The download came whole: the file in its place, and where that is.
+    async fn finish(&self) -> Result<String>;
+    /// It didn't: nothing half is left behind.
+    fn discard(&self);
+    /// How it ended, said to whoever waits for it (the message again once it has its file).
+    async fn tell(&self, landed: &Result<String>);
+}
+
+/// Downloads, and when the server no longer has the file and `ask` allows, has the phone
+/// upload it again, keeps where the new copy is, and downloads that; then says how it went.
+async fn deliver(
+    store: &Store,
+    chat: &str,
+    id: &str,
+    mut message: wa::Message,
+    ask: Ask,
+    courier: &impl Courier,
+) -> Result<String> {
+    let mut fetched = courier.transfer(&message).await;
+    if let Err(missed) = &fetched
+        && may_reask(store, chat, id, &message, ask, missed.gone)
+        && let Some(moved) = courier.resend(&message).await
     {
-        // gone from the server (it keeps media a few weeks): the phone sent it again
         message = moved;
-        if let Err(e) = wa.store.set_raw(chat, id, &codec::message_to_vec(&message)) {
+        if let Err(e) = store.set_raw(chat, id, &codec::message_to_vec(&message)) {
             warn!("keeping where {id} now is: {e}"); // (the fetch goes on: its flight must land)
         }
-        fetched = transfer(wa, client, chat, id, &message, &partial, size).await;
+        fetched = courier.transfer(&message).await;
     }
     let landed = match fetched {
-        Ok(()) => finish(wa, chat, id, &partial, &path, ext.as_str()).await,
-        Err(e) => {
-            let _ = std::fs::remove_file(&partial);
-            Err(anyhow!("couldn't fetch it (the phone may need to send it again): {e}"))
+        Ok(()) => courier.finish().await,
+        Err(missed) => {
+            courier.discard();
+            Err(anyhow!("couldn't fetch it (the phone may need to send it again): {}", missed.why))
         }
     };
-    wa.fetches.lock().unwrap().remove(&key);
-    flight.over.send_replace(Some(landed.as_ref().map(Clone::clone).map_err(|e| e.to_string())));
-    if let Some(bus) = bus.as_ref() {
-        match &landed {
+    courier.tell(&landed).await;
+    landed
+}
+
+/// Whether a download that missed may ask the sender's phone to upload the file again:
+/// always when it was opened; for a photo or a sticker on screen, only when the server no
+/// longer has it, and once (kept in the store: not again after a restart either); never for
+/// one nobody asked for.
+fn may_reask(store: &Store, chat: &str, id: &str, message: &wa::Message, ask: Ask, gone: bool) -> bool {
+    let first = || {
+        store.reask(chat, id).unwrap_or_else(|e| {
+            warn!("noting that {id} is asked for again: {e}");
+            false
+        })
+    };
+    match ask {
+        Ask::Unasked => false,
+        Ask::Shown => {
+            let base = message.get_base_message();
+            let picture = base.image_message.as_option().is_some() || base.sticker_message.as_option().is_some();
+            gone && picture && first()
+        }
+        Ask::Opened => {
+            first();
+            true
+        }
+    }
+}
+
+/// A fetch over the network, into `partial`, then `path`.
+struct Network<'a> {
+    wa: &'a Wa,
+    client: &'a Client,
+    chat: &'a str,
+    id: &'a str,
+    partial: PathBuf,
+    path: PathBuf,
+    ext: String,
+    size: u64,
+    flight: Arc<Flight>,
+    key: String,
+}
+
+impl Courier for Network<'_> {
+    async fn transfer(&self, message: &wa::Message) -> Result<(), Missed> {
+        transfer(self.wa, self.client, self.chat, self.id, message, &self.partial, self.size).await
+    }
+
+    async fn resend(&self, message: &wa::Message) -> Option<wa::Message> {
+        reuploaded(self.wa, self.client, self.chat, self.id, message).await
+    }
+
+    async fn finish(&self) -> Result<String> {
+        finish(self.wa, self.chat, self.id, &self.partial, &self.path, &self.ext).await
+    }
+
+    fn discard(&self) {
+        let _ = std::fs::remove_file(&self.partial);
+    }
+
+    async fn tell(&self, landed: &Result<String>) {
+        let (wa, chat, id) = (self.wa, self.chat, self.id);
+        wa.fetches.lock().unwrap().remove(&self.key);
+        let over = match landed {
+            Ok(path) => Ok(path.clone()),
+            Err(e) => Err(e.to_string()),
+        };
+        self.flight.over.send_replace(Some(over));
+        let Some(bus) = wa.bus() else { return };
+        match landed {
             Ok(_) => {
-                bus.checked(chat, id, size).await;
+                bus.checked(chat, id, self.size).await;
                 if let Ok(Some(shown)) = wa.store.message(chat, id) {
                     bus.message(chat, shown).await; // (as it is now it has its file)
                 }
@@ -400,12 +533,19 @@ async fn run(
             Err(_) => bus.progress(chat, id, 0, 0).await,
         }
     }
-    landed
 }
 
 /// One download of a message's file into `partial`, checked as it comes where it can be,
 /// and told (Progress, Checked) as it goes.
-async fn transfer(wa: &Wa, client: &Client, chat: &str, id: &str, message: &wa::Message, partial: &Path, size: u64) -> Result<()> {
+async fn transfer(
+    wa: &Wa,
+    client: &Client,
+    chat: &str,
+    id: &str,
+    message: &wa::Message,
+    partial: &Path,
+    size: u64,
+) -> Result<(), Missed> {
     let (part, _, _) = downloadable(message).ok_or_else(|| anyhow!("nothing to fetch"))?;
     let (writer, mut told) = stream::Checked::create(partial, sidecar_of(message))?;
     let bus = wa.bus();
@@ -436,7 +576,7 @@ async fn transfer(wa: &Wa, client: &Client, chat: &str, id: &str, message: &wa::
             }
         }
     };
-    fetched.map(|_| ()).map_err(|e| anyhow!("{e}"))
+    fetched.map(|_| ()).map_err(|e| Missed { gone: gone(&e), why: anyhow!("{e}") })
 }
 
 /// Media the server no longer has, asked of the phone again (it uploads it anew): the
@@ -726,5 +866,155 @@ mod tests {
         assert_eq!(mime_of("notes.TXT", b"hello"), "text/plain");
         assert_eq!(mime_of("thing", b"hello"), "application/octet-stream");
         assert_eq!(file_name("12@g.us/../x"), "12_g_us____x");
+    }
+
+    const CHAT: &str = "1@s.whatsapp.net";
+    const NEW: &str = "/v/t62/new";
+
+    /// A server that has a file only at NEW, a phone that uploads it there when asked
+    /// (if it answers), and what the shell is told.
+    struct Fake<'a> {
+        store: &'a Store,
+        id: &'a str,
+        /// How a missed download looks: the server no longer has the file.
+        gone: bool,
+        answers: bool,
+        tried: std::cell::RefCell<Vec<String>>,
+        resent: std::cell::Cell<u32>,
+        told: std::cell::RefCell<Vec<crate::store::Shown>>,
+    }
+
+    impl<'a> Fake<'a> {
+        fn new(store: &'a Store, id: &'a str, gone: bool, answers: bool) -> Self {
+            let (tried, resent, told) = Default::default();
+            Self { store, id, gone, answers, tried, resent, told }
+        }
+    }
+
+    impl Courier for Fake<'_> {
+        async fn transfer(&self, message: &wa::Message) -> Result<(), Missed> {
+            let base = message.get_base_message();
+            let at = base.image_message.as_option().map(|m| m.direct_path.clone());
+            let at = at.or_else(|| base.video_message.as_option().map(|m| m.direct_path.clone()));
+            let at = at.flatten().unwrap_or_default();
+            self.tried.borrow_mut().push(at.clone());
+            if at == NEW { Ok(()) } else { Err(Missed { gone: self.gone, why: anyhow!("refused") }) }
+        }
+
+        async fn resend(&self, message: &wa::Message) -> Option<wa::Message> {
+            self.resent.set(self.resent.get() + 1);
+            let mut moved = message.clone();
+            set_direct_path(&mut moved, NEW.to_string());
+            self.answers.then_some(moved)
+        }
+
+        async fn finish(&self) -> Result<String> {
+            let path = format!("/media/{}.jpg", self.id);
+            self.store.set_media(CHAT, self.id, &path)?;
+            Ok(path)
+        }
+
+        fn discard(&self) {}
+
+        async fn tell(&self, landed: &Result<String>) {
+            if landed.is_ok()
+                && let Ok(Some(shown)) = self.store.message(CHAT, self.id)
+            {
+                self.told.borrow_mut().push(shown);
+            }
+        }
+    }
+
+    fn photo(video: bool) -> wa::Message {
+        let mut message = wa::Message::default();
+        if video {
+            let video = message.video_message.get_or_insert_default();
+            (video.direct_path, video.url) = (Some("/v/t62/old".into()), Some("https://old".into()));
+            video.media_key = Some(vec![7; 32]);
+        } else {
+            let image = message.image_message.get_or_insert_default();
+            (image.direct_path, image.url) = (Some("/v/t62/old".into()), Some("https://old".into()));
+            image.media_key = Some(vec![7; 32]);
+        }
+        message
+    }
+
+    fn keep(store: &Store, id: &str, message: &wa::Message) {
+        let raw = codec::message_to_vec(message);
+        let kind = if message.video_message.as_option().is_some() { "video" } else { "image" };
+        let stored = Message {
+            chat: CHAT,
+            id,
+            sender: CHAT,
+            sender_name: "",
+            from_me: false,
+            ts: 1,
+            kind,
+            text: "",
+            quoted: "",
+            status: status::DELIVERED,
+            raw: Some(&raw),
+        };
+        store.add_message(&stored, false, false).unwrap();
+    }
+
+    async fn shown(store: &Store, id: &str, ask: Ask, fake: &Fake<'_>) -> Result<String> {
+        let (raw, _) = store.raw(CHAT, id).unwrap().unwrap();
+        let message = codec::message_decode(&raw.unwrap()).unwrap();
+        deliver(store, CHAT, id, message, ask, fake).await
+    }
+
+    #[tokio::test]
+    async fn expired_photos_are_asked_again_once() {
+        let file = std::env::temp_dir().join(format!("mars-inbox-reask-{}.db", std::process::id()));
+        let store = Store::open(&file).unwrap();
+        for id in ["album-1", "album-2", "arrived", "clip", "offline"] {
+            keep(&store, id, &photo(id == "clip"));
+        }
+
+        // on screen and gone from the server: asked once, kept where it now is, published
+        let fake = Fake::new(&store, "album-1", true, true);
+        assert_eq!(shown(&store, "album-1", Ask::Shown, &fake).await.unwrap(), "/media/album-1.jpg");
+        assert_eq!(*fake.tried.borrow(), ["/v/t62/old", NEW]);
+        assert_eq!(fake.resent.get(), 1);
+        let (raw, _) = store.raw(CHAT, "album-1").unwrap().unwrap();
+        let kept = codec::message_decode(&raw.unwrap()).unwrap();
+        let image = kept.image_message.as_option().unwrap();
+        assert_eq!((image.direct_path.as_deref(), image.url.as_deref()), (Some(NEW), None));
+        let told = fake.told.take();
+        assert_eq!(told.len(), 1);
+        assert_eq!((told[0].id.as_str(), told[0].media.as_str()), ("album-1", "/media/album-1.jpg"));
+
+        // the phone didn't answer: not asked again on screen, even after a restart
+        let fake = Fake::new(&store, "album-2", true, false);
+        assert!(shown(&store, "album-2", Ask::Shown, &fake).await.is_err());
+        drop(store);
+        let store = Store::open(&file).unwrap();
+        let fake = Fake::new(&store, "album-2", true, true);
+        assert!(shown(&store, "album-2", Ask::Shown, &fake).await.is_err());
+        assert_eq!((fake.resent.get(), fake.told.borrow().len()), (0, 0));
+        // but opened, it is, as on a tap
+        assert!(shown(&store, "album-2", Ask::Opened, &fake).await.is_ok());
+        assert_eq!(fake.resent.get(), 1);
+
+        // fetched as it arrived, or a video on screen: the phone is never troubled
+        let fake = Fake::new(&store, "arrived", true, true);
+        assert!(shown(&store, "arrived", Ask::Unasked, &fake).await.is_err());
+        let clip = Fake::new(&store, "clip", true, true);
+        assert!(shown(&store, "clip", Ask::Shown, &clip).await.is_err());
+        assert_eq!((fake.resent.get(), clip.resent.get()), (0, 0));
+
+        // a miss that isn't the server's (offline) doesn't use up the one ask
+        let fake = Fake::new(&store, "offline", false, true);
+        assert!(shown(&store, "offline", Ask::Shown, &fake).await.is_err());
+        assert_eq!(fake.resent.get(), 0);
+        let fake = Fake::new(&store, "offline", true, true);
+        assert!(shown(&store, "offline", Ask::Shown, &fake).await.is_ok());
+        assert_eq!(fake.resent.get(), 1);
+
+        drop(store);
+        for end in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{end}", file.display()));
+        }
     }
 }

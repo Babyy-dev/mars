@@ -60,7 +60,7 @@ pub async fn on_post(wa: &Arc<Wa>, client: &Arc<Client>, info: &MessageInfo, mes
         if media::fetch_unasked(message) {
             let (wa, id) = (wa.clone(), id.clone());
             tokio::spawn(async move {
-                let _ = media::fetch(&wa, STATUS_CHAT, &id, false).await;
+                let _ = media::fetch(&wa, STATUS_CHAT, &id, media::Ask::Unasked).await;
             });
         }
         let _ = client; // (the client is the caller's; nothing more is asked of it here)

@@ -398,11 +398,11 @@ impl Backend for Wa {
     }
 
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
-        Box::pin(async move { media::fetch(self, chat, message, false).await })
+        Box::pin(async move { media::fetch(self, chat, message, media::Ask::Shown).await })
     }
 
     fn media_asked<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
-        Box::pin(async move { media::fetch(self, chat, message, true).await })
+        Box::pin(async move { media::fetch(self, chat, message, media::Ask::Opened).await })
     }
 
     fn viewing(&self, chat: &str) {

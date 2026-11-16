@@ -146,7 +146,8 @@ pub trait Backend: Send + Sync + 'static {
     fn stream<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, (String, bool, bool)> {
         Box::pin(async { bail!("this service can't play a file before it is whole") })
     }
-    /// Fetches a message's picture or file and returns where it is.
+    /// Fetches a message's picture or file and returns where it is: it's on screen (where
+    /// a photo or a sticker is gone from the server, the phone is asked once to send it again).
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String>;
     /// The same, asked for by you (opened): where it's gone from the server, the phone is
     /// asked to send it again.

@@ -326,7 +326,7 @@ async fn keep(
         let (wa, chat, id) = (wa.clone(), chat.to_string(), id.clone());
         // (the message is announced again once it has it)
         tokio::spawn(async move {
-            let _ = media::fetch(&wa, &chat, &id, false).await;
+            let _ = media::fetch(&wa, &chat, &id, media::Ask::Unasked).await;
         });
     }
     if source.is_from_me || !fresh || viewing || (wa.store.muted(chat) && !for_you) {
