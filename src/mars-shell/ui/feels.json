@@ -1,0 +1,36 @@
+{
+  "about": "The shell's motion feels: one table for the ui (read at start, compiled in as a resource; to change a feel, edit this file and rebuild) and for mars-theme (VS Code's CSS easings; it reads only `springs`). Springs are (response s, damping): response is one undamped swing, damping 1 settles without overshoot, lower overshoots more. Pick by what the motion means, not by taste per panel. While the Python shell remains as the fallback, its shared/spring.py holds the same numbers; tests/springcheck.py fails if they part.",
+  "springs": {
+    "ENTER":   {"response": 0.32,  "damping": 0.60, "means": "a panel arriving: quick, a visible overshoot (~9% of its way) and back"},
+    "LEAVE":   {"response": 0.20,  "damping": 1.0,  "means": "a panel going: quick, no overshoot"},
+    "FADE":    {"response": 0.16,  "damping": 1.0,  "means": "opacity: quicker than the scale it goes with"},
+    "GLIDE":   {"response": 0.30,  "damping": 1.0,  "means": "a value moving (a bar, a number): no overshoot"},
+    "DRIFT":   {"response": 1.6,   "damping": 1.0,  "means": "something floating away (a reaction rising over a call): slow, easing out"},
+    "UNFOLD":  {"response": 0.24,  "damping": 0.60, "means": "a menu opening out of where it was asked for: quick, past it a little and back"},
+    "ARRIVE":  {"response": 0.32,  "damping": 0.65, "means": "a message coming into a list, the room opening for it: a little bounce"},
+    "FIT":     {"response": 0.26,  "damping": 0.75, "means": "a card taking its content's new size (a page pushed, a list grown, a row opened): quick, ~3% past it and back"},
+    "SNAP":    {"response": 0.25,  "damping": 0.55, "means": "a toggle's mark (a slash, a shackle): fast, ~12% overshoot"},
+    "POP":     {"response": 0.24,  "damping": 0.30, "means": "an icon reacting to a toggle: springy"},
+    "WOBBLE":  {"response": 0.21,  "damping": 0.20, "means": "a little head-shake: a few quick, dying swings"},
+    "PRESS":   {"response": 0.15,  "damping": 1.0,  "means": "a control sinking under the finger and back up"},
+    "STRETCH": {"response": 0.275, "damping": 0.37, "means": "a rubber band let go (the OSD pulled past its end): bouncy back"},
+    "TRACK":   {"response": 0.168, "damping": 1.0,  "means": "a level following a finger: closely, still not a jump"},
+    "PAGE":    {"response": 0.28,  "damping": 1.0,  "means": "a page let go of (or stepped to): on with the finger's speed, no overshoot"},
+    "LEAD":    {"response": 0.22,  "damping": 1.0,  "means": "the front edge of a pill sliding to a new place (the bar's workspace)..."},
+    "TRAIL":   {"response": 0.38,  "damping": 1.0,  "means": "...and its back edge, behind it: it stretches as it goes, then gathers"}
+  },
+  "envelopes": {
+    "VOICE":    {"attack": 0.025, "release": 0.22, "means": "a voice's loudness: up with each syllable, down between words"},
+    "AURA":     {"attack": 0.08,  "release": 0.45, "means": "a glow that swells with a voice: slower both ways, no flicker"},
+    "SYLLABLE": {"attack": 0.02,  "release": 0.07, "means": "a voice drawn as it goes by: each syllable its own peak"},
+    "WASH":     {"attack": 0.1,   "release": 0.0714285714, "means": "a colour wash over a frozen screen: in while nothing is chosen, out a little quicker"},
+    "SHADE":    {"attack": 0.0625, "release": 0.0625, "means": "a shade or highlight settling over what was chosen on a frozen screen"},
+    "SHIFT":    {"attack": 0.0833333333, "release": 0.0833333333, "means": "a frozen screen sliding out of a sheet's way, or text laid over it"},
+    "INK":      {"attack": 0.0555555556, "release": 0.0555555556, "means": "a drawn stroke fading once the finger lets go"}
+  },
+  "numbers": {
+    "LEAVE_LIMIT_MS": 450,
+    "PRESS_SCALE": 0.92,
+    "TRIP_SHRINK": 0.6
+  }
+}

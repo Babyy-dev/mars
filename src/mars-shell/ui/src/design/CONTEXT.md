@@ -1,0 +1,64 @@
+# src/design
+
+Painted items and the singletons QML styles itself with. Each one copies something today's
+Python shell draws; the numbers in them are that source's, so check the source before tuning.
+
+## What each copies
+
+- `Clawd` (clawd.cpp): panels/claude/clawd.py, the pixel crab. The grid and box (47 x 38) are
+  the mascot's own SVG coordinates. It moves only by stepping through poses on timers, a frame
+  at a time like pixel art; nothing runs between steps or off screen. The bar's (`lively`
+  false): a blink every 10-16 s, a leg shuffle every 6-9 s while working. The panel's: blinks
+  and glances, walks while working, lifts a claw when a session needs you, snores while
+  sleeping. `hop()` = a session finished, `wave()` = one asks you. `mode` is one of `quiet`,
+  `working`, `needs`, `sleeping`. Antialiasing is on although it is pixel art: at scale 1.6 the
+  cell edges fall between device pixels.
+- `OsdIcon` (osdicon.cpp): panels/osd/icons.py and pill.py's icon part, 22 px. Paths copy
+  cairo's: `cairoArc` reproduces cairo_arc (radians, clockwise on screen, a line to the start
+  when the path has a current point). The slash cuts a gap through the icon, so everything is
+  drawn into a layer of its own first.
+- `Arc`: shared/spinner.py's stroke. It starts at 3 o'clock and runs clockwise, as Gsk's
+  svg_arc_to with sweep=True on a y-down canvas.
+- `Theme`: the colour roles from core's `theme` topic (colors.css as mars-theme renders it), and
+  GTK CSS's colour functions: `alpha()`, `shade()` (gtk_hsla_shade: HLS, lightness and
+  saturation scaled and clamped), `mix()`. A value written `alpha(@fg, 0.08)` in the Python is
+  `Theme.alpha(Theme.fg, Tokens.hoverBare)` here. An unknown role is white, as the Python's
+  Theme.color() gave. Before core's first snapshot the shipped theme/palette.toml stands in, so
+  the first frame is never black on black. `#rrggbbaa` is CSS order; QColor's own parser would
+  read it as `#aarrggbb`, hence the hand parser.
+- `IconTheme` / `image://icon/NAME`: icons found as GTK finds them (Gtk.IconTheme): the theme
+  named by `gtk-icon-theme-name` in gtk-4.0/settings.ini, Adwaita when unset, then hicolor.
+  NAME is an icon name or an absolute path. `first()` is shared/icons.py's has_icon chain over
+  core's `icons: [...]`. Symbolic icons come as their shape; Icon.qml tints them.
+- `Clock`: bar/panel.py tick_clock. `minute` changes 30 ms after each minute turns (the
+  Python's +30 ms); QML passes it to `format()` only as a binding dependency. The timer is a
+  CLOCK_REALTIME timerfd with TFD_TIMER_CANCEL_ON_SET: it fires on time after a suspend and
+  after a clock or zone change, so no resume signal is needed (today's bar re-ticked on
+  logind's PrepareForSleep). `minuteChanged` fires on every wake, because a zone change keeps
+  the minute but not the text.
+- `Coast`: GTK 4.24's kinetic scrolling for a touchpad (gtkscrolledwindow.c,
+  gtkeventcontrollerscroll.c, gtkkineticscrolling.c); the numbers and why are in
+  qml/design/CONTEXT.md, "Elastic and gestures". It ticks on the window's frame clock.
+- `TipWindow`: Tip's popup window. QtWayland reads a popup's placement from the window's
+  `_q_waylandPopupAnchorRect`, `_q_waylandPopupAnchor`, `_q_waylandPopupGravity`,
+  `_q_waylandPopupOffset` and `_q_waylandPopupConstraintAdjustment` properties when the popup is
+  created (each show), and LayerShellQt hangs it on a layer surface with get_popup.
+  Its platform window exists only while `shown` (hidden means `destroy()`, not `hide()`).
+  QtWayland 6.12 keeps a hidden window's wl_surface and EGL window, and a size set while hidden
+  (the next tip's words) reaches the EGL window only at the first frame after the next show:
+  Mesa still hands that frame a buffer of the old size, and a tip draws one frame, so a longer
+  tip showed stretched and clipped and a shorter one shrunk, until something redrew it. A fresh
+  window starts at the right size; its first frames still step through the screen's whole
+  scale before the fractional one arrives, each drawn whole.
+- `InkStroke` (inkstroke.cpp, softstrip.cpp): mars-lens canvas.py's drawn loop. GSK blurred two
+  wide strokes (12 px accent at 0.75, the last quarter 30 px bright at 0.6, blur 10, sigma 5)
+  under a tapered one (5 + 11 t^1.6 px, accent to bright on t²). Here each is one triangle strip
+  with vertex colours: the blur is lanes across the stroke (0, 0.5 at the edge, erf of the half
+  width over sigma in the middle), round caps are fans with the same lanes, joins are mitred
+  (a turn sharper than ~75° falls back to the segment's own normal).
+
+## Theme changes blend
+
+A new palette from core's `theme` topic is not swapped in: `Theme` mixes every role from the old
+colours to the new on one GLIDE spring, stepped by one 8 ms timer that emits `changed()`, so
+every window of the process (the shell's panels too) blends at once with no animation of its own.

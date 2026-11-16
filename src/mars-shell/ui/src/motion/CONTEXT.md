@@ -1,0 +1,49 @@
+# src/motion
+
+Springs, envelopes and the per-window frame clock: today's `shared/spring.py` and
+`motion.Ticker`, in C++. `tests/springcheck` holds the maths to the Python's, curve by curve.
+
+## Copied from spring.py (must stay exact)
+
+- `springmath.cpp` has no Qt, so tests/springcheck builds it alone.
+- Unit mass; `(response, damping)` become `k = (2π / response)²` and `c = 2 · damping · 2π /
+  response` (spring.py's `stiffness()`).
+- Semi-implicit Euler in `int(dt / 0.004)` sub-steps (at least one), as spring.py counts them.
+- Settled at `|target - value| < 1e-3` and `|speed| < 1e-2`; then value is target, speed 0.
+- `Envelope` is spring.py's Envelope: one-pole, rising with time constant `attack` and sinking
+  with `release` (a feel's x and y), settled within 1e-3.
+
+## Frame rules (motion.Ticker's)
+
+- `dt` is the time since the last frame, capped at 50 ms; the first frame of a run counts as
+  1/60 s.
+- A window's clock doesn't run until its first frame (of each show) has been swapped: under the
+  threaded loop the first frame of a new or reshown window takes 15-30 ms to render (context,
+  glyphs, textures), and counting that skipped the start of every entrance (frame two at 43 ms of
+  the spring instead of 25, the fade from 0.19 to 0.54 in one refresh). GTK made its first frame
+  on the same thread before the next tick, so it didn't. The surfaces attach a clock at creation
+  so it sees that first swap.
+- A window's `FrameClock` ticks in `afterAnimating` (GUI thread, before the scene is synced to
+  the render thread), so what moves there is in that frame. It asks for frames only while
+  something on it moves; nothing ticks at rest.
+- A window drawn offscreen (the lock screen's canvas, `FrameClock::kDrawnOffscreen` set) is never
+  visible yet presents every frame it draws, so it counts as presenting.
+- When the window stops presenting (hidden, output gone) no frames come: springs jump to their
+  end and say `settled` (a hidden panel settles); a `FrameTicker` waits for frames to come
+  back. A spring started on a window that isn't presenting arrives at once.
+- A `Presence` adds its `FrameTicker` after its springs, so its end rules see the springs'
+  values of the same frame (the clock runs items in the order they were added).
+
+## Feels
+
+- The numbers live only in `ui/feels.json`, compiled in as `:/feels.json`. `Feels` declares a
+  property per name (the `MARS_FEEL` / `MARS_ENVELOPE` lines) so QML compiles against them;
+  `Feels::load()` in main() reads each once, so a name missing from the file stops the ui at
+  start instead of giving a zero spring.
+- Adding a feel: one line in feels.json with its `means`, its `MARS_FEEL` line, and (until the
+  switch-over) the same in `shared/spring.py`.
+- `leaveLimitMs`: Presence's leave ends by then even when no frames come (output off, screen
+  locked). `pressScale`: how far a pressed control sinks. `tripShrink`: how much smaller a
+  Presence flying home ends.
+- The macros are the one exception to "no macros of our own": the alternative is three
+  hand-written lines per feel that must match feels.json's names.

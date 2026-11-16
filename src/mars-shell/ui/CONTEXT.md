@@ -1,0 +1,43 @@
+# ui
+
+## qmllint
+
+- `tools/check` runs Qt's generated `all_qmllint` target (`cmake --build ~/.cache/mars/ui-build
+  --target all_qmllint`) and fails on any warning. No category is disabled.
+- The QML module is `Mars` (`qt_add_qml_module` in CMakeLists.txt). Its qmldir and qmltypes are
+  generated into the build directory, and the target's file list gives qmllint every import path
+  and the C++ types (`Theme`, `Tokens`, `Feels`, `Spring`, `Topic`, `Core`, `Shell`, ...) and
+  sibling components.
+- `qmllint` run by hand on the sources (`qmllint ui/qml/...`, with or without `-I`) cannot see the
+  module from the files: it prints about 2,000 `[import]`, `[unqualified]` and `[unresolved-type]`
+  warnings that are not findings. Run the target instead. `/usr/bin/qmllint` is not Qt's (its
+  version is 1.0); Qt's is `/usr/lib/qt6/bin/qmllint`.
+- A QML property that redeclares a C++ property of the base type (`output`, `shown`, `inset`) is a
+  `[property-override]` finding, not a style point: the QML one shadows the C++ one, so the
+  C++ setter never runs for bindings written against the derived type.
+- An id that is also a property name on the same object shadows it (`[id-shadows-member]`).
+  Spring ids in `design/VoicePill.qml` and the properties that take their values are named
+  apart for that reason (`workingAmount`, `armedAmount`, `auraAmount`, `checkAmount`).
+
+## Where QML stays loosely typed
+
+- `PanelSlot.object` and a `Pages` entry's `page` are the panel or page a `Component` made, so
+  `var` (a panel is a `LayerSurface`, an `AppSurface` or a `Popover`, and only some have
+  `keepWindow` or `gone`).
+- `SlideStack.current` and `other` are `var`: the stack shows any component, and the calendar
+  gives its month grid a `marks` property that the stack knows nothing about.
+- `SettingsRow` reads its group's corner radius through `groupHost` (`parent.parent`, a `var`):
+  the row sits in a `Group`'s column, or in anything else with a `radius`.
+- Window geometry (`Window.window.screen`) is read through a cast to `Window`: the attached
+  property is a `QQuickWindow`, which has no `screen` for qmllint.
+
+## Taps and modifier keys
+
+A `TapHandler`'s `tapped` signal passes a `QEventPoint`, which has no `modifiers`. A tap's
+Ctrl and Shift come from the handler's own `point.modifiers` (`EmojiCell`, `ToneStrip`).
+
+## Topics in bindings
+
+`Topic.rows` signals only when the topic's name changes, and `RowModel.all()`/`get()` are plain
+calls, so a binding that reads them is evaluated once and never again. A binding reads
+`Topic.list` (or `rows.count`); `all()`/`get()` belong in functions run on an event.

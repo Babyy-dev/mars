@@ -1,0 +1,156 @@
+cmake_minimum_required(VERSION 3.21)
+project(mars-ui LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+find_program(CCACHE ccache)
+if(CCACHE)
+    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE})
+endif()
+
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick ShaderTools WaylandClient)
+find_package(LayerShellQt REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(CAPTURE REQUIRED IMPORTED_TARGET gbm libdrm egl)
+pkg_check_modules(VIDEO REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-allocators-1.0)
+pkg_get_variable(WL_PROTOCOLS wayland-protocols pkgdatadir)
+
+qt_standard_project_setup(REQUIRES 6.12)
+qt_policy(SET QTP0006 NEW)
+
+execute_process(COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --short HEAD
+                OUTPUT_VARIABLE MARS_UI_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT MARS_UI_BUILD)
+    set(MARS_UI_BUILD "dev")
+endif()
+
+qt_add_executable(mars-ui src/main.cpp)
+
+set_source_files_properties(
+    qml/Main.qml
+    qml/settings/SettingsApp.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE FALSE)
+set_source_files_properties(
+    qml/design/Tokens.qml
+    qml/design/Tip.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
+     qml/*.qml qml/design/*.qml qml/bar/*.qml qml/dev/*.qml
+     qml/osd/*.qml qml/sound/*.qml qml/notifications/*.qml qml/calendar/*.qml qml/bluetooth/*.qml
+     qml/emoji/*.qml qml/launcher/*.qml qml/power/*.qml qml/lock/*.qml qml/panels/*/*.qml
+     qml/panels/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/setup/*.qml qml/wallpaper/*.qml)
+
+qt_add_qml_module(mars-ui
+    URI Mars
+    VERSION 1.0
+    SOURCES
+        src/core/client.h src/core/client.cpp
+        src/core/patch.h src/core/patch.cpp
+        src/core/topic.h src/core/topic.cpp
+        src/core/replylog.h src/core/replylog.cpp
+        src/shell/shell.h src/shell/shell.cpp
+        src/shell/qmlhotreload.h src/shell/qmlhotreload.cpp
+        src/shell/arguments.h src/shell/arguments.cpp
+        src/shell/instancelock.h src/shell/instancelock.cpp
+        src/shell/hands.h src/shell/hands.cpp
+        src/shell/measurementswitches.h src/shell/measurementswitches.cpp
+        src/shell/layersurface.h src/shell/layersurface.cpp
+        src/shell/blurarea.h src/shell/blurarea.cpp
+        src/shell/wayland.cpp
+        src/shell/appsurface.h src/shell/appsurface.cpp
+        src/shell/frametiming.h src/shell/frametiming.cpp
+        src/shell/framepacer.h src/shell/framepacer.cpp
+        src/shell/offscreenscene.h src/shell/offscreenscene.cpp
+        src/shell/lockcanvas.h src/shell/lockcanvas.cpp
+        src/motion/spring.h src/motion/spring.cpp src/motion/springmath.cpp
+        src/design/theme.h src/design/theme.cpp
+        src/design/wallclock.h src/design/wallclock.cpp
+        src/design/clawd.h src/design/clawd.cpp
+        src/design/arc.h src/design/arc.cpp
+        src/design/icons.h src/design/icons.cpp
+        src/design/paletteimage.h src/design/paletteimage.cpp
+        src/design/osdicon.h src/design/osdicon.cpp
+        src/design/coast.h src/design/coast.cpp
+        src/design/tipwindow.h src/design/tipwindow.cpp
+        src/design/softstrip.h src/design/softstrip.cpp
+        src/design/inkstroke.h src/design/inkstroke.cpp
+        src/motion/zoom.h src/motion/zoom.cpp
+        src/overview/dmabufplanes.h
+        src/overview/capturesession.h src/overview/capturesession.cpp
+        src/overview/captureclient.h src/overview/captureclient.cpp
+        src/overview/dmabuftextures.h src/overview/dmabuftextures.cpp
+        src/overview/livecapture.h src/overview/livecapture.cpp
+        src/overview/picturematerial.h src/overview/picturematerial.cpp
+        src/overview/livepicture.h src/overview/livepicture.cpp
+        src/overview/cardgrid.h src/overview/cardgrid.cpp
+        src/video/videostream.h src/video/videostream.cpp
+        src/video/videonode.h src/video/videonode.cpp
+        src/video/videofeed.h src/video/videofeed.cpp
+    QML_FILES ${MARS_QML}
+)
+
+qt_add_resources(mars-ui "feels" PREFIX "/" FILES feels.json)
+
+qt_add_shaders(mars-ui "shaders"
+    PREFIX "/"
+    NOHLSL NOMSL
+    FILES
+        shaders/shadow.frag
+        shaders/edgefade.frag
+        shaders/pill.frag
+        shaders/tint.frag
+        shaders/round.frag
+        shaders/grey.frag
+        shaders/glow.frag
+        shaders/fadeends.frag
+        shaders/fadeedges.frag
+        shaders/seekbar.frag
+        shaders/hills.frag
+        shaders/wipe.frag
+        shaders/coverwash.frag
+        shaders/glass.frag
+        shaders/spotlight.frag
+        shaders/cornermarks.frag
+        shaders/wash.frag
+        shaders/picture.vert
+        shaders/picture.frag
+        shaders/ring.frag
+        shaders/blur.frag
+        shaders/recolour.frag
+        shaders/flow.frag
+)
+
+qt_generate_wayland_protocol_client_sources(mars-ui
+    FILES
+        ${WL_PROTOCOLS}/staging/ext-background-effect/ext-background-effect-v1.xml
+        ${WL_PROTOCOLS}/stable/presentation-time/presentation-time.xml
+)
+
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+foreach(protocol
+        staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1
+        staging/ext-image-capture-source/ext-image-capture-source-v1
+        staging/ext-image-copy-capture/ext-image-copy-capture-v1
+        stable/linux-dmabuf/linux-dmabuf-v1)
+    get_filename_component(name ${protocol} NAME)
+    set(xml ${WL_PROTOCOLS}/${protocol}.xml)
+    set(header ${CMAKE_CURRENT_BINARY_DIR}/wayland-${name}-client-protocol.h)
+    set(code ${CMAKE_CURRENT_BINARY_DIR}/wayland-${name}-protocol.c)
+    add_custom_command(OUTPUT ${header} COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${header} DEPENDS ${xml})
+    add_custom_command(OUTPUT ${code} COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${code} DEPENDS ${xml})
+    target_sources(mars-ui PRIVATE ${header} ${code})
+endforeach()
+
+target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video)
+target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS MARS_UI_BUILD="${MARS_UI_BUILD}")
+target_link_libraries(mars-ui PRIVATE
+    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient
+    LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
+target_link_options(mars-ui PRIVATE -Wl,--export-dynamic-symbol=wl_proxy_get_listener)

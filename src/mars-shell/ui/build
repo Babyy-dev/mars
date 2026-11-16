@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+out="${MARS_UI_BUILD_DIR:-$HOME/.cache/mars/ui-build}"
+cmake -S . -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$out"

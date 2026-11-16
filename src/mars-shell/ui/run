@@ -1,0 +1,3 @@
+#!/bin/sh
+out="${MARS_UI_BUILD_DIR:-$HOME/.cache/mars/ui-build}"
+exec "$out/mars-ui" "$@"
