@@ -1,0 +1,40 @@
+name = "Dracula"
+tags = ["vivid"]
+wallpapers = ["dracula/wallpaper", "aynp/dracula-wallpapers"]
+
+[colors]
+bg         = "#282A36"
+bg_alt     = "#343746"
+surface    = "#44475A"
+overlay    = "#505878"
+fg         = "#F8F8F2"
+fg_alt     = "#F9F9F4"
+fg_bright  = "#FAFAF7"
+teal       = "#8BE9FD"
+accent     = "#BD93F9"
+accent_alt = "#FF79C6"
+accent_dim = "#BD93F9"
+comment    = "#6272A4"
+red        = "#FF5555"
+orange     = "#FFB86C"
+yellow     = "#F1FA8C"
+green      = "#50FA7B"
+purple     = "#FF79C6"
+
+[terminal]
+color8  = "#6272A4"
+color9  = "#FF7474"
+color10 = "#70FB93"
+color11 = "#F4FBA1"
+color12 = "#FF91D0"
+color13 = "#FF91D0"
+color14 = "#A0EDFD"
+
+[syntax]
+keyword   = "#FF79C6"
+function  = "#50FA7B"
+string    = "#F1FA8C"
+number    = "#BD93F9"
+type      = "#8BE9FD"
+operator  = "#FF79C6"
+parameter = "#FFB86C"

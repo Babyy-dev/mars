@@ -1,0 +1,40 @@
+name = "Tokyo Night"
+tags = ["nord", "cool", "vivid"]
+wallpapers = ["tokyo-night/wallpapers"]
+
+[colors]
+bg         = "#1A1B26"
+bg_alt     = "#24283B"
+surface    = "#292E42"
+overlay    = "#3B425E"
+fg         = "#C0CAF5"
+fg_alt     = "#CBD4F6"
+fg_bright  = "#D6DDF8"
+teal       = "#7DCFFF"
+accent     = "#7AA2F7"
+accent_alt = "#BB9AF7"
+accent_dim = "#7AA2F7"
+comment    = "#565F89"
+red        = "#F7768E"
+orange     = "#FF9E64"
+yellow     = "#E0AF68"
+green      = "#9ECE6A"
+purple     = "#BB9AF7"
+
+[terminal]
+color8  = "#565F89"
+color9  = "#F88FA2"
+color10 = "#AFD785"
+color11 = "#E6BD83"
+color12 = "#C7ACF8"
+color13 = "#C7ACF8"
+color14 = "#94D8FF"
+
+[syntax]
+keyword   = "#BB9AF7"
+function  = "#7AA2F7"
+string    = "#9ECE6A"
+number    = "#FF9E64"
+type      = "#2AC3DE"
+operator  = "#89DDFF"
+parameter = "#E0AF68"

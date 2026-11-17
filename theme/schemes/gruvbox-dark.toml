@@ -1,0 +1,40 @@
+name = "Gruvbox Dark"
+tags = ["warm"]
+wallpapers = ["AngelJumbo/gruvbox-wallpapers"]
+
+[colors]
+bg         = "#282828"
+bg_alt     = "#3C3836"
+surface    = "#504945"
+overlay    = "#6A6058"
+fg         = "#EBDBB2"
+fg_alt     = "#EEE2C0"
+fg_bright  = "#F2E8CD"
+teal       = "#8EC07C"
+accent     = "#FABD2F"
+accent_alt = "#8EC07C"
+accent_dim = "#83A598"
+comment    = "#928374"
+red        = "#FB4934"
+orange     = "#FE8019"
+yellow     = "#FABD2F"
+green      = "#B8BB26"
+purple     = "#D3869B"
+
+[terminal]
+color8  = "#928374"
+color9  = "#FC6A59"
+color10 = "#C5C74D"
+color11 = "#FBC954"
+color12 = "#A2CB94"
+color13 = "#DB9CAD"
+color14 = "#A2CB94"
+
+[syntax]
+keyword   = "#FB4934"
+function  = "#B8BB26"
+string    = "#B8BB26"
+number    = "#D3869B"
+type      = "#FABD2F"
+operator  = "#FE8019"
+parameter = "#83A598"

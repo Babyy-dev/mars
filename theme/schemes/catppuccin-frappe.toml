@@ -1,0 +1,40 @@
+name = "Catppuccin Frappé"
+tags = ["pastel", "cool", "nord"]
+wallpapers = ["zhichaoh/catppuccin-wallpapers", "orangci/walls-catppuccin-mocha"]
+
+[colors]
+bg         = "#303446"
+bg_alt     = "#414559"
+surface    = "#51576D"
+overlay    = "#656C84"
+fg         = "#C6D0F5"
+fg_alt     = "#D0D8F6"
+fg_bright  = "#DAE0F8"
+teal       = "#81C8BE"
+accent     = "#CA9EE6"
+accent_alt = "#8CAAEE"
+accent_dim = "#8CAAEE"
+comment    = "#838BA7"
+red        = "#E78284"
+orange     = "#EF9F76"
+yellow     = "#E5C890"
+green      = "#A6D189"
+purple     = "#CA9EE6"
+
+[terminal]
+color8  = "#838BA7"
+color9  = "#EB989A"
+color10 = "#B6D99E"
+color11 = "#EAD2A4"
+color12 = "#A1B9F1"
+color13 = "#D4AFEA"
+color14 = "#98D2CA"
+
+[syntax]
+keyword   = "#CA9EE6"
+function  = "#8CAAEE"
+string    = "#A6D189"
+number    = "#EF9F76"
+type      = "#E5C890"
+operator  = "#99D1DB"
+parameter = "#EA999C"

@@ -1,0 +1,40 @@
+name = "Nordic"
+tags = ["nord", "cool", "muted"]
+wallpapers = ["linuxdotexe/nordic-wallpapers"]
+
+[colors]
+bg         = "#242933"
+bg_alt     = "#2E3440"
+surface    = "#3B4252"
+overlay    = "#4A5568"
+fg         = "#D8DEE9"
+fg_alt     = "#DFE4ED"
+fg_bright  = "#E6EAF1"
+teal       = "#8FBCBB"
+accent     = "#88C0D0"
+accent_alt = "#81A1C1"
+accent_dim = "#5E81AC"
+comment    = "#60728A"
+red        = "#BF616A"
+orange     = "#D08770"
+yellow     = "#EBCB8B"
+green      = "#A3BE8C"
+purple     = "#B48EAD"
+
+[terminal]
+color8  = "#60728A"
+color9  = "#CB7D85"
+color10 = "#B4CAA1"
+color11 = "#EFD4A0"
+color12 = "#98B2CC"
+color13 = "#C2A2BC"
+color14 = "#A3C8C7"
+
+[syntax]
+keyword   = "#81A1C1"
+function  = "#88C0D0"
+string    = "#A3BE8C"
+number    = "#B48EAD"
+type      = "#8FBCBB"
+operator  = "#81A1C1"
+parameter = "#D8DEE9"

@@ -1,0 +1,40 @@
+name = "Tokyo Night Moon"
+tags = ["nord", "cool", "pastel"]
+wallpapers = ["tokyo-night/wallpapers"]
+
+[colors]
+bg         = "#222436"
+bg_alt     = "#1E2030"
+surface    = "#2F334D"
+overlay    = "#444A71"
+fg         = "#C8D3F5"
+fg_alt     = "#D2DAF6"
+fg_bright  = "#DBE2F8"
+teal       = "#86E1FC"
+accent     = "#82AAFF"
+accent_alt = "#C099FF"
+accent_dim = "#82AAFF"
+comment    = "#636DA6"
+red        = "#FF757F"
+orange     = "#FF966C"
+yellow     = "#FFC777"
+green      = "#C3E88D"
+purple     = "#C099FF"
+
+[terminal]
+color8  = "#636DA6"
+color9  = "#FF8E96"
+color10 = "#CEECA2"
+color11 = "#FFD18F"
+color12 = "#CBABFF"
+color13 = "#CBABFF"
+color14 = "#9CE6FD"
+
+[syntax]
+keyword   = "#C099FF"
+function  = "#82AAFF"
+string    = "#C3E88D"
+number    = "#FF966C"
+type      = "#65BCFF"
+operator  = "#89DDFF"
+parameter = "#FFC777"

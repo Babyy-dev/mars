@@ -157,7 +157,7 @@ if ! pending=$(root/apply.sh check "${aur_built[@]}"); then
   step "Linking configs and restarting what changed"
 fi
 
-# Render theme/palette.toml first: the configs stowed below import its output.
+# Render the chosen theme scheme first: the configs stowed below import its output.
 if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
   echo "$err" >&2
   notify-send -u critical "setup.sh aborted" "$err"
@@ -435,11 +435,14 @@ done
 running=$(hyprctl version 2>/dev/null | awk 'NR == 1 { print $2 }')
 installed=$(pacman -Q hyprland | awk '{ sub(/-[^-]*$/, "", $2); print $2 }')
 if [ "$running" = "$installed" ]; then
-  # Only when its config, the theme it reads or a plugin changed: a reload re-applies the
-  # monitors, and the screens can blink.
-  if changed hyprland ~/.config/hypr "$theme/hypr.lua" ~/.local/share/mars/plugins/*.so; then
+  # Only when its config or a plugin changed: a reload re-applies the monitors, and the
+  # screens can blink. New theme colours alone just run looknfeel.lua again (as mars-theme does).
+  if changed hyprland ~/.config/hypr ~/.local/share/mars/plugins/*.so; then
     step "Reloading Hyprland"
     hyprctl reload >/dev/null
+    changed hyprland-colors "$theme/hypr.lua" # (the reload applied them: note it)
+  elif changed hyprland-colors "$theme/hypr.lua"; then
+    hyprctl eval "dofile([[$HOME/.config/hypr/looknfeel.lua]])" >/dev/null
   fi
   # The shell holds its code from when it started: when the build above installed new
   # binaries (or the session's environment changed), restart it on them (a panel open right

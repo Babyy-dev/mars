@@ -2,7 +2,7 @@
 """Give VS Code the mars look: add a tiny loader script to its workbench page.
 
 The loader links ~/.vscode/extensions/local_mars.mars-theme/workbench.css, which mars-theme
-renders from palette.toml, so changing the look never needs root; only a VS Code update
+renders from the chosen theme scheme, so changing the look never needs root; only a VS Code update
 does (it replaces workbench.html), and /etc/pacman.d/hooks/mars-vscode.hook reruns this
 after every one. VS Code's Content-Security-Policy stays intact: the loader is a file
 next to workbench.html ('self'), and the stylesheet it links is same-origin too
@@ -32,17 +32,46 @@ OLD_MARKER = "VSCODE-CUSTOM-CSS"
 
 LOADER_JS = """\
 // Added by /etc/mars/vscode-patch (reapplied after every VS Code update).
-// Links the stylesheet mars-theme renders from ~/stow/theme/palette.toml.
+// Links the stylesheet mars-theme renders from the chosen theme scheme, and links it again
+// each time VS Code applies its colour theme anew. VS Code watches the Mars theme file (the
+// package's _watch) and mars-theme writes that file after the stylesheet, so a new scheme
+// restyles everything at once, with no reload.
 (() => {
   const home = globalThis.vscode?.process?.env?.HOME;
   if (!home) return;
-  const link = document.createElement("link");
-  link.rel = "stylesheet";
-  // ?v=: a fresh copy every time; "Reload Window" otherwise keeps the old one in memory
-  link.href = "vscode-file://vscode-app" +
-    encodeURI(home + "/.vscode/extensions/local_mars.mars-theme/workbench.css") +
-    "?v=" + Date.now();
-  document.head.append(link);
+  const href = "vscode-file://vscode-app" +
+    encodeURI(home + "/.vscode/extensions/local_mars.mars-theme/workbench.css");
+  let link = null;
+  const load = () => {
+    const next = document.createElement("link");
+    next.rel = "stylesheet";
+    // ?v=: a fresh copy every time; the same address would come from the cache
+    next.href = href + "?v=" + Date.now();
+    // the old copy stays until the new one is in, so nothing shows unstyled meanwhile
+    const old = link;
+    next.onload = next.onerror = () => old?.remove();
+    if (old) old.after(next);
+    else document.head.append(next);
+    link = next;
+  };
+  load();
+  // VS Code writes the colour theme it applies into <style class="contributedColorTheme">
+  const follow = (style) => {
+    let theme = style.textContent;
+    new MutationObserver(() => {
+      if (style.textContent === theme) return;
+      theme = style.textContent;
+      load();
+    }).observe(style, { childList: true, characterData: true, subtree: true });
+  };
+  const find = () => document.head.querySelector("style.contributedColorTheme");
+  if (find()) return follow(find());
+  const wait = new MutationObserver(() => {
+    if (!find()) return;
+    wait.disconnect();
+    follow(find());
+  });
+  wait.observe(document.head, { childList: true });
 })();
 """
 

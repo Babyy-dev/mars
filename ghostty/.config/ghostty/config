@@ -1,6 +1,8 @@
 # theme colors
-# colors: rendered by mars-theme from ~/stow/theme/palette.toml
+# colors: rendered by mars-theme from the chosen scheme (~/stow/theme/schemes)
 config-file = ?~/.config/mars/theme/ghostty
+# mars-theme reloads the config (SIGUSR2) at every scheme change: no toast saying so
+app-notifications = no-config-reload
 
 
 font-family = "GeistMono Nerd Font"

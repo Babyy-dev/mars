@@ -1,0 +1,40 @@
+name = "Everforest"
+tags = ["warm", "muted"]
+wallpapers = ["Apeiros-46B/everforest-walls"]
+
+[colors]
+bg         = "#2D353B"
+bg_alt     = "#343F44"
+surface    = "#3D484D"
+overlay    = "#5A6665"
+fg         = "#D3C6AA"
+fg_alt     = "#DAD0B9"
+fg_bright  = "#E2DAC8"
+teal       = "#83C092"
+accent     = "#A7C080"
+accent_alt = "#83C092"
+accent_dim = "#7FBBB3"
+comment    = "#859289"
+red        = "#E67E80"
+orange     = "#E69875"
+yellow     = "#DBBC7F"
+green      = "#A7C080"
+purple     = "#D699B6"
+
+[terminal]
+color8  = "#859289"
+color9  = "#EA9597"
+color10 = "#B7CB97"
+color11 = "#E1C896"
+color12 = "#99CBA6"
+color13 = "#DDABC3"
+color14 = "#99CBA6"
+
+[syntax]
+keyword   = "#E67E80"
+function  = "#A7C080"
+string    = "#83C092"
+number    = "#D699B6"
+type      = "#DBBC7F"
+operator  = "#E69875"
+parameter = "#7FBBB3"

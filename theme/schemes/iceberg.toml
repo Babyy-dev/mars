@@ -1,0 +1,40 @@
+name = "Iceberg"
+tags = ["nord", "cool", "muted"]
+wallpapers = ["linuxdotexe/nordic-wallpapers"]
+
+[colors]
+bg         = "#161821"
+bg_alt     = "#1E2132"
+surface    = "#272C42"
+overlay    = "#42475E"
+fg         = "#C6C8D1"
+fg_alt     = "#D0D2D9"
+fg_bright  = "#DADBE1"
+teal       = "#89B8C2"
+accent     = "#84A0C6"
+accent_alt = "#89B8C2"
+accent_dim = "#84A0C6"
+comment    = "#6B7089"
+red        = "#E27878"
+orange     = "#E2A478"
+yellow     = "#E9B189"
+green      = "#B4BE82"
+purple     = "#A093C7"
+
+[terminal]
+color8  = "#6B7089"
+color9  = "#E79090"
+color10 = "#C2CA98"
+color11 = "#EDBF9E"
+color12 = "#9EC5CD"
+color13 = "#B1A6D1"
+color14 = "#9EC5CD"
+
+[syntax]
+keyword   = "#84A0C6"
+function  = "#E2A478"
+string    = "#89B8C2"
+number    = "#A093C7"
+type      = "#89B8C2"
+operator  = "#84A0C6"
+parameter = "#C6C8D1"

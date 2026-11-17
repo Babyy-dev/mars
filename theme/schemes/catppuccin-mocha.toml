@@ -1,0 +1,40 @@
+name = "Catppuccin Mocha"
+tags = ["pastel", "cool"]
+wallpapers = ["orangci/walls-catppuccin-mocha", "zhichaoh/catppuccin-wallpapers"]
+
+[colors]
+bg         = "#1E1E2E"
+bg_alt     = "#313244"
+surface    = "#45475A"
+overlay    = "#5C5F74"
+fg         = "#CDD6F4"
+fg_alt     = "#D6DDF6"
+fg_bright  = "#DEE4F8"
+teal       = "#94E2D5"
+accent     = "#CBA6F7"
+accent_alt = "#89B4FA"
+accent_dim = "#89B4FA"
+comment    = "#7F849C"
+red        = "#F38BA8"
+orange     = "#FAB387"
+yellow     = "#F9E2AF"
+green      = "#A6E3A1"
+purple     = "#CBA6F7"
+
+[terminal]
+color8  = "#7F849C"
+color9  = "#F5A0B8"
+color10 = "#B6E8B2"
+color11 = "#FAE7BD"
+color12 = "#9EC2FB"
+color13 = "#D4B6F8"
+color14 = "#A7E7DD"
+
+[syntax]
+keyword   = "#CBA6F7"
+function  = "#89B4FA"
+string    = "#A6E3A1"
+number    = "#FAB387"
+type      = "#F9E2AF"
+operator  = "#89DCEB"
+parameter = "#EBA0AC"

@@ -1,0 +1,40 @@
+name = "Catppuccin Macchiato"
+tags = ["pastel", "cool"]
+wallpapers = ["zhichaoh/catppuccin-wallpapers", "orangci/walls-catppuccin-mocha"]
+
+[colors]
+bg         = "#24273A"
+bg_alt     = "#363A4F"
+surface    = "#494D64"
+overlay    = "#5F647D"
+fg         = "#CAD3F5"
+fg_alt     = "#D4DAF6"
+fg_bright  = "#DDE2F8"
+teal       = "#8BD5CA"
+accent     = "#C6A0F6"
+accent_alt = "#8AADF4"
+accent_dim = "#8AADF4"
+comment    = "#8087A2"
+red        = "#ED8796"
+orange     = "#F5A97F"
+yellow     = "#EED49F"
+green      = "#A6DA95"
+purple     = "#C6A0F6"
+
+[terminal]
+color8  = "#8087A2"
+color9  = "#F09DA9"
+color10 = "#B6E1A8"
+color11 = "#F1DCB0"
+color12 = "#9FBCF6"
+color13 = "#D0B1F8"
+color14 = "#A0DDD4"
+
+[syntax]
+keyword   = "#C6A0F6"
+function  = "#8AADF4"
+string    = "#A6DA95"
+number    = "#F5A97F"
+type      = "#EED49F"
+operator  = "#91D7E3"
+parameter = "#EE99A0"

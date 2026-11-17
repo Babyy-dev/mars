@@ -1,0 +1,31 @@
+default = "nord"
+recolour = ["dharmx/walls"]
+
+[colors]
+border_glow     = "accent/AE"
+border_inactive = "overlay/AA"
+shadow          = "#1A1A1AEE"
+
+[terminal]
+background   = "bg"
+foreground   = "fg"
+cursor       = "fg_bright"
+cursor_text  = "bg"
+selection_bg = "fg_bright"
+selection_fg = "overlay"
+color0  = "bg_alt"
+color1  = "red"
+color2  = "green"
+color3  = "yellow"
+color4  = "accent_alt"
+color5  = "purple"
+color6  = "accent"
+color7  = "fg_alt"
+color8  = "comment"
+color9  = "red"
+color10 = "green"
+color11 = "yellow"
+color12 = "accent_alt"
+color13 = "purple"
+color14 = "teal"
+color15 = "fg_bright"
