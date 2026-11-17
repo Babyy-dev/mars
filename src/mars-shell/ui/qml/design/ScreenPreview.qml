@@ -64,17 +64,9 @@ Item {
     Spring { id: panX; feel: Feels.glide }
     Spring { id: panY; feel: Feels.glide }
 
-    Rectangle {
+    RoundedLayer {
         id: box
         anchors.fill: parent
-        radius: Tokens.inner
-        color: Theme.bg
-        layer.enabled: true
-        layer.effect: ShaderEffect {
-            property size size: Qt.size(box.width, box.height)
-            property real radius: Tokens.inner
-            fragmentShader: "qrc:/shaders/round.frag.qsb"
-        }
         Item {
             id: view
             anchors.fill: parent

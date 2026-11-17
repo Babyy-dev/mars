@@ -386,17 +386,15 @@ person's picture in a group, named) and `VideoFeed` (the C++ item, `src/video`).
 
 ## Settings parts
 
-`FlowTile` (`flow.frag` on a render-thread UniformAnimator, only while its window is active),
-`Segmented` (thumb edges on LEAD and TRAIL), `Pending` (true after `pendingShownAfterMs`),
-`RecolourEffect` (an invisible Image is its own texture provider), `CompareDivider` +
-`PictureLabel` (shared by the picture compare and the screen preview) and `ScreenPreview`: a
-scene the size of the real output in a box of the output's shape, under a camera that glides
-between framings, fitting the framed window whole and clamped to the scene (never a cut window). The scene is one layer at the output's
-logical size, mipmapped, so native text is drawn once and scaled down as a picture; the box is
-rounded by a second layer. Everything in the scene is disabled. `freeze()` copies the box into a
-ShaderEffectSource that is never live again: the "Saved" side of the compare. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
-`DeskEditor`, `DeskTerminal` and `DeskInbox` are the preview's app windows (QtRendering text,
-`DeskText`): the shell has no editor, terminal or inbox window of its own to show there.
+The Settings-only parts (`FlowTile`, `ScreenPreview`, the `Desk*` windows, the shortcut demos): qml/settings/CONTEXT.md.
+- `KeyCombos`: a binding's combos as `Keycap`s, "or" between them; any list of key bindings shows them so.
+  A cap the shell names (Super, Copilot, Touchpad, "N fingers", "... drag") gets its glyph from `Tokens.keycapGlyph`.
+- `SettingsRow.detail` opens under the row in a `Grow` (the chevron turns on FIT); it is made on open and
+  destroyed `detailKeepMs` after closing, then `gc()`, so a closed row holds nothing. Rows inside a detail are `nested` (a lead one step in, at `textIndent`); under a Group's last row the last one rounds to its corners.
+  Settings cards (`SchemeCard`, `SoundThemeCard`) wear `CardFace` (the chosen ring) in a `ChoiceGrid`.
+- `PlayButton` previews a sound, before the name it plays (a row's `leadControl`, a card's left end), never beside a chevron.
+  `shown: false` keeps its room so names line up (a `choice` row keeps its tick's room so values do). Core answers a preview
+  once playing (after any download): `busy` until then; nothing tells when it ends.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside an interactive Flickable scrolls the list instead.
 - Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip`, a `PillRow` by `reorderable`): the owner's model changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back. A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's), and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit).

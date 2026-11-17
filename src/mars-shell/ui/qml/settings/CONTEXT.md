@@ -2,6 +2,15 @@
 
 The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code can't show:
 
+- A section's page is made the first time it is shown and kept until the window closes, so a
+  theme being tried keeps its page (and the Save bar) while another section shows.
+- Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
+  Search filters by every word in the description or the key names; every row stays made and only
+  hides, so typing never remakes the list. Escape clears a search first.
+  A row opens into its demo (below), one row at a time (`RowAccordion`, shared with Sounds);
+  opening scrolls the row and its demo into view, allowing for a row above that is closing at the
+  same moment.
+
 - A pick applies to the whole system at once through core's trial (`theme.try`,
   `wallpaper.try`, `wallpaper.strength`/`follow` with `try: true`); `theme.trying` is on while a
   tried choice is in effect, and the Save bar shows then. Save is `settings.save`; Cancel and
@@ -39,3 +48,60 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   wherever the pick was made; a core without a command answers `unknown`, which shows too.
 - There is no current-wallpaper card: the preview shows it. Follow and strength stay as saved;
   only the Yours editor has a strength slider.
+
+## Apps
+
+- A switch saves and applies at once (`apps.browser`), as Sounds' picks do; no trial, no Save bar.
+  Core publishes before it replies, so the switch follows the topic again on the reply.
+- Translucent's words say the window changes fully only at the browser's next start: Zen makes
+  its see-through window when it starts; its colours follow at once.
+- Websites and its per-site rows come from core's list (`apps.browser.sites`); the page names no
+  site. A site row keeps its own switch while Websites is off, so turning Websites back on
+  restores each site as it was. The rows are made by index, so a topic update during a toggle
+  doesn't remake the switch.
+
+## Sounds
+
+- A theme or pick applies and saves at once through core (`sounds.theme`, `sounds.pick`); no trial
+  and no Save bar. A dev core answers `denied`, which shows in the error line.
+- Key and click packs (catalog themes whose only events are `x-mars-key`/`x-mars-click`) are no
+  theme cards; they are offered only in the Keys and Clicks rows. The catalog doesn't mark those
+  two events, so the page names them (`typingEvents`).
+- Keys and Clicks never follow the theme, so they offer no "Default"; their "None" is the unset pick.
+- "Default" names and plays what following the theme gives, from `sounds.defaults`
+  (SOUNDS.plan.md, "UI asks of core"); without it, that choice has no name and no play button.
+- One preview is followed at a time (`previewing`, event and id): every play button for that sound
+  spins until core answers, and a newer preview takes over (core plays only the latest).
+- The system sounds' two volumes (Notifications, System) live in the Sound panel, not here.
+
+## Its parts in qml/design
+
+`FlowTile` (`flow.frag` on a render-thread UniformAnimator, only while its window is active),
+`Segmented` (thumb edges on LEAD and TRAIL), `Pending` (true after `pendingShownAfterMs`),
+`RecolourEffect` (an invisible Image is its own texture provider), `CompareDivider` +
+`PictureLabel` (shared by the picture compare and the screen preview) and `ScreenPreview`: a
+scene the size of the real output in a box of the output's shape, under a camera that glides
+between framings, fitting the framed window whole and clamped to the scene (never a cut window). The scene is one layer at the output's
+logical size, mipmapped, so native text is drawn once and scaled down as a picture; the box is
+rounded by a second layer. Everything in the scene is disabled. `freeze()` copies the box into a
+ShaderEffectSource that is never live again: the "Saved" side of the compare. `WallpaperPicture`: qml/wallpaper/CONTEXT.md. `DeskWindow`,
+`DeskEditor`, `DeskTerminal` and `DeskInbox` are the preview's app windows (QtRendering text,
+`DeskText`): the shell has no editor, terminal or inbox window of its own to show there.
+
+## Shortcut demos (Settings' Shortcuts page)
+
+- `ShortcutDemo` plays one binding's demo (the id comes from hypr's Lua, hypr/CONTEXT.md
+  "Bindings"): the keys or the touchpad on the left, a small desktop on the right. Every demo is
+  data in `ShortcutScripts.js`, the only JS file: a start scene and timed steps that press caps,
+  move fingers and patch the scene. One QML file per demo would be ~70 files saying the same.
+- `DemoScreen` draws the scene from sketches (`DemoWindow`, `DemoBar`, `DemoCard`, `DemoNote`,
+  `DemoOsd`, `DemoPointer`, `DemoSelection`, built from `SketchLine`/`SketchSurface`) on the house
+  springs, so a change of feel reaches the demos too. Windows tile as Hyprland would (`tiles()`).
+  `DemoBar` is `BarFace`'s layout in miniature (logo and clock left, the workspace strip centred
+  with its widening pill inking what it covers, status icons right): change it when the bar moves.
+- Demo windows take their size from springs: the one exception to "never animate width/height"
+  besides the room-openers, since Hyprland's own windows resize so and the four small rectangles
+  lay nothing out. Their border is a `RingEdge`, so a see-through window doesn't tint with it.
+- Each loop the scene fades and is made again (a Loader), so every spring starts from rest; the
+  wallpaper (the applied file at the stage's pixel size) stays. It plays only while mapped; an open
+  demo cost ~1.5 MB of the Settings process, back within 2.5 s of closing (3 runs).

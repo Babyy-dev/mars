@@ -385,6 +385,8 @@ QtObject {
     readonly property int wheelNotch: 120
 
     readonly property int messageWords: 410
+    readonly property string glyphKeyboard: "\u{F030C}"
+    readonly property string glyphApps: "\u{F003B}"
     readonly property int messageWordsNarrow: 250
     readonly property int messagePicture: 300
     readonly property int messagePictureNarrow: 240
@@ -549,8 +551,6 @@ QtObject {
     readonly property int hyprGapsIn: 3
     readonly property int hyprGapsOut: 8
     readonly property int hyprBorder: 2
-    readonly property int hyprRounding: 5
-    readonly property real deskSplit: 0.55
     readonly property int keycapGap: 3
     readonly property string glyphSuperKey: "\u{F033D}"
     readonly property string glyphAssistKey: "\u{F0674}"
@@ -563,6 +563,8 @@ QtObject {
     readonly property int demoVeilMs: 260
     readonly property real demoEdgeAlpha: 0.24
     readonly property int detailKeepMs: 1200
+    readonly property int hyprRounding: 5
+    readonly property real deskSplit: 0.55
     readonly property int saveBarRoom: 72
     readonly property int saveBarBelow: 18
     readonly property int saveBarLift: 24
@@ -583,3 +585,11 @@ QtObject {
     readonly property string glyphBell: "\u{F009A}"
     readonly property string glyphSoundLow: "\u{F057F}"
     readonly property string glyphSoundOff: "\u{F075F}"
+    function keycapGlyph(cap: string): string {
+        if (cap.endsWith(" fingers"))
+            return glyphTrackpad
+        if (cap.endsWith(" drag"))
+            return glyphMouse
+        return keycapGlyphs[cap] ?? ""
+    }
+

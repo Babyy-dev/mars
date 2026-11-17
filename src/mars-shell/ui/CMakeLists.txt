@@ -42,7 +42,7 @@ set_source_files_properties(
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
-     qml/*.qml qml/design/*.qml qml/bar/*.qml qml/dev/*.qml
+     qml/*.qml qml/design/*.qml qml/design/*.js qml/bar/*.qml qml/dev/*.qml
      qml/osd/*.qml qml/sound/*.qml qml/notifications/*.qml qml/calendar/*.qml qml/bluetooth/*.qml
      qml/emoji/*.qml qml/launcher/*.qml qml/power/*.qml qml/lock/*.qml qml/panels/*/*.qml
      qml/panels/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/setup/*.qml qml/wallpaper/*.qml)

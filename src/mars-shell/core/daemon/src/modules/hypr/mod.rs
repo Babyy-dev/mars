@@ -1,6 +1,9 @@
+mod bindings;
 mod commands;
+mod gesture;
 #[cfg(test)]
 mod goldens;
+mod key_combo;
 mod overview;
 mod rows;
 pub(super) mod socket;
@@ -20,6 +23,7 @@ use crate::module::Ctx;
 use crate::module::Module;
 use crate::util::lines::read_line;
 
+pub(super) use key_combo::KeyCombo;
 pub(super) use socket::query;
 
 const RECONNECT_AFTER: Duration = Duration::from_secs(2);

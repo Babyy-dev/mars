@@ -14,7 +14,10 @@ AppWindow {
     property ThemePage page: null
     readonly property bool trying: page !== null && page.trying
     readonly property var sections: [
-        { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, page: themePage }
+        { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
+        { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
+        { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
+        { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage }
     ]
     readonly property var schemes: schemesTopic.data.schemes ?? []
     readonly property string schemeId: themeTopic.data.scheme ?? ""
@@ -39,6 +42,21 @@ AppWindow {
             schemes: app.schemes
             recolourCollections: schemesTopic.data.recolour ?? []
         }
+    }
+
+    Component {
+        id: soundsPage
+        SoundsPage {}
+    }
+
+    Component {
+        id: appsPage
+        AppsPage {}
+    }
+
+    Component {
+        id: shortcutsPage
+        ShortcutsPage {}
     }
 
     FocusScope {
@@ -76,13 +94,20 @@ AppWindow {
                 Fade {
                     id: section
                     required property var modelData
+                    property bool visited: false
                     current: modelData.key === app.current
+                    onCurrentChanged: visited = visited || current
+                    Component.onCompleted: visited = current
                     anchors.fill: parent
                     Loader {
                         anchors.fill: parent
-                        active: section.current
+                        active: section.visited
                         sourceComponent: section.modelData.page
-                        onLoaded: app.page = item as ThemePage
+                        onLoaded: {
+                            const theme = item as ThemePage
+                            if (theme)
+                                app.page = theme
+                        }
                     }
                 }
             }

@@ -25,29 +25,35 @@ Item {
         x: Tokens.settingsSideX
         y: hero.y + hero.height + Tokens.settingsHeroBelow
         width: side.width - 2 * Tokens.settingsSideX
-        Header {
-            first: true
-            text: "Look"
-        }
         Repeater {
             model: side.sections
-            ListRow {
-                id: row
+            Column {
+                id: entry
                 required property var modelData
-                padX: Tokens.pad
-                selected: modelData.key === side.current
-                onClicked: side.picked(modelData.key)
-                Row {
-                    spacing: Tokens.iconGap
-                    Glyph {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Tokens.leadIcon
-                        text: row.modelData.glyph
-                    }
-                    Txt {
-                        anchors.verticalCenter: parent.verticalCenter
-                        role: row.selected ? "strong" : ""
-                        text: row.modelData.name
+                required property int index
+                width: parent.width
+                Header {
+                    visible: entry.index === 0 || side.sections[entry.index - 1].heading !== entry.modelData.heading
+                    first: entry.index === 0
+                    text: entry.modelData.heading
+                }
+                ListRow {
+                    id: row
+                    padX: Tokens.pad
+                    selected: entry.modelData.key === side.current
+                    onClicked: side.picked(entry.modelData.key)
+                    Row {
+                        spacing: Tokens.iconGap
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Tokens.leadIcon
+                            text: entry.modelData.glyph
+                        }
+                        Txt {
+                            anchors.verticalCenter: parent.verticalCenter
+                            role: row.selected ? "strong" : ""
+                            text: entry.modelData.name
+                        }
                     }
                 }
             }

@@ -26,13 +26,7 @@ hl.config({
     },
 })
 
-
-hl.gesture({ fingers = 3, direction = "up", mods = "SUPER", scale = 1.5, action = "fullscreen" })
-hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
-hl.gesture({ fingers = 2, direction = "pinch", mods = "SUPER", action = "cursor_zoom", zoom_level = 1, mode = "live" })
--- Four-finger swipes are the shell's workspace overview (mars-core reads the touchpad to follow the fingers):
--- up drags the workspace overview open, down drags it closed, or with it closed takes a
--- screenshot of the screen. Hyprland's gesture binds only fire once a swipe is over.
+-- Touchpad gestures are in bindings/gestures.lua.
 
 -- Scroll nicely in the terminal
 hl.window_rule({ match = { initial_title = "Ghostty" }, scroll_touchpad = 0.8 })

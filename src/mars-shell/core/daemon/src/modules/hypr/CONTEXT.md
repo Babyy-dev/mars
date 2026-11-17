@@ -29,6 +29,33 @@ plus the active one, then one `new` card numbered one past the last. Each carrie
 positions, bottom to top: tiled under floating, older under newer (focusHistoryID), a
 fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel identifier.
 
+## Bindings
+
+`hypr.bindings` (reading, works observing) answers Settings' Shortcuts page:
+`{"groups": [{"name", "bindings": [{"description", "combos": [["Super", "Shift", "W"], …], "demo"}]}]}`.
+- `j/binds` has no room for a group and `eval` answers only `ok`, so core asks
+  `mars_write_binding_groups(PATH)` (hypr/shortcuts.lua) to write `KEYS<tab>GROUP<tab>DEMO` lines
+  to a file in the runtime dir, reads it and deletes it. KEYS is the name both sides give a combo
+  ("SUPER+SHIFT+code:10": modifiers SUPER CTRL ALT SHIFT, then the key lowercase). A bind no
+  bindings file grouped is "Other". DEMO is the bind's `demo` option (the scene the page plays,
+  "" for none); a folded row takes its first bind's.
+- Gestures are not in `j/binds` at all: the Lua wrapper of `hl.gesture`, and
+  `mars_gesture_note` for the four-finger swipes core follows itself, write
+  `MODS+gesture:FINGERS:DIRECTION<tab>GROUP<tab>DEMO<tab>DESCRIPTION`. They become rows after the
+  key binds, shown as the modifiers, "3 fingers" and the motion (↑, ← →, Pinch).
+- Kept: binds with a description, mouse ones too (Super + Left drag), not release, submap or
+  `switch:` ones. Groups and rows keep the config's order; one description gathers all its combos.
+- A family folds into one row: descriptions that differ only in a last word that is a number or a
+  direction, on single-character keys with the same modifiers, in one group ("Go to workspace" on
+  Super 0…9, "Move focus" on Super ← ↓ ↑ →). Up to 4 keys are spelled out, more show first…last.
+  Volume up and down stay apart: their keys are named keys, not one row of the keyboard.
+- Key names (`KeyCombo`, shared with the launcher): modmask bits 64 SUPER, 4 CTRL, 8 ALT,
+  1 SHIFT; X keycodes 10-19 are the digit row by position (10 is 1, 19 is 0), 20 `-`, 21 `=`;
+  XF86 keys not in the name table split into words at capitals and digits. A labelled key that
+  sends modifiers with it is shown as its label without them: the Copilot key reaches Hyprland as
+  F24 (keyd's chord, root/etc/keyd) or, with Super already held, as Super+Shift+F23; Fn+F5 as
+  Ctrl+Super+XF86TouchpadToggle (the firmware holds Ctrl+Super).
+
 Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open).
 
 ## Sockets

@@ -5,19 +5,32 @@ Rectangle {
     id: keycap
 
     property string text
+    readonly property string glyph: Tokens.keycapGlyph(text)
     readonly property int padX: 5
 
-    implicitWidth: label.implicitWidth + 2 * padX
+    implicitWidth: content.implicitWidth + 2 * padX
     implicitHeight: label.implicitHeight
     radius: Tokens.small
     color: Theme.alpha(Theme.fg, Tokens.fill)
 
-    Txt {
-        id: label
+    Row {
+        id: content
         anchors.centerIn: parent
-        text: keycap.text
-        mono: true
-        font.pixelSize: Tokens.caption
-        color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+        spacing: Tokens.keycapGap
+        Glyph {
+            visible: keycap.glyph !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            text: keycap.glyph
+            font.pixelSize: Tokens.caption
+            color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+        }
+        Txt {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            text: keycap.text
+            mono: true
+            size: Tokens.caption
+            color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+        }
     }
 }

@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde_json::Value;
 use serde_json::json;
 
+use super::bindings;
 use super::overview;
 use super::socket;
 use super::socket::LuaVerb;
@@ -103,6 +104,10 @@ pub(super) fn answer(ctx: &Ctx, cmd: Cmd) {
         answer_overview(ctx, cmd);
         return;
     }
+    if cmd.verb == "hypr.bindings" {
+        answer_bindings(ctx, cmd);
+        return;
+    }
     if !VERBS.contains(&cmd.verb.as_str()) {
         let message = format!("no command {}", cmd.verb);
         cmd.reply.err(CmdError::unknown(message));
@@ -140,6 +145,16 @@ fn answer_overview(ctx: &Ctx, cmd: Cmd) {
             )),
             Err(e) => Err(CmdError::new("failed", format!("Hyprland: {e}"))),
         };
+        cmd.reply.send(answer);
+    });
+}
+
+fn answer_bindings(ctx: &Ctx, cmd: Cmd) {
+    ctx.spawn(async move {
+        let answer = bindings::read()
+            .await
+            .map(|groups| json!({ "groups": groups }))
+            .map_err(|e| CmdError::new("failed", format!("Hyprland: {e}")));
         cmd.reply.send(answer);
     });
 }

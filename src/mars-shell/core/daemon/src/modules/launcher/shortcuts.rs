@@ -1,7 +1,5 @@
 use std::cmp::Ordering;
-use std::sync::LazyLock;
 
-use regex::Regex;
 use serde_json::Value;
 use serde_json::json;
 
@@ -12,6 +10,7 @@ use super::text::Letters;
 use super::text::Text;
 use super::text::WORD;
 use super::things::FILLER;
+use crate::modules::hypr::KeyCombo;
 use crate::util::py;
 
 const GLYPH: &str = "\u{F030C}";
@@ -38,41 +37,6 @@ const QUESTION: [&str; 15] = [
     "how", "do", "i", "can", "what", "whats", "is", "the", "take", "press", "does", "which",
     "with", "get", "open",
 ];
-const MODS: [(i64, &str, &str); 4] = [
-    (64, "SUPER", "Super"),
-    (4, "CTRL", "Ctrl"),
-    (8, "ALT", "Alt"),
-    (1, "SHIFT", "Shift"),
-];
-const KEY_NAMES: [(&str, &str); 27] = [
-    ("return", "Enter"),
-    ("grave", "`"),
-    ("period", "."),
-    ("comma", ","),
-    ("slash", "/"),
-    ("space", "Space"),
-    ("backspace", "Backspace"),
-    ("tab", "Tab"),
-    ("escape", "Esc"),
-    ("delete", "Delete"),
-    ("print", "Print"),
-    ("left", "←"),
-    ("right", "→"),
-    ("up", "↑"),
-    ("down", "↓"),
-    ("xf86audioraisevolume", "Volume Up"),
-    ("xf86audiolowervolume", "Volume Down"),
-    ("xf86audiomute", "Mute"),
-    ("xf86audiomicmute", "Mic Mute"),
-    ("xf86audioplay", "Play"),
-    ("xf86audiopause", "Pause"),
-    ("xf86audionext", "Next"),
-    ("xf86audioprev", "Previous"),
-    ("xf86monbrightnessup", "Brightness Up"),
-    ("xf86monbrightnessdown", "Brightness Down"),
-    ("xf86poweroff", "Power"),
-    ("xf86touchpadtoggle", "Touchpad"),
-];
 const LIST_SCORE: f64 = 50.0;
 const LIST_STEP: f64 = 0.01;
 const MIN_UNASKED_LETTERS: usize = 3;
@@ -80,11 +44,6 @@ const MIN_STEM_LETTERS: usize = 3;
 const STEMMED_WEIGHT: f64 = 0.95;
 const JOINED_WEIGHT: f64 = 0.95;
 const KEYS_SEPARATOR: &str = "  ·  ";
-const DIGIT_ROW_KEYCODES: std::ops::RangeInclusive<i64> = 10..=19;
-const MINUS_KEYCODE: i64 = 20;
-const EQUALS_KEYCODE: i64 = 21;
-static XF86_PARTS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[A-Z][a-z]*|\d+").expect("a constant pattern"));
 
 #[derive(Clone, Debug)]
 pub(super) struct Shortcut {
@@ -123,23 +82,12 @@ pub(super) fn load(binds: &Value) -> Vec<Shortcut> {
     let mut found: Vec<Shortcut> = Vec::new();
     for bind in binds.as_array().into_iter().flatten() {
         let flag = |k: &str| bind.get(k).is_some_and(py::truthy);
-        if !flag("has_description") || flag("mouse") || flag("release") || flag("submap") {
+        if !flag("has_description") || flag("mouse") {
             continue;
         }
-        let key = key_of(bind);
-        if key.is_empty() || key.starts_with("switch:") {
+        let Some(combo) = KeyCombo::of(bind) else {
             continue;
-        }
-        let modmask = bind.get("modmask").and_then(Value::as_i64).unwrap_or(0);
-        let mods: Vec<&(i64, &str, &str)> = MODS
-            .iter()
-            .filter(|(bit, _, _)| modmask & bit != 0)
-            .collect();
-        let mut keys: Vec<&str> = mods.iter().map(|(_, config, _)| *config).collect();
-        let lowered_key = text::lower(&key);
-        keys.push(&lowered_key);
-        let mut shown: Vec<String> = mods.iter().map(|(_, _, read)| read.to_string()).collect();
-        shown.push(key_name(&key));
+        };
         let description = bind
             .get("description")
             .and_then(Value::as_str)
@@ -150,66 +98,10 @@ pub(super) fn load(binds: &Value) -> Vec<Shortcut> {
             found.push(Shortcut::new(description));
             found.len() - 1
         };
-        found[index].keys.push(keys.join("+"));
-        found[index].shown.push(shown.join("+"));
+        found[index].shown.push(combo.shown());
+        found[index].keys.push(combo.config);
     }
     found
-}
-
-fn key_of(bind: &Value) -> String {
-    let key = bind.get("key").and_then(Value::as_str).unwrap_or("");
-    if !key.is_empty() {
-        return key.to_string();
-    }
-    bind.get("keycode")
-        .and_then(Value::as_i64)
-        .filter(|code| *code != 0)
-        .map_or_else(String::new, |code| format!("code:{code}"))
-}
-
-fn key_name(key: &str) -> String {
-    let lowered = text::lower(key);
-    if let Some(code) = lowered
-        .strip_prefix("code:")
-        .and_then(|c| c.parse::<i64>().ok())
-    {
-        match code {
-            code if DIGIT_ROW_KEYCODES.contains(&code) => {
-                return ((code - DIGIT_ROW_KEYCODES.start() + 1) % 10).to_string();
-            }
-            MINUS_KEYCODE => return "-".into(),
-            EQUALS_KEYCODE => return "=".into(),
-            _ => {}
-        }
-    }
-    if let Some((_, name)) = KEY_NAMES.iter().find(|(n, _)| *n == lowered) {
-        return name.to_string();
-    }
-    if lowered.starts_with("xf86") {
-        let rest: String = key.chars().skip(4).collect();
-        let parts: Vec<&str> = XF86_PARTS.find_iter(&rest).map(|m| m.as_str()).collect();
-        return if parts.is_empty() {
-            key.to_string()
-        } else {
-            parts.join(" ")
-        };
-    }
-    if key.chars().count() == 1 {
-        key.to_uppercase()
-    } else {
-        capitalize(key)
-    }
-}
-
-fn capitalize(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        Some(f) => f
-            .to_uppercase()
-            .chain(c.flat_map(char::to_lowercase))
-            .collect(),
-        None => String::new(),
-    }
 }
 
 fn stem(word: &str) -> String {

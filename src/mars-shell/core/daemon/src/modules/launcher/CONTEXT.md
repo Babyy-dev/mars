@@ -270,10 +270,8 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
 
 - From Hyprland's `j/binds` (read-only). Kept: binds with a description, not mouse, release
   or submap ones, and not `switch:` keys. A bind with no key name uses `code:KEYCODE`.
-- Modmask bits are Hyprland's: 64 SUPER, 4 CTRL, 8 ALT, 1 SHIFT. Keys are stored as
-  `hypr/shortcuts.lua` names them ("SUPER+SHIFT+code:10") and shown as people read them
-  ("Super+Shift+1"): X keycodes 10-19 are the digit row, 20 is `-`, 21 is `=`; XF86 keys not in the
-  name table are split into words at capitals and digits.
+- Keys are named by hypr's `KeyCombo` (`hypr/CONTEXT.md`, "Bindings"), shared with Settings'
+  Shortcuts page.
 - A description is also matched with each two adjacent words run together ("full screen"
   matches "fullscreen"), and the query is retried stemmed (-ing, -er, -ed, -s, leaving at
   least 3 letters) and joined.
@@ -294,6 +292,8 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
 - Power modes and their glyphs are `power/system.py` MODES; the session rows are
   `panels/session.py` ACTIONS. Lock and Sleep act at once; the rest end what's running and
   confirm first.
+- Volume's level is Python's `round()` (half to even) of the sink's volume × 100.
+- The fixture's Bluetooth kinds are `bluetooth/bluez.py` KINDS (Icon -> kind).
 
 ## Pages from Zen (`places.rs`, `pages.rs`, `page_search.rs`)
 
@@ -361,5 +361,3 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   that pid's most recently focused one (a tab that was unloaded answers before its page has a
   title, so Zen's window can still be called just "Zen Browser"). Tab ids are Zen's, passed back
   as they came. A refused (`{ok: false}`) or unanswered switch focuses nothing.
-- Volume's level is Python's `round()` (half to even) of the sink's volume × 100.
-- The fixture's Bluetooth kinds are `bluetooth/bluez.py` KINDS (Icon -> kind).
