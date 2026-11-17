@@ -5,6 +5,7 @@ mod files;
 mod goldens;
 mod jump;
 mod link;
+mod popup;
 mod remotes;
 mod session;
 pub(super) mod text;
@@ -38,6 +39,8 @@ use crate::util::inotify::Watch;
 use crate::util::inotify::dir_changes;
 use crate::util::send_if_listening;
 use awake::Awake;
+use popup::Popup;
+use popup::Spell;
 use remotes::Effect;
 use remotes::RemoteTail;
 use remotes::Remotes;
@@ -51,6 +54,7 @@ const WATCH_RETRY: Duration = Duration::from_secs(30);
 const SEEN_WHEN_FIRST_NOTICED_DONE_FOR_S: f64 = 30.0 * 60.0;
 const SEEN_FILE_NAME: &str = "claude-seen.json";
 const VSCODE_FALLBACK_ICON: &str = "com.visualstudio.code";
+const PANEL: &str = "claude";
 
 pub(super) struct Claude;
 
@@ -63,6 +67,7 @@ impl Module for Claude {
         vec![
             ("claude.sessions".into(), Kind::List),
             ("claude.summary".into(), Kind::State),
+            ("claude.popup".into(), Kind::State),
         ]
     }
 
@@ -116,6 +121,8 @@ struct Watcher {
     remotes: Remotes,
     vscode_icons: Vec<String>,
     shown: bool,
+    panel_open: bool,
+    popup: Popup,
     rescan_at: Option<Instant>,
     step_at: Option<Instant>,
 }
@@ -123,6 +130,8 @@ struct Watcher {
 impl Watcher {
     fn new(ctx: Ctx) -> anyhow::Result<Watcher> {
         let (exits_tx, exits) = mpsc::unbounded_channel();
+        let popup = Popup::default();
+        ctx.quieters.register(ctx.id, Box::new(popup.quieter()));
         Ok(Watcher {
             paths: paths(),
             dir_watches: Inotify::new()?,
@@ -145,6 +154,8 @@ impl Watcher {
             remotes: Remotes::new(&ctx),
             vscode_icons: vscode_icons(),
             shown: false,
+            panel_open: false,
+            popup,
             rescan_at: None,
             step_at: None,
             ctx,
@@ -154,6 +165,7 @@ impl Watcher {
     async fn run(mut self) -> anyhow::Result<()> {
         let mut shown_rx = self.ctx.shown();
         self.shown = panel_or_tooltip_shown(&shown_rx.borrow());
+        self.panel_open = shown_rx.borrow().contains(PANEL);
         self.watch_dirs();
         self.reload_seen().await;
         self.rescan().await;
@@ -198,6 +210,7 @@ impl Watcher {
                 }
                 changed = shown_rx.changed() => {
                     changed?;
+                    self.panel_shown(shown_rx.borrow().contains(PANEL));
                     let now_shown = panel_or_tooltip_shown(&shown_rx.borrow());
                     if now_shown != self.shown {
                         self.shown = now_shown;
@@ -208,6 +221,18 @@ impl Watcher {
                 cmd = self.ctx.cmd() => self.answer(cmd).await,
             }
         }
+    }
+
+    fn panel_shown(&mut self, open: bool) {
+        if open && !self.panel_open {
+            self.popup.later();
+            self.publish_popup();
+        }
+        self.panel_open = open;
+    }
+
+    fn publish_popup(&self) {
+        self.ctx.state("claude.popup", self.popup.topic(&self.list));
     }
 
     fn rescan_soon(&mut self) {
@@ -432,6 +457,7 @@ impl Watcher {
                 doing: tail.doing,
             })
             .collect();
+        let unnoticed = self.unnoticed(&shown);
         let now = crate::util::now_s();
         self.ctx.list(
             "claude.sessions",
@@ -451,6 +477,30 @@ impl Watcher {
             Vec::new()
         };
         self.follow(working_transcripts);
+        self.notice_asks(&unnoticed).await;
+    }
+
+    async fn notice_asks(&mut self, unnoticed: &[(Session, String)]) {
+        let views = popup::views_of(unnoticed).await;
+        self.popup.notice(&self.list, &views, self.panel_open);
+        self.publish_popup();
+    }
+
+    fn unnoticed(&self, shown: &[view::Shown]) -> Vec<(Session, String)> {
+        if self.panel_open {
+            return Vec::new();
+        }
+        let fresh: Vec<Spell> = self
+            .popup
+            .unnoticed(&self.list)
+            .into_iter()
+            .map(Spell::of)
+            .collect();
+        shown
+            .iter()
+            .filter(|x| fresh.contains(&Spell::of(x.session)))
+            .map(|x| (x.session.clone(), x.title.clone()))
+            .collect()
     }
 
     fn follow(&mut self, wanted: Vec<PathBuf>) {
@@ -477,7 +527,7 @@ impl Watcher {
 }
 
 fn panel_or_tooltip_shown(shown: &Shown) -> bool {
-    shown.contains("claude") || shown.contains("claude.tooltip")
+    shown.contains(PANEL) || shown.contains("claude.tooltip")
 }
 
 fn unseen(session: &Session, seen: &HashMap<String, f64>) -> bool {

@@ -18,6 +18,7 @@ const MOST_ANCESTORS: usize = 32;
 const VERSION_PREFIX_CHARS: usize = 4;
 const PRODUCT_JSON: &str = "resources/app/product.json";
 const OPEN_LINK: &str = "vscode://anthropic.claude-code/open?session=";
+const HYPRLAND_FULLSCREEN_BIT: i64 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Window {
@@ -186,6 +187,58 @@ fn terminal_window(session: &Session, title: &str, windows: &[Value]) -> Option<
     }
     mine.sort_by_key(|w| focus_order(w));
     mine.first().and_then(|w| window_of_value(w))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum InView {
+    Looking,
+    Fullscreen,
+    Elsewhere,
+}
+
+#[must_use]
+pub(super) fn in_view(
+    session: &Session,
+    title: &str,
+    active: &Value,
+    clients: &Value,
+    home: &str,
+) -> InView {
+    let Some(address) = active
+        .get("address")
+        .and_then(Value::as_str)
+        .filter(|address| !address.is_empty())
+    else {
+        return InView::Elsewhere;
+    };
+    let fullscreen = active
+        .get("fullscreen")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    if fullscreen & HYPRLAND_FULLSCREEN_BIT != 0 {
+        return InView::Fullscreen;
+    }
+    let looking = if session.in_vscode() {
+        shows_the_chat(session, title, active, home)
+    } else {
+        clients
+            .as_array()
+            .and_then(|windows| terminal_window(session, title, windows))
+            .is_some_and(|window| window.address == address)
+    };
+    if looking {
+        InView::Looking
+    } else {
+        InView::Elsewhere
+    }
+}
+
+fn shows_the_chat(session: &Session, title: &str, window: &Value, home: &str) -> bool {
+    if !is_vscode(window) || remote_host(window_title(window)) != session.host {
+        return false;
+    }
+    let (folder, tab) = folder_and_tab(window_title(window));
+    folders(&session.cwd, home).contains(&folder) && same_tab(&tab, title)
 }
 
 #[must_use]

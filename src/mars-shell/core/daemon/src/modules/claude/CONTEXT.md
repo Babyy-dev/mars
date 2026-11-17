@@ -106,6 +106,21 @@ dir), the same names the Python used, because scripts read them:
 mars-idle-sleep trusts `claude-busy` only while `mars-core.pid` (or the legacy host's
 `mars-shell.pid`) names a live process.
 
+## The pop-up (`popup.rs`; spec `popup.py`)
+
+- `claude.popup` `{rows: [ids], summary, seq}`: the sessions that started asking (permission or
+  question) since the core started, each ask once: an ask is (id, status time). `seq` counts
+  arrivals (the ui's Clawd waves on a new one). A finished turn gets none (the bar hops).
+- Not put up when the Claude panel is open (it lists them), when the chat is in front of you
+  (VS Code: the focused window's active tab is its chat; a terminal: its window has focus), or
+  over anything fullscreen. Asks already waiting at start are left to the bar.
+- `claude.later` and the panel opening clear the card; a jump that finds the window takes that
+  row off. Clawd stays orange until answered either way.
+- Its quieter drops Claude Code's own notification ("Claude needs your permission/input", from
+  Ghostty or VS Code) when you already know of that kind of session's ask: on the card, or in
+  front of you. Over fullscreen it stays (the center's call). A Claude asking note with no
+  known ask yet is a maybe: the status file can land just after it.
+
 ## Not built
 
-`claude.popup`, the notification hook, the lid toggle's row in the panel.
+The lid toggle's row in the panel.

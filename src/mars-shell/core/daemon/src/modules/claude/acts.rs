@@ -20,7 +20,7 @@ impl Watcher {
         match verb {
             "claude.jump" => self.jump(args).await,
             "claude.mark_seen" => self.mark_seen(args).await,
-            "claude.later" => self.ctx.acting().map(|()| json!({})),
+            "claude.later" => self.later(),
             "claude.lid_awake" => self.arm_lid(args).await,
             _ => Err(CmdError::unknown(format!("no command {verb}"))),
         }
@@ -38,6 +38,8 @@ impl Watcher {
         let Some(window) = self.window_of(&session).await else {
             return Ok(json!({"found": false}));
         };
+        self.popup.went_to(&session);
+        self.publish_popup();
         let focus = format!("hl.dsp.focus({{ window = 'address:{}' }})", window.address);
         if let Err(error) = socket::dispatch(&focus).await {
             log::warn!("focusing {}: {error}", window.address);
@@ -69,6 +71,13 @@ impl Watcher {
         .ok()?;
         self.titles = titles;
         window
+    }
+
+    fn later(&mut self) -> Result<Value, CmdError> {
+        self.ctx.acting()?;
+        self.popup.later();
+        self.publish_popup();
+        Ok(json!({}))
     }
 
     async fn mark_seen(&mut self, args: &Value) -> Result<Value, CmdError> {
