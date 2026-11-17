@@ -136,3 +136,8 @@ panic, a prompt of the fake kind `test` ("right" ends it; anything else is a wro
 act (observe mode), and `hang` (answered only by `release`, after the 300 ms timeout). `count` is
 latest-wins per `target`, as a slider is per control. It registers a quieter for notify:
 "[quiet]" in a summary is shown elsewhere, "[maybe]" isn't sure yet.
+## clicks (clicks/, its own CONTEXT.md)
+
+A sound for every key press and pointer button press, told what to play by `sounds`
+(`clicks.set`). Off by default, and off costs nothing: no thread, library or device.
+

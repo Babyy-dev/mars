@@ -109,6 +109,11 @@ impl Core {
     }
 
     #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.child.as_ref().expect("the core is running").id()
+    }
+
+    #[must_use]
     pub fn log(&self) -> String {
         fs::read_to_string(self.dir.join("core.log")).unwrap_or_default()
     }

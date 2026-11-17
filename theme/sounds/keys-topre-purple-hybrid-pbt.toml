@@ -1,0 +1,14 @@
+name = "Topre purple hybrid, PBT"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-key" = { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 56445, length_ms = 61 }
+
+[variants."x-mars-key"]
+press = [ { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 56445, length_ms = 61 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 57578, length_ms = 83 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 40957, length_ms = 62 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 41924, length_ms = 95 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 76464, length_ms = 70 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 46765, length_ms = 85 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 63009, length_ms = 74 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 44825, length_ms = 89 } ]
+release = [ { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 56556, length_ms = 61 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 57670, length_ms = 67 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 41061, length_ms = 58 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 42019, length_ms = 51 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 76568, length_ms = 58 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 46862, length_ms = 54 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 63112, length_ms = 52 }, { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 44928, length_ms = 50 } ]
+space = { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 87217, length_ms = 86 }
+enter = { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 68507, length_ms = 79 }
+backspace = { path = "soundpacks/keyboard/topre-purple-hybrid-pbt/sound.ogg", start_ms = 33748, length_ms = 74 }

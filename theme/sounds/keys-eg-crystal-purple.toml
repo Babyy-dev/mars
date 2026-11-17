@@ -1,0 +1,14 @@
+name = "Crystal purple switch"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-key" = { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 12072, length_ms = 54 }
+
+[variants."x-mars-key"]
+press = [ { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 12072, length_ms = 53 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 12343, length_ms = 56 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 7697, length_ms = 48 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 7991, length_ms = 48 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 18355, length_ms = 59 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 9408, length_ms = 63 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 13823, length_ms = 61 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 8856, length_ms = 49 } ]
+release = [ { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 12162, length_ms = 28 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 12434, length_ms = 26 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 7780, length_ms = 30 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 8074, length_ms = 32 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 18452, length_ms = 27 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 9508, length_ms = 29 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 13918, length_ms = 32 }, { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 8942, length_ms = 30 } ]
+space = { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 22517, length_ms = 66 }
+enter = { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 15363, length_ms = 63 }
+backspace = { path = "soundpacks/keyboard/eg-crystal-purple/purple.ogg", start_ms = 5581, length_ms = 56 }

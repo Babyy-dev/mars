@@ -1,0 +1,14 @@
+name = "Blue switch, PBT"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-key" = { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 28970, length_ms = 73 }
+
+[variants."x-mars-key"]
+press = [ { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 28970, length_ms = 73 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 29470, length_ms = 63 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 21012, length_ms = 79 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 21518, length_ms = 70 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 38573, length_ms = 59 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 23988, length_ms = 54 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 31907, length_ms = 61 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 22994, length_ms = 51 } ]
+release = [ { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 29043, length_ms = 82 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 29534, length_ms = 85 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 21091, length_ms = 96 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 21634, length_ms = 52 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 38666, length_ms = 60 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 24103, length_ms = 81 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 31991, length_ms = 67 }, { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 23104, length_ms = 60 } ]
+space = { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 49637, length_ms = 93 }
+enter = { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 34279, length_ms = 84 }
+backspace = { path = "soundpacks/keyboard/cherrymx-blue-pbt/sound.ogg", start_ms = 16928, length_ms = 61 }

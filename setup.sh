@@ -252,6 +252,12 @@ stow -R ghostty
 d=~/.config/systemd/user/xdg-desktop-portal-hyprland.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
+# mars-core's key and click stream keeps the volume core gives it (mars-core.conf there), and
+# other programs may add their own PipeWire client files, so the folder stays real.
+mkdir -p ~/.config/pipewire/client.conf.d
+# ~/.config/mars holds the theme mars-theme writes and the shell's settings beside the
+# night light's schedule, so it stays a real folder too.
+mkdir -p ~/.config/mars
 stow -R mars
 killall -SIGUSR2 ghostty
 
@@ -321,14 +327,14 @@ systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.serv
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
   mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-core.service \
   mars-ui.service mars-legacy.service mars-swaybg.service mars-dictate.service
+# the night light reads its schedule again on SIGHUP
+changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight
 # it reads its key table at start
 if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
   systemctl --user try-restart mars-fn-keys.service
 fi
 # the Sound panel's effects run beside PipeWire, one chain for the output and one for the
 # microphone; mars-core writes them, and without one its service doesn't start
-# the night light reads its schedule again on SIGHUP
-changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight
 systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
     mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
     mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
@@ -356,12 +362,6 @@ if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-direc
   localsearch reset --filesystem
 fi
 
-# No window buttons in GTK apps: windows tile, and SUPER+W closes them. (libadwaita
-# reads this setting; gtk/.config/gtk-*/settings.ini says the same for the rest.)
-[ "$(gsettings get org.gnome.desktop.wm.preferences button-layout)" = "'appmenu:'" ] ||
-  gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'
-
-# blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
 # GTK apps' event sounds come from the sound theme mars-core applies in
 # ~/.local/share/sounds/mars (it inherits freedesktop, so a missing folder still sounds).
 # GTK on Wayland reads these through the settings portal; settings.ini says the same.
@@ -370,6 +370,12 @@ fi
 [ "$(gsettings get org.gnome.desktop.sound event-sounds)" = true ] ||
   gsettings set org.gnome.desktop.sound event-sounds true
 
+# No window buttons in GTK apps: windows tile, and SUPER+W closes them. (libadwaita
+# reads this setting; gtk/.config/gtk-*/settings.ini says the same for the rest.)
+[ "$(gsettings get org.gnome.desktop.wm.preferences button-layout)" = "'appmenu:'" ] ||
+  gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'
+
+# blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
 # autostart is off (mars/.config/autostart): stop one an old blueberry window left running
 pkill -x blueberry-tray
 
@@ -495,15 +501,15 @@ if [ "$running" = "$installed" ]; then
   # "--daemon" launchers are single-instance; others are checked first.
   grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
     name=${cmd%% *}
+  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
+  # screen's colour keeps it
+  pkill -x hyprsunset
     case $cmd in
       *--daemon*) ;;
       *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
     esac
     hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
   done
-  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
-  # screen's colour keeps it
-  pkill -x hyprsunset
 fi
 
 # The chosen shell, the other stopped: the first time, that's the new one taking over from

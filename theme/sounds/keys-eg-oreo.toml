@@ -1,0 +1,14 @@
+name = "Oreo switch"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-key" = { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 11171, length_ms = 54 }
+
+[variants."x-mars-key"]
+press = [ { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 11171, length_ms = 54 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 11462, length_ms = 60 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 6823, length_ms = 56 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 7112, length_ms = 55 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 17767, length_ms = 54 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 8623, length_ms = 55 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 13014, length_ms = 54 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 8012, length_ms = 59 } ]
+release = [ { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 11242, length_ms = 38 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 11538, length_ms = 44 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 6898, length_ms = 38 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 7177, length_ms = 45 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 17826, length_ms = 49 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 8686, length_ms = 48 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 13084, length_ms = 38 }, { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 8088, length_ms = 42 } ]
+space = { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 24626, length_ms = 71 }
+enter = { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 14603, length_ms = 58 }
+backspace = { path = "soundpacks/keyboard/eg-oreo/oreo.ogg", start_ms = 4991, length_ms = 65 }

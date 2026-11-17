@@ -1,0 +1,12 @@
+name = "Wooden"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-click" = { path = "soundpacks/mouse/wooden/wooden.mp3", start_ms = 530, length_ms = 40 }
+
+[variants."x-mars-click"]
+press = [ { path = "soundpacks/mouse/wooden/wooden.mp3", start_ms = 530, length_ms = 40 } ]
+release = [ { path = "soundpacks/mouse/wooden/wooden.mp3", start_ms = 783, length_ms = 23 } ]
+right = { path = "soundpacks/mouse/wooden/wooden.mp3", start_ms = 530, length_ms = 40 }

@@ -1,0 +1,12 @@
+name = "Ping"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-click" = { path = "soundpacks/mouse/ping/ping.mp3", start_ms = 47, length_ms = 37 }
+
+[variants."x-mars-click"]
+press = [ { path = "soundpacks/mouse/ping/ping.mp3", start_ms = 47, length_ms = 37 } ]
+release = [ { path = "soundpacks/mouse/ping/ping.mp3", start_ms = 151, length_ms = 26 } ]
+right = { path = "soundpacks/mouse/ping/ping.mp3", start_ms = 263, length_ms = 32 }

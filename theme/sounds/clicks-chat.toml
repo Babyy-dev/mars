@@ -1,0 +1,12 @@
+name = "Chat"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-click" = { path = "soundpacks/mouse/chat/chat.mp3", start_ms = 43, length_ms = 103 }
+
+[variants."x-mars-click"]
+press = [ { path = "soundpacks/mouse/chat/chat.mp3", start_ms = 43, length_ms = 103 } ]
+release = [ { path = "soundpacks/mouse/chat/chat.mp3", start_ms = 178, length_ms = 321 } ]
+right = { path = "soundpacks/mouse/chat/chat.mp3", start_ms = 43, length_ms = 103 }

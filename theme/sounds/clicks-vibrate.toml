@@ -1,0 +1,12 @@
+name = "Vibrate"
+repo = "hainguyents13/mechvibes"
+commit = "16afce45bd7cf12be399e2d1a8d20f221067f534"
+license = "MIT"
+
+[sounds]
+"x-mars-click" = { path = "soundpacks/mouse/vibrate/vibrate.mp3", start_ms = 99, length_ms = 188 }
+
+[variants."x-mars-click"]
+press = [ { path = "soundpacks/mouse/vibrate/vibrate.mp3", start_ms = 99, length_ms = 188 } ]
+release = [ { path = "soundpacks/mouse/vibrate/vibrate.mp3", start_ms = 377, length_ms = 256 } ]
+right = { path = "soundpacks/mouse/vibrate/vibrate.mp3", start_ms = 99, length_ms = 188 }

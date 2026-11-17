@@ -1,0 +1,14 @@
+name = "Buckling spring"
+repo = "zevv/bucklespring"
+commit = "43274ed8bca545fde585d73d89086bf9ae5ed1d0"
+license = "GPL-2.0-only"
+
+[sounds]
+"x-mars-key" = "wav/1e-0.wav"
+
+[variants."x-mars-key"]
+press = [ { path = "wav/1e-0.wav" }, { path = "wav/1f-0.wav" }, { path = "wav/12-0.wav" }, { path = "wav/13-0.wav" }, { path = "wav/31-0.wav" }, { path = "wav/18-0.wav" }, { path = "wav/24-0.wav" }, { path = "wav/16-0.wav" } ]
+release = [ { path = "wav/1e-1.wav" }, { path = "wav/1f-1.wav" }, { path = "wav/12-1.wav" }, { path = "wav/13-1.wav" }, { path = "wav/31-1.wav" }, { path = "wav/18-1.wav" }, { path = "wav/24-1.wav" }, { path = "wav/16-1.wav" } ]
+space = { path = "wav/39-0.wav" }
+enter = { path = "wav/1c-0.wav" }
+backspace = { path = "wav/0e-0.wav" }
