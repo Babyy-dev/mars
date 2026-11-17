@@ -10,6 +10,11 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use zbus::zvariant::{SerializeDict, Type};
 
+/// Who got one of our messages: (id, name, delivered, read, played; s, 0 not yet).
+pub type Receipt = (String, String, i64, i64, i64);
+/// The oldest message we hold of a chat: (id, from me, time).
+pub type Oldest = (String, bool, i64);
+
 /// One chat as the shell lists it.
 #[derive(Debug, Clone, Default, PartialEq, SerializeDict, Type)]
 #[zvariant(signature = "a{sv}")]
@@ -775,7 +780,7 @@ impl Store {
 
     /// Who got one of our messages: (id, name, delivered, read, played; s, 0 not yet), the
     /// latest readers first.
-    pub fn receipts(&self, chat: &str, message: &str) -> Result<Vec<(String, String, i64, i64, i64)>> {
+    pub fn receipts(&self, chat: &str, message: &str) -> Result<Vec<Receipt>> {
         let db = self.db.lock().unwrap();
         let sql = concat!(
             "SELECT r.who, r.delivered, r.read, r.played, ", known!("r.who"),
@@ -1527,7 +1532,7 @@ impl Store {
     }
 
     /// How many messages of a chat we hold, and the oldest as (id, from me, time).
-    pub fn oldest(&self, chat: &str) -> Result<(u32, Option<(String, bool, i64)>)> {
+    pub fn oldest(&self, chat: &str) -> Result<(u32, Option<Oldest>)> {
         let db = self.db.lock().unwrap();
         let count = db.query_row("SELECT COUNT(*) FROM messages WHERE chat = ?1", params![chat], |row| row.get(0))?;
         let oldest = db

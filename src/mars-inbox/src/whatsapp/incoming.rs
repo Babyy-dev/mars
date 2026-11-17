@@ -203,7 +203,7 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
             (ts + lasts, format!("{who} pinned a message"))
         };
         let _ = wa.store.set_pin(&chat, target, until, ts);
-        return super::pins::tell(wa, &chat, &ctx.info.id.to_string(), ts, &said).await;
+        return super::pins::tell(wa, &chat, ctx.info.id.as_ref(), ts, &said).await;
     }
     if let Some(update) = base.poll_update_message.as_option() {
         let ts_ms = ctx.info.timestamp.timestamp_millis();
@@ -643,7 +643,7 @@ pub async fn on_event(wa: &Arc<Wa>, client: &Arc<Client>, event: &Event) {
                     };
                     let at = receipt.timestamp.timestamp();
                     for id in &receipt.message_ids {
-                        let _ = wa.store.add_receipt(&chat, &id.to_string(), &who, what, at);
+                        let _ = wa.store.add_receipt(&chat, id.as_ref(), &who, what, at);
                     }
                     // In a group one member's receipt isn't everyone's: read once all have.
                     let size = if group && what != status::DELIVERED { mentions::group_size(wa, &chat).await } else { None };

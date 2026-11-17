@@ -150,7 +150,7 @@ pub async fn members(wa: &Wa, chat: &str) -> Result<Vec<(String, String)>> {
         .await
         .map_err(|_| anyhow!("the group's members didn't come"))?
         .map_err(|e| anyhow!("{e}"))?;
-    let mine = own(&client);
+    let mine = own(client);
     let mut found = Vec::new();
     for member in &meta.participants {
         if mine.iter().any(|own| own == member.jid.user_base()) {
@@ -163,7 +163,7 @@ pub async fn members(wa: &Wa, chat: &str) -> Result<Vec<(String, String)>> {
         {
             let _ = wa.store.set_alias(&number.to_non_ad_string(), &id);
         }
-        let named = wa.store.name_of(&wa.canon_str(&client, &id).await, "", true);
+        let named = wa.store.name_of(&wa.canon_str(client, &id).await, "", true);
         found.push((id, named));
     }
     // "~ their own" and bare numbers after the names you saved

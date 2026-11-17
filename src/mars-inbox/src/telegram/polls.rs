@@ -72,7 +72,8 @@ fn apply(raw: &mut tl::types::Message, poll: Option<tl::enums::Poll>, results: t
             .results
             .iter()
             .flatten()
-            .filter_map(|tl::enums::PollAnswerVoters::Voters(v)| v.chosen.then(|| v.option.clone()))
+            .filter(|&tl::enums::PollAnswerVoters::Voters(v)| v.chosen)
+            .map(|tl::enums::PollAnswerVoters::Voters(v)| v.option.clone())
             .collect();
         for tl::enums::PollAnswerVoters::Voters(v) in new.results.iter_mut().flatten() {
             v.chosen = chosen.contains(&v.option);

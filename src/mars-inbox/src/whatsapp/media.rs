@@ -273,10 +273,9 @@ fn sidecar_of(message: &wa::Message) -> Option<stream::Sidecar> {
     let base = message.get_base_message();
     let (part, tags): (&dyn Downloadable, Option<&[u8]>) = if let Some(m) = base.video_message.as_option() {
         (m, m.streaming_sidecar.as_deref())
-    } else if let Some(m) = base.audio_message.as_option() {
-        (m, m.streaming_sidecar.as_deref())
     } else {
-        return None;
+        let m = base.audio_message.as_option()?;
+        (m, m.streaming_sidecar.as_deref())
     };
     stream::Sidecar::new(part.media_key()?, part.app_info(), tags?)
 }

@@ -54,7 +54,7 @@ pub async fn on_post(wa: &Arc<Wa>, client: &Arc<Client>, info: &MessageInfo, mes
     if let Some(alt) = source.sender_alt.as_ref().filter(|alt| alt.is_pn() && source.sender.is_lid()) {
         let _ = wa.store.set_alias(&alt.to_non_ad_string(), &sender);
     }
-    if keep(wa, &info.id.to_string(), &sender, &info.push_name, source.is_from_me, ts, message) {
+    if keep(wa, info.id.as_ref(), &sender, &info.push_name, source.is_from_me, ts, message) {
         let id = info.id.to_string();
         // a photo is fetched now, as the phone does: there when the post is looked at
         if media::fetch_unasked(message) {

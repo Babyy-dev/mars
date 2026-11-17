@@ -167,10 +167,11 @@ impl Wa {
     /// The account's other ids for a chat seen under `alt`: fold them into `chat`.
     async fn fold(&self, chat: &str, alt: Option<&Jid>) {
         let Some(alt) = alt.map(|jid| jid.to_non_ad_string()) else { return };
-        if alt != chat && !is_group(chat) {
-            if let Err(e) = self.store.merge_chat(&alt, chat) {
-                warn!("merging {alt} into {chat}: {e}");
-            }
+        if alt != chat
+            && !is_group(chat)
+            && let Err(e) = self.store.merge_chat(&alt, chat)
+        {
+            warn!("merging {alt} into {chat}: {e}");
         }
     }
 

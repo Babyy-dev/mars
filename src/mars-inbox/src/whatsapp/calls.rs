@@ -192,10 +192,11 @@ async fn moved_to(wa: &Arc<Wa>, handle: &CallHandle, state: &str) {
     if !wa.calls.set_state(handle.call_id(), state) {
         return;
     }
-    if state == "active" && wa.calls.info().muted {
-        if let Err(e) = handle.set_muted(true).await {
-            warn!("telling them we're muted: {e}");
-        }
+    if state == "active"
+        && wa.calls.info().muted
+        && let Err(e) = handle.set_muted(true).await
+    {
+        warn!("telling them we're muted: {e}");
     }
     // (a video call that came on with our camera switched off: they see it off)
     if state == "active"
@@ -288,7 +289,7 @@ fn watch(wa: Arc<Wa>, handle: CallHandle) {
                     begun |= phase.is_some();
                     let group = handle.group_state().is_some();
                     ticks += 1;
-                    if group && ticks % 12 == 0 {  // (every ~5 s)
+                    if group && ticks.is_multiple_of(12) {  // (every ~5 s)
                         log::debug!("call {id}: media {:?}", handle.media_stats());
                     }
                     let state = match phase {

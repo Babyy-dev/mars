@@ -53,7 +53,7 @@ async fn sent(wa: &Wa, chat: &str, message: wa::Message, kind: &str, text: &str)
     let client = wa.client()?;
     let to: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
     let raw = codec::message_to_vec(&message);
-    let result = send_in(wa, &client, chat, to, message).await?;
+    let result = send_in(wa, client, chat, to, message).await?;
     let id = result.message_id.to_string();
     let kept = Message {
         chat,

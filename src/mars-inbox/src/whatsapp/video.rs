@@ -33,6 +33,9 @@ use crate::screen::Screen;
 use whatsapp_rust::voip::{VideoFrame, VideoSink, VideoSource};
 use whatsapp_rust::wacore::voip::h264::{AnnexBAuSplitter, au_has_idr};
 
+/// In a group call, whose pictures are where now: (their id, the pipe, quarter turns).
+pub type OnGroup = Box<dyn Fn(Vec<(String, String, u8)>) + Send>;
+
 pub const FPS: u32 = 15;
 const WIDTH: u32 = 960;
 const HEIGHT: u32 = 540;
@@ -188,7 +191,7 @@ impl Video {
         on_turned: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
         on_flow: Arc<dyn Fn() + Send + Sync>,
-        on_group: Box<dyn Fn(Vec<(String, String, u8)>) + Send>,
+        on_group: OnGroup,
     ) -> Arc<Video> {
         Self::with_keys(on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Systemd)
     }
@@ -198,7 +201,7 @@ impl Video {
         on_turned: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
         on_flow: Arc<dyn Fn() + Send + Sync>,
-        on_group: Box<dyn Fn(Vec<(String, String, u8)>) + Send>,
+        on_group: OnGroup,
         keys: Keys,
     ) -> Arc<Video> {
         let (theirs_path, ours_path) = pipe_paths();

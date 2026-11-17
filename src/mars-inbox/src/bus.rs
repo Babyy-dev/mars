@@ -45,7 +45,7 @@ use zbus::fdo::{self, RequestNameFlags};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedValue, Value};
 
-use crate::store::{Chat, Shown, Store};
+use crate::store::{Chat, Receipt, Shown, Store};
 
 const PATH: &str = "/org/mars/Inbox";
 
@@ -240,7 +240,7 @@ pub trait Backend: Send + Sync + 'static {
         Box::pin(async { bail!("this service can't share places") })
     }
     /// Who got one of our messages and when: (id, name, delivered, read, played; s, 0 not yet).
-    fn message_info<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, Vec<(String, String, i64, i64, i64)>> {
+    fn message_info<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, Vec<Receipt>> {
         Box::pin(async { Ok(Vec::new()) })
     }
     // Status: posts are messages of the chat "status@broadcast" (ListMessages, Message,

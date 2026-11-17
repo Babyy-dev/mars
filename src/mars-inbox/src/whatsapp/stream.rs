@@ -48,7 +48,7 @@ pub struct Sidecar {
 
 impl Sidecar {
     pub fn new(media_key: &[u8], media_type: MediaType, tags: &[u8]) -> Option<Self> {
-        if tags.is_empty() || tags.len() % TAG != 0 {
+        if tags.is_empty() || !tags.len().is_multiple_of(TAG) {
             return None;
         }
         let (iv, key, mac_key) = DownloadUtils::get_media_keys(media_key, media_type).ok()?;
