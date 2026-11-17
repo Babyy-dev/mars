@@ -16,7 +16,7 @@ Rectangle {
     StageLabel {
         id: words
         anchors.centerIn: parent
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         font.weight: Font.DemiBold
         text: label.text
     }

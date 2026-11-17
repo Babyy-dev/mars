@@ -49,7 +49,7 @@ Item {
         visible: button.text !== ""
         text: button.text
         color: button.accent ? Theme.accent : Theme.fg
-        font.pixelSize: button.textSize
+        size: button.textSize
         font.weight: Font.Bold
     }
     Count {

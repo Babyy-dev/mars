@@ -72,6 +72,7 @@ qt_add_qml_module(mars-ui
         src/motion/spring.h src/motion/spring.cpp src/motion/springmath.cpp
         src/design/theme.h src/design/theme.cpp
         src/design/wallclock.h src/design/wallclock.cpp
+        src/design/textzoom.h src/design/textzoom.cpp
         src/design/clawd.h src/design/clawd.cpp
         src/design/arc.h src/design/arc.cpp
         src/design/icons.h src/design/icons.cpp

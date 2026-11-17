@@ -29,7 +29,7 @@ Item {
             role: "strong"
             text: lead.message.who ?? lead.message.name ?? ""
             elide: Text.ElideRight
-            font.pixelSize: Tokens.secondary
+            size: Tokens.secondary
             color: lead.chatView.inkOf(lead.message)
         }
         QuoteLine {

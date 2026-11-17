@@ -117,7 +117,7 @@ Column {
                         width: parent.width - x
                         text: hit.modelData.words ?? ""
                         textFormat: Text.StyledText
-                        font.pixelSize: Tokens.secondary
+                        size: Tokens.secondary
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         maximumLineCount: Tokens.historyLines
                         elide: Text.ElideRight

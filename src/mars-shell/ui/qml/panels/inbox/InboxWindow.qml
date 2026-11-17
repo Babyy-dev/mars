@@ -134,6 +134,16 @@ AppWindow {
         })
     }
     function stepBack(): bool {
+    function zoomText(by: int): void {
+        const steps = by === 0 ? 0 : Math.round((keys.TextZoom.factor - 1) / Tokens.textZoomStep) + by
+        keys.TextZoom.factor = 1 + Math.max(-Tokens.textZoomStepsDown, Math.min(Tokens.textZoomStepsUp, steps)) * Tokens.textZoomStep
+    }
+    function zoomStepOf(key: int): var {
+        return key === Qt.Key_Plus || key === Qt.Key_Equal ? 1
+             : key === Qt.Key_Minus || key === Qt.Key_Underscore ? -1
+             : key === Qt.Key_0 ? 0
+             : null
+    }
         if (!archived && searchText !== "") {
             side.clearSearch()
         } else if (chosen && thread.stepBack()) {
@@ -179,9 +189,13 @@ AppWindow {
         Keys.onPressed: event => {
             if (statusComposer.visible || statusViewer.visible)
                 return
-            if (event.key === Qt.Key_Escape)
+            const zoomStep = event.modifiers & Qt.ControlModifier ? inbox.zoomStepOf(event.key) : null
+            if (zoomStep !== null) {
+                inbox.zoomText(zoomStep)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Escape) {
                 event.accepted = inbox.stepBack()
-            else if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier) && inbox.chosen) {
+            } else if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier) && inbox.chosen) {
                 thread.openFind()
                 event.accepted = true
             }

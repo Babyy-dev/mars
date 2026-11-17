@@ -30,7 +30,7 @@ Column {
         topPadding: choice.nameAbove
         bottomPadding: choice.nameBelow
         text: choice.name
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         color: choice.chosen ? Theme.fg : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
     }
 

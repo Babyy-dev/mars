@@ -73,7 +73,7 @@ FocusScope {
             selectionColor: Tokens.selection
             selectedTextColor: Theme.fg
             font.family: Tokens.fontText
-            font.pixelSize: Tokens.body
+            font.pixelSize: Math.round(Tokens.body * TextZoom.factor)
             font.weight: Tokens.weight
             renderType: Text.NativeRendering
             selectByMouse: true

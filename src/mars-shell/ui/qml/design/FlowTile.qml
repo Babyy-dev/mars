@@ -25,7 +25,7 @@ ShaderEffect {
         width: tile.width - 2 * tile.textInset
         StageLabel {
             width: parent.width
-            font.pixelSize: Tokens.heroText
+            size: Tokens.heroText
             font.weight: Font.Bold
             text: tile.title
         }
@@ -33,7 +33,7 @@ ShaderEffect {
             width: parent.width
             visible: text !== ""
             quiet: true
-            font.pixelSize: Tokens.secondary
+            size: Tokens.secondary
             text: tile.sub
         }
     }

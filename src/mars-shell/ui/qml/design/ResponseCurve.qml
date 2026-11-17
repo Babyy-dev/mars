@@ -183,7 +183,7 @@ Item {
             y: graph.height - implicitHeight
             text: freq < 1000 ? freq : (freq / 1000) + "k"
             num: true
-            font.pixelSize: Tokens.caption
+            size: Tokens.caption
             color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
         }
     }

@@ -71,7 +71,7 @@ Nudge {
                 y: tile.labelAbove
                 width: parent.width - 2 * tile.labelPad
                 elide: Text.ElideRight
-                font.pixelSize: Tokens.caption
+                size: Tokens.caption
                 text: tile.name
             }
         }

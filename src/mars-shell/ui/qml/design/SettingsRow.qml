@@ -118,7 +118,7 @@ Item {
             visible: row.emojiLead
             text: row.lead
             font.family: Tokens.fontEmoji
-            font.pixelSize: row.flagSize * Tokens.emojiScale
+            size: row.flagSize * Tokens.emojiScale
         }
         Icon {
             id: leadIcon
@@ -178,7 +178,7 @@ Item {
                 text: row.sub
                 elide: Text.ElideRight
                 num: row.subNum
-                font.pixelSize: Tokens.secondary
+                size: Tokens.secondary
                 color: row.subError ? Theme.red : row.subTone === "attention" ? Theme.orange : row.subTone === "accent" ? Theme.accent : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
             }
         }

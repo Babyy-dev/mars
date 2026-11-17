@@ -44,7 +44,7 @@ Item {
         y: line.above + line.padY
         width: Math.min(implicitWidth, line.maxWidth - 2 * line.padX)
         text: line.text
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         font.weight: line.unread ? Font.DemiBold : Tokens.weight
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

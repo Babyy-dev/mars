@@ -71,14 +71,14 @@ Item {
         x: 3
         y: graph.height - implicitHeight
         text: "in"
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
     }
     Txt {
         x: 3
         y: 0
         text: "out"
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
     }
 }

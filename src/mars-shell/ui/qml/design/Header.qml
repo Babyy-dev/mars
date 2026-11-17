@@ -17,7 +17,7 @@ Item {
         y: header.first ? 0 : header.above
         height: Math.max(header.boxed ? 24 : 0, implicitHeight)
         text: header.text
-        font.pixelSize: Tokens.secondary
+        size: Tokens.secondary
         font.weight: Font.DemiBold
         color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
     }

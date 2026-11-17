@@ -104,7 +104,7 @@ FocusScope {
             selectionColor: Tokens.selection
             selectedTextColor: Theme.fg
             font.family: field.mono ? Tokens.fontMono : Tokens.fontText
-            font.pixelSize: field.big ? Tokens.heroText : Tokens.body
+            font.pixelSize: Math.round((field.big ? Tokens.heroText : Tokens.body) * TextZoom.factor)
             font.weight: Tokens.weight
             renderType: Text.NativeRendering
             echoMode: field.password && !field.revealed ? TextInput.Password : TextInput.Normal

@@ -137,7 +137,7 @@ Reveal {
                                     visible: (plainLine.modelData.sub ?? "") !== ""
                                     width: parent.width
                                     text: plainLine.modelData.sub ?? ""
-                                    font.pixelSize: Tokens.caption
+                                    size: Tokens.caption
                                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     color: Theme.alpha(Theme.fg, Tokens.lyricsPlainAlpha)
                                 }

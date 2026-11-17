@@ -44,7 +44,7 @@ Rectangle {
         visible: badge.label !== ""
         text: badge.label
         role: "strong"
-        font.pixelSize: Tokens.secondary
+        size: Tokens.secondary
         color: badge.on ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
     }
     HoverHandler {

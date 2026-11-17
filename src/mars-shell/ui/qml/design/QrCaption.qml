@@ -11,7 +11,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         topPadding: Tokens.subLeadGap
         font.family: Tokens.fontMono
-        font.pixelSize: Tokens.title
+        size: Tokens.title
         color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
         text: caption.password
     }

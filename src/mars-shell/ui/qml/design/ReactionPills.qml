@@ -39,7 +39,7 @@ Flow {
                 anchors.centerIn: parent
                 num: true
                 text: pill.modelData.count > 1 ? `${pill.modelData.emoji} ${pill.modelData.count}` : pill.modelData.emoji
-                font.pixelSize: Tokens.secondary
+                size: Tokens.secondary
                 color: pill.mine ? Theme.fg : Theme.alpha(Theme.fg, pills.wordsAlpha)
             }
             HoverHandler {

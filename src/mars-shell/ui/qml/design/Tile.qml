@@ -58,7 +58,7 @@ Nudge {
                 visible: tile.text !== ""
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: tile.text
-                font.pixelSize: Tokens.caption
+                size: Tokens.caption
                 color: tile.chosen ? Theme.bg : Theme.fg
             }
         }

@@ -293,6 +293,9 @@ QtObject {
     readonly property int inboxPage: 80
     readonly property int chatAvatar: 44
     readonly property int inboxVacancyAbove: 28
+    readonly property real textZoomStep: 0.1
+    readonly property int textZoomStepsDown: 2
+    readonly property int textZoomStepsUp: 6
     readonly property int inboxVacancySide: 16
     readonly property int chatRowPad: 10
     readonly property int chatAvatarGap: 12

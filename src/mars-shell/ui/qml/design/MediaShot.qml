@@ -97,7 +97,7 @@ Item {
             num: true
             text: shot.progress
             color: "white"
-            font.pixelSize: shot.progressText
+            size: shot.progressText
             font.weight: Font.DemiBold
         }
     }
@@ -127,7 +127,7 @@ Item {
             anchors.centerIn: parent
             text: shot.more
             color: "white"
-            font.pixelSize: shot.moreText
+            size: shot.moreText
             font.weight: Font.DemiBold
         }
     }

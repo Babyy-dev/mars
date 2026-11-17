@@ -51,7 +51,7 @@ Item {
                             width: parent.width - when.width - Tokens.pad
                             role: "strong"
                             text: hit.modelData.chat_name ?? ""
-                            font.pixelSize: Tokens.secondary
+                            size: Tokens.secondary
                             elide: Text.ElideRight
                         }
                         Txt {
@@ -66,7 +66,7 @@ Item {
                         width: parent.width
                         topPadding: Tokens.messageRunGap
                         text: hit.modelData.words ?? ""
-                        font.pixelSize: Tokens.secondary
+                        size: Tokens.secondary
                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                         maximumLineCount: Tokens.historyLines
                         elide: Text.ElideRight

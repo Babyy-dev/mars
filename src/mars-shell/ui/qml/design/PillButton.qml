@@ -47,7 +47,7 @@ Nudge {
             }
             Txt {
                 text: pill.text
-                font.pixelSize: pill.large ? Tokens.body : Tokens.caption
+                size: pill.large ? Tokens.body : Tokens.caption
                 font.weight: pill.kind !== "" ? Font.DemiBold : Tokens.weight
                 color: pill.kind !== "" || pill.active ? Theme.bg : Theme.fg
             }

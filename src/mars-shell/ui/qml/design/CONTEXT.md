@@ -25,8 +25,7 @@ spec. Numbers here were measured against today's GTK pixels unless the note says
   slides on SNAP and stretches `switchSquish` px under the finger. `switchColorMs` 200 is the track.
 - `releaseMs` and `warmAfterMs` come from the memory policy below ("Memory (PanelSlot)").
 - `beatMs` 600 is today's recording dot (`STATE_MS * 4` in bar/panel.py).
-- `shadowArt`, `shadowArtLow`, `scrimBlur` and `pillBorderAlpha` are unused until the media and
-  inbox panels are ported (P3d, P3e). They are ported from tokens.py.
+- `scrimBlur` and `pillBorderAlpha` are ported from tokens.py and not used yet.
 
 ## Reduced motion
 
@@ -50,16 +49,15 @@ PopIn grows all at once, Arrive starts at full size, Marquee stops and elides.
   one of the room-openers DESIGN-RULES allows.
 - Presence draws its content as one cached texture while it moves, as the Python drew a picture:
   re-rasterising text at every scale costs frames and memory. The texture spans `shadowRoom`
-  around the card, because a layer only holds its item's rect: a Glass shadow outside it was
-  cut off while moving and appeared once the card settled. GTK's picture held the shadow. It snaps into place once within
-  half a pixel and slow, because the springs' tail would keep the texture up ~300 ms longer.
+  around the card, because a layer only holds its item's rect: a Glass shadow outside it was cut
+  off while moving and appeared once the card settled. GTK's picture held the shadow. It snaps
+  into place once within half a pixel and slow, as the springs' tail would keep it up ~300 ms longer.
   The compositor's blur stays on while it enters and while leaving until half faded
   (motion.py's stand-ins); BlurArea reads `blurGate`.
 - The Marquee is the one motion not on the frame clock: constant speed reads as text moving past
   (a spring wouldn't). It steps whole device pixels on a timer (~45 a second at scale 1.6), timed
   from the clock so a late timer doesn't slow it, and only while running and on screen.
-- Keyboard selection is drawn instantly (ListRow, Menu rows, the emoji grid); only the hover fill
-  under it tints over `stateMs`.
+- Keyboard selection is drawn instantly (ListRow, Menu rows, the emoji grid); only the hover fill under it tints (`stateMs`).
 
 ## Menu (menu.py)
 
@@ -258,8 +256,7 @@ is decided on its first moving event, as GTK's capture-phase controller did: sid
 `fingersTurn`) pages, anything else goes on as `scrolled` to the page, where `Zoomable` zooms on
 a vertical stroke (1.25 per 20 px) or pans once zoomed (from the first event on, as Stage did).
 The Pager owns the only wheel there, on an item above the pages; it takes every event (see
-"Wheels"). A mouse wheel
-has no scroll phase: tilted sideways it turns, rolled it zooms at the pointer. Zoom keeps the point
+"Wheels"). A mouse wheel has no scroll phase: tilted sideways it turns, rolled it zooms at the pointer. Zoom keeps the point
 under the pointer (or pinch centre) still, and a zoomed picture never shows past its own edges
 (`fitted` is its size at zoom 1). Side pages are disabled, so they take no input while shown.
 

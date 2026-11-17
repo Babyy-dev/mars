@@ -110,7 +110,7 @@ QtObject {
                 y: tip.padY + box.hairline
                 width: Math.min(implicitWidth, tip.widestChars * metrics.averageCharacterWidth)
                 text: tip.text
-                font.pixelSize: Tokens.secondary
+                size: Tokens.secondary
                 wrapMode: Text.Wrap
                 maximumLineCount: tip.mostLines
                 elide: Text.ElideRight

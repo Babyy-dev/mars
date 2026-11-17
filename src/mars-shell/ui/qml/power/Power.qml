@@ -79,7 +79,7 @@ Popover {
                     horizontalAlignment: Text.AlignHCenter
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: Tokens.fontMono
-                    font.pixelSize: Tokens.powerGlyphSize
+                    size: Tokens.powerGlyphSize
                     text: power.batteryState.panel_glyph ?? ""
                 }
                 Column {

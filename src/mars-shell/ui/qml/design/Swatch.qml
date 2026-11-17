@@ -38,7 +38,7 @@ Nudge {
             id: label
             visible: swatch.labelled
             anchors.centerIn: parent
-            font.pixelSize: Tokens.secondary
+            size: Tokens.secondary
             font.weight: Font.Medium
             text: swatch.text
         }

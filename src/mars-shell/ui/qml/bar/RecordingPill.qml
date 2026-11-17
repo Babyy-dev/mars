@@ -44,7 +44,7 @@ Reveal {
                     color: Theme.bg
                     num: true
                     font.family: Tokens.fontMono
-                    font.pixelSize: Tokens.secondary
+                    size: Tokens.secondary
                     font.weight: Font.Bold
                 }
             }

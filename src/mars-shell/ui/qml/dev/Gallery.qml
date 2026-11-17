@@ -148,7 +148,7 @@ Popover {
             padded: true
             width: 300
             height: 120
-            Txt { anchors.centerIn: parent; text: "A frosted sheet"; font.pixelSize: Tokens.headline }
+            Txt { anchors.centerIn: parent; text: "A frosted sheet"; size: Tokens.headline }
         }
     }
 

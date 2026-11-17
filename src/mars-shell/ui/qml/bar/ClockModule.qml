@@ -22,12 +22,12 @@ Item {
         spacing: Tokens.controlGap
         Txt {
             height: parent.height
-            font.pixelSize: Tokens.secondary
+            size: Tokens.secondary
             text: Clock.format("%a %-d %b", Clock.minute)
         }
         Txt {
             height: parent.height
-            font.pixelSize: Tokens.secondary
+            size: Tokens.secondary
             num: true
             text: Clock.format("%H:%M", Clock.minute)
         }

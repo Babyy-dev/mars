@@ -181,7 +181,7 @@ FocusScope {
             height: saidWords.implicitHeight + 2 * stage.saidPadY
             radius: height / 2
             color: Qt.rgba(0, 0, 0, stage.saidAlpha)
-            Txt { id: saidWords; anchors.centerIn: parent; text: stage.said; color: "white"; font.pixelSize: stage.saidSize }
+            Txt { id: saidWords; anchors.centerIn: parent; text: stage.said; color: "white"; size: stage.saidSize }
         }
         Item {
             id: captionLine

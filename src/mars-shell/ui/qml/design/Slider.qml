@@ -97,12 +97,12 @@ Item {
                 y: slider.troughY + Tokens.sliderTrack + slider.tickGap + slider.tickHeight
                 text: mark.markData[1] ?? ""
                 num: true
-                font.pixelSize: Tokens.caption
+                size: Tokens.caption
                 color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
             }
         }
     }
-    Txt { id: markLabel; visible: false; text: "0"; font.pixelSize: Tokens.caption }
+    Txt { id: markLabel; visible: false; text: "0"; size: Tokens.caption }
 
     MouseArea {
         id: drag

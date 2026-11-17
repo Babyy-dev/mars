@@ -28,7 +28,7 @@ Rectangle {
         Txt {
             anchors.verticalCenter: parent.verticalCenter
             text: tag.name
-            font.pixelSize: Tokens.caption
+            size: Tokens.caption
             font.weight: Font.DemiBold
             color: Theme.alpha(Theme.fg, tag.nameAlpha)
         }

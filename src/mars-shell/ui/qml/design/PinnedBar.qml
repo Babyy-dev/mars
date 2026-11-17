@@ -43,7 +43,7 @@ Item {
                 width: parent.width - mark.width - (count.visible ? count.width + bar.markGap : 0) - bar.markGap
                 text: bar.line
                 elide: Text.ElideRight
-                font.pixelSize: Tokens.secondary
+                size: Tokens.secondary
             }
             Txt {
                 id: count

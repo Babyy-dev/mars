@@ -21,7 +21,7 @@ Rectangle {
         anchors.centerIn: parent
         text: count.label
         num: true
-        font.pixelSize: Tokens.caption
+        size: Tokens.caption
         font.weight: count.mark !== "" ? Font.Bold : Font.DemiBold
         color: count.quiet ? Theme.alpha(Theme.fg, Tokens.secondaryAlpha) : Theme.bg
     }

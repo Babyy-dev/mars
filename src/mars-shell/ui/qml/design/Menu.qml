@@ -222,7 +222,7 @@ Item {
                 topPadding: menu.headingPadY
                 bottomPadding: menu.headingPadY
                 text: menu.heading
-                font.pixelSize: Tokens.secondary
+                size: Tokens.secondary
                 font.weight: Font.DemiBold
                 color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
             }
@@ -286,7 +286,7 @@ Item {
                                 leftPadding: menu.detailGap
                                 num: true
                                 text: Array.isArray(entry.name) ? (entry.name[2] ?? "") : ""
-                                font.pixelSize: Tokens.secondary
+                                size: Tokens.secondary
                                 color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
                             }
                         }
