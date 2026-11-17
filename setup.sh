@@ -298,6 +298,9 @@ find ~/.config/systemd/user -xtype l -lname "$PWD/*" | while read -r l; do
   systemctl --user stop "${l##*/}" 2>/dev/null
   rm "$l"
 done
+# mars-portal (gone: mars-core's portal module serves its name now) was started by D-Bus, not
+# enabled, so the loop above doesn't see it: stop one still holding the name
+systemctl --user -q is-active mars-portal.service && systemctl --user stop mars-portal.service
 systemctl --user daemon-reload
 # The shell is mars-core.service + mars-ui.service (src/mars-shell), or mars-legacy.service
 # (src/mars-legacy, the Python one it replaced) while you've switched to that one
@@ -318,6 +321,12 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemo
   mars-ui.service mars-legacy.service mars-dictate.service
 # the dictation daemon holds its code from when it started
 changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
+# mars-core's portal module makes running GTK 4 apps take up new theme colours:
+# xdg-desktop-portal asks it for settings (mars/.config/xdg-desktop-portal), but reads which
+# backends to ask only when it starts. (A screen share running right then stops.)
+if changed xdg-portal-config ~/.config/xdg-desktop-portal ~/.local/share/xdg-desktop-portal; then
+  systemctl --user try-restart xdg-desktop-portal.service
+fi
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
 systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts

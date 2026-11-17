@@ -1,0 +1,6 @@
+# xdg-desktop-portal asks this name for settings (mars.portal); mars-core's portal module owns
+# it. If the portal asks before core is up, D-Bus starts core and waits for the name.
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.mars
+Exec=/usr/bin/systemctl --user start mars-core.service
+SystemdService=mars-core.service
