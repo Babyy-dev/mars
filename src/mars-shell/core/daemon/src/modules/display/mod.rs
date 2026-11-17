@@ -40,8 +40,8 @@ use backlight::sysroot;
 use boost::Boost;
 
 const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
-const NIGHT_LIGHT_OFF_FLAG: &str = "mars-hyprsunset-off";
-const NIGHT_LIGHT_TOGGLE: &str = "mars-toggle-hyprsunset";
+const NIGHT_LIGHT_ON_FLAG: &str = "mars-nightlight-on";
+const NIGHT_LIGHT: &str = "mars-nightlight";
 const LOOK_FOR_BACKLIGHT_EVERY: Duration = Duration::from_secs(30);
 const VERBS: [&str; 4] = [
     "display.brightness",
@@ -193,7 +193,7 @@ impl Watches {
 }
 
 fn night_light_is_on(runtime: &Path) -> bool {
-    !runtime.join(NIGHT_LIGHT_OFF_FLAG).exists()
+    runtime.join(NIGHT_LIGHT_ON_FLAG).exists()
 }
 
 async fn off_the_loop<T: Send + 'static>(
@@ -286,13 +286,14 @@ fn set_night_light(args: &Value, runtime: &Path) -> Result<Value, CmdError> {
         .and_then(Value::as_bool)
         .ok_or_else(|| CmdError::bad_request("on: true or false".into()))?;
     if on != night_light_is_on(runtime) {
-        let mut toggle = std::process::Command::new(NIGHT_LIGHT_TOGGLE);
-        toggle
+        let mut switch = std::process::Command::new(NIGHT_LIGHT);
+        switch
+            .arg(if on { "on" } else { "off" })
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        util::spawn_detached(toggle)
-            .map_err(|e| CmdError::new("failed", format!("{NIGHT_LIGHT_TOGGLE}: {e}")))?;
+        util::spawn_detached(switch)
+            .map_err(|e| CmdError::new("failed", format!("{NIGHT_LIGHT}: {e}")))?;
     }
     Ok(json!({}))
 }
@@ -336,7 +337,7 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
                     let events = events?;
                     let relevant = events.iter().any(|e| {
                         (Some(e.wd) == night_light_wd
-                            && e.name.as_deref() == Some(NIGHT_LIGHT_OFF_FLAG))
+                            && e.name.as_deref() == Some(NIGHT_LIGHT_ON_FLAG))
                             || watches.backlight_file_wds.contains(&e.wd)
                     });
                     if !relevant {

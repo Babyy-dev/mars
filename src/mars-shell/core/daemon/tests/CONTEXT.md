@@ -128,8 +128,8 @@ setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty dire
 - A fake `qalc` first on PATH sleeps the given delay, then prints `= 3.107 mi (QUERY)`: the row
   shows what core asked qalc, and the delay lets a test type on while it runs.
 - The Things test adds the display module over a made-up backlight (`MARS_SYSROOT`, 200 of
-  400) and a runtime dir of its own: `mars-hyprsunset-off` there is the flag
-  mars-toggle-hyprsunset writes when the night light goes off.
+  400) and a runtime dir of its own: `mars-nightlight-on` there is the flag
+  the mars-nightlight daemon keeps while the night light is on.
 
 `copy_web_shell_and_timer_rows_act` runs launcher, clipboard and spawn acting with every
 program they start (uwsm-app, wl-copy, systemd-run, systemctl, pw-play, notify-send) a logging

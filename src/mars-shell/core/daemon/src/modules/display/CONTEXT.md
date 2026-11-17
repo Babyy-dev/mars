@@ -10,9 +10,8 @@ is on, as today's OSD, launcher and hotkey service read them. All sysfs paths si
   "brightness 40"): `brightnessctl -q -d DEVICE set N`, N the share of max rounded half-even,
   never under the floor (1 % of max, at least 1: the screen never goes all the way off).
   The OSD's keys run their own step through `backlight.rs` too (osd/CONTEXT.md).
-- `display.nightlight {on}` runs `mars-toggle-hyprsunset` only when `on` isn't what the flag
-  says (the launcher's row did `launch("mars-toggle-hyprsunset")`); the flag's change is then
-  seen through inotify.
+- `display.nightlight {on}` runs `mars-nightlight on|off` only when `on` isn't what the flag
+  says; the flag's change is then seen through inotify.
 - `display.brightness {step}` is the OSD key's step without its pop-up (`up`/`down` 5 %, `+N`,
   `-N`; nothing past the top or under the floor); the OSD uses the same step (`Step`).
 - `display.kbd {level}`: `brightnessctl -q -d samsung-galaxybook::kbd_backlight set N`, as the
@@ -30,8 +29,9 @@ is on, as today's OSD, launcher and hotkey service read them. All sysfs paths si
   osd/actions.py `backlight()`). `level` is value / max (the OSD's); `percent` is
   round(100 * value / max), None when max is 0 (the launcher's Brightness).
 - Keyboard: `/sys/class/leds/samsung-galaxybook::kbd_backlight` (power/system.py's `KBD_LED`).
-- Night light: on unless `$XDG_RUNTIME_DIR/mars-hyprsunset-off` exists, the flag
-  mars-toggle-hyprsunset keeps (launcher/settings.py's reading).
+- Night light: on while `$XDG_RUNTIME_DIR/mars-nightlight-on` exists, the flag the
+  mars-nightlight daemon (src/mars-nightlight) keeps while the screen is warmer than neutral
+  (launcher/settings.py's reading).
 
 ## How changes are followed (kernel facts)
 

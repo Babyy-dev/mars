@@ -363,7 +363,9 @@ fn start_things(name: &str, extra: &[&str]) -> (Core, PathBuf) {
     fs::write(light.join("brightness"), "200\n").unwrap();
     fs::write(light.join("max_brightness"), "400\n").unwrap();
     fs::create_dir_all(dir.join("run")).unwrap();
+    common::logging_script(&dir.join("bin"), "brightnessctl", "");
     variables.push(("MARS_SYSROOT".into(), dir.join("sys").display().to_string()));
+    fs::write(dir.join("run/mars-nightlight-on"), "").unwrap();
     variables.push((
         "XDG_RUNTIME_DIR".into(),
         dir.join("run").display().to_string(),
@@ -393,7 +395,7 @@ fn night_light_row_follows_its_flag(dir: &Path, ui: &mut Client, results: &mut R
             && row(shown, "thing:night").is_some_and(|row| row["title"] == "Turn Night Light Off")
     });
     let rev_before = shown["rev"].as_i64().unwrap();
-    fs::write(dir.join("run/mars-hyprsunset-off"), "").unwrap();
+    fs::remove_file(dir.join("run/mars-nightlight-on")).unwrap();
     let shown = results.until(5, |shown| {
         row(shown, "thing:night").is_some_and(|row| row["title"] == "Turn Night Light On")
     });

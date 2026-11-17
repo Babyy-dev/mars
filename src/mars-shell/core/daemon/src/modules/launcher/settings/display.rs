@@ -25,7 +25,7 @@ pub(super) fn things(sources: &dyn Sources) -> Vec<Thing> {
             name: "Night Light",
             kind: "Display",
             on,
-            words: "night light blue warm screen eyes hyprsunset",
+            words: "night light blue warm screen eyes",
             stated_words: "night light blue warm",
             glyph_on: GLYPH_NIGHT,
             glyph_off: GLYPH_NIGHT,

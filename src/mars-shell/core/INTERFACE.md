@@ -806,7 +806,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `Session.SetBrightness`, values computed as `brightnessctl` does, floor `max(1, round(max*0.01))`;
   golden-tested against `brightnessctl --pretend`), keyboard backlight
   `samsung-galaxybook::kbd_backlight`, night light flag (inotify on
-  `$XDG_RUNTIME_DIR/mars-hyprsunset-off`; toggling runs `mars-toggle-hyprsunset`), the lightbox
+  `$XDG_RUNTIME_DIR/mars-nightlight-on`; switching runs `mars-nightlight on|off`), the lightbox
   boost (brightness to max while held, restored on release or disconnect).
 - State `display {backlight: {device, value: i, max: i, level: f}?, kbd: {level: i, max: i}?,
   nightlight: b}`.
@@ -1301,14 +1301,14 @@ LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for 
 | 2 `mars-inbox@` | stays separate; bridged by `inbox` |
 | 2 `mars-lockcanvas.path/.service` | retired with hyprlock at the locker switch-over |
 | 2 `mars-overview --daemon`, `mars-caret`, `mars-clamshell watch` | stay outside (6) |
-| 2 hypridle, hyprsunset, swaybg, cliphist watcher, systemd-inhibit | stay outside (system packages, config) |
+| 2 hypridle, `mars-nightlight --daemon`, swaybg, cliphist watcher, systemd-inhibit | stay outside (system packages, config) |
 | 2 transient `mars-timer-*` | `launcher` (ExecStart changes) |
 | 3 wrapper `mars-shell`, shims | front door + ctl; shims become one-liners |
 | 3 `mars-dictate`, `mars-lens`, `mars-overview` scripts | stay outside |
 | 3 `mars-screen-lock` | retired with hyprlock (the locker's launcher replaces it) |
 | 3 `mars-sleep`, `mars-idle-dim` | stay (scripts); `session` calls `mars-sleep` |
 | 3 `mars-idle-sleep` | stays; its pidfile check changes (Q11) |
-| 3 `mars-toggle-camera|hyprsunset|kbd-backlight|touchpad|workspace-gaps|screen-record`, `mars-screenshot`, `mars-theme` | stay (scripts); their `mars-osd` and `send bar recording` reach core unchanged |
+| 3 `mars-toggle-camera|nightlight|kbd-backlight|touchpad|workspace-gaps|screen-record`, `mars-screenshot`, `mars-theme` | stay (scripts); their `mars-osd` and `send bar recording` reach core unchanged |
 | 3 `mars-update`, `mars-sleep-log`, `mars-power-bench`, `mars-restart-app`, `mars-reset-zsh`, git helpers | stay outside (not shell) |
 | 4 all root files | stay as they are (6); modules list what they use |
 | 5 mars-inbox, mars-dictate, mars-lockcanvas, mars-overview, mars-lens, mars-caret, mars-press | see above and 6 |

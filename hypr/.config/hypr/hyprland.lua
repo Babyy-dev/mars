@@ -1,4 +1,4 @@
--- Hyprland 0.57+ reads only Lua (hyprlock, hypridle and hyprsunset keep their .conf).
+-- Hyprland 0.57+ reads only Lua (hyprlock and hypridle keep their .conf).
 -- Each part lives in its own file next to this one. source() runs a file the way
 -- hyprlang's source= did: a broken file lands in the error bar, and the rest still loads.
 -- It goes through require, not dofile: Hyprland reloads on save only the files it saw required.

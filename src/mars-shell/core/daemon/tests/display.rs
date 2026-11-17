@@ -51,7 +51,7 @@ fn backlight(root: &Path) -> PathBuf {
     root.join("sys/class/backlight/intel_backlight")
 }
 
-fn make_tree(root: &Path, run: &Path) {
+fn make_tree(root: &Path) {
     let bl = backlight(root);
     write(&bl.join("brightness"), "12\n");
     write(&bl.join("max_brightness"), "400\n");
@@ -62,7 +62,6 @@ fn make_tree(root: &Path, run: &Path) {
     let led = root.join("sys/class/leds/samsung-galaxybook::kbd_backlight");
     write(&led.join("brightness"), "2\n");
     write(&led.join("max_brightness"), "3\n");
-    write(&run.join("mars-hyprsunset-off"), "");
 }
 
 fn assert_display_followed(core: &Core, root: &Path, run: &Path) {
@@ -76,11 +75,11 @@ fn assert_display_followed(core: &Core, root: &Path, run: &Path) {
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "display")["backlight"]["percent"] == 50
     });
-    fs::remove_file(run.join("mars-hyprsunset-off")).unwrap();
+    write(&run.join("mars-nightlight-on"), "");
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "display")["nightlight"] == true
     });
-    write(&run.join("mars-hyprsunset-off"), "");
+    fs::remove_file(run.join("mars-nightlight-on")).unwrap();
     eventually(Duration::from_secs(3), || {
         snap(&core.socket(), "display")["nightlight"] == false
     });
@@ -142,7 +141,7 @@ fn assert_osd_pops_up(core: &Core, ui: &mut Client) {
 fn backlights_and_night_light_followed_osd_pops_up() {
     let root = scratch("sys");
     let run = scratch("run");
-    make_tree(&root, &run);
+    make_tree(&root);
     let before = tree_text(&root);
     let core = Core::start_with(
         &["--modules", "display,osd", "--observe"],
@@ -221,7 +220,7 @@ fn night_light_toggles_only_when_it_changes(core: &Core, ui: &mut Client, bin: &
         .unwrap()
         .unwrap();
     eventually(SHORT_WAIT, || common::calls(bin).len() == before + 1);
-    assert_eq!(common::calls(bin)[before], "mars-toggle-hyprsunset ");
+    assert_eq!(common::calls(bin)[before], "mars-nightlight on");
     assert_eq!(snap(&core.socket(), "display")["nightlight"], false);
 }
 
@@ -230,7 +229,7 @@ fn brightness_and_night_light_act_through_their_programs() {
     let root = scratch("sys-act");
     let run = scratch("run-act");
     let bin = scratch("bin-act");
-    make_tree(&root, &run);
+    make_tree(&root);
     common::logging_script(
         &bin,
         "brightnessctl",
@@ -239,7 +238,7 @@ fn brightness_and_night_light_act_through_their_programs() {
             backlight(&root).join("brightness").display()
         ),
     );
-    common::logging_script(&bin, "mars-toggle-hyprsunset", "");
+    common::logging_script(&bin, "mars-nightlight", "");
     let core = Core::start_with(
         &["--modules", "display,osd"],
         &[
@@ -358,7 +357,7 @@ fn steps_keyboard_light_and_the_lightbox_boost() {
     let root = scratch("sys-boost");
     let run = scratch("run-boost");
     let bin = scratch("bin-boost");
-    make_tree(&root, &run);
+    make_tree(&root);
     fake_brightnessctl(&bin, &root);
     let core = Core::start_with(
         &["--modules", "display"],

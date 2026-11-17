@@ -568,7 +568,7 @@ def step(verb, args):
 
 
 def rec_launch(*argv, app=False):
-    if argv == ("mars-toggle-hyprsunset",):
+    if argv == ("mars-toggle-nightlight",):
         step("display.nightlight", {"on": not ACT_STATE["night_light"]})
     elif argv[:2] == ("mars-vpn", "down"):
         step("vpn.down", {})

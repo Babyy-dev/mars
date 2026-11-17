@@ -31,7 +31,7 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
 
 Hyprland (0.57+) is configured in Lua: `hypr/.config/hypr/hyprland.lua` and the files it
 `source()`s. Scripts talk to it in Lua too: `hyprctl dispatch 'hl.dsp...'` and `hyprctl eval`
-(the old `dispatch <name> <args>` and `keyword` are gone). hyprlock, hypridle and hyprsunset
+(the old `dispatch <name> <args>` and `keyword` are gone). hyprlock and hypridle
 still use hyprlang `.conf` files.
 
 Changes reach her only once they're committed and pushed. Uncommitted work stays here.

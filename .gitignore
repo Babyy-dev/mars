@@ -27,6 +27,11 @@ src/mars-shell-send/mars-shell-send
 src/mars-shell/**/target/
 src/mars-shell/**/build/
 
+# built by src/mars-nightlight/Makefile
+src/mars-nightlight/mars-nightlight
+src/mars-nightlight/hyprland-ctm-control-v1-client-protocol.h
+src/mars-nightlight/hyprland-ctm-control-v1-protocol.c
+
 # built by src/mars-caret/Makefile
 src/mars-caret/mars-caret
 src/mars-caret/mars-caret.so

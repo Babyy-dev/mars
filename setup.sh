@@ -184,6 +184,8 @@ build "mars-caret failed to build" make -s -C src/mars-caret install
 # mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share
 # the socket)
 build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
+# mars-nightlight: the night light, fading the screen warmer on a schedule
+build "mars-nightlight failed to build" make -s -C src/mars-nightlight install
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
 # A whole hyprlock build when the version changed, and nothing waits for it: detached, and
@@ -325,6 +327,8 @@ if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
 fi
 # the Sound panel's effects run beside PipeWire, one chain for the output and one for the
 # microphone; mars-core writes them, and without one its service doesn't start
+# the night light reads its schedule again on SIGHUP
+changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight
 systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
     mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
     mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
@@ -446,9 +450,9 @@ if [ ${#build_pids[@]} -gt 0 ]; then
     problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
   done
 fi
-# A rebuilt mars-caret replaces the file the running one was started from: stop that one,
-# and the autostart loop below starts the new one.
-for pid in $(pgrep -x mars-caret); do
+# A rebuilt mars-caret or mars-nightlight replaces the file the running one was started from:
+# stop that one, and the autostart loop below starts the new one.
+for pid in $(pgrep -x 'mars-caret|mars-nightlight'); do
   case $(readlink "/proc/$pid/exe") in *" (deleted)") kill "$pid" ;; esac
 done
 
@@ -497,6 +501,9 @@ mars/.local/share/mars/bin/mars-shell-switch start
 
 # ── Done ──
 took=$((SECONDS - started))s
+  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
+  # screen's colour keeps it
+  pkill -x hyprsunset
 if [ -t 0 ]; then
   echo "setup.sh: done in $took$([ $trouble = 1 ] && echo ", with problems (above)")"
 elif [ -x "$send" ]; then

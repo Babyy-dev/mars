@@ -125,3 +125,7 @@ hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "easeIn
 hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.79, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 2.6, bezier = "easeOutQuint", style = "slidefade 15%" })
+
+-- mars-nightlight fades the night light itself, a step each frame; Hyprland's own fade would
+-- restart on every step and lag behind it.
+hl.config({ render = { ctm_animation = 0 } })

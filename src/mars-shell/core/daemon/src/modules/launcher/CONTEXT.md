@@ -66,7 +66,7 @@ moment after the launcher opens, which a frozen build would miss.
 Each Thing carries an `Act`: core commands of the module that owns the change, translated from
 the Python's `run` by the table in make_launcher.py (iwd Powered -> `wifi.power`, BlueZ ->
 `bluetooth.*`, WirePlumber -> `audio.set`/`audio.default`, osd set_level -> `display.brightness`,
-mars-toggle-hyprsunset -> `display.nightlight {on: not now}`, mars-vpn -> `vpn.up/down`,
+mars-toggle-nightlight -> `display.nightlight {on: not now}`, mars-vpn -> `vpn.up/down`,
 set_profile -> `power.mode`, hotspot systemctl -> `hotspot.power`, set_dnd -> `notify.dnd`,
 media control -> `media.control`, the session commands -> `session.*`, a panel's show() and
 `open inbox SERVICE CHAT` -> `ui.open`, timers.cancel -> `launcher.cancel_timer`). Steps run in

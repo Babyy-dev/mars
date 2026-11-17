@@ -43,7 +43,7 @@ GLYPH_HIBERNATE = "\U000F0717"  # a snowflake: frozen to disk
 GLYPH_CHAT = "\U000F0361"       # a speech bubble (the inbox's)
 
 IWD = "net.connman.iwd"
-NIGHT_OFF = GLib.get_user_runtime_dir() + "/mars-hyprsunset-off"  # mars-toggle-hyprsunset's
+NIGHT_ON = GLib.get_user_runtime_dir() + "/mars-nightlight-on"  # the mars-nightlight daemon's
 ONE_OF_MANY = 0.9  # a network, a device, a VPN place: under the switch they belong to
 PANEL_WEIGHT = 0.85  # a panel: under what you can do right here ("vpn": Connect VPN first)
 
@@ -235,9 +235,9 @@ class Settings:
             out.append(Thing("Brightness", "Display", "brightness bright screen display dim dimmer brighter",
                              glyph=GLYPH_BRIGHTNESS, level=now,
                              set_level=lambda n: osd_set_level("brightness", n / 100), key="brightness"))
-        night_on = not GLib.file_test(NIGHT_OFF, GLib.FileTest.EXISTS)
+        night_on = GLib.file_test(NIGHT_ON, GLib.FileTest.EXISTS)
         out.append(Thing("Turn Night Light Off" if night_on else "Turn Night Light On", "Display",
-                         "night light blue warm screen eyes hyprsunset", lambda: launch("mars-toggle-hyprsunset"),
+                         "night light blue warm screen eyes", lambda: launch("mars-toggle-nightlight"),
                          GLYPH_NIGHT, verbs={"off"} if night_on else {"on"}, key="night"))
         out.append(already(f"Night Light Is Already {'On' if night_on else 'Off'}", "Display",
                            "night light blue warm", GLYPH_NIGHT, {"on"} if night_on else {"off"}, "night"))
