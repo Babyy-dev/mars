@@ -2,12 +2,16 @@ mod act;
 #[cfg(test)]
 mod act_goldens;
 mod act_runner;
+mod ago;
 mod apps;
 pub(crate) mod calc;
 mod extras;
 #[cfg(test)]
 mod goldens;
 mod live;
+mod page_search;
+mod pages;
+mod places;
 mod projects;
 mod query;
 mod row;
@@ -15,6 +19,7 @@ mod settings;
 mod shell_words;
 mod shortcuts;
 mod shown_results;
+mod tabs;
 mod text;
 mod things;
 mod timer_commands;
@@ -22,6 +27,7 @@ mod timer_file;
 mod timer_units;
 pub(super) mod timers;
 pub(super) mod when;
+mod zen_tabs;
 
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
@@ -52,12 +58,18 @@ use crate::modules::hypr;
 use crate::util;
 use crate::util::desktop;
 use crate::util::send_if_listening;
+use page_search::PageAnswer;
+use page_search::PageSearch;
+use places::Snapshot;
 use query::Index;
+use query::Joined;
 use row::Row;
 use shown_results::Asked;
 use shown_results::ShownResults;
 use things::Thing;
 use timer_commands::Timekeeper;
+use zen_tabs::OpenTabs;
+use zen_tabs::TabsArrived;
 
 const SLOW_AFTER_TYPING_STOPS: Duration = Duration::from_millis(250);
 const QALC_TIMEOUT: Duration = Duration::from_secs(2);
@@ -88,6 +100,7 @@ enum SlowSide {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Selection {
     Keep,
+    KeepUnlessNewFirst,
     Reset,
 }
 
@@ -110,6 +123,7 @@ struct Collected {
     index: Index,
     things_by_source: Vec<Vec<Thing>>,
     timer_things: Vec<Thing>,
+    zen: Option<Snapshot>,
 }
 
 struct Runner {
@@ -119,6 +133,8 @@ struct Runner {
     generation: i64,
     text: String,
     slow_rows: Vec<Row>,
+    pages: PageSearch,
+    tabs: OpenTabs,
     slow_at: Option<Instant>,
     qalc: Option<PathBuf>,
     qalc_answers: VecDeque<QalcAnswer>,
@@ -147,7 +163,9 @@ impl Runner {
     async fn new(ctx: Ctx) -> Runner {
         let qalc = ctx.acting().ok().and_then(|()| util::which("qalc"));
         let follower = ctx.hub.follow(&live::TOPICS.map(|(topic, _)| topic));
-        let collected = collect(&ctx).await;
+        let mut collected = collect(&ctx).await;
+        let pages = PageSearch::new(collected.zen.take());
+        let tabs = OpenTabs::new(zen_tabs::tabs_folder(ctx.opts.profile));
         let (answers_sender, answers) = mpsc::unbounded_channel();
         let timekeeper = Timekeeper::new(ctx.hub.clone(), ctx.opts.dir.clone());
         if ctx.acting().is_ok() {
@@ -165,6 +183,8 @@ impl Runner {
             generation: 0,
             text: String::new(),
             slow_rows: vec![],
+            pages,
+            tabs,
             slow_at: None,
             qalc,
             qalc_answers: VecDeque::new(),
@@ -188,6 +208,8 @@ impl Runner {
                     self.ask_slow(SlowQuery { generation: self.generation, text: self.text.clone() });
                 }
                 Some(answer) = self.answers.recv() => self.got_slow(answer),
+                Some(answer) = self.pages.answers.recv() => self.got_pages(answer),
+                Some(arrived) = self.tabs.arrived.recv() => self.got_tabs(arrived),
                 changed_topics = self.follower.changed_topics() => {
                     if self.shown {
                         self.refresh_things(&changed_topics);
@@ -199,6 +221,10 @@ impl Runner {
                     if now_shown && !self.shown {
                         self.opened().await;
                     }
+                    if !now_shown && self.shown {
+                        self.pages.close();
+                        self.tabs.close();
+                    }
                     self.shown = now_shown;
                 }
             }
@@ -207,6 +233,8 @@ impl Runner {
 
     async fn opened(&mut self) {
         self.collected = collect(&self.ctx).await;
+        self.pages.reopen(self.collected.zen.take());
+        self.tabs.close();
         self.text.clear();
         self.slow_rows.clear();
         self.publish(SlowSide::Settled, Selection::Reset);
@@ -223,6 +251,7 @@ impl Runner {
                 cmd.reply.send(answer);
             }
             verb if timer_commands::VERBS.contains(&verb) => self.keep_time(cmd),
+            zen_tabs::FOCUS_TAB => self.switch_to_tab(cmd),
             "launcher.things" => {
                 let rows: Vec<Value> = self.collected.index.things.iter().map(thing_json).collect();
                 cmd.reply.ok(json!({"things": rows}));
@@ -246,6 +275,23 @@ impl Runner {
         });
     }
 
+    fn switch_to_tab(&self, cmd: Cmd) {
+        if let Err(denied) = self.ctx.acting() {
+            cmd.reply.err(denied);
+            return;
+        }
+        let Some(folder) = self.tabs.folder().map(Path::to_path_buf) else {
+            cmd.reply
+                .err(CmdError::unavailable("no folder for Zen's sockets".into()));
+            return;
+        };
+        let hub = self.ctx.hub.clone();
+        self.ctx.spawn(async move {
+            let answer = zen_tabs::switch_to(hub, folder, cmd.args.clone()).await;
+            cmd.reply.send(answer);
+        });
+    }
+
     fn query(&mut self, args: &Value) {
         self.generation = args
             .get("gen")
@@ -264,7 +310,38 @@ impl Runner {
             self.slow_at = None;
             SlowSide::Settled
         };
+        self.pages.ask(&self.ctx, self.generation, &self.text);
+        if pages::wanted_for(&self.text) {
+            if !self.shown {
+                self.tabs.close();
+            }
+            self.tabs.ask_once(&self.ctx);
+        }
         self.publish(slow_side, Selection::Reset);
+    }
+
+    fn got_tabs(&mut self, arrived: TabsArrived) {
+        self.tabs.take(arrived);
+        if pages::wanted_for(&self.text) {
+            self.publish(self.slow_side_now(), Selection::KeepUnlessNewFirst);
+        }
+    }
+
+    fn got_pages(&mut self, answer: PageAnswer) {
+        let current = self
+            .pages
+            .arrived(&self.ctx, answer, self.generation, self.shown);
+        if current {
+            self.publish(self.slow_side_now(), Selection::KeepUnlessNewFirst);
+        }
+    }
+
+    fn slow_side_now(&self) -> SlowSide {
+        if self.slow_side == SlowSide::Pending || self.slow_at.is_some() {
+            SlowSide::Pending
+        } else {
+            SlowSide::Settled
+        }
     }
 
     fn ask_slow(&mut self, asked: SlowQuery) {
@@ -354,20 +431,28 @@ impl Runner {
     fn publish(&mut self, slow_side: SlowSide, selection: Selection) {
         self.slow_side = slow_side;
         let now = util::now_s();
-        let mut rows = query::ranked(
-            &self.text,
-            &self.collected.index,
-            &self.slow_rows,
-            now,
-            &self.tz,
-        );
+        let joined = Joined {
+            slow: &self.slow_rows,
+            pages: self.pages.found(),
+            tabs: self.tabs.tabs(),
+        };
+        let mut rows = query::ranked(&self.text, &self.collected.index, joined, now, &self.tz);
         rows.truncate(query::SHOWN);
+        let first_before = self.results.first_id().map(String::from);
         self.results.show(self.generation, rows);
+        let keep = match selection {
+            Selection::Keep => true,
+            Selection::KeepUnlessNewFirst => self.results.first_id() == first_before.as_deref(),
+            Selection::Reset => false,
+        };
+        let pending = slow_side == SlowSide::Pending
+            || self.pages.expects(self.generation)
+            || (self.tabs.is_asking() && pages::wanted_for(&self.text));
         let state = json!({
             "gen": self.generation,
             "rev": self.results.rev(),
-            "pending": slow_side == SlowSide::Pending,
-            "keep": selection == Selection::Keep,
+            "pending": pending,
+            "keep": keep,
             "armed": self.results.armed(),
             "rows": self.results.wire(),
         });
@@ -391,12 +476,7 @@ impl Runner {
             collected.things_by_source[source] = settings::source(source, &topics);
         }
         collected.index.things = all_things(&collected.things_by_source, &collected.timer_things);
-        let slow_side = if self.slow_side == SlowSide::Pending || self.slow_at.is_some() {
-            SlowSide::Pending
-        } else {
-            SlowSide::Settled
-        };
-        self.publish(slow_side, Selection::Keep);
+        self.publish(self.slow_side_now(), Selection::Keep);
     }
 
     fn record_use(&self, app_id: String) {
@@ -504,6 +584,7 @@ async fn collect(ctx: &Ctx) -> Collected {
     let clients = hypr::query("clients").await.unwrap_or(Value::Null);
     let binds = hypr::query("binds").await.unwrap_or(Value::Null);
     let topics = live::Topics::from_hub(&ctx.hub);
+    let zen_homes = page_search::zen_homes(ctx.opts.profile);
     let built = tokio::task::spawn_blocking(move || {
         let state = xdg_dir("XDG_STATE_HOME", ".local/state");
         let now = util::now_s();
@@ -529,6 +610,7 @@ async fn collect(ctx: &Ctx) -> Collected {
             index,
             things_by_source,
             timer_things,
+            zen: Snapshot::locate(&zen_homes, &page_search::copies_folder()),
         }
     });
     built

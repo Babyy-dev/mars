@@ -56,6 +56,11 @@ impl ShownResults {
     }
 
     #[must_use]
+    pub(super) fn first_id(&self) -> Option<&str> {
+        self.wire.first()?.get("id")?.as_str()
+    }
+
+    #[must_use]
     pub(super) fn rev(&self) -> i64 {
         self.rev
     }

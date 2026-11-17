@@ -31,6 +31,7 @@ zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 toml_edit = { version = "0.25.19", default-features = false, features = ["parse", "display"] }
 jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+rusqlite = { version = "0.42.0", default-features = false }
 
 [profile.release]
 lto = "thin"

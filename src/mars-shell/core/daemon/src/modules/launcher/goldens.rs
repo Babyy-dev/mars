@@ -21,6 +21,7 @@ use super::calc::Phrasing;
 use super::extras;
 use super::projects::Projects;
 use super::query::Index;
+use super::query::Joined;
 use super::query::ranked;
 use super::row::Row;
 use super::settings;
@@ -558,7 +559,11 @@ impl Checker {
         ranked(
             typed,
             &self.world.index,
-            &[],
+            Joined {
+                slow: &[],
+                pages: &[],
+                tabs: &[],
+            },
             self.world.now,
             &self.world.tz,
         )

@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use jiff::tz::TimeZone;
 
@@ -7,19 +8,36 @@ use super::apps::Apps;
 use super::calc;
 use super::calc::Phrasing;
 use super::extras;
+use super::pages;
+use super::places::Page;
 use super::projects::Projects;
 use super::row::Row;
 use super::shortcuts;
 use super::shortcuts::Shortcut;
+use super::tabs;
 use super::text::lower;
 use super::text::split;
 use super::things;
 use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
+use super::zen_tabs::Tab;
 use crate::util::py;
 
 pub(super) const SHOWN: usize = 8;
+
+#[derive(Clone, Copy)]
+pub(super) struct Joined<'rows> {
+    pub slow: &'rows [Row],
+    pub pages: &'rows [Page],
+    pub tabs: &'rows [Tab],
+}
+
+#[derive(Default)]
+struct ZenRows {
+    rows: Vec<Row>,
+    claimed_windows: HashSet<String>,
+}
 
 pub(super) struct Index {
     pub apps: Apps,
@@ -30,7 +48,13 @@ pub(super) struct Index {
 }
 
 #[must_use]
-pub(super) fn ranked(text: &str, index: &Index, slow: &[Row], now: f64, tz: &TimeZone) -> Vec<Row> {
+pub(super) fn ranked(
+    text: &str,
+    index: &Index,
+    joined: Joined,
+    now: f64,
+    tz: &TimeZone,
+) -> Vec<Row> {
     let lowered = lower(text);
     let words: Vec<String> = split(&lowered).into_iter().map(String::from).collect();
     let mut found = if extras::lookup_prefixed(text) {
@@ -39,13 +63,46 @@ pub(super) fn ranked(text: &str, index: &Index, slow: &[Row], now: f64, tz: &Tim
         extras::rows(text, &words, 0)
     } else {
         let mut found = source_rows(text, &words, index, now, tz);
-        let others = found.len() + slow.len();
+        let zen = if pages::wanted(text, &words) {
+            zen_rows(&words, index, joined, now, tz)
+        } else {
+            ZenRows::default()
+        };
+        found.retain(|row| !zen.claimed_windows.contains(&row.key));
+        let others = found.len() + joined.slow.len();
         found.extend(extras::rows(text, &words, others));
+        found.extend(zen.rows);
         found
     };
-    found.extend(slow.iter().cloned());
+    found.extend(joined.slow.iter().cloned());
     found.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(Ordering::Equal));
     found
+}
+
+fn zen_rows(words: &[String], index: &Index, joined: Joined, now: f64, tz: &TimeZone) -> ZenRows {
+    let icon = index.apps.icon(pages::ZEN_DESKTOP_ID);
+    let tabs = tabs::rows(words, joined.tabs, icon);
+    let claimed_windows = tabs
+        .fronts
+        .iter()
+        .flat_map(|tab| {
+            index
+                .apps
+                .window_keys_titled(tab.zen, &tabs::shown_title(tab))
+        })
+        .collect();
+    let open_urls: HashSet<&str> = joined.tabs.iter().map(|tab| tab.url.as_str()).collect();
+    let not_open: Vec<&Page> = joined
+        .pages
+        .iter()
+        .filter(|page| !open_urls.contains(page.url.as_str()))
+        .collect();
+    let mut rows = tabs.rows;
+    rows.extend(pages::rows(words, &not_open, icon, now, tz));
+    ZenRows {
+        rows,
+        claimed_windows,
+    }
 }
 
 fn source_rows(text: &str, words: &[String], index: &Index, now: f64, tz: &TimeZone) -> Vec<Row> {

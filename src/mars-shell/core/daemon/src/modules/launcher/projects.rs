@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::Value;
 use serde_json::json;
 
 use super::act::Act;
+use super::ago;
 use super::row::Row;
 use super::text;
 use super::text::Letters;
@@ -28,11 +28,6 @@ const RECENT_DECAY: Duration = Duration::from_hours(7 * 24);
 const GLYPH: &str = "\u{F0A1E}";
 const VSCODE: &str = "code";
 const VSCODE_CLASSES: [&str; 4] = ["com.microsoft.vscode", "code", "code-oss", "vscodium"];
-const JUST_NOW: Duration = Duration::from_mins(2);
-const MINUTE: Duration = Duration::from_mins(1);
-const HOUR: Duration = Duration::from_hours(1);
-const DAY: Duration = Duration::from_hours(24);
-const DAYS_SHOWN_AS_AGO: i64 = 7;
 
 struct Project {
     uri: String,
@@ -328,7 +323,11 @@ impl Projects {
         row.sub = if has_window {
             project.location.clone()
         } else {
-            format!("{} · {}", project.location, used_ago(project.used, now, tz))
+            format!(
+                "{} · {}",
+                project.location,
+                ago::phrase("used", project.used, now, tz)
+            )
         };
         row.running = has_window;
         row.act = Some(match window {
@@ -355,42 +354,4 @@ fn opening(project: &Project) -> Act {
         None => json!([VSCODE, "--folder-uri", project.uri]),
     };
     Act::command("spawn.cmd", json!({"argv": argv, "app": true}))
-}
-
-fn whole(seconds: f64, unit: Duration) -> i64 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a floored count of minutes, hours or days since a file's mtime fits an i64"
-    )]
-    let count = (seconds / unit.as_secs_f64()).floor() as i64;
-    count
-}
-
-fn used_ago(used: f64, now: f64, tz: &TimeZone) -> String {
-    let seconds = now - used;
-    if seconds < JUST_NOW.as_secs_f64() {
-        return "used just now".into();
-    }
-    if seconds < HOUR.as_secs_f64() {
-        return format!("used {} min ago", whole(seconds, MINUTE));
-    }
-    if seconds < DAY.as_secs_f64() {
-        return format!("used {} h ago", whole(seconds, HOUR));
-    }
-    match whole(seconds, DAY) {
-        1 => "used yesterday".into(),
-        days if days < DAYS_SHOWN_AS_AGO => format!("used {days} days ago"),
-        _ => used_on(used, tz),
-    }
-}
-
-fn used_on(used: f64, tz: &TimeZone) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a file's mtime in microseconds fits an i64"
-    )]
-    let microseconds = (used * 1e6) as i64;
-    Timestamp::from_microsecond(microseconds)
-        .map(|stamp| format!("used on {}", stamp.to_zoned(tz.clone()).strftime("%-d %b")))
-        .unwrap_or_default()
 }

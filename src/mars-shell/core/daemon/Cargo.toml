@@ -28,6 +28,7 @@ sha2.workspace = true
 png.workspace = true
 zune-jpeg.workspace = true
 toml_edit.workspace = true
+rusqlite.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread"] }

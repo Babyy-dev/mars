@@ -200,6 +200,7 @@ pub(super) fn windows_of(clients: &Value) -> Vec<Value> {
 
 struct Window {
     address: String,
+    pid: Option<u32>,
     title: String,
     workspace: String,
     app: Option<usize>,
@@ -289,6 +290,10 @@ impl Apps {
             .to_string();
         Window {
             address: field("address"),
+            pid: client
+                .get("pid")
+                .and_then(Value::as_u64)
+                .and_then(|pid| u32::try_from(pid).ok()),
             title,
             workspace,
             app,
@@ -325,6 +330,21 @@ impl Apps {
             }
         }
         found
+    }
+
+    #[must_use]
+    pub(super) fn icon(&self, desktop_id: &str) -> Option<&str> {
+        let &index = self.by_id.get(desktop_id)?;
+        self.installed[index].entry.icon.as_deref()
+    }
+
+    #[must_use]
+    pub(super) fn window_keys_titled(&self, pid: u32, title_start: &str) -> Vec<String> {
+        self.windows
+            .iter()
+            .filter(|window| window.pid == Some(pid) && window.title.starts_with(title_start))
+            .map(|window| format!("window:{}", window.address))
+            .collect()
     }
 
     fn suggestions(&self, now: f64) -> Vec<Row> {

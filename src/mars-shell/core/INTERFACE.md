@@ -1108,6 +1108,18 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   link: s?, past: b, join: "hidden"|"pill"|"primary"}` with timers from `launcher.timers` merged in
   as rows of kind `timer`. State `calendar {loading: b, next: {…}?, add: {busy: b, error: s?}}`.
 - Commands: `calendar.add {url}` (errors "Already added", "That link isn't a calendar", "Couldn't
+- **As built (2026-11-18, Zen pages):** rows `page:URL` (caption `Bookmark` or `History`, sub the
+  site, history with "visited …", lead Zen's icon) from a copy of Zen's `places.sqlite` and its
+  WAL, refreshed at the first lookup of each open. They join `launcher.results` after the first
+  answer to a query (`pending` until then, `keep` unless the first row changed). Enter:
+  `spawn.cmd {argv: [zen-browser, URL], app: true}`. Ranking and limits: launcher/CONTEXT.md
+  "Pages from Zen".
+- **As built (2026-11-18, Zen tabs):** rows `tab:PID:ID` (caption `Switch to Tab`, sub the site
+  and the Zen space, lead Zen's icon, `running`), asked once per open from each
+  `$XDG_RUNTIME_DIR/mars-zen/<pid>.sock` (the hook's protocol: launcher/CONTEXT.md "Open tabs in
+  Zen"). Enter: `launcher.focus_tab {zen: pid, tab: id}` (acting): Zen selects the tab, then
+  `hypr.focus_window` on that pid's window; answers `failed` when Zen refuses or says nothing,
+  `not_found` when no window of that pid fits.
   open that link"; least-used colour; name from `X-WR-CALNAME`), `calendar.remove {id}` (deletes its
   cache), `calendar.join {id}`, `calendar.refresh`. The clipboard prefill is read by the ui (it needs
   a focused surface) and passed as `url`.

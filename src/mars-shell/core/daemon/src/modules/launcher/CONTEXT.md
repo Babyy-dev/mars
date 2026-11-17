@@ -14,12 +14,14 @@ projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
   scores keep that order; the first 8 are shown.
 - A query that also reads as a conversion skips the Things: "100 c to f" is not "Connect VPN
   to France".
+- Zen's pages (bookmarks and history) are looked up off the loop after every keystroke, its open
+  tabs once per open; both join the rows a moment later ("Pages from Zen", "Open tabs in Zen").
 - The slow side (a conversion through qalc, a look-up) is asked 250 ms after typing stops, one
   job at a time; a query asked while qalc runs waits, and only the newest one does. An answer
   for an older generation is dropped. qalc's answers are remembered (64), a failure is not.
 - What the sources read is collected again on each open (`ui.shown` gains `launcher`), as
   panel.py did: desktop entries, the frecency file, Hyprland's `clients` and `binds`
-  (read-only queries), VS Code's storage, timers.json, the Things.
+  (read-only queries), VS Code's storage, timers.json, the Things, where Zen's profile is.
 - Not built: the look-ups over the network (`:def`, `:de`), so their copy rows don't exist yet.
 
 ## Rows on the wire
@@ -292,5 +294,72 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
 - Power modes and their glyphs are `power/system.py` MODES; the session rows are
   `panels/session.py` ACTIONS. Lock and Sleep act at once; the rest end what's running and
   confirm first.
+
+## Pages from Zen (`places.rs`, `pages.rs`, `page_search.rs`)
+
+- Zen is a Firefox fork: history and bookmarks are its profile's `places.sqlite` (`moz_places`;
+  `moz_bookmarks` type 1, `fk` to the place). The profile is the one `profiles.ini`'s
+  `[Install…] Default=` names, else the `[Profile…]` with `Default=1` (the latter alone can name
+  a profile Zen doesn't use). Folders tried: `$XDG_CONFIG_HOME/zen`, then `~/.zen`. A test core
+  reads only `MARS_CORE_ZEN_HOME`, never the user's.
+- While Zen runs it holds the database with an exclusive lock: a plain read fails ("database is
+  locked"). `immutable=1` reads past the lock but ignores the WAL, which held an hour of visits
+  when measured. So core reads a copy, `places.sqlite` and its `-wal` in
+  `$XDG_CACHE_HOME/mars/launcher/zen/`, each copied only when its size or mtime differs from the
+  copy's (a copy carries its source's mtime). The main file changes only at Zen's checkpoints, so
+  an open usually copies just the WAL (a few MB). A main file that changed during the copy (a
+  checkpoint) gives no pages until the next open; any failure does the same, logged once.
+- Nothing is held while the launcher is closed. The copy is refreshed and opened (read-only,
+  SQLite page cache 256 KiB) at the first lookup of an open, kept while it shows, dropped on
+  hide. One lookup at a time; the newest waiting one goes next.
+- A lookup scans `moz_places` (`NOT INDEXED`): walking the frecency index costs one row lookup
+  per page and took ~80 ms when few pages matched; the scan takes ~15 ms whatever is typed.
+  Every word must be in the title or URL (`LIKE`: ASCII letters only fold case), http(s) only,
+  not hidden, frecency above 0, history last visited in the past 30 days (a decision; bookmarks
+  have no age limit); bookmarks and history are asked apart, each the 24 highest in
+  frecency. A bookmarked URL is a bookmark, not history. The rows are then scored here with `text.rs` on the title, the
+  site and the address.
+- Asked from 3 letters (the shortcuts' unasked minimum), not for `?`, `:sh`, look-ups or
+  conversions. The rows go out at once with the last lookup's pages filtered by the new words,
+  then again with the fresh ones (`keep`, unless the first row changed): typing never blinks the
+  page rows away and back.
+- Where they rank (a decision): at most 3, below every other source. A bookmark whose title or
+  site has every typed word at a word start scores 30 (the weakest app, window or project match
+  is above 31), so it is above the web fallback (1): typing a bookmark's name opens it. Other
+  bookmarks and all history score 0.9, below the web fallback, which pages don't count against:
+  a typed question still searches the web on Enter, as before.
+- One row per site and title: a page visited under several addresses (YouTube's `&list=`,
+  `&index=`) shows once, its best-ranked visit. A leading unread count ("(19) ") is dropped
+  from titles first.
+- A row: the title (else the address), the site without `www.` below it, history adds "visited
+  3 h ago" (`ago.rs`, shared with projects' "used …"); caption Bookmark or History; Zen's icon.
+  Enter is `spawn.cmd {argv: [zen-browser, URL], app: true}`: a running Zen opens it in its
+  window.
+- Not here: open tabs (they need a browser extension).
+
+## Open tabs in Zen (`zen_tabs.rs`, `tabs.rs`)
+
+- Zen's startup hook (`mars/.local/share/mars/zen/startup.sys.mjs`) listens on
+  `$XDG_RUNTIME_DIR/mars-zen/<zen pid>.sock`, one per Zen process. One request per connection,
+  one line each way: `tabs` gives `{tabs: [{id, title, url, space, selected, last_used, …}]}`
+  (http(s) only, no private windows); `focus ID` selects the tab and answers `{ok, title}`, the
+  title of its window afterwards. A refused connection (a Zen that died), EOF or garbage (a hook
+  from before this protocol) means no tabs. Core never deletes a socket: mars-theme does. A test
+  core reads only `MARS_CORE_ZEN_TABS`.
+- Asked once per open, at the first query with 3 or more letters, every socket at once, each
+  with 500 ms to answer (a hung Zen costs the tabs, never the typing); held until the launcher
+  hides. Without the launcher shown (a test, ctl) they are dropped after the answer is shown.
+- An open tab is closer to a window than to a page: score = match × 0.9 on title, site and
+  address (windows are × 0.92), adjacent letters only, at most 3, ties to the newest
+  `last_used`. Same 3-letter minimum as pages. A page whose URL is open in a tab is not shown as
+  a page; a Zen window whose title starts with the title of a shown tab that is its front tab
+  (`selected`) is not shown as a window. Tabs don't count against the web fallback.
+- A row: the title (else the address), the site and the space below it, caption "Switch to Tab",
+  Zen's icon with the running dot. Enter is `launcher.focus_tab {zen, tab}`: Zen selects it
+  (switching space), but it can't raise its own window on Wayland, so core then focuses that
+  pid's window through `hypr.focus_window`: the one whose title is the title Zen answered, else
+  that pid's most recently focused one (a tab that was unloaded answers before its page has a
+  title, so Zen's window can still be called just "Zen Browser"). Tab ids are Zen's, passed back
+  as they came. A refused (`{ok: false}`) or unanswered switch focuses nothing.
 - Volume's level is Python's `round()` (half to even) of the sink's volume × 100.
 - The fixture's Bluetooth kinds are `bluetooth/bluez.py` KINDS (Icon -> kind).

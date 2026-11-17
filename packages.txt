@@ -48,8 +48,11 @@ keyd
 # building src/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
-# timer rings with
-libqalculate sound-theme-freedesktop
+# timer rings with; SQLite, to read Zen's history and bookmarks
+libqalculate sound-theme-freedesktop sqlite
+# key-press and click sounds (mars-shell's clicks module) play through ALSA's default
+# device, which pipewire-alsa hands to PipeWire
+pipewire-alsa
 # the calendar (mars-shell's): reading Google's (any) calendars from their iCal links
 python-icalendar python-recurring-ical-events
 # dictation (src/mars-dictate): the GPU runtime its models run on, and wtype for
@@ -76,7 +79,7 @@ qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
 gone: anyrun waybar swayosd polkit-kde-agent dunst wofi
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
-# lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
-curl
 # browser (its look, shared settings and mods: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
 aur: zen-browser-bin
+# lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
+curl
