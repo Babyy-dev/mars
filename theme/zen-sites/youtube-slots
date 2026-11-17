@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Rewrite the "slots" part of YouTube.css from YouTube's live stylesheet.
+
+YouTube keeps its newer colors in about 165 slots with machine-made names
+(--t3e41d7b17b187f69 is the page's ground). The names are the same in every YouTube app and
+build, so they sit in the template like any other; run this when a part of YouTube shows its
+own colors again, which means a slot was added:
+
+  theme/zen-sites/youtube-slots      then check the diff of YouTube.css
+
+Each slot is set by what it holds in YouTube's dark look, never by its name: a grey by how
+light it is (from the deepest ground up to the text), a color by its hue, a see-through one
+as the same mix of ours."""
+import colorsys
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+TEMPLATE = Path(__file__).with_name("YouTube.css")
+BEGIN, END = "  /* slots: begin (youtube-slots writes this part) */\n", "  /* slots: end */\n"
+AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+SLOT = re.compile(r"(--t[0-9a-f]{16}):([^;}]+)")
+# YouTube's own red (logo, progress bar, subscribe) becomes the accent; other reds stay red
+BRAND = {(255, 0, 51), (255, 85, 119), (255, 0, 0), (195, 0, 39)}
+GREYS = [(0.02, "bg-deepest"), (0.075, "bg"), (0.17, "bg-alt"), (0.3, "surface"),
+         (0.42, "overlay"), (0.6, "comment"), (0.72, "fg-3"), (0.85, "fg-2"), (1, "fg")]
+HUES = [(20, "red"), (45, "orange"), (70, "yellow"), (165, "green"), (195, "teal"),
+        (225, "accent"), (255, "accent-alt"), (345, "purple"), (360, "red")]
+
+
+def fetch(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept-Language": "en"})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return answer.read().decode("utf-8", "replace")
+
+
+def stylesheet() -> str:
+    home = fetch("https://www.youtube.com/")
+    link = re.search(r'"(https://www\.youtube\.com/s/_/ytmainappweb/_/ss/[^"]+)"', home)
+    if not link:
+        sys.exit("youtube-slots: YouTube's home page names no main stylesheet")
+    return fetch(link[1])
+
+
+def dark_values(css: str) -> dict[str, str]:
+    """What each slot holds on a dark page: the plain values, then the dark ones over them.
+    (The few that a :root:root block pins differ from one visitor to the next, so they are
+    left out.)"""
+    values = {}
+    for selector in (":root", "[dark]"):
+        for block in re.findall(r"(?:^|\})" + re.escape(selector) + r"\{([^}]*)\}", css):
+            for name, value in SLOT.findall(block):
+                if value.strip() != "initial":
+                    values[name] = value.strip()
+    return values
+
+
+def parse(value: str) -> tuple[int, int, int, float] | None:
+    if m := re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", value, re.I):
+        digits = m[1] if len(m[1]) == 6 else "".join(c * 2 for c in m[1])
+        return (*(int(digits[i:i + 2], 16) for i in (0, 2, 4)), 1.0)
+    if m := re.fullmatch(r"rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)", value):
+        return int(m[1]), int(m[2]), int(m[3]), float(m[4] or 1)
+    return None
+
+
+def ours(value: str) -> str | None:
+    color = parse(value)
+    if color is None:
+        return None
+    r, g, b, alpha = color
+    hue, light, saturation = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+    if max(r, g, b) - min(r, g, b) < 28 or (light < 0.25 and saturation < 0.3):
+        mixed = f"var(--mars-{next(role for top, role in GREYS if light <= top)})"
+    else:
+        role = "accent" if (r, g, b) in BRAND else next(
+            role for top, role in HUES if hue * 360 <= top)
+        if light < 0.35:
+            mixed = f"color-mix(in srgb, var(--mars-{role}) 30%, var(--mars-bg))"
+        elif light > 0.75:
+            mixed = f"color-mix(in srgb, var(--mars-{role}) 35%, var(--mars-fg))"
+        else:
+            mixed = f"var(--mars-{role})"
+    if alpha < 1:
+        return f"color-mix(in srgb, {mixed} {round(alpha * 100)}%, transparent)"
+    return mixed
+
+
+def main() -> None:
+    values = dark_values(stylesheet())
+    if len(values) < 100:
+        sys.exit(f"youtube-slots: only {len(values)} slots found; YouTube changed how it keeps them")
+    lines, skipped = [], []
+    for name, value in values.items():
+        mixed = ours(value)
+        if mixed is None:
+            skipped.append(f"{name}: {value}")
+        else:
+            lines.append((mixed, name))
+    block = "".join(f"    {name}: {mixed} !important;\n" for mixed, name in sorted(lines))
+    text = TEMPLATE.read_text()
+    start, end = text.index(BEGIN) + len(BEGIN), text.index(END)
+    TEMPLATE.write_text(text[:start] + "  :root,\n  [dark],\n  [light] {\n" + block + "  }\n" + text[end:])
+    print(f"youtube-slots: {len(lines)} slots written to {TEMPLATE.name}")
+    for line in skipped:
+        print(f"  left alone (not a plain color): {line}")
+
+
+if __name__ == "__main__":
+    main()

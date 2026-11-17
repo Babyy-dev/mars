@@ -75,6 +75,10 @@ swap_room() {
   return 1
 }
 shopt -s nullglob
+# Zen (the browser) runs mars.cfg from its own folder when it starts, which loads
+# ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods. Both files are ours
+# alone, so a Zen update leaves them in place.
+zen=/opt/zen-browser-bin
 
 if [ "$mode" = check ]; then
   pending=()
@@ -119,6 +123,11 @@ if [ "$mode" = check ]; then
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
   [ -e /var/lib/mars-vpn/profiles.json ] || pending+=("mars-vpn profile list")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
+  if [ -d $zen ]; then
+    for f in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
+      changed "$f" && pending+=("${f#root} (Zen follows the theme)")
+    done
+  fi
   [ ${#pending[@]} -eq 0 ] && exit 0
   printf '%s\n' "${pending[@]}"
   exit 1
@@ -186,6 +195,13 @@ fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)
 /etc/mars/vscode-patch
+
+# Zen's startup hook; a running Zen picks it up at its next start
+if [ -d $zen ]; then
+  for src in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
+    changed "$src" && install -Dm644 "$src" "/${src#root/}"
+  done
+fi
 
 # udev: power/charge-limit permissions for mars-power, Wi-Fi power save on battery, the card
 # reader's sleep (root/etc/udev/rules.d; the power_supply trigger below also sets the Wi-Fi's

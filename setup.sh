@@ -484,6 +484,10 @@ if [ "$running" = "$installed" ]; then
   elif changed hyprland-colors "$theme/hypr.lua"; then
     hyprctl eval "dofile([[$HOME/.config/hypr/looknfeel.lua]])" >/dev/null
   fi
+  # A running Zen loads its sheets again when asked (mars/.local/share/mars/zen)
+  if changed zen-colors "$theme/zen.css" "$theme/zen-sites.css"; then
+    ./mars/.local/share/mars/bin/mars-theme restyle-zen
+  fi
   # The shell holds its code from when it started: when the build above installed new
   # binaries (or the session's environment changed), restart it on them (a panel open right
   # now just closes). The legacy one reads the theme at start as well.
@@ -497,13 +501,13 @@ if [ "$running" = "$installed" ]; then
   # waiting from before, or both would open on a four-finger swipe
   read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-overview.pid" &&
     grep -qa mars_overview "/proc/$pid/cmdline" 2>/dev/null && kill "$pid"
+  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
+  # screen's colour keeps it
+  pkill -x hyprsunset
   # autostart.lua only runs at login, so start mars daemons it gained since then.
   # "--daemon" launchers are single-instance; others are checked first.
   grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
     name=${cmd%% *}
-  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
-  # screen's colour keeps it
-  pkill -x hyprsunset
     case $cmd in
       *--daemon*) ;;
       *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;

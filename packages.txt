@@ -78,3 +78,5 @@ gone: anyrun waybar swayosd polkit-kde-agent dunst wofi
 aur: visual-studio-code-bin
 # lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
 curl
+# browser (its look, shared settings and mods: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
+aur: zen-browser-bin

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """mars-theme: render the chosen scheme (theme/schemes/*.toml over theme/base.toml) into every
 app's color file. The choice is per machine, in ~/.config/mars/settings.toml ([theme] scheme,
-accent; [wallpaper] file), written by the Settings app (or MARS_THEME_SETTINGS, the file of a
-choice the Settings app is trying before it is saved).
+accent; [wallpaper] file; [browser] follow_theme, translucent, sites; [browser.site] <site>),
+written by the Settings app (or MARS_THEME_SETTINGS, the file of a choice the Settings app is
+trying before it is saved).
 
 Usage:
   mars-theme           render, then bring running apps onto what changed (no restarts, no
                        blinking: see reload_apps)
   mars-theme render    render only (setup.sh uses this; it restarts apps itself)
   mars-theme check     validate the scheme + templates, write nothing
+  mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
 
 Template placeholders (in theme/templates/*):
   {{name}}        #RRGGBB
@@ -28,6 +30,7 @@ import math
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tomllib
@@ -67,6 +70,15 @@ OUTPUT_OVERRIDES = {
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.
 WRITTEN_LAST = VSCODE_THEME
 HYPR_LOOK = HOME / ".config/hypr/looknfeel.lua"
+# Zen (the browser) reads these through its startup hook (~/.local/share/mars/zen/startup.sys.mjs,
+# loaded by /opt/zen-browser-bin/mars.cfg): the prefs when it starts, the sheets then and again
+# whenever it is asked on its socket (restyle_zen). ZEN_SHEET is Zen's own windows; ZEN_SITES
+# is the websites that follow the scheme, one template each in theme/zen-sites (the file's
+# name is the site's name in Settings, lowercased its key in [browser.site]).
+ZEN_SHEET = OUT_DIR / "zen.css"
+ZEN_SITES = OUT_DIR / "zen-sites.css"
+ZEN_PREFS = OUT_DIR / "zen-prefs.json"
+ZEN_SOCKETS = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-zen"
 
 HEX = re.compile(r"^#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?$")
 NAMED = re.compile(r"^(\w+)(?:/([0-9A-Fa-f]{2}))?$")
@@ -115,10 +127,16 @@ def chosen() -> dict:
     settings = read_toml(SETTINGS_FILE)
     base = read_toml(THEME_SRC / "base.toml")
     theme = settings.get("theme", {})
+    browser = settings.get("browser", {})
+    follows = browser.get("follow_theme", True)
     return {
         "scheme": theme.get("scheme", base.get("default", "nord")),
         "accent": theme.get("accent", ""),
         "wallpaper": settings.get("wallpaper", {}).get("file", ""),
+        "browser_follows": follows,
+        "browser_translucent": follows and browser.get("translucent", True),
+        "browser_sites": follows and browser.get("sites", True),
+        "browser_site": browser.get("site", {}),
         "base": base,
     }
 
@@ -229,7 +247,24 @@ def build() -> tuple[dict[Path, str], Path | None]:
     for t in templates:
         dest = OUTPUT_OVERRIDES.get(t.name, OUT_DIR / t.name)
         outputs[dest] = render(t.read_text(), colors, t.name)
+    choice = chosen()
+    if not choice["browser_follows"]:
+        outputs[ZEN_SHEET] = ""
+    outputs[ZEN_SITES] = "\n".join(
+        render(site["file"].read_text(), colors, f"zen-sites/{site['file'].name}")
+        for site in zen_sites(choice) if site["on"])
+    # Zen makes its window see-through or solid when it starts, so this waits for its next
+    # start (templates/zen.css goes by the same pref)
+    outputs[ZEN_PREFS] = json.dumps(
+        {"zen.widget.linux.transparency": choice["browser_translucent"]}) + "\n"
     return outputs, wallpaper
+
+
+def zen_sites(choice: dict) -> list[dict]:
+    """The websites that can follow the scheme, and whether each one does on this machine."""
+    return [{"id": file.stem.lower(), "name": file.stem, "file": file,
+             "on": choice["browser_sites"] and choice["browser_site"].get(file.stem.lower(), True)}
+            for file in sorted((THEME_SRC / "zen-sites").glob("*.css"))]
 
 
 def write_atomic(path: Path, content: str) -> bool:
@@ -338,6 +373,25 @@ def refresh_gtk3_portal() -> bool:
     return True
 
 
+def restyle_zen() -> bool:
+    """Ask every running Zen to load its sheet again: its startup hook listens on a socket
+    per process (startup.sys.mjs lists what it answers)."""
+    asked = False
+    for path in ZEN_SOCKETS.glob("*.sock"):
+        try:
+            with socket.socket(socket.AF_UNIX) as zen:
+                zen.settimeout(1)
+                zen.connect(str(path))
+                zen.sendall(b"restyle\n")
+                zen.recv(64)
+            asked = True
+        except ConnectionRefusedError:
+            path.unlink(missing_ok=True)  # left behind by a Zen that was killed
+        except OSError:
+            pass
+    return asked
+
+
 def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
     blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
@@ -353,6 +407,8 @@ def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
         if path in changed and running(app):
             subprocess.run(["pkill", f"-{signal.SIGUSR2.value}", "-x", app])
             done.append(app)
+    if {ZEN_SHEET, ZEN_SITES} & changed and restyle_zen():
+        done.append("zen")
     if OUTPUT_OVERRIDES["gtk3.css"] in changed and refresh_gtk3_portal():
         done.append("xdg-desktop-portal-gtk")
     # the new shell draws the wallpaper itself, from mars-core; swaybg runs for the legacy one
@@ -364,6 +420,9 @@ def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "apply"
+    if mode == "restyle-zen":
+        restyle_zen()
+        return 0
     if mode not in ("apply", "render", "check"):
         print(__doc__.strip(), file=sys.stderr)
         return 2
