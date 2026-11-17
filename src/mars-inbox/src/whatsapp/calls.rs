@@ -472,13 +472,13 @@ pub async fn answer(wa: &Arc<Wa>) -> Result<()> {
     };
     let id = offer.action.call_id().to_string();
     let client = wa.client()?;
-    let echo = audio::EchoCancel::start();
+    let echo = audio::EchoCancel::start(&wa.account.id);
     let wanted_video = wa.calls.live.lock().unwrap().as_ref().is_some_and(|live| live.info.video);
     let pictures = wanted_video.then(|| new_video(wa));
     let started = async {
         let (mic, speaker) = (
-            audio::microphone(echo.as_ref().map(|_| audio::EchoCancel::MICROPHONE))?,
-            audio::speaker(echo.as_ref().map(|_| audio::EchoCancel::SPEAKER))?,
+            audio::microphone(echo.as_ref().map(|echo| echo.microphone.as_str()))?,
+            audio::speaker(echo.as_ref().map(|echo| echo.speaker.as_str()))?,
         );
         let voip = client.voip();
         // (Opus for one person: MLOW's decoder drops a phone's 10 ms frames as each sentence
@@ -547,10 +547,10 @@ pub async fn start(wa: &Arc<Wa>, chat: &str, with_video: bool) -> Result<()> {
         bail!("already on a call");
     }
     let name = if group { wa.store.group_name(chat).unwrap_or_else(|| "Group call".to_string()) } else { wa.store.name_of(chat, "", false) };
-    let echo = audio::EchoCancel::start();
+    let echo = audio::EchoCancel::start(&wa.account.id);
     let (mic, speaker) = (
-            audio::microphone(echo.as_ref().map(|_| audio::EchoCancel::MICROPHONE))?,
-            audio::speaker(echo.as_ref().map(|_| audio::EchoCancel::SPEAKER))?,
+            audio::microphone(echo.as_ref().map(|echo| echo.microphone.as_str()))?,
+            audio::speaker(echo.as_ref().map(|echo| echo.speaker.as_str()))?,
         );
     let pictures = with_video.then(|| new_video(wa));
     let voip = client.voip();
@@ -680,7 +680,7 @@ impl Live {
     /// The call has video (or our camera is asked for): where the shell finds it, and whether
     /// our camera is on.
     fn set_video(&mut self, pictures: Arc<Video>) {
-        let (theirs, ours) = video::pipe_paths();
+        let (theirs, ours) = pictures.pipe_paths();
         self.info.camera = pictures.camera();
         self.info.sharing = pictures.sharing();
         self.info.video_in = theirs.to_string_lossy().into_owned();
@@ -694,6 +694,7 @@ fn new_video(wa: &Arc<Wa>) -> Arc<Video> {
     let (weak, turned, noted, grouped) = (Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa), Arc::downgrade(wa));
     let flowed = Arc::downgrade(wa);
     Video::new(
+        wa.account.runtime_dir(),
         Box::new(move || {
             let Some(wa) = weak.upgrade() else { return };
             let handle = wa.calls.live.lock().unwrap().as_ref().and_then(|live| live.handle.clone());

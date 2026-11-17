@@ -830,7 +830,7 @@ macro_rules! tell {
 }
 
 impl Bus {
-    /// `service` as in the bus name: "WhatsApp".
+    /// `service` as the bus name ends: "WhatsApp", "WhatsApp2" for a second account.
     pub async fn start(service: &str, store: Arc<Store>, backend: Arc<dyn Backend>) -> Result<Self> {
         let said = Arc::new(Mutex::new(Said {
             state: State::Starting,

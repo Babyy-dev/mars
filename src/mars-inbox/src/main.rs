@@ -1,4 +1,4 @@
-//! mars-inbox: one small daemon per messaging service, no UI of its own.
+//! mars-inbox: one small daemon per messaging account, no UI of its own.
 //! The shell shows what these report.
 
 mod audio;
@@ -27,25 +27,52 @@ pub fn state_root() -> Result<PathBuf> {
     Ok(base.join("mars"))
 }
 
-/// Where a service keeps its session and store: `~/.local/state/mars/inbox/<service>`.
-pub fn state_dir(service: &str) -> Result<PathBuf> {
-    let dir = state_root()?.join("inbox").join(service);
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
+/// One account of a service. The first is `whatsapp` (on the bus `org.mars.Inbox.WhatsApp`), a
+/// second `whatsapp2` (`org.mars.Inbox.WhatsApp2`), and each keeps its own files.
+pub struct Account {
+    /// As its unit and its folders name it: "whatsapp2".
+    pub id: String,
+    /// As its bus name ends, which the shell calls the service: "WhatsApp2".
+    pub service: String,
 }
 
-/// Where a service keeps what can be fetched again: `~/.cache/mars/inbox/<service>`.
-pub fn cache_dir(service: &str) -> Result<PathBuf> {
-    let base = match std::env::var_os("XDG_CACHE_HOME") {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => match std::env::var_os("HOME") {
-            Some(home) => PathBuf::from(home).join(".cache"),
-            None => bail!("neither XDG_CACHE_HOME nor HOME is set"),
-        },
-    };
-    let dir = base.join("mars/inbox").join(service);
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
+impl Account {
+    /// Where it keeps its session and store: `~/.local/state/mars/inbox/<id>`.
+    pub fn state_dir(&self) -> Result<PathBuf> {
+        let dir = state_root()?.join("inbox").join(&self.id);
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    /// Where it keeps what can be fetched again: `~/.cache/mars/inbox/<id>`.
+    pub fn cache_dir(&self) -> Result<PathBuf> {
+        let base = match std::env::var_os("XDG_CACHE_HOME") {
+            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+            _ => match std::env::var_os("HOME") {
+                Some(home) => PathBuf::from(home).join(".cache"),
+                None => bail!("neither XDG_CACHE_HOME nor HOME is set"),
+            },
+        };
+        let dir = base.join("mars/inbox").join(&self.id);
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    /// Where it puts what the shell reads while it runs (a call's video):
+    /// `$XDG_RUNTIME_DIR/mars-inbox/<id>`.
+    pub fn runtime_dir(&self) -> PathBuf {
+        std::env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("mars-inbox")
+            .join(&self.id)
+    }
+}
+
+/// "whatsapp2" as ("whatsapp", "2"); "whatsapp" as ("whatsapp", "").
+fn app_and_number(id: &str) -> (&str, &str) {
+    let app = id.trim_end_matches(|c: char| c.is_ascii_digit());
+    (app, &id[app.len()..])
 }
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]

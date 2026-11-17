@@ -1,6 +1,6 @@
 //! Video in a call. Ours: the camera, when it's on, through GStreamer (a subprocess) into
 //! H.264 the call carries as it is. Theirs: the access units as they come. Both go to the
-//! shell as they travel, through two pipes it plays (in $XDG_RUNTIME_DIR/mars-inbox): it
+//! shell as they travel, through two pipes it plays (in the account's runtime folder): it
 //! decodes and draws them; nothing is decoded here.
 //!
 //! The camera is PipeWire's (its libcamera node: the laptop's own camera, not the relay),
@@ -52,13 +52,12 @@ const SILENT_AFTER: Duration = Duration::from_secs(5);
 pub const GROUP_PICTURES: usize = 4;
 
 /// Where the shell finds one person's picture in a group call.
-fn group_pipe_path(n: usize) -> PathBuf {
-    pipe_paths().0.with_file_name(format!("call-theirs-{n}.h264"))
+fn group_pipe_path(dir: &Path, n: usize) -> PathBuf {
+    dir.join(format!("call-theirs-{n}.h264"))
 }
 
-/// Where the shell finds a call's video: (theirs, ours).
-pub fn pipe_paths() -> (PathBuf, PathBuf) {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("mars-inbox");
+/// Where the shell finds a call's video in `dir`: (theirs, ours).
+fn pipe_paths(dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join("call-theirs.h264"), dir.join("call-ours.h264"))
 }
 
@@ -144,6 +143,8 @@ fn write_all(out: &mut File, mut data: &[u8]) -> std::io::Result<()> {
 
 /// A call's video, both ways.
 pub struct Video {
+    /// Where its pipes are.
+    dir: PathBuf,
     /// What's wrong with your camera, for the call to say: "" nothing, "off" (switched off
     /// with the camera key), "silent" (on, and no picture has come).
     on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
@@ -187,16 +188,18 @@ impl Video {
     /// on_group(pictures): in a group call, whose pictures are where now, as (their id, the
     /// pipe, quarter turns), in the order they first came (GROUP_PICTURES at most).
     pub fn new(
+        dir: PathBuf,
         on_theirs_opened: Box<dyn Fn() + Send>,
         on_turned: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
         on_flow: Arc<dyn Fn() + Send + Sync>,
         on_group: OnGroup,
     ) -> Arc<Video> {
-        Self::with_keys(on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Systemd)
+        Self::with_keys(dir, on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Systemd)
     }
 
     fn with_keys(
+        dir: PathBuf,
         on_theirs_opened: Box<dyn Fn() + Send>,
         on_turned: Box<dyn Fn(u8) + Send>,
         on_note: Arc<dyn Fn(&'static str) + Send + Sync>,
@@ -204,7 +207,8 @@ impl Video {
         on_group: OnGroup,
         keys: Keys,
     ) -> Arc<Video> {
-        let (theirs_path, ours_path) = pipe_paths();
+        let (theirs_path, ours_path) = pipe_paths(&dir);
+        let group_dir = dir.clone();
         let theirs = Pipe::open(theirs_path, Some(on_theirs_opened));
         let (from_call, incoming) = async_channel::bounded::<VideoFrame>(8);
         tokio::spawn(async move {
@@ -217,7 +221,7 @@ impl Video {
                     let at = match people.iter().position(|(id, ..)| *id == who) {
                         Some(at) => at,
                         None if people.len() < GROUP_PICTURES => {
-                            let path = group_pipe_path(people.len());
+                            let path = group_pipe_path(&group_dir, people.len());
                             let shown = path.to_string_lossy().into_owned();
                             people.push((who.clone(), Pipe::open(path, None), frame.orientation, shown));
                             info!("a picture in the group call: {who}");
@@ -242,6 +246,7 @@ impl Video {
             }
         });
         Arc::new(Video {
+            dir,
             on_note,
             on_flow,
             to_call: async_channel::bounded(4),
@@ -455,6 +460,11 @@ impl Video {
     }
 
     /// The camera is asked for (on, or waiting to come on), not a shared screen.
+    /// Where the shell finds this call's video: (theirs, ours).
+    pub fn pipe_paths(&self) -> (PathBuf, PathBuf) {
+        pipe_paths(&self.dir)
+    }
+
     pub fn camera(&self) -> bool {
         self.wanted.load(Ordering::Relaxed)
     }
@@ -696,9 +706,9 @@ mod tests {
 
     /// Reads the start of what our own picture's pipe gives the shell (to show us ourselves),
     /// opened as the shell opens it, for up to `seconds`.
-    fn preview_start(seconds: u64) -> Vec<u8> {
+    fn preview_start(dir: &Path, seconds: u64) -> Vec<u8> {
         use std::io::Read;
-        let path = pipe_paths().1;
+        let path = pipe_paths(dir).1;
         let mut pipe =
             std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path).expect("no preview pipe");
         let until = Instant::now() + Duration::from_secs(seconds);
@@ -724,7 +734,6 @@ mod tests {
         std::fs::create_dir_all(&runtime_dir).unwrap();
         // SAFETY: set before anything here reads the environment; this test runs alone (ignored)
         unsafe {
-            std::env::set_var("XDG_RUNTIME_DIR", &runtime_dir);
             std::env::set_var("MARS_INBOX_CAMERA", "videotestsrc is-live=true");
         }
         let notes = Arc::new(Mutex::new(Vec::<&'static str>::new()));
@@ -732,6 +741,7 @@ mod tests {
         let key = Arc::new(Mutex::new(Key::Off));
         let (noted, flowed) = (notes.clone(), flows.clone());
         let video = Video::with_keys(
+            runtime_dir.clone(),
             Box::new(|| {}),
             Box::new(|_| {}),
             Arc::new(move |note| noted.lock().unwrap().push(note)),
@@ -761,7 +771,8 @@ mod tests {
         assert_eq!(flows.load(Ordering::Relaxed), 2);
 
         // our own picture reaches the shell's preview whether or not the call is told of it
-        let preview = tokio::task::spawn_blocking(|| preview_start(8)).await.unwrap();
+        let preview_dir = runtime_dir.clone();
+        let preview = tokio::task::spawn_blocking(move || preview_start(&preview_dir, 8)).await.unwrap();
         assert!(preview.starts_with(&[0, 0, 0, 1]) || preview.starts_with(&[0, 0, 1]), "no preview: {} bytes", preview.len());
 
         // the key off mid-call: the picture stops at once

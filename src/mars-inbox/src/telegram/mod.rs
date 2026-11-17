@@ -42,7 +42,7 @@ use crate::notify::{self, Notification};
 use crate::store::Store;
 use session::SqlSession;
 
-const APP: &str = "Telegram";
+pub const APP: &str = "Telegram";
 /// The shell repeats Viewing while a chat is on screen; past this it isn't any more.
 const VIEWING_FOR: Duration = Duration::from_secs(50);
 /// Chats whose newest page is fetched at start (the rest when opened).
@@ -684,10 +684,10 @@ impl Backend for Tg {
     }
 }
 
-pub async fn run() -> Result<()> {
+pub async fn run(account: crate::Account) -> Result<()> {
     let (api_id, _) = app()?;
-    let state_dir = crate::state_dir("telegram")?;
-    let cache = crate::cache_dir("telegram")?;
+    let state_dir = account.state_dir()?;
+    let cache = account.cache_dir()?;
     let (pictures, media) = (cache.join("pictures"), cache.join("media"));
     std::fs::create_dir_all(&pictures)?;
     std::fs::create_dir_all(&media)?;
@@ -713,7 +713,7 @@ pub async fn run() -> Result<()> {
         recording: Mutex::new(None),
     });
     let _ = tg.me.set(Arc::downgrade(&tg));
-    let bus = Bus::start(APP, tg.store.clone(), tg.clone()).await?;
+    let bus = Bus::start(&account.service, tg.store.clone(), tg.clone()).await?;
     let _ = tg.bus.set(bus);
     if let (Some(bus), Some(account)) = (tg.bus.get(), tg.store.meta("account")) {
         bus.set_account(&account).await;

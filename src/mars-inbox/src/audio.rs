@@ -222,24 +222,26 @@ pub fn ring() -> Result<Ring> {
 }
 
 /// PipeWire's echo canceller (WebRTC's), for as long as this lives: a microphone
-/// (`MICROPHONE`) and a speaker (`SPEAKER`) of its own in front of the session's, for the
-/// call's streams to open on. The session's defaults are never changed: whatever follows
-/// them (an equaliser such as EasyEffects) would follow them into the canceller and around in
-/// a loop, leaving the real speaker and microphone out. Dropped, it goes. One a crash left
+/// (`microphone`) and a speaker (`speaker`) of its own in front of the session's, for the
+/// call's streams to open on, named for the account (one account's call never takes
+/// another's). The session's defaults are never changed: whatever follows them (an
+/// equaliser such as EasyEffects) would follow them into the canceller and around in a
+/// loop, leaving the real speaker and microphone out. Dropped, it goes. One a crash left
 /// behind is cleared by the next (and at start). MARS_INBOX_ECHO_CANCEL=off: never.
 pub struct EchoCancel {
     module: String,
+    pub speaker: String,
+    pub microphone: String,
 }
 
-const AEC_SINK: &str = "mars_call_out";
-const AEC_SOURCE: &str = "mars_call_mic";
+/// The canceller's (speaker, microphone) for one account.
+fn canceller_names(account: &str) -> (String, String) {
+    (format!("mars_call_out_{account}"), format!("mars_call_mic_{account}"))
+}
 
 impl EchoCancel {
-    pub const SPEAKER: &str = AEC_SINK;
-    pub const MICROPHONE: &str = AEC_SOURCE;
-
-    pub fn start() -> Option<EchoCancel> {
-        clear_left_behind();
+    pub fn start(account: &str) -> Option<EchoCancel> {
+        clear_left_behind(account);
         if std::env::var("MARS_INBOX_ECHO_CANCEL").is_ok_and(|v| v == "off") {
             return None;
         }
@@ -248,17 +250,18 @@ impl EchoCancel {
         if sink.is_empty() || source.is_empty() {
             return None;
         }
+        let (speaker, microphone) = canceller_names(account);
         let module = pactl(&[
             "load-module",
             "module-echo-cancel",
             "aec_method=webrtc",
-            &format!("source_name={AEC_SOURCE}"),
-            &format!("sink_name={AEC_SINK}"),
+            &format!("source_name={microphone}"),
+            &format!("sink_name={speaker}"),
             &format!("source_master={source}"),
             &format!("sink_master={sink}"),
         ])?;
         log::info!("echo cancelling on ({source} / {sink})");
-        Some(EchoCancel { module })
+        Some(EchoCancel { module, speaker, microphone })
     }
 }
 
@@ -269,36 +272,16 @@ impl Drop for EchoCancel {
     }
 }
 
-/// Where an older daemon wrote down the defaults it changed (to put back after a crash).
-fn kept_defaults() -> std::path::PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("mars-inbox/echo-cancel-defaults")
-}
-
 fn pactl(args: &[&str]) -> Option<String> {
     let out = std::process::Command::new("pactl").args(args).stdin(Stdio::null()).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// An echo canceller of ours a crash left loaded: gone (and the defaults an older daemon
-/// changed for one, put back).
-pub fn clear_left_behind() {
-    if let Ok(kept) = std::fs::read_to_string(kept_defaults()) {
-        let mut lines = kept.lines();
-        if let (Some(sink), Some(source)) = (lines.next(), lines.next()) {
-            if pactl(&["get-default-sink"]).as_deref() == Some(AEC_SINK) {
-                pactl(&["set-default-sink", sink]);
-            }
-            if pactl(&["get-default-source"]).as_deref() == Some(AEC_SOURCE) {
-                pactl(&["set-default-source", source]);
-            }
-        }
-        let _ = std::fs::remove_file(kept_defaults());
-    }
+/// The account's echo canceller a crash left loaded: gone.
+pub fn clear_left_behind(account: &str) {
     let Some(modules) = pactl(&["list", "short", "modules"]) else { return };
-    for line in modules.lines().filter(|l| l.contains("module-echo-cancel") && l.contains(AEC_SINK)) {
+    let ours = format!("sink_name={}", canceller_names(account).0);
+    for line in modules.lines().filter(|l| l.contains("module-echo-cancel") && l.split_whitespace().any(|arg| arg == ours)) {
         if let Some(id) = line.split_whitespace().next() {
             pactl(&["unload-module", id]);
         }

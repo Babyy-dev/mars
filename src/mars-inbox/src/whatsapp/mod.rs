@@ -50,7 +50,7 @@ use crate::chat_notes;
 use crate::notify::{self, Notification};
 use crate::store::{Message, Store, status};
 
-const APP: &str = "WhatsApp";
+pub const APP: &str = "WhatsApp";
 /// A lookup on the way to a notification (a picture, a group's name) never holds it longer.
 const LOOKUP: Duration = Duration::from_secs(3);
 /// Older messages are asked of the phone at most this often per chat.
@@ -77,6 +77,7 @@ fn kept(chat: &Jid) -> bool {
 
 struct Wa {
     store: Arc<Store>,
+    account: crate::Account,
     state_dir: PathBuf,
     pictures: PathBuf,
     media: PathBuf,
@@ -721,14 +722,15 @@ async fn on_logged_out(wa: &Wa, info: whatsapp_rust::types::events::LoggedOut) {
     std::process::exit(EXIT_LOGGED_OUT);
 }
 
-pub async fn run() -> Result<()> {
-    let state_dir = crate::state_dir("whatsapp")?;
-    let cache = crate::cache_dir("whatsapp")?;
+pub async fn run(account: crate::Account) -> Result<()> {
+    let state_dir = account.state_dir()?;
+    let cache = account.cache_dir()?;
     let (pictures, media) = (cache.join("pictures"), cache.join("media"));
     std::fs::create_dir_all(&pictures)?;
     std::fs::create_dir_all(&media)?;
     let wa = Arc::new(Wa {
         store: Arc::new(Store::open(&state_dir.join("inbox.db"))?),
+        account,
         state_dir: state_dir.clone(),
         pictures,
         media,
@@ -749,7 +751,7 @@ pub async fn run() -> Result<()> {
     });
     let _ = wa.me.set(Arc::downgrade(&wa));
     // (an echo canceller a crash mid-call left loaded)
-    crate::audio::clear_left_behind();
+    crate::audio::clear_left_behind(&wa.account.id);
     for chat in wa.store.chats_ending("@newsletter")? {
         wa.store.delete_chat(&chat)?;
     }
@@ -765,7 +767,7 @@ pub async fn run() -> Result<()> {
         }
         wa.store.set_meta("once", "1")?;
     }
-    let bus = Bus::start(APP, wa.store.clone(), wa.clone()).await?;
+    let bus = Bus::start(&wa.account.service, wa.store.clone(), wa.clone()).await?;
     let _ = wa.bus.set(bus);
     if let (Some(bus), Some(account)) = (wa.bus(), wa.store.meta("account")) {
         bus.set_account(&account).await;

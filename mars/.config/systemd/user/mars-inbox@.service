@@ -1,6 +1,7 @@
-# mars-inbox: one small daemon per messaging service (src/mars-inbox), %i being the
-# service: mars-inbox@whatsapp. Nothing enables one here: adding the account in the Inbox
-# window does (and removing it disables it), so a service nobody uses never runs.
+# mars-inbox: one small daemon per messaging account (src/mars-inbox), %i being the
+# account: mars-inbox@whatsapp, a second one mars-inbox@whatsapp2. Nothing enables one
+# here: adding the account in the Inbox window does (and removing it disables it), so an
+# account nobody uses never runs.
 # Exit 3 is "logged out" (the phone unlinked us) and 4 "nobody paired": neither is retried.
 [Unit]
 Description=Inbox: %i

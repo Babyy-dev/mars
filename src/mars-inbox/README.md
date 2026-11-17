@@ -1,6 +1,6 @@
 # mars-inbox
 
-The messaging daemons behind the shell's inbox: one small process per service, each
+The messaging daemons behind the shell's inbox: one small process per account, each
 keeping its own connection, storing its chats, sending its notifications, ringing for
 its calls, and offering the same interface on the session bus. The shell (the bar's
 count, the peek panel, the Inbox window, the call card: `src/mars-shell`,
@@ -32,6 +32,9 @@ release) into `~/.local/bin/mars-inbox`, minutes the first time and nothing when
 source didn't change; daemons that are running move onto the new binary.
 
 A second daemon for the same service takes the bus name and the first steps down, so
+Each account keeps its own folders (named as it is run: `whatsapp2`), bus name, call
+video pipes and echo canceller, so two accounts of one app run side by side.
+
 starting the unit while one runs by hand is safe.
 
 Exit codes the unit doesn't restart on: 3, signed out (the phone unlinked us, or Remove
