@@ -17,6 +17,8 @@
   ui pinned to its own output.
 - The slot is warm and keeps its window. Once the window is kept, the picker opens itself once, nearly
   transparent, without the keyboard or clicks (`priming`), so the glyph cache is filled, then closes.
+  It stays primed until it has gone: dropping it before the close played the whole picker's leave
+  on screen at every shell start.
   Its compositor blur stays off meanwhile: the blur ignores the card's opacity and would flash the
   panel's shape on every shell start.
   First open measured 285 ms -> 75 ms (headless), later opens 50-75 ms.

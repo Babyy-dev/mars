@@ -166,6 +166,7 @@ Popover {
     onGone: {
         const then = afterClose
         afterClose = null
+        priming = false
         tray = []
         stripFor = -1
         base = ""
@@ -216,20 +217,21 @@ Popover {
             search.focusField()
         }
     }
+    property bool primeOpening: false
     function prime(): void {
         if (isOpen || priming)
             return
         priming = true
+        primeOpening = true
         open([])
+        primeOpening = false
     }
     Timer { id: primeStart; interval: picker.primeStartMs; onTriggered: picker.prime() }
     Timer {
         id: primeEnd
         interval: picker.primeSettleMs
-        onTriggered: if (picker.priming) {
-            picker.priming = false
+        onTriggered: if (picker.priming)
             picker.close()
-        }
     }
     Connections {
         target: picker.presence
@@ -239,7 +241,11 @@ Popover {
         }
     }
 
-    onOpening: beginOpen()
+    onOpening: {
+        if (!primeOpening)
+            priming = false
+        beginOpen()
+    }
 
     function beginOpen(): void {
         tab = "all"
