@@ -1,8 +1,0 @@
-[config.wallpaper]
-command = "swaybg"
-arguments = ["-i ~/.config/mars/theme/wallpaper -m fill"]
-set = true
-
-[templates.gtk3]
-input_path = '~/.config/matugen/templates/gtk-colors.css'
-output_path = '~/.config/matugen/templates/gen.gtk-colors.css'

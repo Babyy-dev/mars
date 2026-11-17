@@ -371,6 +371,10 @@ pkill -x swaync
 find ~/.config/swaync -xtype l -delete 2>/dev/null
 rmdir ~/.config/swaync 2>/dev/null
 
+# matugen was replaced by mars-theme: drop the links its stow package left behind
+find ~/.config/matugen -xtype l -delete 2>/dev/null
+rmdir ~/.config/matugen 2>/dev/null
+
 # the emoji picker moved into mars-shell: stop the daemon it used to be
 pkill -f 'bin/mars-emoji-daemon( |$)'
 
