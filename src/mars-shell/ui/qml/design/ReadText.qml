@@ -1,0 +1,33 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+TextEdit {
+    id: read
+
+    property string shown
+    property bool rich: false
+    property color linkColor: Theme.accent
+    property real size: Tokens.body
+
+    text: rich ? `<style>a { color: ${linkColor}; }</style>${shown}` : shown
+    textFormat: rich ? TextEdit.RichText : TextEdit.PlainText
+    readOnly: true
+    selectByMouse: true
+    activeFocusOnPress: false
+    wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+    color: Theme.fg
+    selectionColor: Tokens.selection
+    selectedTextColor: Theme.fg
+    font.family: Tokens.fontText
+    font.pixelSize: Math.round(size * TextZoom.factor)
+    font.weight: Tokens.weight
+    renderType: Text.NativeRendering
+
+    onSelectedTextChanged: if (selectedText !== "" && !activeFocus) forceActiveFocus()
+    Keys.onEscapePressed: event => {
+        event.accepted = selectedText !== ""
+        deselect()
+    }
+
+    HoverHandler { cursorShape: read.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.IBeamCursor }
+}

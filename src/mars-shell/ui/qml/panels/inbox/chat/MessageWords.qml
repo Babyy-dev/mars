@@ -44,20 +44,17 @@ Item {
             onToggled: words.chatView.play(words.message)
         }
     }
-    Txt {
+    ReadText {
         id: wordsText
         visible: words.said !== ""
         x: lead.width
         width: words.width - lead.width - total.width - words.stampRoom
-        text: words.said
-        role: words.message.kind === "deleted" ? "sub" : "body"
+        shown: words.said
+        rich: words.hasRich && !words.voice
         color: words.message.kind === "deleted" ? Theme.alpha(Theme.fg, Tokens.secondaryAlpha) : Theme.fg
         font.italic: words.message.kind === "deleted"
         font.family: words.message.big ? Tokens.fontEmoji : Tokens.fontText
-        font.pixelSize: words.message.big ? Math.round(Tokens.messageBigEmoji * Tokens.emojiScale) : Tokens.body
-        textFormat: words.hasRich && !words.voice ? Text.StyledText : Text.PlainText
-        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-        linkColor: Theme.accent
+        size: words.message.big ? Math.round(Tokens.messageBigEmoji * Tokens.emojiScale) : Tokens.body
         onLinkActivated: link => words.chatView.openLink(words.message, link)
     }
     Txt {

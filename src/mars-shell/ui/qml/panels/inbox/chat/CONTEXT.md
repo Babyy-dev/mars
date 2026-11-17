@@ -37,6 +37,8 @@ An empty `chatId` shows nothing and follows no topic.
 
 ## What the view keeps itself
 
+- A mouse drag selects a message's words (`ReadText`) and never scrolls the thread; the wheel,
+  touchpad and touchscreen do. thread.py's labels weren't selectable.
 - Scrolling: stuck to the end while at it (within `messageNearBottom`). Only a scroll on purpose
   (the touchpad, the wheel, a drag, the glide down) decides that: the ListView moves `contentY`
   itself whenever rows above change height, and those moves must not unstick it. Sending sticks

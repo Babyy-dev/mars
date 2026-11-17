@@ -15,8 +15,11 @@ spec. Numbers here were measured against today's GTK pixels unless the note says
   TERTIARY_ALPHA. A multiline field's placeholder is a plain label at TERTIARY_ALPHA.
 - `selection` (#205291): nothing in the shell's CSS styles selected text, so GTK's default theme
   does (its blue, as drawn in an unfocused window). A token so it can become a Theme role.
-- `clawdColour` (#D97757) is Clawd's own colour, fixed, not a theme role. Making it a Theme role
-  needs `src/design/theme.*`.
+- `ReadText`: selectable text (a message's words). It takes focus only once something is
+  selected, so a click leaves typing where it was. Rich text is TextEdit's RichText (no
+  StyledText there), links coloured by a `<style>`: RichText paints them in the app palette's.
+  Its list takes `acceptedButtons: Qt.NoButton`: a mouse drag between rows doesn't scroll it.
+- `clawdColour` (#D97757) is Clawd's own colour, fixed, not a theme role (one needs `src/design/theme.*`).
 - `fieldHeight` 32 is GTK's min-height 30 plus the 1 px border on each side. `heroIconGap` 12 is
   the hero image's own 6 px margin plus GTK's 6.
 - `caretBlinkMs` 1200 and `caretBlinkTimeoutMs` 10000 are GTK's gtk-cursor-blink-time (on 2/3,
@@ -105,11 +108,11 @@ a model would turn the choices into variants and drop their calls.
 - Icon: found as GTK finds them (Adwaita, then hicolor); a symbolic icon is drawn in one colour.
 - Count: 1000 and over shows "999+".
 
+  WheelSteps sits under a cursor-setting MouseArea, never inside it: Qt 6.12 shows the arrow of a
+  MouseArea nested in the hovered one, even a disabled one, so the bar never showed the hand.
 ## Cards fit their content
 
 Popover and Sheet cards (the Presence's `fitsCard`, which finds the Glass it holds) take a new
-  WheelSteps sits under a cursor-setting MouseArea, never inside it: Qt 6.12 shows the arrow of a
-  MouseArea nested in the hovered one, even a disabled one, so the bar never showed the hand.
 size on `FIT` instead of jumping: the Glass's box and its content are laid out at the new size
 at once, and only what is drawn (shadow, blur region, face, `backdrop`) follows the springs,
 held at `holdAt` (a hung panel's top, a floating one's bottom, a sheet's middle; a hung panel

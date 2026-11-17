@@ -160,6 +160,7 @@ Elastic {
         topMargin: Tokens.messageListTop
         bottomMargin: Tokens.messageListBottom
         boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: Qt.NoButton
         reuseItems: false
         onContentHeightChanged: Qt.callLater(thread.settle)
         onHeightChanged: Qt.callLater(thread.settle)
