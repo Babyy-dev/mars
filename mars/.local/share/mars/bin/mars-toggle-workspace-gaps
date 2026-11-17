@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Toggle gaps and borders on the active workspace (SUPER+SHIFT+BACKSPACE).
-# Off: no gaps, no border. On: back to general.gaps_out / gaps_in / border_size.
+# Toggle gaps, borders and rounded corners on the active workspace (SUPER+SHIFT+BACKSPACE).
+# Off: no gaps, no border, square corners. On: back to general.gaps_out / gaps_in /
+# border_size and decoration.rounding.
 #
 # Hyprland caches each window's border size and only re-reads it on focus, so a
 # workspace rule set at runtime relays windows out with the stale border and they
@@ -17,9 +18,11 @@ hyprctl -q eval "
 local ws = hl.get_active_workspace()
 if $off then
     hl.workspace_rule({ workspace = tostring(ws.id), gaps_out = hl.get_config('general.gaps_out'),
-        gaps_in = hl.get_config('general.gaps_in'), border_size = hl.get_config('general.border_size') })
+        gaps_in = hl.get_config('general.gaps_in'), border_size = hl.get_config('general.border_size'),
+        no_rounding = false })
 else
-    hl.workspace_rule({ workspace = tostring(ws.id), gaps_out = 0, gaps_in = 0, border_size = 0 })
+    hl.workspace_rule({ workspace = tostring(ws.id), gaps_out = 0, gaps_in = 0, border_size = 0,
+        no_rounding = true })
 end
 local warps = hl.get_config('cursor.no_warps')
 hl.config({ cursor = { no_warps = true } })

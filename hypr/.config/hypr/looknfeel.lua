@@ -1,19 +1,14 @@
--- colors: edit ~/stow/theme/palette.toml, not here (mars-theme renders it to this file)
-local mars = dofile(os.getenv("HOME") .. "/.config/mars/theme/hypr.lua")
-
--- local activeBorderColor = { colors = { "rgba(33ccffee)", "rgba(00ff99ee)" }, angle = 45 }
-local activeBorderColor = { colors = { mars.fg, mars.border_glow }, angle = 45 }
-local inactiveBorderColor = mars.border_inactive
+local theme = dofile(os.getenv("HOME") .. "/.config/mars/theme/hypr.lua")
+local active_border = { colors = { theme.fg, theme.border_glow }, angle = 45 }
 
 hl.config({
     general = {
         gaps_in = 3,
         gaps_out = 8,
         border_size = 2,
-
         col = {
-            active_border = activeBorderColor,
-            inactive_border = inactiveBorderColor,
+            active_border = active_border,
+            inactive_border = theme.border_inactive,
         },
 
         resize_on_border = false,
@@ -21,19 +16,18 @@ hl.config({
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
 
-        -- master: use master layout instead of dwindle
         layout = "dwindle",
     },
 
     -- https://wiki.hypr.land/configuring/core/config-options/#decoration
     decoration = {
-        rounding = 5,
+        rounding = 12,
 
         shadow = {
             enabled = true,
             range = 2,
             render_power = 2,
-            color = mars.shadow,
+            color = theme.shadow,
         },
 
         blur = {
@@ -46,8 +40,8 @@ hl.config({
     -- https://wiki.hypr.land/configuring/core/config-options/#group
     group = {
         col = {
-            border_active = activeBorderColor,
-            border_inactive = inactiveBorderColor,
+            border_active = active_border,
+            border_inactive = theme.border_inactive,
             border_locked_active = 1,
             border_locked_inactive = 1,
         },
@@ -78,18 +72,14 @@ hl.config({
     },
 
     animations = {
-        enabled = true, -- please :)
+        enabled = true,
     },
 
     -- See https://wiki.hypr.land/configuring/layouts/dwindle-layout/ for more
     dwindle = {
-        -- pseudotile = true, -- Master switch for pseudotiling. Enabling is bound to SUPER + P in bindings/tiling.lua
-        preserve_split = true, -- You probably want this
-        force_split = 2, -- Always split on the right
+        preserve_split = true,
+        force_split = 2,
     },
-
-    -- Avoid overly wide single-window layouts on wide screens
-    -- layout = { single_window_aspect_ratio = "1 1" },
 
     -- See https://wiki.hypr.land/configuring/layouts/master-layout/ for more
     master = {
@@ -102,9 +92,8 @@ hl.config({
         disable_splash_rendering = true,
         focus_on_activate = true,
         anr_missed_pings = 3,
-        -- no system bell: it's GTK 4's "nothing to delete / end of the list" beep (the
-        -- terminals' bells don't use it; the timer alarm plays its own sound)
         bell_sound = "none",
+        key_press_enables_dpms = true,
     },
 
     -- https://wiki.hypr.land/configuring/core/config-options/#cursor
@@ -120,16 +109,13 @@ hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36,
 hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
 hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1.0 } } })
 hl.curve("quick", { type = "bezier", points = { { 0.15, 0 }, { 0.1, 1 } } })
--- leaving: starts gently, then accelerates away; linear read as mechanical
 hl.curve("easeInCubic", { type = "bezier", points = { { 0.32, 0 }, { 0.67, 0 } } })
 
 hl.animation({ leaf = "global", enabled = true, speed = 10, bezier = "default" })
 hl.animation({ leaf = "border", enabled = true, speed = 5.39, bezier = "easeOutQuint" })
 hl.animation({ leaf = "windows", enabled = true, speed = 4.79, bezier = "easeOutQuint" })
--- hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.5, bezier = "easeOutQuint" })
 hl.animation({ leaf = "windowsIn", enabled = true, speed = 4.1, bezier = "easeOutQuint", style = "popin 87%" })
 hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "easeInCubic", style = "popin 87%" })
--- hl.animation({ leaf = "windowsOut", enabled = true, speed = 3.5, bezier = "easeOutQuint", style = "popin 87%" })
 hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.73, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.46, bezier = "almostLinear" })
 hl.animation({ leaf = "fade", enabled = true, speed = 3.03, bezier = "quick" })
@@ -138,5 +124,4 @@ hl.animation({ leaf = "layersIn", enabled = true, speed = 4, bezier = "easeOutQu
 hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "easeInCubic", style = "fade" })
 hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.79, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
--- a short slide with a fade, so switching has a direction without slowing it down
 hl.animation({ leaf = "workspaces", enabled = true, speed = 2.6, bezier = "easeOutQuint", style = "slidefade 15%" })
