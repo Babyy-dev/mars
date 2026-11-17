@@ -1,0 +1,18 @@
+name = "Freedesktop"
+dir = "/usr/share/sounds/freedesktop/stereo"
+license = "GPL-2.0-or-later AND CC-BY-SA-3.0 AND CC-BY-3.0"
+
+[sounds]
+message = "message.oga"
+"message-new-instant" = "message-new-instant.oga"
+"dialog-warning" = "dialog-warning.oga"
+"phone-incoming-call" = "phone-incoming-call.oga"
+"alarm-clock-elapsed" = "alarm-clock-elapsed.oga"
+"audio-volume-change" = "audio-volume-change.oga"
+"screen-capture" = "screen-capture.oga"
+"power-plug" = "power-plug.oga"
+"power-unplug" = "power-unplug.oga"
+"device-added" = "device-added.oga"
+"device-removed" = "device-removed.oga"
+complete = "complete.oga"
+bell = "bell.oga"

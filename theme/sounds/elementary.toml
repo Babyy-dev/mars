@@ -1,0 +1,11 @@
+name = "elementary"
+repo = "elementary/sound-theme"
+commit = "8515a06180a3a58101eb96bbfe067789843a72b4"
+license = "Unlicense"
+
+[sounds]
+message = "elementary/stereo/dialog-information.oga"
+"dialog-warning" = "elementary/stereo/dialog-warning.ogg"
+"phone-incoming-call" = "elementary/stereo/phone-incoming-call.mp3"
+"audio-volume-change" = "elementary/stereo/audio-volume-change.wav"
+bell = "elementary/stereo/bell.wav"

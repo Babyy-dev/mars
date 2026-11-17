@@ -5,11 +5,13 @@ Popover {
     id: sound
     name: "sound"
     end: true
-    contentReady: sinkRows.ready && sourceRows.ready && streamRows.ready && recordingRows.ready
+    contentReady: sinkRows.ready && sourceRows.ready && streamRows.ready && recordingRows.ready && (soundsTopic.ready || Core.catalog.indexOf("sounds") < 0)
 
     readonly property var audioState: audio.data
     readonly property var effectsState: effectsTopic.data ?? ({})
     readonly property bool missing: !!audioState.missing
+    readonly property var systemSounds: soundsTopic.data
+    readonly property bool systemSoundsShown: systemSounds.volumes !== undefined
     readonly property real mainHeight: mainPage.implicitHeight
     property string side: "output"
     property var trail: ["main"]
@@ -34,6 +36,18 @@ Popover {
         if (!level)
             return
         Core.send("audio.set", level.muted && v > 0 ? { node: level.node, volume: v, mute: false } : { node: level.node, volume: v })
+    }
+    function soundLevel(group: string): real {
+        return systemSounds.volumes?.[group] ?? 0
+    }
+    function setSoundLevel(group: string, level: real): void {
+        Core.send("sounds.volume", { group: group, level: level })
+    }
+    function previewSounds(group: string): void {
+        const event = group === "notifications" ? "message" : "audio-volume-change"
+        const source = systemSounds.effective?.[event] ?? "none"
+        if (source !== "none")
+            Core.call("sounds.preview", { event: event, id: source }, Core.logged("sound: system sound preview"))
     }
     function toggleMute(level: var): void {
         if (level)
@@ -104,6 +118,7 @@ Popover {
     Topic { id: streamRows; name: sound.inUse ? "audio.streams" : "" }
     Topic { id: recordingRows; name: sound.inUse ? "audio.recording" : "" }
     Topic { id: effectsTopic; name: sound.inUse ? "audio.effects" : "" }
+    Topic { id: soundsTopic; name: sound.inUse ? "sounds" : "" }
 
     SoundNames { id: soundNames }
     Menu { id: sharedMenu }

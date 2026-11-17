@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod app_tests;
 mod cbrt;
 mod effects;
 mod endpoints;
@@ -159,8 +161,6 @@ impl Connected<'_> {
         self.follow_defaults(ctx, &read).await;
     }
 
-    async fn reply(&mut self, ctx: &Ctx, cmd: Cmd) {
-        let effects = effects::is_effects_verb(&cmd.verb);
     async fn lower_to_loudest(&mut self, verb: &str, args: &Value) {
         let loud_turned_off = args.get("loud").and_then(Value::as_bool) == Some(false);
         if verb != "audio.effects.output" || !loud_turned_off {
@@ -175,6 +175,8 @@ impl Connected<'_> {
         }
     }
 
+    async fn reply(&mut self, ctx: &Ctx, cmd: Cmd) {
+        let effects = effects::is_effects_verb(&cmd.verb);
         if !(mixer::is_mixer_verb(&cmd.verb) || effects) {
             return reply_while_missing(ctx, cmd);
         }
@@ -188,14 +190,14 @@ impl Connected<'_> {
                 .await
                 .map(|()| json!({}));
             if answer.is_ok() {
+                self.lower_to_loudest(&cmd.verb, &cmd.args).await;
                 self.publish_and_follow(ctx).await;
             }
-                self.lower_to_loudest(&cmd.verb, &cmd.args).await;
             return cmd.reply.send(answer);
         }
+        let tuner = &*self.tuner;
         let answer = self
             .mixer
-        let tuner = &*self.tuner;
             .command(&cmd.verb, &cmd.args, &self.reader.model, |device| {
                 tuner.loudest(device)
             })

@@ -1,0 +1,9 @@
+name = "TouchRemix"
+repo = "madsrh/TouchRemix"
+commit = "a9ccfba69fcc32734000033c9bfa81b4a3ae514a"
+license = "CC-BY-SA-3.0"
+
+[sounds]
+"dialog-warning" = "TouchRemix/stereo/dialog-warning.ogg"
+bell = "TouchRemix/stereo/bell.ogg"
+"desktop-login" = "TouchRemix/stereo/desktop-login.ogg"

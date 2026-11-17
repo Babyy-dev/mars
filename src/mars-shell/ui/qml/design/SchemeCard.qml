@@ -16,7 +16,6 @@ Nudge {
     readonly property real padBottom: 10
     readonly property real stripHeight: 9
     readonly property real stripGap: 7
-    readonly property real haloAlpha: 0.25
 
     function role(name: string): color { return colors[name] ?? "transparent" }
 
@@ -31,14 +30,12 @@ Nudge {
     implicitWidth: Tokens.schemeCardWidth
     implicitHeight: padTop + label.implicitHeight + stripGap + stripHeight + padBottom
 
-    Rectangle {
+    CardFace {
         id: face
         width: card.width
         height: card.height
-        radius: Tokens.control
         color: card.role("bg")
-        border.width: card.chosen ? Tokens.chosenRing : 1
-        border.color: card.chosen ? Theme.accent : Theme.alpha(Theme.fg, Tokens.divider)
+        chosen: card.chosen
 
         Txt {
             id: label
@@ -79,18 +76,6 @@ Nudge {
             }
         }
     }
-    Rectangle {
-        visible: card.chosen
-        x: -Tokens.chosenRingGap
-        y: -Tokens.chosenRingGap
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-        width: card.width + 2 * Tokens.chosenRingGap
-        height: card.height + 2 * Tokens.chosenRingGap
-        radius: face.radius + Tokens.chosenRingGap
-        color: "transparent"
-        border.width: Tokens.chosenRingGap
-        border.color: Theme.alpha(Theme.accent, card.haloAlpha)
-    }
     FocusRing {
         visible: card.activeFocus && !card.chosen
         around: face
@@ -98,5 +83,6 @@ Nudge {
     }
 
     Pending { id: waiting; active: card.busy }
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.picked() }
 }

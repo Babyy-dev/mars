@@ -1,0 +1,10 @@
+name = "KalimbaBeaver"
+repo = "madsrh/KalimbaBeaver"
+commit = "1cb229bd5d2a00c4d629c43c0e1a38a26a70c14b"
+license = "CC-BY-SA-3.0"
+
+[sounds]
+"message-new-instant" = "KalimbaBeaver/stereo/message-new-instant.ogg"
+"dialog-warning" = "KalimbaBeaver/stereo/dialog-warning.ogg"
+bell = "KalimbaBeaver/stereo/bell.ogg"
+"desktop-login" = "KalimbaBeaver/stereo/desktop-login.ogg"

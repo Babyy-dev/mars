@@ -1,0 +1,16 @@
+name = "Deepin"
+repo = "linuxdeepin/deepin-sound-theme"
+commit = "e7e2a35e24dad7b9f957f92dfa75840ad71488b3"
+license = "GPL-3.0-or-later"
+
+[sounds]
+message = "stereo/message.wav"
+"audio-volume-change" = "stereo/audio-volume-change.wav"
+"screen-capture" = "stereo/screen-capture.wav"
+"power-plug" = "stereo/power-plug.wav"
+"power-unplug" = "stereo/power-unplug.wav"
+"battery-low" = "stereo/power-unplug-battery-low.wav"
+"device-added" = "stereo/device-added.wav"
+"device-removed" = "stereo/device-removed.wav"
+complete = "stereo/complete-copy.wav"
+"desktop-login" = "stereo/desktop-login.wav"

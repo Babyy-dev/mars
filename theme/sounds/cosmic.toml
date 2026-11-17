@@ -1,0 +1,18 @@
+name = "COSMIC"
+repo = "pop-os/cosmic-sound-theme"
+commit = "bf5335fe1af0cb3bee83e1ad2371410ee434658d"
+license = "CC-BY-SA-4.0"
+
+[sounds]
+message = "src/stereo/notification/message.oga"
+"message-new-instant" = "src/stereo/notification/message-new-instant.oga"
+"alarm-clock-elapsed" = "src/stereo/alert/alarm-clock-elapsed.oga"
+"audio-volume-change" = "src/stereo/action/audio-volume-change.oga"
+"screen-capture" = "src/stereo/action/camera-shutter.oga"
+"power-plug" = "src/stereo/notification/power-plug.oga"
+"power-unplug" = "src/stereo/notification/power-plug.oga"
+"battery-low" = "src/stereo/alert/battery-low.oga"
+"device-added" = "src/stereo/notification/device-added.oga"
+"device-removed" = "src/stereo/notification/device-removed.oga"
+complete = "src/stereo/notification/complete.oga"
+bell = "src/stereo/action/bell.oga"

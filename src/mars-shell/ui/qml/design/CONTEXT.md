@@ -87,9 +87,9 @@ a model would turn the choices into variants and drop their calls.
 - Switch: `toggled` fires only when the user flips it, as Gtk.Switch's state-set.
 - MultilineField: no scrollbar, GTK's EXTERNAL policy.
 - Caret: the input's own cursor is hidden; Caret draws GTK's blink.
-- SettingsRow: the half-pixel offset is rows.py's even-row fix. Its hover fill rounds itself at
-  a Group's ends because GTK clips to the group's corners. An inline-edited title keeps at most
-  half the row.
+- SettingsRow: the half-pixel offset is rows.py's even-row fix. Its hover fill rounds itself at a
+  Group's ends because GTK clips to the group's corners. An inline-edited title keeps at most half the row.
+  Disabled, only its words and value fade to half: its controls fade themselves, so none fades twice.
 - Tip copies GTK 4.24's gtktooltip.c: 500 ms, or 60 ms while browsing within 500 ms of the last
   tip. The anchor is the widget grown by 4 px (MAX(4, cursor size 24 - 32)); over 56 px tall it is
   the cursor's square at the pointer less 4 instead; the tip hangs centred under it, pushed sideways
@@ -398,5 +398,6 @@ ShaderEffectSource that is never live again: the "Saved" side of the compare. `W
 `DeskEditor`, `DeskTerminal` and `DeskInbox` are the preview's app windows (QtRendering text,
 `DeskText`): the shell has no editor, terminal or inbox window of its own to show there.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
-  `value` binding stays in charge and wins on release. A wheel over a slider inside an interactive Flickable scrolls the list instead.
+  `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside an interactive Flickable scrolls the list instead.
 - Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip`, a `PillRow` by `reorderable`): the owner's model changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back. A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's), and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit).
+

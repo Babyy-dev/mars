@@ -13,6 +13,7 @@ Item {
     property real held: 0
     readonly property real shown: dragging ? held : value
     signal moved(real value)
+    signal released()
 
     readonly property real fraction: to > from ? Math.max(0, Math.min(1, (shown - from) / (to - from))) : 0
     property real padTop: 6
@@ -120,6 +121,7 @@ Item {
                 slider.moveByHand(slider.valueAt(mouse.x))
         }
         onPositionChanged: mouse => slider.moveByHand(slider.valueAt(mouse.x - grab))
+        onReleased: slider.released()
         onWheel: wheel => {
             if (slider.insideScroller()) {
                 wheel.accepted = false

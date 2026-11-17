@@ -1,0 +1,15 @@
+name = "Communitheme"
+repo = "ubuntu/communitheme-sounds"
+commit = "1a626d8fcde3fddf3a0ccabe5cefc1a45d9b4147"
+license = "CC-BY-SA-3.0"
+
+[sounds]
+"message-new-instant" = "communitheme/stereo/message-new-instant.ogg"
+"dialog-warning" = "communitheme/stereo/dialog-warning.ogg"
+"audio-volume-change" = "communitheme/stereo/audio-volume-change.ogg"
+"battery-low" = "communitheme/stereo/battery-low.ogg"
+"device-added" = "communitheme/stereo/device-added.ogg"
+"device-removed" = "communitheme/stereo/device-removed.ogg"
+complete = "communitheme/stereo/complete.ogg"
+bell = "communitheme/stereo/bell.ogg"
+"desktop-login" = "communitheme/stereo/desktop-login.ogg"

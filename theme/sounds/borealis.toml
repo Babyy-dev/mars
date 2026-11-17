@@ -1,0 +1,15 @@
+name = "Borealis"
+repo = "MX-Linux/mx-sound-theme-borealis"
+commit = "37b5e45a6adf32d1125d7d11a2f3cca74ba91754"
+license = "GPL-2.0-or-later"
+
+[sounds]
+message = "Borealis/stereo/message-new-instant.ogg"
+"message-new-instant" = "Borealis/stereo/message-new-instant.ogg"
+"dialog-warning" = "Borealis/stereo/dialog-warning.ogg"
+"phone-incoming-call" = "Borealis/stereo/phone-incoming-call.ogg"
+"device-added" = "Borealis/stereo/device-added.ogg"
+"device-removed" = "Borealis/stereo/device-removed.ogg"
+complete = "Borealis/stereo/K3b_success.ogg"
+"desktop-login" = "Borealis/stereo/desktop-login.ogg"
+"x-mars-click" = "Borealis/stereo/button-pressed.ogg"

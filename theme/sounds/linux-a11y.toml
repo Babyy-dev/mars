@@ -1,0 +1,18 @@
+name = "Linux A11y"
+repo = "coffeeking/linux-a11y-sound-theme"
+commit = "730e525765484934c29a0e1a32001d08422bca20"
+license = "GPL-3.0-only"
+
+[sounds]
+message = "linux-a11y/stereo/message.oga"
+"dialog-warning" = "linux-a11y/stereo/dialog-warning.oga"
+"phone-incoming-call" = "linux-a11y/stereo/phone-incoming-call.oga"
+"audio-volume-change" = "linux-a11y/stereo/audio-volume-change.oga"
+"screen-capture" = "linux-a11y/stereo/screen-capture.oga"
+"power-plug" = "linux-a11y/stereo/power-plug.oga"
+"power-unplug" = "linux-a11y/stereo/power-unplug.oga"
+"battery-low" = "linux-a11y/stereo/battery-low.oga"
+complete = "linux-a11y/stereo/complete.oga"
+bell = "linux-a11y/stereo/bell.oga"
+"desktop-login" = "linux-a11y/stereo/desktop-login.oga"
+"x-mars-click" = "linux-a11y/stereo/button-pressed.oga"

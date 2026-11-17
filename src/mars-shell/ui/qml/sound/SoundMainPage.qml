@@ -41,6 +41,22 @@ Page {
         onMoved: v => page.panel.setVolume(lv.level, v)
     }
 
+    component SoundsLevel: LevelRow {
+        id: soundsLevel
+        required property string group
+        required property string glyph
+        required property string mutedGlyph
+        readonly property real level: page.panel.soundLevel(group)
+        objectName: "sound.sounds." + group
+        lead: level > 0 ? glyph : mutedGlyph
+        leadClass: level > 0 ? "badge on" : "badge"
+        amount: level
+        muted: level <= 0
+        value: `${Math.round(level * 100)}%`
+        onMoved: v => page.panel.setSoundLevel(soundsLevel.group, v)
+        onReleased: page.panel.previewSounds(soundsLevel.group)
+    }
+
     component Devices: Repeater {
         id: devices
         required property string kind
@@ -112,6 +128,13 @@ Page {
                 objectPrefix: "sound.sink"
             }
             Devices { kind: "sink"; model: page.sinks.rows }
+        }
+        Header { text: "System sounds"; visible: page.output && page.panel.systemSoundsShown }
+        Group {
+            width: parent.width
+            visible: page.output && page.panel.systemSoundsShown
+            SoundsLevel { group: "notifications"; title: "Notifications"; glyph: Tokens.glyphBell; mutedGlyph: Tokens.glyphMuted }
+            SoundsLevel { group: "system"; title: "System"; glyph: Tokens.glyphSoundLow; mutedGlyph: Tokens.glyphSoundOff }
         }
         Group {
             width: parent.width

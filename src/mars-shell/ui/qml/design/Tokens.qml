@@ -551,6 +551,18 @@ QtObject {
     readonly property int hyprBorder: 2
     readonly property int hyprRounding: 5
     readonly property real deskSplit: 0.55
+    readonly property int keycapGap: 3
+    readonly property string glyphSuperKey: "\u{F033D}"
+    readonly property string glyphAssistKey: "\u{F0674}"
+    readonly property string glyphTrackpad: "\u{F07F8}"
+    readonly property string glyphMouse: "\u{F037D}"
+    readonly property var keycapGlyphs: ({ Super: glyphSuperKey, Copilot: glyphAssistKey, Touchpad: glyphTrackpad })
+    readonly property int demoWidth: 400
+    readonly property int demoHeight: 250
+    readonly property int demoInputGap: 14
+    readonly property int demoVeilMs: 260
+    readonly property real demoEdgeAlpha: 0.24
+    readonly property int detailKeepMs: 1200
     readonly property int saveBarRoom: 72
     readonly property int saveBarBelow: 18
     readonly property int saveBarLift: 24
@@ -567,3 +579,7 @@ QtObject {
         return reducedMotion ? Qt.point(feel.x, Math.max(feel.y, noOvershoot)) : feel
     }
 }
+    readonly property string glyphSound: "\u{F057E}"
+    readonly property string glyphBell: "\u{F009A}"
+    readonly property string glyphSoundLow: "\u{F057F}"
+    readonly property string glyphSoundOff: "\u{F075F}"

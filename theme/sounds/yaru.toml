@@ -1,0 +1,18 @@
+name = "Yaru"
+repo = "ubuntu/yaru"
+commit = "7f18973e05607c609c4b972f0dd9bff36fa2a13e"
+license = "CC-BY-SA-4.0"
+
+[sounds]
+message = "sounds/src/stereo/message-new-email.oga"
+"message-new-instant" = "sounds/src/stereo/message-new-instant.oga"
+"dialog-warning" = "sounds/src/stereo/dialog-warning.oga"
+"audio-volume-change" = "sounds/src/stereo/audio-volume-change.oga"
+"power-plug" = "sounds/src/stereo/device-added.oga"
+"power-unplug" = "sounds/src/stereo/device-removed.oga"
+"battery-low" = "sounds/src/stereo/battery-low.oga"
+"device-added" = "sounds/src/stereo/device-added.oga"
+"device-removed" = "sounds/src/stereo/device-removed.oga"
+complete = "sounds/src/stereo/complete.oga"
+bell = "sounds/src/stereo/bell.oga"
+"desktop-login" = "sounds/src/stereo/desktop-login.oga"

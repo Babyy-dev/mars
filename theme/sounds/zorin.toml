@@ -1,0 +1,18 @@
+name = "Zorin"
+repo = "trailjeep/zorin-sound-theme"
+commit = "0aa353b2fe7a4a6fe3dd302be69705def15ae381"
+license = "CC-BY-SA-3.0 AND CC-BY-3.0 AND LicenseRef-Ivica-Ico-Bukvic"
+
+[sounds]
+message = "zorin/stereo/message-new-email.ogg"
+"message-new-instant" = "zorin/stereo/message-new-instant.ogg"
+"dialog-warning" = "zorin/stereo/dialog-warning.ogg"
+"audio-volume-change" = "zorin/stereo/audio-volume-change.ogg"
+"power-plug" = "zorin/stereo/device-added.ogg"
+"power-unplug" = "zorin/stereo/device-removed.ogg"
+"battery-low" = "zorin/stereo/battery-low.ogg"
+"device-added" = "zorin/stereo/device-added.ogg"
+"device-removed" = "zorin/stereo/device-removed.ogg"
+complete = "zorin/stereo/complete.ogg"
+bell = "zorin/stereo/bell.ogg"
+"desktop-login" = "zorin/stereo/desktop-login.ogg"

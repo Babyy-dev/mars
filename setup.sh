@@ -362,6 +362,14 @@ fi
   gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'
 
 # blueberry was replaced by the Bluetooth panel (mars-bluetooth, in mars-shell); its tray's
+# GTK apps' event sounds come from the sound theme mars-core applies in
+# ~/.local/share/sounds/mars (it inherits freedesktop, so a missing folder still sounds).
+# GTK on Wayland reads these through the settings portal; settings.ini says the same.
+[ "$(gsettings get org.gnome.desktop.sound theme-name)" = "'mars'" ] ||
+  gsettings set org.gnome.desktop.sound theme-name mars
+[ "$(gsettings get org.gnome.desktop.sound event-sounds)" = true ] ||
+  gsettings set org.gnome.desktop.sound event-sounds true
+
 # autostart is off (mars/.config/autostart): stop one an old blueberry window left running
 pkill -x blueberry-tray
 
@@ -493,6 +501,9 @@ if [ "$running" = "$installed" ]; then
     esac
     hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
   done
+  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
+  # screen's colour keeps it
+  pkill -x hyprsunset
 fi
 
 # The chosen shell, the other stopped: the first time, that's the new one taking over from
@@ -501,9 +512,6 @@ mars/.local/share/mars/bin/mars-shell-switch start
 
 # ── Done ──
 took=$((SECONDS - started))s
-  # hyprsunset was the night light before mars-nightlight, and the first one to hold the
-  # screen's colour keeps it
-  pkill -x hyprsunset
 if [ -t 0 ]; then
   echo "setup.sh: done in $took$([ $trouble = 1 ] && echo ", with problems (above)")"
 elif [ -x "$send" ]; then

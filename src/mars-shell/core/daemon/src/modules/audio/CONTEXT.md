@@ -201,7 +201,9 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
   1 suspended, 2 idle, 3 running).
 - endpoints(): oldest first; a stream only while it runs; an output or input only when it is
   offered or is the default. A node with `node.link-group` is the inside of an effects chain,
-  standing between the apps and the real output, so it isn't offered. Two outputs or inputs of
+  standing between the apps and the real output, so it isn't offered. A stream marked
+  `mars.system-sound` (`sounds::SYSTEM_SOUND_PROPERTY`: the shell's alerts, previews, keys and
+  clicks) isn't an app either: the Sound panel's System sounds rows set its level. Two outputs or inputs of
   one label get numbered.
 
 ## The views (view.rs, mod.rs)

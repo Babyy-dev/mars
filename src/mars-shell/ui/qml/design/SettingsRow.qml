@@ -14,6 +14,7 @@ Item {
     property string value
     property bool valueNum: false
     property bool check: false
+    property bool choice: false
     property bool chevron: false
     property string size: ""
     property bool clickable: false
@@ -21,10 +22,14 @@ Item {
     property bool busy: false
     property bool held: false
     property bool indent: false
+    property bool nested: false
     property Component extra: null
     property Component trail: null
+    property Component leadControl: null
     property Component subLead: null
     property Component below: null
+    property Component detail: null
+    property bool expanded: false
     property bool titleStrong: false
     property color titleColor: Theme.fg
     property color mark: "transparent"
@@ -48,6 +53,7 @@ Item {
     readonly property int leadWidth: 28
     readonly property real evenRowNudge: 0.5
     readonly property real fadedOpacity: 0.5
+    readonly property real wordsOpacity: enabled ? 1 : fadedOpacity
     readonly property real leadGlyphAlpha: 0.75
     readonly property int flagSize: 18
     readonly property int tickSize: 14
@@ -55,19 +61,22 @@ Item {
     readonly property real averageCharWidth: 0.6
     readonly property bool first: Positioner.isFirstItem
     readonly property Item belowItem: belowLoader.item as Item
+    readonly property Item detailItem: detailLoader.item as Item
+    property bool detailMade: false
     readonly property var groupHost: parent ? parent.parent : null
+    readonly property real groupCorner: groupHost && groupHost.radius !== undefined ? groupHost.radius : 0
     readonly property bool hasMark: mark.a > 0
     readonly property bool emojiLead: leadClass === "flag" && lead.codePointAt(0) >= 0x1F1E6 && lead.codePointAt(0) <= 0x1F1FF
-    readonly property int sep: first ? 0 : 1
+    readonly property int sep: first && !nested ? 0 : 1
     readonly property real bodyHeight: Math.max(size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (titleLines > 1 ? wrappedTitleRoom : 0))
     width: parent ? parent.width : implicitWidth
-    implicitHeight: bodyHeight + sep + (belowItem ? belowItem.implicitHeight + belowGap : 0)
+    implicitHeight: bodyHeight + sep + (belowItem ? belowItem.implicitHeight + belowGap : 0) + detailBox.implicitHeight
     opacity: faded ? fadedOpacity : 1
     implicitWidth: 200
 
     Rectangle {
-        visible: !row.first
-        x: row.indent ? Tokens.textIndent : Tokens.pad
+        visible: row.sep > 0
+        x: row.indent || row.nested ? Tokens.textIndent : Tokens.pad
         width: row.width - x - Tokens.pad
         height: 1
         color: Theme.alpha(Theme.fg, Tokens.divider)
@@ -77,11 +86,10 @@ Item {
         y: row.sep
         width: row.width
         height: row.bodyHeight
-        readonly property real corner: row.groupHost && row.groupHost.radius !== undefined ? row.groupHost.radius : 0
-        topLeftRadius: row.first ? corner : 0
-        topRightRadius: row.first ? corner : 0
-        bottomLeftRadius: row.Positioner.isLastItem ? corner : 0
-        bottomRightRadius: row.Positioner.isLastItem ? corner : 0
+        topLeftRadius: row.first && !row.nested ? row.groupCorner : 0
+        topRightRadius: row.first && !row.nested ? row.groupCorner : 0
+        bottomLeftRadius: row.Positioner.isLastItem && !row.expanded ? row.groupCorner : 0
+        bottomRightRadius: row.Positioner.isLastItem && !row.expanded ? row.groupCorner : 0
         color: row.pending ? Theme.alpha(Theme.fg, Tokens.selected)
              : row.clickable && (mouse.containsMouse || row.held) ? Theme.alpha(Theme.fg, Tokens.hover)
              : Theme.alpha(Theme.fg, 0)
@@ -90,11 +98,16 @@ Item {
 
     Item {
         id: leadBox
-        x: Tokens.pad
+        x: row.nested ? Tokens.textIndent : Tokens.pad
         y: row.sep
         width: visible ? row.leadWidth : 0
         height: row.bodyHeight
-        visible: row.lead !== "" || row.icon.toString() !== "" || row.hasMark || !!row.iconNames
+        visible: row.lead !== "" || row.icon.toString() !== "" || row.hasMark || !!row.iconNames || row.leadControl !== null
+        Loader {
+            anchors.centerIn: parent
+            sourceComponent: row.leadControl
+            active: row.leadControl !== null
+        }
         Badge {
             anchors.centerIn: parent
             visible: row.leadClass.indexOf("badge") >= 0
@@ -151,7 +164,8 @@ Item {
 
     Column {
         id: texts
-        x: leadBox.visible ? 2 * Tokens.pad + row.leadWidth : Tokens.pad
+        opacity: row.wordsOpacity
+        x: leadBox.visible ? leadBox.x + row.leadWidth + Tokens.pad : row.nested ? Tokens.textIndent : Tokens.pad
         width: row.editing ? Math.min(Math.ceil(titleMetrics.advanceWidth), (tail.x - x) / 2) : tail.x - x
         TextMetrics { id: titleMetrics; font: titleText.font; text: row.title }
         y: row.sep + (row.bodyHeight - height) / 2 + row.evenRowNudge
@@ -200,6 +214,7 @@ Item {
         height: row.bodyHeight
         Txt {
             visible: row.value !== "" && !row.editing
+            opacity: row.wordsOpacity
             height: parent.height
             leftPadding: Tokens.markGap
             text: row.value
@@ -210,7 +225,8 @@ Item {
             topPadding: 1
         }
         Glyph {
-            visible: row.check
+            visible: row.check || row.choice
+            opacity: row.check ? 1 : 0
             height: parent.height
             width: Tokens.glyph + Tokens.markGap
             leftPadding: Tokens.markGap
@@ -235,6 +251,23 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             x: Tokens.pad
         }
+        Item {
+            visible: row.detail !== null
+            width: Tokens.chevronWidth + Tokens.chevronGap
+            height: parent.height
+            Glyph {
+                x: Tokens.chevronGap
+                width: Tokens.chevronWidth
+                height: parent.height
+                horizontalAlignment: Text.AlignHCenter
+                text: Tokens.glyphNext
+                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
+                font.pixelSize: Tokens.secondary
+                renderType: Text.QtRendering
+                rotation: 90 * turn.value
+            }
+            Spring { id: turn; feel: Tokens.springy(Feels.fit); target: row.expanded ? 1 : 0 }
+        }
         Glyph {
             visible: row.chevron
             height: parent.height
@@ -256,6 +289,37 @@ Item {
         z: 1
     }
 
+    Grow {
+        id: detailBox
+        y: row.sep + row.bodyHeight + (row.belowItem ? row.belowItem.implicitHeight + row.belowGap : 0)
+        width: row.width
+        open: row.expanded
+        Loader {
+            id: detailLoader
+            readonly property real radius: row.Positioner.isLastItem ? row.groupCorner : 0
+            width: detailBox.width
+            active: row.detailMade
+            sourceComponent: row.detail
+            opacity: height > 0 ? Tokens.unit(detailBox.implicitHeight / height) : 0
+        }
+    }
+    onExpandedChanged: {
+        if (expanded) {
+            detailMade = true
+            letGo.stop()
+        } else {
+            letGo.restart()
+        }
+    }
+    Timer {
+        id: letGo
+        interval: Tokens.detailKeepMs
+        onTriggered: {
+            row.detailMade = row.expanded
+            Qt.callLater(gc)
+        }
+    }
+
     HoverHandler {
         enabled: row.tip !== ""
         onHoveredChanged: hovered ? Tip.hover(row, row.tip) : Tip.leave(row)
@@ -264,12 +328,13 @@ Item {
 
     MouseArea {
         id: mouse
-        anchors.fill: parent
+        width: parent.width
+        height: row.detail !== null ? row.sep + row.bodyHeight : parent.height
         enabled: row.clickable
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onPressed: Tip.leave(row)
         onClicked: row.clicked()
         z: -1
     }
 }
-        cursorShape: Qt.PointingHandCursor

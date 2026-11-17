@@ -24,6 +24,7 @@ mod settings;
 mod setup;
 mod spawn;
 mod test;
+mod sounds;
 pub(super) mod theme;
 mod vpn;
 pub(super) mod wallpaper;

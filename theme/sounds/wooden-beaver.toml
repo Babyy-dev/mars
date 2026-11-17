@@ -1,0 +1,15 @@
+name = "WoodenBeaver"
+repo = "madsrh/WoodenBeaver"
+commit = "bd2738cad66b955803c5a1c94034b7fb3c8066ef"
+license = "CC-BY-SA-3.0"
+
+[sounds]
+"message-new-instant" = "WoodenBeaver/stereo/message-new-instant.ogg"
+"dialog-warning" = "WoodenBeaver/stereo/dialog-warning.ogg"
+"audio-volume-change" = "WoodenBeaver/stereo/audio-volume-change.ogg"
+"battery-low" = "WoodenBeaver/stereo/battery-low.ogg"
+"device-added" = "WoodenBeaver/stereo/device-added.ogg"
+"device-removed" = "WoodenBeaver/stereo/device-removed.ogg"
+complete = "WoodenBeaver/stereo/complete.ogg"
+bell = "WoodenBeaver/stereo/bell.ogg"
+"x-mars-click" = "WoodenBeaver/stereo/button-pressed.ogg"
