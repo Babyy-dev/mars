@@ -1,0 +1,16 @@
+[package]
+name = "mars-recolour"
+description = "Recolours a picture to a scheme's palette, a short-lived child of mars-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+png.workspace = true
+zune-jpeg.workspace = true
+jpeg-encoder.workspace = true
+
+[lints]
+workspace = true

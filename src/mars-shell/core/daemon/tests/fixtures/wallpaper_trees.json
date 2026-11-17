@@ -1,0 +1,54 @@
+{
+ "sha": "6bf4d733ebf2b484a37c17d742eb47e5139e6a14",
+ "url": "https://api.github.com/repos/dharmx/walls/git/trees/6bf4d733ebf2b484a37c17d742eb47e5139e6a14",
+ "tree": [
+  {
+   "path": ".github",
+   "mode": "040000",
+   "type": "tree",
+   "sha": "a9468946eb84feb7a462cc30158cda3f2b4fc526",
+   "url": "https://api.github.com/repos/dharmx/walls/git/trees/a9468946eb84feb7a462cc30158cda3f2b4fc526"
+  },
+  {
+   "path": ".github/README.md",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "a340055070fe7c2929213385f76e8e820e254ec7",
+   "size": 21262,
+   "url": "https://api.github.com/repos/dharmx/walls/git/blobs/a340055070fe7c2929213385f76e8e820e254ec7"
+  },
+  {
+   "path": "abstract/a_black_and_white_drawing_of_a_person_with_a_blindfold.png",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "f9eadb436effbd22762055c54270be150fb93c25",
+   "size": 399164,
+   "url": "https://api.github.com/repos/dharmx/walls/git/blobs/f9eadb436effbd22762055c54270be150fb93c25"
+  },
+  {
+   "path": "abstract/a_black_and_white_drawing_of_a_woman_in_a_black_and_white_dress.jpg",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "69aff6c5a433a504a28a1b4989dd9e025c41bbd5",
+   "size": 80554,
+   "url": "https://api.github.com/repos/dharmx/walls/git/blobs/69aff6c5a433a504a28a1b4989dd9e025c41bbd5"
+  },
+  {
+   "path": "abstract/a_face_in_a_blue_light.jpeg",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "a69fddc83f396b28d19eb18a403a411592bfae0f",
+   "size": 4703981,
+   "url": "https://api.github.com/repos/dharmx/walls/git/blobs/a69fddc83f396b28d19eb18a403a411592bfae0f"
+  },
+  {
+   "path": "lfs/a_lake at dusk.jpg",
+   "mode": "100644",
+   "type": "blob",
+   "sha": "0000000000000000000000000000000000000000",
+   "size": 132,
+   "url": "https://api.github.com/repos/dharmx/walls/git/blobs/a69fddc83f396b28d19eb18a403a411592bfae0f"
+  }
+ ],
+ "truncated": false
+}

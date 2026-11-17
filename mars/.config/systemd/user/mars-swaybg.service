@@ -1,0 +1,15 @@
+# The legacy shell's wallpaper. The new shell draws its own (mars-ui, src/mars-shell/ui/qml/
+# wallpaper), so this runs only with the legacy one: mars-shell-switch starts and stops it with
+# mars-legacy.service.
+[Unit]
+Description=Wallpaper for the legacy shell (swaybg)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecCondition=%h/.local/share/mars/bin/mars-shell-switch is legacy
+ExecStart=/usr/bin/swaybg -i %h/.config/mars/theme/wallpaper -m fill
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

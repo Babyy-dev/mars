@@ -14,7 +14,6 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("uwsm app -- kidex")
     hl.exec_cmd("hyprsunset")
     -- hl.exec_cmd("uwsm-app -- wispr-flow")
-    hl.exec_cmd("uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill")
 
     hl.exec_cmd("systemctl enable --user app-com.mitchellh.ghostty.service")
 

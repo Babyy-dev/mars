@@ -318,7 +318,11 @@ systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.serv
 # and VPN daemons run only with the legacy shell, as mars-core does their work)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
   mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-core.service \
-  mars-ui.service mars-legacy.service mars-dictate.service
+  mars-ui.service mars-legacy.service mars-swaybg.service mars-dictate.service
+# it reads its key table at start
+if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
+  systemctl --user try-restart mars-fn-keys.service
+fi
 # the dictation daemon holds its code from when it started
 changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-core's portal module makes running GTK 4 apps take up new theme colours:
@@ -395,9 +399,9 @@ pkill -x waybar
 find ~/.config/waybar -xtype l -delete 2>/dev/null
 rmdir ~/.config/waybar 2>/dev/null
 
-if changed wallpaper "$theme/wallpaper" || ! pgrep -x swaybg >/dev/null; then
-  pkill -x swaybg
-  setsid uwsm-app -- swaybg -i ~/.config/mars/theme/wallpaper -m fill >/dev/null 2>&1 &
+# the new shell draws the wallpaper itself; the legacy one has mars-swaybg.service
+if changed wallpaper "$theme/wallpaper" && "$HOME/.local/share/mars/bin/mars-shell-switch" is legacy; then
+  systemctl --user restart mars-swaybg.service
 fi
 
 stow -R vscode

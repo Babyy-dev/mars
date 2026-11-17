@@ -32,6 +32,8 @@ hl.config({ layers = { allow_new_top_layers_over_existing_fullscreen = false } }
 hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true, order = 1 })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
+-- the shell's wallpaper crossfades on its own spring
+hl.layer_rule({ match = { namespace = "mars-wallpaper" }, no_anim = true })
 -- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):
 -- Hyprland fades each in and out whole, which takes the compositor's blur behind their
 -- glass with it; the cards themselves spring in and out on their own.
@@ -50,6 +52,9 @@ hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center =
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
 -- The Inbox: chats at the left, a conversation at the right.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
+
+-- Settings: its own process, closed = gone.
+hl.window_rule({ match = { class = "^dev\\.marsian\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
 
 -- Picture-in-picture overlays
 hl.window_rule({ match = { title = "(Picture.?in.?[Pp]icture)" }, tag = "+pip" })
