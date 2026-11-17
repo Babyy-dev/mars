@@ -1,6 +1,7 @@
--- Cursor size
--- hl.env("HYPRCURSOR_THEME", "catppuccin-blue")
--- hl.env("XCURSOR_THEME", "catppuccin-blue")
+-- Cursor theme. Hyprland draws the shapes apps ask for (the hand on anything clickable) from
+-- it; unset, it fell back to nwg-look's ~/.local/share/icons/default, which has no cursors and
+-- inherits nothing, so every shape came out as the arrow.
+hl.env("XCURSOR_THEME", "Adwaita")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 

@@ -31,7 +31,7 @@ Item {
                 Txt { height: parent.height; text: page.pages ? page.pages.backLabel : ""; color: Theme.accent }
             }
             HoverHandler { id: backHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: { page.back(); if (page.pages) page.pages.back() } }
+            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: { page.back(); if (page.pages) page.pages.back() } }
         }
         Txt {
             anchors.centerIn: parent

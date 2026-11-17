@@ -81,6 +81,7 @@ MessageBubble {
     }
 
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.RightButton
         onTapped: (point, button) => bubble.menuAsked(bubble, point.position.x, point.position.y)
     }

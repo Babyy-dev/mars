@@ -54,9 +54,10 @@ Item {
                 }
                 HoverHandler {
                     id: hover
+                    cursorShape: Qt.PointingHandCursor
                     onHoveredChanged: hovered ? Tip.hover(tab, tab.modelData.tip) : Tip.leave(tab)
                 }
-                TapHandler { onTapped: tabs.picked(tab.modelData.key) }
+                TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tabs.picked(tab.modelData.key) }
             }
         }
     }

@@ -16,6 +16,7 @@ ListRow {
     onClicked: picked()
 
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.RightButton
         onPressedChanged: if (pressed) chatRow.menuAsked(point.position.x, point.position.y)
     }

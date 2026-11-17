@@ -32,6 +32,7 @@ SettingsRow {
     clickable: !member.you
     onClicked: menu.under(row, choices(), "")
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         enabled: !row.member.you
         acceptedButtons: Qt.RightButton
         onTapped: (point, button) => row.menu.popup(row, point.position.x, point.position.y, row.choices(), "")

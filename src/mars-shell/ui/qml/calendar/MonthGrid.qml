@@ -83,7 +83,7 @@ Item {
                 }
             }
             HoverHandler { id: hover }
-            TapHandler { onTapped: grid.picked(cell.modelData) }
+            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.picked(cell.modelData) }
         }
     }
 }

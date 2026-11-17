@@ -46,6 +46,7 @@ Nudge {
         }
         HoverHandler {
             id: hover
+            cursorShape: Qt.PointingHandCursor
             onHoveredChanged: if (control.tip !== "") hovered ? Tip.hover(control, control.tip) : Tip.leave(control)
         }
         TapHandler {

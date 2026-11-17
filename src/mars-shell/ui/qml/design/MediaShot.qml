@@ -131,6 +131,10 @@ Item {
             font.weight: Font.DemiBold
         }
     }
+    HoverHandler {
+        enabled: shot.clickable
+        cursorShape: Qt.PointingHandCursor
+    }
     TapHandler {
         enabled: shot.clickable
         gesturePolicy: TapHandler.ReleaseWithinBounds

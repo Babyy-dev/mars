@@ -30,7 +30,9 @@ Item {
             text: words.chatView.kindGlyph(words.kind)
             font.pixelSize: Tokens.title
             color: Theme.alpha(Theme.fg, Tokens.glyphAlpha)
+            HoverHandler { enabled: words.chatView.fetchable(words.kind); cursorShape: Qt.PointingHandCursor }
             TapHandler {
+                gesturePolicy: TapHandler.ReleaseWithinBounds
                 enabled: words.chatView.fetchable(words.kind)
                 onTapped: words.chatView.fetch(words.message)
             }

@@ -10,4 +10,10 @@ Rectangle {
     readonly property real fieldAlpha: 0.10
     readonly property real groundAlpha: 0.97
     color: Qt.rgba(0.043, 0.051, 0.063, groundAlpha)
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+    }
 }

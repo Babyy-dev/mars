@@ -77,6 +77,6 @@ Item {
             zone.dropped(decodeURIComponent(local.slice("file://".length)))
         }
     }
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: zone.clicked() }
 }

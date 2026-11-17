@@ -90,7 +90,7 @@ ListView {
                 around: thumbImage
                 cornerRadius: Tokens.small
             }
-            HoverHandler { id: hover }
+            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler {
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: strip.picked(cell.index)

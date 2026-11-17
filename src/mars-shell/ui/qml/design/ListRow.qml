@@ -42,7 +42,7 @@ Item {
         height: row.height - 2 * (row.padY + row.rowGap)
     }
 
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: row.clicked()

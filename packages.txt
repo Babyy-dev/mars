@@ -5,7 +5,10 @@
 # root/apply.sh installs the result in the same password prompt.
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
-hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg
+hyprland>=0.57 uwsm hyprlock hypridle swaybg
+# the cursor theme (hypr/.config/hypr/envs.lua names it); without one Hyprland has only an arrow,
+# so clickable things never show the hand
+adwaita-cursors
 # clipboard, notifications
 cliphist wl-clipboard libnotify
 # volume/brightness keys (mars-osd) and the Sound panel

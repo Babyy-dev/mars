@@ -61,6 +61,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         preventStealing: true
+        cursorShape: Qt.PointingHandCursor
         property real startX: 0
         property real startPos: 0
         property bool moved: false

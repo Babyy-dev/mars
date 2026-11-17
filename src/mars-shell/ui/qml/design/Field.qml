@@ -140,6 +140,7 @@ FocusScope {
             anchors.centerIn: parent
             visible: field.search && textInput.length > 0
             name: "edit-clear-symbolic"
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler {
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: {
@@ -155,6 +156,7 @@ FocusScope {
             anchors.centerIn: parent
             visible: field.password && field.peek
             name: field.revealed ? "view-conceal-symbolic" : "view-reveal-symbolic"
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
             TapHandler {
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: field.revealed = !field.revealed

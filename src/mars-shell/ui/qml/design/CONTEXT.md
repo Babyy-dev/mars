@@ -108,6 +108,8 @@ a model would turn the choices into variants and drop their calls.
 ## Cards fit their content
 
 Popover and Sheet cards (the Presence's `fitsCard`, which finds the Glass it holds) take a new
+  WheelSteps sits under a cursor-setting MouseArea, never inside it: Qt 6.12 shows the arrow of a
+  MouseArea nested in the hovered one, even a disabled one, so the bar never showed the hand.
 size on `FIT` instead of jumping: the Glass's box and its content are laid out at the new size
 at once, and only what is drawn (shadow, blur region, face, `backdrop`) follows the springs,
 held at `holdAt` (a hung panel's top, a floating one's bottom, a sheet's middle; a hung panel

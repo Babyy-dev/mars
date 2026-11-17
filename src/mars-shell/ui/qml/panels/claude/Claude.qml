@@ -124,6 +124,7 @@ Popover {
                                 }
                             }
                             TapHandler {
+                                gesturePolicy: TapHandler.ReleaseWithinBounds
                                 acceptedButtons: Qt.RightButton
                                 enabled: !!row.modelData.unseen
                                 onTapped: claude.markSeen([row.modelData.id])

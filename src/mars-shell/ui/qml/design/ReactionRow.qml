@@ -42,7 +42,7 @@ Row {
                 font.pixelSize: Math.round(reactions.emoji * Tokens.emojiScale)
                 renderType: Text.NativeRendering
             }
-            HoverHandler { id: hover }
+            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
             TapHandler {
                 id: tap
                 gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -70,6 +70,7 @@ Row {
         }
         HoverHandler {
             id: plusHover
+            cursorShape: Qt.PointingHandCursor
             onHoveredChanged: hovered ? Tip.hover(plus, "Any emoji") : Tip.leave(plus)
         }
         TapHandler {

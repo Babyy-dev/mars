@@ -272,3 +272,4 @@ Item {
         z: -1
     }
 }
+        cursorShape: Qt.PointingHandCursor

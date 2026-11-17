@@ -55,7 +55,7 @@ Item {
             }
         }
     }
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: bar.clicked()

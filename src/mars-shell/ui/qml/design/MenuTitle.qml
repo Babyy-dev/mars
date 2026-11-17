@@ -29,6 +29,6 @@ Rectangle {
             color: Theme.alpha(Theme.fg, title.chevronAlpha)
         }
     }
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: title.clicked() }
 }

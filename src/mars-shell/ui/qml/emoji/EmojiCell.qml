@@ -70,6 +70,7 @@ Item {
         onHoveredChanged: if (hovered && cellItem.panel.stripFor < 0) cellItem.panel.select(cellItem.flatIndex, false)
     }
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         id: tapHandler
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onLongPressed: {

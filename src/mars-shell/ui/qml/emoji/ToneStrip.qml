@@ -48,6 +48,7 @@ Glass {
                 }
                 HoverHandler { onHoveredChanged: if (hovered) strip.panel.stripPos = toneCell.index }
                 TapHandler {
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
                     id: toneTap
                     onTapped: {
                         strip.panel.stripPos = toneCell.index

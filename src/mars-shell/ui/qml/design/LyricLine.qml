@@ -89,13 +89,14 @@ Item {
         }
     }
 
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler {
         id: press
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: line.clicked()
     }
     TapHandler {
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.RightButton
         onTapped: line.marked()
     }

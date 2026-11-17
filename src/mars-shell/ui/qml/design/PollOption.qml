@@ -77,6 +77,7 @@ Item {
     HoverHandler {
         id: hover
         enabled: option.answerable
+        cursorShape: Qt.PointingHandCursor
         onHoveredChanged: hovered && option.voters !== "" ? Tip.hover(option, option.voters) : Tip.leave(option)
     }
     TapHandler {

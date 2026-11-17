@@ -116,6 +116,7 @@ DarkStage {
             post: postViewer.post
             subInk: postViewer.subInk
             TapHandler {
+                gesturePolicy: TapHandler.ReleaseWithinBounds
                 onPressedChanged: {
                     if (pressed) {
                         postViewer.pressedAt = Date.now()

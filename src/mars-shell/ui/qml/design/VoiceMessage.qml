@@ -70,6 +70,6 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onHoveredChanged: hover.target = hovered ? 1 : 0
         }
-        TapHandler { onTapped: row.undoTapped() }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: row.undoTapped() }
     }
 }

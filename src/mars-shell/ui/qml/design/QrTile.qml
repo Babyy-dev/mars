@@ -13,5 +13,6 @@ Rectangle {
     radius: Tokens.inner * times
     color: paper ? "white" : Theme.fg
     QrCode { id: code; x: Tokens.qrPad * tile.times; y: x; rows: tile.rows; times: tile.times; target: tile.target; color: tile.paper ? "black" : Theme.bg }
-    TapHandler { onTapped: tile.clicked() }
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tile.clicked() }
 }

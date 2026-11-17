@@ -26,7 +26,8 @@ Item {
         size: Tokens.threadHeadAvatar
         name: head.chat.name ?? ""
         picture: head.chat.picture ?? ""
-        TapHandler { onTapped: head.detailsAsked() }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: head.detailsAsked() }
     }
 
     Column {
@@ -60,8 +61,11 @@ Item {
             visible: text !== ""
             text: head.failure !== "" ? head.failure : (head.about || (head.chatState.subtitle ?? ""))
         }
-        HoverHandler { onHoveredChanged: hovered ? Tip.hover(words, "Details") : Tip.leave(words) }
-        TapHandler { onTapped: head.detailsAsked() }
+        HoverHandler {
+            cursorShape: Qt.PointingHandCursor
+            onHoveredChanged: hovered ? Tip.hover(words, "Details") : Tip.leave(words)
+        }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: head.detailsAsked() }
     }
 
     Row {

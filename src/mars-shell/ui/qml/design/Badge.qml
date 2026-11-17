@@ -50,8 +50,9 @@ Rectangle {
     HoverHandler {
         id: hover
         enabled: badge.clickable
+        cursorShape: Qt.PointingHandCursor
         onHoveredChanged: if (badge.tip !== "") hovered ? Tip.hover(badge, badge.tip) : Tip.leave(badge)
     }
-    TapHandler { enabled: badge.clickable; onTapped: badge.clicked() }
-    TapHandler { enabled: badge.clickable; acceptedButtons: Qt.RightButton; onTapped: badge.secondaryClicked() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; onTapped: badge.clicked() }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; acceptedButtons: Qt.RightButton; onTapped: badge.secondaryClicked() }
 }

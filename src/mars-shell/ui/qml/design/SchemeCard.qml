@@ -83,6 +83,7 @@ Nudge {
         visible: card.chosen
         x: -Tokens.chosenRingGap
         y: -Tokens.chosenRingGap
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
         width: card.width + 2 * Tokens.chosenRingGap
         height: card.height + 2 * Tokens.chosenRingGap
         radius: face.radius + Tokens.chosenRingGap

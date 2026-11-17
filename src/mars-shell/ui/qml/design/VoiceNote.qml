@@ -36,6 +36,7 @@ Row {
         }
         HoverHandler {
             id: hover
+            cursorShape: Qt.PointingHandCursor
             onHoveredChanged: hovered ? Tip.hover(play, note.playing ? "Pause" : "Play") : Tip.leave(play)
         }
         TapHandler {

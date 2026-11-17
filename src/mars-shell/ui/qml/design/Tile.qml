@@ -64,6 +64,7 @@ Nudge {
         }
         HoverHandler {
             id: hover
+            cursorShape: Qt.PointingHandCursor
             onHoveredChanged: if (tile.tip !== "") hovered ? Tip.hover(tile, tile.tip) : Tip.leave(tile)
         }
         TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tile.clicked() }

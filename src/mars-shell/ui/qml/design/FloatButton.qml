@@ -61,6 +61,7 @@ Item {
     }
     HoverHandler {
         id: hover
+        cursorShape: Qt.PointingHandCursor
         onHoveredChanged: hovered && button.tip !== "" ? Tip.hover(button, button.tip) : Tip.leave(button)
     }
     TapHandler {

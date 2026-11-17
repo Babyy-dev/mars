@@ -70,6 +70,7 @@ Nudge {
     Pending { id: waiting; active: swatch.busy }
     HoverHandler {
         id: hover
+        cursorShape: Qt.PointingHandCursor
         onHoveredChanged: if (swatch.tip !== "") hovered ? Tip.hover(swatch, swatch.tip) : Tip.leave(swatch)
     }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: swatch.picked() }

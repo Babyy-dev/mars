@@ -81,7 +81,13 @@ Item {
         text: module.text
         num: true
         color: module.textColor
-        font.pixelSize: Tokens.secondary
+        size: Tokens.secondary
+    }
+
+    WheelSteps {
+        anchors.fill: parent
+        enabled: module.wheelStep !== null
+        onStepped: by => module.wheelStep(by)
     }
 
     MouseArea {
@@ -107,11 +113,6 @@ Item {
                      : mouse.button === Qt.MiddleButton ? module.middleClick : module.rightClick
             if (fn)
                 fn()
-        }
-        WheelSteps {
-            anchors.fill: parent
-            enabled: module.wheelStep !== null
-            onStepped: by => module.wheelStep(by)
         }
     }
 

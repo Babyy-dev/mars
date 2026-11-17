@@ -166,6 +166,7 @@ FocusScope {
                 Glyph { anchors.centerIn: parent; text: step.modelData.glyph; color: stage.ink; font.pixelSize: stage.stepGlyph }
                 HoverHandler {
                     id: hover
+                    cursorShape: Qt.PointingHandCursor
                     onHoveredChanged: hovered ? Tip.hover(step, step.modelData.tip) : Tip.leave(step)
                 }
                 TapHandler {

@@ -139,7 +139,8 @@ Item {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
-        onPressed: menu.dismiss()
+        hoverEnabled: true
+        onPressed: Qt.callLater(menu.dismiss)
     }
 
     FocusScope {
@@ -181,6 +182,11 @@ Item {
             radius: Tokens.inner
             ground: 1
             edgeAlpha: Tokens.divider
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+        }
         }
         Column {
             id: column
@@ -299,8 +305,8 @@ Item {
                             color: Theme.accent
                             font.pixelSize: Tokens.title
                         }
-                        HoverHandler { id: hover }
-                        TapHandler { onTapped: menu.choose(entry.modelData) }
+                        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: menu.choose(entry.modelData) }
                     }
                 }
             }

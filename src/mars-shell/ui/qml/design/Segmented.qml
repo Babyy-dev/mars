@@ -109,7 +109,7 @@ Item {
                         color: button.on || hover.hovered ? Theme.fgBright : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
                         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
                     }
-                    HoverHandler { id: hover }
+                    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                     TapHandler {
                         gesturePolicy: TapHandler.ReleaseWithinBounds
                         onTapped: if (!button.on) segmented.picked(button.modelData.key)

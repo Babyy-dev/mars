@@ -53,6 +53,12 @@ comment check.
   `Theme` and `feels.json`, through the design components.
 - Panels are built only from `qml/design` components. A panel file that sets a radius, a
   shadow, an easing curve or a colour is hand-rolling: move it to `qml/design`.
+- A click lands on one thing. Anything clickable takes the press for itself: a `TapHandler`
+  gets an exclusive `gesturePolicy` (`ReleaseWithinBounds`), since Qt's default
+  `DragThreshold` grabs only passively and the same click also reaches what is underneath.
+  A surface laid over others (a menu card, a stage) has a `MouseArea` under its content that
+  accepts every button and hover. Whatever closes an overlay on a press closes it after the
+  press (`Qt.callLater`): an item hidden mid-press drops its grab and the press goes on.
 - Loaders and `PanelSlot` decide what stays in memory; a panel doesn't keep its own caches of
   delegates or models.
 - Names: components `PascalCase.qml`, ids and properties `camelCase`, signals in the past

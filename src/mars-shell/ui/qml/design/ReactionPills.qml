@@ -45,6 +45,7 @@ Flow {
             HoverHandler {
                 id: hover
                 enabled: pills.answerable
+                cursorShape: Qt.PointingHandCursor
                 onHoveredChanged: hovered ? Tip.hover(pill, pill.mine ? "Take yours back" : `React ${pill.modelData.emoji}`)
                                           : Tip.leave(pill)
             }
