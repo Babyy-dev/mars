@@ -7,11 +7,14 @@
 # so instead watch the driver's brightness_hw_changed notifications and, once a
 # press settles, set the level to exactly one step past where it was.
 
+import errno
 import select
 import subprocess
+import time
 
 DEVICE = "samsung-galaxybook::kbd_backlight"
 LED = f"/sys/class/leds/{DEVICE}"
+HW_CHANGED = f"{LED}/brightness_hw_changed"
 SETTLE = 150    # ms of quiet that ends a single press
 REFRESH = 2000  # ms between idle re-reads, to follow brightnessctl/hypridle changes
 
@@ -21,14 +24,35 @@ def read_level():
         return int(f.read())
 
 
-def drain(hw):
-    # sysfs only re-arms POLLPRI after the attribute is read; it raises ENODATA
-    # until the hotkey has been used once since boot.
+def reopen():
+    # The driver can be reloaded (hibernate fixes, testing), which leaves the
+    # old file pointing at a removed node that polls ready forever.
+    global hw
+    poller.unregister(hw)
+    hw.close()
+    while True:
+        try:
+            hw = open(HW_CHANGED)
+            break
+        except OSError:
+            time.sleep(1)
+    poller.register(hw, select.POLLPRI | select.POLLERR)
+    drain()
+
+
+def drain():
+    # sysfs only re-arms POLLPRI after the attribute is read (a fresh open
+    # always polls ready once). The read raises ENODATA until the hotkey has
+    # been used once since boot; any other error means the device went away.
     try:
         hw.seek(0)
         hw.read()
-    except OSError:
-        pass
+        return True
+    except OSError as e:
+        if e.errno == errno.ENODATA:
+            return True
+        reopen()
+        return False
 
 
 def show_osd(level, max_level):
@@ -39,19 +63,21 @@ def show_osd(level, max_level):
 with open(f"{LED}/max_brightness") as f:
     max_level = int(f.read())
 
-hw = open(f"{LED}/brightness_hw_changed")
-drain(hw)
 poller = select.poll()
+hw = open(HW_CHANGED)
 poller.register(hw, select.POLLPRI | select.POLLERR)
+drain()
 
 level = read_level()
 while True:
     if not poller.poll(REFRESH):
         level = read_level()
         continue
-    drain(hw)
+    if not drain():
+        level = read_level()
+        continue
     while poller.poll(SETTLE):
-        drain(hw)
+        drain()
 
     level = (level + 1) % (max_level + 1)
     subprocess.run(["brightnessctl", "-q", "-d", DEVICE, "set", str(level)])
