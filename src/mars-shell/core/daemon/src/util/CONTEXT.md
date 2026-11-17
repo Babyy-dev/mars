@@ -57,3 +57,30 @@ when the service's name changes owner. A burst of signals within 5 ms is one upd
 ## inotify (inotify.rs)
 
 Reads until EAGAIN so one wake-up returns every event the kernel has.
+
+## Loading C libraries (dynamic_library.rs, libinput.rs)
+
+Libraries the core uses only sometimes (libinput, libudev, libasound) are dlopened, not linked:
+no build dependency, a missing library is an error a module logs, and a module that is off
+keeps nothing loaded (dlclose on drop). `libinput.rs` holds what `gesture` and `clicks` share:
+the open/close callbacks that open devices ourselves (the `input` group is the access), a path
+context for one device and a udev context for a seat, and events that are destroyed on drop.
+Each module looks up the functions for its own events with `Libinput::symbol`.
+
+## Kernel uevents (uevent.rs)
+
+The kernel's own broadcasts on a netlink socket (group 1, open to any user; udev's re-sent
+copies are group 2). A message is `ACTION@DEVPATH` then `KEY=VALUE` fields, NUL-separated.
+power waits for one carrying a needle; sounds reads every message of a burst. An overflow
+(ENOBUFS: the kernel dropped some) ends a read.
+
+## Downloads and caches (download.rs, recently_used.rs)
+
+curl to a file, https only, with a size cap: the callers say what a failure means to the user.
+A cache file's mtime is its last use; the sweep deletes the ones past their time and says when
+the oldest kept one expires, so a cache is swept only while it has files.
+
+## Time asleep (clock.rs)
+
+`time_asleep` is `CLOCK_BOOTTIME − CLOCK_MONOTONIC`: how long the machine was suspended since
+boot. It grows only across a sleep, so a jump between two looks means the machine slept.

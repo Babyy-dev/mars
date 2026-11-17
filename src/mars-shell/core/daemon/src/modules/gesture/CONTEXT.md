@@ -16,8 +16,9 @@ hypr/input.lua) does, and no mars process ever did.
   (mars-overview's four-finger swipes need it too); without it nothing follows, and the pill
   moves only when the swipe ends.
 - libinput is loaded with `dlopen` (`libinput.so.10`), as the Python's ctypes did: no build
-  dependency, and a core without the library logs and goes on. The twelve functions and the
-  event numbers (800-802, `enum libinput_event_type`) come from libinput.h.
+  dependency, and a core without the library logs and goes on. The loader and the context are
+  shared with `clicks` (`crate::util::libinput`); the gesture functions and the event numbers
+  (800-802, `enum libinput_event_type`) come from libinput.h.
 - No touchpad, or no access: look again every 30 s. The touchpad is the first of
   `/sys/class/input/event*/device/name` (sorted, under `MARS_SYSROOT`) whose name says
   "touchpad".

@@ -1,7 +1,6 @@
 use std::collections::{HashMap, VecDeque};
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
@@ -12,6 +11,7 @@ use super::download;
 use super::recolouring;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::http::hex;
+use crate::util::recently_used;
 use crate::util::xdg;
 
 const THUMB_WIDTH: u32 = 800;
@@ -39,14 +39,6 @@ fn thumb_name(url: &str) -> String {
     hex(&Sha1::digest(url.as_bytes()))
 }
 
-fn touched(file: &Path) -> bool {
-    fs::File::options()
-        .write(true)
-        .open(file)
-        .and_then(|opened| opened.set_modified(SystemTime::now()))
-        .is_ok()
-}
-
 fn path_answer(path: &Path) -> Value {
     json!({"path": path})
 }
@@ -64,7 +56,7 @@ impl Thumbs {
                 .err(CmdError::bad_request("url: an https address".into()));
         };
         let kept = thumbs_dir().join(format!("{}.{THUMB_EXTENSION}", thumb_name(url)));
-        if touched(&kept) {
+        if recently_used::touched(&kept) {
             self.sweep_by(Instant::now() + KEPT_FOR);
             return cmd.reply.ok(path_answer(&kept));
         }
@@ -104,7 +96,10 @@ impl Thumbs {
     }
 
     pub(super) async fn sweep(&mut self) {
-        let left = tokio::task::spawn_blocking(|| oldest_kept(&thumbs_dir())).await;
+        let left = tokio::task::spawn_blocking(|| {
+            recently_used::oldest_kept_after_sweep(&thumbs_dir(), KEPT_FOR)
+        })
+        .await;
         self.next_sweep = match left {
             Ok(Some(age)) => Some(Instant::now() + KEPT_FOR.saturating_sub(age)),
             Ok(None) => None,
@@ -114,28 +109,6 @@ impl Thumbs {
             }
         };
     }
-}
-
-fn oldest_kept(folder: &Path) -> Option<Duration> {
-    let entries = fs::read_dir(folder).ok()?;
-    let mut oldest = None;
-    for entry in entries.filter_map(Result::ok) {
-        let path = entry.path();
-        let age = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-            .unwrap_or_default();
-        if age >= KEPT_FOR {
-            if let Err(error) = fs::remove_file(&path) {
-                log::debug!("{}: {error}", path.display());
-            }
-            continue;
-        }
-        oldest = Some(oldest.map_or(age, |known: Duration| known.max(age)));
-    }
-    oldest
 }
 
 async fn made(url: &str) -> Result<PathBuf, CmdError> {

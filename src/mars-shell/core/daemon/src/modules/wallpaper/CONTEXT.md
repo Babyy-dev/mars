@@ -29,8 +29,8 @@
   mars-theme succeeded, and an acting core deletes any other file there at start, so only the
   one wallpaper in use stays on disk. A picture the user chose is copied in; their file is never
   touched.
-- Downloads go through curl to a file (`--max-filesize` 40 MB, https only, redirects too), not
-  through `util::http`, which holds bodies in memory.
+- Downloads go through curl to a file (`util::download`, shared with sounds: `--max-filesize`
+  40 MB here, https only, redirects too), not through `util::http`, which holds bodies in memory.
 
 ## Recolouring is a child process
 

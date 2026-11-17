@@ -25,8 +25,8 @@ use tokio::time::Instant;
 use crate::hub::{Hub, Shown};
 use crate::mailbox::Cmd;
 use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
-use crate::modules::power::uevent::Uevents;
 use crate::util::inotify::{self, Event, Inotify};
+use crate::util::uevent::Uevents;
 use crate::util::{now_s, sleep_until};
 
 use act::Activity;

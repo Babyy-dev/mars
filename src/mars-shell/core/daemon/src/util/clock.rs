@@ -1,6 +1,8 @@
 use std::future;
 use std::sync::OnceLock;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rustix::time::ClockId;
 
 #[must_use]
 pub(crate) fn now_ms() -> i64 {
@@ -29,4 +31,17 @@ pub(crate) async fn sleep_until(at: Option<tokio::time::Instant>) {
         Some(at) => tokio::time::sleep_until(at).await,
         None => future::pending().await,
     }
+}
+
+#[must_use]
+pub(crate) fn time_asleep() -> Duration {
+    let since_boot = rustix::time::clock_gettime(ClockId::Boottime);
+    let awake = rustix::time::clock_gettime(ClockId::Monotonic);
+    let as_duration = |time: rustix::time::Timespec| {
+        Duration::new(
+            u64::try_from(time.tv_sec).unwrap_or(0),
+            u32::try_from(time.tv_nsec).unwrap_or(0),
+        )
+    };
+    as_duration(since_boot).saturating_sub(as_duration(awake))
 }

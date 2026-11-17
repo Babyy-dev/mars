@@ -6,7 +6,6 @@ mod goldens;
 mod info;
 mod profile;
 mod sys;
-pub(super) mod uevent;
 mod view;
 mod watch;
 
@@ -24,6 +23,7 @@ use tokio::time::Instant;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::py;
+use crate::util::uevent::Uevents;
 use crate::util::{mono, now_s, sleep_until};
 use apply::ApplyError;
 use daemon::{Background, Effects};
@@ -37,6 +37,8 @@ const REREAD_AFTER_PLUG: Duration = Duration::from_secs(5);
 const PANEL_READ_EVERY: Duration = Duration::from_secs(2);
 const PANEL_FIRST_WATTS_AFTER: Duration = Duration::from_millis(700);
 const HISTORY_REREAD_EVERY: Duration = Duration::from_mins(1);
+const POWER_BURST_SETTLE: Duration = Duration::from_millis(200);
+const POWER_SUPPLY_EVENT: &[u8] = b"SUBSYSTEM=power_supply";
 
 pub(super) struct Power;
 
@@ -266,7 +268,7 @@ impl Watcher {
     }
 
     async fn run(mut self) -> anyhow::Result<()> {
-        let uevents = uevent::Uevents::open()
+        let uevents = Uevents::open()
             .inspect_err(|e| {
                 log::warn!(
                     "uevents: {e} (reads every {} s only)",
@@ -514,9 +516,9 @@ fn firmware_usage() -> CmdError {
     CmdError::bad_request("id: usb_charging or power_on_lid_open; on: true or false".into())
 }
 
-async fn power_event(u: Option<&uevent::Uevents>) -> io::Result<()> {
+async fn power_event(u: Option<&Uevents>) -> io::Result<()> {
     match u {
-        Some(u) => u.power_event().await,
+        Some(u) => u.event(POWER_SUPPLY_EVENT, POWER_BURST_SETTLE).await,
         None => future::pending().await,
     }
 }

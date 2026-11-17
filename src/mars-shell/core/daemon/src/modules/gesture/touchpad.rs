@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::libinput::Libinput;
+use super::libinput::Gestures;
 use super::libinput::SwipeEvent;
 use super::libinput::Touchpad;
 use super::track::Hyprland;
@@ -80,7 +80,7 @@ impl Hyprland for LiveHyprland {
 }
 
 pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>) {
-    let library = match Libinput::load() {
+    let library = match Gestures::load() {
         Ok(library) => library,
         Err(error) => {
             log::warn!("gesture: {error}; the bar's pill moves only after a swipe");
@@ -114,7 +114,7 @@ pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>) {
 }
 
 fn open_touchpad<'lib>(
-    library: &'lib Libinput,
+    library: &'lib Gestures,
     swipes: &UnboundedSender<Fingers>,
 ) -> Option<Touchpad<'lib>> {
     let mut warned = false;

@@ -20,8 +20,8 @@ files. Only `save_state` and apply.rs write, and only a core that may act calls 
   apart), then once more 5 s later: the firmware's status and current lag the adapter, with no
   uevent of their own. Every other uevent (USB, input, backlight, network) is read off and
   dropped, so it costs no battery read. A failed netlink read (ENOBUFS: the kernel dropped
-  some) counts as a hit, as one may have been ours. The vpn module uses the same socket code
-  with `SUBSYSTEM=net`.
+  some) counts as a hit, as one may have been ours. The socket code is `util::uevent`, shared
+  with vpn (`SUBSYSTEM=net`) and sounds (USB devices).
 - Every 30 s without one: the capacity creeps without uevents on this firmware.
 - While the panel (`power`) shows: at once, 0.7 s later (the first CPU watts), then every 2 s,
   with the CPU line and, while its details are open, the details. Only the panel's reads move
