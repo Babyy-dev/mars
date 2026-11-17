@@ -141,7 +141,7 @@ Swipe {
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     maximumLineCount: card.lines
                     elide: Text.ElideRight
-                    text: card.note ? card.note.body : ""
+                    text: card.note ? card.note.body.replace(/\n/g, "<br>") : ""
                     onLinkActivated: link => Core.call("spawn.cmd", { argv: ["xdg-open", link], app: true })
                 }
                 NoteActions {

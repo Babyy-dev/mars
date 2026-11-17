@@ -237,6 +237,7 @@ fn the_server_says_who_it_is_and_what_it_can_do() {
         capabilities,
         [
             "actions",
+            "inline-reply",
             "body",
             "body-markup",
             "body-hyperlinks",
@@ -263,7 +264,7 @@ fn a_notification_arrives_toasts_and_its_toast_leaves_on_time() {
     wait(&mut c, &mut m, 2, |m| ids(m, "notify.toasts") == ["1"]);
     let row = m.get("notify.list").unwrap()[0].clone();
     assert_eq!(row["summary"], "Hello there");
-    assert_eq!(row["body"], "Your <b>login</b> code is 123456 bye");
+    assert_eq!(row["body"], "Your <b>login</b> code is 123456\nbye");
     assert_eq!(row["code"], "123456");
     assert_eq!(row["time"], "now");
     assert_eq!(

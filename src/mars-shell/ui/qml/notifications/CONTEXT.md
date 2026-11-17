@@ -5,7 +5,8 @@
 - Core keeps the history, which notes are toasts and for how long (`notify.toasts`: at most 3,
   their timers, held while the pointer is over a card, none while the center shows, Do Not
   Disturb). The ui draws and sends `notify.invoke|dismiss|clear|clear_group|copy_code|dnd|hold`.
-- A note's body is sanitised markup (b, i, u, a href); a link opens through `spawn.cmd` with
+- A note's body is sanitised markup (b, i, u, a href) with `\n` line breaks, drawn as `<br>`
+  (StyledText runs a `\n` into the line); a link opens through `spawn.cmd` with
   `xdg-open`. A card shows at most 3 actions plus a Copy button when core found a code.
 - Toasts are their own keyboard-less layer under the bar's left end so typing never stops for a
   toast. Only the cards take clicks (`setInputItems`); the room around them is for their shadows.

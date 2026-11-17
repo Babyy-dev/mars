@@ -33,11 +33,11 @@ fn join_lines(text: &str) -> String {
             run.push(c);
             continue;
         }
-        out.push_str(if run.contains('\n') { " " } else { &run });
+        out.push_str(if run.contains('\n') { "\n" } else { &run });
         run.clear();
         out.push(c);
     }
-    out.push_str(if run.contains('\n') { " " } else { &run });
+    out.push_str(if run.contains('\n') { "\n" } else { &run });
     out
 }
 

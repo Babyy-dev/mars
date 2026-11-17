@@ -98,8 +98,10 @@ the list is never locked while a quieter runs, so a panic can't poison it.
 
 ## The body (`card.py` `markup`)
 
-`<img>` dropped, `<br>` and line breaks to spaces, then kept as markup if Pango would accept it,
-else made plain text (tags dropped, the rest escaped). "Would Pango accept it" is GMarkup's
+`<img>` dropped, each run of space holding a `<br>` or line break made one `\n`, then kept as
+markup if Pango would accept it, else made plain text (tags dropped, the rest escaped). card.py
+once made the breaks spaces (a GTK label's line cap counts per paragraph), which ran a chat
+note's messages (mars-inbox, one per line) together; Qt's cap counts every line. "Would Pango accept it" is GMarkup's
 well-formedness (entities, nesting, names, attributes) plus Pango's own tags and `<span>`
 attributes; Pango wraps the text in `<markup>` unless it starts with that tag. Pango has no
 `<a>`, so a body with a link becomes plain text today. Colour names are CSS's;

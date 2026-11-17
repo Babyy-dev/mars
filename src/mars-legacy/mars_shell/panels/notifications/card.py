@@ -49,11 +49,11 @@ def texture(note: Note):
 
 def markup(body: str) -> str:
     """The body as Pango markup: the spec's <b> <i> <u> <a href>; anything else, or
-    text that isn't valid markup, shown as plain text. Line breaks become spaces: a
-    label's line cap counts per paragraph, so a many-paragraph body would grow unbounded."""
+    text that isn't valid markup, shown as plain text. Each run of space around a line
+    break becomes one line break, so a chat's messages stay one per line."""
     text = re.sub(r"<img[^>]*>", "", body, flags=re.I)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I).strip()
-    text = re.sub(r"\s*\n\s*", " ", text)
+    text = re.sub(r"\s*\n\s*", "\n", text)
     try:
         Pango.parse_markup(text, -1, "\0")
         return text

@@ -1636,9 +1636,9 @@
 {"fn":"markup","in":"<B>caps</B>","out":"caps"}
 {"fn":"markup","in":"<img src=\"x\"/>text","out":"text"}
 {"fn":"markup","in":"<IMG SRC=x>t","out":"t"}
-{"fn":"markup","in":"line<br>break<BR/>again<br />x","out":"line break again x"}
-{"fn":"markup","in":"para\n\nnext","out":"para next"}
-{"fn":"markup","in":"  spaced\n  out  ","out":"spaced out"}
+{"fn":"markup","in":"line<br>break<BR/>again<br />x","out":"line\nbreak\nagain\nx"}
+{"fn":"markup","in":"para\n\nnext","out":"para\nnext"}
+{"fn":"markup","in":"  spaced\n  out  ","out":"spaced\nout"}
 {"fn":"markup","in":"<span weight=\"bold\">s</span>","out":"<span weight=\"bold\">s</span>"}
 {"fn":"markup","in":"<span foo=\"x\">s</span>","out":"s"}
 {"fn":"markup","in":"<span color=\"red\">r</span>","out":"<span color=\"red\">r</span>"}
@@ -1677,7 +1677,7 @@
 {"fn":"markup","in":"\r\nx\r\n","out":"x"}
 {"fn":"markup","in":"<a>no href</a>","out":"no href"}
 {"fn":"markup","in":"<img src=y></u>xword ","out":"xword"}
-{"fn":"markup","in":"<u>\n<b>&amp;&<u>😀</span>","out":" &amp;amp;&amp;😀"}
+{"fn":"markup","in":"<u>\n<b>&amp;&<u>😀</span>","out":"\n&amp;amp;&amp;😀"}
 {"fn":"markup","in":"</span></span></u>","out":""}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<i>","out":""}
@@ -1701,7 +1701,7 @@
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u><u><u>","out":""}
 {"fn":"markup","in":"< ","out":"&lt;"}
-{"fn":"markup","in":"<span weight=\"bold\">\n </u>&&&amp;>","out":" &amp;&amp;&amp;amp;&gt;"}
+{"fn":"markup","in":"<span weight=\"bold\">\n </u>&&&amp;>","out":"\n&amp;&amp;&amp;amp;&gt;"}
 {"fn":"markup","in":"</i><u><x<b>😀&#169;<","out":"😀&amp;#169;&lt;"}
 {"fn":"markup","in":"\n</span>","out":""}
 {"fn":"markup","in":"<<<img src=y></span></span></b><b>&#169;","out":"&amp;#169;"}
@@ -1721,18 +1721,18 @@
 {"fn":"markup","in":"x😀&<img src=y></u>\n","out":"x😀&amp;"}
 {"fn":"markup","in":"\n<img src=y>> </i>","out":"&gt; "}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</i><b>\nx</b>&amp;</i><i>","out":" x&amp;amp;"}
+{"fn":"markup","in":"</i><b>\nx</b>&amp;</i><i>","out":"\nx&amp;amp;"}
 {"fn":"markup","in":"</span>","out":""}
-{"fn":"markup","in":"<span weight=\"bold\">😀</span><br>&#169;","out":"<span weight=\"bold\">😀</span> &#169;"}
+{"fn":"markup","in":"<span weight=\"bold\">😀</span><br>&#169;","out":"<span weight=\"bold\">😀</span>\n&#169;"}
 {"fn":"markup","in":" </i><span weight=\"bold\"> <u> 😀","out":"  😀"}
 {"fn":"markup","in":"<u>&amp;<<u></u></u>😀","out":"&amp;amp;😀"}
-{"fn":"markup","in":"x<br><😀","out":"x &lt;😀"}
+{"fn":"markup","in":"x<br><😀","out":"x\n&lt;😀"}
 {"fn":"markup","in":"><u>><span weight=\"bold\">","out":"&gt;&gt;"}
 {"fn":"markup","in":"<br>😀","out":"😀"}
 {"fn":"markup","in":"<span weight=\"bold\">x😀x>😀😀</u>","out":"x😀x&gt;😀😀"}
 {"fn":"markup","in":"</b><b>&amp;","out":"&amp;amp;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</span><img src=y>\n😀😀<<br> ","out":" 😀😀&lt;"}
+{"fn":"markup","in":"</span><img src=y>\n😀😀<<br> ","out":"\n😀😀&lt;"}
 {"fn":"markup","in":" <span weight=\"bold\">word\n","out":"word"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<b>&#169;<span weight=\"bold\">&","out":"&amp;#169;&amp;"}
@@ -1743,7 +1743,7 @@
 {"fn":"markup","in":"<span weight=\"bold\"><span weight=\"bold\"></i></span>","out":""}
 {"fn":"markup","in":"</span><i>","out":""}
 {"fn":"markup","in":"<u>😀<i><b>","out":"😀"}
-{"fn":"markup","in":"</i>\n<span weight=\"bold\">😀x<i><u>\n","out":" 😀x"}
+{"fn":"markup","in":"</i>\n<span weight=\"bold\">😀x<i><u>\n","out":"\n😀x"}
 {"fn":"markup","in":"<br><span weight=\"bold\">word😀<img src=y>word<u>","out":"word😀word"}
 {"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"\n","out":""}
@@ -1754,7 +1754,7 @@
 {"fn":"markup","in":"</u><span weight=\"bold\">><b><i>","out":"&gt;"}
 {"fn":"markup","in":"</span>","out":""}
 {"fn":"markup","in":"x&#169;<b>","out":"x&amp;#169;"}
-{"fn":"markup","in":"&#169;</u></i><i>\n</u></b>","out":"&amp;#169; "}
+{"fn":"markup","in":"&#169;</u></i><i>\n</u></b>","out":"&amp;#169;\n"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x","out":"x"}
 {"fn":"markup","in":"word&amp;&amp;","out":"word&amp;&amp;"}
@@ -1762,10 +1762,10 @@
 {"fn":"markup","in":"\nword</u><&amp;<u><","out":"word&lt;"}
 {"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"x<","out":"x&lt;"}
-{"fn":"markup","in":"&\n <","out":"&amp; &lt;"}
+{"fn":"markup","in":"&\n <","out":"&amp;\n&lt;"}
 {"fn":"markup","in":"</u><span weight=\"bold\">xword</i>","out":"xword"}
 {"fn":"markup","in":"<img src=y>&>&&amp;&amp; <b>","out":"&amp;&gt;&amp;&amp;amp;&amp;amp; "}
-{"fn":"markup","in":"<u>><span weight=\"bold\">&amp;😀<br><b><u>","out":"&gt;&amp;amp;😀 "}
+{"fn":"markup","in":"<u>><span weight=\"bold\">&amp;😀<br><b><u>","out":"&gt;&amp;amp;😀\n"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"\n<b>","out":""}
 {"fn":"markup","in":"<img src=y>","out":""}
@@ -1776,17 +1776,17 @@
 {"fn":"markup","in":"&<span weight=\"bold\"><img src=y>","out":"&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\"><br>\n","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><b>","out":""}
-{"fn":"markup","in":"word>&<span weight=\"bold\"><b><br></span>","out":"word&gt;&amp; "}
+{"fn":"markup","in":"word>&<span weight=\"bold\"><b><br></span>","out":"word&gt;&amp;\n"}
 {"fn":"markup","in":"<","out":"&lt;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><i>","out":""}
 {"fn":"markup","in":"></span>&😀","out":"&gt;&amp;😀"}
-{"fn":"markup","in":"<\n><i><span weight=\"bold\">\n</i>","out":" "}
+{"fn":"markup","in":"<\n><i><span weight=\"bold\">\n</i>","out":"\n"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b>&","out":"&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">&#169;<i>word</span>&#169;","out":"&amp;#169;word&amp;#169;"}
-{"fn":"markup","in":"</span><u><b><b><br>&#169;","out":" &amp;#169;"}
+{"fn":"markup","in":"</span><u><b><b><br>&#169;","out":"\n&amp;#169;"}
 {"fn":"markup","in":"</i><img src=y> <span weight=\"bold\">","out":" "}
 {"fn":"markup","in":"</b>x","out":"x"}
 {"fn":"markup","in":">😀<b><br><br>","out":"&gt;😀"}
@@ -1797,16 +1797,16 @@
 {"fn":"markup","in":"<i>😀&#169;","out":"😀&amp;#169;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</i>","out":""}
-{"fn":"markup","in":" </u></u><img src=y>word<br><","out":"word &lt;"}
+{"fn":"markup","in":" </u></u><img src=y>word<br><","out":"word\n&lt;"}
 {"fn":"markup","in":"</span> </span>x<img src=y>x<img src=y>","out":" xx"}
 {"fn":"markup","in":"<u>><b>&amp;😀\n","out":"&gt;&amp;amp;😀"}
-{"fn":"markup","in":"😀</span><br><u>&#169;x","out":"😀 &amp;#169;x"}
-{"fn":"markup","in":"</span>\n😀</span><b><br>","out":" 😀"}
+{"fn":"markup","in":"😀</span><br><u>&#169;x","out":"😀\n&amp;#169;x"}
+{"fn":"markup","in":"</span>\n😀</span><b><br>","out":"\n😀"}
 {"fn":"markup","in":"</b>&amp;<u>&#169;","out":"&amp;amp;&amp;#169;"}
 {"fn":"markup","in":" &word","out":"&amp;word"}
 {"fn":"markup","in":"</span><i><span weight=\"bold\"><i>","out":""}
 {"fn":"markup","in":"</b><","out":"&lt;"}
-{"fn":"markup","in":"</i><br>> &amp;</u><span weight=\"bold\">word","out":" &gt; &amp;amp;word"}
+{"fn":"markup","in":"</i><br>> &amp;</u><span weight=\"bold\">word","out":"\n&gt; &amp;amp;word"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&</i>","out":"&amp;"}
 {"fn":"markup","in":"word</b> &word</span>","out":"word &amp;word"}
@@ -1824,7 +1824,7 @@
 {"fn":"markup","in":"&amp;<u> <i></u>","out":"&amp;amp; "}
 {"fn":"markup","in":"<u>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\">&amp;&😀</i></b>😀","out":"&amp;amp;&amp;😀😀"}
-{"fn":"markup","in":"</b><br></i></b><b>&","out":" &amp;"}
+{"fn":"markup","in":"</b><br></i></b><b>&","out":"\n&amp;"}
 {"fn":"markup","in":"<img src=y><","out":"&lt;"}
 {"fn":"markup","in":"<</i></span>&amp;</u>< <span weight=\"bold\">","out":"&amp;amp;"}
 {"fn":"markup","in":"<span weight=\"bold\"><b>></u>&amp;</i>>word","out":"&gt;&amp;amp;&gt;word"}
@@ -1832,16 +1832,16 @@
 {"fn":"markup","in":"</span><img src=y></i><u>","out":""}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" </span><</b></b>","out":""}
-{"fn":"markup","in":"😀&amp;<i>\n<u></u>&#169;","out":"😀&amp;amp; &amp;#169;"}
+{"fn":"markup","in":"😀&amp;<i>\n<u></u>&#169;","out":"😀&amp;amp;\n&amp;#169;"}
 {"fn":"markup","in":"<&amp;<b><span weight=\"bold\">>&","out":"&gt;&amp;"}
 {"fn":"markup","in":"<i><b>word😀","out":"word😀"}
 {"fn":"markup","in":"<>","out":"&lt;&gt;"}
 {"fn":"markup","in":"x&#169;","out":"x&#169;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<u><b>\n<br>x<br>","out":" x"}
+{"fn":"markup","in":"<u><b>\n<br>x<br>","out":"\nx"}
 {"fn":"markup","in":"&amp;","out":"&amp;"}
-{"fn":"markup","in":">\n<</u>x&#169;word","out":"&gt; x&amp;#169;word"}
-{"fn":"markup","in":"<u>\n&</u>&amp;<i>x</span>","out":" &amp;&amp;amp;x"}
+{"fn":"markup","in":">\n<</u>x&#169;word","out":"&gt;\nx&amp;#169;word"}
+{"fn":"markup","in":"<u>\n&</u>&amp;<i>x</span>","out":"\n&amp;&amp;amp;x"}
 {"fn":"markup","in":"<&#169;&amp;</span>","out":""}
 {"fn":"markup","in":"<br><span weight=\"bold\"> <u></span>x</u>","out":" x"}
 {"fn":"markup","in":"\n&<","out":"&amp;&lt;"}
@@ -1849,14 +1849,14 @@
 {"fn":"markup","in":" 😀&#169;","out":"😀&#169;"}
 {"fn":"markup","in":"<u><&&#169;&amp; &#169;","out":"&lt;&amp;&amp;#169;&amp;amp; &amp;#169;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</u>&amp;\n😀&#169;x ","out":"&amp;amp; 😀&amp;#169;x"}
+{"fn":"markup","in":"</u>&amp;\n😀&#169;x ","out":"&amp;amp;\n😀&amp;#169;x"}
 {"fn":"markup","in":"word😀<i><span weight=\"bold\"><img src=y>x","out":"word😀x"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"x<img src=y><u>","out":"x"}
-{"fn":"markup","in":"x</b></u><br>word","out":"x word"}
+{"fn":"markup","in":"x</b></u><br>word","out":"x\nword"}
 {"fn":"markup","in":"😀&&amp;","out":"😀&amp;&amp;amp;"}
-{"fn":"markup","in":"</i><i> 😀😀\n</u>","out":" 😀😀 "}
-{"fn":"markup","in":"&amp;<br><u></span><b>><u>&amp;","out":"&amp;amp; &gt;&amp;amp;"}
+{"fn":"markup","in":"</i><i> 😀😀\n</u>","out":" 😀😀\n"}
+{"fn":"markup","in":"&amp;<br><u></span><b>><u>&amp;","out":"&amp;amp;\n&gt;&amp;amp;"}
 {"fn":"markup","in":"&&#169;<😀&#169;&amp;<span weight=\"bold\">","out":"&amp;&amp;#169;"}
 {"fn":"markup","in":"<br><br> </i><span weight=\"bold\">&😀<u>","out":"&amp;😀"}
 {"fn":"markup","in":"","out":""}
@@ -1864,7 +1864,7 @@
 {"fn":"markup","in":"<span weight=\"bold\">>&amp;</i>","out":"&gt;&amp;amp;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"& 😀</i>x<b>x\n","out":"&amp; 😀xx"}
-{"fn":"markup","in":"<<br>😀word<br>","out":"&lt; 😀word"}
+{"fn":"markup","in":"<<br>😀word<br>","out":"&lt;\n😀word"}
 {"fn":"markup","in":"&amp;<span weight=\"bold\"></i>","out":"&amp;amp;"}
 {"fn":"markup","in":"&&#169;</span></i>word\n","out":"&amp;&amp;#169;word"}
 {"fn":"markup","in":"<img src=y>x<span weight=\"bold\">","out":"x"}
@@ -1872,7 +1872,7 @@
 {"fn":"markup","in":"<br> ","out":""}
 {"fn":"markup","in":">> ","out":">>"}
 {"fn":"markup","in":"<br>&&amp;<b><span weight=\"bold\">","out":"&amp;&amp;amp;"}
-{"fn":"markup","in":"word😀<b>\n<span weight=\"bold\"><i><br>","out":"word😀 "}
+{"fn":"markup","in":"word😀<b>\n<span weight=\"bold\"><i><br>","out":"word😀\n"}
 {"fn":"markup","in":"</b><u></span>&&amp;<u>","out":"&amp;&amp;amp;"}
 {"fn":"markup","in":"&</b><i>>word<b><u><br>","out":"&amp;&gt;word"}
 {"fn":"markup","in":"<b><","out":"&lt;"}
@@ -1889,13 +1889,13 @@
 {"fn":"markup","in":"&#169;>","out":"&#169;>"}
 {"fn":"markup","in":"<b>","out":""}
 {"fn":"markup","in":"<br>x&&<br>","out":"x&amp;&amp;"}
-{"fn":"markup","in":"</b>\nword word<","out":" word word&lt;"}
-{"fn":"markup","in":"x\n<b></span>&<br>&#169;","out":"x &amp; &amp;#169;"}
+{"fn":"markup","in":"</b>\nword word<","out":"\nword word&lt;"}
+{"fn":"markup","in":"x\n<b></span>&<br>&#169;","out":"x\n&amp;\n&amp;#169;"}
 {"fn":"markup","in":"😀<</b><img src=y></span>","out":"😀"}
 {"fn":"markup","in":"😀</i> </i>😀<span weight=\"bold\"><img src=y><span weight=\"bold\">","out":"😀 😀"}
 {"fn":"markup","in":"</span>😀&#169; &#169;&amp;\n<br>","out":"😀&amp;#169; &amp;#169;&amp;amp;"}
 {"fn":"markup","in":"></b>&amp;<span weight=\"bold\">word&&<span weight=\"bold\">","out":"&gt;&amp;amp;word&amp;&amp;"}
-{"fn":"markup","in":" <img src=y><span weight=\"bold\"><i>\n&amp;<b>","out":" &amp;amp;"}
+{"fn":"markup","in":" <img src=y><span weight=\"bold\"><i>\n&amp;<b>","out":"\n&amp;amp;"}
 {"fn":"markup","in":"x></b>&amp;</i></span><<img src=y>","out":"x&gt;&amp;amp;&lt;"}
 {"fn":"markup","in":"<img src=y>x&#169;","out":"x&#169;"}
 {"fn":"markup","in":"</i></span>😀&#169; </u><b>","out":"😀&amp;#169; "}
@@ -1905,12 +1905,12 @@
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>&amp;word","out":"&amp;amp;word"}
 {"fn":"markup","in":"<i>word<img src=y><span weight=\"bold\"></span>&amp;word&#169;","out":"word&amp;amp;word&amp;#169;"}
-{"fn":"markup","in":"\nx\n&#169;&amp;","out":"x &#169;&amp;"}
+{"fn":"markup","in":"\nx\n&#169;&amp;","out":"x\n&#169;&amp;"}
 {"fn":"markup","in":"wordword<img src=y><b>","out":"wordword"}
 {"fn":"markup","in":"word<img src=y><u>></span>😀&<img src=y>","out":"word&gt;😀&amp;"}
 {"fn":"markup","in":"<span weight=\"bold\">","out":""}
 {"fn":"markup","in":"&amp;","out":"&amp;"}
-{"fn":"markup","in":"&#169;\n word</u>","out":"&amp;#169; word"}
+{"fn":"markup","in":"&#169;\n word</u>","out":"&amp;#169;\nword"}
 {"fn":"markup","in":"<br>&amp;&<</span></i> ","out":"&amp;amp;&amp;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</u><span weight=\"bold\">&</i>😀<&&#169;","out":"&amp;😀&lt;&amp;&amp;#169;"}
@@ -1919,7 +1919,7 @@
 {"fn":"markup","in":"<span weight=\"bold\"><br>","out":""}
 {"fn":"markup","in":"</u><b><img src=y><word&#169;>","out":""}
 {"fn":"markup","in":">xword","out":">xword"}
-{"fn":"markup","in":"<u>&amp;<br>&amp;😀</i><u>","out":"&amp;amp; &amp;amp;😀"}
+{"fn":"markup","in":"<u>&amp;<br>&amp;😀</i><u>","out":"&amp;amp;\n&amp;amp;😀"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" <u>word</span>x😀","out":"wordx😀"}
 {"fn":"markup","in":"","out":""}
@@ -1936,14 +1936,14 @@
 {"fn":"markup","in":"\n</i>x x😀</b></u>","out":"x x😀"}
 {"fn":"markup","in":"\n&word</span>></b>","out":"&amp;word&gt;"}
 {"fn":"markup","in":"&amp;&<b></span><img src=y>&#169;","out":"&amp;amp;&amp;&amp;#169;"}
-{"fn":"markup","in":"</b>\n</i> ","out":" "}
+{"fn":"markup","in":"</b>\n</i> ","out":"\n"}
 {"fn":"markup","in":"\n</b>&amp;","out":"&amp;amp;"}
-{"fn":"markup","in":"<b><u>&😀<span weight=\"bold\"><br>&amp;</i>","out":"&amp;😀 &amp;amp;"}
+{"fn":"markup","in":"<b><u>&😀<span weight=\"bold\"><br>&amp;</i>","out":"&amp;😀\n&amp;amp;"}
 {"fn":"markup","in":"</u><u>","out":""}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<br></i></i>\n&","out":" &amp;"}
-{"fn":"markup","in":"</i><br></b>>wordword ","out":" &gt;wordword"}
-{"fn":"markup","in":"<span weight=\"bold\"><br>😀<br>&&amp;\n&","out":" 😀 &amp;&amp;amp; &amp;"}
+{"fn":"markup","in":"<br></i></i>\n&","out":"\n&amp;"}
+{"fn":"markup","in":"</i><br></b>>wordword ","out":"\n&gt;wordword"}
+{"fn":"markup","in":"<span weight=\"bold\"><br>😀<br>&&amp;\n&","out":"\n😀\n&amp;&amp;amp;\n&amp;"}
 {"fn":"markup","in":"&<u>","out":"&amp;"}
 {"fn":"markup","in":"></span>😀<img src=y><b>","out":"&gt;😀"}
 {"fn":"markup","in":"","out":""}
@@ -1952,8 +1952,8 @@
 {"fn":"markup","in":"<&</span><i>&wordx</i>","out":"&amp;wordx"}
 {"fn":"markup","in":"&</span></i>😀 </u>","out":"&amp;😀 "}
 {"fn":"markup","in":"</i>","out":""}
-{"fn":"markup","in":"&\n<span weight=\"bold\"><img src=y>","out":"&amp; "}
-{"fn":"markup","in":"</i>x\nword&#169;word</i>","out":"x word&amp;#169;word"}
+{"fn":"markup","in":"&\n<span weight=\"bold\"><img src=y>","out":"&amp;\n"}
+{"fn":"markup","in":"</i>x\nword&#169;word</i>","out":"x\nword&amp;#169;word"}
 {"fn":"markup","in":"&<u>😀 😀","out":"&amp;😀 😀"}
 {"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"<b></b><br>","out":"<b></b>"}
@@ -1968,7 +1968,7 @@
 {"fn":"markup","in":"<< &","out":"&lt;&lt; &amp;"}
 {"fn":"markup","in":"&<u></i><b>","out":"&amp;"}
 {"fn":"markup","in":"</u>>","out":"&gt;"}
-{"fn":"markup","in":"😀<img src=y></u><br></i>><span weight=\"bold\">","out":"😀 &gt;"}
+{"fn":"markup","in":"😀<img src=y></u><br></i>><span weight=\"bold\">","out":"😀\n&gt;"}
 {"fn":"markup","in":"</u><span weight=\"bold\">&x<u><i></b>","out":"&amp;x"}
 {"fn":"markup","in":"word</u>word","out":"wordword"}
 {"fn":"markup","in":"&</i>","out":"&amp;"}
@@ -1980,16 +1980,16 @@
 {"fn":"markup","in":"<span weight=\"bold\">","out":""}
 {"fn":"markup","in":"&<<<br><b> ","out":"&amp;"}
 {"fn":"markup","in":" ","out":""}
-{"fn":"markup","in":"<i>\n<i><b>&#169;<img src=y><i>","out":" &amp;#169;"}
+{"fn":"markup","in":"<i>\n<i><b>&#169;<img src=y><i>","out":"\n&amp;#169;"}
 {"fn":"markup","in":"</span><b>word<span weight=\"bold\"><img src=y>word\n","out":"wordword"}
 {"fn":"markup","in":"<u><b>&amp;","out":"&amp;amp;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"word<br>&<i>& <span weight=\"bold\">","out":"word &amp;&amp; "}
-{"fn":"markup","in":"><u><<br>😀","out":"&gt;&lt; 😀"}
+{"fn":"markup","in":"word<br>&<i>& <span weight=\"bold\">","out":"word\n&amp;&amp; "}
+{"fn":"markup","in":"><u><<br>😀","out":"&gt;&lt;\n😀"}
 {"fn":"markup","in":"😀<wordword","out":"😀&lt;wordword"}
 {"fn":"markup","in":"<br></b>","out":""}
 {"fn":"markup","in":"</u>","out":""}
-{"fn":"markup","in":"&<br><span weight=\"bold\">","out":"&amp; "}
+{"fn":"markup","in":"&<br><span weight=\"bold\">","out":"&amp;\n"}
 {"fn":"markup","in":"<b>😀word&","out":"😀word&amp;"}
 {"fn":"markup","in":"<b> x</u>\n","out":" x"}
 {"fn":"markup","in":"</u><<span weight=\"bold\"></b>>","out":"&gt;"}
@@ -1997,30 +1997,30 @@
 {"fn":"markup","in":"</i> <i>word","out":" word"}
 {"fn":"markup","in":"x<span weight=\"bold\">>&amp;","out":"x&gt;&amp;amp;"}
 {"fn":"markup","in":"\nx\n","out":"x"}
-{"fn":"markup","in":"</span></span>&<br> <i>","out":"&amp; "}
+{"fn":"markup","in":"</span></span>&<br> <i>","out":"&amp;\n"}
 {"fn":"markup","in":"&<img src=y>","out":"&amp;"}
 {"fn":"markup","in":"<>","out":"&lt;&gt;"}
 {"fn":"markup","in":"<i></i><span weight=\"bold\">","out":""}
 {"fn":"markup","in":"<span weight=\"bold\">word</u></i><b>x","out":"wordx"}
 {"fn":"markup","in":"xword😀</b><img src=y></i>x<u>","out":"xword😀x"}
-{"fn":"markup","in":"<</u>x\n</b><i><br>😀","out":"x  😀"}
+{"fn":"markup","in":"<</u>x\n</b><i><br>😀","out":"x\n\n😀"}
 {"fn":"markup","in":"</u>","out":""}
-{"fn":"markup","in":"<word&#169;\n😀 &","out":"&lt;word&amp;#169; 😀 &amp;"}
+{"fn":"markup","in":"<word&#169;\n😀 &","out":"&lt;word&amp;#169;\n😀 &amp;"}
 {"fn":"markup","in":"</i>","out":""}
 {"fn":"markup","in":"&amp;><span weight=\"bold\"><span weight=\"bold\">x&#169;","out":"&amp;amp;&gt;x&amp;#169;"}
 {"fn":"markup","in":"<span weight=\"bold\"><u>>","out":"&gt;"}
 {"fn":"markup","in":"<span weight=\"bold\"><","out":"&lt;"}
-{"fn":"markup","in":"x<i>\n😀</b><span weight=\"bold\"><img src=y></span>","out":"x 😀"}
+{"fn":"markup","in":"x<i>\n😀</b><span weight=\"bold\"><img src=y></span>","out":"x\n😀"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":">word","out":">word"}
 {"fn":"markup","in":"<span weight=\"bold\"></i><i>","out":""}
 {"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"</span></b>x</span>","out":"x"}
 {"fn":"markup","in":"<i><img src=y>","out":""}
-{"fn":"markup","in":"<img src=y></span><i> \n>","out":" &gt;"}
+{"fn":"markup","in":"<img src=y></span><i> \n>","out":"\n&gt;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":">x😀","out":">x😀"}
-{"fn":"markup","in":"&amp;<br>😀<span weight=\"bold\">","out":"&amp;amp; 😀"}
+{"fn":"markup","in":"&amp;<br>😀<span weight=\"bold\">","out":"&amp;amp;\n😀"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>\n","out":""}
 {"fn":"markup","in":"<br>&<b></u>x","out":"&amp;x"}
@@ -2028,42 +2028,42 @@
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"&word<span weight=\"bold\"> ","out":"&amp;word"}
 {"fn":"markup","in":"<b><u>","out":""}
-{"fn":"markup","in":"</b><br>&amp;word</i></span>","out":" &amp;amp;word"}
+{"fn":"markup","in":"</b><br>&amp;word</i></span>","out":"\n&amp;amp;word"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"x<img src=y>&<br><b>&#169;&amp;<u>","out":"x&amp; &amp;#169;&amp;amp;"}
+{"fn":"markup","in":"x<img src=y>&<br><b>&#169;&amp;<u>","out":"x&amp;\n&amp;#169;&amp;amp;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<img src=y><br><i><br>word<b><&","out":" word&lt;&amp;"}
-{"fn":"markup","in":"<br></u></u><br></u>\n","out":" "}
-{"fn":"markup","in":"word<u></i><img src=y>>\n😀x","out":"word&gt; 😀x"}
+{"fn":"markup","in":"<img src=y><br><i><br>word<b><&","out":"\nword&lt;&amp;"}
+{"fn":"markup","in":"<br></u></u><br></u>\n","out":"\n"}
+{"fn":"markup","in":"word<u></i><img src=y>>\n😀x","out":"word&gt;\n😀x"}
 {"fn":"markup","in":"word<b>","out":"word"}
 {"fn":"markup","in":"<span weight=\"bold\">word<img src=y></i></b><img src=y>","out":"word"}
 {"fn":"markup","in":"<img src=y> >","out":">"}
-{"fn":"markup","in":"<b>\n<i>\n😀<img src=y>","out":"  😀"}
+{"fn":"markup","in":"<b>\n<i>\n😀<img src=y>","out":"\n\n😀"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"word></b>word>&amp;<i>\n","out":"word&gt;word&gt;&amp;amp;"}
 {"fn":"markup","in":"<>&\n","out":"&lt;&gt;&amp;"}
 {"fn":"markup","in":"</span><u><b><b> ","out":""}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"word<img src=y>\n<u></u>x<img src=y>","out":"word <u></u>x"}
+{"fn":"markup","in":"word<img src=y>\n<u></u>x<img src=y>","out":"word\n<u></u>x"}
 {"fn":"markup","in":"&#169;<span weight=\"bold\"></b>","out":"&amp;#169;"}
 {"fn":"markup","in":"😀</u><u>&amp;<img src=y>&","out":"😀&amp;amp;&amp;"}
 {"fn":"markup","in":"<😀<br><b></b></u>","out":""}
 {"fn":"markup","in":"<br><b><span weight=\"bold\"></i> ","out":""}
-{"fn":"markup","in":"<b><br>>&#169;</i><span weight=\"bold\">","out":" &gt;&amp;#169;"}
+{"fn":"markup","in":"<b><br>>&#169;</i><span weight=\"bold\">","out":"\n&gt;&amp;#169;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<i><br> &</b>","out":" &amp;"}
+{"fn":"markup","in":"<i><br> &</b>","out":"\n&amp;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"<u>&amp;<i>><i></i>","out":"&amp;amp;&gt;"}
 {"fn":"markup","in":"</u>&#169;</span> <","out":"&amp;#169; &lt;"}
 {"fn":"markup","in":"x&amp;</span>&#169;<","out":"x&amp;amp;&amp;#169;&lt;"}
 {"fn":"markup","in":"</u><u></span>","out":""}
-{"fn":"markup","in":"</b><br><<i>","out":" "}
+{"fn":"markup","in":"</b><br><<i>","out":"\n"}
 {"fn":"markup","in":"<","out":"&lt;"}
-{"fn":"markup","in":"<<b></span></u>\n<i>","out":" "}
+{"fn":"markup","in":"<<b></span></u>\n<i>","out":"\n"}
 {"fn":"markup","in":"</span></i>><<u>","out":"&gt;"}
-{"fn":"markup","in":"<u></span><br></u><b>","out":" "}
-{"fn":"markup","in":"<br>x\n\n</i><","out":"x &lt;"}
+{"fn":"markup","in":"<u></span><br></u><b>","out":"\n"}
+{"fn":"markup","in":"<br>x\n\n</i><","out":"x\n&lt;"}
 {"fn":"markup","in":"<</b></span></i>></span>\n","out":"&gt;"}
 {"fn":"markup","in":"<img src=y>word&&<b>word😀\n","out":"word&amp;&amp;word😀"}
 {"fn":"markup","in":"\n\n\n</span><i>😀<br><img src=y>","out":"😀"}
@@ -2104,20 +2104,20 @@
 {"fn":"markup","in":"</span><i>word<i>&#169;<span weight=\"bold\">","out":"word&amp;#169;"}
 {"fn":"markup","in":"& ","out":"&amp;"}
 {"fn":"markup","in":"😀","out":"😀"}
-{"fn":"markup","in":"&#169;<span weight=\"bold\">\n&\n</span><br><br>","out":"&amp;#169; &amp; "}
+{"fn":"markup","in":"&#169;<span weight=\"bold\">\n&\n</span><br><br>","out":"&amp;#169;\n&amp;\n"}
 {"fn":"markup","in":"</u>","out":""}
-{"fn":"markup","in":"&#169;\n<b>&amp;","out":"&amp;#169; &amp;amp;"}
+{"fn":"markup","in":"&#169;\n<b>&amp;","out":"&amp;#169;\n&amp;amp;"}
 {"fn":"markup","in":"&#169;<b><b></span>","out":"&amp;#169;"}
 {"fn":"markup","in":"&#169;</i><<span weight=\"bold\"></b><br>","out":"&amp;#169;"}
-{"fn":"markup","in":"</span>\n&amp;</u><b>\n","out":" &amp;amp;"}
-{"fn":"markup","in":"word&😀<br><u><span weight=\"bold\"></i><","out":"word&amp;😀 &lt;"}
+{"fn":"markup","in":"</span>\n&amp;</u><b>\n","out":"\n&amp;amp;"}
+{"fn":"markup","in":"word&😀<br><u><span weight=\"bold\"></i><","out":"word&amp;😀\n&lt;"}
 {"fn":"markup","in":"&amp;","out":"&amp;"}
 {"fn":"markup","in":"</u><i>x<","out":"x&lt;"}
 {"fn":"markup","in":"😀😀","out":"😀😀"}
 {"fn":"markup","in":"<i>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"><>&amp;<b>word</i> ","out":"&lt;&gt;&amp;amp;word"}
 {"fn":"markup","in":"<span weight=\"bold\">&<img src=y>&amp;</span>&amp;<b>\n","out":"&amp;&amp;amp;&amp;amp;"}
-{"fn":"markup","in":"&&#169;&amp;<br>&</u>","out":"&amp;&amp;#169;&amp;amp; &amp;"}
+{"fn":"markup","in":"&&#169;&amp;<br>&</u>","out":"&amp;&amp;#169;&amp;amp;\n&amp;"}
 {"fn":"markup","in":"><<b>&amp;<&<img src=y>x","out":"&gt;&amp;amp;&lt;&amp;x"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":" <img src=y>","out":""}
@@ -2125,13 +2125,13 @@
 {"fn":"markup","in":" \n</u><i>","out":""}
 {"fn":"markup","in":"<span weight=\"bold\"> <i>> ","out":" &gt;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"<br><i>\n</u><i>","out":" "}
+{"fn":"markup","in":"<br><i>\n</u><i>","out":"\n"}
 {"fn":"markup","in":"</span>&amp;</u>","out":"&amp;amp;"}
 {"fn":"markup","in":">&#169;<b>x&","out":"&gt;&amp;#169;x&amp;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</span>\n😀</b>&amp;&&amp;","out":" 😀&amp;amp;&amp;&amp;amp;"}
+{"fn":"markup","in":"</span>\n😀</b>&amp;&&amp;","out":"\n😀&amp;amp;&amp;&amp;amp;"}
 {"fn":"markup","in":"<i><b>< ","out":"&lt;"}
-{"fn":"markup","in":">\n </i>","out":"&gt; "}
+{"fn":"markup","in":">\n </i>","out":"&gt;\n"}
 {"fn":"markup","in":" &#169;<","out":"&amp;#169;&lt;"}
 {"fn":"markup","in":"x</u></span><u><span weight=\"bold\">","out":"x"}
 {"fn":"markup","in":"xword&#169;&","out":"xword&amp;#169;&amp;"}
@@ -2139,17 +2139,17 @@
 {"fn":"markup","in":"><<img src=y><b><span weight=\"bold\"><img src=y>","out":"&gt;"}
 {"fn":"markup","in":"</span>😀</i>😀&</i>","out":"😀😀&amp;"}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"x \n<img src=y>x<b> &#169;","out":"x x &amp;#169;"}
-{"fn":"markup","in":"<b>\n</i>😀>&","out":" 😀&gt;&amp;"}
+{"fn":"markup","in":"x \n<img src=y>x<b> &#169;","out":"x\nx &amp;#169;"}
+{"fn":"markup","in":"<b>\n</i>😀>&","out":"\n😀&gt;&amp;"}
 {"fn":"markup","in":"<i></b><b></b>&&#169;","out":"&amp;&amp;#169;"}
 {"fn":"markup","in":"","out":""}
 {"fn":"markup","in":"</b></span>&amp;word","out":"&amp;amp;word"}
-{"fn":"markup","in":"</u><b></i><br>😀","out":" 😀"}
+{"fn":"markup","in":"</u><b></i><br>😀","out":"\n😀"}
 {"fn":"markup","in":"x ","out":"x"}
 {"fn":"markup","in":"x<i>&#169;","out":"x&amp;#169;"}
 {"fn":"markup","in":"<u><u><</b>>\n","out":"&gt;"}
-{"fn":"markup","in":"&<br><b><u></u></i>","out":"&amp; "}
-{"fn":"markup","in":"</i><br><i> word\n","out":"  word"}
+{"fn":"markup","in":"&<br><b><u></u></i>","out":"&amp;\n"}
+{"fn":"markup","in":"</i><br><i> word\n","out":"\n word"}
 {"fn":"markup","in":"word","out":"word"}
 {"fn":"markup","in":"&amp;&#169;<i>wordx","out":"&amp;amp;&amp;#169;wordx"}
 {"fn":"markup","in":"😀x&<></span>x","out":"😀x&amp;&lt;&gt;x"}
@@ -2166,13 +2166,13 @@
 {"fn":"markup","in":"><&word</span>","out":"&gt;"}
 {"fn":"markup","in":"</i></i>","out":""}
 {"fn":"markup","in":"","out":""}
-{"fn":"markup","in":"</span>word<br><b>","out":"word "}
+{"fn":"markup","in":"</span>word<br><b>","out":"word\n"}
 {"fn":"markup","in":"&amp;&amp;<b></span></i> ","out":"&amp;amp;&amp;amp;"}
 {"fn":"markup","in":"&#169;</span><img src=y>","out":"&amp;#169;"}
 {"fn":"markup","in":"</i></b></u><u>&","out":"&amp;"}
-{"fn":"markup","in":"<>\n<u><br>","out":"&lt;&gt; "}
+{"fn":"markup","in":"<>\n<u><br>","out":"&lt;&gt;\n"}
 {"fn":"markup","in":"&amp;&#169;</u></u>&</b><b>","out":"&amp;amp;&amp;#169;&amp;"}
 {"fn":"markup","in":"</b></span><b>","out":""}
 {"fn":"markup","in":"xx</span></i>","out":"xx"}
-{"fn":"markup","in":"word<br> <u> <</i> ","out":"word  "}
+{"fn":"markup","in":"word<br> <u> <</i> ","out":"word\n "}
 {"fn":"markup","in":"\n\n<br>&</b>","out":"&amp;"}
