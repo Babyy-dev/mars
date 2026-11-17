@@ -3,6 +3,7 @@
 
 mod audio;
 mod bus;
+mod chat_notes;
 mod notify;
 mod screen;
 mod store;

@@ -37,6 +37,7 @@ use log::{error, info, warn};
 use tokio::sync::oneshot;
 
 use crate::bus::{Backend, Bus, Reply, State};
+use crate::chat_notes;
 use crate::notify::{self, Notification};
 use crate::store::Store;
 use session::SqlSession;
@@ -70,7 +71,7 @@ pub struct Tg {
     session: Arc<SqlSession>,
     pictures: PathBuf,
     media: PathBuf,
-    notes: notes::Notes,
+    notes: chat_notes::Notes,
     client: OnceLock<Client>,
     bus: OnceLock<Bus>,
     me: OnceLock<Weak<Tg>>,
@@ -698,7 +699,7 @@ pub async fn run() -> Result<()> {
         session: Arc::new(SqlSession::open(&state_dir.join("session.db"))?),
         pictures,
         media,
-        notes: notes::Notes::default(),
+        notes: chat_notes::Notes::new(APP, "telegram"),
         client: OnceLock::new(),
         bus: OnceLock::new(),
         me: OnceLock::new(),

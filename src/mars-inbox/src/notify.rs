@@ -30,12 +30,22 @@ trait Notifications {
 
     fn close_notification(&self, id: u32) -> zbus::Result<()>;
 
+    fn get_capabilities(&self) -> zbus::Result<Vec<String>>;
+
     #[zbus(signal)]
     fn action_invoked(&self, id: u32, action_key: String) -> zbus::Result<()>;
 
     #[zbus(signal)]
     fn notification_closed(&self, id: u32, reason: u32) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn notification_replied(&self, id: u32, text: String) -> zbus::Result<()>;
 }
+
+/// The action that asks the server for a text field instead of a button press; the text
+/// comes back as NotificationReplied.
+pub const INLINE_REPLY: &str = "inline-reply";
+const REPLY_ERROR_HINT: &str = "x-mars-reply-error";
 
 static PROXY: OnceCell<NotificationsProxy<'static>> = OnceCell::const_new();
 
@@ -66,6 +76,8 @@ pub struct Notification<'a> {
     pub critical: bool,
     /// "im.received", "call.incoming", ...
     pub category: &'a str,
+    /// Why the reply typed into this notification didn't go (it shows on it, the text kept).
+    pub reply_error: Option<&'a str>,
 }
 
 fn escape(text: &str) -> String {
@@ -84,12 +96,24 @@ pub async fn send(n: Notification<'_>) -> Result<u32> {
     if let Some(path) = n.image.and_then(Path::to_str) {
         hints.insert("image-path", Value::from(path));
     }
+    if let Some(error) = n.reply_error {
+        hints.insert(REPLY_ERROR_HINT, Value::from(error));
+    }
     let actions: Vec<&str> = n.actions.iter().flat_map(|(key, label)| [*key, *label]).collect();
     let id = proxy()
         .await?
         .notify(n.app, n.replaces, n.icon, n.title, &escape(n.body), &actions, hints, -1)
         .await?;
     Ok(id)
+}
+
+/// Whether the server takes a reply typed into a notification (asked each time: the shell
+/// that serves notifications can change).
+pub async fn replies_inline() -> bool {
+    match proxy().await {
+        Ok(proxy) => proxy.get_capabilities().await.is_ok_and(|can| can.iter().any(|c| c == INLINE_REPLY)),
+        Err(_) => false,
+    }
 }
 
 /// Takes one back (it was read elsewhere).
@@ -101,31 +125,46 @@ pub async fn close(id: u32) {
 
 pub enum Outcome {
     Action(u32, String),
+    /// Text typed into the notification's reply field.
+    Replied(u32, String),
     Closed(u32),
+    /// Another daemon serves notifications now (or none): the ids the last one gave mean nothing.
+    ServerChanged,
 }
 
-/// Runs until the bus goes away, handing each button press and each close to `on`.
+fn outcome(signal: zbus::Message) -> Option<Outcome> {
+    if let Some(pressed) = ActionInvoked::from_message(signal.clone()) {
+        let args = pressed.args().ok()?;
+        return Some(Outcome::Action(args.id, args.action_key));
+    }
+    if let Some(replied) = NotificationReplied::from_message(signal.clone()) {
+        let args = replied.args().ok()?;
+        return Some(Outcome::Replied(args.id, args.text));
+    }
+    let closed = NotificationClosed::from_message(signal)?;
+    Some(Outcome::Closed(closed.args().ok()?.id))
+}
+
+/// Runs until the bus goes away, handing each button press, each close and each change of
+/// daemon to `on`. Presses and closes come in the order the daemon sent them: a pressed
+/// button closes its notification right after, and the press must be seen while its
+/// notification is still known.
 pub async fn watch<F, Fut>(on: F) -> Result<()>
 where
     F: Fn(Outcome) -> Fut,
     Fut: Future<Output = ()>,
 {
-    let proxy = proxy().await?;
-    let mut actions = proxy.receive_action_invoked().await?;
-    let mut closes = proxy.receive_notification_closed().await?;
+    let proxy = proxy().await?.inner();
+    let mut signals = proxy.receive_all_signals().await?;
+    let mut owners = proxy.receive_owner_changed().await?;
     loop {
-        tokio::select! {
-            Some(signal) = actions.next() => {
-                if let Ok(args) = signal.args() {
-                    on(Outcome::Action(args.id, args.action_key)).await;
-                }
-            }
-            Some(signal) = closes.next() => {
-                if let Ok(args) = signal.args() {
-                    on(Outcome::Closed(args.id)).await;
-                }
-            }
+        let outcome = tokio::select! {
+            Some(signal) = signals.next() => outcome(signal),
+            Some(_) = owners.next() => Some(Outcome::ServerChanged),
             else => return Ok(()),
+        };
+        if let Some(outcome) = outcome {
+            on(outcome).await;
         }
     }
 }

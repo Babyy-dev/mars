@@ -21,7 +21,6 @@ mod media;
 mod mentions;
 mod notes;
 // (Telegram's notifications offer the same "Copy" button for codes)
-pub(crate) use notes::one_time_code;
 mod pins;
 mod polls;
 mod presence;
@@ -47,6 +46,7 @@ use whatsapp_rust::waproto::codec;
 use whatsapp_rust::{AppStateResyncMode, Client, EventDelivery, PresencePolicy, WAPatchName};
 
 use crate::bus::{Backend, Bus, Call, Reply, State};
+use crate::chat_notes;
 use crate::notify::{self, Notification};
 use crate::store::{Message, Store, status};
 
@@ -80,7 +80,7 @@ struct Wa {
     state_dir: PathBuf,
     pictures: PathBuf,
     media: PathBuf,
-    notes: notes::Notes,
+    notes: chat_notes::Notes,
     calls: calls::Calls,
     /// The chat the shell has on screen, and when it last said so (it repeats it while it
     /// is; one that stops saying is taken to have gone away).
@@ -731,7 +731,7 @@ pub async fn run() -> Result<()> {
         state_dir: state_dir.clone(),
         pictures,
         media,
-        notes: notes::Notes::default(),
+        notes: chat_notes::Notes::new(APP, "whatsapp"),
         calls: calls::Calls::default(),
         viewing: Mutex::new((String::new(), Instant::now())),
         online: Mutex::new(false),

@@ -77,11 +77,12 @@ src/main.rs            the command line; where state and cache live
 src/bus.rs             the interface, and Backend: what a service implements
 src/store.rs           chats, messages, names on disk; its tests
 src/notify.rs          desktop notifications
+src/chat_notes.rs      a chat's notification: one per chat, its buttons, a reply typed into it
 src/audio.rs           the microphone and speakers as a call wants them (pw-record, pw-play), the echo canceller; the ring
 src/screen.rs          a screen or window to share in a call, chosen through the ScreenCast portal
 src/whatsapp/mod.rs    the daemon: session, state, what the shell can ask of it
 src/whatsapp/incoming.rs   messages, receipts, history, what other devices changed
-src/whatsapp/notes.rs      its notifications: one per chat, their buttons
+src/whatsapp/notes.rs      its notifications: a chat's (chat_notes), a call's buttons
 src/whatsapp/media.rs      pictures, and a message's photo or file
 src/whatsapp/calls.rs      calls: voice, video, groups (who's in it, hands, reactions, adding someone)
 src/whatsapp/actions.rs    a sent message changed, deleted, sent on
@@ -104,7 +105,7 @@ src/telegram/login.rs      QR sign-in, moving to the account's home data centre,
 src/telegram/sync.rs       ids, the chat list, messages into the store, history pages
 src/telegram/incoming.rs   new, edited and deleted messages; read state, typing, reactions, mutes, folders
 src/telegram/media.rs      pictures, thumbnails, a message's photo or file (fetched again by id: file references expire)
-src/telegram/notes.rs      its notifications (as WhatsApp's)
+src/telegram/notes.rs      its notifications (chat_notes)
 src/telegram/format.rs     bold, italic, struck, code both ways (entities to the marks the shell draws, and back); mentions sent as Telegram's
 src/telegram/buttons.rs    a bot's buttons: shown under its message, pressed (an answer, a link, a text sent)
 src/telegram/polls.rs      polls shown with their counts, voted in, asked
@@ -175,7 +176,8 @@ as they arrive, the rest when opened, with progress; sending texts (styled as ty
 replies, photos, files, voice messages, contacts, places and polls, with a link's preview;
 mentions sent as Telegram's (the name, linked to them); edit, delete (for everyone, or for
 you outside channels), forward, react, vote; read state both ways and read ticks; typing
-both ways; notifications with Reply, Mark as read and a code's Copy. Bots: their inline and
+both ways; notifications with Reply (typed into the notification where its server takes
+inline replies, else it opens the chat), Mark as read and a code's Copy. Bots: their inline and
 keyboard buttons, pressed here (an answer shown, a link opened, the label sent). Channels:
 a post's views; one you can't post in has Mute instead of a field. Forums: the topics over
 the conversation, each with its own messages, what's sent going into the one shown.
