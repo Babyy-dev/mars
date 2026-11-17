@@ -8,8 +8,11 @@
 hyprland>=0.57 uwsm hyprlock hypridle hyprsunset swaybg
 # clipboard, notifications
 cliphist wl-clipboard libnotify
-# volume/brightness keys (mars-osd), the Sound panel and its Sound Settings…
-wireplumber brightnessctl pavucontrol
+# volume/brightness keys (mars-osd) and the Sound panel
+wireplumber brightnessctl
+# the Sound panel's effects (PipeWire runs them): compressor, limiter, gate, bass and treble
+# overtones; noise removal for the microphone
+swh-plugins noise-suppression-for-voice
 # dotfiles plumbing (jq: the scripts read hyprctl's JSON with it)
 stow python jq
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;

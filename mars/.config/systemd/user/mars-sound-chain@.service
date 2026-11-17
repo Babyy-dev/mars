@@ -1,0 +1,18 @@
+# The Sound panel's effects. @output and @input are the outputs apps use and stay up while effects
+# change; @output-a/-b and @input-a/-b run the effects behind them, two slots so a new chain starts
+# before the old one stops; @input-hear plays the mic back. mars-core writes each file and starts or
+# stops the unit; with no file nothing runs. PartOf: a PipeWire restart restarts them with it.
+[Unit]
+Description=Sound effects (%i)
+After=pipewire.service wireplumber.service
+PartOf=pipewire.service
+ConditionPathExists=%S/mars/sound/%i.conf
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pipewire -c %S/mars/sound/%i.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=pipewire.service

@@ -323,6 +323,11 @@ systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemo
 if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
   systemctl --user try-restart mars-fn-keys.service
 fi
+# the Sound panel's effects run beside PipeWire, one chain for the output and one for the
+# microphone; mars-core writes them, and without one its service doesn't start
+systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
+    mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
+    mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
 # the dictation daemon holds its code from when it started
 changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-core's portal module makes running GTK 4 apps take up new theme colours:

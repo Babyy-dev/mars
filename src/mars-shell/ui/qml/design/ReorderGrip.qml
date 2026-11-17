@@ -1,0 +1,32 @@
+import QtQuick
+
+MouseArea {
+    id: grip
+    required property Reorder order
+    required property SettingsRow row
+    required property int index
+    required property int count
+    property real startY
+
+    width: Tokens.pad * 2 + row.leadWidth
+    height: row.height
+    enabled: count > 1
+    preventStealing: true
+    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+    function pointerY(mouse: var): real {
+        return mapToItem(row.parent, mouse.x, mouse.y).y
+    }
+    onPressed: mouse => {
+        startY = pointerY(mouse)
+        order.spans = []
+        order.step = row.height
+        order.begin(index, count)
+    }
+    onPositionChanged: mouse => {
+        if (order.held(index))
+            order.drag(pointerY(mouse) - startY)
+    }
+    onReleased: if (order.held(index)) order.release()
+    onCanceled: order.clear()
+}
