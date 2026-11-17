@@ -35,6 +35,9 @@ impl World for Recorded {
         (self.volume, self.muted)
     }
     fn nudge(&mut self, device: Device, delta: f64) {
+    fn loudest(&mut self, _device: Device) -> f64 {
+        1.0
+    }
         self.calls
             .push(json!(["nudge", device_name(device), delta]));
         self.volume = (self.volume + delta).clamp(0.0, 1.0);

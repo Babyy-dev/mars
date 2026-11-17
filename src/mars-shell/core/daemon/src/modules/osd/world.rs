@@ -62,6 +62,15 @@ impl World for Desktop {
         )
     }
 
+    fn loudest(&mut self, device: Device) -> f64 {
+        let audio = self.hub.get("audio").unwrap_or_default();
+        let effects = self.hub.get("audio.effects").unwrap_or_default();
+        audio[kind(device)]["name"]
+            .as_str()
+            .and_then(|name| effects["devices"][name]["loudest"].as_f64())
+            .unwrap_or(1.0)
+    }
+
     fn nudge(&mut self, device: Device, delta: f64) {
         self.ask_and_wait("audio.nudge", json!({"kind": kind(device), "by": delta}));
     }

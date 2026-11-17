@@ -50,7 +50,7 @@ Item {
         horizontalAlignment: Text.AlignRight
         role: "strong"
         num: true
-        text: Math.round(Math.min(1, Math.max(0, content.barValue)) * 100)
+        text: Math.round(Math.min(1, Math.max(0, content.barValue)) * (content.status ? content.status.top : 1) * 100)
         color: Theme.alpha(Theme.fg, Tokens.osdNumberAlpha - Tokens.osdMutedNumberDrop * content.muteShare)
     }
     Txt {

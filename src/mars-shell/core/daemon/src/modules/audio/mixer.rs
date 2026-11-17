@@ -106,6 +106,14 @@ fn target_node(read: &Read, args: &Value) -> Result<u32, CmdError> {
     }
 }
 
+fn name_of(read: &Read, node: u32) -> Option<&str> {
+    read.sinks
+        .iter()
+        .chain(&read.sources)
+        .find(|e| e.id == node)
+        .map(|e| e.name.as_str())
+}
+
 fn level_of(read: &Read, node: u32) -> Level {
     let listed = [&read.sinks, &read.sources, &read.streams, &read.recordings]
         .into_iter()
@@ -190,6 +198,7 @@ impl Mixer {
         verb: &str,
         args: &Value,
         model: &Model,
+        loudest: impl Fn(&str) -> f64,
     ) -> Result<Value, CmdError> {
         let read = self.read(model);
         match verb {
@@ -205,7 +214,9 @@ impl Mixer {
                     .get("by")
                     .and_then(Value::as_f64)
                     .ok_or_else(|| CmdError::bad_request("by: a share of full volume".into()))?;
-                let volume = (level_of(&read, node).volume + by).clamp(0.0, 1.0);
+                let now = level_of(&read, node).volume;
+                let top = name_of(&read, node).map_or(1.0, loudest).max(now);
+                let volume = (now + by).clamp(0.0, top);
                 self.change(node, Some(volume), None).await
             }
             "audio.default" => {
@@ -269,6 +280,24 @@ impl Mixer {
             return Ok(self.hold(node, Some(volume), muted));
         }
         self.change(node, volume, muted).await
+    }
+
+    pub(super) async fn cap(
+        &mut self,
+        model: &Model,
+        device: &str,
+        loudest: f64,
+    ) -> Result<(), CmdError> {
+        let read = self.read(model);
+        let over = read
+            .sinks
+            .iter()
+            .find(|e| e.name == device && e.volume > loudest)
+            .map(|e| e.id);
+        if let Some(node) = over {
+            self.change(node, Some(loudest), None).await?;
+        }
+        Ok(())
     }
 
     async fn change(

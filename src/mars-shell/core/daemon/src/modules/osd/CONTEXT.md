@@ -23,7 +23,9 @@ task, and each pop-up goes out as it is made ("Next" at once, the title after).
 
 - Volume and mic: the level is the `audio` topic's (which already shows a write not yet echoed,
   as the Python's mixer did); changes are `audio.nudge`, `audio.toggle_mute` and `audio.set`
-  (`mute: false` when raising unmutes). So the OSD's volume needs `--allow osd,audio`.
+  (`mute: false` when raising unmutes). So the OSD's volume needs `--allow osd,audio`. The top
+  is the output's `loudest` from `audio.effects`; above 1.0 the pop-up carries it as `top`, and
+  the bar is drawn as a share of it.
 - Brightness: read from sysfs and stepped with brightnessctl as the Python does (display's
   `backlight.rs`), not through a display command: `--allow osd` is enough.
 - Player: `media.control {cmd, debounce: false}` (a key press is never dropped; the bar wheel's

@@ -12,7 +12,6 @@ Page {
     name: "main"
 
     readonly property int appsMax: 260
-    readonly property real loudest: 1.53
     readonly property bool output: panel.side === "output"
     readonly property int nStreams: streams.rows ? streams.rows.count : 0
     readonly property int nRecordings: recordings.rows ? recordings.rows.count : 0
@@ -109,7 +108,7 @@ Page {
             visible: page.output && page.sinks.rows !== null && page.sinks.rows.count > 0
             Level {
                 level: page.sink
-                loudest: page.sinkTuning && page.sinkTuning.loud ? page.loudest : 1
+                loudest: page.sinkTuning ? page.sinkTuning.loudest : 1
                 objectPrefix: "sound.sink"
             }
             Devices { kind: "sink"; model: page.sinks.rows }

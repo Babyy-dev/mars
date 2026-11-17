@@ -10,7 +10,7 @@ use crate::modules::display::Stepped;
 use crate::modules::display::step_command;
 use crate::util::py;
 
-const VOLUME_AT_TOP: f64 = 0.995;
+const SHARE_AT_TOP: f64 = 0.995;
 const VOLUME_AT_BOTTOM: f64 = 0.005;
 const PLAYER_STATUS_SETTLE: Duration = Duration::from_millis(50);
 const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
@@ -40,6 +40,7 @@ pub(super) enum BacklightReading {
 pub(super) trait World {
     fn level(&mut self, device: Device) -> (f64, bool);
     fn nudge(&mut self, device: Device, delta: f64);
+    fn loudest(&mut self, device: Device) -> f64;
     fn set_muted(&mut self, device: Device, change: MuteChange);
     fn backlight(&mut self) -> BacklightReading;
     fn brightnessctl(&mut self, args: &[String]);
@@ -54,11 +55,12 @@ fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
     let (before, muted) = world.level(Device::Sink);
     let mut push = 0;
     if arg == "mute" {
+    let top = world.loudest(Device::Sink);
         world.set_muted(Device::Sink, MuteChange::Toggle);
     } else {
         let step = Step::parse(arg)?;
         let up = step.direction == Direction::Up;
-        if up && before >= VOLUME_AT_TOP {
+        if up && before >= SHARE_AT_TOP * top {
             push = 1;
         } else if !up && before <= VOLUME_AT_BOTTOM {
             push = -1;
@@ -71,10 +73,14 @@ fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
         }
     }
     let (value, muted) = world.level(Device::Sink);
-    world.show(json!({
+    let mut popup = json!({
         "kind": "level", "icon": "speaker", "value": value, "before": before, "muted": muted,
         "push": push, "number": true, "control": "volume",
-    }));
+    });
+    if top > 1.0 {
+        popup["top"] = json!(top);
+    }
+    world.show(popup);
     Some(())
 }
 

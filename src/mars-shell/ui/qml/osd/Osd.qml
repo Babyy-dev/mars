@@ -33,7 +33,7 @@ LayerSurface {
             return
         const appearing = !isOpen
         const old = st
-        const s = Object.assign({}, data)
+        const s = Object.assign({ top: 1 }, data)
         const b = icons.baseOf(s)
         s.base = b[0]
         s.slashed = b[1]
@@ -49,8 +49,8 @@ LayerSurface {
         }
         if (s.kind === "level") {
             if (!same)
-                bar.jump(s.before !== null && s.before !== undefined ? s.before : s.value)
-            bar.target = s.value
+                bar.jump((s.before !== null && s.before !== undefined ? s.before : s.value) / s.top)
+            bar.target = s.value / s.top
             if (!same)
                 mute.jump(s.muted ? 1 : 0)
             mute.target = s.muted ? 1 : 0
@@ -146,10 +146,10 @@ LayerSurface {
             s.muted = false
             mute.target = 0
         }
-        s.value = value
+        s.value = value * s.top
         bar.target = value
         if (s.control === "volume")
-            Core.send("audio.set", unmute ? { kind: "sink", volume: value, mute: false } : { kind: "sink", volume: value })
+            Core.send("audio.set", unmute ? { kind: "sink", volume: s.value, mute: false } : { kind: "sink", volume: s.value })
         else if (s.control === "brightness")
             Core.send("display.brightness", { set: value })
     }

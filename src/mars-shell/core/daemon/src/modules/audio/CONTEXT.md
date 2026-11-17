@@ -17,7 +17,9 @@ the same thing.
 A write is shown at once, before PipeWire echoes it (shared/audio.py's `pending`): the value set
 covers the node's level until the reader sees it come back (within 1e-3) or 0.5 s pass, when the
 topics are published again. So a key held down steps from where the last press put it.
-`toggle_mute` and `nudge` work from the shown level, as the Python's `volume()` did. Up from muted
+`toggle_mute` and `nudge` work from the shown level, as the Python's `volume()` did. `nudge` stops
+at the device's `loudest` (1.53 with "Allow Above 100%" on, else 1.0) and never pulls a louder
+level down to it. Up from muted
 doesn't unmute here: the Sound panel and the OSD send `mute: false` themselves, as today.
 
 Commands answer `unavailable` while PipeWire isn't there (the Python did nothing), `not_found`
@@ -136,7 +138,9 @@ chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; 
   preset and the one it goes before instead of an index.
 - An output's balance is a `linear` gain per side after the last effect. It is in every chain,
   at 1.0 when centred, so dragging it never changes the graph's shape; a balance alone (no
-  effects) is a chain too. "Above 100%" is only the panel's slider reaching 1.53.
+  effects) is a chain too. "Above 100%" is no gain in the chain: a device's `loudest` (1.53 or
+  1.0, from `Tuning::loudest`) lets the panel's slider, the volume keys and the OSD reach it.
+  Turning it off lowers a device that is above 1.0 to 1.0 at once.
 - Hold to hear it untuned switches the live effects slot off (the front then goes straight to the
   device) and back on at let go. A swap switches the new slot on, so it is never left bypassed. A dev or test core has its own scratch XDG_STATE_HOME, and only a
   core that may act runs the chain.

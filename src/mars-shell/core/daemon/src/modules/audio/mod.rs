@@ -161,6 +161,20 @@ impl Connected<'_> {
 
     async fn reply(&mut self, ctx: &Ctx, cmd: Cmd) {
         let effects = effects::is_effects_verb(&cmd.verb);
+    async fn lower_to_loudest(&mut self, verb: &str, args: &Value) {
+        let loud_turned_off = args.get("loud").and_then(Value::as_bool) == Some(false);
+        if verb != "audio.effects.output" || !loud_turned_off {
+            return;
+        }
+        let Some(device) = args.get("device").and_then(Value::as_str) else {
+            return;
+        };
+        let loudest = self.tuner.loudest(device);
+        if let Err(e) = self.mixer.cap(&self.reader.model, device, loudest).await {
+            log::warn!("audio: lowering {device} to {loudest}: {}", e.msg);
+        }
+    }
+
         if !(mixer::is_mixer_verb(&cmd.verb) || effects) {
             return reply_while_missing(ctx, cmd);
         }
@@ -176,11 +190,15 @@ impl Connected<'_> {
             if answer.is_ok() {
                 self.publish_and_follow(ctx).await;
             }
+                self.lower_to_loudest(&cmd.verb, &cmd.args).await;
             return cmd.reply.send(answer);
         }
         let answer = self
             .mixer
-            .command(&cmd.verb, &cmd.args, &self.reader.model)
+        let tuner = &*self.tuner;
+            .command(&cmd.verb, &cmd.args, &self.reader.model, |device| {
+                tuner.loudest(device)
+            })
             .await;
         if answer.is_ok() {
             self.publish(ctx);

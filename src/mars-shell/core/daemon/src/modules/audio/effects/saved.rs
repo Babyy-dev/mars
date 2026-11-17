@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use super::rack::{Preset, Stage};
 
+const LOUDEST_ALLOWED: f64 = 1.53;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Tuning {
@@ -29,6 +31,13 @@ impl Default for Tuning {
             boost: 0.0,
             hear: false,
         }
+    }
+}
+
+impl Tuning {
+    #[must_use]
+    pub(super) fn loudest(&self) -> f64 {
+        if self.loud { LOUDEST_ALLOWED } else { 1.0 }
     }
 }
 

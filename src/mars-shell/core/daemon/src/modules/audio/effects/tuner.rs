@@ -268,6 +268,7 @@ impl Tuner {
             "edited": self.saved.edited(&tuning),
             "balance": tuning.balance,
             "loud": tuning.loud,
+            "loudest": tuning.loudest(),
             "boost": tuning.boost,
             "hear": tuning.hear,
             "curve": response::equalizer_curve(&tuning.rack),
@@ -275,6 +276,11 @@ impl Tuner {
             "transfers": response::transfers(&tuning.rack),
             "rack": tuning.rack,
         })
+    }
+
+    #[must_use]
+    pub(in super::super) fn loudest(&self, device: &str) -> f64 {
+        self.saved.tuning(device).loudest()
     }
 
     #[must_use]
