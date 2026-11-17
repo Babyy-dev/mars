@@ -51,6 +51,20 @@ in every app that follows them; nothing on screen follows reduced-motion.
   call waits for core instead of failing, which would leave GTK apps without the pulse until
   the portal restarts.
 
+## sounds (sounds/, its own CONTEXT.md, INTERFACE 3.1c)
+
+System sounds: the catalog, the choice, the applied theme folder for GTK, and playback for the
+other modules (`sounds.play`). It tells `clicks` which key and click cuts to use.
+
+## apps (apps.rs, INTERFACE 3.1d)
+
+Options for other programs' look that mars-theme renders (today the browser's `[browser]`
+and `[browser.site]` tables). The sites are the repo's `theme/zen-sites` files, the same folder
+mars-theme renders from, so a new site needs no change here. Not part of `theme`: they are no scheme choice, are never tried (a write goes to
+settings.toml and, while a trial is on, to the trial file too, so the apply that follows reads
+it), and a terminal's options belong beside the browser's. It reaches the applier as the
+wallpaper module does, with `theme.apply`.
+
 ## record (record.rs, INTERFACE 3.17)
 
 Whether mars-toggle-screen-record is recording and for how long, as the bar's Recording source
@@ -80,6 +94,8 @@ goes by itself after 1.3 s), `problems EPOCH` (stays until dismissed), and `open
 - An EPOCH (`date +%s` of the run) more than 0.5 s from the last one is a new run.
 - Dismissing while it runs hides it and the run carries on; the end then comes as a
   notification ("Setup applied", through `notify.post`).
+- A run that ends without problems plays `complete` (not in the Python); its "Setup applied"
+  note is then posted with `suppress_sound`.
 - `sheet` in the topic is whether the sheet is wanted up (Python's show/hide). The clock counts
   each second while it runs with the sheet up. A ui that comes up after the end shows how it
   ended. It is titled from the start, for an `open setup` before any message.
@@ -94,8 +110,6 @@ Starting programs for the ui, which never forks; a module of its own so `--allow
 observe mode for it alone. Every command acts: `denied` in observe mode before anything is
 looked up. As `shared/spawn.py`'s `launch()` starts them:
 
-- A run that ends without problems plays `complete` (not in the Python); its "Setup applied"
-  note is then posted with `suppress_sound`.
 - an app (`app: true`, `spawn.open`, `spawn.app`) goes through `uwsm-app --` when uwsm-app is on
   PATH (its own systemd scope), else as it is;
 - in a session of its own (setsid), stdio on /dev/null, reaped by core, no parent-death signal
@@ -122,6 +136,11 @@ not when it ends.
 Circle to search: the screen frozen, read, translated and searched; INTERFACE.md has no section,
 lens/CONTEXT.md is its interface.
 
+## clicks (clicks/, its own CONTEXT.md)
+
+A sound for every key press and pointer button press, told what to play by `sounds`
+(`clicks.set`). Off by default, and off costs nothing: no thread, library or device.
+
 ## polkit (polkit/, INTERFACE 3.5)
 
 The authentication agent; its own CONTEXT.md.
@@ -136,8 +155,3 @@ panic, a prompt of the fake kind `test` ("right" ends it; anything else is a wro
 act (observe mode), and `hang` (answered only by `release`, after the 300 ms timeout). `count` is
 latest-wins per `target`, as a slider is per control. It registers a quieter for notify:
 "[quiet]" in a summary is shown elsewhere, "[maybe]" isn't sure yet.
-## clicks (clicks/, its own CONTEXT.md)
-
-A sound for every key press and pointer button press, told what to play by `sounds`
-(`clicks.set`). Off by default, and off costs nothing: no thread, library or device.
-

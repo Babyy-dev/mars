@@ -1159,3 +1159,215 @@ fn a_settings_window_from_before_a_restart_is_found_by_its_lock() {
     client.call("settings.open", json!({})).unwrap().unwrap();
     eventually(SHORT_WAIT, || home.calls_of("mars-ui") == 1);
 }
+
+const BROWSER_RECORDING_MARS_THEME: &str = r#"follows=$(sed -n 's/^follow_theme = //p' "$MARS_THEME_SETTINGS")
+echo "${follows:-true}" >> "$(dirname "$0")/browser""#;
+
+fn applied_browser(home: &Home) -> Vec<String> {
+    fs::read_to_string(home.path("bin/browser"))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+fn last_applied_browser(home: &Home) -> Option<String> {
+    applied_browser(home).pop()
+}
+
+fn browser_switches(socket: &Path) -> Value {
+    let browser = snap(socket, "apps")["browser"].clone();
+    json!([
+        browser["follow_theme"],
+        browser["translucent"],
+        browser["sites"]["on"]
+    ])
+}
+
+#[test]
+fn the_browser_switches_write_their_table_and_apply() {
+    let home = Home::new("browser");
+    logging_script(&home.path("bin"), "zen-browser", "exit 0");
+    logging_script(
+        &home.path("bin"),
+        "mars-theme",
+        BROWSER_RECORDING_MARS_THEME,
+    );
+    let core = home.core("theme,apps");
+    let socket = core.socket();
+    eventually(SHORT_WAIT, || {
+        snap(&socket, "apps")["browser"]["installed"] == json!(true)
+    });
+    assert_eq!(browser_switches(&socket), json!([true, true, true]));
+    let mut client = core.client(Role::Ctl);
+    let done = client
+        .call("apps.browser", json!({"follow_theme": false}))
+        .unwrap();
+    assert_eq!(done.unwrap(), json!({}));
+    assert_eq!(
+        browser_switches(&socket),
+        json!([false, false, false]),
+        "translucent and sites count as off while the theme isn't followed"
+    );
+    assert!(
+        home.settings()
+            .contains("[browser]\nfollow_theme = false\n"),
+        "{}",
+        home.settings()
+    );
+    eventually(LONG_WAIT, || {
+        last_applied_browser(&home).as_deref() == Some("false")
+    });
+    client
+        .call(
+            "apps.browser",
+            json!({"follow_theme": true, "translucent": false}),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(browser_switches(&socket), json!([true, false, true]));
+    eventually(LONG_WAIT, || {
+        last_applied_browser(&home).as_deref() == Some("true")
+    });
+    for args in [json!({}), json!({"translucent": "yes"})] {
+        let refused = client.call("apps.browser", args).unwrap();
+        assert_eq!(refused.unwrap_err().code, "bad_request");
+    }
+}
+
+const SITES_RECORDING_MARS_THEME: &str = r#"switches=$(grep -E '^(sites|youtube) = ' "$MARS_THEME_SETTINGS" | tr '\n' ' ')
+echo "$switches" >> "$(dirname "$0")/browser""#;
+
+fn sites_shown(socket: &Path) -> Value {
+    snap(socket, "apps")["browser"]["sites"].clone()
+}
+
+fn home_with_sites(name: &str) -> Home {
+    let home = Home::new(name);
+    let sites = home.path("repo/theme/zen-sites");
+    fs::create_dir_all(&sites).unwrap();
+    for file in [
+        "YouTube.css",
+        "Example.css",
+        "youtube-slots",
+        "LICENSE.example",
+    ] {
+        fs::write(sites.join(file), "").unwrap();
+    }
+    logging_script(&home.path("bin"), "mars-theme", SITES_RECORDING_MARS_THEME);
+    home
+}
+
+#[test]
+fn the_site_switches_list_the_repos_sites_and_write_their_table() {
+    let home = home_with_sites("browser-sites");
+    let core = home.core("theme,apps");
+    let socket = core.socket();
+    eventually(SHORT_WAIT, || {
+        sites_shown(&socket)
+            == json!({"on": true, "list": [
+                {"id": "example", "name": "Example", "on": true},
+                {"id": "youtube", "name": "YouTube", "on": true},
+            ]})
+    });
+    let mut client = core.client(Role::Ctl);
+    client
+        .call(
+            "apps.browser",
+            json!({"site": {"id": "youtube", "on": false}}),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(sites_shown(&socket)["list"][1]["on"], json!(false));
+    assert!(
+        home.settings()
+            .contains("[browser.site]\nyoutube = false\n"),
+        "{}",
+        home.settings()
+    );
+    eventually(LONG_WAIT, || {
+        last_applied_browser(&home).as_deref() == Some("youtube = false ")
+    });
+    client
+        .call("apps.browser", json!({"sites": false}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sites_shown(&socket),
+        json!({"on": false, "list": [
+            {"id": "example", "name": "Example", "on": true},
+            {"id": "youtube", "name": "YouTube", "on": false},
+        ]}),
+        "a site keeps its own switch while all sites are off"
+    );
+    eventually(LONG_WAIT, || {
+        last_applied_browser(&home).as_deref() == Some("sites = false youtube = false ")
+    });
+}
+
+#[test]
+fn a_site_file_added_shows_and_an_unknown_site_writes_nothing() {
+    let home = home_with_sites("browser-sites-refused");
+    let core = home.core("theme,apps");
+    let socket = core.socket();
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("apps.browser", json!({"sites": false}))
+        .unwrap()
+        .unwrap();
+    let before = home.settings();
+    let refused = client
+        .call(
+            "apps.browser",
+            json!({"sites": true, "site": {"id": "vimeo", "on": true}}),
+        )
+        .unwrap();
+    assert_eq!(refused.unwrap_err().code, "not_found");
+    assert_eq!(home.settings(), before, "a refused change writes nothing");
+    for args in [
+        json!({"site": {"id": "youtube"}}),
+        json!({"site": "youtube"}),
+        json!({"sites": "yes"}),
+    ] {
+        let refused = client.call("apps.browser", args).unwrap();
+        assert_eq!(refused.unwrap_err().code, "bad_request");
+    }
+    fs::write(home.path("repo/theme/zen-sites/Wiki.css"), "").unwrap();
+    eventually(SHORT_WAIT, || {
+        sites_shown(&socket)["list"][1] == json!({"id": "wiki", "name": "Wiki", "on": true})
+    });
+}
+
+#[test]
+fn a_browser_switch_during_a_trial_is_applied_and_outlives_it() {
+    let home = Home::new("browser-trial");
+    logging_script(
+        &home.path("bin"),
+        "mars-theme",
+        BROWSER_RECORDING_MARS_THEME,
+    );
+    let core = home.core("theme,settings,apps");
+    let mut client = core.client(Role::Ctl);
+    client
+        .call("theme.try", json!({"scheme": "arctic"}))
+        .unwrap()
+        .unwrap();
+    assert!(core.dir.join("trial-settings.toml").exists());
+    client
+        .call("apps.browser", json!({"follow_theme": false}))
+        .unwrap()
+        .unwrap();
+    eventually(LONG_WAIT, || {
+        last_applied_browser(&home).as_deref() == Some("false")
+    });
+    let before_revert = applied_browser(&home).len();
+    client.call("settings.revert", json!({})).unwrap().unwrap();
+    assert!(!core.dir.join("trial-settings.toml").exists());
+    assert!(
+        home.settings().contains("follow_theme = false"),
+        "{}",
+        home.settings()
+    );
+    eventually(LONG_WAIT, || applied_browser(&home).len() > before_revert);
+    assert_eq!(last_applied_browser(&home).as_deref(), Some("false"));
+}

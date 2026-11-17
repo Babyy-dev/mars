@@ -14,6 +14,17 @@ const FILE_NAME: &str = "settings.toml";
 const THEME: &str = "theme";
 const WALLPAPER: &str = "wallpaper";
 const FAVOURITES: &str = "favourites";
+pub(in crate::modules) const SOUNDS: &str = "sounds";
+pub(in crate::modules) const SOUND_PICKS: &str = "sounds.pick";
+pub(in crate::modules) const NOTIFICATIONS_VOLUME: &str = "volume";
+pub(in crate::modules) const SYSTEM_VOLUME: &str = "system_volume";
+const PICK: &str = "pick";
+pub(in crate::modules) const BROWSER: &str = "browser";
+pub(in crate::modules) const FOLLOW_THEME: &str = "follow_theme";
+pub(in crate::modules) const TRANSLUCENT: &str = "translucent";
+pub(in crate::modules) const SITES: &str = "sites";
+pub(in crate::modules) const BROWSER_SITES: &str = "browser.site";
+const SITE: &str = "site";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -60,10 +71,59 @@ impl Default for WallpaperSetting {
     }
 }
 
+const DEFAULT_SOUND_VOLUME: f64 = 0.7;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::modules) struct SoundsSetting {
+    pub theme: Option<String>,
+    pub notifications_volume: f64,
+    pub system_volume: f64,
+    pub picks: BTreeMap<String, String>,
+}
+
+impl Default for SoundsSetting {
+    fn default() -> SoundsSetting {
+        SoundsSetting {
+            theme: None,
+            notifications_volume: DEFAULT_SOUND_VOLUME,
+            system_volume: DEFAULT_SOUND_VOLUME,
+            picks: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct BrowserSetting {
+    pub follow_theme: bool,
+    pub translucent: bool,
+    pub sites: bool,
+    pub site: BTreeMap<String, bool>,
+}
+
+impl Default for BrowserSetting {
+    fn default() -> BrowserSetting {
+        BrowserSetting {
+            follow_theme: true,
+            translucent: true,
+            sites: true,
+            site: BTreeMap::new(),
+        }
+    }
+}
+
+impl BrowserSetting {
+    #[must_use]
+    pub(in crate::modules) fn site_on(&self, id: &str) -> bool {
+        self.site.get(id).copied().unwrap_or(true)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
     pub wallpaper: WallpaperSetting,
+    pub sounds: SoundsSetting,
+    pub browser: BrowserSetting,
 }
 
 #[must_use]
@@ -116,6 +176,32 @@ fn favourites_in(wallpaper: Option<&Table>) -> BTreeMap<String, Vec<String>> {
         .collect()
 }
 
+fn picks_in(sounds: Option<&Table>) -> BTreeMap<String, String> {
+    let Some(picks) = sounds
+        .and_then(|table| table.get(PICK))
+        .and_then(Item::as_table)
+    else {
+        return BTreeMap::new();
+    };
+    picks
+        .iter()
+        .filter_map(|(event, pick)| Some((event.to_string(), pick.as_str()?.to_string())))
+        .collect()
+}
+
+fn flags_under(table: Option<&Table>, key: &str) -> BTreeMap<String, bool> {
+    let Some(flags) = table
+        .and_then(|table| table.get(key))
+        .and_then(Item::as_table)
+    else {
+        return BTreeMap::new();
+    };
+    flags
+        .iter()
+        .filter_map(|(name, flag)| Some((name.to_string(), flag.as_bool()?)))
+        .collect()
+}
+
 fn number_in(table: Option<&Table>, key: &str) -> Option<f64> {
     let value = table?.get(key)?;
     value
@@ -134,7 +220,12 @@ pub(in crate::modules) fn read_settings(path: &Path) -> Result<Settings, Setting
 fn settings_in(document: &DocumentMut) -> Settings {
     let theme = document.get(THEME).and_then(Item::as_table);
     let wallpaper = document.get(WALLPAPER).and_then(Item::as_table);
+    let sounds = document.get(SOUNDS).and_then(Item::as_table);
+    let browser = document.get(BROWSER).and_then(Item::as_table);
     let defaults = WallpaperSetting::default();
+    let browser_defaults = BrowserSetting::default();
+    let notifications_volume =
+        number_in(sounds, NOTIFICATIONS_VOLUME).unwrap_or(DEFAULT_SOUND_VOLUME);
     Settings {
         theme: ThemeChoice {
             scheme: text_in(theme, "scheme"),
@@ -149,6 +240,18 @@ fn settings_in(document: &DocumentMut) -> Settings {
             favourites: favourites_in(wallpaper),
             recolour: flag_in(wallpaper, "recolour").unwrap_or(defaults.recolour),
             follow: flag_in(wallpaper, "follow").unwrap_or(defaults.follow),
+        },
+        sounds: SoundsSetting {
+            theme: text_in(sounds, "theme"),
+            notifications_volume,
+            system_volume: number_in(sounds, SYSTEM_VOLUME).unwrap_or(notifications_volume),
+            picks: picks_in(sounds),
+        },
+        browser: BrowserSetting {
+            follow_theme: flag_in(browser, FOLLOW_THEME).unwrap_or(browser_defaults.follow_theme),
+            translucent: flag_in(browser, TRANSLUCENT).unwrap_or(browser_defaults.translucent),
+            sites: flag_in(browser, SITES).unwrap_or(browser_defaults.sites),
+            site: flags_under(browser, SITE),
         },
     }
 }
@@ -370,6 +473,93 @@ mod tests {
         let cleared = update_table(&path, WALLPAPER, &[("recolour", Entry::Absent)]).unwrap();
         assert!(!cleared.wallpaper.recolour);
         assert!(!fs::read_to_string(&path).unwrap().contains("recolour"));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_sounds_table_and_its_picks_round_trip_beside_the_others() {
+        let path = scratch("sounds");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "[theme]\nscheme = \"nord\" # mine\n[wallpaper]\nfollow = false\n",
+        )
+        .unwrap();
+        assert_eq!(
+            read_settings(&path).unwrap().sounds,
+            SoundsSetting::default()
+        );
+        update_table(
+            &path,
+            SOUNDS,
+            &[
+                ("theme", Entry::Text("ocean".into())),
+                (NOTIFICATIONS_VOLUME, Entry::Number(0.4)),
+            ],
+        )
+        .unwrap();
+        let before_system_volume = read_settings(&path).unwrap().sounds;
+        assert!(
+            (before_system_volume.system_volume - 0.4).abs() < f64::EPSILON,
+            "a file from before the system volume starts it from the one volume it had"
+        );
+        update_table(&path, SOUNDS, &[(SYSTEM_VOLUME, Entry::Number(0.25))]).unwrap();
+        let settings = update_table(
+            &path,
+            SOUND_PICKS,
+            &[
+                ("message", Entry::Text("yaru".into())),
+                ("x-mars-key", Entry::Text("none".into())),
+            ],
+        )
+        .unwrap();
+        assert_eq!(settings.sounds.theme.as_deref(), Some("ocean"));
+        assert!((settings.sounds.notifications_volume - 0.4).abs() < f64::EPSILON);
+        assert!((settings.sounds.system_volume - 0.25).abs() < f64::EPSILON);
+        let picks: Vec<(&str, &str)> = settings
+            .sounds
+            .picks
+            .iter()
+            .map(|(event, pick)| (event.as_str(), pick.as_str()))
+            .collect();
+        assert_eq!(picks, [("message", "yaru"), ("x-mars-key", "none")]);
+        let cleared = update_table(&path, SOUND_PICKS, &[("message", Entry::Absent)]).unwrap();
+        assert_eq!(cleared.sounds.picks.len(), 1);
+        assert_eq!(cleared.theme.scheme.as_deref(), Some("nord"));
+        assert!(!cleared.wallpaper.follow);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        assert!(text.contains("[sounds.pick]"), "{text}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_browser_table_defaults_on_and_round_trips_beside_the_others() {
+        let path = scratch("browser");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[theme]\nscheme = \"nord\" # mine\n").unwrap();
+        let defaults = read_settings(&path).unwrap().browser;
+        assert_eq!(defaults, BrowserSetting::default());
+        assert!(defaults.follow_theme && defaults.translucent && defaults.sites);
+        assert!(defaults.site_on("youtube"));
+        let settings = update_table(&path, BROWSER, &[(TRANSLUCENT, Entry::Flag(false))]).unwrap();
+        assert!(settings.browser.follow_theme && !settings.browser.translucent);
+        let settings = update_table(&path, BROWSER, &[(FOLLOW_THEME, Entry::Flag(false))]).unwrap();
+        assert!(!settings.browser.follow_theme && !settings.browser.translucent);
+        let settings = update_table(&path, BROWSER, &[(SITES, Entry::Flag(false))]).unwrap();
+        assert!(!settings.browser.sites);
+        let settings =
+            update_table(&path, BROWSER_SITES, &[("youtube", Entry::Flag(false))]).unwrap();
+        assert!(!settings.browser.site_on("youtube"));
+        assert!(settings.browser.site_on("elsewhere"));
+        assert!(!settings.browser.sites, "{:?}", settings.browser);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        assert!(
+            text.contains("[browser]\ntranslucent = false\nfollow_theme = false\nsites = false\n"),
+            "{text}"
+        );
+        assert!(text.contains("[browser.site]\nyoutube = false\n"), "{text}");
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

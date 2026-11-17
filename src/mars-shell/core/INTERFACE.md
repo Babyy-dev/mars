@@ -575,6 +575,38 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   Events coalesced per loop turn, as `coalesced()` does today.
 - **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
   `{id: s(num), num, label, active: b, …}` as `BarPanel.read_workspaces` makes them (golden-tested).
+### 3.1c `sounds` (2026-11-18)
+- State `sounds.catalog {events: [s], themes: [{id, name, sounds: [s]}]}` (the repo's
+  `theme/sounds/*.toml`, freedesktop first, then by name). State `sounds {theme, volumes:
+  {notifications: f, system: f}, picks: {event: id|"none"}, effective: {event: id|"none"}, defaults: {event: id|"none"},
+  busy: [event], bytes: i}`.
+- Commands `sounds.theme {id}`, `sounds.pick {event, id: s|"none"|null}` (both acting; they
+  answer once the files are in place), `sounds.volume {group: "notifications"|"system", level: 0..1}`
+  (acting; latest wins per group),
+  `sounds.preview {event, id: s|"none"|null}` (plays; null is the effective choice),
+  `sounds.play {event}` or `{file: path}` (other modules' `hub.tell`; no answer needed).
+- Tells `clicks.set {key: Cuts|null, click: Cuts|null, volume}`, Cuts = `{press: [path], release:
+  [path], space|enter|backspace|right: path}` (clicks/CONTEXT.md). Applied files in
+  `~/.local/share/sounds/mars/` (a freedesktop sound theme for GTK). sounds/CONTEXT.md has the rest.
+
+### 3.1d `apps` (2026-11-18)
+- Other programs' options that mars-theme renders, kept in settings.toml. Today only the
+  browser (Zen): table `[browser]`, keys `follow_theme`, `translucent` and `sites`, and table
+  `[browser.site]`, one key per site id; all true when absent.
+- State `apps {browser: {installed: b, follow_theme: b, translucent: b, sites: {on: b, list:
+  [{id, name, on: b}]}}}`. `installed`: `zen-browser` is on PATH (looked up each time the state is
+  published). `translucent` and `sites.on` are what mars-theme makes of them: false while
+  `follow_theme` is off, whatever the file says. `list` is the repo's `theme/zen-sites/*.css`
+  (found as the schemes are, theme/CONTEXT.md), sorted by name: `name` is the file's stem,
+  `id` its lowercase, `on` that site's own key (kept while `sites` is off). The folder is
+  watched, so a site file added or removed shows at once.
+- Command `apps.browser {follow_theme?: b, translucent?: b, sites?: b, site?: {id, on: b}}` → `{}`
+  once settings.toml (and a tried choice's file, while one is on) has them and the state shows
+  them. At least one key; anything else is `bad_request`; a `site.id` not in `list` is
+  `not_found` and nothing is written. Acting. A theme apply (coalesced, theme/CONTEXT.md) runs
+  behind it: a running Zen takes the colours and the sites' styles at once; its window turns
+  see-through or solid only at its next start.
+
   `hypr.clients` and the commands are not built yet (read-only module).
   **As built (acting, 2026-11-16):** `hypr.focus_window {address}` (`dispatch hl.dsp.focus({
   window = 'address:0x…' })`; an address that isn't `0x` + hex is `bad_request`),

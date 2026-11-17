@@ -1,9 +1,10 @@
+mod apps;
 mod audio;
 mod bluetooth;
 mod calendar;
 mod claude;
-mod clipboard;
 mod clicks;
+mod clipboard;
 mod core;
 mod dictate;
 mod display;
@@ -23,8 +24,8 @@ mod record;
 mod session;
 mod settings;
 mod setup;
-mod spawn;
 mod sounds;
+mod spawn;
 mod test;
 pub(super) mod theme;
 mod vpn;
@@ -65,6 +66,9 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(vpn::Vpn),
         Arc::new(inbox::Inbox),
         Arc::new(gesture::Gesture),
+        Arc::new(clicks::Clicks),
+        Arc::new(sounds::Sounds),
+        Arc::new(apps::Apps),
         Arc::new(session::Session),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
