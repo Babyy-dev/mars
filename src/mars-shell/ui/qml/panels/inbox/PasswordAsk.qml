@@ -16,7 +16,7 @@ Column {
         Core.call("inbox.account_password", { service: account.name, password: field.text }, (ok, reply) => {
             ask.waiting = false
             if (!ok) {
-                ask.note = reply.message ?? reply.code ?? ""
+                ask.note = reply.msg ?? reply.code ?? ""
                 field.input.forceActiveFocus()
             }
         })

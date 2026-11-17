@@ -69,7 +69,7 @@ DarkStage {
             return
         replyField.text = ""
         Core.call("inbox.send", { service: person.service, chat: person.sender, text: text, reply_to: post.id }, (ok, answer) => {
-            postViewer.said = ok ? `Sent to ${postViewer.firstName}` : (answer.message ?? answer.code ?? "")
+            postViewer.said = ok ? `Sent to ${postViewer.firstName}` : (answer.msg ?? answer.code ?? "")
         })
     }
 

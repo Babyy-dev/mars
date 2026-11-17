@@ -31,7 +31,7 @@ DarkStage {
             if (ok && reply.path)
                 composer.path = reply.path
             else if (!ok)
-                composer.said = reply.message ?? reply.code ?? ""
+                composer.said = reply.msg ?? reply.code ?? ""
         })
     }
     function post(): void {
@@ -43,7 +43,7 @@ DarkStage {
             if (ok)
                 composer.close()
             else
-                composer.said = reply.message ?? reply.code ?? ""
+                composer.said = reply.msg ?? reply.code ?? ""
         })
     }
 

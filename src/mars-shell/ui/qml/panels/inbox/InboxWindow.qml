@@ -74,7 +74,8 @@ AppWindow {
             page = anyConnected && !overview.accounts_first ? "nothing" : "accounts"
     }
     function forget(): void {
-        chosen = null
+        if (chosen)
+            closeChat()
         archived = false
         query = ""
         searchTimer.stop()
@@ -129,7 +130,7 @@ AppWindow {
             return
         Core.call("inbox.call_start", { service: chosen.service, chat: chosen.chat, video: video }, (ok, reply) => {
             if (!ok)
-                head.callFailed(reply.message ?? reply.code ?? "")
+                head.callFailed(reply.msg ?? reply.code ?? "")
         })
     }
     function stepBack(): bool {

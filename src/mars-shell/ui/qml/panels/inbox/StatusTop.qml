@@ -53,7 +53,7 @@ Column {
                 glyphColor: statusTop.viewer.ink
                 onClicked: muteMenu.under(more, [[statusTop.person.muted ? "Unmute" : "Mute", () => Core.call("inbox.mute_status", { service: statusTop.person.service, sender: statusTop.person.sender, muted: !statusTop.person.muted }, (ok, reply) => {
                     if (!ok)
-                        statusTop.viewer.said = reply.message ?? reply.code ?? ""
+                        statusTop.viewer.said = reply.msg ?? reply.code ?? ""
                 })]], "")
             }
             Button {

@@ -88,7 +88,7 @@ Popover {
             id: pages
             width: Tokens.inboxPeekWidth - 2 * Tokens.pad - 2
             backLabel: "Inbox"
-            onBack: peek.openChat = null
+            onBack: peek.back()
 
             Page {
                 name: "main"
