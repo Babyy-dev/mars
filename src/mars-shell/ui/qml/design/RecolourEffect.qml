@@ -10,6 +10,8 @@ ShaderEffect {
     property real from: 0
     property real radius: Tokens.control
     property size size: Qt.size(width, height)
+    property point cropOrigin: Qt.point(0, 0)
+    property size cropSize: Qt.size(1, 1)
     readonly property Item paletteStrip: strip
 
     Image {

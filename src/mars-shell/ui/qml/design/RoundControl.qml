@@ -24,7 +24,7 @@ Nudge {
 
     pressed: tap.pressed
     opacity: enabled ? 1 : Tokens.disabledAlpha
-    implicitWidth: Math.max(side, label.implicitWidth)
+    implicitWidth: side
     implicitHeight: side + (captioned ? Tokens.roundControlCaptionGap + label.implicitHeight : 0)
 
     Rectangle {

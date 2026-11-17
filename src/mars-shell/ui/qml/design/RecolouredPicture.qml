@@ -16,6 +16,9 @@ Item {
     readonly property int status: image.status
     readonly property size natural: Qt.size(image.implicitWidth, image.implicitHeight)
     readonly property real ratio: Shell.devicePixelRatio(picture)
+    readonly property real coverScale: natural.width > 0 && natural.height > 0 ? Math.max(width / natural.width, height / natural.height) : 0
+    readonly property size shown: fit || coverScale <= 0 ? Qt.size(1, 1)
+        : Qt.size(width / (natural.width * coverScale), height / (natural.height * coverScale))
 
     Rectangle {
         anchors.fill: parent
@@ -41,5 +44,7 @@ Item {
         strength: picture.recolour && picture.colours.length ? picture.strength : 0
         from: picture.from
         radius: picture.radius
+        cropOrigin: Qt.point((1 - picture.shown.width) / 2, (1 - picture.shown.height) / 2)
+        cropSize: picture.shown
     }
 }

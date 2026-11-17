@@ -373,7 +373,7 @@ A call is drawn on a stage that stays dark in either theme, as video players are
 (white ink, `quiet` for second lines), `Scrim` (a fade to black under words and controls over a
 picture), `PhotoBackdrop` (their photo behind their face while no picture comes: loaded at a few pixels
 and stretched, a soft wash with no blur pass, then dimmed), `RoundControl` (the call's controls: a disc with a caption under it; `on` is the light
-fill of a toggle you set, as muted or camera off, `kind` "stop"/"go" the solid red and green),
+fill of a toggle you set, as muted or camera off, `kind` "stop"/"go" the solid red and green; disc-wide, so a changing caption never moves the row),
 `SelfView` (your own picture in its corner tile, or the camera-off words), `VideoTile` (one
 person's picture in a group, named) and `VideoFeed` (the C++ item, `src/video`).
 - Movable: a card on a full-screen keyboard-less layer that the pointer moves and, with

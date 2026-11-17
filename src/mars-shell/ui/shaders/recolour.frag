@@ -10,6 +10,8 @@ layout(std140, binding = 0) uniform buf {
     float from;
     float radius;
     vec2 size;
+    vec2 cropOrigin;
+    vec2 cropSize;
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -56,7 +58,7 @@ float cover()
 
 void main()
 {
-    vec4 texel = texture(source, qt_TexCoord0);
+    vec4 texel = texture(source, cropOrigin + qt_TexCoord0 * cropSize);
     float a = texel.a * cover() * qt_Opacity;
     if (texel.a <= 0.0 || a <= 0.0) {
         fragColor = vec4(0.0);
