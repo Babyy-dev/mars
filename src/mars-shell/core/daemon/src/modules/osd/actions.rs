@@ -15,6 +15,7 @@ const VOLUME_AT_BOTTOM: f64 = 0.005;
 const PLAYER_STATUS_SETTLE: Duration = Duration::from_millis(50);
 const PLAYER_TRACK_SETTLE: Duration = Duration::from_millis(300);
 const MOST_LEVEL_STEPS_DRAWN: i64 = 12;
+const VOLUME_SOUND: &str = "audio-volume-change";
 
 pub(super) const ACTIONS: [&str; 6] = ["volume", "mic", "brightness", "player", "show", "level"];
 
@@ -39,8 +40,8 @@ pub(super) enum BacklightReading {
 
 pub(super) trait World {
     fn level(&mut self, device: Device) -> (f64, bool);
-    fn nudge(&mut self, device: Device, delta: f64);
     fn loudest(&mut self, device: Device) -> f64;
+    fn nudge(&mut self, device: Device, delta: f64);
     fn set_muted(&mut self, device: Device, change: MuteChange);
     fn backlight(&mut self) -> BacklightReading;
     fn brightnessctl(&mut self, args: &[String]);
@@ -49,13 +50,14 @@ pub(super) trait World {
     fn player_title(&mut self) -> String;
     fn sleep(&mut self, pause: Duration);
     fn show(&mut self, popup: Value);
+    fn sound(&mut self, event: &str);
 }
 
 fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
     let (before, muted) = world.level(Device::Sink);
+    let top = world.loudest(Device::Sink);
     let mut push = 0;
     if arg == "mute" {
-    let top = world.loudest(Device::Sink);
         world.set_muted(Device::Sink, MuteChange::Toggle);
     } else {
         let step = Step::parse(arg)?;
@@ -67,6 +69,7 @@ fn volume(arg: &str, world: &mut dyn World) -> Option<()> {
         } else {
             let share = step.percent as f64 / 100.0;
             world.nudge(Device::Sink, if up { share } else { -share });
+            world.sound(VOLUME_SOUND);
         }
         if up && muted {
             world.set_muted(Device::Sink, MuteChange::To(false));

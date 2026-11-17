@@ -6,6 +6,7 @@ use std::time::Duration;
 use thiserror::Error;
 
 use super::code;
+use crate::modules::sounds;
 use crate::util::desktop;
 use crate::util::py;
 
@@ -25,6 +26,14 @@ const SYNC_HINTS: [&str; 3] = [
     "x-dunst-stack-tag",
 ];
 const IMAGE_DATA_HINTS: [&str; 3] = ["image-data", "image_data", "icon_data"];
+pub(super) const SUPPRESS_SOUND_HINT: &str = "suppress-sound";
+const SOUND_FILE_HINT: &str = "sound-file";
+const SOUND_NAME_HINT: &str = "sound-name";
+const CATEGORY_HINT: &str = "category";
+const CHAT_CATEGORIES: [&str; 2] = ["im.received", "im"];
+const NOTE_SOUND: &str = "message";
+const CHAT_SOUND: &str = "message-new-instant";
+const CRITICAL_SOUND: &str = "dialog-warning";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Hint {
@@ -72,6 +81,13 @@ pub(crate) enum Reply {
     Failed { text: String, error: String },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Sound {
+    Silent,
+    Event(String),
+    File(String),
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Note {
     pub id: u32,
@@ -91,6 +107,7 @@ pub(crate) struct Note {
     pub arrived_epoch_s: f64,
     pub reply: Option<Reply>,
     pub reply_error: Option<String>,
+    pub sound: Sound,
 }
 
 #[derive(Debug, Error)]
@@ -223,8 +240,42 @@ pub(super) fn parse(
             .get(REPLY_ERROR_HINT)
             .and_then(Hint::as_str)
             .map(String::from),
+        sound: sound_of(hints, urgency),
     };
     Ok(Parsed { note, picture })
+}
+
+#[must_use]
+pub(super) fn sound_by_urgency(urgency: i64) -> Sound {
+    let event = if urgency == CRITICAL {
+        CRITICAL_SOUND
+    } else {
+        NOTE_SOUND
+    };
+    Sound::Event(event.into())
+}
+
+fn sound_of(hints: &HashMap<String, Hint>, urgency: i64) -> Sound {
+    if hints.get(SUPPRESS_SOUND_HINT).is_some_and(Hint::truthy) {
+        return Sound::Silent;
+    }
+    let text = |name: &str| {
+        hints
+            .get(name)
+            .and_then(Hint::as_str)
+            .filter(|text| !text.is_empty())
+    };
+    if let Some(file) = text(SOUND_FILE_HINT).filter(|file| Path::new(file).is_absolute()) {
+        return Sound::File(file.to_string());
+    }
+    if let Some(name) = text(SOUND_NAME_HINT).filter(|name| sounds::is_event(name)) {
+        return Sound::Event(name.to_string());
+    }
+    let chat = text(CATEGORY_HINT).is_some_and(|category| CHAT_CATEGORIES.contains(&category));
+    if chat && urgency != CRITICAL {
+        return Sound::Event(CHAT_SOUND.into());
+    }
+    sound_by_urgency(urgency)
 }
 
 fn is_path(icon: &str) -> bool {

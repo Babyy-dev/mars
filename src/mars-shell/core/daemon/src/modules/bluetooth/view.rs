@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -291,6 +291,18 @@ fn device_row(d: &Dev, group: &str) -> Value {
         "connected": d.connected, "paired": d.paired, "info": d.paired,
         "kind": kind, "address": d.address, "battery": d.battery.map(|b| format!("{b}%")),
     })
+}
+
+#[must_use]
+pub(super) fn connected_devices(objs: &Objects) -> BTreeSet<String> {
+    objs.iter()
+        .filter(|(_, ifaces)| {
+            ifaces
+                .get(DEVICE)
+                .is_some_and(|d| truthy(d.get("Connected")))
+        })
+        .map(|(path, _)| path.clone())
+        .collect()
 }
 
 pub(super) fn bar(objs: Option<&Objects>) -> Value {

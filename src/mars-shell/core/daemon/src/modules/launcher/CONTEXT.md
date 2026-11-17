@@ -113,8 +113,10 @@ doesn't (apps.py's go_to vs focus).
   beside core's own binary: a dev core's timers ring into that dev core. One whose core isn't
   running is lost to that core until a core re-arms it.
 - The length counts from Enter, not from typing (`set_timer`'s due is used only without one).
-- `launcher.ring` takes the entry off, plays the freedesktop alarm with pw-play and shows a
-  critical notification through `notify-send --wait` in a shell, as timers.py's ring did: Snooze
+- `launcher.ring` takes the entry off, plays `alarm-clock-elapsed` through `sounds.play` (the
+  chosen sound theme's, where timers.py played the freedesktop file) and shows a critical
+  notification (`suppress-sound`, so it doesn't ring twice) through `notify-send --wait` in a
+  shell, as timers.py's ring did: Snooze
   runs `mars-core-ctl … launcher.snooze`, which sets a new one 5 minutes on. An id already gone
   (cancelled as it came due) does nothing.
 - At the module's start a core that may act sets again every pending timer systemd doesn't list

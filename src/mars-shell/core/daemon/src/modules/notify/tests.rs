@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::center::{Asking, Center, CloseReason, HISTORY_MAX, Out, Post};
 use super::note::{
     self, Apps, CRITICAL, Call, Hint, Image, LOW, NORMAL, Note, NoteError, Parsed, Picture, Reply,
+    Sound,
 };
 use super::quiet::Verdict;
 use super::row::row;
@@ -165,6 +166,7 @@ fn note(id: u32, urgency: i64) -> Note {
         arrived_epoch_s: 0.0,
         reply: None,
         reply_error: None,
+        sound: note::sound_by_urgency(urgency),
     }
 }
 
@@ -192,7 +194,7 @@ fn a_toast_leaves_on_time_and_the_note_stays_in_the_center() {
     let t0 = Instant::now();
     let mut c = Center::new(false);
     let (id, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
-    assert!(out.is_empty());
+    assert_eq!(out, [Out::Sound(note::sound_by_urgency(NORMAL))]);
     assert_eq!(c.next_deadline(), Some(t0 + MS(6000)));
     assert!(c.expire_due_toasts(t0 + MS(5999)).is_empty() && toast_ids(&c) == [id]);
     assert!(
@@ -518,6 +520,7 @@ fn vpn_post(summary: &str) -> Post<'_> {
         urgency: NORMAL,
         key: Some("vpn"),
         transient: false,
+        silent: false,
     }
 }
 
@@ -792,4 +795,154 @@ fn a_row_shows_the_reply_apart_from_the_buttons() {
         json!({"label": "Reply", "state": "failed", "text": "on my way", "error": "Not connected"})
     );
     assert_eq!(row(&note(4, NORMAL), 0.0)["reply"], Value::Null);
+}
+
+fn sounds_in(out: &[Out]) -> Vec<Sound> {
+    out.iter()
+        .filter_map(|effect| match effect {
+            Out::Sound(sound) => Some(sound.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn message_sound() -> Vec<Sound> {
+    vec![Sound::Event("message".into())]
+}
+
+#[test]
+fn a_new_toast_sounds_once_and_its_replacements_stay_quiet() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let (id, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert_eq!(sounds_in(&out), message_sound());
+    let (again, out) = arrive(&mut c, note(0, NORMAL), id, None, t0 + MS(100));
+    assert_eq!(again, id);
+    assert!(sounds_in(&out).is_empty(), "an update by id");
+    let (keyed, out) = arrive(
+        &mut c,
+        note(0, NORMAL),
+        0,
+        Some("x-dunst-stack-tag:progress"),
+        t0,
+    );
+    assert_eq!(sounds_in(&out), message_sound());
+    let (same, out) = arrive(
+        &mut c,
+        note(0, NORMAL),
+        0,
+        Some("x-dunst-stack-tag:progress"),
+        t0,
+    );
+    assert_eq!(same, keyed);
+    assert!(sounds_in(&out).is_empty(), "an update by sync key");
+    c.expire_due_toasts(t0 + MS(6000));
+    let (_, out) = arrive(&mut c, note(0, NORMAL), id, None, t0 + MS(7000));
+    assert!(
+        sounds_in(&out).is_empty(),
+        "still live in the center: an update"
+    );
+}
+
+#[test]
+fn do_not_disturb_and_the_open_center_keep_all_but_critical_toasts_quiet() {
+    let t0 = Instant::now();
+    let mut c = Center::new(true);
+    let mut transient = note(0, NORMAL);
+    transient.transient = true;
+    let (_, out) = arrive(&mut c, transient, 0, None, t0);
+    assert!(sounds_in(&out).is_empty());
+    let (_, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(sounds_in(&out).is_empty());
+    let (_, out) = arrive(&mut c, note(0, CRITICAL), 0, None, t0);
+    assert_eq!(sounds_in(&out), [Sound::Event("dialog-warning".into())]);
+    c.set_dnd(false);
+    c.set_panel_open(true);
+    let (_, out) = arrive(&mut c, note(0, NORMAL), 0, None, t0);
+    assert!(
+        sounds_in(&out).is_empty(),
+        "no toast while the center is open"
+    );
+}
+
+fn sound_of_hints(hints: &[(&str, Hint)], urgency: i64) -> Sound {
+    let mut call = Call {
+        app_name: "app".into(),
+        summary: "s".into(),
+        ..Call::default()
+    };
+    for (name, hint) in hints {
+        call.hints.insert((*name).to_string(), hint.clone());
+    }
+    call.hints.insert("urgency".into(), Hint::Int(urgency));
+    let apps = Apps {
+        dirs: vec![],
+        langs: vec!["C".into()],
+    };
+    note::parse(1, call, &apps, 0.0).unwrap().note.sound
+}
+
+#[test]
+fn hints_choose_the_sound() {
+    let text = |value: &str| Hint::Str(value.into());
+    assert_eq!(sound_of_hints(&[], NORMAL), Sound::Event("message".into()));
+    assert_eq!(
+        sound_of_hints(&[], CRITICAL),
+        Sound::Event("dialog-warning".into())
+    );
+    assert_eq!(
+        sound_of_hints(&[("category", text("im.received"))], NORMAL),
+        Sound::Event("message-new-instant".into())
+    );
+    assert_eq!(
+        sound_of_hints(&[("category", text("im"))], CRITICAL),
+        Sound::Event("dialog-warning".into())
+    );
+    assert_eq!(
+        sound_of_hints(
+            &[
+                ("suppress-sound", Hint::Bool(true)),
+                ("category", text("im"))
+            ],
+            NORMAL
+        ),
+        Sound::Silent
+    );
+    assert_eq!(
+        sound_of_hints(&[("sound-file", text("/x/ding.oga"))], NORMAL),
+        Sound::File("/x/ding.oga".into())
+    );
+    assert_eq!(
+        sound_of_hints(&[("sound-file", text("ding.oga"))], NORMAL),
+        Sound::Event("message".into()),
+        "only an absolute path"
+    );
+    assert_eq!(
+        sound_of_hints(&[("sound-name", text("complete"))], NORMAL),
+        Sound::Event("complete".into())
+    );
+    assert_eq!(
+        sound_of_hints(&[("sound-name", text("message-new-email"))], NORMAL),
+        Sound::Event("message".into()),
+        "a name nothing plays falls back"
+    );
+}
+
+#[test]
+fn a_post_can_be_silent() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let quiet = Post {
+        silent: true,
+        ..vpn_post("Connected")
+    };
+    let posted = c.post(&quiet, 0.0);
+    assert!(sounds_in(&c.notify(posted, Asking::First, Verdict::NotShown, t0)).is_empty());
+    let mut loud = vpn_post("Lost");
+    loud.key = None;
+    let posted = c.post(&loud, 0.0);
+    assert_eq!(
+        sounds_in(&c.notify(posted, Asking::First, Verdict::NotShown, t0)),
+        message_sound()
+    );
 }

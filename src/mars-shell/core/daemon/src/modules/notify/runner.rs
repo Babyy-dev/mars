@@ -14,7 +14,7 @@ use tokio::time::Instant as TokioInstant;
 use super::bus::{self, Bus, Request, Serving};
 use super::center::{Asking, Center, Out};
 use super::dnd_file;
-use super::note::{self, Apps, Call, Note, NoteError, Parsed, Picture};
+use super::note::{self, Apps, Call, Note, NoteError, Parsed, Picture, Sound};
 use super::picture;
 use super::row::row;
 use crate::module::Ctx;
@@ -231,6 +231,7 @@ impl Runner {
                         copy_to_clipboard(&code);
                     }
                 }
+                Out::Sound(sound) => self.sound(&sound),
                 Out::SaveDnd(on) => {
                     if let Err(error) =
                         tokio::task::spawn_blocking(move || dnd_file::save(on)).await
@@ -239,6 +240,17 @@ impl Runner {
                     }
                 }
             }
+        }
+    }
+
+    fn sound(&self, sound: &Sound) {
+        let asked = match sound {
+            Sound::Silent => return,
+            Sound::Event(event) => json!({"event": event}),
+            Sound::File(file) => json!({"file": file}),
+        };
+        if !self.ctx.hub.tell("sounds", "sounds.play", asked) {
+            log::debug!("notify: no sounds module to play a note's sound");
         }
     }
 

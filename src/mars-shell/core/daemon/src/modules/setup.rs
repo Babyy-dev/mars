@@ -12,6 +12,7 @@ const DONE: Duration = Duration::from_millis(1300);
 const TICK: Duration = Duration::from_secs(1);
 const SAME_RUN_WITHIN_S: f64 = 0.5;
 const TITLE: &str = "Refreshing your setup";
+const COMPLETE_SOUND: &str = "complete";
 
 pub(super) struct Setup;
 
@@ -60,15 +61,22 @@ fn command(ctx: &Ctx, sheet: &mut Sheet, cmd: Cmd) -> Option<Instant> {
         "setup.front" => {
             let words: Vec<String> =
                 Deserialize::deserialize(&cmd.args["words"]).unwrap_or_default();
-            for out in sheet.message(&words, now_s()) {
+            let outs = sheet.message(&words, now_s());
+            let completed = outs.contains(&Out::Completed);
+            for out in outs {
                 match out {
                     Out::HideSoon => hide_at = Some(Instant::now() + DONE),
                     Out::Notify { summary, body } => {
                         ctx.hub.tell(
                             "notify",
                             "notify.post",
-                            json!({"app": "Setup", "summary": summary, "body": body, "transient": true}),
+                            json!({"app": "Setup", "summary": summary, "body": body, "transient": true,
+                                   "suppress_sound": completed}),
                         );
+                    }
+                    Out::Completed => {
+                        ctx.hub
+                            .tell("sounds", "sounds.play", json!({"event": COMPLETE_SOUND}));
                     }
                 }
             }
@@ -92,6 +100,7 @@ fn command(ctx: &Ctx, sheet: &mut Sheet, cmd: Cmd) -> Option<Instant> {
 enum Out {
     HideSoon,
     Notify { summary: String, body: String },
+    Completed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,6 +239,7 @@ impl Sheet {
         let ok = outcome == RunState::Done;
         self.state = outcome;
         let took = self.elapsed(now);
+        let mut outs = if ok { vec![Out::Completed] } else { Vec::new() };
         if self.dismissed {
             let (summary, body) = if ok {
                 ("Setup applied".to_string(), format!("Took {took}"))
@@ -239,7 +249,8 @@ impl Sheet {
                     format!("Their notifications say what went wrong · {took}"),
                 )
             };
-            return vec![Out::Notify { summary, body }];
+            outs.push(Out::Notify { summary, body });
+            return outs;
         }
         self.title = if ok {
             "All set"
@@ -254,7 +265,10 @@ impl Sheet {
         };
         self.clock = if ok { String::new() } else { took };
         self.up = true;
-        if ok { vec![Out::HideSoon] } else { Vec::new() }
+        if ok {
+            outs.push(Out::HideSoon);
+        }
+        outs
     }
 
     fn dismiss(&mut self) {
@@ -291,6 +305,7 @@ mod goldens {
                         match out {
                             Out::HideSoon => self.hide_pending = true,
                             Out::Notify { summary, body } => notes.push(json!([summary, body])),
+                            Out::Completed => {}
                         }
                     }
                 }

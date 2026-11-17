@@ -129,6 +129,7 @@ impl Runner {
                 .unwrap_or(note::NORMAL),
             key: str_arg(args, "key"),
             transient: bool_arg(args, "transient").unwrap_or(false),
+            silent: bool_arg(args, "suppress_sound").unwrap_or(false),
         };
         let note = self.center.post(&post, util::now_s());
         let id = note.id;

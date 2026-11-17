@@ -30,6 +30,7 @@ const POLL: Duration = Duration::from_millis(50);
 const FIREFOX_ENTRY: &str =
     "[Desktop Entry]\nType=Application\nName=Firefox\nExec=sh\nIcon=firefox\n";
 const FILES_ENTRY: &str = "[Desktop Entry]\nType=Application\nName=Files\nExec=sh\n";
+const FREEDESKTOP_SOUNDS: &str = "name = \"Freedesktop\"\ndir = \"/usr/share/sounds/freedesktop/stereo\"\n[sounds]\n\"alarm-clock-elapsed\" = \"alarm-clock-elapsed.oga\"\n";
 
 fn fake_qalc(bin: &Path, delay_secs: &str) {
     let qalc = bin.join("qalc");
@@ -362,10 +363,10 @@ fn start_things(name: &str, extra: &[&str]) -> (Core, PathBuf) {
     fs::create_dir_all(&light).unwrap();
     fs::write(light.join("brightness"), "200\n").unwrap();
     fs::write(light.join("max_brightness"), "400\n").unwrap();
-    fs::create_dir_all(dir.join("run")).unwrap();
     common::logging_script(&dir.join("bin"), "brightnessctl", "");
-    variables.push(("MARS_SYSROOT".into(), dir.join("sys").display().to_string()));
+    fs::create_dir_all(dir.join("run")).unwrap();
     fs::write(dir.join("run/mars-nightlight-on"), "").unwrap();
+    variables.push(("MARS_SYSROOT".into(), dir.join("sys").display().to_string()));
     variables.push((
         "XDG_RUNTIME_DIR".into(),
         dir.join("run").display().to_string(),
@@ -597,14 +598,19 @@ fn ringing_takes_it_off_sounds_and_notifies(core: &Core, ui: &mut Client, bin: &
     common::eventually(Duration::from_secs(3), || {
         !programs_run(bin, "notify-send").is_empty()
     });
+    common::eventually(Duration::from_secs(3), || {
+        !programs_run(bin, "pw-play").is_empty()
+    });
     assert_eq!(
         programs_run(bin, "pw-play"),
-        ["pw-play /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"]
+        [
+            "pw-play --media-role Notification --properties { state.restore-props = false mars.system-sound = true } --volume 0.700 /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+        ]
     );
     let shown = programs_run(bin, "notify-send")[0].clone();
     assert!(
         shown.starts_with(
-            "notify-send --wait -u critical -a Timer -i alarm-symbolic -A snooze=Snooze 5 min -- Tea 10 min timer, set at "
+            "notify-send --wait -u critical -h boolean:suppress-sound:true -a Timer -i alarm-symbolic -A snooze=Snooze 5 min -- Tea 10 min timer, set at "
         ),
         "{shown}"
     );
@@ -656,7 +662,14 @@ fn copy_web_shell_and_timer_rows_act() {
         common::logging_script(&bin, program, "");
     }
     common::logging_script(&bin, "systemctl", "");
-    let mut core = start_core("launcher,clipboard,spawn", &variables, &[]);
+    let sounds = dir.join("dotfiles/theme/sounds");
+    fs::create_dir_all(&sounds).unwrap();
+    fs::write(sounds.join("freedesktop.toml"), FREEDESKTOP_SOUNDS).unwrap();
+    variables.push((
+        "MARS_DOTFILES".into(),
+        dir.join("dotfiles").display().to_string(),
+    ));
+    let mut core = start_core("launcher,clipboard,spawn,sounds", &variables, &[]);
     let mut results = Results::follow(&core);
     let mut ui = core.client(Role::Ui);
     copy_web_and_shell_rows_act(&mut ui, &mut results, &bin);

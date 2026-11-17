@@ -17,6 +17,7 @@ struct Recorded {
     muted: bool,
     calls: Vec<Value>,
     shown: Vec<Value>,
+    sounds: Vec<String>,
     backlight: Option<Backlight>,
     brightness_after_brightnessctl: i64,
     status: String,
@@ -34,10 +35,10 @@ impl World for Recorded {
     fn level(&mut self, _device: Device) -> (f64, bool) {
         (self.volume, self.muted)
     }
-    fn nudge(&mut self, device: Device, delta: f64) {
     fn loudest(&mut self, _device: Device) -> f64 {
         1.0
     }
+    fn nudge(&mut self, device: Device, delta: f64) {
         self.calls
             .push(json!(["nudge", device_name(device), delta]));
         self.volume = (self.volume + delta).clamp(0.0, 1.0);
@@ -80,6 +81,9 @@ impl World for Recorded {
     fn show(&mut self, popup: Value) {
         self.shown.push(popup);
     }
+    fn sound(&mut self, event: &str) {
+        self.sounds.push(event.to_string());
+    }
 }
 
 fn recorded_world(case: &Value) -> Recorded {
@@ -88,6 +92,7 @@ fn recorded_world(case: &Value) -> Recorded {
         muted: case["muted"].as_bool().unwrap_or(false),
         calls: Vec::new(),
         shown: Vec::new(),
+        sounds: Vec::new(),
         backlight: case["device"].as_str().map(|name| Backlight {
             name: name.to_string(),
             brightness: case["now"].as_i64().unwrap(),
@@ -156,4 +161,18 @@ fn the_launchers_brightness_percent_and_the_floor() {
         cases += 1;
     }
     assert!(cases > 30, "{cases}");
+}
+
+#[test]
+fn the_volume_sound_plays_only_when_a_step_moved_the_level() {
+    let sounds_after = |volume: f64, muted: bool, step: &str| {
+        let mut world = recorded_world(&json!({"vol": volume, "muted": muted}));
+        actions::act(&["volume".to_string(), step.to_string()], &mut world);
+        world.sounds
+    };
+    assert_eq!(sounds_after(0.5, false, "up"), ["audio-volume-change"]);
+    assert_eq!(sounds_after(0.5, true, "-5"), ["audio-volume-change"]);
+    assert!(sounds_after(1.0, false, "up").is_empty(), "at the top");
+    assert!(sounds_after(0.0, false, "down").is_empty(), "at the bottom");
+    assert!(sounds_after(0.5, false, "mute").is_empty());
 }

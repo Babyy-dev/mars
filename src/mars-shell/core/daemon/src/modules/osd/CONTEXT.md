@@ -38,6 +38,8 @@ task, and each pop-up goes out as it is made ("Next" at once, the title after).
   logged) give no pop-up. A backlight whose files don't read as numbers stops the action the
   same way (OSError / ValueError), as does a max_brightness of 0 (ZeroDivisionError).
 - Raising the volume unmutes.
+- Not in the Python: a step that moved the volume (not mute, not one pushing at either end)
+  plays `audio-volume-change` through `sounds.play`, which drops a repeat within 150 ms.
 - Brightness never goes all the way off: brightnessctl gets `--min-value` of 1 % of max (at
   least 1). A backlight whose files don't read as numbers gives no pop-up and is logged.
 - After play-pause the player is asked for its status after 50 ms; after next/previous the

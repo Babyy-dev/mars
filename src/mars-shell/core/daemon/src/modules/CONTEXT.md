@@ -94,6 +94,8 @@ Starting programs for the ui, which never forks; a module of its own so `--allow
 observe mode for it alone. Every command acts: `denied` in observe mode before anything is
 looked up. As `shared/spawn.py`'s `launch()` starts them:
 
+- A run that ends without problems plays `complete` (not in the Python); its "Setup applied"
+  note is then posted with `suppress_sound`.
 - an app (`app: true`, `spawn.open`, `spawn.app`) goes through `uwsm-app --` when uwsm-app is on
   PATH (its own systemd scope), else as it is;
 - in a session of its own (setsid), stdio on /dev/null, reaped by core, no parent-death signal

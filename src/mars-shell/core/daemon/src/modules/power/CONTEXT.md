@@ -145,6 +145,9 @@ at 20 % (low-power mode, keyboard light off, screen down to 40 %) and the critic
 10 %, both re-armed above 25 %, the slow-charger check 5 s after plugging, the keep-up warning
 after 60 s of really discharging on AC (not the firmware's drain to the limit), the sleep
 report 10 s after waking from a sleep over 15 min, and when the next read is due (+0.1 s).
+Sounds (not in the Python): `power-plug` / `power-unplug` on each change of the power source
+after the start, and `battery-low` with the saver and critical warnings, whose notes are then
+posted with `suppress_sound`.
 
 How long it slept comes from two clocks: boot time (counts suspend) minus monotonic (doesn't);
 over 1 s means it just resumed, so it reads now and re-checks the limit, notifying when the

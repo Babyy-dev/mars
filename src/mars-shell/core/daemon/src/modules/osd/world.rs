@@ -123,4 +123,13 @@ impl World for Desktop {
         self.popups_shown += 1;
         self.hub.emit("osd", "osd.show", popup);
     }
+
+    fn sound(&mut self, event: &str) {
+        if !self
+            .hub
+            .tell("sounds", "sounds.play", json!({"event": event}))
+        {
+            log::debug!("osd: no sounds module to play {event}");
+        }
+    }
 }

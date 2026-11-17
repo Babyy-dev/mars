@@ -184,10 +184,20 @@ impl World for Machine {
             URGENCY_NORMAL
         };
         let post = json!({"app": "Power", "summary": notice.title, "body": notice.body,
-                          "icon": notice.icon, "urgency": urgency, "key": notice.tag});
+                          "icon": notice.icon, "urgency": urgency, "key": notice.tag,
+                          "suppress_sound": notice.sound_instead.is_some()});
         match self.acting() {
             Some(hub) => drop(hub.tell("notify", "notify.post", post)),
             None => log::info!("power (observing): would notify {post}"),
+        }
+        if let Some(event) = notice.sound_instead {
+            self.sound(event);
+        }
+    }
+    fn sound(&mut self, event: &str) {
+        match self.acting() {
+            Some(hub) => drop(hub.tell("sounds", "sounds.play", json!({"event": event}))),
+            None => log::info!("power (observing): would play {event}"),
         }
     }
     fn osd(&mut self, profile: &str) {

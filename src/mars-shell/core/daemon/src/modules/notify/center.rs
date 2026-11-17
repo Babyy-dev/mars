@@ -1,7 +1,7 @@
 use std::mem;
 use std::time::{Duration, Instant};
 
-use super::note::{CRITICAL, Note, Reply, default_timeout};
+use super::note::{self, CRITICAL, Note, Reply, Sound, default_timeout};
 use super::note_ids::NoteIds;
 use super::quiet::Verdict;
 use super::toasts::Toasts;
@@ -36,6 +36,7 @@ pub(super) enum Out {
     OsdWords(Vec<String>),
     CopyToClipboard(String),
     SaveDnd(bool),
+    Sound(Sound),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +53,7 @@ pub(super) struct Post<'a> {
     pub urgency: i64,
     pub key: Option<&'a str>,
     pub transient: bool,
+    pub silent: bool,
 }
 
 struct Waiting {
@@ -116,6 +118,7 @@ impl Center {
     }
 
     fn show(&mut self, mut note: Note, now: Instant, out: &mut Vec<Out>) {
+        let replacing = self.find(note.id).is_some();
         let before = self.find(note.id).and_then(|shown| shown.reply.clone());
         note.reply = reply_after_replacement(before, note.reply_error.take());
         self.history_newest_first.retain(|kept| kept.id != note.id);
@@ -128,6 +131,9 @@ impl Center {
         }
         let toasted = !self.panel_open && (!self.dnd || note.urgency == CRITICAL);
         if toasted {
+            if !replacing && note.sound != Sound::Silent {
+                out.push(Out::Sound(note.sound.clone()));
+            }
             self.show_toast(note, now, out);
         } else if note.transient {
             self.closed(note.id, CloseReason::Dismissed, out);
@@ -163,6 +169,11 @@ impl Center {
             arrived_epoch_s,
             reply: None,
             reply_error: None,
+            sound: if post.silent {
+                Sound::Silent
+            } else {
+                note::sound_by_urgency(post.urgency)
+            },
         }
     }
 

@@ -45,6 +45,9 @@ const BATTERY_MODE_DEFAULT: &str = "balanced";
 const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
 const TAG: &str = "mars-power";
 const SLEEP_TAG: &str = "mars-power-sleep";
+const LOW_BATTERY_SOUND: &str = "battery-low";
+const PLUGGED_SOUND: &str = "power-plug";
+const UNPLUGGED_SOUND: &str = "power-unplug";
 
 pub(super) struct Notice<'text> {
     pub title: &'text str,
@@ -52,6 +55,7 @@ pub(super) struct Notice<'text> {
     pub icon: &'text str,
     pub urgency: &'text str,
     pub tag: &'text str,
+    pub sound_instead: Option<&'text str>,
 }
 
 pub(super) trait World {
@@ -78,6 +82,7 @@ pub(super) trait World {
     fn trim_history(&mut self);
     fn notify(&mut self, notice: &Notice);
     fn osd(&mut self, profile: &str);
+    fn sound(&mut self, event: &str);
     fn run(&mut self, argv: &[&str]) -> String;
     fn log(&mut self, msg: &str);
 }
@@ -187,6 +192,7 @@ fn notice<'text>(title: &'text str, body: &'text str, icon: &'text str) -> Notic
         icon,
         urgency: "normal",
         tag: TAG,
+        sound_instead: None,
     }
 }
 
@@ -282,9 +288,8 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
     w.notify(&Notice {
         title: &title,
         body: &body,
-        icon: "weather-clear-night-symbolic",
-        urgency: "normal",
         tag: SLEEP_TAG,
+        ..notice(&title, &body, "weather-clear-night-symbolic")
     });
 }
 
@@ -358,6 +363,11 @@ impl Daemon {
     }
 
     fn on_power_source(&mut self, w: &mut dyn World) {
+        w.sound(if self.ac {
+            PLUGGED_SOUND
+        } else {
+            UNPLUGGED_SOUND
+        });
         if self.ac {
             self.plugged = PluggedIn {
                 at: w.mono(),
@@ -429,11 +439,10 @@ impl Daemon {
             "{}% left · Low power mode, screen and keyboard dimmed",
             info.capacity
         );
-        w.notify(&notice(
-            "Battery saver on",
-            &body,
-            "battery-level-20-symbolic",
-        ));
+        w.notify(&Notice {
+            sound_instead: Some(LOW_BATTERY_SOUND),
+            ..notice("Battery saver on", &body, "battery-level-20-symbolic")
+        });
     }
 
     pub(super) fn woke(&mut self, w: &dyn World) {
@@ -541,6 +550,7 @@ impl Daemon {
             let body = format!("{capacity}% left · plug in now");
             w.notify(&Notice {
                 urgency: "critical",
+                sound_instead: Some(LOW_BATTERY_SOUND),
                 ..notice("Battery critical", &body, "battery-level-10-symbolic")
             });
         }
@@ -793,6 +803,7 @@ mod goldens {
         fn osd(&mut self, profile: &str) {
             self.effects.push(json!(["osd", profile]));
         }
+        fn sound(&mut self, _event: &str) {}
         fn run(&mut self, argv: &[&str]) -> String {
             self.effects.push(json!(["run", argv]));
             if argv.contains(&"-m") {

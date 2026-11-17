@@ -21,9 +21,9 @@ use crate::hub::Hub;
 use crate::mailbox::CmdError;
 use crate::util;
 
-const SOUND: &str = "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga";
+const RING_SOUND: &str = "alarm-clock-elapsed";
 const CTL: &str = "mars-core-ctl";
-const RING_SCRIPT: &str = r#"a=$(notify-send --wait -u critical -a "$1" -i alarm-symbolic -A snooze="Snooze 5 min" -- "$2" "$3"); [ "$a" = snooze ] || exit 0; shift 3; exec "$@""#;
+const RING_SCRIPT: &str = r#"a=$(notify-send --wait -u critical -h boolean:suppress-sound:true -a "$1" -i alarm-symbolic -A snooze="Snooze 5 min" -- "$2" "$3"); [ "$a" = snooze ] || exit 0; shift 3; exec "$@""#;
 pub(super) const VERBS: [&str; 4] = [
     "launcher.set_timer",
     "launcher.cancel_timer",
@@ -193,7 +193,12 @@ impl Timekeeper {
             return Ok(());
         };
         let ringing = timer_units::ringing(&pending, util::now_s(), &self.tz);
-        spawn_quietly("pw-play", &[SOUND.into()])?;
+        if !self
+            .hub
+            .tell("sounds", "sounds.play", json!({"event": RING_SOUND}))
+        {
+            log::info!("launcher: no sounds module to ring with");
+        }
         let snooze = timer_units::ring_command(
             &self.ctl,
             &self.core_dir,

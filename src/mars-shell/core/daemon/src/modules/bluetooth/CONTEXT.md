@@ -30,6 +30,12 @@ and stops when the panel goes.
 - The front door's `send bluetooth connect|disconnect|pair|forget NAME` finds the device by name or
   address (case-insensitive) and does what a click does.
 
+## Sounds
+
+`device-added` / `device-removed` when any device's Connected turns true / false, on any
+adapter; the first mirror after the module starts (or after bluetoothd went away) is only the
+baseline.
+
 ## Python behaviour copied
 
 - A device's name is Python's `or` chain: Alias, else Name, else Address, else "?" (the bar

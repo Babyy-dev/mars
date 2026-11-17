@@ -4,6 +4,9 @@ mod agent;
 mod goldens;
 pub(super) mod view;
 
+use std::collections::BTreeSet;
+use std::mem;
+
 use mars_core_proto::Kind;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
@@ -39,11 +42,14 @@ impl Module for Bluetooth {
 }
 
 const SURFACE: &str = "bluetooth";
+const CONNECTED_SOUND: &str = "device-added";
+const DISCONNECTED_SOUND: &str = "device-removed";
 
 struct Watcher {
     ctx: Ctx,
     conn: Connection,
     objs: Option<Objects>,
+    connected: Option<BTreeSet<String>>,
     order: view::Order,
     shown: bool,
     acting: Acting,
@@ -67,6 +73,7 @@ impl Watcher {
             ctx,
             conn,
             objs: None,
+            connected: None,
             order: view::Order::default(),
             shown: false,
             acting: Acting::new(finished_tx),
@@ -84,6 +91,7 @@ impl Watcher {
                 update = updates.recv() => {
                     let Some(objs) = update else { anyhow::bail!("the system bus went away") };
                     self.objs = objs;
+                    self.sound_connections();
                     self.publish();
                 }
                 changed = shown_rx.changed() => {
@@ -99,6 +107,28 @@ impl Watcher {
                     self.publish();
                 }
             }
+        }
+    }
+
+    fn sound_connections(&mut self) {
+        let now = self.objs.as_ref().map(view::connected_devices);
+        let before = mem::replace(&mut self.connected, now);
+        let (Some(before), Some(now)) = (before, self.connected.as_ref()) else {
+            return;
+        };
+        let sound = if now.difference(&before).next().is_some() {
+            CONNECTED_SOUND
+        } else if before.difference(now).next().is_some() {
+            DISCONNECTED_SOUND
+        } else {
+            return;
+        };
+        if !self
+            .ctx
+            .hub
+            .tell("sounds", "sounds.play", json!({"event": sound}))
+        {
+            log::debug!("bluetooth: no sounds module to play {sound}");
         }
     }
 

@@ -445,6 +445,7 @@ answer (`mars-vpn status`, `mars-power mode`, `mars-media`, the timers' `ring`) 
 
 ### 2.11 Five flows
 
+| `send sounds play EVENT` | core `sounds` | plays |
 Volume key (core acts, ui shows):
 ```
 Hyprland: mars-osd volume up -> datagram "send\0osd\0volume\0up"

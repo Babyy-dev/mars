@@ -85,6 +85,17 @@ is what lets `tests.rs` drive the timing with made-up instants.
   the only client that asks for a reply today.
 - While a field is open the toasts are held through `notify.hold`, as under the pointer.
 
+## Sounds
+
+A note sounds (`sounds.play`) when it is newly shown as a toast: not when it replaces a note
+still shown by id or sync key (a progress note updating itself), not under DND unless critical,
+not while the center is open, not when a quieter took it. The hint `suppress-sound` silences
+it; `sound-file` (an absolute path) plays that file; `sound-name` plays that event when it is
+one of sounds' events; else critical plays `dialog-warning`, category `im.received` or `im`
+`message-new-instant`, anything else `message`. `notify.post {suppress_sound: true}` is the
+hint for core's own notes: a module that plays a dedicated sound (setup's `complete`, power's
+`battery-low`) posts its note with it.
+
 ## Quieters (`panel.py` `quiet`)
 
 A module that shows some notifications' news itself (the Claude pop-up, for Claude Code's
