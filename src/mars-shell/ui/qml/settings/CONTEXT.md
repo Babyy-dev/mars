@@ -27,7 +27,10 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   collection change); a JS array model would remake every tile per page, which stalled the
   coast and made it leap. A thumbnail lands on its own row (`setProperty`). Thumbnails are
   `wallpaper.thumb` files, asked for once a tile comes within `wallpaperSeenAhead` of view; the
-  page asks for more through ScrollBox's `reach`/`endReached`.
+  page asks for more through ScrollBox's `reach`/`endReached`. Settings is its own process and
+  outlives core's restarts, which fail every call in flight: a failed thumbnail is asked for
+  again when its tile is next seen, a catalog lost to `disconnected` is not shown as an error,
+  and on reconnect the catalogs are fetched and the tiles in view without a thumbnail ask again.
 - Favourites are kept by core per scheme as picture URLs only. A toggle shows at once and is
   undone if core refuses; core publishes the list before it replies, so the reply ends the
   override either way. A favourite from another collection is recoloured like any picture not

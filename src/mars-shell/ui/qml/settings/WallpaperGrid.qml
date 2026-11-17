@@ -18,6 +18,7 @@ Grid {
     signal seen(string url)
     signal picked(var picture)
     signal favourited(var picture, bool on)
+    signal seeAgain()
 
     columns: Math.max(1, Math.floor((width + Tokens.wallpaperGap) / (Tokens.wallpaperThumbMin + Tokens.wallpaperGap)))
     spacing: Tokens.wallpaperGap
@@ -59,6 +60,13 @@ Grid {
             required property string thumb
             onInViewChanged: if (inView) grid.seen(pictureUrl)
             Component.onCompleted: if (inView) grid.seen(pictureUrl)
+            Connections {
+                target: grid
+                function onSeeAgain() {
+                    if (tile.inView && tile.thumb === "")
+                        grid.seen(tile.pictureUrl)
+                }
+            }
             width: grid.tileWidth
             height: grid.tileHeight
             source: thumb === "" ? "" : "file://" + thumb

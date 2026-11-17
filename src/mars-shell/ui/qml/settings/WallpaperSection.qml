@@ -34,6 +34,7 @@ Group {
     property var thumbAsked: ({})
     property int shownCount: Tokens.wallpaperPage
     property string editing
+    readonly property bool coreConnected: Core.connected
     readonly property bool loading: collections.some(repo => catalogs[repo] === undefined && failed[repo] === undefined)
     readonly property var pictures: tab === "fav" ? favourites.map(url => savedFavouriteRows.find(row => row.url === url) ?? pictureAt(url))
         : collections.reduce((all, repo) => all.concat((catalogs[repo] ?? []).map(picture => Object.assign({ repo: repo }, picture))), [])
@@ -47,6 +48,8 @@ Group {
             Core.call("wallpaper.catalog", { repo: repo }, (ok, reply) => {
                 if (ok)
                     section.catalogs = Object.assign({}, section.catalogs, { [repo]: reply.pictures ?? [] })
+                else if (reply.code === "disconnected")
+                    delete section.asked[repo]
                 else
                     section.failed = Object.assign({}, section.failed, { [repo]: reply.msg ?? reply.code ?? "" })
             })
@@ -57,8 +60,10 @@ Group {
             return
         thumbAsked[url] = true
         Core.call("wallpaper.thumb", { url: url }, (ok, reply) => {
-            if (!ok || !reply.path)
+            if (!ok || !reply.path) {
+                delete section.thumbAsked[url]
                 return
+            }
             section.thumbs[url] = reply.path
             grid.showThumb(url, reply.path)
         })
@@ -95,6 +100,12 @@ Group {
         fetch()
     }
     Component.onCompleted: fetch()
+    onCoreConnectedChanged: {
+        if (!coreConnected)
+            return
+        fetch()
+        grid.seeAgain()
+    }
 
     Item {
         id: tabsRow
