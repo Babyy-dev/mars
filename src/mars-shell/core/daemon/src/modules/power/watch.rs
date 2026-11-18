@@ -42,6 +42,7 @@ const WARNINGS_REARM_ABOVE: i64 = SAVER_AT + 5;
 const SAVER_SCREEN_PERCENT: i64 = 40;
 const BRIGHTNESSCTL_PERCENT_FIELD: usize = 3;
 const BATTERY_MODE_DEFAULT: &str = "balanced";
+const GAME_PROFILE: &str = "performance";
 const KBD_LED: &str = "samsung-galaxybook::kbd_backlight";
 const TAG: &str = "mars-power";
 const SLEEP_TAG: &str = "mars-power-sleep";
@@ -111,6 +112,29 @@ pub(super) struct Woke {
     pub profile_notified: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PerformanceFlag {
+    Up,
+    Down,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GameHold {
+    Off,
+    Holding,
+    GivenWay,
+}
+
+impl GameHold {
+    fn after(self, flag: PerformanceFlag) -> GameHold {
+        match (flag, self) {
+            (PerformanceFlag::Down, _) => GameHold::Off,
+            (PerformanceFlag::Up, GameHold::Off) => GameHold::Holding,
+            (PerformanceFlag::Up, held) => held,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct ForcedMode {
     pub profile: String,
@@ -155,6 +179,7 @@ struct PluggedIn {
 pub(super) struct Daemon {
     ac: bool,
     forced: Option<ForcedMode>,
+    game: GameHold,
     clocks: Clocks,
     before_sleep: Option<BeforeSleep>,
     pending_sleep: Option<PendingSleep>,
@@ -294,7 +319,7 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
 }
 
 impl Daemon {
-    pub(super) fn new(w: &mut dyn World) -> Daemon {
+    pub(super) fn new(w: &mut dyn World, performance: PerformanceFlag) -> Daemon {
         let ac = w.on_ac();
         let mono = w.mono();
         let health_day = w.health_last_day();
@@ -302,6 +327,7 @@ impl Daemon {
         Daemon {
             ac,
             forced: None,
+            game: GameHold::Off.after(performance),
             clocks: Clocks {
                 mono,
                 boot: w.boot(),
@@ -339,15 +365,31 @@ impl Daemon {
         }
     }
 
-    fn apply_power_source(&mut self, w: &mut dyn World, osd: Osd) {
+    fn wanted_mode(&self, w: &mut dyn World) -> Option<String> {
         if self.ac {
-            self.set_mode(w, AC_PROFILE, osd);
-            return;
+            return Some(AC_PROFILE.into());
+        }
+        if self.game == GameHold::Holding {
+            return Some(GAME_PROFILE.into());
         }
         match w.load_state().get("profile") {
-            None => self.set_mode(w, BATTERY_MODE_DEFAULT, osd),
-            Some(Value::String(profile)) => self.set_mode(w, profile, osd),
-            Some(_) => {}
+            None => Some(BATTERY_MODE_DEFAULT.into()),
+            Some(Value::String(profile)) => Some(profile.clone()),
+            Some(_) => None,
+        }
+    }
+
+    fn apply_wanted_mode(&mut self, w: &mut dyn World, osd: Osd) {
+        if let Some(profile) = self.wanted_mode(w) {
+            self.set_mode(w, &profile, osd);
+        }
+    }
+
+    pub(super) fn follow_performance_flag(&mut self, w: &mut dyn World, flag: PerformanceFlag) {
+        let wanted_before = self.wanted_mode(w);
+        self.game = self.game.after(flag);
+        if self.wanted_mode(w) != wanted_before {
+            self.apply_wanted_mode(w, Osd::Hide);
         }
     }
 
@@ -357,7 +399,7 @@ impl Daemon {
             w.save_state(one("full_once", Value::Null));
         }
         keep_limit(w, LimitCheck::Start);
-        self.apply_power_source(w, Osd::Hide);
+        self.apply_wanted_mode(w, Osd::Hide);
         w.trim_history();
         self.last_profile = w.profile();
     }
@@ -378,15 +420,19 @@ impl Daemon {
         } else {
             restore_limit_after_full_once(w);
         }
-        self.apply_power_source(w, Osd::Show);
+        self.apply_wanted_mode(w, Osd::Show);
         self.sample(w, Sample::Now);
     }
 
     fn on_profile_change(&mut self, w: &mut dyn World, profile: &str) {
         let forced = self.forced.take();
         let ours = forced.as_ref().is_some_and(|f| f.profile == profile);
-        if !ours && !w.on_ac() {
+        let on_battery = !w.on_ac();
+        if !ours && on_battery {
             w.save_state(one("profile", profile.into()));
+        }
+        if on_battery && self.game == GameHold::Holding && profile != GAME_PROFILE {
+            self.game = GameHold::GivenWay;
         }
         let osd = forced.map_or(Osd::Show, |f| f.osd);
         if osd == Osd::Show && !w.panel_open() {
@@ -881,7 +927,7 @@ mod goldens {
             screen: case["screen"].as_str().unwrap().into(),
             panel_open: case["panel_open"].as_bool().unwrap(),
         };
-        let mut daemon = Daemon::new(&mut fake);
+        let mut daemon = Daemon::new(&mut fake, PerformanceFlag::Down);
         daemon.start(&mut fake);
         (fake, daemon)
     }

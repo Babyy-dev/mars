@@ -14,7 +14,7 @@ use super::boost::Boost;
 use super::info::{self, Eta, HISTORY_SPAN, Info, ReadTime};
 use super::sys::{self, Charger, Sys};
 use super::view;
-use super::watch::{Daemon, Notice, Woke, World, WriteError};
+use super::watch::{Daemon, Notice, PerformanceFlag, Woke, World, WriteError};
 use crate::hub::Hub;
 use crate::util::{mono, now_s, sleep_until};
 
@@ -242,7 +242,11 @@ pub(super) struct Background {
 }
 
 impl Background {
-    pub(super) async fn start(sys: Arc<Sys>, effects: Effects) -> anyhow::Result<Background> {
+    pub(super) async fn start(
+        sys: Arc<Sys>,
+        effects: Effects,
+        performance: PerformanceFlag,
+    ) -> anyhow::Result<Background> {
         let boost = Boost::new(Arc::clone(&sys), &effects);
         let mut machine = Machine {
             sys,
@@ -252,7 +256,7 @@ impl Background {
             panel_shown: false,
         };
         let running = tokio::task::spawn_blocking(move || {
-            let mut daemon = Daemon::new(&mut machine);
+            let mut daemon = Daemon::new(&mut machine, performance);
             daemon.start(&mut machine);
             (daemon, machine)
         })
@@ -285,18 +289,40 @@ impl Background {
     }
 
     pub(super) async fn turn(&mut self, woke: Woke, panel_shown: bool) -> anyhow::Result<()> {
+        self.on_pool(panel_shown, move |daemon, machine| {
+            daemon.turn(machine, woke);
+        })
+        .await?;
+        self.follow_profile().await;
+        Ok(())
+    }
+
+    pub(super) async fn follow_performance_flag(
+        &mut self,
+        flag: PerformanceFlag,
+        panel_shown: bool,
+    ) -> anyhow::Result<()> {
+        self.on_pool(panel_shown, move |daemon, machine| {
+            daemon.follow_performance_flag(machine, flag);
+        })
+        .await
+    }
+
+    async fn on_pool<F>(&mut self, panel_shown: bool, act: F) -> anyhow::Result<()>
+    where
+        F: FnOnce(&mut Daemon, &mut Machine) + Send + 'static,
+    {
         let (mut daemon, mut machine) = self
             .running
             .take()
-            .expect("turns are awaited one at a time");
+            .expect("the daemon's work is awaited one piece at a time");
         machine.panel_shown = panel_shown;
         let running = tokio::task::spawn_blocking(move || {
-            daemon.turn(&mut machine, woke);
+            act(&mut daemon, &mut machine);
             (daemon, machine)
         })
         .await?;
         self.running = Some(running);
-        self.follow_profile().await;
         Ok(())
     }
 

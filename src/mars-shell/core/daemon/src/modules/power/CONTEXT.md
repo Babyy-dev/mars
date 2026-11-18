@@ -154,6 +154,26 @@ over 1 s means it just resumed, so it reads now and re-checks the limit, notifyi
 firmware doesn't answer after the sleep. A profile that isn't a string in power.json is never
 one of the choices. Python's starting `last_sample` is the int -120, kept in the goldens' JSON.
 
+## Game mode's hold (not in the Python)
+
+`gamemode.performance` (GAMEMODE.plan.md; no topic means down) is one more input to the mode the
+situation asks for: performance on AC, else performance while a game holds it, else the
+remembered battery mode. The flag is read at start, as the power source is, then followed; a
+change re-applies the mode only when it changes that answer, so on AC it does nothing, and an
+unplug mid-game lands on performance through the plug path. The hold's writes are the daemon's
+own (`forced`): never saved as `profile`, and without the OSD: a pill over the game each time
+it takes or loses the focus is what game mode is there to spare. Not remembered because `profile` is the user's battery choice, read on every
+unplug and start: holding it there would leave performance as the battery mode after the game,
+and after a crash mid-game.
+
+Whatever replaces performance on battery while the hold is on ends it until the flag drops: a
+pick in the panel, Fn+F11, and also the saver's low-power. Then the flag's drop and a replug
+leave that mode be (the pick is remembered as usual, so the drop has nothing to restore
+anyway); the next flag rise, also on coming back to the game, holds again. Rejected: undoing the
+pick when the flag drops, as a restore-on-exit would. The state is in memory only: a restart
+mid-game holds again and forgets an earlier pick until the flag drops. A whole-core restart can
+start power before gamemode publishes; it then applies the battery mode, and performance after.
+
 ## The input boost (boost.rs; daemon.py's Boost)
 
 In every mode the first key, click or touch puts every CPU's EPP at "performance", and 1.5 s

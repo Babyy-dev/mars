@@ -105,6 +105,41 @@ test's own write.
 - Stickers come from a `file://` folder through `MARS_CORE_KITCHEN_IMG` (read by a test core
   only). The fire sticker has no file there, which is how a failed download is made.
 
+## gamemode.rs (common/game.rs)
+
+`Desk` is a fake Hyprland with one window in focus, which a test moves: the request socket
+answers `j/activewindow` with it (and `[]` to everything else), the event socket says
+`activewindow>>` when it changes. `focus` waits until core listens for events, or the event
+would be lost. A core from `desk.core` has its own config folder, and a system bus address
+where nothing listens, so no test takes an idle inhibitor from the real logind. The game
+window is known by its class (`steam_app_70`); the other way a game is known, its process's
+ancestry, is unit-tested over a made-up `/proc` (`MARS_SYSROOT`).
+
+## gamemode_notify.rs, gamemode_clicks.rs
+
+Core runs `hypr,gamemode` plus the follower on a `Desk`; focus moves onto a Steam game and off
+it. The notify core is on a private session bus (its own name, never the real server), with
+`XDG_STATE_HOME` in the desk, so the test can see that no DND file is written, and a fake
+`pw-play` first on PATH, which is how a note's sound is seen (`sounds` plays through it). Notes
+are posted with `notify.post`. The clicks core is given a generated WAV; the sound thread
+(named `clicks`) is there once chosen, gone during a game, and back after it with no second
+`clicks.set`. That thread needs libinput on seat0 to open (the `input` group), as the real one
+does: on a machine without it the thread ends itself and these tests fail at the first
+`sound_thread_runs`.
+
+## gamemode_power.rs
+
+`hypr,gamemode,power` on a `Desk`, over a copy of the recorded tree and a power state dir, both
+inside the desk (as power.rs, with `"profile": "quiet"` remembered). The switch
+`performance_on_battery` is turned on first, or the flag never rises. A test gets no uevents,
+so the daemon notices `ADP1/online` only at its next due time: 5 s after it last saw the
+charger come (the slow-charger check), else every 30 s; the last line of power-history.jsonl
+(`ac`), sampled on every change of the power source, is how a test knows it has. So the replug
+test takes about 35 s. `power.cpu_now` is the barrier: power's loop takes a gamemode change
+before a command, so its reply comes after the mode was written. `core.restart()` restarts the
+whole core, where power may start before gamemode publishes; nothing restarts power alone, so
+reading the flag at start is proven only when gamemode wins that race.
+
 ## hypr.rs
 
 A fake Hyprland on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock` answers `j/WHAT` from a table and

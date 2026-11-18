@@ -20,6 +20,7 @@ use mars_core_proto::Kind;
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
 
+use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::py;
@@ -30,7 +31,7 @@ use daemon::{Background, Effects};
 use info::{Eta, FIRMWARE_SWITCHES, Info, Limit, ReadTime};
 use sys::{SwitchState, Sys};
 use view::{EnergyReading, EnergySample};
-use watch::Woke;
+use watch::{PerformanceFlag, Woke};
 
 const BAR_READ_EVERY: Duration = Duration::from_secs(30);
 const REREAD_AFTER_PLUG: Duration = Duration::from_secs(5);
@@ -39,6 +40,7 @@ const PANEL_FIRST_WATTS_AFTER: Duration = Duration::from_millis(700);
 const HISTORY_REREAD_EVERY: Duration = Duration::from_mins(1);
 const POWER_BURST_SETTLE: Duration = Duration::from_millis(200);
 const POWER_SUPPLY_EVENT: &[u8] = b"SUBSYSTEM=power_supply";
+const GAME_MODE_TOPIC: &str = "gamemode";
 
 pub(super) struct Power;
 
@@ -282,6 +284,7 @@ impl Watcher {
         let mut shown_rx = self.ctx.shown();
         self.shown = shown_rx.borrow().contains("power");
         self.first_read().await;
+        let mut game_mode = self.ctx.hub.follow(&[GAME_MODE_TOPIC]);
         let mut background = self.start_background().await?;
         let mut next = Some(Instant::now() + BAR_READ_EVERY);
         let mut panel_at = self.shown.then(|| Instant::now() + PANEL_FIRST_WATTS_AFTER);
@@ -320,6 +323,7 @@ impl Watcher {
                     background.turn(woke, self.shown).await?;
                     self.publish_mode().await;
                 }
+                _ = game_mode.changed_topics() => self.follow_game_mode(&mut background).await?,
                 cmd = self.ctx.cmd() => self.command(cmd).await,
             }
         }
@@ -330,7 +334,13 @@ impl Watcher {
             .ctx
             .acting()
             .map_or(Effects::LogOnly, |()| Effects::Act(self.ctx.hub.clone()));
-        Background::start(Arc::clone(&self.sys), effects).await
+        let performance = performance_flag(&self.ctx.hub);
+        Background::start(Arc::clone(&self.sys), effects, performance).await
+    }
+
+    async fn follow_game_mode(&self, background: &mut Background) -> anyhow::Result<()> {
+        let flag = performance_flag(&self.ctx.hub);
+        background.follow_performance_flag(flag, self.shown).await
     }
 
     async fn first_read(&mut self) {
@@ -509,6 +519,18 @@ impl Watcher {
         applied
             .map(|()| json!({}))
             .map_err(|e| CmdError::new("failed", e.to_string()))
+    }
+}
+
+fn performance_flag(hub: &Hub) -> PerformanceFlag {
+    let up = hub
+        .get(GAME_MODE_TOPIC)
+        .and_then(|game_mode| game_mode.get("performance")?.as_bool())
+        .unwrap_or(false);
+    if up {
+        PerformanceFlag::Up
+    } else {
+        PerformanceFlag::Down
     }
 }
 
