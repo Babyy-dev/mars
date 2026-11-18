@@ -145,6 +145,10 @@ pub(super) fn markup(text: &str, mentions: &[String]) -> String {
     with_spaces_kept(&made)
 }
 
+pub(super) fn linked(text: &str) -> String {
+    with_spaces_kept(&inline(text, &Mentions::new(&[]), Marks::Plain))
+}
+
 fn inline(text: &str, mentions: &Mentions, marks: Marks) -> String {
     let mut out = String::new();
     let mut at = 0;

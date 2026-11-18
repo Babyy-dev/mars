@@ -154,7 +154,7 @@ Elastic {
         width: thread.width
         height: thread.height
         model: thread.rowsTopic.rows
-        cacheBuffer: Math.max(0, height * 2)
+        cacheBuffer: thread.chatView.mail ? Tokens.mailKeepRows : Math.max(0, height * 2)
         clip: true
         opacity: thread.landed ? 1 : 0
         topMargin: Tokens.messageListTop

@@ -16,7 +16,7 @@ Column {
     Component.onCompleted: down.leave()
 
     spacing: Tokens.gap
-    bottomPadding: Tokens.messageCornerBelow
+    bottomPadding: Tokens.messageCornerInset
 
     onDownShownChanged: {
         downShownBefore = downShown
@@ -26,7 +26,7 @@ Column {
 
     FloatButton {
         visible: corner.mentioned && !corner.thread.stuck
-        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.right: parent.right
         text: "@"
         accent: true
         tip: "Where you are mentioned"
@@ -35,8 +35,8 @@ Column {
     Presence {
         id: down
         visible: corner.downShown || (corner.downEverShown && moving)
-        anchors.horizontalCenter: parent.horizontalCenter
-        origin: Qt.point(0.5, 1)
+        anchors.right: parent.right
+        origin: Qt.point(1, 1)
         lift: Tokens.gap
         shrink: Tokens.cornerShrink
         FloatButton {

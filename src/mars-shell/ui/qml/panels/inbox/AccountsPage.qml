@@ -10,14 +10,13 @@ ScrollBox {
     readonly property var accountRows: accounts.accounts ?? []
     readonly property var addable: accounts.addable ?? []
     property var linking: []
-    readonly property bool accountsTopicReady: accountsTopic.ready
     signal linked()
 
     function command(verb: string, args: var): void { Core.call(verb, args, Core.logged(`inbox: ${verb}`)) }
     function followLinking(): void {
         if (linking.some(name => page.connectedNames.indexOf(name) >= 0))
             linked()
-        linking = accountRows.filter(account => account.ask === "scan" || account.ask === "password").map(account => account.name)
+        linking = accountRows.filter(account => ["scan", "password", "sign_in"].includes(account.ask)).map(account => account.name)
     }
     onAccountRowsChanged: followLinking()
     onShownChanged: if (shown) linking = []
@@ -41,7 +40,7 @@ ScrollBox {
             bottomPadding: Tokens.accountsIntroBelow
             role: "sub"
             wrapMode: Text.Wrap
-            text: page.installed ? "Each one is linked to its app on your phone, and its chats come here."
+            text: page.installed ? "Each account's chats and mail come here."
                                  : "Its accounts can be added once it's ready."
         }
         Group {
@@ -64,7 +63,7 @@ ScrollBox {
                     required property var modelData
                     account: modelData
                     onRemoveAsked: (row, account) => menu.under(row, [["Remove", () => page.command("inbox.account_remove", { name: account.name }), "danger"]],
-                                                                `Remove ${account.name}? The phone unlinks this computer`)
+                                                                `Remove ${account.title}? The phone unlinks this computer`)
                     onCancelled: account => page.command("inbox.account_remove", { name: account.name })
                     onAddAsked: account => page.command("inbox.account_add", { unit: account.unit })
                 }
@@ -95,10 +94,6 @@ ScrollBox {
                     Component { id: addWord; Txt { role: "strong"; color: Theme.accent; text: "Add" } }
                 }
             }
-        }
-        Footer {
-            visible: page.installed && page.accountsTopicReady && page.addable.length === 0
-            text: "Every app the inbox works with is added."
         }
     }
 }

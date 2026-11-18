@@ -13,7 +13,7 @@ SettingsRow {
     lead: account.glyph ?? ""
     leadClass: "badge"
     leadTint: account.tint ?? ""
-    title: account.name ?? ""
+    title: account.title ?? ""
     sub: account.sub ?? ""
     subError: !!account.sub_error
     extra: Component {
@@ -22,6 +22,7 @@ SettingsRow {
     trail: (account.trail ?? "") !== "" ? trailButton : null
     below: account.ask === "scan" ? scanAsk
          : account.ask === "password" ? passwordAsk
+         : account.ask === "sign_in" ? signInAsk
          : account.ask === "signed_out" ? signedOutAsk : null
 
     Component {
@@ -45,6 +46,13 @@ SettingsRow {
     Component {
         id: passwordAsk
         PasswordAsk {
+            account: accountRow.account
+            onCancelled: accountRow.cancelled(accountRow.account)
+        }
+    }
+    Component {
+        id: signInAsk
+        SignInAsk {
             account: accountRow.account
             onCancelled: accountRow.cancelled(accountRow.account)
         }

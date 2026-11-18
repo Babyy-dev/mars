@@ -309,7 +309,8 @@ Ported from panels/media (seek.py, wave.py, widgets.py, art.py); the numbers sit
 Ported from look.py's CSS for `.bubble`, `.card`, `.poll`, `.corner`, `.pinned-bar`, `.attached`,
 `.unread-line`, `.notice-line` and the viewer (chat/viewer.py); the numbers sit in each file.
 `MessageBubble` (yours, theirs, bare for big emoji and stickers, flush for a lead inside a
-bubble, `lit` for a message gone to), `QuoteLine`, `MessageStamp` (ticks by name), `ReactionPills`,
+bubble, `lit` for a message gone to, `roomy` for a mail's full-width card with `hovered` tinting
+a folded one), `QuoteLine`, `MessageStamp` (ticks by name), `ReactionPills`,
 `ReactionRow` (the six and +, popping in), `VoiceNote`, `RoundCheck` + `PollOption` (poll.py's
 Check and Bar), `MediaShot` (a picture's place; `PicturePlace` sizes it, `AlbumGrid` lays out an
 album), `InsetCard`, `MapTiles` (tiles core fetched; the pin and the credit), `ThreadLine` (day,

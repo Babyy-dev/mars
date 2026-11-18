@@ -5,18 +5,19 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tokio::process::Command;
 
-use super::accounts::{KNOWN, unit_id};
+use super::accounts::{KNOWN, KnownApp, free_unit, unit_id};
 use super::chats::CONNECTED;
 use super::view::Service;
-use super::{Ev, Reader, look};
+use super::{Ev, Reader, look, markup};
 use crate::util::send_if_listening;
 
 pub(super) const ADD_TIMEOUT: Duration = Duration::from_secs(30);
 const PAIRING: &str = "pairing";
 const PASSWORD: &str = "password";
+const SIGN_IN: &str = "sign-in";
 const LOGGED_OUT: &str = "logged-out";
 const NOT_STARTED_IN_TIME: &str = "It didn't start. Try again.";
-const FALLBACK_STEPS: [&str; 3] = [
+const FALLBACK_STEPS: &[&str] = &[
     "Open the app on your phone",
     "Find its linked devices",
     "Point your phone at this code",
@@ -36,18 +37,32 @@ impl Pending {
     }
 }
 
+fn steps_of(name: &str) -> Vec<String> {
+    let app = look::app_of(name).name;
+    KNOWN
+        .iter()
+        .find(|known| known.name == app)
+        .map_or(FALLBACK_STEPS, |known| known.steps)
+        .iter()
+        .map(|step| markup::linked(step))
+        .collect()
+}
+
+fn ask_of(state: &str, code: &str) -> &'static str {
+    match state {
+        PAIRING if !code.is_empty() => "scan",
+        PASSWORD => "password",
+        SIGN_IN => "sign_in",
+        LOGGED_OUT => "signed_out",
+        _ => "",
+    }
+}
+
 fn binary() -> PathBuf {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default();
     home.join(".local/bin/mars-inbox")
-}
-
-fn steps_of(name: &str) -> Vec<&'static str> {
-    KNOWN
-        .iter()
-        .find(|(_, known, _)| known.eq_ignore_ascii_case(name))
-        .map_or_else(|| FALLBACK_STEPS.to_vec(), |(_, _, steps)| steps.to_vec())
 }
 
 async fn qr_rows(text: &str) -> Vec<String> {
@@ -146,12 +161,11 @@ impl Reader {
     pub(super) fn publish_accounts(&self) {
         let services = self.services();
         let state = if binary().exists() {
-            let here: BTreeSet<String> = services.iter().map(|s| s.name.to_lowercase()).collect();
+            let taken: BTreeSet<String> = services.iter().map(|s| unit_id(&s.name)).collect();
             json!({"installed": true,
                    "accounts": services.iter().map(|s| self.account_row(s)).collect::<Vec<_>>(),
                    "addable": KNOWN.iter()
-                       .filter(|(_, name, _)| !here.contains(&name.to_lowercase()))
-                       .map(|(unit, name, _)| self.addable_row(unit, name))
+                       .map(|known| self.addable_row(&free_unit(known.name, &taken), known))
                        .collect::<Vec<_>>()})
         } else {
             json!({"installed": false, "accounts": [], "addable": []})
@@ -159,14 +173,20 @@ impl Reader {
         self.ctx.state("inbox.accounts", state);
     }
 
-    fn addable_row(&self, unit: &str, name: &str) -> Value {
+    fn addable_row(&self, unit: &str, known: &KnownApp) -> Value {
+        let name = known.name;
         let app = look::app_of(name);
         let why = self.pending.failed.get(unit);
         let adding = self.pending.adding.contains_key(unit);
+        let another = self
+            .daemons
+            .keys()
+            .any(|here| look::app_of(here).name == name);
         let sub = match (adding, why) {
             (true, _) => "Starting…",
             (false, Some(why)) => why,
-            (false, None) => "Link it with the app on your phone",
+            (false, None) if another => known.add_another,
+            (false, None) => known.add_first,
         };
         json!({"unit": unit, "name": name, "glyph": app.glyph, "tint": app.tint, "sub": sub,
                "adding": adding, "error": !adding && why.is_some()})
@@ -187,6 +207,7 @@ impl Reader {
                 PAIRING if code.is_empty() => ("", "Getting a code…"),
                 PAIRING => ("attention", "Waiting for a scan"),
                 PASSWORD => ("attention", "Needs its password"),
+                SIGN_IN => ("attention", "Needs signing in"),
                 LOGGED_OUT => ("alert", "Signed out"),
                 _ => ("", "Connecting…"),
             }
@@ -197,12 +218,13 @@ impl Reader {
             .failed
             .get(name)
             .or_else(|| self.pending.failed.get(&unit));
-        let waiting = state == PAIRING || state == PASSWORD;
+        let waiting = service.waits_for_you();
         let sub = match (why, account.is_empty(), state.as_str()) {
             (Some(why), _, _) => why.clone(),
             (None, false, _) => account.clone(),
             (None, true, CONNECTED) => "Linked".into(),
             (None, true, LOGGED_OUT) => "Signed out by your phone".into(),
+            (None, true, SIGN_IN) => "Not signed in yet".into(),
             _ => "Not linked yet".into(),
         };
         let trail = if removing {
@@ -214,13 +236,7 @@ impl Reader {
         } else {
             ""
         };
-        let ask = match (removing, state.as_str(), code.is_empty()) {
-            (true, _, _) => "",
-            (_, PAIRING, false) => "scan",
-            (_, PASSWORD, _) => "password",
-            (_, LOGGED_OUT, _) => "signed_out",
-            _ => "",
-        };
+        let ask = if removing { "" } else { ask_of(&state, &code) };
         let qr = self
             .pending
             .codes
@@ -228,9 +244,9 @@ impl Reader {
             .filter(|(known, _)| *known == code)
             .map(|(_, rows)| rows.clone())
             .unwrap_or_default();
-        json!({"name": name, "unit": unit, "glyph": app.glyph, "tint": app.tint, "sub": sub,
+        json!({"name": name, "title": look::app_name(name), "unit": unit, "glyph": app.glyph, "tint": app.tint, "sub": sub,
                "sub_error": why.is_some(), "dot": dot, "word": word, "trail": trail, "ask": ask,
                "state": state, "qr": qr, "steps": steps_of(name),
-               "hint": if state == PASSWORD { code } else { String::new() }})
+               "hint": if matches!(state.as_str(), PASSWORD | SIGN_IN) { code } else { String::new() }})
     }
 }

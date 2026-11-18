@@ -11,7 +11,7 @@ ScrollBox {
     property int chosenIndex: 0
     signal chosen(string name, string id)
 
-    readonly property var typedMention: mentionAtCursor(field.text, field.input.cursorPosition)
+    readonly property var typedMention: chatView.mail ? null : mentionAtCursor(field.text, field.input.cursorPosition)
     readonly property var shown: typedMention === null || typedMention.at === shutAt ? [] : matching(typedMention.word)
 
     visible: shown.length > 0

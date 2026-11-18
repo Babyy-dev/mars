@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::bubble::{self, FAILED, SENDING};
 use super::look::{self, int, text};
+use super::mail;
 use super::places::Maps;
 use crate::modules::vpn::model::truthy;
 use crate::util::py;
@@ -18,6 +19,7 @@ const POLL_COUNTS: [&str; 3] = ["votes", "chosen", "voters"];
 const PICTURES: [&str; 3] = ["image", "video", "sticker"];
 const FETCHING: &str = "Fetching…";
 const NOTHING_YET: &str = "0%";
+const MAIL: &str = "mail";
 
 pub(super) type Msg = Map<String, Value>;
 
@@ -98,9 +100,16 @@ pub(super) struct Words {
     pub mentions: Vec<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Outgoing {
+    Text { preview: bool },
+    Mail { everyone: bool, files: Vec<String> },
+}
+
 pub(super) struct Unsent {
     pub words: Words,
     pub reply: String,
+    pub outgoing: Outgoing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,9 +241,30 @@ fn shows_fetched(m: &Msg) -> bool {
     PICTURES.contains(&kind(m)) || matches!(kind(m), "voice" | "audio")
 }
 
+fn shown_of(chat: &Msg, account: &str, m: &Msg, tz: &TimeZone) -> Msg {
+    let mut shown = bubble::shown_fields(m, truthy(chat.get("group")), tz);
+    if kind(chat) == MAIL {
+        shown.insert("mail".into(), mail::mail(m, account, tz));
+    }
+    shown
+}
+
+fn strings(m: &Msg, key: &str) -> Vec<String> {
+    m.get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Thread {
     pub chat: Msg,
+    pub account: String,
     pub tz: TimeZone,
     pub serial: u64,
     items: Vec<Item>,
@@ -262,6 +292,7 @@ impl Thread {
     pub(super) fn new(chat: Msg, tz: TimeZone) -> Thread {
         Thread {
             chat,
+            account: String::new(),
             tz,
             serial: 0,
             items: Vec::new(),
@@ -728,10 +759,9 @@ impl Thread {
     }
 
     pub(super) fn status(&mut self, id: &str, status: i64) {
-        let group = truthy(self.chat.get("group"));
         if let Some(b) = self.bubbles.get_mut(id) {
             b.msg.insert("status".into(), status.into());
-            b.shown = bubble::shown_fields(&b.msg, group, &self.tz);
+            b.shown = shown_of(&self.chat, &self.account, &b.msg, &self.tz);
         }
     }
 
@@ -749,7 +779,7 @@ impl Thread {
     }
 
     fn shown_fields(&self, m: &Msg) -> Msg {
-        bubble::shown_fields(m, truthy(self.chat.get("group")), &self.tz)
+        shown_of(&self.chat, &self.account, m, &self.tz)
     }
 
     pub(super) fn history(&mut self, chat: &str) -> bool {
@@ -765,14 +795,20 @@ impl Thread {
         true
     }
 
-    pub(super) fn expect(&mut self, words: &Words, reply: &str, now: i64) -> Option<String> {
+    pub(super) fn expect(
+        &mut self,
+        words: &Words,
+        reply: &str,
+        outgoing: &Outgoing,
+        now: i64,
+    ) -> Option<String> {
         if self.loading && self.bubbles.is_empty() {
             return None;
         }
         self.sent_count += 1;
         let id = format!("sending-{}", self.sent_count);
         let quoted = self.bubbles.get(reply).map_or("", |b| text(&b.msg, "text"));
-        let mine: Msg = [
+        let mut mine: Msg = [
             ("id", Value::from(id.as_str())),
             ("sender", "".into()),
             ("name", "".into()),
@@ -789,6 +825,11 @@ impl Thread {
         .into_iter()
         .map(|(key, value)| (key.to_string(), value))
         .collect();
+        if let Outgoing::Mail { everyone, files } = outgoing {
+            mine.insert("kind".into(), MAIL.into());
+            mine.insert("everyone".into(), (*everyone).into());
+            mine.insert("files".into(), json!(files));
+        }
         self.add(mine);
         self.expected.push(Expected {
             id: id.clone(),
@@ -870,24 +911,22 @@ impl Thread {
             .bubbles
             .get(id)
             .filter(|b| id.starts_with("sending-") && int(b.msg.get("status")) == FAILED)?;
-        let mentions = b
-            .msg
-            .get("mentions")
-            .and_then(Value::as_array)
-            .map(|names| {
-                names
-                    .iter()
-                    .filter_map(|n| n.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let outgoing = if kind(&b.msg) == MAIL {
+            Outgoing::Mail {
+                everyone: truthy(b.msg.get("everyone")),
+                files: strings(&b.msg, "files"),
+            }
+        } else {
+            Outgoing::Text { preview: true }
+        };
         Some(Unsent {
             words: Words {
                 shown: text(&b.msg, "text").to_string(),
                 as_sent: text(&b.msg, "as_sent").to_string(),
-                mentions,
+                mentions: strings(&b.msg, "mentions"),
             },
             reply: text(&b.msg, "reply").to_string(),
+            outgoing,
         })
     }
 

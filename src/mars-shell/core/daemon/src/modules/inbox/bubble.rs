@@ -23,6 +23,7 @@ const MEGABYTE: f64 = 1e6;
 const KILOBYTE: f64 = 1e3;
 const SHOWN_IN_MEGABYTES_FROM: f64 = 1e5;
 const MIME_DIR: &str = "/usr/share/mime";
+const MOMENT: &str = "%-d %b %Y, %H:%M";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DocKind {
@@ -43,6 +44,17 @@ impl DocKind {
             DocKind::Archive => "archive",
             DocKind::Text => "text",
             DocKind::File => "file",
+        }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            DocKind::Pdf => "\u{F0226}",
+            DocKind::Sheet => "\u{F021B}",
+            DocKind::Slides => "\u{F0227}",
+            DocKind::Archive => "\u{F05C4}",
+            DocKind::Text => "\u{F0219}",
+            DocKind::File => "\u{F0214}",
         }
     }
 }
@@ -216,6 +228,14 @@ fn kind_of(mime: &str, name: &str) -> (DocKind, String) {
         mime_comment(mime)
     };
     (DocKind::File, what)
+}
+
+pub(super) fn file_glyph(mime: &str, name: &str) -> &'static str {
+    kind_of(mime, name).0.glyph()
+}
+
+pub(super) fn moment(ts: i64, tz: &TimeZone) -> String {
+    look::fmt(ts, tz, MOMENT)
 }
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -413,10 +433,7 @@ fn picture_fields(m: &Map<String, Value>, tz: &TimeZone, out: &mut Map<String, V
     if kind == "sticker" {
         return;
     }
-    out.insert(
-        "moment".into(),
-        look::fmt(int(m.get("ts")), tz, "%-d %b %Y, %H:%M").into(),
-    );
+    out.insert("moment".into(), moment(int(m.get("ts")), tz).into());
     out.insert("caption".into(), after_label(text(m, "text")).into());
     if kind != "video" || truthy(m.get("gif")) {
         return;

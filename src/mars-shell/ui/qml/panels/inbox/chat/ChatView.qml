@@ -21,6 +21,7 @@ FocusScope {
     readonly property var chatState: stateTopic.data
     readonly property var chat: chatState.chat ?? ({})
     readonly property bool group: !!chat.group
+    readonly property bool mail: chat.kind === "mail"
     readonly property var pins: chatState.pins ?? []
     readonly property real wordsWidth: narrow ? Tokens.messageWordsNarrow : Tokens.messageWords
     readonly property real pictureWidth: narrow ? Tokens.messagePictureNarrow : Tokens.messagePicture
@@ -29,6 +30,7 @@ FocusScope {
     readonly property rect sight: Qt.rect(0, threadList.view.contentY, threadList.view.width, threadList.view.height)
     readonly property bool arrivalsShown: threadList.landed && threadList.stuck && attended
     readonly property alias messageMenu: messageMenu
+    readonly property alias mailFolds: folds
     readonly property alias playingId: voice.messageId
     readonly property alias playerPlaying: voice.playing
     readonly property alias playedShare: voice.share
@@ -53,8 +55,10 @@ FocusScope {
     }
 
     function args(extra: var): var { return Object.assign({ service: service, chat: chatId }, extra) }
-    function act(verb: string, extra: var, then: var): void {
+    function act(verb: string, extra: var, then: var, settled: var): void {
         Core.call(`inbox.${verb}`, args(extra), (ok, answer) => {
+            if (settled)
+                settled()
             if (!ok) {
                 Core.logged(`inbox: ${verb}`)(ok, answer)
                 complain(answer.msg ?? "")
@@ -77,7 +81,12 @@ FocusScope {
                 complain(answer.answer)
         })
     }
-    function reply(message: var): void { composer.replyTo(message) }
+    function reply(message: var): void { composer.replyTo(message, false) }
+    function replyAll(message: var): void { composer.replyTo(message, true) }
+    function openOriginal(message: var): void { act("original", { message: message.id }) }
+    function openAttachment(message: var, index: int, settled: var): void {
+        act("attachment", { message: message.id, index: index }, null, settled)
+    }
     function edit(message: var): void { composer.edit(message) }
     function sendAgain(message: var): void { act("send_again", { message: message.id }) }
     function dropUnsent(message: var): void { act("drop_unsent", { message: message.id }) }
@@ -123,6 +132,7 @@ FocusScope {
         attendTold = false
         composer.switchTo(key)
         threadList.reset()
+        folds.forget()
         find.close()
         details.close()
         forward.close()
@@ -169,6 +179,7 @@ FocusScope {
     VoicePlayer { id: voice; chatView: conversation }
     ThreadSeeker { id: seeker; chatView: conversation; thread: threadList; rowsTopic: rowsSource }
     MessageMenu { id: messageMenu; chatView: conversation }
+    MailFolds { id: folds; rowsTopic: rowsSource }
 
     Column {
         id: column
@@ -201,7 +212,8 @@ FocusScope {
                 rowsTopic: rowsSource
             }
             ThreadCorner {
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.messageCornerInset
                 anchors.bottom: parent.bottom
                 thread: threadList
                 mentioned: !!conversation.chat.mentioned

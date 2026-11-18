@@ -22,27 +22,9 @@ Row {
             width: parent.width
             spacing: Tokens.askStepGap
             Txt { role: "title"; text: "Link with your phone" }
-            Repeater {
-                model: ask.account.steps ?? []
-                Row {
-                    id: step
-                    required property var modelData
-                    required property int index
-                    width: parent.width
-                    Txt {
-                        width: Tokens.askStepNumber
-                        role: "strong"
-                        num: true
-                        color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
-                        text: String(step.index + 1)
-                    }
-                    Txt {
-                        width: parent.width - Tokens.askStepNumber
-                        role: "sub"
-                        wrapMode: Text.Wrap
-                        text: step.modelData
-                    }
-                }
+            AskSteps {
+                width: parent.width
+                lines: ask.account.steps ?? []
             }
         }
         Button {

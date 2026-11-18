@@ -239,6 +239,13 @@ the bound passes file are the test's. The real `qrencode` draws the code. USER i
 Every core gets a private session bus; the doorbell test serves a fake notification server
 there that logs Notify and CloseNotification and emits ActionInvoked.
 
+## inbox.rs
+
+Fake daemons served by the test over zbus on a private session bus, each logging the methods
+core calls; the core observes, so the log may hold reads only. The Gmail test runs the core with
+`MARS_CORE_LOG=info,mars_core::cmd=debug`, so every command it gets is in `core.log`, which is
+where the app password must not appear.
+
 ## inbox_read.rs, inbox_act.rs (common/demo.rs)
 
 Both run mars-shell's `dev/fake_inbox.py` (the Demo daemon) on a private session bus, never a real

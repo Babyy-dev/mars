@@ -118,6 +118,11 @@ pub(super) fn request(cmd: &Cmd, now: i64) -> Option<Result<Request, CmdError>> 
             "Password",
             vec![arg(cmd, "password").into()],
         )),
+        "inbox.account_sign_in" => Ok(Request::of_service(
+            cmd,
+            "SignIn",
+            vec![arg(cmd, "address").into(), arg(cmd, "password").into()],
+        )),
         _ => return call_request(cmd),
     })
 }

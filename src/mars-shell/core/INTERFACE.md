@@ -115,6 +115,17 @@ are marked where they are in the text.
 
 - 3.20: `calendar.add|remove|join` act (its "As built (acting)"); the state has no `add`.
 
+### Changes after building (2026-11-18, Zen pages in the launcher)
+
+- 3.19: `page:URL` rows, Zen's bookmarks and history (its "As built (2026-11-18, Zen pages)").
+- 3.19: `tab:PID:ID` rows, Zen's open tabs, and `launcher.focus_tab {zen, tab}` (its "As built
+  (2026-11-18, Zen tabs)").
+
+### Changes after building (2026-11-18, Gmail in the inbox)
+
+- 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
+  the `mail` object on a mail thread's rows, `inbox.reply`, `inbox.attachment`, `inbox.original`.
+
 Names used below: **core** = the Rust daemon `mars-core`; **ui** = the bar and panels process;
 **locker** = the ext-session-lock process; **ctl** = `mars-core-ctl`, a small command line client.
 
@@ -434,6 +445,7 @@ change.
 | `send bluetooth connect\|disconnect\|pair\|forget WHO` | core `bluetooth` | acts (pair has no prompt surface: refused for code prompts) |
 | `send dictate state\|level\|live\|learned\|done\|hide …` | core `dictate` | state kept; the pill shows if a ui connects while it is still live |
 | `send setup step\|pause\|done\|problems EPOCH [TEXT]` | core `setup` | state kept; the ending becomes a notification if no ui showed it |
+| `send sounds play EVENT` | core `sounds` | plays |
 | `open setup` | core clears `setup.dismissed`, then ui | as `open` |
 | `toggle\|open\|close settings` | core `settings` (starts, raises or closes the Settings process) | same |
 | `send polkit preview` | ui | dropped |
@@ -445,7 +457,6 @@ answer (`mars-vpn status`, `mars-power mode`, `mars-media`, the timers' `ring`) 
 
 ### 2.11 Five flows
 
-| `send sounds play EVENT` | core `sounds` | plays |
 Volume key (core acts, ui shows):
 ```
 Hyprland: mars-osd volume up -> datagram "send\0osd\0volume\0up"
@@ -564,17 +575,6 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
   `settings.close` on the `settings.events` channel.
 
-### 3.2 `hypr`
-- Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
-  so a dev core can read beside the live shell).
-- Lists `hypr.monitors {id: connector, focused: b, x, y, width, height: i, scale: f,
-  active_ws: i}`, `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
-  workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
-  jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
-  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i}`.
-  Events coalesced per loop turn, as `coalesced()` does today.
-- **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
-  `{id: s(num), num, label, active: b, …}` as `BarPanel.read_workspaces` makes them (golden-tested).
 ### 3.1c `sounds` (2026-11-18)
 - State `sounds.catalog {events: [s], themes: [{id, name, sounds: [s]}]}` (the repo's
   `theme/sounds/*.toml`, freedesktop first, then by name). State `sounds {theme, volumes:
@@ -607,6 +607,17 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   behind it: a running Zen takes the colours and the sites' styles at once; its window turns
   see-through or solid only at its next start.
 
+### 3.2 `hypr`
+- Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
+  so a dev core can read beside the live shell).
+- Lists `hypr.monitors {id: connector, focused: b, x, y, width, height: i, scale: f,
+  active_ws: i}`, `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
+  workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
+  jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
+  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i}`.
+  Events coalesced per loop turn, as `coalesced()` does today.
+- **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
+  `{id: s(num), num, label, active: b, …}` as `BarPanel.read_workspaces` makes them (golden-tested).
   `hypr.clients` and the commands are not built yet (read-only module).
   **As built (acting, 2026-11-16):** `hypr.focus_window {address}` (`dispatch hl.dsp.focus({
   window = 'address:0x…' })`; an address that isn't `0x` + hex is `bad_request`),
@@ -1097,17 +1108,6 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   look-ups' rows don't exist yet (`:def`/`:de` not built). `launcher.ring {id}`,
   `launcher.snooze {kind, label}`, `launcher.cancel_timer {id}` act (launcher/CONTEXT.md
   "Keeping timers"); pending timers systemd forgot are set again when the module starts.
-
-### 3.20 `calendar`
-- Owns: `~/.config/mars/calendars` (0600, header line), cache `~/.cache/mars/calendars/` (0700,
-  sha256-24 names, 0600 files), downloads every 10 min while a `calendar.events/*` topic is
-  subscribed (20 s timeout, `BEGIN:VCALENDAR` check), iCal expansion (repeats, cancelled, declined
-  by `X-WR-CALNAME` address, `X-WR-TIMEZONE`, floating times), meeting links.
-- List `calendar.list {id: hash, name, color}` (the secret URL never leaves core). List
-  `calendar.events/FROM/TO {id: "start|title", title, start: ts, end: ts, all_day: b, color,
-  link: s?, past: b, join: "hidden"|"pill"|"primary"}` with timers from `launcher.timers` merged in
-  as rows of kind `timer`. State `calendar {loading: b, next: {…}?, add: {busy: b, error: s?}}`.
-- Commands: `calendar.add {url}` (errors "Already added", "That link isn't a calendar", "Couldn't
 - **As built (2026-11-18, Zen pages):** rows `page:URL` (caption `Bookmark` or `History`, sub the
   site, history with "visited …", lead Zen's icon) from a copy of Zen's `places.sqlite` and its
   WAL, refreshed at the first lookup of each open. They join `launcher.results` after the first
@@ -1120,6 +1120,17 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   Zen"). Enter: `launcher.focus_tab {zen: pid, tab: id}` (acting): Zen selects the tab, then
   `hypr.focus_window` on that pid's window; answers `failed` when Zen refuses or says nothing,
   `not_found` when no window of that pid fits.
+
+### 3.20 `calendar`
+- Owns: `~/.config/mars/calendars` (0600, header line), cache `~/.cache/mars/calendars/` (0700,
+  sha256-24 names, 0600 files), downloads every 10 min while a `calendar.events/*` topic is
+  subscribed (20 s timeout, `BEGIN:VCALENDAR` check), iCal expansion (repeats, cancelled, declined
+  by `X-WR-CALNAME` address, `X-WR-TIMEZONE`, floating times), meeting links.
+- List `calendar.list {id: hash, name, color}` (the secret URL never leaves core). List
+  `calendar.events/FROM/TO {id: "start|title", title, start: ts, end: ts, all_day: b, color,
+  link: s?, past: b, join: "hidden"|"pill"|"primary"}` with timers from `launcher.timers` merged in
+  as rows of kind `timer`. State `calendar {loading: b, next: {…}?, add: {busy: b, error: s?}}`.
+- Commands: `calendar.add {url}` (errors "Already added", "That link isn't a calendar", "Couldn't
   open that link"; least-used colour; name from `X-WR-CALNAME`), `calendar.remove {id}` (deletes its
   cache), `calendar.join {id}`, `calendar.refresh`. The clipboard prefill is read by the ui (it needs
   a focused surface) and passed as `url`.
@@ -1316,7 +1327,22 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `status_post {text, background} | {path, caption}`, `account_add {unit}`, `account_remove
   {name}`, `account_password {service, password}`, `call_start {video}`, `call_answer`,
   `call_hang_up`, `call_mute|camera|share|hand {on}`, `call_react {emoji}`, `call_add {chat}`.
-  `inbox.copy_media {service, chat, message}` is `wl-copy --type MIME` with the file (a video: its `text/uri-list`); `failed` "Couldn't copy it" when it can't. State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_error, dot, word, trail, ask: scan|password|signed_out|"", state, qr, steps, hint}], addable: [{unit, name, glyph, tint, sub, adding, error}]}` follows the daemons and the add/remove verbs.
+  `inbox.copy_media {service, chat, message}` is `wl-copy --type MIME` with the file (a video: its `text/uri-list`); `failed` "Couldn't copy it" when it can't. State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_error, dot, word, trail, ask: scan|password|sign_in|signed_out|"", state, qr, steps, hint}], addable: [{unit, name, glyph, tint, sub, adding, error}]}` follows the daemons and the add/remove verbs.
+- **As built (Gmail, 2026-11-18):** the daemon `org.mars.Inbox.Gmail` (unit `mars-inbox@gmail`).
+  `inbox.accounts`: Gmail is addable (`sub` "Sign in with an app password"); its row in State
+  "sign-in" has `ask: "sign_in"`, `hint` (the address last used, from PairingCode), `word` "Needs
+  signing in", `dot` "attention", `trail` "", three `steps`. `inbox.account_sign_in {service,
+  address, password}` -> SignIn (acting; `failed` carries the daemon's words; the password never
+  reaches the command log). `inbox.chat/SVC/CHAT`'s `chat.kind` is "mail" for a Gmail thread;
+  each `type: "msg"` row of its `inbox.thread/SVC/CHAT` also has `mail {subject, from, address,
+  to, cc, when, rich, attachments: [{index, name, size, glyph}], starred, original}`: `to` and
+  `cc` one line each of names ("me, Asha Verma, ravi@example.com": the name, else the address,
+  "me" for the account's own; "" for none), `when` "18 Nov 2026, 14:02", `rich` Qt RichText (the
+  daemon's cleaned html, else the plain text escaped with links and `<br>`), `size` "0.2 MB"
+  ("" when unknown), `original` true when there is html. Acting: `inbox.reply {service, chat,
+  message, text, everyone, files}` (shown at once as `sending-N` of kind "mail", as
+  `inbox.send`; `send_again` repeats it), `inbox.attachment {service, chat, message, index}` and
+  `inbox.original {service, chat, message}` -> `{path}`, the file opened through `spawn.open`.
   Not built: `overview.accounts_first`, the chat's
   `subtitle`, `inbox.call`'s `line`, a post's "Seen by N".
 

@@ -15,7 +15,7 @@ Item {
         menu.held = row
         const id = about.id ?? ""
         const answerable = about.kind !== "deleted" && !id.startsWith("call-") && !id.startsWith("sending-")
-        menu.overChoices = answerable ? reactions : null
+        menu.overChoices = answerable && !chatView.mail ? reactions : null
     }
     function openAt(about: var, row: Item, at: Item, x: real, y: real): void {
         prepare(about, row)
@@ -43,6 +43,8 @@ Item {
             return about.ticks === "failed" ? [["Send again", () => chatView.sendAgain(about)], copy, null,
                                                ["Delete", () => chatView.dropUnsent(about), "danger"]]
                                             : [copy]
+        if (chatView.mail)
+            return mailChoices(about, copy)
         const known = !id.startsWith("call-") && about.kind !== "deleted"
         const text = (about.kind ?? "text") === "text"
         const answer = known ? [["Reply", () => chatView.reply(about)]] : []
@@ -66,6 +68,18 @@ Item {
             whom.unshift(["Delete for everyone", () => chatView.act("delete", { message: id, everyone: true }), "danger"])
         const groups = [answer, acts, [["Delete…", ["Delete this message?", whom], "danger"]]].filter(group => group.length)
         return groups.reduce((all, group) => all.length ? all.concat([null], group) : group, [])
+    }
+    function mailChoices(about: var, copy: var): var {
+        const id = about.id ?? ""
+        const mail = about.mail ?? ({})
+        const acts = [[mail.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !mail.starred })]]
+        if (mail.original)
+            acts.push(["Open original", () => chatView.openOriginal(about)])
+        if (about.text)
+            acts.push(copy)
+        const trash = [["Move to Trash", () => chatView.act("delete", { message: id, everyone: false }), "danger"]]
+        return [["Reply", () => chatView.reply(about)], ["Reply all", () => chatView.replyAll(about)], null]
+            .concat(acts, [null, ["Move to Trash…", ["Move this mail to the Trash?", trash], "danger"]])
     }
     function pinLengths(id: string): var {
         return [["24 hours", "day"], ["7 days", "week"], ["30 days", "month"]]

@@ -418,6 +418,13 @@ QtObject {
     readonly property int composeLines: 5
     readonly property int composeGlyph: 19
     readonly property int composeButton: 34
+    readonly property int mailFace: 32
+    readonly property int mailPad: 14
+    readonly property int mailGap: 8
+    readonly property int mailReplyLines: 8
+    readonly property int mailAttachmentWidth: 200
+    readonly property int mailKeepRows: 1000000
+    readonly property string glyphStar: "\u{F04CE}"
     readonly property int mentionRow: 36
     readonly property real mentionRowsShown: 5.5
     readonly property int mentionFace: 24
@@ -451,7 +458,7 @@ QtObject {
     readonly property string glyphSend: "\u{F048A}"
     readonly property string glyphAttach: "\u{F03E2}"
     readonly property int composeThumb: 40
-    readonly property int messageCornerBelow: 12
+    readonly property int messageCornerInset: 12
     readonly property int placeFewestLetters: 2
     readonly property real viewerDeepest: 4
     readonly property real viewerZoomStep: 1.25
@@ -544,13 +551,6 @@ QtObject {
     readonly property int shimmerMs: 1200
     readonly property int settingsCardPad: 12
     readonly property int settingsContentMax: 900
-    readonly property int wallpaperReach: 600
-    readonly property real strengthStep: 0.05
-    readonly property int toastWidth: 360
-    readonly property int previewBarRows: 5
-    readonly property int previewFrameMargin: 24
-    readonly property real previewShare: 0.4
-    readonly property int choiceListMin: 120
     readonly property int keycapGap: 3
     readonly property string glyphSuperKey: "\u{F033D}"
     readonly property string glyphAssistKey: "\u{F0674}"
@@ -563,6 +563,13 @@ QtObject {
     readonly property int demoVeilMs: 260
     readonly property real demoEdgeAlpha: 0.24
     readonly property int detailKeepMs: 1200
+    readonly property int wallpaperReach: 600
+    readonly property real strengthStep: 0.05
+    readonly property int toastWidth: 360
+    readonly property int previewBarRows: 5
+    readonly property int previewFrameMargin: 24
+    readonly property real previewShare: 0.4
+    readonly property int choiceListMin: 120
     readonly property point wallpaperFeel: Feels.glide
     readonly property int hyprGapsIn: 3
     readonly property int hyprGapsOut: 8
@@ -575,20 +582,16 @@ QtObject {
     readonly property string glyphHeart: "\u{F02D1}"
     readonly property string glyphHeartOutline: "\u{F02D5}"
     readonly property real heartPopFrom: 0.82
+    readonly property string glyphSound: "\u{F057E}"
+    readonly property string glyphBell: "\u{F009A}"
+    readonly property string glyphSoundLow: "\u{F057F}"
+    readonly property string glyphSoundOff: "\u{F075F}"
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1
 
     function unit(x: real): real { return Math.min(1, Math.max(0, x)) }
 
-    function springy(feel: point): point {
-    readonly property string glyphSound: "\u{F057E}"
-    readonly property string glyphBell: "\u{F009A}"
-    readonly property string glyphSoundLow: "\u{F057F}"
-    readonly property string glyphSoundOff: "\u{F075F}"
-        return reducedMotion ? Qt.point(feel.x, Math.max(feel.y, noOvershoot)) : feel
-    }
-}
     function keycapGlyph(cap: string): string {
         if (cap.endsWith(" fingers"))
             return glyphTrackpad
@@ -597,3 +600,7 @@ QtObject {
         return keycapGlyphs[cap] ?? ""
     }
 
+    function springy(feel: point): point {
+        return reducedMotion ? Qt.point(feel.x, Math.max(feel.y, noOvershoot)) : feel
+    }
+}

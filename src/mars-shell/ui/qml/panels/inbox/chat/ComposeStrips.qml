@@ -41,32 +41,36 @@ Column {
             }
         }
     }
-    ComposeStrip {
-        visible: strips.composer.attachment !== ""
-        width: strips.width
-        closeTip: "Don't send it"
-        onClosed: strips.composer.attachment = ""
-        Row {
-            width: parent.width
-            spacing: Tokens.pad
-            RoundImage {
-                id: attachedPicture
-                visible: status === Image.Ready
-                width: visible ? Tokens.composeThumb : 0
-                height: width
-                radius: Tokens.small
-                source: strips.composer.attachment !== "" ? "file://" + strips.composer.attachment : ""
-            }
-            Glyph {
-                visible: !attachedPicture.visible
-                anchors.verticalCenter: parent.verticalCenter
-                text: strips.composer.chatView.kindGlyph("document")
-            }
-            Txt {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - x
-                text: strips.composer.attachment.split("/").pop()
-                elide: Text.ElideMiddle
+    Repeater {
+        model: strips.composer.held
+        ComposeStrip {
+            id: heldStrip
+            required property string modelData
+            width: strips.width
+            closeTip: "Don't send it"
+            onClosed: strips.composer.letGo(heldStrip.modelData)
+            Row {
+                width: parent.width
+                spacing: Tokens.pad
+                RoundImage {
+                    id: attachedPicture
+                    visible: status === Image.Ready
+                    width: visible ? Tokens.composeThumb : 0
+                    height: width
+                    radius: Tokens.small
+                    source: "file://" + heldStrip.modelData
+                }
+                Glyph {
+                    visible: !attachedPicture.visible
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: strips.composer.chatView.kindGlyph("document")
+                }
+                Txt {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - x
+                    text: heldStrip.modelData.split("/").pop()
+                    elide: Text.ElideMiddle
+                }
             }
         }
     }

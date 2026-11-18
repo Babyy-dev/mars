@@ -193,8 +193,11 @@ pub(super) async fn call_json(
             dicts_json(&call::<_, Dicts>(conn, bus, method, &(count(0)?, count(1)?)).await?)
         }
         "MutedStatuses" => json!(call::<_, Vec<String>>(conn, bus, method, &()).await?),
-        "Media" | "MediaAsked" => {
+        "Media" | "MediaAsked" | "Original" => {
             json!(call::<_, String>(conn, bus, method, &(text(0)?, text(1)?)).await?)
+        }
+        "Attachment" => {
+            json!(call::<_, String>(conn, bus, method, &(text(0)?, text(1)?, count(2)?)).await?)
         }
         "Stream" => {
             json!(call::<_, (String, bool, bool)>(conn, bus, method, &(text(0)?, text(1)?)).await?)
@@ -227,6 +230,16 @@ async fn acting_call_json(
             call::<_, String>(conn, bus, method, &(text(0)?, text(1)?)).await
         }
         "InviteLink" => call::<_, String>(conn, bus, method, &(text(0)?, flag(1)?)).await,
+        "Reply" => {
+            let reply = (
+                text(0)?,
+                text(1)?,
+                text(2)?,
+                flag(3)?,
+                arg_strings(args, 4)?,
+            );
+            call::<_, String>(conn, bus, method, &reply).await
+        }
         "StopRecording" => call::<_, String>(conn, bus, method, &(flag(0)?,)).await,
         "PostStatus" => call::<_, String>(conn, bus, method, &(text(0)?, count(1)?)).await,
         "Press" => {
@@ -283,7 +296,9 @@ async fn told_call_json(
         "Delete" | "Star" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, flag(2)?)).await
         }
-        "Typing" | "Played" => call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?)).await,
+        "Typing" | "Played" | "SignIn" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?)).await
+        }
         "MuteChat" => call::<_, ()>(conn, bus, method, &(text(0)?, arg_i64(args, 1)?)).await,
         "SetExpiration" => call::<_, ()>(conn, bus, method, &(text(0)?, arg_u32(args, 1)?)).await,
         "PinMessage" => {

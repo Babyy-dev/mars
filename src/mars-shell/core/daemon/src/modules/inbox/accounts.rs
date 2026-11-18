@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -10,27 +11,49 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::util::send_if_listening;
 
 const LOGOUT_WAIT: Duration = Duration::from_secs(8);
-pub(super) const KNOWN: [(&str, &str, [&str; 4]); 2] = [
-    (
-        "whatsapp",
-        "WhatsApp",
-        [
+pub(super) struct KnownApp {
+    pub name: &'static str,
+    pub steps: &'static [&'static str],
+    pub add_first: &'static str,
+    pub add_another: &'static str,
+}
+
+const LINK_FIRST: &str = "Link it with the app on your phone";
+const LINK_ANOTHER: &str = "Link another account with the app on your phone";
+
+pub(super) const KNOWN: [KnownApp; 3] = [
+    KnownApp {
+        name: "WhatsApp",
+        steps: &[
             "Open WhatsApp on your phone",
             "Go to Settings, then Linked devices",
             "Tap Link a device",
             "Point your phone at this code",
         ],
-    ),
-    (
-        "telegram",
-        "Telegram",
-        [
+        add_first: LINK_FIRST,
+        add_another: LINK_ANOTHER,
+    },
+    KnownApp {
+        name: "Telegram",
+        steps: &[
             "Open Telegram on your phone",
             "Go to Settings, then Devices",
             "Tap Link Desktop Device",
             "Point your phone at this code",
         ],
-    ),
+        add_first: LINK_FIRST,
+        add_another: LINK_ANOTHER,
+    },
+    KnownApp {
+        name: "Gmail",
+        steps: &[
+            "Turn on 2-Step Verification for your Google account",
+            "Make an app password at https://myaccount.google.com/apppasswords",
+            "Enter your Gmail address and that app password",
+        ],
+        add_first: "Sign in with an app password",
+        add_another: "Sign in to another account with an app password",
+    },
 ];
 pub(super) const NOT_STARTED: &str = "Couldn't start it. Try again.";
 pub(super) const NOT_REMOVED: &str = "Couldn't remove it. Try again.";
@@ -40,10 +63,18 @@ fn unit(id: &str) -> String {
 }
 
 pub(super) fn unit_id(name: &str) -> String {
-    KNOWN
-        .iter()
-        .find(|(_, known, _)| known.eq_ignore_ascii_case(name))
-        .map_or_else(|| name.to_lowercase(), |(id, _, _)| (*id).to_string())
+    name.to_lowercase()
+}
+
+pub(super) fn free_unit(app: &str, taken: &BTreeSet<String>) -> String {
+    let first = unit_id(app);
+    let mut unit = first.clone();
+    let mut number = 1;
+    while taken.contains(&unit) {
+        number += 1;
+        unit = format!("{first}{number}");
+    }
+    unit
 }
 
 fn plain_id(id: &str) -> bool {

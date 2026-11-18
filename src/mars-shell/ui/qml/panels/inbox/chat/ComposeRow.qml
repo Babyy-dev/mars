@@ -32,11 +32,13 @@ Row {
         glyph: Tokens.glyphAttach
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
-        onClicked: attachMenu.under(attach, [["Photo or file…", () => row.chooseFile()], ["Poll…", () => row.pollAsked()],
-                                             ["Contact…", () => row.composer.chatView.shareContact()],
-                                             ["Place…", () => row.placeAsked()]], "")
+        onClicked: row.composer.mail ? row.chooseFile()
+                                     : attachMenu.under(attach, [["Photo or file…", () => row.chooseFile()], ["Poll…", () => row.pollAsked()],
+                                                                 ["Contact…", () => row.composer.chatView.shareContact()],
+                                                                 ["Place…", () => row.placeAsked()]], "")
         HoverHandler {
-            onHoveredChanged: hovered ? Tip.hover(attach, "Send a photo or a file (or drop it here), a poll, a contact or a place")
+            onHoveredChanged: hovered ? Tip.hover(attach, row.composer.mail ? "Attach a file (or drop it here)"
+                                                                            : "Send a photo or a file (or drop it here), a poll, a contact or a place")
                                       : Tip.leave(attach)
         }
     }
@@ -44,22 +46,26 @@ Row {
         id: field
         objectName: "inbox.thread.field"
         width: row.width - x - Tokens.composeButton - row.spacing
-        lines: Tokens.composeLines
+        lines: row.composer.mail && !row.composer.chatView.narrow ? Tokens.mailReplyLines : Tokens.composeLines
         focus: true
-        placeholder: row.composer.said !== "" ? row.composer.said : row.composer.attachment !== "" ? "Add a caption" : "Message"
+        placeholder: row.composer.said !== "" ? row.composer.said
+                   : row.composer.mail ? (row.composer.everyone ? "Reply to everyone" : "Reply")
+                   : row.composer.attachment !== "" ? "Add a caption" : "Message"
         onKeyPressed: event => {
-            if (row.mentions.key(event))
+            if (!row.composer.mail && row.mentions.key(event))
                 return
+            const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
             if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) {
                 row.composer.chatView.openFind()
                 event.accepted = true
-                return
-            }
-            if ((event.key === Qt.Key_Up || event.key === Qt.Key_Down) && event.modifiers === Qt.NoModifier) {
+            } else if (row.composer.mail) {
+                if (enter && (event.modifiers & Qt.ControlModifier)) {
+                    row.composer.send()
+                    event.accepted = true
+                }
+            } else if ((event.key === Qt.Key_Up || event.key === Qt.Key_Down) && event.modifiers === Qt.NoModifier) {
                 event.accepted = row.composer.recall(event.key === Qt.Key_Up)
-                return
-            }
-            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+            } else if (enter && !(event.modifiers & Qt.ShiftModifier)) {
                 row.composer.send()
                 event.accepted = true
             }
@@ -90,6 +96,6 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.send()
-        HoverHandler { onHoveredChanged: hovered ? Tip.hover(send, "Send (Enter)") : Tip.leave(send) }
+        HoverHandler { onHoveredChanged: hovered ? Tip.hover(send, row.composer.mail ? "Send (Ctrl+Enter)" : "Send (Enter)") : Tip.leave(send) }
     }
 }

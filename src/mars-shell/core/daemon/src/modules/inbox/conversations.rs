@@ -96,6 +96,11 @@ impl Reader {
 
     pub(super) fn got_chat(&mut self, key: &ChatKey, chat: Option<Map<String, Value>>) {
         let tz = self.tz.clone();
+        let account = self
+            .daemons
+            .get(&key.service)
+            .map(|d| d.service.account())
+            .unwrap_or_default();
         let Some(conversation) = self.conversations.get_mut(key) else {
             return;
         };
@@ -107,6 +112,7 @@ impl Reader {
         });
         let mut model = Thread::new(chat, tz);
         model.unfetchable_from(&conversation.model);
+        model.account = account;
         conversation.model = model;
         conversation.model.open();
         conversation.phase = Phase::Open;

@@ -23,11 +23,12 @@ Item {
         id: arrive
         width: line.width
         arrived: !line.arriving
-        end: !!line.row.me
+        end: !!line.row.me && !line.chatView.mail
         Loader {
             width: line.width
-            sourceComponent: line.type === "msg" && !line.notice ? message
+            sourceComponent: line.type === "msg" && !line.notice ? (line.chatView.mail ? mail : message)
                        : line.type === "typing" ? typing
+                       : line.type === "day" && line.chatView.mail ? null
                        : marker
         }
     }
@@ -44,6 +45,16 @@ Item {
     Component {
         id: typing
         TypingRow {}
+    }
+    Component {
+        id: mail
+        MailCard {
+            width: line.width
+            message: line.row
+            index: line.index
+            chatView: line.chatView
+            lit: line.lit === line.rowId
+        }
     }
     Component {
         id: message

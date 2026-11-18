@@ -4,7 +4,7 @@ use super::bridge::{self, BridgeError};
 use super::chats::ChatKey;
 use super::commands::{arg, arg_key};
 use super::status::PosterKey;
-use super::thread::{Fetched, Words};
+use super::thread::{Fetched, Outgoing, Words};
 use super::{Ev, Reader, chat_acts, message_acts, now_s};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::send_if_listening;
@@ -13,6 +13,7 @@ pub(super) enum Acted {
     Sent { key: ChatKey, mine: Option<String> },
     StatusMuted { poster: PosterKey, muted: bool },
     Fetched(FetchAsked),
+    Opened,
     Named(&'static str),
     Done,
 }
@@ -65,6 +66,11 @@ impl Request {
         self.acted = Acted::Named(name);
         self
     }
+
+    pub(super) fn opened(mut self) -> Request {
+        self.acted = Acted::Opened;
+        self
+    }
 }
 
 impl Reader {
@@ -89,6 +95,7 @@ impl Reader {
     fn request_for(&mut self, cmd: &Cmd) -> Result<Request, CmdError> {
         match cmd.verb.as_str() {
             "inbox.send" => self.send(cmd),
+            "inbox.reply" => self.reply(cmd),
             "inbox.send_again" => self.send_again(cmd),
             "inbox.fetch" => Ok(self.fetch(cmd)),
             "inbox.view_status" => self.view_status(cmd),
@@ -147,28 +154,61 @@ impl Reader {
         }
         let words = message_acts::words_of(&typed, cmd.args.get("mentions"));
         let preview = flag(cmd, "preview").unwrap_or(true);
-        Ok(self.sending(&arg_key(cmd), words, &arg(cmd, "reply_to"), preview))
+        let outgoing = Outgoing::Text { preview };
+        Ok(self.sending(&arg_key(cmd), words, &arg(cmd, "reply_to"), outgoing))
     }
 
-    fn sending(&mut self, key: &ChatKey, words: Words, reply_to: &str, preview: bool) -> Request {
+    fn reply(&mut self, cmd: &Cmd) -> Result<Request, CmdError> {
+        let typed = arg(cmd, "text");
+        let files = files(cmd)?;
+        if typed.trim().is_empty() && files.is_empty() {
+            return Err(CmdError::bad_request(
+                "text or files: nothing to send".into(),
+            ));
+        }
+        let everyone = flag(cmd, "everyone").unwrap_or(false);
+        let words = message_acts::words_of(&typed, None);
+        let outgoing = Outgoing::Mail { everyone, files };
+        Ok(self.sending(&arg_key(cmd), words, &arg(cmd, "message"), outgoing))
+    }
+
+    fn sending(
+        &mut self,
+        key: &ChatKey,
+        words: Words,
+        reply_to: &str,
+        outgoing: Outgoing,
+    ) -> Request {
         self.typing_ended(key);
         let mine = self
             .conversations
             .get_mut(key)
             .filter(|c| c.is_open())
-            .and_then(|c| c.model.expect(&words, reply_to, now_s()));
+            .and_then(|c| c.model.expect(&words, reply_to, &outgoing, now_s()));
         if mine.is_some() {
             self.publish_conversation(key);
         }
+        let chat = Value::from(key.chat.clone());
+        let (method, args) = match outgoing {
+            Outgoing::Text { preview } => (
+                "SendText",
+                vec![chat, words.as_sent.into(), reply_to.into(), preview.into()],
+            ),
+            Outgoing::Mail { everyone, files } => (
+                "Reply",
+                vec![
+                    chat,
+                    reply_to.into(),
+                    words.as_sent.into(),
+                    everyone.into(),
+                    files.into(),
+                ],
+            ),
+        };
         Request {
             service: key.service.clone(),
-            method: "SendText",
-            args: vec![
-                key.chat.clone().into(),
-                words.as_sent.into(),
-                reply_to.into(),
-                preview.into(),
-            ],
+            method,
+            args,
             acted: Acted::Sent {
                 key: key.clone(),
                 mine,
@@ -188,7 +228,7 @@ impl Reader {
                 Some(unsent)
             })
             .ok_or_else(|| CmdError::not_found(format!("no unsent message {id}")))?;
-        Ok(self.sending(&key, unsent.words, &unsent.reply, true))
+        Ok(self.sending(&key, unsent.words, &unsent.reply, unsent.outgoing))
     }
 
     fn drop_unsent(&mut self, cmd: Cmd) {
@@ -267,6 +307,12 @@ impl Reader {
                 answered_as = "path";
                 self.fetch_answered(&asked, &answer);
             }
+            Acted::Opened => {
+                answered_as = "path";
+                if let Ok(Value::String(path)) = &answer {
+                    self.open_file(path);
+                }
+            }
             Acted::Named(name) => answered_as = name,
             Acted::Done => {}
         }
@@ -295,10 +341,14 @@ impl Reader {
             self.publish_conversation(key);
         }
         if *open && fetched == Fetched::ToOpen {
-            self.ctx
-                .hub
-                .tell("spawn", "spawn.open", json!({"uri": path}));
+            self.open_file(path);
         }
+    }
+
+    fn open_file(&self, path: &str) {
+        self.ctx
+            .hub
+            .tell("spawn", "spawn.open", json!({"uri": path}));
     }
 
     fn sent(&mut self, key: &ChatKey, mine: Option<&str>, answer: &Result<Value, BridgeError>) {
@@ -315,6 +365,21 @@ impl Reader {
         }
         self.publish_conversation(key);
     }
+}
+
+fn files(cmd: &Cmd) -> Result<Vec<String>, CmdError> {
+    let Some(given) = cmd.args.get("files") else {
+        return Ok(Vec::new());
+    };
+    given
+        .as_array()
+        .and_then(|paths| {
+            paths
+                .iter()
+                .map(|path| path.as_str().map(String::from))
+                .collect()
+        })
+        .ok_or_else(|| CmdError::bad_request("files: a list of paths".into()))
 }
 
 fn mute_status(cmd: &Cmd) -> Result<Request, CmdError> {

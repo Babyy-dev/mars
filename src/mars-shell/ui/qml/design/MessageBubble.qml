@@ -8,12 +8,14 @@ Item {
     property bool bare: false
     property bool flush: false
     property bool lit: false
+    property bool roomy: false
+    property bool hovered: false
     property real contentWidth: column.implicitWidth
     default property alias content: column.data
 
-    readonly property real padTop: 6
-    readonly property real padSide: 10
-    readonly property real padBottom: 5
+    readonly property real padTop: roomy ? Tokens.mailPad : 6
+    readonly property real padSide: roomy ? Tokens.mailPad : 10
+    readonly property real padBottom: roomy ? Tokens.mailPad : 5
     readonly property real bareSide: 2
     readonly property real mineAlpha: 0.30
     readonly property real ringWidth: 2
@@ -29,7 +31,8 @@ Item {
         anchors.fill: parent
         radius: Tokens.inner
         visible: !bubble.bare && !bubble.flush
-        color: bubble.mine ? Theme.alpha(Theme.accent, bubble.mineAlpha) : Theme.alpha(Theme.fg, Tokens.fill)
+        color: bubble.mine ? Theme.alpha(Theme.accent, bubble.mineAlpha) : Theme.alpha(Theme.fg, Tokens.fill + (bubble.hovered ? Tokens.hover : 0))
+        Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
     Rectangle {
         anchors.fill: parent

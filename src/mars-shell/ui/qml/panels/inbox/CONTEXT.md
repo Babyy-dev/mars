@@ -19,11 +19,15 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 ## Missing from core (the UI binds to these shapes; without them the parts stay empty)
 
 - `inbox.accounts` (state): the Accounts page as accounts_page.py decides it, `{installed,
-  accounts: [{name, glyph, tint, sub, sub_error, dot: "on"|"attention"|"alert"|"" (spinner),
-  word, trail: "Remove…"|"Cancel"|"", ask: "scan"|"password"|"signed_out"|"", qr: [rows],
-  steps: [..], hint, state}], addable: [{unit, name, glyph, tint, sub, error, adding}]}`. The add
+  accounts: [{name, title, glyph, tint, sub, sub_error, dot: "on"|"attention"|"alert"|"" (spinner),
+  word, trail: "Remove…"|"Cancel"|"", ask: "scan"|"password"|"sign_in"|"signed_out"|"", qr: [rows],
+  steps: [..], hint, state}], addable: [{unit, name, glyph, tint, sub, error, adding}]}`. `name`
+  is the service (what commands take), `title` what the row says. Every app is always addable:
+  one more account of it goes to the next free unit (`whatsapp2`). The add
   timeout, removing (logout, then the unit), failure words and the QR matrix are core's. The
-  commands `inbox.account_add`, `account_remove` and `account_password` are built.
+  commands `inbox.account_add`, `account_remove` and `account_password` are built;
+  `account_sign_in {service, address, password}` answers Gmail's `sign_in` ask (`hint`: the
+  address last used, prefilled). A refused answer's words are the error's `msg`.
 - `inbox.overview.accounts_first`: the window opens on Accounts while one waits to be linked
   (window.py `on_show`). Without it the window opens on the chats whenever one is connected.
 - `inbox.chat/SVC/CHAT`: `subtitle`, the head's line when nobody types: the chat's about and
@@ -51,6 +55,13 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 - The chat menu's choices follow chats.py `choices()`: none for a chat with no message yet.
 - The call card hangs under the inbox icon on its own keyboard-less layer; the add-someone
   search takes the keyboard on demand only while that tray is out.
+
+## Changed from the Python
+
+- The window opens on All, not For you (the user's choice, 2026-11-18). All's filter (the button
+  beside the title) hides accounts from All only: core keeps the set (`inbox.show_in_all`) and
+  marks each switcher line `in_all`.
+- Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoom`, 0.8 to 1.6), until it closes.
 
 ## The call card
 

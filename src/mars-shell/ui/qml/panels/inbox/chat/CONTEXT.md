@@ -56,6 +56,10 @@ An empty `chatId` shows nothing and follows no topic.
   the frame's layout has the rows and before it is drawn. A `callLater` could come after a frame
   drawn with the rows pushed down. The move goes through `Elastic.moveKeepingSpeed`, so a coast
   goes on through it.
+- A mail chat keeps every row made (`mailKeepRows` of cache). A ListView guesses the height of
+  rows it hasn't made from the average of those it has; one open mail is screens tall and the
+  day rows draw nothing, so with the rows above out of the cache the guess made the list about
+  three times too tall and the scroll thumb jumped and changed length as they came back.
 - `inbox.attend {attended, bottom}` is sent whenever the window's activity or "at the end"
   changes: core marks read and keeps the daemon's Viewing heartbeat from those two inputs.
 - A poll's choice shows at once (thread.py PollView.choose) and is sent; core's next row puts the
@@ -73,6 +77,27 @@ An empty `chatId` shows nothing and follows no topic.
 - The viewer's strip is viewer.py's Strip: the shown picture always in its middle, the strip one
   motion with the pages (it sits at `at + towardNext` while they move, so under the fingers it
   moves exactly with them), and the wheel or two fingers on it look along it until the next step.
+
+## Mail threads
+
+A chat whose `kind` is "mail" (`chatState.chat.kind`, a Gmail thread; `ChatView.mail`) is the
+same view with its parts swapped, so the peek and the window get it alike:
+
+- Rows are `MailCard`s (full width, no day lines) built from each row's `mail` object: `from`,
+  `address`, `to`, `cc` (one line each, "" when none), `when`, `rich` (RichText), `attachments
+  [{index, name, size, glyph}]`, `starred`, `original`. The folded line's first words are the
+  row's plain `text`.
+- Folding (`MailFolds`): the last row and every row after `#unread` start open, the rest folded.
+  A card shown open stays open when a newer mail arrives, so nothing folds under the reader; a
+  click on a card's head folds or opens it. Forgotten when the conversation changes.
+- The composer becomes the reply box: Reply / Reply all, any number of files (`files`, each
+  from `choose_file` or a drop), Ctrl+Enter sends (Enter is a new line), no voice, mentions,
+  typing or link previews. `inbox.reply {message, text, everyone, files}`, `message` the mail a
+  card's menu chose to answer, else "" (the daemon picks the newest mail not from you). A
+  failure puts the words and files back, as a failed send does.
+- A card's menu: Reply, Reply all, Star, Open original (`inbox.original`), Copy, Move to Trash
+  (`inbox.delete`, two steps). An attachment chip calls `inbox.attachment {message, index}`,
+  a spinner in its place while it is fetched.
 
 ## Missing from core
 

@@ -26,7 +26,16 @@ const SECRETS: &[SecretArgs] = &[
         verb: "vpn.import",
         args: &["password"],
     },
+    SecretArgs {
+        verb: "inbox.account_password",
+        args: &["password"],
+    },
+    SecretArgs {
+        verb: "inbox.account_sign_in",
+        args: &["password"],
+    },
 ];
+const SECRET_METHODS: [&str; 2] = ["Password", "SignIn"];
 
 pub(super) fn log(cmd: &Cmd) {
     if !log::log_enabled!(target: "mars_core::cmd", log::Level::Debug) {
@@ -55,7 +64,7 @@ fn redact(verb: &str, args: &Value) -> Value {
         && args
             .get("method")
             .and_then(Value::as_str)
-            .is_some_and(|method| method.contains("Password"))
+            .is_some_and(|method| SECRET_METHODS.iter().any(|secret| method.contains(secret)))
         && let Some(passed_through) = out.get_mut("args")
     {
         *passed_through = Value::String(HIDDEN.into());
@@ -81,6 +90,19 @@ mod tests {
             &json!({"service":"telegram","method":"CheckPassword","args":["pw"]}),
         );
         assert_eq!(r["args"], json!("<redacted>"));
+        let r = redact(
+            "inbox.call_method",
+            &json!({"service":"Gmail","method":"SignIn","args":["a@b.c","pw"]}),
+        );
+        assert_eq!(r["args"], json!("<redacted>"));
+        let r = redact(
+            "inbox.account_sign_in",
+            &json!({"service":"Gmail","address":"a@b.c","password":"pw"}),
+        );
+        assert_eq!(
+            r,
+            json!({"service":"Gmail","address":"a@b.c","password":"<redacted>"})
+        );
         let r = redact("audio.set", &json!({"volume":0.5}));
         assert_eq!(r, json!({"volume":0.5}));
     }

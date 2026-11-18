@@ -15,12 +15,16 @@ FocusScope {
     property int recordedSeconds: 0
     property string said
     property var picked: []
+    property bool everyone: false
+    property var files: []
 
+    readonly property bool mail: chatView.mail
     readonly property MultilineField field: row.field
     readonly property string typed: field.text
     readonly property bool forming: poll.visible || place.visible
-    readonly property bool ready: typed.trim() !== "" || attachment !== "" || recording
-    readonly property bool micShown: !ready && editing === null
+    readonly property var held: mail ? files : attachment !== "" ? [attachment] : []
+    readonly property bool ready: typed.trim() !== "" || held.length > 0 || recording
+    readonly property bool micShown: !ready && editing === null && !mail
 
     implicitHeight: column.implicitHeight
 
@@ -51,6 +55,8 @@ FocusScope {
             endRecording(false)
         field.clear()
         attachment = ""
+        files = []
+        everyone = false
         replying = null
         editing = null
         said = ""
@@ -62,7 +68,7 @@ FocusScope {
     function stepBack(): bool {
         if (poll.close() || place.close() || mentionList.shut())
             return true
-        if (replying === null && editing === null && attachment === "" && !recording)
+        if (replying === null && editing === null && held.length === 0 && !recording)
             return false
         replying = null
         if (editing !== null) {
@@ -72,11 +78,13 @@ FocusScope {
         if (recording)
             endRecording(false)
         attachment = ""
+        files = []
         return true
     }
-    function replyTo(message: var): void {
+    function replyTo(message: var, toEveryone: bool): void {
         editing = null
         replying = message
+        everyone = toEveryone
         focusField()
     }
     function edit(message: var): void {
@@ -89,14 +97,25 @@ FocusScope {
         focusField()
     }
     function attach(path: string): void {
-        attachment = path
+        if (mail)
+            files = files.filter(file => file !== path).concat([path])
+        else
+            attachment = path
         editing = null
         focusField()
+    }
+    function letGo(path: string): void {
+        if (mail)
+            files = files.filter(file => file !== path)
+        else
+            attachment = ""
     }
     function send(): void {
         if (recording)
             return endRecording(true)
         const text = typed.trim()
+        if (mail)
+            return sendMail(text)
         if (editing !== null)
             return sendEdit(text)
         if (text === "" && attachment === "")
@@ -109,17 +128,32 @@ FocusScope {
         chatView.followEnd()
         typing.sent()
         Core.call(`inbox.${verb}`, chatView.args(sent), (ok, answer) => {
-            if (ok)
-                return
-            Core.logged(`inbox: ${verb}`)(ok, answer)
-            if (composing.typed === "" && composing.attachment === "") {
-                composing.field.text = sent.text
-                composing.attachment = sent.path
-                if (answer.detail?.message)
-                    composing.chatView.dropUnsent({ id: answer.detail.message })
-            }
-            composing.say(`Not sent: ${answer.msg ?? ""}`)
+            if (!ok)
+                composing.putBack(verb, sent, answer)
         })
+    }
+    function sendMail(text: string): void {
+        if (text === "" && files.length === 0)
+            return
+        const sent = { message: replying ? replying.id : "", text: text, everyone: everyone, files: files }
+        clear()
+        chatView.followEnd()
+        Core.call("inbox.reply", chatView.args(sent), (ok, answer) => {
+            if (!ok)
+                composing.putBack("reply", sent, answer)
+        })
+    }
+    function putBack(verb: string, sent: var, answer: var): void {
+        Core.logged(`inbox: ${verb}`)(false, answer)
+        if (typed === "" && held.length === 0) {
+            field.text = sent.text
+            attachment = sent.path ?? ""
+            files = sent.files ?? []
+            everyone = !!sent.everyone
+            if (answer.detail?.message)
+                chatView.dropUnsent({ id: answer.detail.message })
+        }
+        say(`Not sent: ${answer.msg ?? ""}`)
     }
     function sendEdit(text: string): void {
         const message = editing
@@ -157,13 +191,13 @@ FocusScope {
         id: typing
         chatView: composing.chatView
         typed: composing.typed
-        quiet: composing.editing !== null
+        quiet: composing.editing !== null || composing.mail
     }
     LinkPreview {
         id: linkPreview
         chatView: composing.chatView
         typed: composing.typed
-        wanted: composing.editing === null && composing.attachment === ""
+        wanted: composing.editing === null && composing.attachment === "" && !composing.mail
     }
 
     DropArea {
@@ -183,6 +217,21 @@ FocusScope {
             chatView: composing.chatView
             field: composing.field
             onChosen: (name, id) => composing.picked = composing.picked.concat([{ name: name, id: id }])
+        }
+        Item {
+            visible: composing.mail
+            width: column.width
+            implicitHeight: replyChoice.implicitHeight + Tokens.messageGap
+            Segmented {
+                id: replyChoice
+                y: Tokens.messageGap
+                choices: [{ key: "sender", name: "Reply" }, { key: "everyone", name: "Reply all" }]
+                chosen: composing.everyone ? "everyone" : "sender"
+                onPicked: key => {
+                    composing.everyone = key === "everyone"
+                    composing.focusField()
+                }
+            }
         }
         ComposeStrips {
             width: column.width

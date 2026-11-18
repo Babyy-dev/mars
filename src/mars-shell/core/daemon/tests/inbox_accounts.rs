@@ -102,7 +102,7 @@ fn the_page_follows_the_daemons(ui: &mut Follow, setup: &Setup) {
         ),
         (Some("+00 demo"), Some("Remove…"), Some(""))
     );
-    assert_eq!(addable_units(&page), ["whatsapp", "telegram"]);
+    assert_eq!(addable_units(&page), ["whatsapp", "telegram", "gmail"]);
     setup.demo_does("pair");
     ui.until(5, "a code to scan", |f| {
         let row = account(&f.get(ACCOUNTS), "Demo").clone();

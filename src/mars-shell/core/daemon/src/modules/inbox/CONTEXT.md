@@ -8,6 +8,7 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 
 - `bridge::READ` is the dev host's READ_ONLY list less Media, Stream and ViewingTopic: those read
   the account but write files into the daemon's cache, or change which forum topic it fetches.
+  Gmail's Attachment and Original also write into its cache, so they stay out of READ too.
 - Everything else only in a core that may act (`--allow inbox`, or not observing), never a dev
   core: a dev core never downloads into your data, sends, marks read, asks the phone for more
   history (MoreHistory) or tells the daemon a chat is on screen (Viewing).
@@ -36,6 +37,10 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   (status 9), and the `failed` reply carries `detail.message` (its id). Python dropped it when the
   words went back into an empty field; core can't see the field, so the ui drops it
   (`inbox.drop_unsent`) when it puts the words back. `inbox.send_again` sends its words again.
+- `inbox.reply` (Gmail's Reply) shows at once the same way, as a `sending-N` of kind "mail" that
+  keeps `everyone` and `files`, so `send_again` repeats the same reply. The daemon's copy of a
+  reply carries the quoted original below the words, so it is matched by id alone: a Message
+  that comes before the answer stays, and the placeholder goes once the answer names it.
 - Mentions come as `[{name, id}]`; the words go out with each name as `@` and the id's digits,
   longest name first, as compose.py `as_sent`. "all" stays as typed.
 - `inbox.typing`: the daemon is told "typing" at most every 8 s (compose.py TYPING_EVERY_S) and
@@ -46,11 +51,21 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   picture, `progress` ("0%", then the daemon's Progress) until it answers, as thread.py
   fetch_media; a picture or a voice note then shows the file; with `open` anything else is
   opened through `spawn.open` (so it needs `--allow spawn` too).
+- `inbox.attachment` and `inbox.original` open the file the daemon answers through `spawn.open`
+  (an attachment is fetched on first ask; the original is an .html file for the browser).
 - `inbox.choose_file` / `inbox.pick_file {purpose}` open the portal's FileChooser (OpenFile,
   answered by the Request's Response signal); acting, since it puts a dialog on the screen.
 - `inbox.account_add {unit}` is `systemctl --user reset-failed`, then `enable --now`
   `mars-inbox@UNIT.service`; `account_remove {name}` asks the daemon to Logout (at most 8 s,
   only when connected), then `disable --now` (accounts.py, accounts_page.py).
+- Gmail has no phone to link: its daemon waits in State "sign-in" (the address last used in
+  PairingCode, the row's `hint`) for `inbox.account_sign_in` (SignIn, an app password). cmdlog's
+  SECRETS hide that password and `account_password`'s, and `call_method`'s arguments for any
+  method named for a password or a sign-in.
+- Several accounts of one app: the first is the unit `mars-inbox@whatsapp` and the service
+  `WhatsApp`, the next `whatsapp2` and `WhatsApp2` (the daemon names its bus after its unit).
+  `look::app_of` reads the number off, so a second account looks and acts as its app; a unit
+  is always its service's name in lower case. Each app stays addable, as its next free unit.
 - `inbox.accounts` (account_rows.rs; accounts_page.py): rebuilt on every service change and verb.
   "Starting…" for an added unit lasts until its daemon shows up or 30 s; a failure stands on the row
   (key: unit, or the account's name) until the next try. The scan code's modules come from
@@ -77,6 +92,21 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 - A document whose name has no extension says its type as Gio does: the first `<comment>` of
   `/usr/share/mime/TYPE.xml`, else "TYPE type".
 
+## Mail (mail.rs)
+
+- A chat of kind "mail" is a Gmail thread; each of its rows carries a `mail` object beside the
+  bubble's fields. Its `rich` is the daemon's `html` as it comes (the daemon already cut it down
+  to the tags Qt's RichText draws), else the plain text escaped, links made links and line
+  breaks `<br>`, without the chat marks: a `*` in a mail is a star.
+- `to` and `cc` name people as the head of a mail does: the name of each "Name <address>", the
+  address where there is no name, and "me" for the service's `Account` (the signed-in address,
+  in any case), read as the chat opens.
+- `when` is the moment as a photo's (day, month, year, time), not a "Yesterday": shown fields are
+  kept with the bubble and not worked out again at midnight.
+- An attachment's `glyph` is the code point the ui's document card draws for the same
+  `doc_kind` (bubble.rs `kind_of`); `index` is its place in the daemon's list, which `Attachment`
+  takes.
+
 ## Maps (places.rs; chat/map.py)
 
 A place sent without a picture gets OSM tiles at zoom 16, drawn at 128 px, around it for a
@@ -102,6 +132,9 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
   either opens the conversation. `inbox.thread/SERVICE/CHAT/N` is a forum topic's messages alone
   (day lines only over days with some), telling the daemon ViewingTopic(chat, N), and 0 once no
   topic of that chat is followed (topics.py).
+- Accounts hidden from All (`inbox.show_in_all`, hidden_in_all.rs) leave `inbox.chats/all/...`
+  only; For you and their own view keep them. The set is kept in
+  `~/.local/state/mars/inbox.json` (`hidden_in_all`); a dev core changes it in memory only.
 - `inbox.folders/SERVICE`: Telegram's folders ("All" first, key 0; empty without folders),
   asked as it opens, as folders.py did.
 - `inbox.status`: the Status strip, loaded while the window ("messages") shows, its times said
@@ -132,9 +165,6 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
   sectioned list (For you).
 - While a list waits for answers, ChatChanged also updates the rows already gathered, so the
   slowest service's answer can't put back what the others' older answers said.
-- Accounts hidden from All (`inbox.show_in_all`, hidden_in_all.rs) leave `inbox.chats/all/...`
-  only; For you and their own view keep them. The set is kept in
-  `~/.local/state/mars/inbox.json` (`hidden_in_all`); a dev core changes it in memory only.
 - A list that couldn't be had counts as empty: the other services still show.
 - For you reloads 0.4 s after a change it takes (window.py `reload_soon`); a folder does too,
   since its rules may take a chat in or out.

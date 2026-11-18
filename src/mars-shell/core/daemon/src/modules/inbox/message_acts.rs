@@ -161,6 +161,10 @@ pub(super) fn request(cmd: &Cmd) -> Option<Result<Request, CmdError>> {
             .and_then(|(row, column)| about("Press", vec![message(cmd), row, column]))
             .map(|request| request.answered_as("answer")),
         "inbox.played" => about("Played", vec![message(cmd)]),
+        "inbox.attachment" => whole(cmd, "index")
+            .and_then(|index| about("Attachment", vec![message(cmd), index]))
+            .map(Request::opened),
+        "inbox.original" => about("Original", vec![message(cmd)]).map(Request::opened),
         "inbox.record" => about("Record", vec![]),
         "inbox.stop_recording" => needed_flag(cmd, "send")
             .map(|send| Request::of_service(cmd, "StopRecording", vec![send.into()])),
