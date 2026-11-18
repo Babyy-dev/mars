@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# One binary, one process per service: `mars-inbox whatsapp`, later `telegram`, `gmail`.
+# One binary, one process per account: `mars-inbox whatsapp`, `telegram`, `gmail`.
 [dependencies]
 anyhow = "1"
 log = "0.4"
@@ -35,6 +35,16 @@ grammers-mtsender = "0.12"
 grammers-tl-types = "0.12"
 # frames to and from a call (the microphone and the speakers are PipeWire's pw-record, pw-play)
 async-channel = "2"
+# Gmail: IMAP over the rustls (ring) already built in, mail read with mail-parser (1.0 wants a
+# newer Rust), answers sent with lettre, HTML cleaned for the shell with ammonia
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+webpki-roots = "1"
+mail-parser = { version = "0.11", features = ["full_encoding"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls", "hostname"] }
+ammonia = "4"
+# the date an answer quotes, in local time
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 [profile.release]
 opt-level = "s"

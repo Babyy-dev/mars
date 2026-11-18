@@ -18,12 +18,22 @@ two-step password, if it has one) on [grammers](https://codeberg.org/Lonami/gram
 0.12, pure Rust MTProto. Telegram welcomes other clients; each needs its own api_id and
 api_hash (my.telegram.org), which are in `telegram-app`.
 
+Gmail is the third: plain IMAP and SMTP with an app password (Google offers them to accounts
+with 2-Step Verification), so no Google Cloud project and no sign-in that runs out. The
+address and app password are typed into the Inbox's Accounts page and kept in the state
+folder, readable by you alone.
+
 ## Running
 
 ```
 mars-inbox whatsapp        the WhatsApp daemon (in a terminal it draws the code to scan)
 mars-inbox telegram        the Telegram daemon (its QR code is the bus's PairingCode)
+mars-inbox gmail           the Gmail daemon (waits in State "sign-in" until SignIn is called)
+mars-inbox whatsapp2       a second WhatsApp account (`org.mars.Inbox.WhatsApp2`); a third is whatsapp3
 ```
+
+Each account keeps its own folders (named as it is run: `whatsapp2`), bus name, call
+video pipes and echo canceller, so two accounts of one app run side by side.
 
 Normally it is `mars-inbox@whatsapp.service` (or `@telegram`) (mars/.config/systemd/user), which nothing
 enables by default: adding the account in the Inbox window does, and removing it there
@@ -32,9 +42,6 @@ release) into `~/.local/bin/mars-inbox`, minutes the first time and nothing when
 source didn't change; daemons that are running move onto the new binary.
 
 A second daemon for the same service takes the bus name and the first steps down, so
-Each account keeps its own folders (named as it is run: `whatsapp2`), bus name, call
-video pipes and echo canceller, so two accounts of one app run side by side.
-
 starting the unit while one runs by hand is safe.
 
 Exit codes the unit doesn't restart on: 3, signed out (the phone unlinked us, or Remove
@@ -51,6 +58,10 @@ scanned the code.
 ~/.local/state/mars/inbox/telegram/session.db    Telegram's signed-in session (keys, update state)
 ~/.local/state/mars/inbox/telegram/inbox.db      its chats and messages: the same store
 ~/.cache/mars/inbox/telegram/{pictures,media}/   as WhatsApp's
+~/.local/state/mars/inbox/gmail/login           the address and app password (mode 0600)
+~/.local/state/mars/inbox/gmail/inbox.db         threads and mails: the same store
+~/.cache/mars/inbox/gmail/media/                 attachments and originals opened, a folder per mail
+$XDG_RUNTIME_DIR/mars-inbox/whatsapp/            a call's video pipes, for the shell to play
 ~/.cache/mars/inbox-target/                      the build tree (~1.7 GB; safe to delete)
 ```
 
@@ -69,6 +80,7 @@ scanned the code.
 | doing | `Send(chat, text, reply_to) -> id` (with a link's preview, made here as the phone makes one), `SendText(chat, text, reply_to, preview) -> id`, `LinkPreview(url)` (the preview a link would go with, made once and kept a while: show it while typing), `SendPoll(chat, question, options, selectable) -> id`, `SendContact(chat, person) -> id` (a person's card, as a vCard with their WhatsApp number), `SendPlace(chat, latitude, longitude, name, address) -> id`, `MessageInfo(chat, message) -> [(id, name, delivered, read, played)]` (each person's receipts for one of ours, kept as they come; a group's ticks turn read once all its members have), `Vote(chat, poll, options)` (none: takes the vote back), `PinMessage(chat, message, s)` (a day, 7 or 30 days; 0 unpins), `Played(chat, message)` (a voice message of theirs was played), `SendFile(chat, path, caption) -> id`, `React(chat, message, emoji)`, `Edit(chat, message, text)`, `Delete(chat, message, for_everyone)`, `Forward(chat, message, to) -> id`, `Typing(chat, what)` ("typing", "recording", ""), `Record(chat)` then `StopRecording(send) -> id` (a voice message), `MarkRead(chat)`, `Viewing(chat)` (on screen: no notification for it; repeat it while it is), `Media(chat, message) -> file` (streamed to disk, told by `Progress`; the message is announced again once it has its file), `Stream(chat, message) -> (file, whole, checked)` (a video to play as it comes: returns at once with where its file grows; `Checked` says how far may be played), `Logout()` |
 | calls | `StartCall(chat)`, `StartVideoCall(chat)`, `Answer()` (a video call with the camera on), `HangUp()` (declines one that rings), `Mute(muted)`, `Camera(on)` (a voice call becomes a video call; asked for while the camera key has it switched off, it waits and comes on with the key, and the key switches it off mid-call: the other side is told our camera stopped, then resumed), `ShareScreen(on)` (a screen or a window, chosen in the desktop's ScreenCast picker, sent in the camera's place; stopping brings the camera back if it was on). `Call` carries camera (asked for, on or waiting), sharing, camera_note ("off": switched off with the camera key; "silent": no picture came), their_video, turned (their picture's quarter turns, counted counterclockwise as WhatsApp writes them) and video_in / video_out: pipes of H.264 as it travels, theirs and yours, for the shell to decode. Group calls: `StartCall`/`StartVideoCall` on a group rings the whole group; a group's call rings here too and is answered the same way. `RaiseHand(raised)`, `CallReact(emoji)` (a moment, for everyone), `AddToCall(person)` (invites them; a call between two becomes a group call; someone in it who isn't on is rung again). `Call` then carries group, people [(id, name, state, hand)], hand (yours) and pictures [(id, pipe, quarter turns)]: one pipe each, four at most |
 | Status | Posts are messages of the chat `status@broadcast` (in no chat list): `ListMessages`, `Message`, `Deleted`, `Media` as any chat's, a text post's `background` ("#rrggbb") and `font`; status 3 once seen. Kept a day. `ViewStatus(id)` (seen here; they're told unless your read receipts are off), `PostStatus(text, background) -> id` (0xRRGGBB), `PostStatusFile(path, caption) -> id` (a photo or a video), `DeleteStatus(id)`; who saw yours: `MessageInfo("status@broadcast", id)`. Posts go to whom your phone's Status privacy says (all contacts, all but some, only some) |
+| mail | State "sign-in" (no account, or Google refused the saved password; `PairingCode` is the address last used) until `SignIn(address, password)` works (its error says what to change). A thread is a chat of kind "mail": its subject as its name, `stranger` outside Primary (listed, not counted, not notified), `archived` once it left the inbox. A mail is a message of kind "mail": its id the Message-ID, `title` the subject, `text` the plain body (else the HTML as text), `html` the HTML cleaned down to what Qt's rich text draws (no images, no styles, links to the web and to mail only), `to` and `cc` ("Name <address>"), `attachments` [(name, type, bytes)]. `Reply(chat, message, text, everyone, files) -> id` (to the sender, Reply-To honoured, or to everyone but you; the original quoted below), `Attachment(chat, message, index) -> file`, `Original(chat, message) -> file` (the mail as sent, as a page, scripts blocked). `Send`/`SendFile` are a Reply to the newest mail. `MarkRead`, `MarkUnread`, `Archive`, `Star` (one mail), `Delete` (one mail, to the bin) change Gmail itself |
 | signals | `Progress(chat, message, done, total)` (bytes of a fetch so far; 0 of 0: it stopped, failed), `Checked(chat, message, upto)` (bytes from its start checked against the video's sidecar), `Message(chat, message)` (new, or the same id again when it changed), `ChatChanged(chat)`, `Status(chat, message, status)`, `Deleted(chat, message)`, `History(chat)`, `Open(chat)` (a notification was clicked), `Activity(chat, who, what)` (someone is typing or recording, or stopped), `Presence(chat, online, last_seen)` (the person of the chat on screen), `CallReaction(who, emoji)` (someone in a group call reacted) |
 
 `busctl --user introspect org.mars.Inbox.WhatsApp /org/mars/Inbox` shows it live.
@@ -90,6 +102,14 @@ src/whatsapp/media.rs      pictures, and a message's photo or file
 src/whatsapp/calls.rs      calls: voice, video, groups (who's in it, hands, reactions, adding someone)
 src/whatsapp/actions.rs    a sent message changed, deleted, sent on
 src/whatsapp/presence.rs   who is online or typing, and saying so of us
+src/gmail/mod.rs       the Gmail daemon: signing in, the two connections, what the shell can ask of it
+src/gmail/imap.rs      IMAP to All Mail, with Gmail's thread ids, labels and searches
+src/gmail/sync.rs      threads into the store: the newest at first, then what changed (CONDSTORE)
+src/gmail/mail.rs      a mail read out of its RFC 5322 form; its HTML cleaned for the shell
+src/gmail/send.rs      answers through Gmail's SMTP
+src/gmail/files.rs     attachments and originals fetched into the cache
+src/gmail/login.rs     the address and app password on disk
+src/gmail/notes.rs     its notifications (chat_notes)
 src/whatsapp/voice.rs      recording a voice message (ffmpeg) and sending it
 src/whatsapp/chats.rs      a chat pinned, muted, archived, marked unread; one started by number
 src/whatsapp/mentions.rs   a group's members to mention; whom a text names; whether one names you
@@ -194,3 +214,20 @@ Telegram's own count is mostly big groups, bots and "joined Telegram" notices.
 Doesn't yet: calls (the phone; Telegram's need tgcalls), stories, secret chats (only on
 the device that made them, as in Telegram's own desktop program), sticker and GIF pickers,
 scheduled and silent sends, bots' mini apps and payments (a sentence says to use the phone).
+
+## What Gmail does here, and doesn't yet
+
+Ids: a thread is Gmail's thread id (X-GM-THRID, decimal); a mail is its Message-ID (Gmail's
+own id, `gmail-N`, for an old mail sent without one). The first look keeps the newest 100
+inbox threads, each whole (your answers from Sent too); after that one connection waits in
+IDLE on All Mail and the other asks what changed since the last look (CONDSTORE), so a mail
+read, starred or archived on the phone follows here.
+
+Does: the inbox's threads with unread counts, Primary told apart (only it counts and
+notifies), mails with their HTML as rich text and their attachments, answers and answers to
+everyone with files, mark read and unread, archive, star, delete to the bin, notifications
+with Reply typed into them.
+
+Doesn't yet: writing a new mail, labels and folders besides the inbox, drafts, searching
+Gmail itself, threads older than the first look's 100 (they come back when something new
+arrives in them), pictures of senders, quoted text folded away, other mail providers.

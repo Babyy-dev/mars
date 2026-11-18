@@ -1,9 +1,10 @@
 //! The one shape every service has on the session bus, so the shell never learns a
 //! protocol: `org.mars.Inbox.<Service>` at `/org/mars/Inbox`, interface `org.mars.Inbox1`.
 //!
-//!   State        "starting" | "pairing" | "password" | "connecting" | "connected" | "logged-out"
+//!   State        "starting" | "pairing" | "password" | "sign-in" | "connecting" | "connected" | "logged-out"
 //!   PairingCode  what to draw as a QR code while pairing; the password's hint while
-//!                "password" (the account has two-step verification: `Password(text)`)
+//!                "password" (the account has two-step verification: `Password(text)`);
+//!                the address last used while "sign-in" (a mail account: `SignIn(address, password)`)
 //!   Account      who is signed in ("+91 98..."), once known
 //!   Unread       chats with something unread, neither muted nor archived
 //!   Call         the call there is right now (see `Call`), all empty for none
@@ -21,6 +22,8 @@
 //!   Archive(chat, archived)   MarkUnread(chat)
 //!   Members(chat) -> [(id, name)]: a group's, to mention ("@" and the id's first part)
 //!   Press(chat, message, row, col) -> what the bot answered: one of a message's `buttons`
+//!   Reply(chat, message, text, everyone, files) -> id: a mail's answer, to its sender or to all
+//!   Attachment(chat, message, index) -> file      Original(chat, message) -> file (a mail as sent)
 //!
 //!   Progress(chat, message, done, total): bytes of a message's media fetched so far
 //!     (0, 0: the fetch stopped, it failed); the message comes again once it is whole
@@ -181,6 +184,24 @@ pub trait Backend: Send + Sync + 'static {
     /// The account's two-step verification password, asked for while State is "password".
     fn password<'a>(&'a self, _password: &'a str) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service has no password to sign in with") })
+    }
+    /// An address and its password, asked for while State is "sign-in"; the error's words
+    /// say what to change.
+    fn sign_in<'a>(&'a self, _address: &'a str, _password: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service doesn't sign in with an address") })
+    }
+    /// Answers a mail (`message`; empty: the thread's newest from someone else) to its
+    /// sender, or with `everyone` to all it went to; returns the answer's id.
+    fn reply<'a>(&'a self, _chat: &'a str, _message: &'a str, _text: &'a str, _everyone: bool, _files: &'a [String]) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no mail to answer") })
+    }
+    /// A mail's attachment (counted from 0) as a file.
+    fn attachment<'a>(&'a self, _chat: &'a str, _message: &'a str, _index: u32) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no attachments") })
+    }
+    /// A mail as it was sent, as a page for the browser.
+    fn original<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no mail") })
     }
 
     /// Fills in what only the service can tell of a message (a photo's size and preview).
@@ -391,6 +412,8 @@ pub enum State {
     Pairing,
     /// Scanned, and the account asks for its two-step verification password.
     Password,
+    /// No account yet, or its password stopped working: an address and password are asked for.
+    SignIn,
     Connecting,
     Connected,
     LoggedOut,
@@ -402,6 +425,7 @@ impl State {
             State::Starting => "starting",
             State::Pairing => "pairing",
             State::Password => "password",
+            State::SignIn => "sign-in",
             State::Connecting => "connecting",
             State::Connected => "connected",
             State::LoggedOut => "logged-out",
@@ -705,6 +729,18 @@ impl Inbox {
 
     async fn password(&self, password: &str) -> fdo::Result<()> {
         self.backend.password(password).await.map_err(failed)
+    }
+    async fn sign_in(&self, address: &str, password: &str) -> fdo::Result<()> {
+        self.backend.sign_in(address, password).await.map_err(failed)
+    }
+    async fn reply(&self, chat: &str, message: &str, text: &str, everyone: bool, files: Vec<String>) -> fdo::Result<String> {
+        self.backend.reply(chat, message, text, everyone, &files).await.map_err(failed)
+    }
+    async fn attachment(&self, chat: &str, message: &str, index: u32) -> fdo::Result<String> {
+        self.backend.attachment(chat, message, index).await.map_err(failed)
+    }
+    async fn original(&self, chat: &str, message: &str) -> fdo::Result<String> {
+        self.backend.original(chat, message).await.map_err(failed)
     }
 
     async fn camera(&self, on: bool) -> fdo::Result<()> {

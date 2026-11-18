@@ -43,10 +43,12 @@ pub struct Chat {
     pub mentioned: bool,
     /// Disappearing messages: they go after this long (s); 0 when they stay.
     pub expiration: u32,
-    /// Someone who isn't among your contacts (or a bot): shown, never counted, never "for you".
+    /// Someone who isn't among your contacts (or a bot), a mail thread outside Primary:
+    /// shown, never counted, never "for you".
     pub stranger: bool,
     /// What kind of chat, where the service tells more than person or group: "group",
-    /// "channel" (posts), "forum" (topics), "bot"; empty for a person or a plain chat.
+    /// "channel" (posts), "forum" (topics), "bot", "mail" (a thread); empty for a person or
+    /// a plain chat.
     pub kind: String,
     /// You can't write here (a channel of someone else's): the shell shows no field.
     pub readonly: bool,
@@ -164,6 +166,13 @@ pub struct Shown {
     pub views: u32,
     /// The emoji you answered it with ("" for none): one of `reactions`, yours.
     pub reacted: String,
+    /// A mail's HTML, cleaned down to what the shell's rich text draws ("" for a plain
+    /// mail); whom it went to and who had a copy ("Name <address>"); its attachments as
+    /// (file name, type, bytes), counted from 0 for `Attachment`. The service fills these in.
+    pub html: String,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub attachments: Vec<(String, String, u64)>,
 }
 
 /// How far one of our own messages has got.

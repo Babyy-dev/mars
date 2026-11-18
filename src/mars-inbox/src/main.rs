@@ -4,6 +4,8 @@
 mod audio;
 mod bus;
 mod chat_notes;
+mod gmail;
+mod mime;
 mod notify;
 mod screen;
 mod store;
@@ -79,9 +81,25 @@ fn app_and_number(id: &str) -> (&str, &str) {
 async fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mars_inbox=info"))
         .init();
-    match std::env::args().nth(1).as_deref() {
-        Some("whatsapp") => whatsapp::run().await,
-        Some("telegram") => telegram::run().await,
-        _ => bail!("usage: mars-inbox whatsapp|telegram"),
+    let id = std::env::args().nth(1).unwrap_or_default();
+    let (app, number) = app_and_number(&id);
+    let account = |name: &str| Account { id: id.clone(), service: format!("{name}{number}") };
+    match app {
+        "whatsapp" => whatsapp::run(account(whatsapp::APP)).await,
+        "telegram" => telegram::run(account(telegram::APP)).await,
+        "gmail" => gmail::run(account(gmail::APP)).await,
+        _ => bail!("usage: mars-inbox whatsapp|telegram|gmail (a second account: whatsapp2)"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_account_is_its_app_and_a_number() {
+        assert_eq!(app_and_number("whatsapp"), ("whatsapp", ""));
+        assert_eq!(app_and_number("whatsapp2"), ("whatsapp", "2"));
+        assert_eq!(app_and_number("telegram12"), ("telegram", "12"));
     }
 }
