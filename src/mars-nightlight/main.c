@@ -30,6 +30,7 @@
 #define MAX_POINTS 32
 #define MAX_OUTPUTS 16
 #define NS_PER_SECOND 1000000000LL
+#define REDRAW_HOLD_NS 150000000LL
 
 struct shade {
     double mired;
@@ -48,7 +49,7 @@ struct output {
 
 enum override { FOLLOW, FORCE_ON, FORCE_OFF };
 
-enum fd_slot { FD_WAYLAND, FD_LISTEN, FD_SIGNAL, FD_FRAME, FD_SCHEDULE, FD_RETRY, FD_COUNT };
+enum fd_slot { FD_WAYLAND, FD_LISTEN, FD_SIGNAL, FD_FRAME, FD_SCHEDULE, FD_RETRY, FD_REDRAW, FD_COUNT };
 
 struct nightlight {
     struct wl_display *display;
@@ -77,6 +78,9 @@ struct nightlight {
     bool must_send;
     int flag_on;
     char flag_path[512];
+    char hypr_socket[512];
+    int restore_damage_tracking;
+    bool redrawing;
     char socket_path[512];
 
     struct pollfd fds[FD_COUNT];
@@ -158,6 +162,67 @@ static void channel_gains(struct shade s, double gains[3]) {
         gains[i] = clamp_unit(warm[i] / white[i]) * s.brightness;
 }
 
+static void arm_relative(int fd, long long first_ns, long long interval_ns) {
+    struct itimerspec spec = {
+        .it_value = {first_ns / NS_PER_SECOND, first_ns % NS_PER_SECOND},
+        .it_interval = {interval_ns / NS_PER_SECOND, interval_ns % NS_PER_SECOND},
+    };
+    timerfd_settime(fd, 0, &spec, NULL);
+}
+
+static void disarm(int fd) {
+    struct itimerspec spec = {0};
+    timerfd_settime(fd, 0, &spec, NULL);
+}
+
+static int connect_to(const char *path);
+
+static bool ask_hyprland(const struct nightlight *n, const char *request, char *reply, size_t size) {
+    int fd = connect_to(n->hypr_socket);
+    if (fd < 0)
+        return false;
+    struct timeval wait = {0, 200000};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    size_t len = strlen(request), got = 0;
+    bool ok = write(fd, request, len) == (ssize_t)len;
+    while (ok && got + 1 < size) {
+        ssize_t r = read(fd, reply + got, size - 1 - got);
+        if (r <= 0)
+            break;
+        got += r;
+    }
+    reply[got] = '\0';
+    close(fd);
+    return ok && got > 0;
+}
+
+static void set_damage_tracking(const struct nightlight *n, int mode) {
+    char request[96], reply[64];
+    snprintf(request, sizeof request, "/eval hl.config({ debug = { damage_tracking = %d } })", mode);
+    ask_hyprland(n, request, reply, sizeof reply);
+}
+
+static void begin_full_redraws(struct nightlight *n) {
+    arm_relative(n->fds[FD_REDRAW].fd, REDRAW_HOLD_NS, 0);
+    if (n->redrawing || !n->hypr_socket[0])
+        return;
+    char reply[64];
+    int mode;
+    n->redrawing = true;
+    n->restore_damage_tracking = -1;
+    if (!ask_hyprland(n, "/getoption debug:damage_tracking", reply, sizeof reply) ||
+        sscanf(reply, "int: %d", &mode) != 1 || mode == 0)
+        return;
+    n->restore_damage_tracking = mode;
+    set_damage_tracking(n, 0);
+}
+
+static void end_full_redraws(struct nightlight *n) {
+    if (n->redrawing && n->restore_damage_tracking >= 0)
+        set_damage_tracking(n, n->restore_damage_tracking);
+    n->redrawing = false;
+}
+
 static void send_shade(struct nightlight *n) {
     if (!n->ctm || n->output_count == 0)
         return;
@@ -171,6 +236,7 @@ static void send_shade(struct nightlight *n) {
     }
     if (same)
         return;
+    begin_full_redraws(n);
     wl_fixed_t zero = wl_fixed_from_int(0);
     for (int i = 0; i < n->output_count; i++)
         hyprland_ctm_control_manager_v1_set_ctm_for_output(n->ctm, n->outputs[i].proxy, fixed[0], zero, zero, zero,
@@ -178,19 +244,6 @@ static void send_shade(struct nightlight *n) {
     hyprland_ctm_control_manager_v1_commit(n->ctm);
     memcpy(n->sent, fixed, sizeof fixed);
     n->must_send = false;
-}
-
-static void arm_relative(int fd, long long first_ns, long long interval_ns) {
-    struct itimerspec spec = {
-        .it_value = {first_ns / NS_PER_SECOND, first_ns % NS_PER_SECOND},
-        .it_interval = {interval_ns / NS_PER_SECOND, interval_ns % NS_PER_SECOND},
-    };
-    timerfd_settime(fd, 0, &spec, NULL);
-}
-
-static void disarm(int fd) {
-    struct itimerspec spec = {0};
-    timerfd_settime(fd, 0, &spec, NULL);
 }
 
 static void move_to(struct nightlight *n, struct shade target) {
@@ -512,6 +565,7 @@ static int run_daemon(struct nightlight *n) {
     n->fds[FD_FRAME] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
     n->fds[FD_SCHEDULE] = (struct pollfd){timerfd_create(CLOCK_REALTIME, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
     n->fds[FD_RETRY] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
+    n->fds[FD_REDRAW] = (struct pollfd){timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK), POLLIN, 0};
     for (int i = 0; i < FD_COUNT; i++) {
         if (n->fds[i].fd < 0) {
             fprintf(stderr, "mars-nightlight: setup failed: %s\n", strerror(errno));
@@ -551,13 +605,21 @@ static int run_daemon(struct nightlight *n) {
             if (!n->ctm)
                 bind_ctm(n);
         }
+        if (n->fds[FD_REDRAW].revents & POLLIN) {
+            drain(n->fds[FD_REDRAW].fd);
+            end_full_redraws(n);
+        }
     }
 
     unlink(n->socket_path);
     unlink(n->flag_path);
-    if (n->ctm)
+    if (n->ctm) {
+        begin_full_redraws(n);
         hyprland_ctm_control_manager_v1_destroy(n->ctm);
-    wl_display_flush(n->display);
+        wl_display_roundtrip(n->display);
+        nanosleep(&(struct timespec){0, REDRAW_HOLD_NS}, NULL);
+    }
+    end_full_redraws(n);
     wl_display_disconnect(n->display);
     return 0;
 }
@@ -598,6 +660,9 @@ int main(int argc, char **argv) {
     static struct nightlight n;
     snprintf(n.socket_path, sizeof n.socket_path, "%s/mars-nightlight.sock", runtime);
     snprintf(n.flag_path, sizeof n.flag_path, "%s/mars-nightlight-on", runtime);
+    const char *instance = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+    if (instance && *instance)
+        snprintf(n.hypr_socket, sizeof n.hypr_socket, "%s/hypr/%s/.socket.sock", runtime, instance);
     const char *config_home = getenv("XDG_CONFIG_HOME");
     if (config_home && *config_home)
         snprintf(n.config_path, sizeof n.config_path, "%s/mars/nightlight.conf", config_home);
