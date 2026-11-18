@@ -8,7 +8,10 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 
 - `bridge::READ` is the dev host's READ_ONLY list less Media, Stream and ViewingTopic: those read
   the account but write files into the daemon's cache, or change which forum topic it fetches.
-  Gmail's Attachment and Original also write into its cache, so they stay out of READ too.
+  Gmail's Attachment, Original and Draft (it fetches the draft's attachments) also write into its
+  cache, so they stay out of READ too, and `inbox.draft` answers `denied` in a dev core. FindChats
+  and People are reads: FindChats brings threads into the daemon's store as ListFolder does, and
+  nothing changes on the account.
 - Everything else only in a core that may act (`--allow inbox`, or not observing), never a dev
   core: a dev core never downloads into your data, sends, marks read, asks the phone for more
   history (MoreHistory) or tells the daemon a chat is on screen (Viewing).
@@ -21,8 +24,14 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 - Each method is typed in `bridge::call_json` from mars-inbox's bus.rs, so the passthrough
   (`inbox.call_method`) can only make calls of those shapes. A failed call answers with the
   remote error's message without its name, as client.py says it.
-- The Demo stand-in (`org.mars.Inbox.Demo`, mars-shell's dev/fake_inbox.py) is left out in the
-  live profile only.
+- The Demo stand-in (`org.mars.Inbox.Demo`, mars-legacy's dev/fake_inbox.py) is left out in the
+  live profile only. The Slack stand-in (dev/fake_slack.py) takes a real account's name
+  (`org.mars.Inbox.Slack`), so it refuses the user's session bus and runs only under
+  `dbus-run-session` or a test's private bus.
+- ListReplies, Workspaces, Reactors, Availability, StatusChoices and EmojiFile are reads; the
+  rest of Slack's (SendReply, SendReplyFile, MarkRepliesRead, Follow, ViewingReplies,
+  ChooseWorkspace, Watch, SetPresence, PauseNotifications, SetStatus) act. Watch acts: it makes
+  the daemon ask Slack about people, which a dev core must not cause.
 
 ## Acting (acting.rs; chat/thread.py, chats.py, apps/whatsapp/status.py)
 
@@ -106,6 +115,23 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 - An attachment's `glyph` is the code point the ui's document card draws for the same
   `doc_kind` (bubble.rs `kind_of`); `index` is its place in the daemon's list, which `Attachment`
   takes.
+- `quote` is the quoted history the daemon cut off the body (`quote_html`, else `quote`), made
+  the way `rich` is.
+- An app that writes mail (`look::App::is_mail`: Gmail) is the only one core asks for labels,
+  drafts, a new mail or people (mail_acts.rs): those verbs answer `unavailable` "WhatsApp can't"
+  for any other app before anything is called, since the other daemons answer them with an error.
+- Its folder pills start with "Inbox" (key 0, the plain list) where Telegram's start with "All";
+  ids from 1000 up are the account's labels (`label: true`). Folders is asked again on every
+  `History("")` of that service while `inbox.folders/SERVICE` is followed: the daemon announces a
+  changed label list that way.
+- A mail folder's list and a find (`/find/Q`, FindChats: the account's own search) are what the
+  daemon answered, archived threads included. A ChatChanged updates a chat listed there in place
+  and nothing else comes in; they aren't asked again 0.4 s later as Telegram's folders are, since
+  each asking is an IMAP search. `History("")` asks them again like every list.
+- An open conversation's chat is what GetChat said, as in Python, except `labels` and `draft`,
+  which follow ChatChanged (the chat state's `labels` and the reply box's draft must be current).
+- `inbox.save_draft` and `drop_draft` are quiet: the ui shows neither a wait nor a failure (it
+  saves again on the next change); core logs a failure at info and still answers it.
 
 ## Maps (places.rs; chat/map.py)
 
@@ -125,9 +151,9 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
   text, the switcher's views with their unread counts.
 - `inbox.recent`: each connected service's latest 40 chats, for the launcher (bar.py). Asked
   as a service connects, and 3 s after ChatChanged or History.
-- `inbox.chats/peek` and `inbox.chats/VIEW[/LIMIT[/archived|/search/Q|/folder/N]]` (VIEW: you,
-  all, or a service), while followed. A search that strips to nothing and folder 0 are the
-  plain list, as in window.py.
+- `inbox.chats/peek` and `inbox.chats/VIEW[/LIMIT[/archived|/search/Q|/folder/N|/find/Q]]`
+  (VIEW: you, all, or a service; `find` only for a service), while followed. A search or find that
+  strips to nothing and folder 0 are the plain list, as in window.py.
 - `inbox.thread/SERVICE/CHAT` (list) and `inbox.chat/SERVICE/CHAT` (state), while followed;
   either opens the conversation. `inbox.thread/SERVICE/CHAT/N` is a forum topic's messages alone
   (day lines only over days with some), telling the daemon ViewingTopic(chat, N), and 0 once no
@@ -135,13 +161,15 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
 - Accounts hidden from All (`inbox.show_in_all`, hidden_in_all.rs) leave `inbox.chats/all/...`
   only; For you and their own view keep them. The set is kept in
   `~/.local/state/mars/inbox.json` (`hidden_in_all`); a dev core changes it in memory only.
+  saved.rs writes the whole file (with the DND ask's keys below) each time any part changes.
 - `inbox.folders/SERVICE`: Telegram's folders ("All" first, key 0; empty without folders),
-  asked as it opens, as folders.py did.
+  asked as it opens, as folders.py did; Gmail's labels the same way (Mail above).
 - `inbox.status`: the Status strip, loaded while the window ("messages") shows, its times said
   again every 60 s.
 - Events `inbox`: `inbox.signal {service, name, args}` for every signal. Open (a notification
   was clicked) also goes to the UI as `ui.open {panel: "inbox", args: [service, chat]}`, as the
-  bar's Feed does.
+  bar's Feed does; OpenReplies comes right after it for a reply's, as `args: [service, chat,
+  "replies", parent]`.
 - Commands: `inbox.more {service, chat}`, `inbox.reload {topic}`, `inbox.attend {service, chat,
   attended, bottom}`, `inbox.call_method {service, method, args}`, the formatted reads, and the
   acting ones (INTERFACE 3.24 lists them), each answering `{result}` unless it names its answer
@@ -209,6 +237,40 @@ takes U+001C..U+001F). Links keep their marks.
 - A ChatChanged of an open chat asks its pins 400 ms later, once (thread.py PINS_WAIT_MS),
   however often it changes meanwhile.
 
+## Replies (Slack's threads; conversations.rs, thread.rs, replies_rows.rs)
+
+- A message's replies are a conversation of their own, keyed by (service, chat, parent), on the
+  same Thread as a chat: one machinery for paging, sending, unread and Viewing. "Thread" already
+  means a whole conversation here, so the piece under a message is "replies" everywhere.
+- ListReplies gives the parent only on the page that reaches the first reply. Until then the head
+  comes from an open conversation holding it (its chat, or Threads/Activity rows whose `origin`
+  is that chat) or from the parent's next Message (each new reply sends it again with its
+  summary). The replies' unread count is the parent's `unread_replies`, not the chat's.
+- Activity has no parent: the daemon reports typing only for what is on screen (Viewing,
+  ViewingReplies), so it shows in the chat and its open replies alike.
+- A listed-elsewhere message (`origin` set) stays in its own list whatever its `parent`; picking
+  it is the ui's, from `opens`.
+- Slack channel ids start with C or G and are upper case letters and digits after that;
+  WhatsApp's carry an `@` and Telegram's are numbers, so a mention's id says it is a channel and
+  is drawn `#name`.
+- A custom emoji is an `<img>` 18 px square: RichText takes pixels only, and 18 is the body
+  line at zoom 1. It counts as a word for the spaces around it.
+- Busy channels stay out of All, For you and the peek (the user's decision, SLACK.plan.md): a
+  channel shows there while it is for you, marked, or `loud` (the daemon's flag for a channel
+  whose Slack notification setting is "every message") with something unread. Its `unread` alone
+  doesn't count: the daemon counts every channel message there, and only its own `Unread`
+  property leaves quiet channels out.
+- Workspaces is asked as a Slack account enters "sign-in" and each time the window shows (it
+  reads Zen's files and fetches icons), and, while one found none and the window shows, again
+  every 10 s (the user may be signing in in Zen right then); the Accounts page's "Try again" is
+  `inbox.reload` of `inbox.accounts`.
+- The daemon keeps one ViewingReplies pair, like one Viewing chat: when one open replies closes
+  and another of that service is still attended, that one is told again.
+- Named links, custom emoji and `#channel` mentions are found only as whole words and never
+  inside an entity or a tag of the escaped text; each named link takes one occurrence (the
+  first one not taken, in order), since Slack's text names each link where it stands. `@`
+  mentions keep today's rule (any `@`), which the goldens hold.
+
 ## WhatsApp Status (status.rs; apps/whatsapp/status.py)
 
 The day's posts are the messages of `status@broadcast` (ListMessages for 400, then its Message
@@ -252,3 +314,59 @@ Probes (read-only):
   accounts on the session bus (core in observe mode, the Python limited to READ less Media),
   prints only areas, indexes and field names, compares the peek's first four chats, and counts
   a difference only when two samples running show it.
+
+## Availability (watching.rs, chat_marks.rs, availability.rs; SLACK.plan.md)
+
+- The user's rule: presence is fetched only while the Inbox is open and only for people on
+  screen. On screen means: the `person` of every row of a followed `inbox.chats/...` list, of
+  every followed conversation, and the members (the first 100 of the last `chat_info`) of each
+  followed `inbox.chat_marks/SVC/CHAT`, which the ui follows only while the details pane shows.
+  The ui follows lists only while it shows them, so "the window and the peek closed" is
+  "nothing followed". The set is worked out after every event of the loop (cheap, and nothing
+  for apps without `availability`); a change is told 1 s later as Watch(set), `Watch([])` once
+  it empties, then Availability() for the people newly watched, in one task so the daemon hears
+  them in that order. A daemon's new owner starts from nothing.
+- The daemon sends `Availability(person, dict)` for watched people, you and one-to-one chats'
+  people, and never re-sends the chat for it, so rows and states overlay what is known
+  (signals, then Availability() answers, which never replace a signal's news) on the chat's own
+  flat fields. What is known is kept only for the people watched.
+- `chat_info` is an answer, not a topic, so its members' marks are what was known when it
+  answered and `inbox.chat_marks` carries them live. A custom status emoji is drawn from its
+  file only: one without its picture yet shows nothing, not its `:name:`.
+- A status or a pause past its `until` shows nothing even before the daemon clears it; one
+  timer, for the soonest end of anything shown, publishes rows and states again.
+
+## Your own status (me.rs)
+
+- `Me` (a property) for an app with `availability`; `{}` from the others. `inbox.me/SVC` is
+  published again every minute while followed: a pause or a status can run out meanwhile.
+- "Today" and "This week" (`ends`) are worked out as `inbox.set_status` comes, not from the
+  seconds the pill showed, which may be minutes old.
+- A choice whose emoji is `:name:` (a recent custom one) gets its picture from EmojiFile, asked
+  again on the service's `History("")` while it is missing (the daemon fetches it, then says
+  `History("")`, as for a message's emoji).
+
+## The DND ask (pauses.rs, pause_ask.rs)
+
+- DND comes from the `notify` state (`dnd`, `dnd_from`), followed in the hub (before DND is first
+  read) rather than told, so a restart of either module loses nothing. `dnd_from` "saved" is DND
+  read back from its file as notify starts: it never asks (else every core start under DND
+  would), it only pauses the remembered ones.
+- Ours (`pauses::Ours`: the `until` core set, whether `Me.paused_until` has shown it, whether
+  it was given up) are kept in inbox.json (`paused_for_dnd`) beside the remembered answers
+  (`pause_with_dnd`), so a core restarted meanwhile still undoes them. A pause is given up once
+  Slack shows it changed: longer, shorter or resumed after core saw its own value. Before
+  `Me` shows it, an older value or 0 is the account catching up; 0 at or after its end is a
+  lapse, still ours. Monotonic timers stop in suspend, so renewal goes by the wall clock (12 h
+  before `until`), looked at again on every change of the account (it reconnects after a
+  resume) and at start.
+- DND off resumes every pause still ours (PauseNotifications(0)); one being made right then
+  is resumed once its answer comes. One whose account isn't there stays until it is. Given-up
+  ones are dropped as DND turns on, so they never keep a remembered "pause" from being made.
+  Removing an account forgets its answer, its pause and what was known of it.
+- The toast is notify's own note (`notify.post` with `actions` and `answer_to`, which only a
+  module may pass): its action comes back as `inbox.pause_toast {id, key}`, refused from any
+  client. Closing it without an action leaves the ask open until DND goes off, which takes the
+  note away.
+- saved.rs has one writer task: every change replaces the snapshot it will write next, each
+  write through its own temporary file.

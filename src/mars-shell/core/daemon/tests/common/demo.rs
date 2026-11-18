@@ -3,6 +3,7 @@
     reason = "zbus's interface macro passes on the fake's arguments it ignores"
 )]
 
+use std::fs;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -14,16 +15,37 @@ use mars_core_proto::client::Client;
 use mars_core_proto::mirror::Mirror;
 use serde_json::Value;
 
-use super::{Bus, BusKind, Core, die_with_parent, eventually};
+use super::{Bus, BusKind, Core, die_with_parent, eventually, remove_dir_if_present};
 
 const PUMP_EVERY: Duration = Duration::from_millis(200);
 const MONITOR_SETTLE: Duration = Duration::from_millis(200);
 
+pub const DEMO: StandIn = StandIn {
+    script: "fake_inbox.py",
+    name: "org.mars.Inbox.Demo",
+};
+pub const SLACK: StandIn = StandIn {
+    script: "fake_slack.py",
+    name: "org.mars.Inbox.Slack",
+};
+
+#[derive(Clone, Copy)]
+pub struct StandIn {
+    script: &'static str,
+    name: &'static str,
+}
+
 impl Bus {
     #[must_use]
     pub fn demo(&self) -> Child {
+        self.stand_in(DEMO)
+    }
+
+    #[must_use]
+    pub fn stand_in(&self, stand_in: StandIn) -> Child {
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../mars-legacy/dev/fake_inbox.py");
+            .join("../../../mars-legacy/dev")
+            .join(stand_in.script);
         let mut cmd = Command::new("python3");
         cmd.arg("-I")
             .arg(script)
@@ -33,7 +55,7 @@ impl Bus {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         die_with_parent(&mut cmd);
-        cmd.spawn().expect("python3 fake_inbox.py")
+        cmd.spawn().expect("python3 runs the stand-in daemon")
     }
 }
 
@@ -139,6 +161,10 @@ impl Follow {
 }
 
 pub fn wait_for_demo(rt: &tokio::runtime::Runtime, driver: &zbus::Connection) {
+    wait_for(rt, driver, DEMO);
+}
+
+fn wait_for(rt: &tokio::runtime::Runtime, driver: &zbus::Connection, stand_in: StandIn) {
     eventually(Duration::from_secs(10), || {
         rt.block_on(async {
             let dbus = zbus::fdo::DBusProxy::new(driver).await.unwrap();
@@ -146,7 +172,7 @@ pub fn wait_for_demo(rt: &tokio::runtime::Runtime, driver: &zbus::Connection) {
                 .await
                 .unwrap()
                 .iter()
-                .any(|n| n.as_str() == "org.mars.Inbox.Demo")
+                .any(|n| n.as_str() == stand_in.name)
         })
     });
 }
@@ -154,6 +180,7 @@ pub fn wait_for_demo(rt: &tokio::runtime::Runtime, driver: &zbus::Connection) {
 pub struct Setup {
     pub bus: Bus,
     demo: Child,
+    stand_in: StandIn,
     pub rt: tokio::runtime::Runtime,
     calls: Calls,
     _monitor: zbus::Connection,
@@ -163,8 +190,13 @@ pub struct Setup {
 impl Setup {
     #[must_use]
     pub fn start() -> Setup {
+        Setup::with(DEMO)
+    }
+
+    #[must_use]
+    pub fn with(stand_in: StandIn) -> Setup {
         let bus = Bus::start(BusKind::Session);
-        let demo = bus.demo();
+        let demo = bus.stand_in(stand_in);
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -179,10 +211,11 @@ impl Setup {
                     .build(),
             )
             .unwrap();
-        wait_for_demo(&rt, &driver);
+        wait_for(&rt, &driver, stand_in);
         Setup {
             bus,
             demo,
+            stand_in,
             rt,
             calls,
             _monitor: monitor,
@@ -193,7 +226,7 @@ impl Setup {
     pub fn demo_does(&self, what: &str) {
         self.rt
             .block_on(self.driver.call_method(
-                Some("org.mars.Inbox.Demo"),
+                Some(self.stand_in.name),
                 "/org/mars/Inbox",
                 Some("org.mars.Inbox1"),
                 "Demo",
@@ -212,6 +245,58 @@ impl Setup {
         self.demo.wait().ok();
         std::thread::sleep(MONITOR_SETTLE);
         self.calls.lock().unwrap().clone()
+    }
+}
+
+pub struct Home {
+    pub dir: PathBuf,
+}
+
+impl Home {
+    #[must_use]
+    pub fn new(tag: &str) -> Home {
+        let dir =
+            std::env::temp_dir().join(format!("mars-core-slack-{tag}-{}", std::process::id()));
+        remove_dir_if_present(&dir);
+        fs::create_dir_all(dir.join(".local/bin")).unwrap();
+        fs::write(dir.join(".local/bin/mars-inbox"), "").unwrap();
+        Home { dir }
+    }
+
+    #[must_use]
+    pub fn core(&self, setup: &Setup, observing: bool) -> Core {
+        self.core_of(setup, "inbox", observing)
+    }
+
+    #[must_use]
+    pub fn core_of(&self, setup: &Setup, modules: &str, observing: bool) -> Core {
+        let mut args = vec!["--modules", modules];
+        if observing {
+            args.push("--observe");
+        }
+        let state = self.dir.join(".local/state");
+        Core::start_with(
+            &args,
+            &[
+                ("DBUS_SESSION_BUS_ADDRESS", setup.bus.address.as_str()),
+                ("HOME", self.dir.to_str().unwrap()),
+                ("XDG_STATE_HOME", state.to_str().unwrap()),
+            ],
+        )
+    }
+
+    #[must_use]
+    pub fn saved_inbox(&self) -> Value {
+        fs::read_to_string(self.dir.join(".local/state/mars/inbox.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or(Value::Null)
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        remove_dir_if_present(&self.dir);
     }
 }
 

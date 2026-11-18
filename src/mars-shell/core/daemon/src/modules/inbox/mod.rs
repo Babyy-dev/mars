@@ -1,29 +1,40 @@
 mod account_rows;
 mod accounts;
 mod acting;
+mod availability;
 mod bridge;
 mod bubble;
 mod chat_acts;
 mod chat_lists;
+mod chat_marks;
 mod chats;
 mod chooser;
 mod commands;
 mod conversations;
 mod copy;
 mod daemons;
+mod elsewhere;
 mod hidden_in_all;
 mod look;
 mod mail;
+mod mail_acts;
 mod markup;
+mod me;
 mod message_acts;
+mod pause_ask;
+mod pauses;
 mod places;
 mod reads;
 mod replies;
+mod replies_rows;
+mod saved;
 mod services;
 mod status;
 mod thread;
 mod typing;
 mod view;
+mod watching;
+mod workspaces;
 
 use self::bridge::BridgeError;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -63,8 +74,13 @@ impl Module for Inbox {
             ("inbox.status".into(), Kind::List),
             ("inbox.chats/*".into(), Kind::List),
             ("inbox.thread/*".into(), Kind::List),
+            ("inbox.replies/*".into(), Kind::List),
+            ("inbox.replies_head/*".into(), Kind::State),
             ("inbox.chat/*".into(), Kind::State),
             ("inbox.folders/*".into(), Kind::List),
+            ("inbox.me/*".into(), Kind::State),
+            ("inbox.chat_marks/*".into(), Kind::State),
+            (pause_ask::PAUSE_ASK.into(), Kind::State),
             ("inbox".into(), Kind::Events),
         ]
     }
@@ -114,6 +130,24 @@ enum Tag {
     },
     Folders {
         topic: String,
+        service: String,
+    },
+    Workspaces {
+        service: String,
+    },
+    Availability {
+        service: String,
+    },
+    StatusChoices {
+        service: String,
+    },
+    EmojiFile {
+        service: String,
+        name: String,
+    },
+    Paused {
+        service: String,
+        minutes: u32,
     },
 }
 
@@ -146,6 +180,14 @@ enum Ev {
         answer: Result<Value, BridgeError>,
         reply: Reply,
     },
+    Details {
+        key: ChatKey,
+        answer: Result<Value, BridgeError>,
+        reply: Reply,
+    },
+    PauseToast {
+        id: u32,
+    },
 }
 
 struct Daemon {
@@ -166,6 +208,7 @@ struct Reader {
     tz: TimeZone,
     daemons: BTreeMap<String, Daemon>,
     views: BTreeMap<String, ChatsView>,
+    folder_topics: BTreeMap<String, String>,
     conversations: BTreeMap<ChatKey, Conversation>,
     recent: Vec<RecentChats>,
     recent_at: HashMap<String, Instant>,
@@ -177,6 +220,10 @@ struct Reader {
     typing: BTreeMap<ChatKey, typing::Typing>,
     pending: account_rows::Pending,
     hidden_in_all: BTreeSet<String>,
+    watching: watching::Watching,
+    own: me::OwnStatus,
+    pauses: pauses::Pauses,
+    writer: saved::Writer,
 }
 
 fn now_s() -> i64 {
@@ -189,6 +236,9 @@ fn obj(v: &Value) -> Option<Map<String, Value>> {
 
 impl Reader {
     fn new(ctx: Ctx, conn: Connection, tx: mpsc::UnboundedSender<Ev>) -> Reader {
+        let saved = saved::load();
+        let pauses = pauses::Pauses::new(&ctx.hub, saved.pause_with_dnd, saved.paused_for_dnd);
+        let writer = saved::Writer::start(&ctx);
         Reader {
             ctx,
             conn,
@@ -196,6 +246,7 @@ impl Reader {
             tz: TimeZone::system(),
             daemons: BTreeMap::new(),
             views: BTreeMap::new(),
+            folder_topics: BTreeMap::new(),
             conversations: BTreeMap::new(),
             recent: Vec::new(),
             recent_at: HashMap::new(),
@@ -206,7 +257,11 @@ impl Reader {
             maps: places::Maps::new(),
             typing: BTreeMap::new(),
             pending: account_rows::Pending::default(),
-            hidden_in_all: hidden_in_all::load(),
+            hidden_in_all: saved.hidden_in_all,
+            watching: watching::Watching::default(),
+            own: me::OwnStatus::default(),
+            pauses,
+            writer,
         }
     }
 
@@ -253,6 +308,10 @@ impl Reader {
         due.extend(self.status_at);
         due.extend(self.typing_due());
         due.extend(self.pending.next_due());
+        due.extend(self.pending.workspaces.next_due());
+        due.extend(self.watching.next_due());
+        due.extend(self.own.next_due());
+        due.extend(self.pauses.next_due());
         due.into_iter().min()
     }
 
@@ -260,7 +319,12 @@ impl Reader {
         let now = Instant::now();
         self.ask_recent_due(now);
         self.accounts_tick(now);
+        self.ask_missing_workspaces(now);
         self.take_typing_back(now);
+        self.tell_watches_due(now);
+        self.expire_due(now);
+        self.me_tick(now);
+        self.renew_pauses_due(now);
         let due: Vec<String> = self
             .views
             .iter()
@@ -295,6 +359,7 @@ impl Reader {
             self.status_at = None;
             return;
         }
+        self.ask_workspaces_on_show();
         for name in self.status_services() {
             self.load_status(&name);
         }

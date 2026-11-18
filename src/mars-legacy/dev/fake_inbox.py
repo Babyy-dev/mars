@@ -91,7 +91,13 @@ if len(sys.argv) > 2 and sys.argv[1] == "do":
     conn.call_sync(NAME, PATH, IFACE, "Demo", GLib.Variant("(s)", (sys.argv[2],)), None, 0, 5000, None)
     sys.exit(0)
 
-now = int(time.time())
+def clock():
+    t = time.localtime()
+    since_midnight = t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec
+    return int(time.time()) + max(0, 7201 - since_midnight)
+
+
+now = clock()
 V = GLib.Variant
 def chat_v(c): return {"id": V("s", c["id"]), "name": V("s", c["name"]), "group": V("b", c["group"]), "unread": V("u", c["unread"]),
                        "ts": V("x", c["ts"]), "last": V("s", c["last"]), "muted": V("b", c["muted"]), "archived": V("b", c.get("archived", False)), "picture": V("s", ""),
@@ -210,11 +216,11 @@ def demo(what):
     elif what == "connect": state.update(State="connected", PairingCode=""); changed("State", "PairingCode")
     elif what == "connecting": state.update(State="connecting", PairingCode=""); changed("State", "PairingCode")
     elif what == "logout": state.update(State="logged-out", PairingCode=""); changed("State")
-    elif what == "ring": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="ringing", incoming=True, since=int(time.time()))
-    elif what == "calling": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="calling", since=int(time.time()))
-    elif what == "active": set_call(**(state["call"] | {"state": "active", "since": int(time.time()) - 133}))
+    elif what == "ring": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="ringing", incoming=True, since=clock())
+    elif what == "calling": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="calling", since=clock())
+    elif what == "active": set_call(**(state["call"] | {"state": "active", "since": clock() - 133}))
     elif what == "endcall": set_call()
-    elif what == "message": add("asha@demo", m(int(time.time()), "Asha Rao", False, 0, "And bring the good coffee ☕"))
+    elif what == "message": add("asha@demo", m(clock(), "Asha Rao", False, 0, "And bring the good coffee ☕"))
     elif what == "edit": mm = MSGS["asha@demo"][-1]; mm["text"] += " (edited)"; emit("Message", "(sa{sv})", "asha@demo", msg_v(mm))
     elif what == "delete": mm = MSGS["asha@demo"].pop(); emit("Deleted", "(ss)", "asha@demo", mm["id"])
     elif what == "open": emit("Open", "(s)", "asha@demo")
@@ -258,7 +264,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
             MSGS[a[0]].remove(mm); emit("Deleted", "(ss)", a[0], a[1])
     elif method == "Forward":
         mm = next(x for x in MSGS[a[0]] if x["id"] == a[1]); mid = f"w{int(time.time() * 1000)}"
-        add(a[2], dict(mm, id=mid, sender="", name="", me=True, ts=int(time.time()), status=1)); out = V("(s)", (mid,))
+        add(a[2], dict(mm, id=mid, sender="", name="", me=True, ts=clock(), status=1)); out = V("(s)", (mid,))
     elif method == "Search":
         q = a[1].lower()
         hits = [(cid, x) for cid, xs in MSGS.items() if cid != STATUS and (not a[0] or cid == a[0]) for x in xs if q in x["text"].lower()]
@@ -277,7 +283,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
                              "SendPlace": ("location", "Location", {})}[method]
         if method == "SendPlace":
             extra = {"latitude": a[1], "longitude": a[2], "title": a[3]}
-        add(a[0], dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind=kind, text=text, status=1, **extra))
+        add(a[0], dict(id=mid, sender="", name="", me=True, ts=clock(), kind=kind, text=text, status=1, **extra))
         out = V("(s)", (mid,))
     elif method == "ChatInfo":
         c = chat(a[0])
@@ -300,7 +306,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         mid = f"s{int(time.time() * 1000)}"
         q = next((x["text"] for x in MSGS[a[0]] if x["id"] == a[2]), "")
         # (after a while, as the real one: it's on the bus once WhatsApp has taken it)
-        GLib.timeout_add(SEND_MS, lambda c=a[0], d=dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind="text",
+        GLib.timeout_add(SEND_MS, lambda c=a[0], d=dict(id=mid, sender="", name="", me=True, ts=clock(), kind="text",
                                                          text=a[1], status=1, quoted=q): add(c, d) and False)
         def tick(status, cid=a[0]):  # (kept, so the chat opened again shows it too)
             sent = next((x for x in MSGS[cid] if x["id"] == mid), None)
@@ -313,7 +319,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         out = V("(s)", (mid,))
     elif method == "SendFile":
         mid = f"f{int(time.time() * 1000)}"
-        add(a[0], dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind="image", text=("Photo: " + a[2]) if a[2] else "Photo", status=1, media=a[1]))
+        add(a[0], dict(id=mid, sender="", name="", me=True, ts=clock(), kind="image", text=("Photo: " + a[2]) if a[2] else "Photo", status=1, media=a[1]))
         out = V("(s)", (mid,))
     elif method == "MuteStatus":
         (MUTED.add if a[1] else MUTED.discard)(a[0])
@@ -332,12 +338,12 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         emit("Message", "(sa{sv})", STATUS, msg_v(mm))
     elif method == "PostStatus":
         mid = f"st{int(time.time() * 1000)}"
-        add_status = dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind="text", text=a[0], background=f"#{a[1]:06x}")
+        add_status = dict(id=mid, sender="", name="", me=True, ts=clock(), kind="text", text=a[0], background=f"#{a[1]:06x}")
         MSGS[STATUS].append(add_status); emit("Message", "(sa{sv})", STATUS, msg_v(add_status))
         out = V("(s)", (mid,))
     elif method == "PostStatusFile":
         mid = f"st{int(time.time() * 1000)}"
-        add_status = dict(id=mid, sender="", name="", me=True, ts=int(time.time()), kind="image", text=a[1], media=a[0])
+        add_status = dict(id=mid, sender="", name="", me=True, ts=clock(), kind="image", text=a[1], media=a[0])
         MSGS[STATUS].append(add_status); emit("Message", "(sa{sv})", STATUS, msg_v(add_status))
         out = V("(s)", (mid,))
     elif method == "DeleteStatus":
@@ -345,12 +351,12 @@ def on_call(_c, _s, _p, _i, method, params, inv):
     elif method == "MessageInfo":
         out = V("(a(ssxxx))", ([("asha@demo", "Asha Rao", now - 2000, now - 1900, 0), ("bo@demo", "Bo Lindqvist", now - 2500, now - 2400, 0)],))
     elif method == "StartCall":
-        c = chat(a[0]); set_call(id="c2", chat=c["id"], name=c["name"], state="calling", since=int(time.time()))
+        c = chat(a[0]); set_call(id="c2", chat=c["id"], name=c["name"], state="calling", since=clock())
         GLib.timeout_add(2500, lambda: state["call"] and set_call(**(state["call"] | {"state": "connecting"})) or False)
-        GLib.timeout_add(4000, lambda: state["call"] and set_call(**(state["call"] | {"state": "active", "since": int(time.time())})) or False)
+        GLib.timeout_add(4000, lambda: state["call"] and set_call(**(state["call"] | {"state": "active", "since": clock()})) or False)
     elif method == "Answer":
         set_call(**(state["call"] | {"state": "connecting"}))
-        GLib.timeout_add(1200, lambda: state["call"] and set_call(**(state["call"] | {"state": "active", "since": int(time.time())})) or False)
+        GLib.timeout_add(1200, lambda: state["call"] and set_call(**(state["call"] | {"state": "active", "since": clock()})) or False)
     elif method == "HangUp": set_call()
     elif method == "Mute": set_call(**(state["call"] | {"muted": a[0]}))
     elif method == "Logout": demo("logout")

@@ -1,15 +1,19 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::chats::ChatKey;
 use super::thread::{self, Call, Thread};
-use super::{Reader, Tag, look, now_s, obj};
+use super::{Reader, Tag, look, now_s, obj, replies_rows};
 use crate::modules::vpn::model::truthy;
 
 const PINS_WAIT: Duration = Duration::from_millis(400);
 const VIEWING_EVERY: Duration = Duration::from_secs(20);
+const THREAD: &str = "inbox.thread/";
+const REPLIES: &str = "inbox.replies/";
+const REPLIES_HEAD: &str = "inbox.replies_head/";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
@@ -36,6 +40,25 @@ fn unknown_chat(id: &str) -> Map<String, Value> {
     json!({"id": id}).as_object().cloned().unwrap_or_default()
 }
 
+pub(super) fn waiting_model(key: &ChatKey, tz: TimeZone) -> Thread {
+    let mut model = Thread::new(unknown_chat(&key.chat), tz);
+    model.parent.clone_from(&key.parent);
+    model
+}
+
+pub(super) fn conversation_key(topic: &str, args: &[String]) -> Option<ChatKey> {
+    let replies = topic.starts_with(REPLIES) || topic.starts_with(REPLIES_HEAD);
+    match args {
+        [service, chat, parent, ..] if replies => Some(ChatKey {
+            service: service.clone(),
+            chat: chat.clone(),
+            parent: parent.clone(),
+        }),
+        [service, chat, ..] if !replies => Some(ChatKey::of_chat(service, chat)),
+        _ => None,
+    }
+}
+
 pub(super) fn forum_topic(topic: &str) -> Option<i64> {
     let rest = topic.strip_prefix("inbox.thread/")?;
     rest.splitn(3, '/').nth(2)?.parse().ok()
@@ -46,33 +69,33 @@ fn str_arg(args: &[Value], index: usize) -> &str {
 }
 
 impl Reader {
-    pub(super) fn follow_conversation(&mut self, topic: &str, service: &str, chat: &str) {
-        let key = ChatKey {
-            service: service.to_string(),
-            chat: chat.to_string(),
-        };
+    pub(super) fn follow_conversation(&mut self, topic: &str, key: &ChatKey) {
+        let head = self.held_parent(key);
         let tz = self.tz.clone();
         let conversation = self
             .conversations
             .entry(key.clone())
             .or_insert_with(|| Conversation {
-                model: Thread::new(unknown_chat(chat), tz),
+                model: waiting_model(key, tz),
                 topics: BTreeSet::new(),
                 phase: Phase::Waiting,
                 pins_at: None,
                 viewing_at: None,
             });
         conversation.topics.insert(topic.to_string());
+        if let Some(head) = head.filter(|_| !conversation.is_open()) {
+            conversation.model.set_head(head);
+        }
         if let Some(forum) = forum_topic(topic) {
             self.ask(
-                service,
+                &key.service,
                 "ViewingTopic",
-                vec![chat.into(), forum.into()],
+                vec![key.chat.clone().into(), forum.into()],
                 Tag::Told,
             );
         }
-        self.publish_conversation(&key);
-        self.open_conversation(&key);
+        self.publish_conversation(key);
+        self.open_conversation(key);
     }
 
     pub(super) fn open_conversation(&mut self, key: &ChatKey) {
@@ -111,7 +134,7 @@ impl Reader {
                 .unwrap_or_default()
         });
         let mut model = Thread::new(chat, tz);
-        model.unfetchable_from(&conversation.model);
+        model.carry_over(&conversation.model);
         model.account = account;
         conversation.model = model;
         conversation.model.open();
@@ -149,26 +172,32 @@ impl Reader {
     }
 
     fn make_call(&self, key: &ChatKey, call: Call) {
-        let (service, chat) = (key.service.as_str(), key.chat.clone());
+        let (service, chat) = (key.service.as_str(), Value::from(key.chat.as_str()));
+        let parent = Value::from(key.parent.as_str());
+        let replies = key.is_replies();
         match call {
             Call::Messages {
                 serial,
                 before,
                 kind,
-            } => self.ask(
-                service,
-                "ListMessages",
-                vec![chat.into(), before.into(), thread::PAGE.into()],
-                Tag::Page {
+            } => {
+                let (method, mut args) = if replies {
+                    ("ListReplies", vec![chat, parent])
+                } else {
+                    ("ListMessages", vec![chat])
+                };
+                args.extend([before.into(), thread::PAGE.into()]);
+                let tag = Tag::Page {
                     key: key.clone(),
                     serial,
                     kind,
-                },
-            ),
+                };
+                self.ask(service, method, args, tag);
+            }
             Call::Pins { serial } => self.ask(
                 service,
                 "Pins",
-                vec![chat.into()],
+                vec![chat],
                 Tag::Pins {
                     key: key.clone(),
                     serial,
@@ -177,7 +206,7 @@ impl Reader {
             Call::Media { serial, id, made } => self.ask(
                 service,
                 "Media",
-                vec![chat.into(), id.clone().into()],
+                vec![chat, id.clone().into()],
                 Tag::Media {
                     key: key.clone(),
                     serial,
@@ -185,14 +214,53 @@ impl Reader {
                     made,
                 },
             ),
-            Call::Viewing(attended) => {
-                let on_screen = if attended { chat } else { String::new() };
-                self.ask(service, "Viewing", vec![on_screen.into()], Tag::Told);
+            Call::Viewing(true) if replies => {
+                self.ask(service, "ViewingReplies", vec![chat, parent], Tag::Told);
             }
-            Call::MoreHistory => self.ask(service, "MoreHistory", vec![chat.into()], Tag::Told),
-            Call::MarkRead => self.ask(service, "MarkRead", vec![chat.into()], Tag::Told),
+            Call::Viewing(false) if replies => self.tell_no_replies_viewed(service),
+            Call::Viewing(attended) => {
+                let on_screen = if attended { chat } else { "".into() };
+                self.ask(service, "Viewing", vec![on_screen], Tag::Told);
+            }
+            Call::MoreHistory => self.ask(service, "MoreHistory", vec![chat], Tag::Told),
+            Call::MarkRead if replies => {
+                self.ask(service, "MarkRepliesRead", vec![chat, parent], Tag::Told);
+            }
+            Call::MarkRead => self.ask(service, "MarkRead", vec![chat], Tag::Told),
             Call::MapTiles { .. } => {}
         }
+    }
+
+    pub(super) fn tell_no_replies_viewed(&self, service: &str) {
+        self.ask(
+            service,
+            "ViewingReplies",
+            vec!["".into(), "".into()],
+            Tag::Told,
+        );
+    }
+
+    fn held_parent(&self, key: &ChatKey) -> Option<Map<String, Value>> {
+        if !key.is_replies() {
+            return None;
+        }
+        let own = ChatKey::of_chat(&key.service, &key.chat);
+        if let Some(held) = self
+            .conversations
+            .get(&own)
+            .and_then(|c| c.model.held(&key.parent))
+        {
+            return Some(held.clone());
+        }
+        let newest =
+            |m: &&Map<String, Value>| (look::int(m.get("last_reply")), look::int(m.get("replies")));
+        self.conversations
+            .iter()
+            .filter(|(other, _)| other.service == key.service && !other.is_replies())
+            .filter_map(|(_, c)| c.model.held(&key.parent))
+            .filter(|m| look::text(m, "origin") == key.chat)
+            .max_by_key(newest)
+            .cloned()
     }
 
     pub(super) fn publish_conversation(&self, key: &ChatKey) {
@@ -201,7 +269,7 @@ impl Reader {
         };
         let now = now_s();
         for topic in &conversation.topics {
-            if topic.starts_with("inbox.thread/") {
+            if topic.starts_with(THREAD) || topic.starts_with(REPLIES) {
                 let rows = if conversation.is_open() {
                     conversation.model.rows(now, &self.maps, forum_topic(topic))
                 } else {
@@ -210,10 +278,17 @@ impl Reader {
                 self.ctx.list(topic, rows);
                 continue;
             }
-            let mut state = conversation.model.state();
-            state["calls"] = (look::app_of(&key.service).calls
-                && !truthy(conversation.model.chat.get("group")))
-            .into();
+            let mut state = if topic.starts_with(REPLIES_HEAD) {
+                conversation.model.replies_state()
+            } else {
+                let app = look::app_of(&key.service);
+                let mut state = conversation.model.state();
+                state["calls"] =
+                    (app.calls && !truthy(conversation.model.chat.get("group"))).into();
+                state["replies"] = app.replies.into();
+                self.dress_chat_state(key, &conversation.model.chat, &mut state);
+                state
+            };
             if !conversation.is_open() {
                 state["loading"] = true.into();
                 let waiting = if self.daemons.contains_key(&key.service) {
@@ -229,31 +304,64 @@ impl Reader {
 
     pub(super) fn conversation_signal(&mut self, service: &str, name: &str, args: &[Value]) {
         match name {
-            "Message" | "Deleted" | "Status" | "Activity" | "Presence" | "Progress" => {
-                let key = ChatKey {
-                    service: service.to_string(),
-                    chat: str_arg(args, 0).to_string(),
-                };
-                self.open_conversation_signal(&key, name, args);
+            "Message" => {
+                for key in self.message_keys(service, args) {
+                    self.open_conversation_signal(&key, name, args);
+                }
+            }
+            "Deleted" | "Status" | "Activity" | "Presence" | "Progress" => {
+                for key in self.keys_of_chat(service, str_arg(args, 0)) {
+                    self.open_conversation_signal(&key, name, args);
+                }
             }
             "History" => self.history_reached(service, str_arg(args, 0)),
             "ChatChanged" => {
-                let key = ChatKey {
-                    service: service.to_string(),
-                    chat: args
-                        .first()
-                        .and_then(|c| c.get("id"))
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_string(),
+                let chat = args
+                    .first()
+                    .and_then(|c| c.get("id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let key = ChatKey::of_chat(service, chat);
+                let Some(conversation) = self.conversations.get_mut(&key).filter(|c| c.is_open())
+                else {
+                    return;
                 };
-                if let Some(conversation) = self.conversations.get_mut(&key).filter(|c| c.is_open())
-                {
-                    conversation.pins_at = Some(Instant::now() + PINS_WAIT);
+                conversation.pins_at = Some(Instant::now() + PINS_WAIT);
+                let changed = args
+                    .first()
+                    .and_then(Value::as_object)
+                    .is_some_and(|chat| conversation.model.chat_changed(chat));
+                if changed {
+                    self.publish_conversation(&key);
                 }
             }
             _ => {}
         }
+    }
+
+    fn keys_of_chat(&self, service: &str, chat: &str) -> Vec<ChatKey> {
+        self.conversations
+            .keys()
+            .filter(|k| k.service == service && k.chat == chat)
+            .cloned()
+            .collect()
+    }
+
+    fn message_keys(&self, service: &str, args: &[Value]) -> Vec<ChatKey> {
+        let chat = str_arg(args, 0);
+        let Some(message) = args.get(1).and_then(Value::as_object) else {
+            return Vec::new();
+        };
+        let parent = replies_rows::parent_of(message);
+        let in_chat = parent.is_empty() || truthy(message.get("in_chat"));
+        let id = look::text(message, "id");
+        self.keys_of_chat(service, chat)
+            .into_iter()
+            .filter(|k| match k.parent.as_str() {
+                "" => in_chat,
+                of => of == parent || (parent.is_empty() && of == id),
+            })
+            .collect()
     }
 
     fn open_conversation_signal(&mut self, key: &ChatKey, name: &str, args: &[Value]) {

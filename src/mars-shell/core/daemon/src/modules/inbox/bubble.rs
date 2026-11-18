@@ -347,8 +347,22 @@ fn words_shown(m: &Map<String, Value>, card: Card) -> String {
     }
 }
 
+fn yours(m: &Map<String, Value>) -> Vec<String> {
+    let answered = strings(m, "yours");
+    let yours = if answered.is_empty() {
+        vec![text(m, "reacted").to_string()]
+    } else {
+        answered
+    };
+    yours
+        .iter()
+        .map(|emoji| markup::emoji_style(emoji))
+        .collect()
+}
+
 pub(super) fn reaction_pills(m: &Map<String, Value>) -> Vec<Value> {
-    let mine = markup::emoji_style(text(m, "reacted"));
+    let mine = yours(m);
+    let custom = markup::custom_emoji(m);
     let mut counts: Vec<(String, u64)> = Vec::new();
     let mut said: Vec<(String, u64)> = Vec::new();
     for word in py::split(text(m, "reactions")) {
@@ -366,7 +380,13 @@ pub(super) fn reaction_pills(m: &Map<String, Value>) -> Vec<Value> {
     }
     counts
         .into_iter()
-        .map(|(emoji, count)| json!({"mine": emoji == mine, "emoji": emoji, "count": count}))
+        .map(|(emoji, count)| {
+            let mut pill = json!({"mine": mine.contains(&emoji), "emoji": emoji, "count": count});
+            if let Some(found) = custom.iter().find(|e| e.name == emoji) {
+                pill["picture"] = found.picture.clone().into();
+            }
+            pill
+        })
         .collect()
 }
 
@@ -495,7 +515,7 @@ fn words_fields(m: &Map<String, Value>, card: Card, mine: bool, out: &mut Map<St
     let rich = if words.is_empty() {
         String::new()
     } else {
-        markup::markup(&words, &strings(m, "mentions"))
+        markup::message_rich(&words, m)
     };
     out.insert("rich".into(), rich.into());
     if card == Card::Played {

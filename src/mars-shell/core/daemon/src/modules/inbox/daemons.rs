@@ -20,6 +20,7 @@ use crate::util::send_if_listening;
 
 const PREFIX: &str = "org.mars.Inbox.";
 const DEMO: &str = "org.mars.Inbox.Demo";
+const NOTIFY: &str = "notify";
 const UNTIL_MIDNIGHT_UNKNOWN: Duration = Duration::from_hours(1);
 const OWNER_CHANGES_QUEUED: usize = 256;
 const PROPERTY_CHANGES_QUEUED: usize = 1024;
@@ -78,6 +79,7 @@ impl Discovery {
     fn add(&mut self, reader: &mut Reader, bus: String, owner: String) {
         self.generation += 1;
         let name = bus[PREFIX.len()..].to_string();
+        reader.watching.forget(&name);
         reader.daemons.insert(
             name.clone(),
             Daemon {
@@ -114,6 +116,7 @@ impl Discovery {
         let short = name[PREFIX.len()..].to_string();
         if new.is_empty() {
             if reader.daemons.remove(&short).is_some() {
+                reader.watching.forget(&short);
                 reader.service_changed(&short, Presence::Gone);
             }
         } else {
@@ -204,6 +207,8 @@ impl Reader {
                 answer,
                 reply,
             } => self.acted(acted, answer, reply),
+            Ev::Details { key, answer, reply } => self.details_came(&key, answer, reply),
+            Ev::PauseToast { id } => self.pause_toast_posted(id),
         }
     }
 }
@@ -254,6 +259,7 @@ async fn sleep_until(at: Option<Instant>) {
 pub(super) async fn run(ctx: Ctx) -> anyhow::Result<()> {
     let conn = Connection::session().await?;
     let (tx, mut rx) = mpsc::unbounded_channel::<Ev>();
+    let mut dnd = ctx.hub.follow(&[NOTIFY]);
     let mut reader = Reader::new(ctx.clone(), conn.clone(), tx);
     let mut discovery = Discovery {
         show_demo: ctx.opts.profile != Profile::Live,
@@ -261,6 +267,7 @@ pub(super) async fn run(ctx: Ctx) -> anyhow::Result<()> {
     };
     reader.publish_services();
     reader.publish_recent();
+    reader.publish_pause_ask();
     reader.ctx.list("inbox.status", Vec::new());
     let mut streams = Streams::subscribe(&conn).await?;
     for name in zbus::fdo::DBusProxy::new(&conn).await?.list_names().await? {
@@ -298,6 +305,8 @@ pub(super) async fn run(ctx: Ctx) -> anyhow::Result<()> {
                 reader.window_shown_changed(shown);
             }
             cmd = ctx.cmd() => reader.command(cmd),
+            _ = dnd.changed_topics() => reader.dnd_changed(),
         }
+        reader.follow_watches();
     }
 }

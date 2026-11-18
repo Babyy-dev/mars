@@ -47,7 +47,25 @@ impl Service {
         self.text("Account")
     }
 
+    pub(super) fn title(&self) -> String {
+        self.text("Title")
+    }
+
+    pub(super) fn picture(&self) -> String {
+        self.text("Picture")
+    }
+
+    pub(super) fn title_or_app(&self) -> String {
+        Some(self.title())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| look::app_name(&self.name))
+    }
+
     pub(super) fn shown_name(&self, among: &[&Service]) -> String {
+        let title = self.title();
+        if !title.is_empty() {
+            return title;
+        }
         let app = look::app_of(&self.name);
         let twins = if app.name.is_empty() {
             0

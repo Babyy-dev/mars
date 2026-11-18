@@ -10,6 +10,21 @@ use crate::modules::vpn::model::truthy;
 pub(super) struct ChatKey {
     pub service: String,
     pub chat: String,
+    pub parent: String,
+}
+
+impl ChatKey {
+    pub(super) fn of_chat(service: &str, chat: &str) -> ChatKey {
+        ChatKey {
+            service: service.to_string(),
+            chat: chat.to_string(),
+            parent: String::new(),
+        }
+    }
+
+    pub(super) fn is_replies(&self) -> bool {
+        !self.parent.is_empty()
+    }
 }
 
 pub(super) type Chat = Map<String, Value>;
@@ -19,10 +34,7 @@ pub(super) const ALL: &str = "all";
 pub(super) const CONNECTED: &str = "connected";
 
 pub(super) fn key(chat: &Chat) -> ChatKey {
-    ChatKey {
-        service: text(chat, "service").to_string(),
-        chat: text(chat, "id").to_string(),
-    }
+    ChatKey::of_chat(text(chat, "service"), text(chat, "id"))
 }
 
 pub(super) fn view_includes(view: &str, service: &str, hidden_in_all: &BTreeSet<String>) -> bool {
@@ -400,9 +412,16 @@ pub(super) fn views(
                 .map(|s| s.unread())
                 .sum()
         };
+        let app = look::app_of(view);
+        let picture = services
+            .iter()
+            .find(|s| s.name == view)
+            .map(|s| s.picture())
+            .unwrap_or_default();
         Some(
-            json!({"view": view, "glyph": glyph, "tint": look::app_of(view).tint, "name": name(view), "unread": if n != 0 { n.to_string() } else { String::new() },
-                    "current": view == current, "in_all": !hidden_in_all.contains(view)}),
+            json!({"view": view, "glyph": glyph, "tint": app.tint, "name": name(view), "unread": if n != 0 { n.to_string() } else { String::new() },
+                    "current": view == current, "in_all": !hidden_in_all.contains(view), "finds": app.is_mail(), "compose": app.is_mail(),
+                    "picture": picture, "replies": app.replies, "availability": app.availability, "pauses": app.pauses}),
         )
     };
     let mut out = vec![line(YOU, look::GLYPH_FOR_YOU), line(ALL, look::GLYPH_ALL)];
@@ -515,10 +534,7 @@ mod goldens {
         }
         for (k, row) in c["rows"].as_object().unwrap() {
             let (service, chat) = k.split_once('/').unwrap();
-            let key = ChatKey {
-                service: service.into(),
-                chat: chat.into(),
-            };
+            let key = ChatKey::of_chat(service, chat);
             assert_eq!(
                 l.chat(&key).map(|c| Value::Object(c.clone())).as_ref(),
                 Some(row)

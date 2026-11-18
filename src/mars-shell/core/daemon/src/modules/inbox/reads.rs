@@ -13,6 +13,7 @@ use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
 const FIND_MOST: u32 = 60;
+const PEOPLE_MOST: u32 = 8;
 const STARRED_MOST: u32 = 200;
 const NO_TIME: &str = "\u{2014}";
 const LENGTHS: [(i64, &str); 4] = [
@@ -296,12 +297,31 @@ fn starred_rows(
         .collect()
 }
 
+fn people_rows(answer: &Value) -> Value {
+    let people = answer
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|person| {
+            let name = person.get(0)?.as_str()?;
+            let address = person.get(1)?.as_str()?;
+            let line = if name.is_empty() || name == address {
+                address.to_string()
+            } else {
+                format!("{name} <{address}>")
+            };
+            Some(json!({"name": name, "address": address, "line": line}))
+        })
+        .take(PEOPLE_MOST as usize);
+    Value::Array(people.collect())
+}
+
 struct ReadCall {
     method: &'static str,
     args: Vec<Value>,
 }
 
-fn failed(why: &BridgeError) -> CmdError {
+pub(super) fn failed(why: &BridgeError) -> CmdError {
     CmdError::new("failed", why.to_string())
 }
 
@@ -312,6 +332,8 @@ impl Reader {
             "inbox.message_info" => self.message_info(cmd),
             "inbox.starred" => self.starred(cmd),
             "inbox.chat_info" => self.chat_info(cmd),
+            "inbox.draft" => self.draft(cmd),
+            "inbox.people" => self.people(cmd),
             other => cmd
                 .reply
                 .err(CmdError::unknown(format!("no command {other}"))),
@@ -322,6 +344,9 @@ impl Reader {
     where
         F: FnOnce(Value) -> Value + Send + 'static,
     {
+        if let Err(refused) = bridge::gate(call.method, self.ctx.acting()) {
+            return reply.err(refused);
+        }
         let Some(bus) = self.bus_of(service) else {
             return reply.err(CmdError::not_found(format!("no inbox service {service}")));
         };
@@ -375,6 +400,9 @@ impl Reader {
 
     fn chat_info(&self, cmd: Cmd) {
         let key = arg_key(&cmd);
+        if look::app_of(&key.service).availability {
+            return self.chat_info_watched(cmd);
+        }
         let known = self
             .conversations
             .get(&key)
@@ -390,6 +418,24 @@ impl Reader {
             let info = answer.as_object().cloned().unwrap_or_default();
             details(&info, &known, &tz)
         });
+    }
+
+    fn draft(&self, cmd: Cmd) {
+        let key = arg_key(&cmd);
+        let call = ReadCall {
+            method: "Draft",
+            args: vec![key.chat.into()],
+        };
+        self.answer_shaped(cmd.reply, &key.service, call, |draft| draft);
+    }
+
+    fn people(&self, cmd: Cmd) {
+        let service = arg(&cmd, "service");
+        let call = ReadCall {
+            method: "People",
+            args: vec![arg(&cmd, "query").into(), PEOPLE_MOST.into()],
+        };
+        self.answer_shaped(cmd.reply, &service, call, |answer| people_rows(&answer));
     }
 
     fn chat_names(&self) -> HashMap<(String, String), String> {

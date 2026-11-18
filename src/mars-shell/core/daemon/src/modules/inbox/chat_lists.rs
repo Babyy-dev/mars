@@ -5,7 +5,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::chats::{self, Chat, ChatList, Item, Shown, Vacancy, key};
-use super::{Reader, Tag, look, now_s};
+use super::{Reader, Tag, availability, look, now_s};
 use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
@@ -20,6 +20,7 @@ pub(super) enum WindowFilter {
     Archived,
     Search(String),
     Folder(u32),
+    Find(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,16 +43,24 @@ impl Spec {
             Some(n) => n.parse().ok().filter(|n| *n > 0)?,
             None => WINDOW_PAGE,
         };
-        let filter = match (args.get(2).map(String::as_str), args.get(3)) {
+        let rest = args
+            .get(3..)
+            .filter(|rest| !rest.is_empty())
+            .map(|rest| rest.join("/"));
+        let filter = match (args.get(2).map(String::as_str), rest.as_ref()) {
             (None, _) => WindowFilter::Everything,
             (Some("archived"), None) => WindowFilter::Archived,
-            (Some("search"), Some(query)) if args.len() == 4 => match py::strip(query) {
+            (Some("search"), Some(query)) => match py::strip(query) {
                 "" => WindowFilter::Everything,
                 query => WindowFilter::Search(query.to_string()),
             },
             (Some("folder"), Some(folder)) if args.len() == 4 => match folder.parse().ok()? {
                 0 => WindowFilter::Everything,
                 folder => WindowFilter::Folder(folder),
+            },
+            (Some("find"), Some(query)) if is_account(&view) => match py::strip(query) {
+                "" => WindowFilter::Everything,
+                query => WindowFilter::Find(query.to_string()),
             },
             _ => return None,
         };
@@ -60,6 +69,15 @@ impl Spec {
             limit,
             filter,
         })
+    }
+
+    fn mixes_accounts(&self) -> bool {
+        match self {
+            Spec::Peek => true,
+            Spec::Window { view, filter, .. } => {
+                !is_account(view) && *filter == WindowFilter::Everything
+            }
+        }
     }
 
     fn limit(&self) -> u32 {
@@ -201,6 +219,9 @@ impl Reader {
         let Some(v) = self.views.get_mut(topic) else {
             return;
         };
+        if v.spec.mixes_accounts() {
+            v.gathered.retain(look::shown_beyond_its_account);
+        }
         let filled = match &v.spec {
             Spec::Peek => {
                 v.list.show(Shown::Flat(chats::peek_sort(&v.gathered)));
@@ -212,7 +233,7 @@ impl Reader {
             }
             Spec::Window { view, filter, .. } => {
                 let query = match filter {
-                    WindowFilter::Search(query) => query.as_str(),
+                    WindowFilter::Search(query) | WindowFilter::Find(query) => query.as_str(),
                     _ => "",
                 };
                 let archived = *filter == WindowFilter::Archived;
@@ -237,7 +258,7 @@ impl Reader {
             return;
         };
         let now = now_s();
-        let mut rows = Vec::new();
+        let mut rows: Vec<Value> = self.you_row(&v.spec).into_iter().collect();
         for item in v.list.items() {
             match item {
                 Item::Heading(h) => {
@@ -245,7 +266,17 @@ impl Reader {
                 }
                 Item::Chat(k) => {
                     if let Some(chat) = v.list.chat(k) {
-                        rows.push(chat_row(chat, filled.badges, now, &self.tz));
+                        let mut row = chat_row(chat, filled.badges, now, &self.tz);
+                        if filled.badges {
+                            self.badge_picture(&mut row, &k.service);
+                        }
+                        if let (Some(a), Some(fields)) = (
+                            self.chat_availability(&k.service, chat),
+                            row.as_object_mut(),
+                        ) {
+                            availability::dress(fields, &a, now);
+                        }
+                        rows.push(row);
                     }
                 }
             }
@@ -268,6 +299,17 @@ impl Reader {
         self.ctx.list(topic, rows);
     }
 
+    fn badge_picture(&self, row: &mut Value, service: &str) {
+        let picture = self
+            .daemons
+            .get(service)
+            .map(|d| d.service.picture())
+            .unwrap_or_default();
+        if !picture.is_empty() {
+            row["badge_picture"] = picture.into();
+        }
+    }
+
     pub(super) fn chat_changed(&mut self, chat: &Chat) {
         let k = key(chat);
         for topic in self.topic_names() {
@@ -282,7 +324,11 @@ impl Reader {
                     }
                 }
             }
-            if v.spec != Spec::Peek {
+            if v.spec.mixes_accounts() && !look::shown_beyond_its_account(chat) {
+                if v.list.has(&k) {
+                    self.load(&topic);
+                }
+            } else if v.spec != Spec::Peek {
                 self.window_chat_changed(&topic, chat);
             } else if truthy(chat.get("archived")) || !v.list.update(chat.clone()) {
                 self.load(&topic);
@@ -298,6 +344,12 @@ impl Reader {
         let Spec::Window { view, filter, .. } = &v.spec else {
             return;
         };
+        if kept_as_answered(filter, &k.service) {
+            if v.list.has(k) && v.list.update(chat.clone()) {
+                self.publish_view(topic);
+            }
+            return;
+        }
         let archived = truthy(chat.get("archived"));
         let searching = matches!(filter, WindowFilter::Search(_));
         if archived != (*filter == WindowFilter::Archived) {
@@ -339,8 +391,21 @@ fn chats_call(spec: &Spec) -> (&'static str, Vec<Value>) {
             WindowFilter::Search(query) => {
                 ("ListChats", vec![(*limit).into(), query.clone().into()])
             }
+            WindowFilter::Find(query) => ("FindChats", vec![query.clone().into(), (*limit).into()]),
             WindowFilter::Everything => ("ListChats", vec![(*limit).into(), "".into()]),
         },
+    }
+}
+
+fn is_account(view: &str) -> bool {
+    view != chats::YOU && view != chats::ALL
+}
+
+fn kept_as_answered(filter: &WindowFilter, service: &str) -> bool {
+    match filter {
+        WindowFilter::Find(_) => true,
+        WindowFilter::Folder(_) => look::app_of(service).is_mail(),
+        WindowFilter::Everything | WindowFilter::Archived | WindowFilter::Search(_) => false,
     }
 }
 
@@ -380,6 +445,7 @@ fn chat_row(chat: &Chat, badges: bool, now: i64, tz: &TimeZone) -> Value {
     row.insert("count_shown".into(), (unread > 0 || marked).into());
     row.insert("dot".into(), marked.into());
     row.insert("for_you".into(), look::for_you(chat).into());
+    row.insert("draft".into(), look::text(chat, "draft").into());
     if badges {
         let app = look::app_of(&service);
         row.insert("badge".into(), app.glyph.into());

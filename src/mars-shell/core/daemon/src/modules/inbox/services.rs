@@ -4,8 +4,7 @@ use serde_json::{Value, json};
 
 use super::chat_lists::Spec;
 use super::chats::{self, ChatKey, Item};
-use super::conversations::Phase;
-use super::thread::Thread;
+use super::conversations::{Phase, waiting_model};
 use super::view::{self, Service};
 use super::{Reader, RecentChats, Tag, look, now_s, status};
 
@@ -75,6 +74,8 @@ impl Reader {
         self.recent_follows(name, presence);
         self.views_follow(name, presence);
         self.conversations_follow(name, presence);
+        self.me_follows(name);
+        self.settle_pauses();
         if presence == Presence::Gone {
             self.book.drop_service(name);
             self.publish_status();
@@ -153,13 +154,7 @@ impl Reader {
                 .conversations
                 .get_mut(&key)
                 .expect("a listed key is a conversation");
-            conversation.model = Thread::new(
-                json!({"id": key.chat})
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default(),
-                self.tz.clone(),
-            );
+            conversation.model = waiting_model(&key, self.tz.clone());
             conversation.phase = Phase::Waiting;
             self.publish_conversation(&key);
         }

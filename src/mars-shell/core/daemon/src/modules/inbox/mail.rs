@@ -61,9 +61,9 @@ fn attachments(m: &Msg) -> Vec<Value> {
         .collect()
 }
 
-fn rich(m: &Msg) -> String {
-    match text(m, "html") {
-        "" => markup::linked(text(m, "text")),
+fn rich(m: &Msg, html_key: &str, text_key: &str) -> String {
+    match text(m, html_key) {
+        "" => markup::linked(text(m, text_key)),
         html => html.to_string(),
     }
 }
@@ -75,7 +75,8 @@ pub(super) fn mail(m: &Msg, account: &str, tz: &TimeZone) -> Value {
         .unwrap_or(address);
     json!({"subject": text(m, "title"), "from": from, "address": address,
            "to": people_line(m, "to", account), "cc": people_line(m, "cc", account),
-           "when": bubble::moment(int(m.get("ts")), tz), "rich": rich(m),
+           "when": bubble::moment(int(m.get("ts")), tz), "rich": rich(m, "html", "text"),
+           "quote": rich(m, "quote_html", "quote"),
            "attachments": attachments(m), "starred": truthy(m.get("starred")),
            "original": !text(m, "html").is_empty()})
 }

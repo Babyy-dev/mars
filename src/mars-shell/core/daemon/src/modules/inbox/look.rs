@@ -180,6 +180,16 @@ pub(super) fn text<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
     m.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Writes {
+    Chats,
+    Mail,
+}
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one thing an app can do, independent of the others"
+)]
 pub(super) struct App {
     pub name: &'static str,
     pub glyph: &'static str,
@@ -187,9 +197,13 @@ pub(super) struct App {
     pub status: bool,
     pub calls: bool,
     pub groups_for_you: bool,
+    pub writes: Writes,
+    pub replies: bool,
+    pub availability: bool,
+    pub pauses: bool,
 }
 
-const APPS: [App; 3] = [
+const APPS: [App; 4] = [
     App {
         name: "WhatsApp",
         glyph: "\u{F05A3}",
@@ -197,6 +211,10 @@ const APPS: [App; 3] = [
         status: true,
         calls: true,
         groups_for_you: true,
+        writes: Writes::Chats,
+        replies: false,
+        availability: false,
+        pauses: false,
     },
     App {
         name: "Telegram",
@@ -205,6 +223,10 @@ const APPS: [App; 3] = [
         status: false,
         calls: false,
         groups_for_you: false,
+        writes: Writes::Chats,
+        replies: false,
+        availability: false,
+        pauses: false,
     },
     App {
         name: "Gmail",
@@ -213,6 +235,22 @@ const APPS: [App; 3] = [
         status: false,
         calls: false,
         groups_for_you: false,
+        writes: Writes::Mail,
+        replies: false,
+        availability: false,
+        pauses: false,
+    },
+    App {
+        name: "Slack",
+        glyph: "\u{F04B1}",
+        tint: "purple",
+        status: false,
+        calls: false,
+        groups_for_you: false,
+        writes: Writes::Chats,
+        replies: true,
+        availability: true,
+        pauses: true,
     },
 ];
 const UNKNOWN: App = App {
@@ -222,9 +260,19 @@ const UNKNOWN: App = App {
     status: false,
     calls: false,
     groups_for_you: false,
+    writes: Writes::Chats,
+    replies: false,
+    availability: false,
+    pauses: false,
 };
 pub(super) const GLYPH_FOR_YOU: &str = "\u{F02D1}";
 pub(super) const GLYPH_ALL: &str = "\u{F0361}";
+
+impl App {
+    pub(super) fn is_mail(&self) -> bool {
+        self.writes == Writes::Mail
+    }
+}
 
 pub(super) fn app_of(service: &str) -> &'static App {
     let app = service.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -240,6 +288,27 @@ pub(super) fn app_name(service: &str) -> String {
     } else {
         app.name.to_string()
     }
+}
+
+const CHANNEL_KINDS: [&str; 2] = ["channel", "private"];
+const LISTED_ELSEWHERE_KINDS: [&str; 3] = ["threads", "activity", "scheduled"];
+
+pub(super) fn is_channel(chat: &Map<String, Value>) -> bool {
+    CHANNEL_KINDS.contains(&text(chat, "kind"))
+}
+
+pub(super) fn shown_beyond_its_account(chat: &Map<String, Value>) -> bool {
+    if !app_of(text(chat, "service")).replies {
+        return true;
+    }
+    let unread = int(chat.get("unread")) > 0;
+    if LISTED_ELSEWHERE_KINDS.contains(&text(chat, "kind")) {
+        return unread;
+    }
+    if !is_channel(chat) {
+        return true;
+    }
+    for_you(chat) || truthy(chat.get("marked")) || (truthy(chat.get("loud")) && unread)
 }
 
 pub(super) fn for_you(chat: &Map<String, Value>) -> bool {

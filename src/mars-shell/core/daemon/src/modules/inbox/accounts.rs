@@ -6,22 +6,30 @@ use serde_json::json;
 use tokio::process::Command;
 
 use super::commands::arg;
-use super::{Ev, Reader, account_rows, bridge, chats};
+use super::{Ev, Reader, account_rows, bridge, chats, look};
 use crate::mailbox::{Cmd, CmdError};
 use crate::util::send_if_listening;
 
 const LOGOUT_WAIT: Duration = Duration::from_secs(8);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SignIn {
+    Phone,
+    AppPassword,
+    Workspace,
+}
+
 pub(super) struct KnownApp {
     pub name: &'static str,
     pub steps: &'static [&'static str],
     pub add_first: &'static str,
     pub add_another: &'static str,
+    pub signs_in: SignIn,
 }
 
 const LINK_FIRST: &str = "Link it with the app on your phone";
 const LINK_ANOTHER: &str = "Link another account with the app on your phone";
 
-pub(super) const KNOWN: [KnownApp; 3] = [
+pub(super) const KNOWN: [KnownApp; 4] = [
     KnownApp {
         name: "WhatsApp",
         steps: &[
@@ -32,6 +40,7 @@ pub(super) const KNOWN: [KnownApp; 3] = [
         ],
         add_first: LINK_FIRST,
         add_another: LINK_ANOTHER,
+        signs_in: SignIn::Phone,
     },
     KnownApp {
         name: "Telegram",
@@ -43,6 +52,7 @@ pub(super) const KNOWN: [KnownApp; 3] = [
         ],
         add_first: LINK_FIRST,
         add_another: LINK_ANOTHER,
+        signs_in: SignIn::Phone,
     },
     KnownApp {
         name: "Gmail",
@@ -53,8 +63,24 @@ pub(super) const KNOWN: [KnownApp; 3] = [
         ],
         add_first: "Sign in with an app password",
         add_another: "Sign in to another account with an app password",
+        signs_in: SignIn::AppPassword,
+    },
+    KnownApp {
+        name: "Slack",
+        steps: &[
+            "Sign in to Slack in Zen (app.slack.com)",
+            "Pick the workspace",
+        ],
+        add_first: "Sign in with your Slack in Zen",
+        add_another: "Add another workspace",
+        signs_in: SignIn::Workspace,
     },
 ];
+
+pub(super) fn known_app(service: &str) -> Option<&'static KnownApp> {
+    let app = look::app_of(service).name;
+    KNOWN.iter().find(|known| known.name == app)
+}
 pub(super) const NOT_STARTED: &str = "Couldn't start it. Try again.";
 pub(super) const NOT_REMOVED: &str = "Couldn't remove it. Try again.";
 

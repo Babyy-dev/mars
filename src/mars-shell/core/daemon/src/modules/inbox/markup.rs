@@ -2,6 +2,7 @@ use std::fmt::Write;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde_json::{Map, Value};
 
 use super::look::{self, Piece};
 use crate::util::py;
@@ -10,6 +11,12 @@ const QUOTE_BAR: &str = "<font color=\"#73808080\">\u{258e}</font> ";
 const BULLET: &str = "\u{2022} ";
 const QUOTE_MARK: &str = "&gt;";
 const MARK_TAGS: [(char, &str); 3] = [('*', "b"), ('_', "i"), ('~', "s")];
+const UNPAIRED_TAGS: [&str; 2] = ["a", "img"];
+const EMOJI_PIXELS: u32 = 18;
+const PICTURE_TAG: &str = "<img ";
+const PERSON_SIGN: char = '@';
+const CHANNEL_SIGN: char = '#';
+const CHANNEL_ID_STARTS: [char; 2] = ['C', 'G'];
 const CODE_MARK: char = '`';
 const THIN_SPACE: char = '\u{2009}';
 const EXCERPT_BEFORE: usize = 40;
@@ -47,59 +54,264 @@ enum Marks {
     Plain,
 }
 
-struct Mentions {
-    by_length: Vec<(String, usize)>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NamedLink {
+    pub words: String,
+    pub address: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CustomEmoji {
+    pub name: String,
+    pub picture: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Dressing {
+    pub links: Vec<NamedLink>,
+    pub emoji: Vec<CustomEmoji>,
+    pub mention_ids: Vec<String>,
+}
+
+fn pairs(m: &Map<String, Value>, key: &str) -> Vec<(String, String)> {
+    let pair = |item: &Value| {
+        let field = |i: usize| Some(item.get(i)?.as_str()?.to_string());
+        Some((field(0)?, field(1)?))
+    };
+    m.get(key)
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(pair).collect())
+        .unwrap_or_default()
+}
+
+impl Dressing {
+    pub(super) fn of(m: &Map<String, Value>) -> Dressing {
+        let links = pairs(m, "links")
+            .into_iter()
+            .map(|(words, address)| NamedLink { words, address })
+            .collect();
+        let mention_ids = m
+            .get("mention_ids")
+            .and_then(Value::as_array)
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| id.as_str().unwrap_or_default().to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        Dressing {
+            links,
+            emoji: custom_emoji(m),
+            mention_ids,
+        }
+    }
+}
+
+pub(super) fn custom_emoji(m: &Map<String, Value>) -> Vec<CustomEmoji> {
+    pairs(m, "emoji")
+        .into_iter()
+        .map(|(name, picture)| CustomEmoji { name, picture })
+        .collect()
+}
+
+fn is_channel_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars.next().is_some_and(|c| CHANNEL_ID_STARTS.contains(&c))
+        && chars.clone().next().is_some()
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+}
+
+struct Mention {
+    name: String,
+    index: usize,
+    sign: char,
+}
+
+struct Names {
+    mentions: Vec<Mention>,
+    links: Vec<NamedLink>,
+    emoji: Vec<CustomEmoji>,
+    starts: Vec<char>,
 }
 
 enum Named<'a> {
     Words(&'a str),
-    Mention { name: &'a str, index: usize },
+    Mention {
+        name: &'a str,
+        index: usize,
+        sign: char,
+    },
+    Link {
+        words: &'a str,
+        address: &'a str,
+    },
+    Emoji {
+        picture: &'a str,
+    },
 }
 
-impl Mentions {
-    fn new(names: &[String]) -> Mentions {
-        let mut by_length: Vec<(String, usize)> = Vec::new();
+impl Names {
+    fn new(names: &[String], dressing: &Dressing) -> Names {
+        let mut mentions: Vec<Mention> = Vec::new();
         for (index, name) in names.iter().enumerate() {
             let escaped = escape(name);
-            if !name.is_empty() && !by_length.iter().any(|(known, _)| *known == escaped) {
-                by_length.push((escaped, index));
+            let id = dressing.mention_ids.get(index).map_or("", String::as_str);
+            let sign = if is_channel_id(id) {
+                CHANNEL_SIGN
+            } else {
+                PERSON_SIGN
+            };
+            let known = mentions.iter().any(|m| m.name == escaped && m.sign == sign);
+            if !name.is_empty() && !known {
+                mentions.push(Mention {
+                    name: escaped,
+                    index,
+                    sign,
+                });
             }
         }
-        by_length.sort_by_key(|(name, _)| std::cmp::Reverse(name.chars().count()));
-        Mentions { by_length }
+        mentions.sort_by_key(|m| std::cmp::Reverse(m.name.chars().count()));
+        let mut links: Vec<NamedLink> = dressing
+            .links
+            .iter()
+            .filter(|link| !link.words.is_empty())
+            .map(|link| NamedLink {
+                words: escape(&link.words),
+                address: escape(&link.address),
+            })
+            .collect();
+        links.sort_by_key(|link| std::cmp::Reverse(link.words.chars().count()));
+        let emoji: Vec<CustomEmoji> = dressing
+            .emoji
+            .iter()
+            .map(|e| CustomEmoji {
+                name: escape(&e.name),
+                picture: escape(&e.picture),
+            })
+            .collect();
+        let mut starts: Vec<char> = mentions.iter().map(|m| m.sign).collect();
+        starts.extend(links.iter().filter_map(|link| link.words.chars().next()));
+        starts.extend(emoji.iter().filter_map(|e| e.name.chars().next()));
+        starts.sort_unstable();
+        starts.dedup();
+        Names {
+            mentions,
+            links,
+            emoji,
+            starts,
+        }
     }
 
-    fn named_at<'a>(&'a self, rest: &str) -> Option<(&'a str, usize)> {
-        self.by_length.iter().find_map(|(name, index)| {
-            let after = rest.strip_prefix(name.as_str())?;
+    fn mentioned_at<'a>(&self, text: &'a str, start: usize) -> Option<(usize, Named<'a>)> {
+        let rest = &text[start..];
+        let sign = rest.chars().next()?;
+        let after_sign = &rest[sign.len_utf8()..];
+        if sign == CHANNEL_SIGN && !starts_a_word(text, start) {
+            return None;
+        }
+        self.mentions.iter().find_map(|m| {
+            let after = after_sign
+                .strip_prefix(m.name.as_str())
+                .filter(|_| m.sign == sign)?;
             let ends = after.chars().next().is_none_or(|c| !look::word(c));
-            ends.then_some((name.as_str(), *index))
+            let length = sign.len_utf8() + m.name.len();
+            let named = Named::Mention {
+                name: &after_sign[..m.name.len()],
+                index: m.index,
+                sign,
+            };
+            ends.then_some((length, named))
         })
     }
 
-    fn split<'a>(&self, text: &'a str) -> Vec<Named<'a>> {
+    fn linked_at<'a>(
+        &'a self,
+        text: &'a str,
+        start: usize,
+        linked: &mut [bool],
+    ) -> Option<(usize, Named<'a>)> {
+        let rest = &text[start..];
+        let (at, link) = self.links.iter().enumerate().find(|(at, l)| {
+            !linked[*at] && rest.starts_with(&l.words) && whole_words(text, start, l.words.len())
+        })?;
+        linked[at] = true;
+        let words = &rest[..link.words.len()];
+        let address = link.address.as_str();
+        Some((words.len(), Named::Link { words, address }))
+    }
+
+    fn emoji_at<'a>(&'a self, text: &'a str, start: usize) -> Option<(usize, Named<'a>)> {
+        let rest = &text[start..];
+        let emoji = self
+            .emoji
+            .iter()
+            .find(|e| rest.starts_with(&e.name) && whole_words(text, start, e.name.len()))?;
+        let picture = emoji.picture.as_str();
+        Some((emoji.name.len(), Named::Emoji { picture }))
+    }
+
+    fn named_at<'a>(
+        &'a self,
+        text: &'a str,
+        start: usize,
+        linked: &mut [bool],
+    ) -> Option<(usize, Named<'a>)> {
+        self.mentioned_at(text, start)
+            .or_else(|| self.linked_at(text, start, linked))
+            .or_else(|| self.emoji_at(text, start))
+    }
+
+    fn split<'a>(&'a self, text: &'a str) -> Vec<Named<'a>> {
         let mut out = Vec::new();
+        let mut linked = vec![false; self.links.len()];
         let mut words_from = 0;
         let mut at = 0;
-        while let Some(offset) = text[at..].find('@') {
-            let sign = at + offset;
-            let rest = &text[sign + 1..];
-            let Some((name, index)) = self.named_at(rest) else {
-                at = sign + 1;
+        while let Some(c) = text[at..].chars().next() {
+            let start = at;
+            at += c.len_utf8();
+            if let Some(end) = kept_whole_from(text, start) {
+                at = end;
+                continue;
+            }
+            if !self.starts.contains(&c) {
+                continue;
+            }
+            let Some((length, named)) = self.named_at(text, start, &mut linked) else {
                 continue;
             };
-            out.push(Named::Words(&text[words_from..sign]));
-            let end = sign + 1 + name.len();
-            out.push(Named::Mention {
-                name: &text[sign + 1..end],
-                index,
-            });
-            words_from = end;
-            at = end;
+            out.push(Named::Words(&text[words_from..start]));
+            out.push(named);
+            words_from = start + length;
+            at = words_from;
         }
         out.push(Named::Words(&text[words_from..]));
         out
     }
+}
+
+fn kept_whole_from(text: &str, start: usize) -> Option<usize> {
+    let closing = match text[start..].chars().next()? {
+        '&' => ';',
+        '<' => '>',
+        _ => return None,
+    };
+    text[start..].find(closing).map(|end| start + end + 1)
+}
+
+fn starts_a_word(text: &str, start: usize) -> bool {
+    text[..start]
+        .chars()
+        .next_back()
+        .is_none_or(|c| !look::word(c))
+}
+
+fn whole_words(text: &str, start: usize, length: usize) -> bool {
+    let words = &text[start..start + length];
+    let first_is_word = words.chars().next().is_some_and(look::word);
+    let last_is_word = words.chars().next_back().is_some_and(look::word);
+    let after = text[start + length..].chars().next();
+    (!first_is_word || starts_a_word(text, start))
+        && (!last_is_word || after.is_none_or(|c| !look::word(c)))
 }
 
 pub(super) fn escape(text: &str) -> String {
@@ -125,8 +337,27 @@ pub(super) fn escape(text: &str) -> String {
     out
 }
 
+pub(super) fn message_rich(words: &str, m: &Map<String, Value>) -> String {
+    let mentions: Vec<String> = m
+        .get("mentions")
+        .and_then(Value::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|name| name.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    dressed(words, &mentions, &Dressing::of(m))
+}
+
+#[cfg(test)]
 pub(super) fn markup(text: &str, mentions: &[String]) -> String {
-    let mentions = Mentions::new(mentions);
+    dressed(text, mentions, &Dressing::default())
+}
+
+pub(super) fn dressed(text: &str, mentions: &[String], dressing: &Dressing) -> String {
+    let mentions = Names::new(mentions, dressing);
     let mut made = String::new();
     let mut at = 0;
     for block in look::BLOCK.captures_iter(text) {
@@ -146,10 +377,11 @@ pub(super) fn markup(text: &str, mentions: &[String]) -> String {
 }
 
 pub(super) fn linked(text: &str) -> String {
-    with_spaces_kept(&inline(text, &Mentions::new(&[]), Marks::Plain))
+    let nothing_named = Names::new(&[], &Dressing::default());
+    with_spaces_kept(&inline(text, &nothing_named, Marks::Plain))
 }
 
-fn inline(text: &str, mentions: &Mentions, marks: Marks) -> String {
+fn inline(text: &str, mentions: &Names, marks: Marks) -> String {
     let mut out = String::new();
     let mut at = 0;
     let mut first = true;
@@ -164,7 +396,7 @@ fn inline(text: &str, mentions: &Mentions, marks: Marks) -> String {
     out
 }
 
-fn words(text: &str, mentions: &Mentions, marks: Marks, first: bool) -> String {
+fn words(text: &str, mentions: &Names, marks: Marks, first: bool) -> String {
     let escaped = escape(text);
     let lined = if marks == Marks::Kept {
         quotes_and_bullets(&escaped, first)
@@ -174,9 +406,20 @@ fn words(text: &str, mentions: &Mentions, marks: Marks, first: bool) -> String {
     let mut out = String::new();
     for piece in mentions.split(&lined) {
         match piece {
-            Named::Mention { name, index } => {
-                write!(out, "<a href=\"mention:{index}\"><b>@{name}</b></a>")
+            Named::Mention { name, index, sign } => {
+                write!(out, "<a href=\"mention:{index}\"><b>{sign}{name}</b></a>")
                     .expect("writing to a String can't fail");
+            }
+            Named::Link { words, address } => {
+                write!(out, "<a href=\"{address}\">{words}</a>")
+                    .expect("writing to a String can't fail");
+            }
+            Named::Emoji { picture } => {
+                write!(
+                    out,
+                    "<img src=\"file://{picture}\" width=\"{EMOJI_PIXELS}\" height=\"{EMOJI_PIXELS}\">"
+                )
+                .expect("writing to a String can't fail");
             }
             Named::Words(words) if marks == Marks::Kept => out.push_str(&marked(words)),
             Named::Words(words) => out.push_str(words),
@@ -249,13 +492,13 @@ fn nests(made: &str) -> bool {
     let mut open: Vec<&str> = Vec::new();
     for tag in tags(made) {
         if let Some(closing) = tag.strip_prefix('/') {
-            if closing != "a" && open.pop() != Some(closing) {
+            if !UNPAIRED_TAGS.contains(&closing) && open.pop() != Some(closing) {
                 return false;
             }
             continue;
         }
         let name = tag.split(' ').next().unwrap_or(tag);
-        if name != "a" {
+        if !UNPAIRED_TAGS.contains(&name) {
             open.push(name);
         }
     }
@@ -274,7 +517,7 @@ pub(super) fn with_spaces_kept(made: &str) -> String {
         };
         if let Some(length) = kept_whole {
             out.push_str(&rest[..length]);
-            after_space &= c == '<';
+            after_space &= c == '<' && !rest.starts_with(PICTURE_TAG);
             rest = &rest[length..];
             continue;
         }
@@ -504,5 +747,65 @@ mod goldens {
             }
         }
         assert_eq!((marked, codes, emoji, excerpts), (2614, 334, 94, 12));
+    }
+}
+
+#[cfg(test)]
+mod dressing {
+    use serde_json::json;
+
+    use super::*;
+
+    fn dressed_text(m: &Value) -> String {
+        let m = m.as_object().unwrap();
+        message_rich(m["text"].as_str().unwrap(), m)
+    }
+
+    #[test]
+    fn named_links_and_custom_emoji_keep_the_marks_around_them() {
+        let m = json!({"text": "*Read* the notes :parrot: now",
+                       "links": [["the notes", "https://example.org/n?a=1&b=2"]],
+                       "emoji": [[":parrot:", "/cache/parrot one.png"]]});
+        assert_eq!(
+            dressed_text(&m),
+            "<b>Read</b> <a href=\"https://example.org/n?a=1&amp;b=2\">the notes</a> \
+             <img src=\"file:///cache/parrot one.png\" width=\"18\" height=\"18\"> now"
+        );
+    }
+
+    #[test]
+    fn a_channel_is_mentioned_with_its_sign_and_a_person_with_theirs() {
+        let m = json!({"text": "@Asha see #design and #designers",
+                       "mentions": ["Asha", "design"], "mention_ids": ["U01ASHA", "C01DESIGN"]});
+        assert_eq!(
+            dressed_text(&m),
+            "<a href=\"mention:0\"><b>@Asha</b></a> see <a href=\"mention:1\"><b>#design</b></a> and #designers"
+        );
+    }
+
+    #[test]
+    fn a_named_link_takes_whole_words_once_and_never_an_entity() {
+        let m = json!({"text": "there & here, here",
+                       "links": [["here", "https://a.example"], ["amp", "https://b.example"]]});
+        assert_eq!(
+            dressed_text(&m),
+            "there &amp; <a href=\"https://a.example\">here</a>, here"
+        );
+    }
+
+    #[test]
+    fn a_channel_needs_a_word_start_and_skips_entities() {
+        let m = json!({"text": "x#x1 a\u{1}b #x1",
+                       "mentions": ["x1"], "mention_ids": ["C01X"]});
+        assert_eq!(
+            dressed_text(&m),
+            "x#x1 a&#x1;b <a href=\"mention:0\"><b>#x1</b></a>"
+        );
+    }
+
+    #[test]
+    fn an_emoji_name_without_a_picture_stays_words() {
+        let m = json!({"text": "so :parrot: much", "emoji": []});
+        assert_eq!(dressed_text(&m), "so :parrot: much");
     }
 }

@@ -322,7 +322,7 @@ fn the_accounts_page_offers_a_third(core: &Core) {
         .iter()
         .map(|row| row["unit"].as_str().unwrap())
         .collect();
-    assert_eq!(addable, ["whatsapp3", "telegram", "gmail"]);
+    assert_eq!(addable, ["whatsapp3", "telegram", "gmail", "slack"]);
 }
 
 const MAIL_THREAD: &str = "7001";
@@ -535,6 +535,7 @@ fn a_mail_rows_carry_the_mail(core: &Core) {
             "attachments": [{"index": 0, "name": "q3.pdf", "size": "0.2 MB", "glyph": "\u{F0226}"}],
             "starred": true,
             "original": false,
+            "quote": "",
         })
     );
     assert!(!plain["when"].as_str().unwrap().is_empty());

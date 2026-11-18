@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tokio::process::Command;
 
-use super::accounts::{KNOWN, KnownApp, free_unit, unit_id};
+use super::accounts::{KNOWN, KnownApp, free_unit, known_app, unit_id};
 use super::chats::CONNECTED;
 use super::view::Service;
-use super::{Ev, Reader, look, markup};
+use super::{Ev, Reader, look, markup, workspaces};
 use crate::util::send_if_listening;
 
 pub(super) const ADD_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,6 +29,7 @@ pub(super) struct Pending {
     pub removing: BTreeSet<String>,
     pub failed: BTreeMap<String, String>,
     codes: HashMap<String, (String, Vec<String>)>,
+    pub workspaces: workspaces::Choices,
 }
 
 impl Pending {
@@ -38,10 +39,7 @@ impl Pending {
 }
 
 fn steps_of(name: &str) -> Vec<String> {
-    let app = look::app_of(name).name;
-    KNOWN
-        .iter()
-        .find(|known| known.name == app)
+    known_app(name)
         .map_or(FALLBACK_STEPS, |known| known.steps)
         .iter()
         .map(|step| markup::linked(step))
@@ -112,6 +110,7 @@ impl Reader {
                 send_if_listening(&tx, Ev::Qr { name, code, rows });
             });
         }
+        self.follow_workspaces();
     }
 
     pub(super) fn qr_came(&mut self, name: String, code: String, rows: Vec<String>) {
@@ -126,6 +125,9 @@ impl Reader {
     }
 
     pub(super) fn account_done(&mut self, id: &str, name: &str, removing: bool, ok: bool) {
+        if removing && ok {
+            self.forget_account(name);
+        }
         if !ok {
             if removing {
                 self.pending.removing.remove(name);
@@ -236,7 +238,11 @@ impl Reader {
         } else {
             ""
         };
-        let ask = if removing { "" } else { ask_of(&state, &code) };
+        let (ask, workspaces) = match self.workspace_ask(service) {
+            _ if removing => ("", Vec::new()),
+            Some(asked) => asked,
+            None => (ask_of(&state, &code), Vec::new()),
+        };
         let qr = self
             .pending
             .codes
@@ -244,8 +250,9 @@ impl Reader {
             .filter(|(known, _)| *known == code)
             .map(|(_, rows)| rows.clone())
             .unwrap_or_default();
-        json!({"name": name, "title": look::app_name(name), "unit": unit, "glyph": app.glyph, "tint": app.tint, "sub": sub,
-               "sub_error": why.is_some(), "dot": dot, "word": word, "trail": trail, "ask": ask,
+        json!({"name": name, "title": service.title_or_app(), "picture": service.picture(), "unit": unit, "glyph": app.glyph,
+               "tint": app.tint, "sub": sub, "sub_error": why.is_some(), "dot": dot, "word": word,
+               "trail": trail, "ask": ask, "workspaces": workspaces,
                "state": state, "qr": qr, "steps": steps_of(name),
                "hint": if matches!(state.as_str(), PASSWORD | SIGN_IN) { code } else { String::new() }})
     }

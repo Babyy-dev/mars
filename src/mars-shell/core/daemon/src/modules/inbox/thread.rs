@@ -8,6 +8,7 @@ use super::bubble::{self, FAILED, SENDING};
 use super::look::{self, int, text};
 use super::mail;
 use super::places::Maps;
+use super::{availability, elsewhere, replies_rows};
 use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
@@ -20,6 +21,7 @@ const PICTURES: [&str; 3] = ["image", "video", "sticker"];
 const FETCHING: &str = "Fetching…";
 const NOTHING_YET: &str = "0%";
 const MAIL: &str = "mail";
+const FIELDS_FOLLOWING_THE_CHAT: [&str; 2] = ["labels", "draft"];
 
 pub(super) type Msg = Map<String, Value>;
 
@@ -103,6 +105,7 @@ pub(super) struct Words {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Outgoing {
     Text { preview: bool },
+    Reply { in_chat: bool },
     Mail { everyone: bool, files: Vec<String> },
 }
 
@@ -264,6 +267,8 @@ fn strings(m: &Msg, key: &str) -> Vec<String> {
 #[derive(Clone, Debug)]
 pub(super) struct Thread {
     pub chat: Msg,
+    pub parent: String,
+    head: Option<Bubble>,
     pub account: String,
     pub tz: TimeZone,
     pub serial: u64,
@@ -292,6 +297,8 @@ impl Thread {
     pub(super) fn new(chat: Msg, tz: TimeZone) -> Thread {
         Thread {
             chat,
+            parent: String::new(),
+            head: None,
             account: String::new(),
             tz,
             serial: 0,
@@ -320,8 +327,100 @@ impl Thread {
         }
     }
 
-    pub(super) fn unfetchable_from(&mut self, other: &Thread) {
+    pub(super) fn carry_over(&mut self, other: &Thread) {
         self.unfetchable.extend(other.unfetchable.iter().cloned());
+        self.parent.clone_from(&other.parent);
+        self.head.clone_from(&other.head);
+    }
+
+    pub(super) fn is_replies(&self) -> bool {
+        !self.parent.is_empty()
+    }
+
+    pub(super) fn held(&self, id: &str) -> Option<&Msg> {
+        let head = self.head.as_ref().filter(|h| text(&h.msg, "id") == id);
+        self.bubbles.get(id).or(head).map(|b| &b.msg)
+    }
+
+    pub(super) fn set_head(&mut self, m: Msg) {
+        let shown = self.shown_fields(&m);
+        self.head = Some(Bubble {
+            msg: m,
+            shown,
+            run: false,
+            album_head: None,
+            album_members: None,
+            made: 0,
+        });
+    }
+
+    fn heads_taken(&mut self, rows: Vec<Msg>) -> Vec<Msg> {
+        let (heads, replies): (Vec<Msg>, Vec<Msg>) =
+            rows.into_iter().partition(|m| text(m, "id") == self.parent);
+        for head in heads {
+            self.set_head(head);
+        }
+        replies
+    }
+
+    fn unread_from_head(&mut self) {
+        if !self.is_replies() {
+            return;
+        }
+        let unread = self
+            .head
+            .as_ref()
+            .map_or(0, |h| int(h.msg.get("unread_replies")));
+        self.chat.insert("unread".into(), unread.into());
+    }
+
+    fn replies_count(&self) -> i64 {
+        let held = i64::try_from(self.bubbles.len()).unwrap_or(i64::MAX);
+        self.head
+            .as_ref()
+            .map(|h| int(h.msg.get("replies")))
+            .filter(|&count| count > 0)
+            .unwrap_or(held)
+    }
+
+    fn head_rows(&self, now: i64, maps: &Maps) -> Vec<Value> {
+        let mut out = Vec::new();
+        if let Some(head) = &self.head {
+            let mut row = self.shown_message(&self.parent, head, maps);
+            row.insert("type".into(), "msg".into());
+            row.insert("run".into(), false.into());
+            row.insert("head".into(), true.into());
+            if let Some(summary) = replies_rows::summary(&head.msg, now, &self.tz) {
+                row.insert("replies".into(), summary);
+            }
+            out.push(Value::Object(row));
+        }
+        let count = self.replies_count();
+        if count > 0 {
+            out.push(
+                json!({"id": "#count", "type": "count", "text": replies_rows::count_line(count)}),
+            );
+        }
+        out
+    }
+
+    fn chat_name(&self) -> String {
+        let name = text(&self.chat, "name");
+        if look::is_channel(&self.chat) {
+            format!("#{name}")
+        } else {
+            name.to_string()
+        }
+    }
+
+    pub(super) fn replies_state(&self) -> Value {
+        let following = self
+            .head
+            .as_ref()
+            .is_some_and(|h| truthy(h.msg.get("following")));
+        json!({"loading": self.loading, "more": self.more, "following": following,
+               "count": self.replies_count(), "chat_name": self.chat_name(),
+               "typing": self.about.typing()})
     }
 
     fn id(&self) -> &str {
@@ -347,6 +446,7 @@ impl Thread {
 
     pub(super) fn open(&mut self) {
         self.close();
+        self.unread_from_head();
         self.about.reset(truthy(self.chat.get("group")));
         self.viewer.at_bottom = true;
         self.loading = true;
@@ -355,9 +455,11 @@ impl Thread {
             before: 0,
             kind: PageKind::Opening,
         });
-        self.calls.push(Call::Pins {
-            serial: self.serial,
-        });
+        if !self.is_replies() {
+            self.calls.push(Call::Pins {
+                serial: self.serial,
+            });
+        }
         if self.viewer.attended {
             self.calls.push(Call::Viewing(true));
         }
@@ -369,7 +471,16 @@ impl Thread {
         }
         self.loading = false;
         self.more = rows.len() >= PAGE as usize;
-        if !self.more && !self.asked_phone && (!rows.is_empty() || !self.bubbles.is_empty()) {
+        let rows = if self.is_replies() {
+            self.heads_taken(rows)
+        } else {
+            rows
+        };
+        if kind == PageKind::Opening {
+            self.unread_from_head();
+        }
+        let asks_the_phone = !self.is_replies() && !self.asked_phone;
+        if !self.more && asks_the_phone && (!rows.is_empty() || !self.bubbles.is_empty()) {
             self.asked_phone = true;
             self.calls.push(Call::MoreHistory);
         }
@@ -487,6 +598,7 @@ impl Thread {
             && previous.is_some_and(|p| {
                 truthy(p.get("me")) == truthy(m.get("me"))
                     && p.get("sender") == m.get("sender")
+                    && text(p, "origin") == text(m, "origin")
                     && ts - int(p.get("ts")) < RUN_WITHIN_SECONDS
             });
         let album_head = if run && groups(m) {
@@ -726,6 +838,9 @@ impl Thread {
     }
 
     pub(super) fn message(&mut self, m: Msg, now: Instant) {
+        if self.is_replies() && text(&m, "id") == self.parent {
+            return self.set_head(m);
+        }
         let new = !self.bubbles.contains_key(text(&m, "id"));
         if let Some(mine) = self.sent_copy(&m).filter(|_| new) {
             return self.came(&mine, m);
@@ -744,6 +859,10 @@ impl Thread {
     }
 
     pub(super) fn deleted(&mut self, id: &str) {
+        if self.is_replies() && id == self.parent {
+            self.head = None;
+            return;
+        }
         if !self.bubbles.contains_key(id) {
             return;
         }
@@ -783,7 +902,7 @@ impl Thread {
     }
 
     pub(super) fn history(&mut self, chat: &str) -> bool {
-        if !chat.is_empty() && chat != self.id() {
+        if self.is_replies() || (!chat.is_empty() && chat != self.id()) {
             return false;
         }
         self.more = true;
@@ -825,10 +944,17 @@ impl Thread {
         .into_iter()
         .map(|(key, value)| (key.to_string(), value))
         .collect();
-        if let Outgoing::Mail { everyone, files } = outgoing {
-            mine.insert("kind".into(), MAIL.into());
-            mine.insert("everyone".into(), (*everyone).into());
-            mine.insert("files".into(), json!(files));
+        match outgoing {
+            Outgoing::Mail { everyone, files } => {
+                mine.insert("kind".into(), MAIL.into());
+                mine.insert("everyone".into(), (*everyone).into());
+                mine.insert("files".into(), json!(files));
+            }
+            Outgoing::Reply { in_chat } => {
+                mine.insert("parent".into(), self.parent.as_str().into());
+                mine.insert("in_chat".into(), (*in_chat).into());
+            }
+            Outgoing::Text { .. } => {}
         }
         self.add(mine);
         self.expected.push(Expected {
@@ -915,6 +1041,10 @@ impl Thread {
             Outgoing::Mail {
                 everyone: truthy(b.msg.get("everyone")),
                 files: strings(&b.msg, "files"),
+            }
+        } else if self.is_replies() {
+            Outgoing::Reply {
+                in_chat: truthy(b.msg.get("in_chat")),
             }
         } else {
             Outgoing::Text { preview: true }
@@ -1037,11 +1167,27 @@ impl Thread {
         row
     }
 
-    fn row_of(&self, id: &str, maps: &Maps) -> Value {
+    fn row_of(&self, id: &str, maps: &Maps, now: i64) -> Value {
         let b = &self.bubbles[id];
         let mut row = self.shown_message(id, b, maps);
         row.insert("type".into(), "msg".into());
         row.insert("run".into(), b.run.into());
+        if let Some(summary) = replies_rows::summary(&b.msg, now, &self.tz) {
+            row.insert("replies".into(), summary);
+        }
+        if !self.is_replies() && truthy(b.msg.get("in_chat")) {
+            let parent = self.bubbles.get(text(&b.msg, "parent")).map(|p| &p.msg);
+            row.insert(
+                "in_chat_line".into(),
+                replies_rows::in_chat_line(parent).into(),
+            );
+            row.insert(
+                "in_chat_rich".into(),
+                replies_rows::in_chat_rich(parent).into(),
+            );
+        }
+        elsewhere::dress(&mut row, &b.msg);
+        availability::dress_sender(&mut row, &b.msg);
         if let Some(members) = &b.album_members {
             let grid: Vec<Value> = members
                 .iter()
@@ -1063,7 +1209,10 @@ impl Thread {
     }
 
     pub(super) fn rows(&self, now: i64, maps: &Maps, topic: Option<i64>) -> Vec<Value> {
-        let mut out: Vec<Value> = Vec::with_capacity(self.items.len() + 1);
+        let mut out: Vec<Value> = Vec::with_capacity(self.items.len() + 3);
+        if self.is_replies() {
+            out.extend(self.head_rows(now, maps));
+        }
         let mut day: Option<Value> = None;
         for item in &self.items {
             match item {
@@ -1078,12 +1227,12 @@ impl Thread {
                 Item::Unread { count } => {
                     out.extend(day.take());
                     out.push(
-                        json!({"id": "#unread", "type": "unread", "text": unread_line(*count)}),
+                        json!({"id": "#unread", "type": "unread", "text": self.unread_line(*count)}),
                     );
                 }
                 Item::Msg(id) if self.in_topic(id, topic) => {
                     out.extend(day.take());
-                    out.push(self.row_of(id, maps));
+                    out.push(self.row_of(id, maps, now));
                 }
                 Item::Msg(_) => {}
             }
@@ -1097,8 +1246,27 @@ impl Thread {
 
     pub(super) fn state(&self) -> Value {
         let pins: Vec<Value> = self.pins.iter().map(|pin| json!({"id": pin.id, "line": if pin.line.is_empty() { "A message" } else { &pin.line }})).collect();
+        let labels = self
+            .chat
+            .get("labels")
+            .cloned()
+            .unwrap_or_else(|| json!([]));
         json!({"loading": self.loading, "more": self.more, "about": self.about.text(), "typing": self.about.typing(),
-               "chat": Value::Object(self.chat.clone()), "pins": pins})
+               "chat": Value::Object(self.chat.clone()), "pins": pins, "labels": labels})
+    }
+
+    pub(super) fn chat_changed(&mut self, chat: &Msg) -> bool {
+        let mut changed = false;
+        for field in FIELDS_FOLLOWING_THE_CHAT {
+            let Some(now) = chat.get(field) else {
+                continue;
+            };
+            if self.chat.get(field) != Some(now) {
+                self.chat.insert(field.into(), now.clone());
+                changed = true;
+            }
+        }
+        changed
     }
 
     #[cfg(test)]
@@ -1107,7 +1275,7 @@ impl Thread {
         for item in &self.items {
             out.push(match item {
                 Item::Day { ts, .. } => json!(["day", look::day_name(*ts, now, &self.tz)]),
-                Item::Unread { count } => json!(["unread", unread_line(*count)]),
+                Item::Unread { count } => json!(["unread", self.unread_line(*count)]),
                 Item::Msg(id) => {
                     let b = &self.bubbles[id];
                     json!([
@@ -1146,9 +1314,16 @@ fn unread_start(rows: &[Msg], unread: i64) -> Option<UnreadStart> {
     })
 }
 
-fn unread_line(count: usize) -> String {
-    let plural = if count == 1 { "" } else { "s" };
-    format!("{count} unread message{plural}")
+impl Thread {
+    fn unread_line(&self, count: usize) -> String {
+        let (one, many) = if self.is_replies() {
+            ("reply", "replies")
+        } else {
+            ("message", "messages")
+        };
+        let noun = if count == 1 { one } else { many };
+        format!("{count} unread {noun}")
+    }
 }
 
 #[cfg(test)]
@@ -1361,6 +1536,38 @@ mod goldens {
         }
         assert_eq!(scenarios, 200);
         assert!(steps > 2500, "{steps}");
+    }
+}
+
+#[cfg(test)]
+mod replies {
+    use super::*;
+
+    fn message(id: &str, ts: i64) -> Msg {
+        json!({"id": id, "sender": "a", "name": "A", "me": false, "ts": ts, "kind": "text", "text": id})
+            .as_object()
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn a_full_page_holding_the_parent_still_offers_older_replies() {
+        let mut t = Thread::new(
+            json!({"id": "C1"}).as_object().unwrap().clone(),
+            TimeZone::UTC,
+        );
+        t.parent = "p".into();
+        t.open();
+        let mut page = vec![message("p", 1000)];
+        page.extend((1..PAGE).map(|n| message(&format!("r{n}"), 1000 + i64::from(n))));
+        t.page(t.serial, page, PageKind::Opening);
+        assert!(t.more);
+        assert_eq!(t.replies_state()["count"], i64::from(PAGE) - 1);
+        assert!(
+            !t.calls
+                .iter()
+                .any(|c| matches!(c, Call::Pins { .. } | Call::MoreHistory))
+        );
     }
 }
 

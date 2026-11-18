@@ -635,7 +635,7 @@ fn folders_and_tints_are_given(ui: &mut Follow) {
     });
     assert_eq!(
         ui.get("inbox.folders/Demo")[1],
-        json!({"id": "1", "key": 1, "name": "Trips", "count": 5})
+        json!({"id": "1", "key": 1, "name": "Trips", "count": 5, "label": false})
     );
     ui.until(5, "views", |f| {
         f.get("inbox.overview")["views"]

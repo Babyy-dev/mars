@@ -142,6 +142,13 @@ are marked where they are in the text.
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
   the `mail` object on a mail thread's rows, `inbox.reply`, `inbox.attachment`, `inbox.original`.
 
+### Changes after building (2026-11-18, Gmail's labels, search, drafts and new mail)
+
+- 3.24: its "As built (Gmail, part 2)": a mail's `quote`, Gmail's folder pills ("Inbox",
+  `label`), `inbox.chats/SVC/LIMIT/find/Q`, the overview's `finds` and `compose`, the chat state's
+  `labels`, chat rows' `draft`, `inbox.label`, `inbox.draft`, `inbox.save_draft`,
+  `inbox.drop_draft`, `inbox.compose`, `inbox.people`.
+
 Names used below: **core** = the Rust daemon `mars-core`; **ui** = the bar and panels process;
 **locker** = the ext-session-lock process; **ctl** = `mars-core-ctl`, a small command line client.
 
@@ -1419,8 +1426,134 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   message, text, everyone, files}` (shown at once as `sending-N` of kind "mail", as
   `inbox.send`; `send_again` repeats it), `inbox.attachment {service, chat, message, index}` and
   `inbox.original {service, chat, message}` -> `{path}`, the file opened through `spawn.open`.
+- **As built (Gmail, part 2, 2026-11-18):** a mail's `mail` object also has `quote` (the quoted
+  history cut off the body: the daemon's `quote_html`, else `quote` escaped with links, as `rich`;
+  "" for none). `inbox.folders/SVC` rows have `label` (true for an app that writes mail's ids from
+  1000 up: the account's labels), and a mail app's first row is "Inbox" (key 0) where others' is
+  "All"; asked again on the service's `History("")`. List `inbox.chats/SVC/LIMIT/find/Q` (an
+  account view only; else empty): FindChats(Q, LIMIT), the account's own search, rows as a
+  folder's (archived included; listed chats change in place on ChatChanged, nothing else comes
+  in; `more` when the answer was full). A mail app's `folder/N` lists keep their rows the same way.
+  `inbox.overview` views have `finds` and `compose` (true for an app that writes mail: Gmail).
+  `inbox.chat/SVC/CHAT` has `labels` (the chat's label names, [] for none), and its `chat.labels`
+  and `chat.draft` follow ChatChanged. `inbox.chats` rows have `draft` (the chat's draft text, ""
+  for none). Commands, for an app that writes mail only (`unavailable` "WhatsApp can't"
+  otherwise): `inbox.label {service, chat, label, on}` -> `{result}` (acting; Label);
+  `inbox.draft {service, chat}` -> the draft `{message, everyone, to, cc, bcc, subject, text,
+  files}` or `{}` (Draft; it fetches the attachments into the daemon's cache, so `denied` in a dev
+  core); `inbox.save_draft {service, chat, message, everyone, to, cc, bcc, subject, text, files}`
+  -> `{chat}` (the thread the draft lives in; `chat` "" for a new mail's first save) and
+  `inbox.drop_draft {service, chat}` -> `{result}`, both acting but quiet (a failure is logged and
+  answered `failed`; the ui shows no wait and no error); `inbox.compose {service, to, cc, bcc,
+  subject, text, files, chat}` -> `{chat}` (acting; the sent mail's thread, "" when Gmail hasn't
+  filed it yet; `bad_request` with nobody in to, cc and bcc); `inbox.people {service, query}` ->
+  `[{name, address, line}]`, at most 8, `line` "Name <address>" or the address (a read).
   Not built: `overview.accounts_first`, the chat's
   `subtitle`, `inbox.call`'s `line`, a post's "Seen by N".
+- **As built (Slack, milestone 1, 2026-11-18):** the daemon `org.mars.Inbox.Slack` (unit
+  `mars-inbox@slack`, `slack2`, ...). The app Slack (glyph U+F04B1, tint `purple`) has
+  `replies`, `availability` and `pauses`; `inbox.overview` views carry those three, and
+  `picture`. A daemon's `Title` and `Picture` name its account wherever it is named: the view's
+  `name`, the bar's tooltip, `inbox.call`'s `service_name`, the Accounts row's `title` (its
+  `picture` beside it). Accounts rows also have `workspaces` ([] unless asked); a Slack row in
+  State "sign-in" has `ask: "workspace"` with `workspaces: [{id, name, domain, picture,
+  taken}]` (Workspaces; `taken`: another Slack account's `Account` is that domain), `ask:
+  "zen"` when none is signed in in Zen (asked again every 10 s while the window shows, and as it
+  shows), `ask: ""` until Workspaces answered. `inbox.reload
+  {topic: "inbox.accounts"}` asks Workspaces again; `inbox.account_workspace {service, id}` ->
+  ChooseWorkspace (acting). List `inbox.replies/SVC/CHAT/PARENT`: the parent as `{type: "msg",
+  id: PARENT, head: true, run: false, ...}` (once known: from ListReplies' page that reaches the
+  first reply, a held copy in an open conversation, or its Message), `{id: "#count", type:
+  "count", text: "3 replies"}`, then the replies as `inbox.thread`'s rows (the unread line says
+  "N unread replies"). State `inbox.replies_head/SVC/CHAT/PARENT {loading, more, following,
+  count, chat_name, typing}` (`chat_name` "#general" for a channel or private one, a DM's name
+  as is). Either opens the replies (GetChat, ListReplies(chat, parent,
+  before, 40) paged as ListMessages, ViewingReplies(chat, parent) while attended and every 20 s,
+  ViewingReplies("", "") as attention goes or the last replies of that service close (another
+  still on screen is told again),
+  MarkRepliesRead(chat, parent) as the newest is seen; no Pins, no MoreHistory). A Message with
+  a `parent` (and no `origin`) goes to those replies and to the chat only with `in_chat`; a
+  parent's Message updates the head. Deleted, Status, Progress, Activity and Presence go to the
+  chat and all its open replies. `inbox.thread` rows: `replies {count, people: [{name,
+  picture}], last ("Last reply 2 h ago", "just now", "yesterday", "on Monday", "on 3 Nov"),
+  unread, following}` (null when the message's `replies` is 0, absent when it has none),
+  `in_chat_line` ("replied to a thread: " and the parent's first 60 characters, or "replied to
+  a thread" when the parent isn't loaded) on a reply shown in the chat, and `in_chat_rich`, the
+  same line as StyledText through the message markup (custom emoji as their `<img>`, mentions
+  as names); a listed-elsewhere row
+  (`origin` set) has `opens {chat, parent, message}` (parent: its own, or its id when it has
+  replies, else "") and, on Activity, `activity_line` ("mentioned you", "reacted ✅️ to yours",
+  "replied", "invited you"); rows of different origins never make a run. `rich`: each named
+  link (`links`) `<a href="ADDRESS">words</a>` (whole words, one occurrence per link), each
+  custom emoji (`emoji`) `<img src="file://PATH" width="18" height="18">`, a mention whose `mention_ids` entry is a channel
+  (C… or G…) `<a href="mention:N"><b>#name</b></a>`; `reaction_pills` mark `mine` from `yours`
+  (else `reacted`) and carry `picture` for a custom one. `inbox.chat/SVC/CHAT` has `replies`
+  (the app has them). Commands take `parent` to address the replies: `inbox.send {.., parent,
+  in_chat}` -> SendReply (shown at once as `sending-N` in the replies, with `parent` and
+  `in_chat`), `inbox.send_file {.., parent, in_chat}` -> SendReplyFile, `inbox.more`,
+  `inbox.attend`, `inbox.typing` (Typing(chat, what) as for the chat), `inbox.fetch`,
+  `send_again`, `drop_unsent`; `inbox.record` with a parent answers `unavailable`.
+  `inbox.follow {service, chat, parent, on}` -> Follow -> `{result}`. For an app with replies,
+  `inbox.chats/all` and `/you` (no search, folder or archive) and `inbox.chats/peek` list a chat
+  of kind "channel" or "private" only while it is for you, marked, or `loud` with something
+  unread, and the listed-elsewhere chats (kinds "threads", "activity", "scheduled") only while
+  their `unread` is above 0; DMs and group DMs as always, and the account's own view lists
+  everything. A ChatChanged that takes a listed chat out asks that list again. Rows of a list
+  with badges (all, you, peek) also carry `badge_picture` (the account's `Picture`) when it has
+  one. The signal `OpenReplies(chat, parent)` (a reply's notification was clicked; the daemon
+  sends `Open(chat)` too) goes to the UI as `ui.open {panel: "inbox", args: [service, chat,
+  "replies", parent]}`. Gate reads: ListReplies,
+  Workspaces, Reactors (typed, for `call_method`). Not built: RecordReply, Reactors' hover
+  line (availability, the DND ask and `sender_emoji`: milestone 2, below).
+- **As built (Slack, milestone 2, 2026-11-18):** statuses, for an app with `availability`
+  (Slack; every other app's rows and states are as before). Chat rows of `inbox.chats/...` whose
+  chat has a `person` carry that person's availability flat (`presence`, `paused`,
+  `paused_until`, `huddling`, `status_text`, `status_until`) and `mark` ("active", "away",
+  "active-paused", "away-paused", "huddle", ""; huddle wins, then the pause), `status_emoji` (a
+  character to draw, "" for none or a custom one) and `status_emoji_file` (a custom one's
+  picture, ""); a status or pause past its until shows nothing. No mark on channel rows. State
+  `inbox.chat/SVC/CHAT` (that app) always has `mark`, `status_emoji`, `status_emoji_file`,
+  `status_line` ("In a huddle · Out sick until 15:00 · Notifications paused until tomorrow
+  09:00", the parts there are; times as "15:00", "tomorrow 09:00", "Friday 09:00", "3 Dec"; ""
+  for none: the head's line when nobody types). State `inbox.chat_marks/SVC/CHAT {marks:
+  {PERSON: {mark, status_emoji, status_emoji_file}}}`: the members of the last
+  `inbox.chat_info` of that chat (the first 100), live; follow it only while the details pane
+  shows, since its people are watched only while it is followed. `inbox.chat_info`'s `members`
+  also carry `mark`, `status_emoji`, `status_emoji_file` as known then. Rows and states are
+  published again when a shown status or pause runs out. Message rows with a `sender_emoji` have it as the character to draw ("" for a custom one)
+  and `sender_emoji_file`; `org` comes as the daemon says. Whose availability is fetched: Watch
+  (people) 1 s after the people on screen change (one-to-one chats' people in followed lists and
+  conversations, the members in a followed `inbox.chat_marks`), `Watch([])` once none;
+  the `Availability` signal updates rows and states in place (Watch, then Availability() for
+  the people newly watched, in that order). Your own: state `inbox.me/SVC
+  {mark, presence, away_by_hand, emoji, emoji_file, text, until, until_line ("until 15:00", ""),
+  paused_until, paused_line ("Paused until 18:00", ""), name, picture, choices: [{emoji,
+  emoji_file, text, clear, seconds, ends}], clear_after: [{name, seconds, ends}]}`: `emoji` is
+  what `set_status` takes back (a character or ":name:"), draw `emoji_file` when it is set;
+  `clear_after` is Never, 30 min, 1 h, 4 h, Today, This week; `ends` is "today" (Today, and a
+  choice that clears "Today") or "week" (This week), else "". Republished every minute while
+  followed; StatusChoices is asked as it is followed. The you row
+  `{id: "#me", type: "me", service, ...the same fields but choices and clear_after}` is first in
+  `inbox.chats/SVC[/LIMIT[/folder/N]]` of such an app (not All, For you, the peek, a search, a
+  find or the archive). Commands (acting): `inbox.set_presence {service, away, all}`,
+  `inbox.pause {service, minutes, all}` (0 resumes), `inbox.set_status {service, emoji, text,
+  seconds, ends, all}` (send the pill's or choice's `seconds` and `ends`: `ends` "today"/"week"
+  is worked out as the command comes, else seconds from now, 0 never clears) -> `{result}`; `all` does it on every
+  connected account of such apps; `unavailable` "WhatsApp can't" without `all` for another app.
+  The DND ask, for an app with `pauses`: state `inbox.pause_ask {asking, where: "center"|
+  "toast"|"", workspaces: [{service, title, picture}]}`, asking as DND turns on (`notify.dnd`
+  with `from: "center"` from the center's button: `where` "center", shown under it; anything
+  else: "toast", core's critical note "Also pause Slack notifications?" with the workspaces'
+  titles as lines and actions Pause Slack too / Not now / Remember my choice) for the connected
+  accounts with no remembered answer; remembered "pause" ones are paused without asking.
+  `inbox.pause_answer {answers: [{service, pause}], remember}` -> `{}` (`not_found` when nothing
+  is asked; answers it, remember keeps each in `~/.local/state/mars/inbox.json`
+  `pause_with_dnd`, a dev core in memory and it pauses nothing). A pause is 24 h, renewed by
+  the clock 12 h before it ends while DND stays on (looked at again as an account comes back);
+  DND off resumes only pauses core made that weren't changed in Slack meanwhile (kept in
+  inbox.json `paused_for_dnd`, so a restart still undoes them), and takes the ask and its note
+  away. `inbox.pause_toast` is the toast's answer, from notify only. Gate reads: Availability, StatusChoices, EmojiFile; Watch, SetPresence,
+  PauseNotifications, SetStatus act.
 
 ### 3.25 `setup`
 - State `setup {state: "idle"|"running"|"paused"|"done"|"problems", title, text, clock: s,

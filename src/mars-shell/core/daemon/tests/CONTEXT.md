@@ -294,6 +294,14 @@ core calls; the core observes, so the log may hold reads only. The Gmail test ru
 `MARS_CORE_LOG=info,mars_core::cmd=debug`, so every command it gets is in `core.log`, which is
 where the app password must not appear.
 
+## inbox_mail.rs
+
+A fake Gmail daemon (zbus, private session bus) with the methods of GMAIL-NEXT: Folders,
+ListFolder, FindChats, People, Draft, Label, SaveDraft, DropDraft, Compose, each logged with its
+arguments; SaveDraft fails for the text "fail". One core observes (folders, finds, quotes, labels,
+people, and the refusals), one acts against the fake (labels, drafts, a new mail). Thread 7002 is
+archived and a day older than 7001, so their order in a list is fixed.
+
 ## inbox_read.rs, inbox_act.rs (common/demo.rs)
 
 Both run mars-shell's `dev/fake_inbox.py` (the Demo daemon) on a private session bus, never a real
@@ -302,6 +310,25 @@ arguments (`Structure`'s text). `common::demo::whatsapp` stands in for a WhatsAp
 Status (four posts; bo@x muted). The read test's core observes, so only READ methods may be
 called; the acting test's core acts. The Demo daemon sends a text's Message 600 ms after
 SendText answers, which is the window in which `sending-1` shows.
+
+## inbox_slack.rs
+
+Runs mars-legacy's `dev/fake_slack.py` (`org.mars.Inbox.Slack`, a made-up workspace) on a
+private bus with the same monitor as the Demo tests (`Setup::with(SLACK)`). Its message ids are
+made from the start time, so rows are found by their words. It sends a reply's Message 500 ms
+after SendReply answers. `common::demo::Home` is a folder of the test's own holding an empty
+`.local/bin/mars-inbox`, so `inbox.accounts` lists accounts; it is the core's `HOME` and
+`XDG_STATE_HOME` too. A test-profile core reads and writes the user's own state dir for
+`inbox.json` (`options::user_dir`), so without that a test would write into the real file.
+
+## inbox_slack_statuses.rs
+
+The same stand-in with people's availability: it answers Availability for anyone and sends the
+`Availability` signal only for the people Watch named, as the daemon does; its Me changes with
+SetPresence, PauseNotifications and SetStatus. The DND tests start `--modules inbox,notify`
+(notify serves `org.mars.DevNotifications` on the private bus) and change DND with
+`notify.dnd`, as the center and the keys do. A pause left from before a restart is an
+`inbox.json` written into the test's `Home` before the core starts.
 
 ## inbox_conversation.rs
 

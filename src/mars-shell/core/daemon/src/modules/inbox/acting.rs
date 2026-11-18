@@ -5,7 +5,7 @@ use super::chats::ChatKey;
 use super::commands::{arg, arg_key};
 use super::status::PosterKey;
 use super::thread::{Fetched, Outgoing, Words};
-use super::{Ev, Reader, chat_acts, message_acts, now_s};
+use super::{Ev, Reader, chat_acts, mail_acts, message_acts, now_s};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::send_if_listening;
 
@@ -15,6 +15,7 @@ pub(super) enum Acted {
     Fetched(FetchAsked),
     Opened,
     Named(&'static str),
+    Drafted(&'static str),
     Done,
 }
 
@@ -71,6 +72,11 @@ impl Request {
         self.acted = Acted::Opened;
         self
     }
+
+    pub(super) fn drafted(mut self, name: &'static str) -> Request {
+        self.acted = Acted::Drafted(name);
+        self
+    }
 }
 
 impl Reader {
@@ -114,6 +120,7 @@ impl Reader {
             }
             verb => message_acts::request(cmd)
                 .or_else(|| chat_acts::request(cmd, now_s()))
+                .or_else(|| mail_acts::request(cmd))
                 .unwrap_or_else(|| {
                     Err(CmdError::unavailable(format!(
                         "{verb} acts on an account: core doesn't do it yet"
@@ -153,14 +160,22 @@ impl Reader {
             return Err(CmdError::bad_request("text: nothing to send".into()));
         }
         let words = message_acts::words_of(&typed, cmd.args.get("mentions"));
-        let preview = flag(cmd, "preview").unwrap_or(true);
-        let outgoing = Outgoing::Text { preview };
-        Ok(self.sending(&arg_key(cmd), words, &arg(cmd, "reply_to"), outgoing))
+        let key = arg_key(cmd);
+        let outgoing = if key.is_replies() {
+            Outgoing::Reply {
+                in_chat: flag(cmd, "in_chat").unwrap_or(false),
+            }
+        } else {
+            Outgoing::Text {
+                preview: flag(cmd, "preview").unwrap_or(true),
+            }
+        };
+        Ok(self.sending(&key, words, &arg(cmd, "reply_to"), outgoing))
     }
 
     fn reply(&mut self, cmd: &Cmd) -> Result<Request, CmdError> {
         let typed = arg(cmd, "text");
-        let files = files(cmd)?;
+        let files = string_list(cmd, "files")?;
         if typed.trim().is_empty() && files.is_empty() {
             return Err(CmdError::bad_request(
                 "text or files: nothing to send".into(),
@@ -193,6 +208,15 @@ impl Reader {
             Outgoing::Text { preview } => (
                 "SendText",
                 vec![chat, words.as_sent.into(), reply_to.into(), preview.into()],
+            ),
+            Outgoing::Reply { in_chat } => (
+                "SendReply",
+                vec![
+                    chat,
+                    key.parent.clone().into(),
+                    words.as_sent.into(),
+                    in_chat.into(),
+                ],
             ),
             Outgoing::Mail { everyone, files } => (
                 "Reply",
@@ -314,6 +338,12 @@ impl Reader {
                 }
             }
             Acted::Named(name) => answered_as = name,
+            Acted::Drafted(name) => {
+                answered_as = name;
+                if let Err(why) = &answer {
+                    log::info!("inbox: a draft change didn't reach the account: {why}");
+                }
+            }
             Acted::Done => {}
         }
         match answer {
@@ -367,19 +397,19 @@ impl Reader {
     }
 }
 
-fn files(cmd: &Cmd) -> Result<Vec<String>, CmdError> {
-    let Some(given) = cmd.args.get("files") else {
+pub(super) fn string_list(cmd: &Cmd, name: &str) -> Result<Vec<String>, CmdError> {
+    let Some(given) = cmd.args.get(name) else {
         return Ok(Vec::new());
     };
     given
         .as_array()
-        .and_then(|paths| {
-            paths
+        .and_then(|items| {
+            items
                 .iter()
-                .map(|path| path.as_str().map(String::from))
+                .map(|item| item.as_str().map(String::from))
                 .collect()
         })
-        .ok_or_else(|| CmdError::bad_request("files: a list of paths".into()))
+        .ok_or_else(|| CmdError::bad_request(format!("{name}: a list of strings")))
 }
 
 fn mute_status(cmd: &Cmd) -> Result<Request, CmdError> {

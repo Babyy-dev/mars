@@ -123,6 +123,11 @@ pub(super) fn request(cmd: &Cmd, now: i64) -> Option<Result<Request, CmdError>> 
             "SignIn",
             vec![arg(cmd, "address").into(), arg(cmd, "password").into()],
         )),
+        "inbox.account_workspace" => Ok(Request::of_service(
+            cmd,
+            "ChooseWorkspace",
+            vec![arg(cmd, "id").into()],
+        )),
         _ => return call_request(cmd),
     })
 }

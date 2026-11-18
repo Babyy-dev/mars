@@ -38,7 +38,7 @@ pub(super) enum BridgeError {
 pub(super) const PATH: &str = "/org/mars/Inbox";
 pub(super) const IFACE: &str = "org.mars.Inbox1";
 
-const READ: [&str; 15] = [
+const READ: [&str; 23] = [
     "ListChats",
     "ListArchived",
     "Members",
@@ -54,6 +54,14 @@ const READ: [&str; 15] = [
     "Folders",
     "ListFolder",
     "MutedStatuses",
+    "FindChats",
+    "People",
+    "ListReplies",
+    "Workspaces",
+    "Reactors",
+    "Availability",
+    "StatusChoices",
+    "EmojiFile",
 ];
 pub(super) fn gate(method: &str, acting: Result<(), CmdError>) -> Result<(), CmdError> {
     if READ.contains(&method) {
@@ -206,6 +214,107 @@ pub(super) async fn call_json(
             call::<_, ()>(conn, bus, method, &(text(0)?, count(1)?)).await?;
             Value::Null
         }
+        other => return mail_call_json(conn, bus, other, args).await,
+    })
+}
+
+async fn mail_call_json(
+    conn: &Connection,
+    bus: &str,
+    method: &str,
+    args: &[Value],
+) -> Result<Value, BridgeError> {
+    let text = |i| arg_str(args, i);
+    let flag = |i| arg_bool(args, i);
+    let count = |i| arg_u32(args, i);
+    let strings = |i| arg_strings(args, i);
+    Ok(match method {
+        "FindChats" => {
+            dicts_json(&call::<_, Dicts>(conn, bus, method, &(text(0)?, count(1)?)).await?)
+        }
+        "People" => json!(
+            call::<_, Vec<(String, String)>>(conn, bus, method, &(text(0)?, count(1)?)).await?
+        ),
+        "Draft" => dict_json(&call::<_, Dict>(conn, bus, method, &(text(0)?,)).await?),
+        "SaveDraft" => {
+            let draft = (
+                text(0)?,
+                text(1)?,
+                flag(2)?,
+                strings(3)?,
+                strings(4)?,
+                strings(5)?,
+                text(6)?,
+                text(7)?,
+                strings(8)?,
+            );
+            json!(call::<_, String>(conn, bus, method, &draft).await?)
+        }
+        "Compose" => {
+            let mail = (
+                strings(0)?,
+                strings(1)?,
+                strings(2)?,
+                text(3)?,
+                text(4)?,
+                strings(5)?,
+                text(6)?,
+            );
+            json!(call::<_, String>(conn, bus, method, &mail).await?)
+        }
+        "Label" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, flag(2)?)).await?;
+            Value::Null
+        }
+        "DropDraft" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?,)).await?;
+            Value::Null
+        }
+        other => return workspace_call_json(conn, bus, other, args).await,
+    })
+}
+
+async fn workspace_call_json(
+    conn: &Connection,
+    bus: &str,
+    method: &str,
+    args: &[Value],
+) -> Result<Value, BridgeError> {
+    let text = |i| arg_str(args, i);
+    let flag = |i| arg_bool(args, i);
+    Ok(match method {
+        "ListReplies" => {
+            let page = (text(0)?, text(1)?, arg_i64(args, 2)?, arg_u32(args, 3)?);
+            dicts_json(&call::<_, Dicts>(conn, bus, method, &page).await?)
+        }
+        "SendReply" => {
+            let reply = (text(0)?, text(1)?, text(2)?, flag(3)?);
+            json!(call::<_, String>(conn, bus, method, &reply).await?)
+        }
+        "SendReplyFile" => {
+            let reply = (text(0)?, text(1)?, text(2)?, text(3)?, flag(4)?);
+            json!(call::<_, String>(conn, bus, method, &reply).await?)
+        }
+        "Workspaces" => {
+            json!(call::<_, Vec<(String, String, String, String)>>(conn, bus, method, &()).await?)
+        }
+        "Reactors" => json!(
+            call::<_, Vec<(String, Vec<String>)>>(conn, bus, method, &(text(0)?, text(1)?)).await?
+        ),
+        "Availability" => {
+            let people = (arg_strings(args, 0)?,);
+            let known = call::<_, HashMap<String, Dict>>(conn, bus, method, &people).await?;
+            Value::Object(
+                known
+                    .iter()
+                    .map(|(p, a)| (p.clone(), dict_json(a)))
+                    .collect(),
+            )
+        }
+        "StatusChoices" => {
+            json!(call::<_, Vec<(String, String, String, i64)>>(conn, bus, method, &()).await?)
+        }
+        "EmojiFile" => json!(call::<_, String>(conn, bus, method, &(text(0)?,)).await?),
         other => return acting_call_json(conn, bus, other, args).await,
     })
 }
@@ -289,17 +398,26 @@ async fn told_call_json(
         }
         "MarkRead" | "MoreHistory" | "Viewing" | "ViewStatus" | "Record" | "Leave"
         | "MarkUnread" | "StartCall" | "StartVideoCall" | "DeleteStatus" | "AddToCall"
-        | "CallReact" | "Password" => call::<_, ()>(conn, bus, method, &(text(0)?,)).await,
+        | "CallReact" | "Password" | "ChooseWorkspace" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?,)).await
+        }
         "MuteStatus" | "Pin" | "Archive" | "Block" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, flag(1)?)).await
         }
-        "Delete" | "Star" => {
+        "Delete" | "Star" | "Follow" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, flag(2)?)).await
         }
-        "Typing" | "Played" | "SignIn" => {
+        "Typing" | "Played" | "SignIn" | "MarkRepliesRead" | "ViewingReplies" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?)).await
         }
         "MuteChat" => call::<_, ()>(conn, bus, method, &(text(0)?, arg_i64(args, 1)?)).await,
+        "Watch" => call::<_, ()>(conn, bus, method, &(arg_strings(args, 0)?,)).await,
+        "SetPresence" => call::<_, ()>(conn, bus, method, &(flag(0)?,)).await,
+        "PauseNotifications" => call::<_, ()>(conn, bus, method, &(arg_u32(args, 0)?,)).await,
+        "SetStatus" => {
+            let status = (text(0)?, text(1)?, arg_i64(args, 2)?);
+            call::<_, ()>(conn, bus, method, &status).await
+        }
         "SetExpiration" => call::<_, ()>(conn, bus, method, &(text(0)?, arg_u32(args, 1)?)).await,
         "PinMessage" => {
             call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, arg_u32(args, 2)?)).await
@@ -339,9 +457,9 @@ pub(super) fn signal_args(msg: &zbus::Message) -> Option<Vec<Value>> {
     let member = msg.header().member()?.to_string();
     let body = msg.body();
     Some(match member.as_str() {
-        "Message" => {
-            let (chat, message): (String, Dict) = body.deserialize().ok()?;
-            vec![chat.into(), dict_json(&message)]
+        "Message" | "Availability" => {
+            let (first, dict): (String, Dict) = body.deserialize().ok()?;
+            vec![first.into(), dict_json(&dict)]
         }
         "ChatChanged" => {
             let chat: Dict = body.deserialize().ok()?;
@@ -351,7 +469,7 @@ pub(super) fn signal_args(msg: &zbus::Message) -> Option<Vec<Value>> {
             let (chat, message, status): (String, String, u32) = body.deserialize().ok()?;
             vec![chat.into(), message.into(), status.into()]
         }
-        "Deleted" | "CallReaction" => {
+        "Deleted" | "CallReaction" | "OpenReplies" => {
             let (chat, message): (String, String) = body.deserialize().ok()?;
             vec![chat.into(), message.into()]
         }
