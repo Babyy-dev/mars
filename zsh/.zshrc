@@ -1,4 +1,10 @@
-eval $(keychain --eval ssh id_ed25519)
+# The ssh key stays unlocked across terminals. The agent keychain started is in the file it
+# left; keychain itself (80 ms, and --quiet: no banner) runs only when that agent or its
+# key is gone, as in the first terminal after a boot.
+if [[ -f ~/.ssh/id_ed25519 ]]; then
+  [[ -r ~/.keychain/$HOST-sh ]] && . ~/.keychain/$HOST-sh
+  ssh-add -l &>/dev/null || eval "$(keychain --eval --quiet id_ed25519)"
+fi
 
 # If you come from bash you might have to change your $PATH.
 # export PATH=$HOME/bin:$HOME/.local/bin:/usr/local/bin:$PATH
@@ -94,9 +100,8 @@ zstyle ':completion:*' menu no
 plugins=(git zoxide fzf-tab tmux zsh-syntax-highlighting zsh-autosuggestions)
 [[ "$TERM_PROGRAM" == "vscode" ]] && . "$(code --locate-shell-integration-path zsh)"
 
-# Load zsh competions before sourcing ohmyzsh
+# zsh-completions only adds completion functions: on fpath before Oh My Zsh, which runs compinit
 fpath+=${ZSH_CUSTOM:-${ZSH:-~/.oh-my-zsh}/custom}/plugins/zsh-completions/src
-autoload -U compinit && compinit
 
 source $ZSH/oh-my-zsh.sh
 
@@ -144,10 +149,24 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 
 
 export NVM_DIR="$HOME/.config/nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-eval "$(mise activate zsh)"
+if [[ -s $NVM_DIR/nvm.sh ]]; then
+  () {
+    local want bins
+    [[ -r $NVM_DIR/alias/default ]] && want=$(<$NVM_DIR/alias/default)
+    bins=($NVM_DIR/versions/node/v${want#v}*/bin(NnOn) $NVM_DIR/versions/node/*/bin(NnOn))
+    (( $#bins )) && path=($bins[1] $path)
+  }
+  nvm() {
+    unfunction nvm
+    . "$NVM_DIR/nvm.sh"
+    [[ -s $NVM_DIR/bash_completion ]] && . "$NVM_DIR/bash_completion"
+    nvm "$@"
+  }
+fi
 
 # cre
 export CRE_INSTALL="$HOME/.cre"
+# nvm itself loads the first time it's called (sourcing it costs ~290 ms a terminal). Its
+# default node is on the PATH from the start, so node, npm and what npm installed globally
+# work without it: the version alias/default names, else the newest one installed.
 export PATH="$CRE_INSTALL/bin:$PATH"
