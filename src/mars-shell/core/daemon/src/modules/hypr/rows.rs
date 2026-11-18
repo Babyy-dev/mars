@@ -68,6 +68,7 @@ pub(super) fn active(window: &Value) -> Value {
         "class": text("class"),
         "title": text("title"),
         "fullscreen": window.get("fullscreen").and_then(Value::as_i64).unwrap_or(0),
+        "pid": window.get("pid").and_then(Value::as_u64),
     })
 }
 
@@ -148,5 +149,6 @@ mod tests {
     #[test]
     fn no_active_window_is_null() {
         assert_eq!(active(&json!({}))["window"], Value::Null);
+        assert_eq!(active(&json!({}))["pid"], Value::Null);
     }
 }

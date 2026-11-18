@@ -619,7 +619,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   active_ws: i}`, `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
   workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
   jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
-  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i}`.
+  fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i, pid: i?}`.
   Events coalesced per loop turn, as `coalesced()` does today.
 - **As built:** `hypr.bar/CONNECTOR` (a family, 2.3), the bar's workspace slots on that output
   `{id: s(num), num, label, active: b, …}` as `BarPanel.read_workspaces` makes them (golden-tested).

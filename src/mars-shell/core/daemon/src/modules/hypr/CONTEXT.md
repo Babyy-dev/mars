@@ -84,7 +84,7 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   an id (a special one can come so) is skipped, as the bar does.
 - `hypr.monitors {id: connector, focused, x, y, width, height, scale, active_ws}` in Hyprland's
   order. Sizes are Hyprland's pixel mode: divide by `scale` for logical ones.
-- `hypr.active {window: address?, class, title, fullscreen}`; Hyprland answers `{}` for none.
+- `hypr.active {window: address?, class, title, fullscreen, pid?}`; Hyprland answers `{}` for none.
 - `hypr.bar/CONNECTOR`, computed from the same two queries while some bar follows it: the slots
   the bar on that monitor shows (`bar/panel.py` `read_workspaces`): its own workspaces above 0,
   the persistent 1-5 unless another monitor has them, and its active one, in number order.
