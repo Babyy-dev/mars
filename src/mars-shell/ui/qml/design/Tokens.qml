@@ -387,6 +387,7 @@ QtObject {
     readonly property string glyphPalette: "\u{F03D8}"
     readonly property string glyphKeyboard: "\u{F030C}"
     readonly property string glyphApps: "\u{F003B}"
+    readonly property string glyphGame: "\u{F0297}"
     readonly property string glyphImage: "\u{F02E9}"
     readonly property int wheelNotch: 120
 

@@ -60,6 +60,17 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   restores each site as it was. The rows are made by index, so a topic update during a toggle
   doesn't remake the switch.
 
+## Game mode
+
+- Every switch saves and applies at once (`gamemode.set`), as Apps' do; the
+  switch follows the `gamemode` topic again on the reply, and a refused call shows in the error line.
+- Upscale and Performance overlay are disabled, with their sub text swapped for the missing tool's
+  name, when the topic's `upscaler_installed` / `overlay_installed` is false. Render scale is a
+  nested row of three pills (0.5, 0.67, 0.77) shown only while Upscale is on.
+- Upscale and the overlay only reach games whose Steam launch options are `mars-game %command%`;
+  the page says so under "Picture".
+- Its heading "Play" is the only section under it.
+
 ## Sounds
 
 - A theme or pick applies and saves at once through core (`sounds.theme`, `sounds.pick`); no trial
