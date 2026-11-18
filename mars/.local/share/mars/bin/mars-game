@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""mars-game: start a game the way Settings > Game mode says to.
+
+Put it in a game's Steam launch options (Properties > General > Launch options):
+
+  mars-game %command%
+
+It reads [game_mode] in ~/.config/mars/settings.toml (the shell's Settings app writes it):
+
+  upscale        run the game inside gamescope: it draws at render_scale of the screen's
+                 size and gamescope scales that up (FSR) to the whole screen
+  render_scale   0.5, 0.67 or 0.77 of the screen's width and height
+  overlay        MangoHud's frame rate and load overlay (Right Shift + F12 hides it)
+
+With both off, or the programs not installed, the game starts exactly as it would without
+this. Inside gamescope the overlay is gamescope's own (--mangoapp): MangoHud wrapped around the
+game there draws at the small size and gets scaled up with it.
+
+  mars-game --print COMMAND...   show what would run, and run nothing
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+RENDER_SCALES = (0.5, 0.67, 0.77)
+DEFAULT_RENDER_SCALE = 0.67
+
+
+def choices() -> dict:
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    try:
+        with open(config / "mars/settings.toml", "rb") as file:
+            table = tomllib.load(file).get("game_mode", {})
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    return table if isinstance(table, dict) else {}
+
+
+def screen_size() -> tuple[int, int] | None:
+    """The focused monitor's size in its own pixels (not the scaled ones windows get)."""
+    try:
+        answer = subprocess.run(
+            ["hyprctl", "-j", "monitors"], capture_output=True, text=True, timeout=2, check=True
+        )
+        monitors = json.loads(answer.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    if not isinstance(monitors, list) or not monitors:
+        return None
+    monitor = next((m for m in monitors if m.get("focused")), monitors[0])
+    width, height = monitor.get("width"), monitor.get("height")
+    if not isinstance(width, int) or not isinstance(height, int) or width < 1 or height < 1:
+        return None
+    return width, height
+
+
+def even(pixels: float) -> int:
+    """Video scalers want even sizes."""
+    return max(2, round(pixels / 2) * 2)
+
+
+def wrapped(command: list[str], chosen: dict) -> list[str]:
+    upscale = chosen.get("upscale") is True and shutil.which("gamescope") is not None
+    overlay = chosen.get("overlay") is True and shutil.which("mangohud") is not None
+    scale = chosen.get("render_scale")
+    if scale not in RENDER_SCALES:
+        scale = DEFAULT_RENDER_SCALE
+    screen = screen_size() if upscale else None
+    if screen is None:
+        return ["mangohud", *command] if overlay else command
+    width, height = screen
+    inside = ["gamescope", "-f", "-W", str(width), "-H", str(height),
+              "-w", str(even(width * scale)), "-h", str(even(height * scale)), "-F", "fsr"]
+    if overlay:
+        inside.append("--mangoapp")
+    return [*inside, "--", *command]
+
+
+def main() -> int:
+    arguments = sys.argv[1:]
+    only_print = arguments[:1] == ["--print"]
+    command = arguments[1:] if only_print else arguments
+    if not command:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    run = wrapped(command, choices())
+    if only_print:
+        print(" ".join(run))
+        return 0
+    try:
+        os.execvp(run[0], run)
+    except OSError as error:
+        print(f"mars-game: {run[0]}: {error}", file=sys.stderr)
+        return 127
+
+
+if __name__ == "__main__":
+    sys.exit(main())

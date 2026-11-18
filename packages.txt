@@ -22,6 +22,9 @@ stow python jq
 # completion menus, zoxide behind cd, eza behind ls, bat behind cat, keychain for the ssh
 # key, tmux for the plugin of that name
 zsh fzf zoxide eza bat keychain tmux
+# game mode (mars-game, Settings > Game mode): gamescope scales a game up from a smaller
+# picture, mangohud is the frame rate overlay; both only run for a game that asks
+gamescope mangohud
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
 #  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
 #  as in Claude Code's VS Code chat: Noto Sans Mono, Adwaita Mono, Noto Sans Mono CJK)
