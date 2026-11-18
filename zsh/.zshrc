@@ -36,6 +36,13 @@ zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls --color $realpath'
 zstyle ':completion:*' menu no
 
+# Colours: the terminal's own 16 are the theme's (mars-theme writes them for Ghostty, and
+# changes them live). The prompt, ls and what you type already draw in those; these two
+# bring colours of their own unless told to use them too.
+export BAT_THEME=ansi
+export FZF_DEFAULT_OPTS='--color=base16'
+zstyle ':fzf-tab:*' use-fzf-default-opts yes
+
 
 # Set list of themes to pick from when loading at random
 # Setting this variable when ZSH_THEME=random will cause zsh to load
@@ -148,6 +155,9 @@ export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
 
+# nvm itself loads the first time it's called (sourcing it costs ~290 ms a terminal). Its
+# default node is on the PATH from the start, so node, npm and what npm installed globally
+# work without it: the version alias/default names, else the newest one installed.
 export NVM_DIR="$HOME/.config/nvm"
 if [[ -s $NVM_DIR/nvm.sh ]]; then
   () {
@@ -166,7 +176,4 @@ fi
 
 # cre
 export CRE_INSTALL="$HOME/.cre"
-# nvm itself loads the first time it's called (sourcing it costs ~290 ms a terminal). Its
-# default node is on the PATH from the start, so node, npm and what npm installed globally
-# work without it: the version alias/default names, else the newest one installed.
 export PATH="$CRE_INSTALL/bin:$PATH"
