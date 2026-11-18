@@ -47,7 +47,9 @@ Item {
             return mailChoices(about, copy)
         const known = !id.startsWith("call-") && about.kind !== "deleted"
         const text = (about.kind ?? "text") === "text"
-        const answer = known ? [["Reply", () => chatView.reply(about)]] : []
+        const answer = !known ? []
+                     : chatView.repliesOffered ? [["Reply in thread", () => chatView.openReplies(about)]]
+                     : [["Reply", () => chatView.reply(about)]]
         const acts = []
         if (text && about.text)
             acts.push(copy)
@@ -77,6 +79,8 @@ Item {
             acts.push(["Open original", () => chatView.openOriginal(about)])
         if (about.text)
             acts.push(copy)
+        if (labels.offered)
+            acts.push(labels.entry(chatView.chatId, chatView.chatState.labels ?? []))
         const trash = [["Move to Trash", () => chatView.act("delete", { message: id, everyone: false }), "danger"]]
         return [["Reply", () => chatView.reply(about)], ["Reply all", () => chatView.replyAll(about)], null]
             .concat(acts, [null, ["Move to Trash…", ["Move this mail to the Trash?", trash], "danger"]])
@@ -87,6 +91,7 @@ Item {
     }
 
     Menu { id: menu }
+    LabelChoices { id: labels; service: messageMenu.chatView.mail ? messageMenu.chatView.service : "" }
 
     Component {
         id: reactions

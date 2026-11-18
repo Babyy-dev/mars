@@ -45,7 +45,7 @@ Popover {
         else
             Core.call("notify.clear_group", { group: group }, logged("clear"))
     }
-    function setDnd(on: bool): void { Core.call("notify.dnd", { on: on }, logged("dnd")) }
+    function setDnd(on: bool): void { Core.call("notify.dnd", { on: on, from: "center" }, logged("dnd")) }
 
     onKeyPressed: event => {
         if (event.key === Qt.Key_Delete && (event.modifiers & Qt.ControlModifier)) {
@@ -104,6 +104,11 @@ Popover {
                         onHoveredChanged: hovered && center.dnd ? Tip.hover(dndButton, "On: new ones arrive here quietly") : Tip.leave(dndButton)
                     }
                 }
+            }
+
+            PauseAsk {
+                width: parent.width
+                following: center.inUse
             }
 
             ScrollBox {

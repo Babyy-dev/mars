@@ -5,7 +5,8 @@ Item {
     id: side
     required property InboxWindow host
     readonly property var views: host.overview.views ?? []
-    readonly property var viewNamed: views.find(view => view && view.view === host.view) ?? ({})
+    readonly property var viewNamed: host.shownView
+    readonly property bool findsHere: !!viewNamed.finds && !host.archived
     readonly property bool accountView: host.view !== "you" && host.view !== "all"
     readonly property bool searching: host.query !== "" || host.archived
 
@@ -18,12 +19,12 @@ Item {
                 shown = !shown
                 Core.call("inbox.show_in_all", { service: view.view, shown: shown })
             }
-            return [[view.glyph, view.name], toggle, shown ? "checked" : "unchecked"]
+            return [[view.glyph, view.name, "", view.picture ?? ""], toggle, shown ? "checked" : "unchecked"]
         })
     }
     function switcherChoices(): var {
         return views.map(view => view === null ? null
-            : [[view.glyph, view.name, view.unread], () => side.host.switchTo(view.view)].concat(view.view === side.host.view ? ["current"] : []))
+            : [[view.glyph, view.name, view.unread, view.picture ?? ""], () => side.host.switchTo(view.view)].concat(view.view === side.host.view ? ["current"] : []))
     }
 
     Column {
@@ -59,6 +60,21 @@ Item {
                 onClicked: menu.under(allFilter, side.allFilterChoices(), "Show in All")
                 HoverHandler { onHoveredChanged: hovered ? Tip.hover(allFilter, "Choose accounts") : Tip.leave(allFilter) }
             }
+            Button {
+                id: newMail
+                objectName: "inbox.newMail"
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.inboxSideInset
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!side.viewNamed.compose && !side.host.archived
+                kind: "icon"
+                width: Tokens.threadHeadButton
+                height: Tokens.threadHeadButton
+                glyph: Tokens.glyphNewMail
+                glyphSize: Tokens.glyph
+                onClicked: side.host.openNewMail(side.host.view, "")
+                HoverHandler { onHoveredChanged: hovered ? Tip.hover(newMail, "New mail (Ctrl+N)") : Tip.leave(newMail) }
+            }
         }
         Field {
             id: search
@@ -69,6 +85,15 @@ Item {
             kind: "search"
             placeholder: side.accountView ? `Search ${side.viewNamed.name ?? ""}` : "Search"
             onTextChanged: side.host.typed(text)
+            onAccepted: side.host.findEverywhere()
+        }
+        Txt {
+            x: Tokens.inboxSideInset
+            width: parent.width - 2 * Tokens.inboxSideInset
+            visible: side.findsHere && side.host.searchText !== ""
+            role: "caption"
+            elide: Text.ElideRight
+            text: side.host.found !== "" ? `Results from all of ${side.viewNamed.name ?? ""}` : `Enter searches all of ${side.viewNamed.name ?? ""}`
         }
         FolderBar {
             x: Tokens.inboxSideInset
@@ -96,11 +121,13 @@ Item {
         maxHeight: height
         ChatRows {
             id: rows
+            visible: !finding.shown
             rows: side.host.rows
             drafts: side.host.drafts
             chosenId: side.host.chosen ? `${side.host.chosen.service}/${side.host.chosen.chat}` : ""
             onPicked: chat => side.host.pick(chat)
             onMenuAsked: (chat, row, x, y) => chatMenu.offer(chat, row, x, y)
+            onMeAsked: (me, row) => meMenu.offer(row, me)
         }
         Connections {
             target: list.flick
@@ -147,6 +174,23 @@ Item {
         height: parent.height
     }
 
+    Pending { id: finding; active: side.host.finding }
+    Spinner {
+        anchors.horizontalCenter: list.horizontalCenter
+        y: list.y + Tokens.inboxVacancyAbove
+        visible: finding.shown
+        spinning: finding.shown
+    }
+
+    function closeMenus(): void {
+        for (const shownMenu of [chatMenu, meMenu, menu].filter(each => each.open))
+            shownMenu.dismiss()
+    }
+
     ChatMenu { id: chatMenu }
+    MeMenu {
+        id: meMenu
+        workspaces: side.views.filter(view => view !== null && !!view.availability).length
+    }
     Menu { id: menu }
 }

@@ -25,10 +25,16 @@ Menu {
         else
             out.push(["Mark as unread", () => act("inbox.mark_unread", chat, {})])
         out.push([chat.archived ? "Unarchive" : "Archive", () => act("inbox.archive", chat, { archived: !chat.archived })])
+        if (chat.kind === "mail" && labels.offered)
+            out.push(labels.entry(chat.chat, chat.labels ?? []))
         return out
     }
     function offer(chat: var, row: Item, x: real, y: real): void {
         held = row
+        if (chat.kind === "mail")
+            labels.service = chat.service
         popup(row, x, y, choicesFor(chat), "")
     }
+
+    LabelChoices { id: labels }
 }

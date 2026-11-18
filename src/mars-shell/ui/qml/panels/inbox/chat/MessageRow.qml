@@ -15,6 +15,10 @@ Item {
     readonly property string messageId: message.id ?? ""
     readonly property bool ours: messageId.startsWith("call-") || messageId.startsWith("sending-")
     readonly property bool answerable: message.kind !== "deleted" && !ours
+    readonly property bool listed: !!message.opens
+    readonly property string inChatLine: chatView.inReplies || listed ? "" : message.in_chat_rich || message.in_chat_line || ""
+    readonly property var repliesSummary: chatView.inReplies ? null : message.replies ?? null
+    readonly property real sideRoom: width - (face ? Tokens.messageFace + Tokens.messageFaceGap : 0)
 
     implicitHeight: (run ? Tokens.messageRunGap : Tokens.messageGap) + body.height
 
@@ -23,6 +27,11 @@ Item {
     }
 
     HoverHandler { id: hover }
+    TapHandler {
+        enabled: messageRow.listed
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: messageRow.chatView.openListed(messageRow.message)
+    }
 
     Row {
         id: body
@@ -45,6 +54,22 @@ Item {
         Column {
             id: side
             spacing: Tokens.chatMarkGap
+            BubbleNote {
+                visible: messageRow.listed
+                maxWidth: messageRow.sideRoom
+                heading: messageRow.message.origin_name ?? ""
+                words: messageRow.message.activity_line || messageRow.message.goes || ""
+                tip: messageRow.message.opens?.parent ? "Open the replies" : "Open it in its chat"
+                tappable: false
+            }
+            BubbleNote {
+                visible: messageRow.inChatLine !== ""
+                maxWidth: messageRow.sideRoom
+                glyph: Tokens.glyphReply
+                words: messageRow.inChatLine
+                tip: "Open the replies"
+                onClicked: messageRow.chatView.openReplies(messageRow.message)
+            }
             MessageContent {
                 id: messageContent
                 message: messageRow.message
@@ -59,6 +84,15 @@ Item {
                 keys: messageRow.message.buttons ?? []
                 onPressed: (row, column) => messageRow.chatView.press(messageRow.message, row, column)
             }
+            RepliesStrip {
+                visible: messageRow.repliesSummary !== null
+                maxWidth: messageRow.sideRoom
+                people: messageRow.repliesSummary?.people ?? []
+                count: messageRow.repliesSummary?.count ?? 0
+                last: messageRow.repliesSummary?.last ?? ""
+                unread: !!messageRow.repliesSummary?.unread
+                onOpened: messageRow.chatView.openReplies(messageRow.message)
+            }
         }
         RowActs {
             id: acts
@@ -70,8 +104,12 @@ Item {
                 kind: "icon"
                 glyph: Tokens.glyphReply
                 activeFocusOnTab: false
-                onClicked: messageRow.chatView.reply(messageRow.message)
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(replyButton, "Reply") : Tip.leave(replyButton) }
+                onClicked: messageRow.chatView.repliesOffered ? messageRow.chatView.openReplies(messageRow.message)
+                                                              : messageRow.chatView.reply(messageRow.message)
+                HoverHandler {
+                    onHoveredChanged: hovered ? Tip.hover(replyButton, messageRow.chatView.repliesOffered ? "Reply in thread" : "Reply")
+                                              : Tip.leave(replyButton)
+                }
             }
             Button {
                 id: reactButton

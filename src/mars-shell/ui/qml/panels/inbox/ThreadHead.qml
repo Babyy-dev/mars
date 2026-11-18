@@ -7,6 +7,7 @@ Item {
     required property var account
     required property string about
     readonly property var chat: chatState.chat ?? ({})
+    readonly property var labels: chatState.labels ?? []
     property string failure: ""
     signal findAsked()
     signal detailsAsked()
@@ -17,15 +18,18 @@ Item {
         failureTimer.restart()
     }
 
-    implicitHeight: Math.max(face.height, words.implicitHeight) + Tokens.threadHeadBelow + 1
+    readonly property real rowHeight: Math.max(face.height, words.implicitHeight)
+    implicitHeight: rowHeight + Tokens.threadHeadBelow + 1
 
     Timer { id: failureTimer; interval: Tokens.callFailureMs; onTriggered: head.failure = "" }
 
     Avatar {
         id: face
+        y: (head.rowHeight - height) / 2
         size: Tokens.threadHeadAvatar
         name: head.chat.name ?? ""
         picture: head.chat.picture ?? ""
+        mark: head.chatState.mark ?? ""
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: head.detailsAsked() }
     }
@@ -33,25 +37,43 @@ Item {
     Column {
         id: words
         x: face.width + Tokens.threadHeadGap
+        y: (head.rowHeight - implicitHeight) / 2
         width: actions.x - x - Tokens.chatTailGap
-        anchors.verticalCenter: face.verticalCenter
         Row {
             width: parent.width
             spacing: Tokens.chatTailGap
-            Txt {
+            NameLine {
                 id: nameText
-                width: Math.min(implicitWidth, parent.width - tag.width - parent.spacing)
-                elide: Text.ElideRight
-                role: "title"
+                room: parent.width - tag.width - parent.spacing
+                words.role: "title"
                 text: head.chat.name ?? ""
+                emoji: head.chatState.status_emoji ?? ""
+                picture: head.chatState.status_emoji_file ?? ""
             }
-            AppTag {
+            Chip {
                 id: tag
                 visible: (head.account.name ?? "") !== ""
                 anchors.verticalCenter: nameText.verticalCenter
                 glyph: head.account.glyph ?? ""
+                picture: head.account.picture ?? ""
                 tint: head.account.tint ?? ""
-                name: head.account.name ?? ""
+                text: head.account.name ?? ""
+            }
+        }
+        Flow {
+            width: parent.width
+            visible: head.labels.length > 0
+            topPadding: Tokens.chatMarkGap
+            bottomPadding: Tokens.chatMarkGap
+            spacing: Tokens.chatMarkGap
+            Repeater {
+                model: head.labels
+                Chip {
+                    required property string modelData
+                    width: Math.min(implicitWidth, parent.width)
+                    glyph: Tokens.glyphLabel
+                    text: modelData
+                }
             }
         }
         Txt {
@@ -59,7 +81,7 @@ Item {
             elide: Text.ElideRight
             role: "sub"
             visible: text !== ""
-            text: head.failure !== "" ? head.failure : (head.about || (head.chatState.subtitle ?? ""))
+            text: head.failure !== "" ? head.failure : head.chatState.typing ? head.about : (head.chatState.status_line || head.about || (head.chatState.subtitle ?? ""))
         }
         HoverHandler {
             cursorShape: Qt.PointingHandCursor

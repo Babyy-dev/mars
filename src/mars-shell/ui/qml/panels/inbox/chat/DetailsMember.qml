@@ -8,6 +8,7 @@ SettingsRow {
     required property ThreadDetails details
     required property Menu menu
     property bool admin: false
+    property var availability: member
 
     readonly property string name: member.name ?? ""
 
@@ -26,6 +27,15 @@ SettingsRow {
     }
 
     title: name
+    leadControl: Component {
+        Avatar {
+            size: Tokens.messageFace
+            name: row.name
+            picture: row.member.picture ?? ""
+            mark: row.availability.mark ?? ""
+        }
+    }
+    titleTrail: (row.availability.status_emoji ?? "") !== "" || (row.availability.status_emoji_file ?? "") !== "" ? statusEmoji : null
     value: member.role_name ?? ""
     size: "tall"
     indent: true
@@ -36,5 +46,12 @@ SettingsRow {
         enabled: !row.member.you
         acceptedButtons: Qt.RightButton
         onTapped: (point, button) => row.menu.popup(row, point.position.x, point.position.y, row.choices(), "")
+    }
+    Component {
+        id: statusEmoji
+        StatusEmoji {
+            emoji: row.availability.status_emoji ?? ""
+            picture: row.availability.status_emoji_file ?? ""
+        }
     }
 }

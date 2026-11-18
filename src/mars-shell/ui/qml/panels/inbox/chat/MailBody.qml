@@ -10,6 +10,11 @@ Column {
     readonly property var mail: message.mail ?? ({})
     readonly property var attachments: mail.attachments ?? []
     readonly property real indent: chatView.narrow ? 0 : Tokens.mailFace + Tokens.pad
+    readonly property string quote: mail.quote ?? ""
+    readonly property bool quoteShown: chatView.mailFolds.quoteShown(message.id ?? "")
+    property bool quoteMade: quoteShown
+
+    onQuoteShownChanged: if (quoteShown) quoteMade = true
 
     topPadding: Tokens.pad
     spacing: Tokens.pad
@@ -20,6 +25,27 @@ Column {
         shown: body.mail.rich ?? ""
         rich: true
         onLinkActivated: link => body.chatView.openLink(body.message, link)
+    }
+    Column {
+        x: body.indent
+        width: body.width - x
+        visible: body.quote !== ""
+        PillButton {
+            text: "•••"
+            tip: body.quoteShown ? "Hide trimmed content" : "Show trimmed content"
+            onClicked: body.chatView.mailFolds.showQuote(body.message.id ?? "", !body.quoteShown)
+        }
+        Loader {
+            width: parent.width
+            visible: body.quoteShown
+            active: body.quoteMade
+            sourceComponent: ReadText {
+                topPadding: Tokens.pad
+                shown: body.quote
+                rich: true
+                onLinkActivated: link => body.chatView.openLink(body.message, link)
+            }
+        }
     }
     Flow {
         id: files

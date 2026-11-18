@@ -31,9 +31,14 @@ AppWindow {
     property var chosen: null
     property string page: "nothing"
     property bool placed: false
-    readonly property var drafts: thread.drafts
+    readonly property var drafts: pane.thread.drafts
+    property string found: ""
+    property var newMail: ({ service: "", chat: "" })
+    readonly property var shownView: (overview.views ?? []).find(line => line !== null && line.view === view) ?? ({})
+    readonly property bool finding: found !== "" && !archived && !shownChats.name.endsWith(`/find/${found}`)
 
     readonly property string chatsMode: archived ? "/archived"
+                                      : found !== "" ? `/find/${found}`
                                       : query !== "" ? `/search/${query}`
                                       : folder !== 0 ? `/folder/${folder}` : ""
 
@@ -58,8 +63,12 @@ AppWindow {
         Shell.setShown(name, true)
         if (asked.length >= 2)
             pick({ service: asked[0], chat: asked[1] })
-        if (asked.length >= 3 && asked[2] !== "")
-            thread.view(asked[2])
+        const third = asked[2] ?? ""
+        const repliesTo = asked[3] ?? ""
+        if (third === "replies" && repliesTo !== "")
+            pane.thread.openRepliesIn(asked[1], repliesTo)
+        else if (third !== "" && third !== "replies")
+            pane.thread.view(third)
     }
     function opened(): void {
         side.clearSearch()
@@ -75,19 +84,31 @@ AppWindow {
             page = anyConnected && !overview.accounts_first ? "nothing" : "accounts"
     }
     function forget(): void {
+        side.closeMenus()
         if (chosen)
             closeChat()
         archived = false
         query = ""
+        found = ""
         searchTimer.stop()
         gone()
     }
     function typed(text: string): void {
         searchText = text.trim()
+        found = ""
         searchTimer.restart()
+    }
+    function findEverywhere(): void {
+        if (!shownView.finds || archived || searchText === "")
+            return
+        searchTimer.stop()
+        query = searchText
+        found = searchText
+        limit = Tokens.inboxPage
     }
     function switchTo(next: string): void {
         view = next
+        found = ""
         folder = 0
         archived = false
         limit = Tokens.inboxPage
@@ -105,9 +126,21 @@ AppWindow {
         limit = Tokens.inboxPage
     }
     function pick(chat: var): void {
+        if (chat.kind === "mail-draft") {
+            openNewMail(chat.service, chat.chat)
+            return
+        }
         chosen = { service: chat.service, chat: chat.chat }
         page = "thread"
-        thread.focusField()
+        pane.thread.focusField()
+    }
+    function openNewMail(service: string, chat: string): void {
+        if (page === "compose")
+            page = "nothing"
+        chosen = null
+        newMailDraft.begin(service, chat, true)
+        newMail = { service: service, chat: chat }
+        page = "compose"
     }
     function closeChat(): void {
         chosen = null
@@ -131,7 +164,7 @@ AppWindow {
             return
         Core.call("inbox.call_start", { service: chosen.service, chat: chosen.chat, video: video }, (ok, reply) => {
             if (!ok)
-                head.callFailed(reply.msg ?? reply.code ?? "")
+                pane.head.callFailed(reply.msg ?? reply.code ?? "")
         })
     }
     function zoomText(by: int): void {
@@ -147,13 +180,13 @@ AppWindow {
     function stepBack(): bool {
         if (!archived && searchText !== "") {
             side.clearSearch()
-        } else if (chosen && thread.stepBack()) {
+        } else if (chosen && pane.thread.stepBack()) {
             return true
         } else if (chosen) {
             closeChat()
         } else if (archived) {
             showArchived(false)
-        } else if ((page === "starred" || page === "accounts") && anyConnected) {
+        } else if ((page === "starred" || page === "accounts" || page === "compose") && anyConnected) {
             page = "nothing"
         } else {
             close()
@@ -169,6 +202,8 @@ AppWindow {
             inbox.limit = Tokens.inboxPage
         }
     }
+    MailDraft { id: newMailDraft }
+    onPageChanged: if (page !== "compose") newMailDraft.begin("", "", false)
     Topic { id: overviewTopic; name: "inbox.overview" }
     Topic { id: servicesTopic; name: "inbox.services" }
     Topic {
@@ -179,7 +214,6 @@ AppWindow {
     }
     Topic { id: shownChats }
     Topic { id: statusTopic; name: inbox.shown && inbox.statusShown ? "inbox.status" : "" }
-    Topic { id: chosenState; name: inbox.chosen ? `inbox.chat/${inbox.chosen.service}/${inbox.chosen.chat}` : "" }
 
     FocusScope {
         id: keys
@@ -197,7 +231,10 @@ AppWindow {
             } else if (event.key === Qt.Key_Escape) {
                 event.accepted = inbox.stepBack()
             } else if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier) && inbox.chosen) {
-                thread.openFind()
+                pane.thread.openFind()
+                event.accepted = true
+            } else if (event.key === Qt.Key_N && (event.modifiers & Qt.ControlModifier) && inbox.shownView.compose) {
+                inbox.openNewMail(inbox.view, "")
                 event.accepted = true
             }
         }
@@ -209,77 +246,14 @@ AppWindow {
             height: parent.height
         }
 
-        Item {
+        InboxPane {
             id: pane
+            host: inbox
+            mailDraft: newMailDraft
+            viewerHost: keys
             x: side.width
             width: parent.width - x
             height: parent.height
-
-            Fade {
-                current: inbox.page === "thread"
-                anchors.fill: parent
-                ThreadHead {
-                    id: head
-                    x: Tokens.inboxPaneX
-                    y: Tokens.inboxPaneTop
-                    width: parent.width - 2 * Tokens.inboxPaneX
-                    chatState: chosenState.data
-                    about: thread.about
-                    account: (inbox.overview.views ?? []).find(view => view && inbox.chosen && view.view === inbox.chosen.service) ?? ({})
-                    onCallAsked: video => inbox.startCall(video)
-                    onFindAsked: thread.openFind()
-                    onDetailsAsked: thread.toggleDetails()
-                }
-                ChatView {
-                    id: thread
-                    clip: true
-                    x: Tokens.inboxPaneX
-                    y: head.y + head.height
-                    width: parent.width - 2 * Tokens.inboxPaneX
-                    height: parent.height - y - Tokens.inboxPaneBottom
-                    service: inbox.chosen ? inbox.chosen.service : ""
-                    chatId: inbox.chosen ? inbox.chosen.chat : ""
-                    viewerHost: keys
-                    onClosed: inbox.closeChat()
-                    onChatPicked: (service, chatId) => inbox.pick({ service: service, chat: chatId })
-                }
-            }
-            Fade {
-                current: inbox.page === "nothing"
-                anchors.fill: parent
-                EmptyState {
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: Tokens.glyphInbox
-                    text: "Pick a chat"
-                }
-            }
-            Fade {
-                current: inbox.page === "starred"
-                anchors.fill: parent
-                Loader {
-                    anchors.fill: parent
-                    anchors.leftMargin: Tokens.inboxPaneX
-                    anchors.rightMargin: Tokens.inboxPaneX
-                    anchors.topMargin: Tokens.inboxPaneTop
-                    anchors.bottomMargin: Tokens.inboxPaneBottom
-                    active: inbox.page === "starred"
-                    sourceComponent: StarredPage {
-                        onPicked: (service, chatId, messageId, ts) => {
-                            inbox.pick({ service: service, chat: chatId })
-                            thread.seek(messageId, ts)
-                        }
-                    }
-                }
-            }
-            Fade {
-                current: inbox.page === "accounts"
-                anchors.fill: parent
-                AccountsPage {
-                    anchors.fill: parent
-                    shown: inbox.shown && inbox.page === "accounts"
-                    onLinked: inbox.page = "nothing"
-                }
-            }
         }
 
         StatusViewer { id: statusViewer; anchors.fill: parent; onAddAsked: inbox.postStatus() }

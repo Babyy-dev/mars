@@ -104,6 +104,7 @@ Column {
             delegate: DetailsMember {
                 required property var modelData
                 member: modelData
+                availability: body.details.memberMarks[modelData.id] ?? modelData
                 details: body.details
                 menu: body.menu
                 admin: !!body.info.admin

@@ -27,6 +27,8 @@ An empty `chatId` shows nothing and follows no topic.
 - `chatPicked(service, chatId)`: a name in a message, a contact card's Message, or a member in
   the details was clicked: the host opens that chat (thread.py on_open).
 - `photoPicked(messageId)`: narrow only, see above.
+- `messagePicked(service, chatId, messageId, ts)`: a row of a listed-elsewhere chat (Threads,
+  Activity) that opens in its own chat: the host opens that chat, then calls `seek`.
 - Functions: `focusField()`, `openFind()` (Ctrl+F), `stepBack(): bool` (Escape: the details, a
   search, a reply, an edit, a recording, a held file, the poll or place form; false if none),
   `seek(messageId, ts)` (go to a message, older pages loaded on the way: starred, pinned),
@@ -95,9 +97,32 @@ same view with its parts swapped, so the peek and the window get it alike:
   typing or link previews. `inbox.reply {message, text, everyone, files}`, `message` the mail a
   card's menu chose to answer, else "" (the daemon picks the newest mail not from you). A
   failure puts the words and files back, as a failed send does.
-- A card's menu: Reply, Reply all, Star, Open original (`inbox.original`), Copy, Move to Trash
-  (`inbox.delete`, two steps). An attachment chip calls `inbox.attachment {message, index}`,
-  a spinner in its place while it is fetched.
+- A card's menu: Reply, Reply all, Star, Open original (`inbox.original`), Copy, Labels… (the
+  thread's), Move to Trash (`inbox.delete`, two steps). An attachment chip calls
+  `inbox.attachment {message, index}`, a spinner in its place while it is fetched.
+  A card's head carries a paperclip (and the count past one) when its mail has attachments,
+  folded or open; a thread's row in the list carries one when the daemon says `attached`.
+- A mail's quoted history (`mail.quote`, rich text) hides behind a "•••" pill under the body;
+  shown or not is kept per card in `MailFolds` until the conversation changes. The card's own
+  `Grow` opens the room.
+- The reply box is a Gmail draft (`ReplyDraft`): `inbox.save_draft` 2.5 s after the last change
+  to its words, files or Reply/Reply all, at once when the conversation changes, and
+  `inbox.drop_draft` once emptied. Saves to one draft go one at a time (`MailDraft`); a send waits
+  for the one out, so it can't make the draft again after Reply dropped it. Files, Reply all and
+  the answered mail are kept per chat for the view's life, beside the words in `drafts`. A mail
+  chat opened with nothing written here but a `draft` on the chat is filled from `inbox.draft`
+  without taking the keyboard. A row's "Draft:" is the words written here, else the chat's
+  `draft`, except on the open chat.
+
+## A new mail (NewMailPage)
+
+`NewMailPage { service; draftChat; saver }` takes the window's pane. `closed()`: Escape or
+Discard; `sent(chat)`: `inbox.compose` answered (the window opens `chat`, or the list when "").
+To, Cc and Bcc are `AddressField`s (a `ChipField` asking `inbox.people` 160 ms after the last
+key; a chip shows the name and has the address as its tip; one that isn't `x@y.z` is drawn wrong
+and stops Send). Saved like the reply box, through the window's `MailDraft`, whose first answer
+is the thread later saves and Send pass. A failed send says why under the fields and keeps all.
+Discard asks first when anything is written or a draft exists.
 
 ## Missing from core
 
@@ -113,3 +138,39 @@ said its failures (the field's placeholder, `ChatView.complain`).
 - Reads: `inbox.search`, `message_info`, `starred`, `chat_info`, `place_search`, with the shapes
   in INTERFACE 3.24 "As built (conversation)". Members (for "@") and a link's preview are read
   through `inbox.call_method` (Members, LinkPreview).
+
+## Replies (a message's replies, Slack's threads)
+
+- The replies pane (`RepliesPane`) is a second `ChatView` with `parentId` set, in the details'
+  place (one of the two at a time) and covering the conversation when narrow. It shows
+  `inbox.replies/SVC/CHAT/PARENT` and `inbox.replies_head/...` (loading, more, typing, its
+  `pageState`); `chat` still comes from `inbox.chat/SVC/CHAT`. `act` and the direct `send`,
+  `send_file`, `more`, `attend` and `typing` calls carry `parent` (`placeArgs`; core's `arg_key`
+  reads it for every verb), sends `in_chat` too ("Also send to").
+  Recording a reply is refused by core for now, so the pane has no mic.
+- QML refuses a `ChatView` made inside a file `ChatView` makes ("Cyclic dependency" at load), so
+  the pane loads `ChatView.qml` by URL, and the inner view reaches the outer one through `host`
+  (picks, closing) instead of signal handlers, whose parameter types qmllint can't resolve across
+  the cycle.
+- The inner view is kept once made: closing empties its `chatId` (its topics go) so a reply's
+  words stay in its `drafts` under `SVC/CHAT/PARENT` for as long as the conversation view lives.
+  Its sizes are the narrow ones (`compact`) in the window too: the pane is `repliesWidth` wide.
+- Whether a chat has replies is the chat state's `replies` (the app's flag): the reply button and
+  the menu's "Reply" become "Reply in thread", which opens the pane (inside the pane it only takes
+  the keyboard). A message with `replies` shows the strip under its bubble, a reply also sent to the
+  chat its `in_chat_rich` (else `in_chat_line`) over it; neither shows inside the pane.
+- Chats of kind "threads", "activity", "scheduled" (listed elsewhere) have no composer. Their rows
+  carry core's `opens {chat, parent, message}`: with a `parent` the pane opens on that chat's
+  replies beside the list, else `messagePicked`. The head over each row is `origin_name` and
+  `activity_line` (or a scheduled row's `goes`).
+
+## Availability (Slack)
+
+- The head's line: typing (the chat state's `about`) first, then its `status_line`, then
+  `about` and `subtitle`. The mark rides on the head's face, the status emoji after the name.
+- A sender's status emoji follows their name in a bubble's lead (`sender_emoji(_file)`).
+- Member rows in the details have faces again (look.py's FACE 28 lead, lost in the port), so a
+  channel's members can carry their marks. The marks come from `inbox.chat_marks/SVC/CHAT`,
+  followed only while the details show (its people are watched only then); `chat_info` is an
+  answer, its members' marks only as they were then.
+

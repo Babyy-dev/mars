@@ -32,3 +32,9 @@
 - While a toast's field is open the toasts are held (`notify.hold`, as under the pointer) and the
   layer takes the keyboard on demand, asking for it at once with `takeKeyboard()`
   (`src/shell/CONTEXT.md`); it is keyboard-less again once no toast is being written in.
+- The DND button sends `notify.dnd {on, from: "center"}`, so core asks there, not in a toast,
+  whether Slack pauses too: `PauseAsk` opens under the header while `inbox.pause_ask` asks with
+  `where: center` (followed while the center is in use). Each workspace starts on Pause (the
+  user just asked for quiet); "Not now" is the other pill, the toast's words, since "Leave"
+  beside a workspace's name reads as leaving it. Done answers them all at once.
+

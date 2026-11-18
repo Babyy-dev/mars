@@ -16,7 +16,7 @@ ScrollBox {
     function followLinking(): void {
         if (linking.some(name => page.connectedNames.indexOf(name) >= 0))
             linked()
-        linking = accountRows.filter(account => ["scan", "password", "sign_in"].includes(account.ask)).map(account => account.name)
+        linking = accountRows.filter(account => ["scan", "password", "sign_in", "workspace", "zen"].includes(account.ask)).map(account => account.name)
     }
     onAccountRowsChanged: followLinking()
     onShownChanged: if (shown) linking = []

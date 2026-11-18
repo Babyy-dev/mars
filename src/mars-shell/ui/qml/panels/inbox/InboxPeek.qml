@@ -23,12 +23,18 @@ Popover {
         thread.focusField()
     }
     function goAskedChat(words: var): void {
-        if (words.length >= 2)
-            askedChat = { service: words[0], chat: words[1], name: "" }
+        if (words.length < 2)
+            return
+        askedChat = { service: words[0], chat: words[1], name: "", replies: words[2] === "replies" ? words[3] ?? "" : "" }
+        pickAskedChatOnceHere()
     }
     function pickAskedChatOnceHere(): void {
-        if (askedChatState.ready && askedChatState.data.loading === false)
-            pick(askedChat, false)
+        if (!askedChat || !askedChatState.ready || askedChatState.data.loading !== false)
+            return
+        const asked = askedChat
+        pick(asked, false)
+        if (asked.replies !== "")
+            thread.openRepliesIn(asked.chat, asked.replies)
     }
     function back(): void {
         pages.go("main")
@@ -135,6 +141,10 @@ Popover {
                     chatId: peek.openChat ? peek.openChat.chat : ""
                     onClosed: peek.back()
                     onChatPicked: (service, chatId) => peek.pick({ service: service, chat: chatId }, false)
+                    onMessagePicked: (service, chatId, messageId, ts) => {
+                        peek.pick({ service: service, chat: chatId }, false)
+                        thread.seek(messageId, ts)
+                    }
                     onPhotoPicked: messageId => peek.openWindow([peek.openChat.service, peek.openChat.chat, messageId])
                 }
             }

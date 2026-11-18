@@ -13,7 +13,7 @@ Item {
     readonly property bool shown: named || quoted !== ""
 
     visible: shown
-    implicitWidth: shown ? Math.max(who.implicitWidth, quote.implicitWidth) + 2 * bubble.side : 0
+    implicitWidth: shown ? Math.max(nameLine.naturalWidth, quote.implicitWidth) + 2 * bubble.side : 0
     implicitHeight: shown ? bubble.implicitHeight + (apart ? Tokens.chatMarkGap : 0) : 0
 
     MessageBubble {
@@ -22,15 +22,17 @@ Item {
         mine: !!lead.message.me
         flush: !lead.apart
         contentWidth: lead.width - 2 * side
-        Txt {
-            id: who
+        NameLine {
+            id: nameLine
             visible: lead.named
             width: parent.width
-            role: "strong"
+            words.role: "strong"
+            words.size: Tokens.secondary
+            words.color: lead.chatView.inkOf(lead.message)
+            emojiSize: Tokens.secondary
             text: lead.message.who ?? lead.message.name ?? ""
-            elide: Text.ElideRight
-            size: Tokens.secondary
-            color: lead.chatView.inkOf(lead.message)
+            emoji: lead.message.sender_emoji ?? ""
+            picture: lead.message.sender_emoji_file ?? ""
         }
         QuoteLine {
             id: quote

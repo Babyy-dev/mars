@@ -66,7 +66,7 @@ ComposeStrip {
         }
         ScrollBox {
             width: parent.width
-            maxHeight: Tokens.forwardRowHeight * Tokens.mentionRowsShown
+            maxHeight: Tokens.forwardRowHeight * Tokens.suggestionRowsShown
             Repeater {
                 model: picker.chats
                 delegate: ChatRow {

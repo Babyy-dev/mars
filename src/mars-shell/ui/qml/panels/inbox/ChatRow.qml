@@ -11,6 +11,12 @@ ListRow {
     signal picked()
     signal menuAsked(real x, real y)
 
+    component RowMark: Glyph {
+        anchors.verticalCenter: parent.verticalCenter
+        font.pixelSize: Tokens.secondary
+        color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
+    }
+
     padX: Tokens.chatRowPad
     selected: chosen
     onClicked: picked()
@@ -29,13 +35,17 @@ ListRow {
             size: Tokens.chatAvatar
             name: chatRow.chat.name ?? ""
             picture: chatRow.chat.picture ?? ""
+            mark: chatRow.chat.mark ?? ""
+            markAtTop: badge.visible
         }
         AppMark {
+            id: badge
             visible: (chatRow.chat.badge ?? "") !== ""
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             glyph: chatRow.chat.badge ?? ""
             tint: chatRow.chat.badge_tint ?? ""
+            picture: chatRow.chat.badge_picture ?? ""
         }
     }
 
@@ -43,11 +53,13 @@ ListRow {
         anchors.verticalCenter: face.verticalCenter
         x: face.width + Tokens.chatAvatarGap
         width: tail.x - x - Tokens.chatTailGap
-        Txt {
+        NameLine {
             width: parent.width
-            elide: Text.ElideRight
-            role: chatRow.unread ? "nameUnread" : "name"
+            words.role: chatRow.unread ? "nameUnread" : "name"
             text: chatRow.chat.name ?? ""
+            emoji: chatRow.chat.status_emoji ?? ""
+            picture: chatRow.chat.status_emoji_file ?? ""
+            tip: chatRow.chat.status_text ?? ""
         }
         Row {
             width: parent.width
@@ -83,19 +95,17 @@ ListRow {
             anchors.right: parent.right
             height: Tokens.countHeight
             spacing: Tokens.chatMarkGap
-            Glyph {
-                visible: !!chatRow.chat.pinned
-                anchors.verticalCenter: parent.verticalCenter
-                text: Tokens.glyphPin
-                font.pixelSize: Tokens.secondary
-                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
+            RowMark {
+                visible: !!chatRow.chat.attached
+                text: Tokens.glyphAttach
             }
-            Glyph {
+            RowMark {
+                visible: !!chatRow.chat.pinned
+                text: Tokens.glyphPin
+            }
+            RowMark {
                 visible: !!chatRow.chat.muted
-                anchors.verticalCenter: parent.verticalCenter
                 text: Tokens.glyphMuted
-                font.pixelSize: Tokens.secondary
-                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
             }
             Count {
                 visible: !!chatRow.chat.mentioned

@@ -15,10 +15,7 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     clip: true
 
-    WheelHandler {
-        orientation: Qt.Vertical
-        onWheel: event => strip.contentX = Math.max(0, Math.min(strip.contentWidth - strip.width, strip.contentX - event.angleDelta.y / Tokens.wheelNotch * Tokens.stripWheelStep))
-    }
+    WheelSideways { flickable: strip }
 
     Row {
         id: faces

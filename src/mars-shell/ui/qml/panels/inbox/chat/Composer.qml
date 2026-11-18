@@ -17,6 +17,7 @@ FocusScope {
     property var picked: []
     property bool everyone: false
     property var files: []
+    property bool alsoInChat: false
 
     readonly property bool mail: chatView.mail
     readonly property MultilineField field: row.field
@@ -24,26 +25,32 @@ FocusScope {
     readonly property bool forming: poll.visible || place.visible
     readonly property var held: mail ? files : attachment !== "" ? [attachment] : []
     readonly property bool ready: typed.trim() !== "" || held.length > 0 || recording
-    readonly property bool micShown: !ready && editing === null && !mail
+    readonly property bool micShown: !ready && editing === null && !mail && !chatView.inReplies
+    readonly property string alsoWords: ["dm", "group-dm"].includes(chatView.chat.kind) ? "Also send as direct message"
+                                      : `Also send to ${chatView.pageState.chat_name ?? chatView.chat.name ?? ""}`
 
     implicitHeight: column.implicitHeight
 
     function focusField(): void { field.focusField() }
     function say(text: string): void { said = text }
+    function placed(extra: var): var {
+        return chatView.inPlace(chatView.inReplies ? Object.assign({ in_chat: alsoInChat }, extra) : extra)
+    }
 
     function switchTo(newKey: string): void {
+        replyDraft.leave()
         const kept = Object.assign({}, drafts)
         if (key !== "" && typed.trim() !== "")
             kept[key] = typed
         else
             delete kept[key]
         clear()
-        key = newKey
         field.text = kept[newKey] ?? ""
         delete kept[newKey]
         drafts = kept
         mentionList.forget()
         history.reset()
+        key = newKey
     }
     function recall(older: bool): bool {
         if (editing !== null)
@@ -57,6 +64,7 @@ FocusScope {
         attachment = ""
         files = []
         everyone = false
+        alsoInChat = false
         replying = null
         editing = null
         said = ""
@@ -127,7 +135,7 @@ FocusScope {
         clear()
         chatView.followEnd()
         typing.sent()
-        Core.call(`inbox.${verb}`, chatView.args(sent), (ok, answer) => {
+        Core.call(`inbox.${verb}`, chatView.args(placed(sent)), (ok, answer) => {
             if (!ok)
                 composing.putBack(verb, sent, answer)
         })
@@ -136,12 +144,14 @@ FocusScope {
         if (text === "" && files.length === 0)
             return
         const sent = { message: replying ? replying.id : "", text: text, everyone: everyone, files: files }
+        const asked = chatView.args(sent)
         clear()
+        replyDraft.sent()
         chatView.followEnd()
-        Core.call("inbox.reply", chatView.args(sent), (ok, answer) => {
+        replyDraft.afterSaves(() => Core.call("inbox.reply", asked, (ok, answer) => {
             if (!ok)
                 composing.putBack("reply", sent, answer)
-        })
+        }))
     }
     function putBack(verb: string, sent: var, answer: var): void {
         Core.logged(`inbox: ${verb}`)(false, answer)
@@ -165,7 +175,7 @@ FocusScope {
     function startRecording(): void {
         recording = true
         recordedSeconds = 0
-        chatView.act("record", {})
+        chatView.act("record", placed({}))
     }
     function endRecording(send: bool): void {
         recording = false
@@ -181,6 +191,10 @@ FocusScope {
         repeat: true
         running: composing.recording
         onTriggered: composing.recordedSeconds += 1
+    }
+    ReplyDraft {
+        id: replyDraft
+        composer: composing
     }
     ComposeHistory {
         id: history
@@ -269,6 +283,16 @@ FocusScope {
                 composing.editing = null
                 poll.close()
                 place.open()
+            }
+        }
+        CheckLine {
+            visible: composing.chatView.inReplies
+            width: Math.min(implicitWidth, column.width)
+            text: composing.alsoWords
+            chosen: composing.alsoInChat
+            onToggled: {
+                composing.alsoInChat = !composing.alsoInChat
+                composing.focusField()
             }
         }
     }

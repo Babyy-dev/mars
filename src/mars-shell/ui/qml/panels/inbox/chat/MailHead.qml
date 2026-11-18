@@ -15,6 +15,7 @@ Item {
     readonly property string sender: (mail.from ?? "") !== "" ? mail.from : "me"
     readonly property string address: mail.address ?? ""
     readonly property bool starred: !!mail.starred
+    readonly property int files: (mail.attachments ?? []).length
     readonly property string firstWords: (message.text ?? "").split(/\s+/).join(" ").trim()
     readonly property string recipients: [(mail.to ?? "") !== "" ? `to ${mail.to}` : "",
                                           (mail.cc ?? "") !== "" ? `cc ${mail.cc}` : ""].filter(part => part !== "").join(" · ")
@@ -78,6 +79,27 @@ Item {
         id: tail
         anchors.right: parent.right
         anchors.verticalCenter: face.verticalCenter
+        Row {
+            id: filesMark
+            anchors.verticalCenter: parent.verticalCenter
+            visible: head.files > 0
+            rightPadding: Tokens.controlGap
+            spacing: Tokens.markGap / 2
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Tokens.glyphAttach
+                font.pixelSize: Tokens.secondary
+                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
+            }
+            Txt {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: head.files > 1
+                role: "caption"
+                num: true
+                text: head.files
+            }
+            HoverHandler { onHoveredChanged: hovered ? Tip.hover(filesMark, head.files === 1 ? "1 attachment" : `${head.files} attachments`) : Tip.leave(filesMark) }
+        }
         Txt {
             anchors.verticalCenter: parent.verticalCenter
             rightPadding: Tokens.controlGap

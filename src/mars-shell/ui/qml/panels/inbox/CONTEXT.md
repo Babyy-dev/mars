@@ -56,12 +56,62 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 - The call card hangs under the inbox icon on its own keyboard-less layer; the add-someone
   search takes the keyboard on demand only while that tray is out.
 
+## Slack's accounts
+
+- A workspace account is named by its `title` and shown by its `picture` (the workspace's icon)
+  wherever core gives one: Accounts rows, the switcher's lines and All's filter (a Menu choice's
+  fourth part), the thread head's chip, and a chat row's app mark (`badge_picture`, so two
+  workspaces' rows differ in All). The app's glyph stays while the picture loads or is missing.
+- A reply's notification opens `[service, chat, "replies", parent]` right after `[service, chat]`:
+  the window or the peek opens the chat, then its replies pane on that parent.
+- An account in State "sign-in" asks `workspace` (the workspaces Zen is signed in to; one another
+  account already has is disabled, "Already added"; a pick sends `inbox.account_workspace`) or
+  `zen` (none signed in). "Try Again" is `inbox.reload {topic: "inbox.accounts"}`: core asks the
+  daemon's Workspaces again; "Open Slack in Zen" opens app.slack.com through `spawn.open`.
+
+## Your own availability (Slack)
+
+- The you row (`MeRow`, a chats row of type "me", account views only) follows `inbox.me/SVC`
+  while it shows; its popover (`MeMenu`) is the shared Menu: the status editor over the
+  choices, Active / Away and the pause under them. A choice or Save sets and closes; Active /
+  Away and the pause act and stay open, so the change shows (the row's mark pops; the pills
+  give way to "Paused until …" and Resume).
+- "Set for all workspaces" is the menu's checkable row, above the choices (a choice closes the
+  menu at once, so the scope comes first). It starts off at every opening.
+- The row's own `service` addresses everything (never the view shown now): a list being
+  replaced can't follow or act on the next view's account. The row follows `inbox.me` only while
+  it is on screen in a shown window; the window closes its menus when it hides.
+- The clear-after pills are core's (`inbox.me`'s `clear_after`); a pill or choice is sent back
+  with its `seconds` and `ends` (core works out "today" and "week" as the command arrives). A
+  status already set keeps its own end as the first pill ("until Friday").
+- "Until tomorrow" pauses to 09:00 (`Tokens.pauseMorningHour`): before 05:00
+  (`pauseNightEndHour`, still the night before) today's, from then on tomorrow's. `inbox.pause`
+  takes minutes, rounded up and at least 1 (0 resumes), counted in real time, so a DST night is
+  an hour shorter or longer. A kept status end already past is sent as 1 s: it clears now.
+- In All and For you, a DM row's mark moves to the face's top corner: the app badge holds the
+  bottom one.
+
 ## Changed from the Python
 
 - The window opens on All, not For you (the user's choice, 2026-11-18). All's filter (the button
   beside the title) hides accounts from All only: core keeps the set (`inbox.show_in_all`) and
   marks each switcher line `in_all`.
 - Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoom`, 0.8 to 1.6), until it closes.
+
+## Gmail in the window
+
+- Labels are folders (`inbox.folders/SVC` rows with `label: true`): the pills, the chips in a mail
+  thread's head (`inbox.chat/...`'s `labels`) and "Labels…" in the chat menu and a mail card's
+  menu (`LabelChoices`). The checklist is made when the submenu opens, so a chat menu in All,
+  whose service's folders were never asked, still fills once core answers. No new labels here.
+- Search in a view with `finds`: typing searches what is here (`/search/Q`); Enter asks the
+  account's own (`/find/Q`), the list hidden under a spinner until the answer; typing again goes
+  back to `/search`. A query with "/" (Gmail's dates) needs core to take the rest of the topic's
+  name as Q.
+- A new mail is a page of the pane (`NewMailPage`, chat/), opened by the head's button or Ctrl+N
+  in a view with `compose`, or by picking a chat of kind "mail-draft". Its `MailDraft` lives in
+  the window, not the page: a page closed while its first save is out still has its last words
+  saved, under the thread that save answers.
 
 ## The call card
 

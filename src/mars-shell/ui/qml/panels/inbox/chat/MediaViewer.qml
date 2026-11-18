@@ -59,7 +59,7 @@ FocusScope {
     }
     function fetchCurrent(): void {
         if (current.id && !current.media)
-            Core.call("inbox.fetch", chatView.args({ message: current.id, open: false }), Core.logged("inbox: fetch for the viewer"))
+            Core.call("inbox.fetch", chatView.placeArgs({ message: current.id, open: false }), Core.logged("inbox: fetch for the viewer"))
     }
     function showInChat(): void {
         const id = currentId

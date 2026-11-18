@@ -5,8 +5,10 @@ Item {
     id: panel
 
     required property ChatView chatView
-    property bool shown: false
+    readonly property bool shown: pane.shown
     property var info: ({})
+    Topic { id: marksTopic; name: panel.shown && panel.chatView.chatId !== "" ? `inbox.chat_marks/${panel.chatView.service}/${panel.chatView.chatId}` : "" }
+    readonly property var memberMarks: marksTopic.data.marks ?? {}
     property bool loading: false
     property string failed
     property int asking: 0
@@ -16,18 +18,15 @@ Item {
                                                  group: chatView.group }, info)
 
     width: Tokens.detailsWidth
-    visible: shown || card.moving
+    visible: pane.shown || pane.moving
 
     function open(): void {
-        shown = true
-        card.enter()
+        pane.open()
         load()
     }
     function close(): bool {
-        if (!shown)
+        if (!pane.close())
             return false
-        shown = false
-        card.leave()
         chatView.focusField()
         return true
     }
@@ -61,53 +60,21 @@ Item {
     Timer { id: linkReset; interval: Tokens.copiedMs; onTriggered: panel.linkSaid = "Copy it, to share" }
     Menu { id: detailsMenu }
 
-    Presence {
-        id: card
+    SidePane {
+        id: pane
         width: panel.width
         height: panel.height
-        origin: Qt.point(1, Tokens.detailsOriginY)
-        shrink: Tokens.detailsShrink
-        Glass {
-            width: card.width - Tokens.pad
-            height: card.height - Tokens.pad - Tokens.cardPad
-            y: Tokens.pad
-            corner: Tokens.card
-            ground: Tokens.stickyAlpha
-            Column {
-                width: parent.width
-                height: parent.height
-                Item {
-                    width: parent.width
-                    height: Tokens.navHeight
-                    Txt {
-                        x: Tokens.cardPad
-                        height: parent.height
-                        role: "title"
-                        text: "Details"
-                    }
-                    Button {
-                        id: close
-                        anchors.right: parent.right
-                        anchors.rightMargin: Tokens.pad
-                        anchors.verticalCenter: parent.verticalCenter
-                        kind: "icon"
-                        glyph: Tokens.glyphClose
-                        activeFocusOnTab: false
-                        onClicked: panel.close()
-                        HoverHandler { onHoveredChanged: hovered ? Tip.hover(close, "Close (Escape)") : Tip.leave(close) }
-                    }
-                }
-                ScrollBox {
-                    width: parent.width
-                    height: parent.height - Tokens.navHeight
-                    maxHeight: height
-                    DetailsBody {
-                        x: Tokens.cardPad
-                        width: parent.width - 2 * Tokens.cardPad
-                        details: panel
-                        menu: detailsMenu
-                    }
-                }
+        title: "Details"
+        onCloseAsked: panel.close()
+        ScrollBox {
+            width: pane.bodyWidth
+            height: pane.bodyHeight
+            maxHeight: height
+            DetailsBody {
+                x: Tokens.cardPad
+                width: parent.width - 2 * Tokens.cardPad
+                details: panel
+                menu: detailsMenu
             }
         }
     }

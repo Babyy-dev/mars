@@ -13,6 +13,7 @@ SettingsRow {
     lead: account.glyph ?? ""
     leadClass: "badge"
     leadTint: account.tint ?? ""
+    leadPicture: account.picture ?? ""
     title: account.title ?? ""
     sub: account.sub ?? ""
     subError: !!account.sub_error
@@ -23,7 +24,9 @@ SettingsRow {
     below: account.ask === "scan" ? scanAsk
          : account.ask === "password" ? passwordAsk
          : account.ask === "sign_in" ? signInAsk
-         : account.ask === "signed_out" ? signedOutAsk : null
+         : account.ask === "signed_out" ? signedOutAsk
+         : account.ask === "workspace" ? workspaceAsk
+         : account.ask === "zen" ? zenAsk : null
 
     Component {
         id: trailButton
@@ -53,6 +56,20 @@ SettingsRow {
     Component {
         id: signInAsk
         SignInAsk {
+            account: accountRow.account
+            onCancelled: accountRow.cancelled(accountRow.account)
+        }
+    }
+    Component {
+        id: workspaceAsk
+        WorkspaceAsk {
+            account: accountRow.account
+            onCancelled: accountRow.cancelled(accountRow.account)
+        }
+    }
+    Component {
+        id: zenAsk
+        ZenAsk {
             account: accountRow.account
             onCancelled: accountRow.cancelled(accountRow.account)
         }

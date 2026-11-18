@@ -13,7 +13,7 @@ Item {
 
     function tell(what: string): void {
         if (what !== "")
-            toldTo = chatView.args({})
+            toldTo = chatView.placeArgs({})
         Core.call("inbox.typing", Object.assign({ what: what }, toldTo), Core.logged("inbox: typing"))
     }
     function sent(): void { told = false }

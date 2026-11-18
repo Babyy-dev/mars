@@ -8,6 +8,7 @@ Column {
     property var drafts: ({})
     signal picked(var chat)
     signal menuAsked(var chat, Item row, real x, real y)
+    signal meAsked(var me, Item row)
 
     width: parent ? parent.width : implicitWidth
 
@@ -20,6 +21,7 @@ Column {
             readonly property var entry: modelData.row ?? modelData
             width: chatRows.width
             sourceComponent: entry.type === "chat" ? chatLine
+                           : entry.type === "me" ? meLine
                            : entry.type === "heading" ? headingLine
                            : entry.type === "vacancy" ? vacancyLine : null
             Component {
@@ -28,10 +30,20 @@ Column {
                     id: line
                     objectName: "inbox.chat." + slot.entry.chat
                     chat: slot.entry
-                    draft: chatRows.drafts[slot.entry.id] ?? ""
+                    draft: chatRows.drafts[slot.entry.id] ?? (chosen ? "" : slot.entry.draft ?? "")
                     chosen: chatRows.chosenId === slot.entry.id
                     onPicked: chatRows.picked(slot.entry)
                     onMenuAsked: (x, y) => chatRows.menuAsked(slot.entry, line, x, y)
+                }
+            }
+            Component {
+                id: meLine
+                MeRow {
+                    id: you
+                    objectName: "inbox.me"
+                    row: slot.entry
+                    service: slot.entry.service ?? ""
+                    onClicked: chatRows.meAsked(you.me, you)
                 }
             }
             Component {

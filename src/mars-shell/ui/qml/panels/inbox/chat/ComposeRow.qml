@@ -32,12 +32,12 @@ Row {
         glyph: Tokens.glyphAttach
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
-        onClicked: row.composer.mail ? row.chooseFile()
+        onClicked: row.composer.mail || row.composer.chatView.inReplies ? row.chooseFile()
                                      : attachMenu.under(attach, [["Photo or file…", () => row.chooseFile()], ["Poll…", () => row.pollAsked()],
                                                                  ["Contact…", () => row.composer.chatView.shareContact()],
                                                                  ["Place…", () => row.placeAsked()]], "")
         HoverHandler {
-            onHoveredChanged: hovered ? Tip.hover(attach, row.composer.mail ? "Attach a file (or drop it here)"
+            onHoveredChanged: hovered ? Tip.hover(attach, row.composer.mail || row.composer.chatView.inReplies ? "Attach a file (or drop it here)"
                                                                             : "Send a photo or a file (or drop it here), a poll, a contact or a place")
                                       : Tip.leave(attach)
         }

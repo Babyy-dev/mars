@@ -6,6 +6,7 @@ QtObject {
 
     required property Topic rowsTopic
     property var chosen: ({})
+    property var quotesShown: ({})
 
     function openUnchosen(index: int): bool {
         const rows = rowsTopic.rows
@@ -20,5 +21,14 @@ QtObject {
         next[messageId] = open
         chosen = next
     }
-    function forget(): void { chosen = ({}) }
+    function quoteShown(messageId: string): bool { return !!quotesShown[messageId] }
+    function showQuote(messageId: string, shown: bool): void {
+        const next = Object.assign({}, quotesShown)
+        next[messageId] = shown
+        quotesShown = next
+    }
+    function forget(): void {
+        chosen = ({})
+        quotesShown = ({})
+    }
 }

@@ -7,24 +7,35 @@ FocusScope {
     required property string service
     required property string chatId
     property bool narrow: false
+    property bool compact: narrow
+    property string parentId: ""
+    property ChatView host: null
     property Item viewerHost: null
     property Component appBar: null
     property Component appFooter: null
-    readonly property string about: chatState.about ?? ""
+    readonly property string about: inReplies ? "" : chatState.about ?? ""
     readonly property alias drafts: composer.drafts
     readonly property alias threadRows: rowsSource
     signal closed()
     signal chatPicked(string service, string chatId)
     signal photoPicked(string messageId)
+    signal messagePicked(string service, string chatId, string messageId, real ts)
 
     readonly property string key: service !== "" && chatId !== "" ? `${service}/${chatId}` : ""
+    readonly property bool inReplies: parentId !== ""
+    readonly property ChatView opener: host ?? conversation
+    readonly property string place: inReplies && key !== "" ? `${key}/${parentId}` : key
     readonly property var chatState: stateTopic.data
+    readonly property var pageState: inReplies ? repliesState.data : chatState
     readonly property var chat: chatState.chat ?? ({})
     readonly property bool group: !!chat.group
     readonly property bool mail: chat.kind === "mail"
-    readonly property var pins: chatState.pins ?? []
-    readonly property real wordsWidth: narrow ? Tokens.messageWordsNarrow : Tokens.messageWords
-    readonly property real pictureWidth: narrow ? Tokens.messagePictureNarrow : Tokens.messagePicture
+    readonly property bool repliesOffered: !!chatState.replies
+    readonly property bool listedElsewhere: ["threads", "activity", "scheduled"].includes(chat.kind)
+    readonly property bool writable: !listedElsewhere && appFooter === null
+    readonly property var pins: inReplies ? [] : chatState.pins ?? []
+    readonly property real wordsWidth: compact ? Tokens.messageWordsNarrow : Tokens.messageWords
+    readonly property real pictureWidth: compact ? Tokens.messagePictureNarrow : Tokens.messagePicture
     readonly property bool attended: visible && Window.active
     readonly property bool moving: attended && !viewer.shown
     readonly property rect sight: Qt.rect(0, threadList.view.contentY, threadList.view.width, threadList.view.height)
@@ -37,26 +48,67 @@ FocusScope {
 
     function focusField(): void { composer.focusField() }
     function followEnd(): void { threadList.follow() }
-    function openFind(): void { if (key !== "") find.open() }
+    function openFind(): void { if (key !== "" && !inReplies) find.open() }
     function stepBack(): bool {
         if (details.shown)
             return details.close()
+        if (replies.shown)
+            return replies.close()
         if (find.visible)
             return find.close()
         return forward.close() || composer.stepBack()
     }
+    function leave(): void {
+        if (host)
+            host.closeReplies()
+        else
+            closed()
+    }
+    function closeReplies(): bool { return replies.close() }
     function seek(messageId: string, ts: real): void { seeker.start(messageId, ts) }
-    function toggleDetails(): void { details.shown ? details.close() : details.open() }
+    function toggleDetails(): void {
+        if (details.shown) {
+            details.close()
+            return
+        }
+        replies.close()
+        details.open()
+    }
+    function openReplies(message: var): void {
+        if (inReplies) {
+            focusField()
+            return
+        }
+        if (message.opens) {
+            openListed(message)
+            return
+        }
+        openRepliesIn(chatId, message.parent || message.id)
+    }
+    function openRepliesIn(chat: string, parentId: string): void {
+        details.close()
+        replies.open(chat, parentId)
+    }
+    function openListed(message: var): void {
+        const opens = message.opens
+        if (opens.parent) {
+            openRepliesIn(opens.chat, opens.parent)
+        } else {
+            opener.messagePicked(service, opens.chat, opens.message, message.ts ?? 0)
+        }
+    }
     function view(messageId: string): void {
         if (narrow)
-            photoPicked(messageId)
+            opener.photoPicked(messageId)
         else
             viewer.openAt(messageId)
     }
 
     function args(extra: var): var { return Object.assign({ service: service, chat: chatId }, extra) }
+    function inPlace(extra: var): var { return inReplies ? Object.assign({ parent: parentId }, extra) : extra }
+    function placeArgs(extra: var): var { return args(inPlace(extra)) }
     function act(verb: string, extra: var, then: var, settled: var): void {
-        Core.call(`inbox.${verb}`, args(extra), (ok, answer) => {
+        Core.call(`inbox.${verb}`, placeArgs(extra), (ok, answer) => {
             if (settled)
                 settled()
             if (!ok) {
@@ -107,9 +159,9 @@ FocusScope {
     function openMention(message: var, index: int): void {
         const ids = message.mention_ids ?? []
         if (index < ids.length && ids[index])
-            chatPicked(service, ids[index])
+            opener.chatPicked(service, ids[index])
     }
-    function openChat(id: string): void { chatPicked(service, id) }
+    function openChat(id: string): void { opener.chatPicked(service, id) }
     function inkOf(message: var): color {
         return message.hue === undefined ? Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
                                          : Theme.mix(Theme.fg, Tokens.memberHues[message.hue % Tokens.memberHueCount], Tokens.memberHueMix)
@@ -128,13 +180,14 @@ FocusScope {
         return voice.messageId === message.id && voice.duration > 0 ? voice.remaining : message.length ?? ""
     }
 
-    onKeyChanged: {
+    onPlaceChanged: {
         attendTold = false
-        composer.switchTo(key)
+        composer.switchTo(place)
         threadList.reset()
         folds.forget()
         find.close()
         details.close()
+        replies.close()
         forward.close()
         voice.stop()
     }
@@ -145,15 +198,19 @@ FocusScope {
         function onOlderWanted() { conversation.loadOlder() }
     }
     property bool attendTold: false
+    function tellAttendedOnce(): void {
+        if (pageState.loading === false && !attendTold)
+            tellAttended()
+    }
     function tellAttended(): void {
-        if (!stateTopic.ready || chatState.loading !== false || chat.id !== chatId)
+        if (!stateTopic.ready || pageState.loading !== false || chat.id !== chatId)
             return
         attendTold = true
-        Core.call("inbox.attend", args({ attended: attended, bottom: threadList.stuck }), Core.logged("inbox: attend"))
+        Core.call("inbox.attend", placeArgs({ attended: attended, bottom: threadList.stuck }), Core.logged("inbox: attend"))
     }
     function loadOlder(): void {
-        if (chatState.more && !chatState.loading)
-            Core.call("inbox.more", args({}), Core.logged("inbox: more"))
+        if (pageState.more && !pageState.loading)
+            Core.call("inbox.more", placeArgs({}), Core.logged("inbox: more"))
     }
 
     Keys.onPressed: event => {
@@ -162,7 +219,7 @@ FocusScope {
             event.accepted = true
         } else if (event.key === Qt.Key_Escape) {
             if (!stepBack())
-                closed()
+                leave()
             event.accepted = true
         }
     }
@@ -170,9 +227,18 @@ FocusScope {
     Topic {
         id: stateTopic
         name: conversation.key !== "" ? `inbox.chat/${conversation.key}` : ""
-        onChanged: if (conversation.chatState.loading === false && !conversation.attendTold) conversation.tellAttended()
+        onChanged: conversation.tellAttendedOnce()
     }
-    Topic { id: rowsSource; name: conversation.key !== "" ? `inbox.thread/${conversation.key}` : "" }
+    Topic {
+        id: repliesState
+        name: conversation.inReplies && conversation.key !== "" ? `inbox.replies_head/${conversation.place}` : ""
+        onChanged: conversation.tellAttendedOnce()
+    }
+    Topic {
+        id: rowsSource
+        name: conversation.key === "" ? ""
+            : conversation.inReplies ? `inbox.replies/${conversation.place}` : `inbox.thread/${conversation.key}`
+    }
 
     MessageGlyphs { id: glyphs }
     PicturePlace { id: places }
@@ -216,8 +282,8 @@ FocusScope {
                 anchors.rightMargin: Tokens.messageCornerInset
                 anchors.bottom: parent.bottom
                 thread: threadList
-                mentioned: !!conversation.chat.mentioned
-                loading: !!conversation.chatState.loading
+                mentioned: !conversation.inReplies && !!conversation.chat.mentioned
+                loading: !!conversation.pageState.loading
                 onMentionAsked: seeker.toMention()
             }
         }
@@ -231,7 +297,7 @@ FocusScope {
             }
             Composer {
                 id: composer
-                visible: conversation.appFooter === null
+                visible: conversation.writable
                 width: below.width
                 chatView: conversation
                 attachable: !conversation.narrow
@@ -247,6 +313,12 @@ FocusScope {
 
     ThreadDetails {
         id: details
+        anchors.right: parent.right
+        height: parent.height
+        chatView: conversation
+    }
+    RepliesPane {
+        id: replies
         anchors.right: parent.right
         height: parent.height
         chatView: conversation

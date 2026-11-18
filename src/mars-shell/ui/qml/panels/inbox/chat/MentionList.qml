@@ -1,22 +1,21 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-ScrollBox {
+SuggestionList {
     id: mentions
 
     required property ChatView chatView
     required property MultilineField field
     property var members: null
     property int shutAt: -1
-    property int chosenIndex: 0
     signal chosen(string name, string id)
 
     readonly property var typedMention: chatView.mail ? null : mentionAtCursor(field.text, field.input.cursorPosition)
     readonly property var shown: typedMention === null || typedMention.at === shutAt ? [] : matching(typedMention.word)
 
-    visible: shown.length > 0
-    height: visible ? implicitHeight : 0
-    maxHeight: Tokens.mentionRow * Tokens.mentionRowsShown
+    entries: shown.map(member => ({ title: member.name, detail: member.id === "all" ? "@all" : "",
+                                    face: member.id === "all" ? "@" : member.name.replace(/^~ /, "") }))
+    onPicked: index => choose(shown[index])
 
     function mentionAtCursor(text: string, cursor: int): var {
         const found = text.slice(0, cursor).match(/(?:^|\s)@([^\s@]*)$/)
@@ -62,58 +61,12 @@ ScrollBox {
         field.focusField()
     }
     function key(event: var): bool {
-        if (!visible)
-            return false
-        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-            chosenIndex = (chosenIndex + (event.key === Qt.Key_Up ? -1 : 1) + shown.length) % shown.length
-            intoView(chosenIndex * Tokens.mentionRow, (chosenIndex + 1) * Tokens.mentionRow, false)
-        } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            choose(shown[Math.min(chosenIndex, shown.length - 1)])
-        } else if (event.key === Qt.Key_Escape) {
-            shut()
-        } else {
-            return false
-        }
+        if (!visible || event.key !== Qt.Key_Escape)
+            return steer(event)
+        shut()
         event.accepted = true
         return true
     }
 
-    onShownChanged: chosenIndex = 0
     onTypedMentionChanged: if (typedMention !== null && members === null) askMembers()
-
-    Repeater {
-        model: mentions.shown
-        delegate: ListRow {
-            id: member
-            required property var modelData
-            required property int index
-            height: Tokens.mentionRow
-            padX: Tokens.gap
-            selected: index === mentions.chosenIndex
-            onClicked: mentions.choose(modelData)
-            Row {
-                width: parent.width
-                height: parent.height
-                spacing: Tokens.pad
-                Avatar {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: Tokens.mentionFace
-                    name: member.modelData.id === "all" ? "@" : member.modelData.name.replace(/^~ /, "")
-                }
-                Txt {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - x - (all.visible ? all.width + parent.spacing : 0)
-                    text: member.modelData.name
-                    elide: Text.ElideRight
-                }
-                Txt {
-                    id: all
-                    visible: member.modelData.id === "all"
-                    anchors.verticalCenter: parent.verticalCenter
-                    role: "sub"
-                    text: "@all"
-                }
-            }
-        }
-    }
 }
