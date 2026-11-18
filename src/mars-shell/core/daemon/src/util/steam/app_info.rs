@@ -16,7 +16,7 @@ const SECTION_END: u8 = 8;
 const INT64: u8 = 10;
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct AppInfo {
+pub(crate) struct AppInfo {
     pub kind: String,
     pub icon: String,
 }
@@ -59,8 +59,8 @@ impl<'bytes> Reader<'bytes> {
 }
 
 #[must_use]
-pub(super) fn read(file: &Path) -> HashMap<String, AppInfo> {
-    fs::read(file)
+pub(crate) fn of_every_app(root: &Path) -> HashMap<String, AppInfo> {
+    fs::read(root.join("appcache/appinfo.vdf"))
         .ok()
         .and_then(|bytes| apps(&bytes))
         .unwrap_or_default()
@@ -135,7 +135,7 @@ fn section<'keys>(
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const KEYS: [&str; 5] = ["appinfo", "common", "type", "icon", "appid"];
@@ -172,7 +172,7 @@ pub(super) mod tests {
         bytes
     }
 
-    pub(in crate::modules::launcher::steam) fn encoded(apps: &[(u32, &str, &str)]) -> Vec<u8> {
+    pub(crate) fn encoded(apps: &[(u32, &str, &str)]) -> Vec<u8> {
         let records: Vec<u8> = apps
             .iter()
             .flat_map(|(app_id, kind, icon)| record(*app_id, kind, icon))

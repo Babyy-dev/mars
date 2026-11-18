@@ -1,18 +1,13 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use jiff::tz::TimeZone;
 use serde_json::Value;
 use serde_json::json;
 
-use super::app_info;
-use super::app_info::AppInfo;
-use super::key_values;
 use crate::modules::launcher::act::Act;
 use crate::modules::launcher::ago;
 use crate::modules::launcher::row::Row;
@@ -20,6 +15,9 @@ use crate::modules::launcher::text;
 use crate::modules::launcher::text::Letters;
 use crate::modules::launcher::text::Text;
 use crate::util::desktop::Entry;
+use crate::util::steam::app_info;
+use crate::util::steam::app_info::AppInfo;
+use crate::util::steam::installed;
 
 const LISTING_WORDS: [&str; 2] = ["game", "games"];
 const LISTED: usize = 5;
@@ -30,9 +28,6 @@ const GLYPH: &str = "\u{f11b}";
 const STEAM: &str = "steam";
 const RUN_GAME_URL: &str = "steam://rungameid/";
 const WINDOW_CLASS_START: &str = "steam_app_";
-const KINDS_LAUNCHED: [&str; 4] = ["game", "application", "demo", "beta"];
-const LIBRARY_FOLDER_DEPTH: usize = 2;
-const MANIFEST_DEPTH: usize = 1;
 
 struct Game {
     app_id: String,
@@ -49,69 +44,6 @@ impl Game {
             RECENT_MAX * (-age / RECENT_DECAY.as_secs_f64()).exp()
         })
     }
-}
-
-struct Manifest {
-    app_id: String,
-    name: String,
-    last_played: Option<f64>,
-}
-
-fn manifest(file: &Path) -> Option<Manifest> {
-    let text = fs::read_to_string(file).ok()?;
-    let values: HashMap<String, String> = key_values::pairs_at(&text, MANIFEST_DEPTH)
-        .into_iter()
-        .collect();
-    Some(Manifest {
-        app_id: values.get("appid")?.clone(),
-        name: values.get("name")?.clone(),
-        last_played: values
-            .get("LastPlayed")
-            .and_then(|stamp| stamp.parse().ok())
-            .filter(|stamp| *stamp > 0.0),
-    })
-}
-
-fn library_folders(root: &Path) -> Vec<PathBuf> {
-    let Ok(text) = fs::read_to_string(root.join("steamapps/libraryfolders.vdf")) else {
-        return vec![];
-    };
-    key_values::pairs_at(&text, LIBRARY_FOLDER_DEPTH)
-        .into_iter()
-        .filter(|(key, _)| key == "path")
-        .map(|(_, folder)| PathBuf::from(folder))
-        .collect()
-}
-
-fn manifests(root: &Path) -> Vec<Manifest> {
-    let mut seen = HashSet::new();
-    let mut found = Vec::new();
-    for folder in library_folders(root) {
-        let mut files: Vec<PathBuf> = fs::read_dir(folder.join("steamapps"))
-            .map(|listing| listing.flatten().map(|file| file.path()).collect())
-            .unwrap_or_default();
-        files.sort();
-        for file in files {
-            let named_as_manifest = file.extension().is_some_and(|extension| extension == "acf")
-                && file
-                    .file_stem()
-                    .and_then(|stem| stem.to_str())
-                    .is_some_and(|stem| stem.starts_with("appmanifest_"));
-            if !named_as_manifest {
-                continue;
-            }
-            if let Some(manifest) = manifest(&file)
-                && seen.insert(manifest.app_id.clone())
-            {
-                found.push(manifest);
-            }
-        }
-    }
-    found
-}
-
-fn launched(info: Option<&AppInfo>) -> bool {
-    info.is_none_or(|info| KINDS_LAUNCHED.contains(&text::lower(&info.kind).as_str()))
 }
 
 fn shortcut_app(entry: &Entry) -> Option<&str> {
@@ -144,17 +76,17 @@ impl Library {
         entries: &[Entry],
         windows: &[Value],
     ) -> Library {
-        let info_by_app = app_info::read(&root.join("appcache/appinfo.vdf"));
+        let info_by_app = app_info::of_every_app(root);
         let shortcut_icons: HashMap<&str, &str> = entries
             .iter()
             .filter_map(|entry| Some((shortcut_app(entry)?, entry.icon.as_deref()?)))
             .collect();
-        let installed = manifests(root);
+        let manifests = installed::manifests(root);
         let mut known_apps: HashSet<String> = info_by_app.keys().cloned().collect();
-        known_apps.extend(installed.iter().map(|manifest| manifest.app_id.clone()));
-        let mut newest_first: Vec<Game> = installed
+        known_apps.extend(manifests.iter().map(|manifest| manifest.app_id.clone()));
+        let mut newest_first: Vec<Game> = manifests
             .into_iter()
-            .filter(|manifest| launched(info_by_app.get(&manifest.app_id)))
+            .filter(|manifest| installed::is_launched(info_by_app.get(&manifest.app_id)))
             .map(|manifest| Game {
                 icon: shortcut_icons
                     .get(manifest.app_id.as_str())
@@ -268,10 +200,12 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use std::env;
+    use std::fs;
+    use std::path::PathBuf;
     use std::process;
 
     use super::*;
-    use crate::modules::launcher::steam::app_info::tests::encoded;
+    use crate::util::steam::app_info::tests::encoded;
 
     const NOW: f64 = 1_800_000_000.0;
     const HOUR: f64 = 3600.0;

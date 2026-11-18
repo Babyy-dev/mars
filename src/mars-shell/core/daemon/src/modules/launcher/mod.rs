@@ -59,6 +59,7 @@ use crate::modules::hypr;
 use crate::util;
 use crate::util::desktop;
 use crate::util::send_if_listening;
+use crate::util::steam::installed;
 use page_search::PageAnswer;
 use page_search::PageSearch;
 use places::Snapshot;
@@ -625,8 +626,7 @@ fn load_apps_and_games(state: &Path, windows: &[Value]) -> (apps::Apps, steam::L
         &desktop::languages(),
         &desktop::path_dirs(),
     );
-    let steam_root = xdg_dir("XDG_DATA_HOME", ".local/share").join("Steam");
-    let games = steam::Library::load(&steam_root, &entries, windows);
+    let games = steam::Library::load(&installed::root(), &entries, windows);
     entries.retain(|entry| !games.replaces(entry));
     let mut apps = apps::Apps::load(
         entries,

@@ -40,6 +40,11 @@ Exec doesn't parse as `g_shell_parse_argv` would).
 - `executable` is `get_executable()`: Exec's first space-separated word.
 - `should_show` is GLib's: not NoDisplay, and shown in `XDG_CURRENT_DESKTOP`.
 
+## Steam's files (steam/)
+
+Installed apps, library folders and app kinds, shared by the launcher and game mode: its own
+CONTEXT.md.
+
 ## D-Bus object managers (objmgr.rs)
 
 A read-only mirror of a service's object manager (iwd and BlueZ on the system bus), as Gio's

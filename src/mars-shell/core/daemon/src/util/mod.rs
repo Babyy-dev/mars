@@ -11,6 +11,7 @@ pub(super) mod lines;
 pub(super) mod objmgr;
 pub(super) mod py;
 pub(super) mod recently_used;
+pub(super) mod steam;
 pub(super) mod uevent;
 pub(super) mod xdg;
 

@@ -1,29 +1,10 @@
 # launcher/steam
 
-Steam's installed games as launcher rows, read from Steam's own files under
-`$XDG_DATA_HOME/Steam` (`~/.local/share/Steam`). Nothing here talks to Steam or the network.
-
-## What is read
-
-- `steamapps/libraryfolders.vdf` names every library folder (`"path"`, two levels down). Each
-  has a `steamapps/appmanifest_<appid>.acf` per installed app: `appid`, `name` and `LastPlayed`
-  (Unix seconds, `0` when never) at the first level.
-- Both are Valve's text KeyValues: quoted keys and values, `{ }` sections, `\"` `\\` `\n` `\t`
-  escapes. Steam writes everything quoted, so unquoted tokens and `//` comments aren't read.
-- A manifest doesn't say what kind of app it is, and the runtimes Steam installs beside games
-  (Proton, the Steam Linux Runtimes, the redistributables) have manifests too. The kind is in
-  `appcache/appinfo.vdf`, Steam's binary cache of every app the account knows:
-  `appinfo.common.type` (`Game`, `Tool`, `Application`, `Demo`, `Beta`, `Config`, `DLC`,
-  `Music`; the case varies) and `appinfo.common.icon`. Rows are the kinds a person starts:
-  game, application, demo, beta.
-- `appinfo.vdf`, the version read here (magic `0x07564429`, in use since 2024): magic, universe,
-  the offset of a key table (a count, then that many NUL-terminated names); then one record per
-  app until an app id of 0: app id, size, 60 bytes of state (change number, hashes, token),
-  and binary KeyValues whose keys are indices into the table. A value is one type byte, the
-  key, then: 0 a section (to byte 8), 1 a NUL-terminated string, 2 3 4 6 four bytes, 7 10 eight.
-  Valve has changed this format before (2022, 2024). A file with another magic is not read:
-  then every installed app is a row, the runtimes included, until this is taught the new one.
-- An app's small icon is `appcache/librarycache/<appid>/<icon>.jpg`, 32 px.
+Steam's installed games as launcher rows. Nothing here talks to Steam or the network. Steam's
+files (where they are, how they are read, which apps are games) are read by `util/steam`, which
+game mode shares: its CONTEXT.md. Rows are the kinds `util/steam` calls launched: game,
+application, demo, beta. An app's small icon is `appcache/librarycache/<appid>/<icon>.jpg`
+(`<icon>` from `appinfo.vdf`), 32 px.
 
 ## Steam's shortcuts
 
