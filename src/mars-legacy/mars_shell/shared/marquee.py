@@ -8,7 +8,7 @@ wouldn't), so this is the one motion that isn't on a Ticker: it steps one device
 a time, on a timer at the rate that takes (~35 a second), never faster. Each step is a
 whole pixel, so the text stays sharp, and a frame is drawn only when the text has moved.
 Measured on the bar: redrawn at the display's 60 frames a second it cost the host ~7% of a
-core and Hyprland ~5%; stepping it costs ~1.3% (PLAN.md, "The bar")."""
+core and Hyprland ~5%; stepping it costs ~1.3%."""
 
 import time
 

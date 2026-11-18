@@ -1,8 +1,7 @@
 # mars-shell
 
 One resident GTK process that the bar and every mars panel live in, so a panel opens in a
-frame or two instead of the 400-800 ms of a cold Python + GTK start. PLAN.md has the
-phases and the measurements.
+frame or two instead of the 400-800 ms of a cold Python + GTK start.
 
 It runs as a systemd user service, `mars-shell.service` (mars/.config/systemd/user): a
 crash restarts it, and so does a hung main loop (the host tells systemd's watchdog it's

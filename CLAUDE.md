@@ -28,6 +28,10 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
   Anything else that must differ per machine works the same way: gitignore it, and
   have `setup.sh` create a default.
 - **Generated files** (mars-theme output, caches) → gitignored, never committed.
+- **Plans, progress logs, scratch notes** → `NAME.plan.md` (`.gitignore` skips `*.plan.md`),
+  never a plain `.md`. When the work ships, move what is still true of the code into its
+  README/CONTEXT.md and delete the plan. Committed docs never point at a `.plan.md`: a
+  fresh clone doesn't have it.
 
 Hyprland (0.57+) is configured in Lua: `hypr/.config/hypr/hyprland.lua` and the files it
 `source()`s. Scripts talk to it in Lua too: `hyprctl dispatch 'hl.dsp...'` and `hyprctl eval`

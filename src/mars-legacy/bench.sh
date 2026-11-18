@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # How fast the panels open and what the resident UI processes cost: run before and after
-# each mars-shell phase (PLAN.md).
+# each mars-shell phase.
 #   bench.sh            open each panel 3 times (launch -> its layer is mapped), then memory
 #   bench.sh memory     memory only
 # Panels flash open and shut on screen while it runs.
