@@ -66,6 +66,11 @@ is what lets `tests.rs` drive the timing with made-up instants.
 - A toast hidden while under the pointer gets no "leave", so the hover ends with the last toast.
 - Opening the center takes the toasts away without closing transient ones (they stay live).
 - With DND on, only critical notes toast; a transient note that shows nowhere is closed at once.
+- While `gamemode.holds_notifications` is true (followed through the `gamemode` topic, read at
+  start too) a new note is treated as under DND, and only that: it is not DND. `dnd`, `dnd_from`,
+  the DND file and the OSD pill don't change, toasts already up stay, and when the flag drops
+  nothing is replayed. The inbox follows `notify`'s `dnd` only, so it must not hear of the hold
+  or it would ask about pausing Slack. Nothing reads the hold, so it is not published.
 - The history keeps 50; the oldest is closed with reason 2.
 
 ## Inline reply (KDE's convention, not in the specification)
