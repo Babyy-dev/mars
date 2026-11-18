@@ -1246,8 +1246,9 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   what it fetches) only in a core that may act, never a dev core; nothing else in this build (every
   call that acts on an account, MoreHistory and Viewing and MarkRead too, is held back). Always
   NoAutoStart. Topics (row ids are strings; ids of rows that aren't chats or messages start with `#`):
-  - state `inbox.overview {summary, empty, views: [{view, glyph, name, unread}|null], status_services}`:
-    the peek's header line and empty text, the switcher's lines (null: the divider).
+  - state `inbox.overview {summary, empty, views: [{view, glyph, name, unread, in_all}|null], status_services}`:
+    the peek's header line and empty text, the switcher's lines (null: the divider). `in_all` is
+    false for an account hidden from All by `inbox.show_in_all {service, shown}` (answers `{}`).
   - list `inbox.recent`: each connected service's latest 40 chats (the launcher's "Message Asha"),
     asked as it connects and 3 s after ChatChanged/History; rows are the daemon's chat dicts with
     `id: "SERVICE/CHAT"`, `chat` (the daemon's id), `service`; services by name.

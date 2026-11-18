@@ -227,8 +227,9 @@ pub(super) const GLYPH_FOR_YOU: &str = "\u{F02D1}";
 pub(super) const GLYPH_ALL: &str = "\u{F0361}";
 
 pub(super) fn app_of(service: &str) -> &'static App {
+    let app = service.trim_end_matches(|c: char| c.is_ascii_digit());
     APPS.iter()
-        .find(|a| a.name.to_lowercase() == service.to_lowercase())
+        .find(|a| a.name.eq_ignore_ascii_case(app))
         .unwrap_or(&UNKNOWN)
 }
 

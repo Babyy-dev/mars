@@ -52,7 +52,7 @@ impl Reader {
             .list("inbox.services", list.iter().map(|s| s.row()).collect());
         self.ctx.state("inbox.bar", view::bar(&list));
         self.ctx.state("inbox.call", view::call(&list));
-        let views: Vec<Value> = chats::views(&list, "")
+        let views: Vec<Value> = chats::views(&list, "", &self.hidden_in_all)
             .into_iter()
             .map(|line| {
                 line.map_or(Value::Null, |mut line| {
@@ -167,7 +167,9 @@ impl Reader {
 
     fn in_spec(&self, topic: &str, service: &str) -> bool {
         match self.views.get(topic).map(|v| &v.spec) {
-            Some(Spec::Window { view, .. }) => chats::view_includes(view, service),
+            Some(Spec::Window { view, .. }) => {
+                chats::view_includes(view, service, &self.hidden_in_all)
+            }
             Some(Spec::Peek) => true,
             None => false,
         }

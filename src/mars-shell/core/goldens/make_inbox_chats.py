@@ -160,7 +160,7 @@ def services_stub(svcs):
 
 
 def made_services():
-    names = R.sample(["WhatsApp", "Telegram", "Demo", "WhatsApp2", "Signal"], R.randint(0, 4))
+    names = R.sample(["WhatsApp", "Telegram", "Demo", "Matrix", "Signal"], R.randint(0, 4))
     return [service(n, R.choice(STATES), R.choice([0, 0, 1, 4]), R.choice(["", "+00 1", "Work"])) for n in names]
 
 
@@ -188,7 +188,7 @@ def switcher_cases():
     for _ in range(300):
         svcs = made_services()
         for s in svcs:
-            if s.name == "WhatsApp2":
+            if s.name == "Matrix":
                 s.name = "Whatsapp"
         stub = SimpleNamespace(services=services_stub(svcs), view=R.choice(["you", "all"] + [s.name for s in svcs]))
         for f in ("accounts", "name", "services_for", "pick"):

@@ -11,6 +11,16 @@ Item {
 
     function focusSearch(): void { search.input.forceActiveFocus() }
     function clearSearch(): void { search.text = "" }
+    function allFilterChoices(): var {
+        return views.filter(view => view !== null && view.view !== "you" && view.view !== "all").map(view => {
+            let shown = view.in_all
+            const toggle = () => {
+                shown = !shown
+                Core.call("inbox.show_in_all", { service: view.view, shown: shown })
+            }
+            return [[view.glyph, view.name], toggle, shown ? "checked" : "unchecked"]
+        })
+    }
     function switcherChoices(): var {
         return views.map(view => view === null ? null
             : [[view.glyph, view.name, view.unread], () => side.host.switchTo(view.view)].concat(view.view === side.host.view ? ["current"] : []))
@@ -23,12 +33,32 @@ Item {
         width: side.width - 2 * Tokens.inboxSideX
         spacing: Tokens.pad
 
-        MenuTitle {
-            id: switcher
-            objectName: "inbox.switcher"
-            x: Tokens.inboxSideInset
-            text: side.host.archived ? "Archived" : (side.viewNamed.name ?? "")
-            onClicked: menu.under(switcher, side.switcherChoices(), "")
+        Item {
+            width: parent.width
+            height: switcher.height
+            MenuTitle {
+                id: switcher
+                objectName: "inbox.switcher"
+                x: Tokens.inboxSideInset
+                text: side.host.archived ? "Archived" : (side.viewNamed.name ?? "")
+                onClicked: menu.under(switcher, side.switcherChoices(), "")
+            }
+            Button {
+                id: allFilter
+                objectName: "inbox.allFilter"
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.inboxSideInset
+                anchors.verticalCenter: parent.verticalCenter
+                visible: side.host.view === "all" && !side.host.archived && side.allFilterChoices().length > 1
+                kind: "icon"
+                width: Tokens.threadHeadButton
+                height: Tokens.threadHeadButton
+                glyph: Tokens.glyphFilter
+                glyphSize: Tokens.glyph
+                glyphColor: side.host.hiddenInAll.length > 0 ? Theme.accent : "transparent"
+                onClicked: menu.under(allFilter, side.allFilterChoices(), "Show in All")
+                HoverHandler { onHoveredChanged: hovered ? Tip.hover(allFilter, "Choose accounts") : Tip.leave(allFilter) }
+            }
         }
         Field {
             id: search
@@ -62,7 +92,7 @@ Item {
         x: Tokens.inboxSideX
         y: heading.y + heading.height + Tokens.chatTailGap
         width: side.width - 2 * Tokens.inboxSideX
-        height: footer.y - y
+        height: footer.y - Tokens.chatTailGap - y
         maxHeight: height
         ChatRows {
             id: rows
@@ -90,6 +120,7 @@ Item {
         Button {
             id: accounts
             objectName: "inbox.accounts"
+            glyph: Tokens.glyphAccounts
             text: "Accounts"
             onClicked: side.host.showAccounts()
         }
@@ -97,12 +128,14 @@ Item {
         Button {
             id: archived
             objectName: "inbox.archived"
+            glyph: side.host.archived ? Tokens.glyphBack : Tokens.glyphArchive
             text: side.host.archived ? "Back to chats" : "Archived"
             onClicked: side.host.showArchived(!side.host.archived)
         }
         Button {
             id: starred
             objectName: "inbox.starred"
+            glyph: Tokens.glyphStarred
             text: "Starred"
             onClicked: side.host.showStarred()
         }

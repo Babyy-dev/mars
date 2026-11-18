@@ -17,11 +17,12 @@ AppWindow {
     readonly property bool anyConnected: services.some(service => service.state === "connected")
     readonly property RowModel rows: shownChats.rows
     readonly property bool hasMore: shownChats.list.some(row => row.type === "more")
-    readonly property var statusServices: (overview.status_services ?? []).filter(service => view === "all" || view === service)
+    readonly property var hiddenInAll: (overview.views ?? []).filter(line => line !== null && line.in_all === false).map(line => line.view)
+    readonly property var statusServices: (overview.status_services ?? []).filter(service => view === "all" ? hiddenInAll.indexOf(service) < 0 : view === service)
     readonly property bool statusShown: statusServices.length > 0
     readonly property var statusPeople: statusTopic.list.filter(person => statusServices.indexOf(person.service) >= 0)
 
-    property string view: "you"
+    property string view: "all"
     property bool archived: false
     property string query: ""
     property string searchText: ""
@@ -39,7 +40,7 @@ AppWindow {
     function followServices(): void {
         const named = new Set(services.map(service => service.name))
         if (view !== "you" && view !== "all" && !named.has(view))
-            switchTo("you")
+            switchTo("all")
         if (chosen && !named.has(chosen.service))
             showAccounts()
     }
@@ -133,7 +134,6 @@ AppWindow {
                 head.callFailed(reply.msg ?? reply.code ?? "")
         })
     }
-    function stepBack(): bool {
     function zoomText(by: int): void {
         const steps = by === 0 ? 0 : Math.round((keys.TextZoom.factor - 1) / Tokens.textZoomStep) + by
         keys.TextZoom.factor = 1 + Math.max(-Tokens.textZoomStepsDown, Math.min(Tokens.textZoomStepsUp, steps)) * Tokens.textZoomStep
@@ -144,6 +144,7 @@ AppWindow {
              : key === Qt.Key_0 ? 0
              : null
     }
+    function stepBack(): bool {
         if (!archived && searchText !== "") {
             side.clearSearch()
         } else if (chosen && thread.stepBack()) {

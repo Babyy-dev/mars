@@ -11,6 +11,7 @@ mod commands;
 mod conversations;
 mod copy;
 mod daemons;
+mod hidden_in_all;
 mod look;
 mod markup;
 mod message_acts;
@@ -175,6 +176,7 @@ struct Reader {
     typing: BTreeMap<ChatKey, typing::Typing>,
     pending: account_rows::Pending,
 }
+    hidden_in_all: BTreeSet<String>,
 
 fn now_s() -> i64 {
     jiff::Timestamp::now().as_second()
@@ -204,6 +206,7 @@ impl Reader {
             typing: BTreeMap::new(),
             pending: account_rows::Pending::default(),
         }
+            hidden_in_all: hidden_in_all::load(),
     }
 
     fn ask(&self, service: &str, method: &'static str, args: Vec<Value>, tag: Tag) {

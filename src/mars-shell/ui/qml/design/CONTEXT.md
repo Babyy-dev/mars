@@ -67,7 +67,10 @@ PopIn grows all at once, Arrive starts at full size, Marquee stops and elides.
 While it fades after a choice it still has the keyboard, as a GTK popover keeps its grab: a key
 then ends it at once and goes on to what the choice focused (Reply, then typing at once), except
 Enter, Escape and Space, so Enter held down after a choice doesn't send. Its rows go by index:
-a model would turn the choices into variants and drop their calls.
+a model would turn the choices into variants and drop their calls. A press outside only closes
+it (a GTK grab ate that click). A "checked"/"unchecked" row flips in place and the menu stays.
+TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; Txt and ReadText
+zoom their `size` (a Txt never sets `font.pixelSize`).
 
 ## Controls copied from GTK
 
@@ -105,11 +108,11 @@ a model would turn the choices into variants and drop their calls.
 - BarModule and the calendar's months step through `WheelSteps`: whole notches of 120 step, and
   a touchpad's travel adds up to notches (QtWayland gives it 12 angle units per pixel, so a step
   per 10 px, as GTK's DISCRETE scroll controller). Wheel up is -1, as GTK's dy < 0. A changed glyph pops from 0.72, the first one doesn't.
+  WheelSteps sits under a cursor-setting MouseArea, never inside it: Qt 6.12 shows the arrow of a
+  MouseArea nested in the hovered one, even a disabled one, so the bar never showed the hand.
 - Icon: found as GTK finds them (Adwaita, then hicolor); a symbolic icon is drawn in one colour.
 - Count: 1000 and over shows "999+".
 
-  WheelSteps sits under a cursor-setting MouseArea, never inside it: Qt 6.12 shows the arrow of a
-  MouseArea nested in the hovered one, even a disabled one, so the bar never showed the hand.
 ## Cards fit their content
 
 Popover and Sheet cards (the Presence's `fitsCard`, which finds the Glass it holds) take a new

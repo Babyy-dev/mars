@@ -144,7 +144,7 @@ impl Reader {
             Spec::Peek => connected.clone(),
             Spec::Window { view, .. } => connected
                 .iter()
-                .filter(|s| chats::view_includes(view, s))
+                .filter(|s| chats::view_includes(view, s, &self.hidden_in_all))
                 .cloned()
                 .collect(),
         };
@@ -306,7 +306,7 @@ impl Reader {
             }
             return;
         }
-        if !chats::view_includes(view, &k.service) {
+        if !chats::view_includes(view, &k.service, &self.hidden_in_all) {
             return;
         }
         if view == chats::YOU && !searching {

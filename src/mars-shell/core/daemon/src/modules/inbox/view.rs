@@ -4,6 +4,7 @@ use super::look;
 use crate::modules::vpn::model::truthy;
 
 const STARTING: &str = "starting";
+const WAITING_FOR_YOU: [&str; 3] = ["pairing", "password", "sign-in"];
 const GLYPH_INBOX: &str = "\u{F0361}";
 
 #[derive(Clone, Debug, Default)]
@@ -20,6 +21,10 @@ impl Service {
             Some(other) if !other.is_null() => other.to_string(),
             _ => STARTING.into(),
         }
+    }
+
+    pub(super) fn waits_for_you(&self) -> bool {
+        WAITING_FOR_YOU.contains(&self.state().as_str())
     }
 
     pub(super) fn unread(&self) -> i64 {
@@ -42,6 +47,24 @@ impl Service {
         self.text("Account")
     }
 
+    pub(super) fn shown_name(&self, among: &[&Service]) -> String {
+        let app = look::app_of(&self.name);
+        let twins = if app.name.is_empty() {
+            0
+        } else {
+            among
+                .iter()
+                .filter(|s| std::ptr::eq(look::app_of(&s.name), app))
+                .count()
+        };
+        let name = look::app_name(&self.name);
+        if twins > 1 && !self.account().is_empty() {
+            format!("{name} · {}", self.account())
+        } else {
+            name
+        }
+    }
+
     fn call_now(&self) -> Map<String, Value> {
         match self.props.get("Call") {
             Some(Value::Object(c)) if c.get("id").is_some_and(|id| truthy(Some(id))) => c.clone(),
@@ -59,18 +82,17 @@ pub(super) fn bar(list: &[&Service]) -> Value {
     let unread: i64 = list.iter().map(|s| s.unread()).sum();
     let lines: Vec<String> = list
         .iter()
-        .map(|s| match s.state().as_str() {
-            "connected" => {
-                let n = s.unread();
-                if n != 0 {
-                    format!("{}: {n} unread", s.name)
-                } else {
-                    format!("{}: nothing unread", s.name)
-                }
+        .map(|s| {
+            let name = s.shown_name(list);
+            match s.state().as_str() {
+                "connected" => match s.unread() {
+                    0 => format!("{name}: nothing unread"),
+                    n => format!("{name}: {n} unread"),
+                },
+                _ if s.waits_for_you() => format!("{name}: waiting to be linked"),
+                "logged-out" => format!("{name}: signed out"),
+                _ => format!("{name}: connecting"),
             }
-            "pairing" | "password" => format!("{}: waiting to be linked", s.name),
-            "logged-out" => format!("{}: signed out", s.name),
-            _ => format!("{}: connecting", s.name),
         })
         .collect();
     let away = !list.is_empty() && !list.iter().any(|s| s.state() == "connected");
@@ -90,6 +112,7 @@ pub(super) fn call(by_name: &[&Service]) -> Value {
         if !c.is_empty() {
             let mut out = c;
             out.insert("service".into(), s.name.clone().into());
+            out.insert("service_name".into(), s.shown_name(by_name).into());
             out.insert("on".into(), true.into());
             return Value::Object(out);
         }

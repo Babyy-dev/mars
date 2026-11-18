@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{Map, Value, json};
 
@@ -15,7 +15,7 @@ pub(super) struct ChatKey {
 pub(super) type Chat = Map<String, Value>;
 
 pub(super) const YOU: &str = "you";
-const ALL: &str = "all";
+pub(super) const ALL: &str = "all";
 pub(super) const CONNECTED: &str = "connected";
 
 pub(super) fn key(chat: &Chat) -> ChatKey {
@@ -25,8 +25,8 @@ pub(super) fn key(chat: &Chat) -> ChatKey {
     }
 }
 
-pub(super) fn view_includes(view: &str, service: &str) -> bool {
-    view == YOU || view == ALL || view == service
+pub(super) fn view_includes(view: &str, service: &str, hidden_in_all: &BTreeSet<String>) -> bool {
+    view == YOU || view == service || (view == ALL && !hidden_in_all.contains(service))
 }
 
 fn ts(chat: &Chat) -> i64 {
@@ -333,10 +333,7 @@ pub(super) fn why_empty(services: &[&Service]) -> String {
     if services.is_empty() {
         return "No account yet.\nOpen Inbox to add one.".into();
     }
-    if services
-        .iter()
-        .any(|s| matches!(s.state().as_str(), "pairing" | "password"))
-    {
+    if services.iter().any(|s| s.waits_for_you()) {
         return "Waiting to be linked.\nOpen Inbox to finish.".into();
     }
     if services.iter().all(|s| s.state() == "logged-out") {
@@ -350,7 +347,12 @@ pub(super) fn why_empty(services: &[&Service]) -> String {
 
 pub(super) fn summary(services: &[&Service]) -> String {
     let unread: i64 = services.iter().map(|s| s.unread()).sum();
-    let names: Vec<&str> = services.iter().map(|s| s.name.as_str()).collect();
+    let mut names: Vec<String> = Vec::new();
+    for app in services.iter().map(|s| look::app_name(&s.name)) {
+        if !names.contains(&app) {
+            names.push(app);
+        }
+    }
     let said = if unread != 0 {
         format!("{unread} unread")
     } else {
@@ -363,54 +365,44 @@ pub(super) fn summary(services: &[&Service]) -> String {
     }
 }
 
-fn account_name(service: &Service, accounts: &[&Service]) -> String {
-    let app = look::app_of(&service.name);
-    let twins = if app.name.is_empty() {
-        0
-    } else {
-        accounts
-            .iter()
-            .filter(|s| std::ptr::eq(look::app_of(&s.name), app))
-            .count()
-    };
-    let name = look::app_name(&service.name);
-    if twins > 1 && !service.account().is_empty() {
-        format!("{name} · {}", service.account())
-    } else {
-        name
-    }
-}
-
-fn services_for<'a>(view: &str, services: &[&'a Service]) -> Vec<&'a Service> {
+fn services_for<'a>(
+    view: &str,
+    services: &[&'a Service],
+    hidden_in_all: &BTreeSet<String>,
+) -> Vec<&'a Service> {
     services
         .iter()
-        .filter(|s| s.state() == CONNECTED && view_includes(view, &s.name))
+        .filter(|s| s.state() == CONNECTED && view_includes(view, &s.name, hidden_in_all))
         .copied()
         .collect()
 }
 
-pub(super) fn views(services: &[&Service], current: &str) -> Vec<Option<Value>> {
-    let accounts = services_for(ALL, services);
+pub(super) fn views(
+    services: &[&Service],
+    current: &str,
+    hidden_in_all: &BTreeSet<String>,
+) -> Vec<Option<Value>> {
+    let accounts = services_for(YOU, services, hidden_in_all);
     let name = |view: &str| match view {
         YOU => "For you".to_string(),
         ALL => "All".to_string(),
         v => services
             .iter()
             .find(|s| s.name.to_lowercase() == v.to_lowercase())
-            .map_or(v.to_string(), |s| account_name(s, &accounts)),
+            .map_or(v.to_string(), |s| s.shown_name(&accounts)),
     };
     let line = |view: &str, glyph: &str| {
         let n: i64 = if view == ALL {
             0
         } else {
-            services_for(view, services)
+            services_for(view, services, hidden_in_all)
                 .iter()
                 .map(|s| s.unread())
                 .sum()
         };
         Some(
             json!({"view": view, "glyph": glyph, "tint": look::app_of(view).tint, "name": name(view), "unread": if n != 0 { n.to_string() } else { String::new() },
-                    "current": view == current}),
+                    "current": view == current, "in_all": !hidden_in_all.contains(view)}),
         )
     };
     let mut out = vec![line(YOU, look::GLYPH_FOR_YOU), line(ALL, look::GLYPH_ALL)];
@@ -583,7 +575,7 @@ mod goldens {
         let svcs = services(&c["services"]);
         let mut refs: Vec<&Service> = svcs.iter().collect();
         refs.sort_by(|a, b| a.name.cmp(&b.name));
-        let got: Vec<Value> = views(&refs, c["view"].as_str().unwrap())
+        let got: Vec<Value> = views(&refs, c["view"].as_str().unwrap(), &BTreeSet::new())
             .into_iter()
             .map(|l| {
                 l.map_or(Value::Null, |l| {

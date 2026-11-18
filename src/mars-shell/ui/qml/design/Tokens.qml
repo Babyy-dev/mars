@@ -258,9 +258,13 @@ QtObject {
 
     readonly property int countHeight: 18
     readonly property string glyphInbox: "\u{F0361}"
+    readonly property string glyphAccounts: "\u{F0B55}"
+    readonly property string glyphArchive: "\u{F120E}"
+    readonly property string glyphStarred: "\u{F04D2}"
     readonly property string glyphPin: "\u{F0403}"
     readonly property string glyphMuted: "\u{F009B}"
     readonly property string glyphDown: "\u{F0140}"
+    readonly property string glyphFilter: "\u{F0236}"
     readonly property string glyphSearch: "\u{F0349}"
     readonly property string glyphVoiceCall: "\u{F03F2}"
     readonly property string glyphVideoCall: "\u{F0567}"
@@ -289,13 +293,13 @@ QtObject {
     readonly property int inboxWindowHeight: 760
     readonly property int inboxSide: 330
     readonly property int inboxSearchSettleMs: 160
+    readonly property real textZoomStep: 0.1
+    readonly property int textZoomStepsDown: 2
+    readonly property int textZoomStepsUp: 6
     readonly property int inboxMoreReach: 200
     readonly property int inboxPage: 80
     readonly property int chatAvatar: 44
     readonly property int inboxVacancyAbove: 28
-    readonly property real textZoomStep: 0.1
-    readonly property int textZoomStepsDown: 2
-    readonly property int textZoomStepsUp: 6
     readonly property int inboxVacancySide: 16
     readonly property int chatRowPad: 10
     readonly property int chatAvatarGap: 12
@@ -381,12 +385,12 @@ QtObject {
     readonly property string glyphSeen: "\u{F0208}"
     readonly property string glyphDelete: "\u{F01B4}"
     readonly property string glyphPalette: "\u{F03D8}"
+    readonly property string glyphKeyboard: "\u{F030C}"
+    readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphImage: "\u{F02E9}"
     readonly property int wheelNotch: 120
 
     readonly property int messageWords: 410
-    readonly property string glyphKeyboard: "\u{F030C}"
-    readonly property string glyphApps: "\u{F003B}"
     readonly property int messageWordsNarrow: 250
     readonly property int messagePicture: 300
     readonly property int messagePictureNarrow: 240
@@ -547,10 +551,6 @@ QtObject {
     readonly property int previewFrameMargin: 24
     readonly property real previewShare: 0.4
     readonly property int choiceListMin: 120
-    readonly property point wallpaperFeel: Feels.glide
-    readonly property int hyprGapsIn: 3
-    readonly property int hyprGapsOut: 8
-    readonly property int hyprBorder: 2
     readonly property int keycapGap: 3
     readonly property string glyphSuperKey: "\u{F033D}"
     readonly property string glyphAssistKey: "\u{F0674}"
@@ -563,6 +563,10 @@ QtObject {
     readonly property int demoVeilMs: 260
     readonly property real demoEdgeAlpha: 0.24
     readonly property int detailKeepMs: 1200
+    readonly property point wallpaperFeel: Feels.glide
+    readonly property int hyprGapsIn: 3
+    readonly property int hyprGapsOut: 8
+    readonly property int hyprBorder: 2
     readonly property int hyprRounding: 5
     readonly property real deskSplit: 0.55
     readonly property int saveBarRoom: 72
@@ -578,13 +582,13 @@ QtObject {
     function unit(x: real): real { return Math.min(1, Math.max(0, x)) }
 
     function springy(feel: point): point {
-        return reducedMotion ? Qt.point(feel.x, Math.max(feel.y, noOvershoot)) : feel
-    }
-}
     readonly property string glyphSound: "\u{F057E}"
     readonly property string glyphBell: "\u{F009A}"
     readonly property string glyphSoundLow: "\u{F057F}"
     readonly property string glyphSoundOff: "\u{F075F}"
+        return reducedMotion ? Qt.point(feel.x, Math.max(feel.y, noOvershoot)) : feel
+    }
+}
     function keycapGlyph(cap: string): string {
         if (cap.endsWith(" fingers"))
             return glyphTrackpad

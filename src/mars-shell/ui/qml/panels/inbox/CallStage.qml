@@ -137,6 +137,6 @@ DarkStage {
         id: lineWords
         call: stage.call
         now: stage.card.now
-        service: stage.call.service ?? ""
+        service: stage.call.service_name ?? ""
     }
 }

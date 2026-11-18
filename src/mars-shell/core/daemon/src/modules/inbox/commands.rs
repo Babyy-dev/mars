@@ -38,6 +38,7 @@ impl Reader {
                 self.read_verb(cmd);
             }
             "inbox.place_search" => self.place_search(cmd),
+            "inbox.show_in_all" => self.show_in_all(cmd),
             verb if verb.starts_with("inbox.") => self.act(cmd),
             other => {
                 let refusal = CmdError::unknown(format!("no command {other}"));

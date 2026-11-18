@@ -132,11 +132,16 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
   sectioned list (For you).
 - While a list waits for answers, ChatChanged also updates the rows already gathered, so the
   slowest service's answer can't put back what the others' older answers said.
+- Accounts hidden from All (`inbox.show_in_all`, hidden_in_all.rs) leave `inbox.chats/all/...`
+  only; For you and their own view keep them. The set is kept in
+  `~/.local/state/mars/inbox.json` (`hidden_in_all`); a dev core changes it in memory only.
 - A list that couldn't be had counts as empty: the other services still show.
 - For you reloads 0.4 s after a change it takes (window.py `reload_soon`); a folder does too,
   since its rules may take a chat in or out.
-- `account_name`: Python compares apps by identity, and makes an unknown app anew each time, so
-  an unknown app never has twins. Services.get finds a view's service by name in any case.
+- `Service::shown_name`: Python compares apps by identity, and makes an unknown app anew each
+  time, so an unknown app never has twins. Twins show as "WhatsApp · <account>" in the
+  switcher, the bar's tooltip and `inbox.call`'s `service_name`. Services.get finds a view's
+  service by name in any case.
 
 ## Text and time (look.rs; look.py, more.py, whatsapp/status.py, apps.py)
 

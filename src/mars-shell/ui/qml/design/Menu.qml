@@ -75,6 +75,13 @@ Item {
         closed()
     }
 
+    function _checkable(choice: var): bool {
+        return choice !== null && (choice.indexOf("checked") >= 2 || choice.indexOf("unchecked") >= 2)
+    }
+    function _flipped(choice: var): var {
+        return choice.slice(0, 2).concat(choice.slice(2).map(style => style === "checked" ? "unchecked" : style === "unchecked" ? "checked" : style))
+    }
+
     function _inside(item: Item): bool {
         for (let p = item; p; p = p.parent)
             if (p === menu)
@@ -96,6 +103,11 @@ Item {
         if (leaving)
             return
         const call = choice[1]
+        if (_checkable(choice)) {
+            choices = choices.map(entry => entry === choice ? _flipped(entry) : entry)
+            call()
+            return
+        }
         if (Array.isArray(call)) {
             overChoices = null
             popup(menu.parent, at.x, at.y, call[1], call[0])
@@ -170,6 +182,11 @@ Item {
         Keys.onDownPressed: column.move(1)
         Keys.onReturnPressed: if (column.focusIndex >= 0) menu.choose(menu.choices[column.focusIndex])
 
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+        }
         Shadow {
             card: bg
             radius: Tokens.inner
@@ -182,11 +199,6 @@ Item {
             radius: Tokens.inner
             ground: 1
             edgeAlpha: Tokens.divider
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            hoverEnabled: true
-        }
         }
         Column {
             id: column
@@ -242,6 +254,7 @@ Item {
                     readonly property var name: line ? null : modelData[0]
                     readonly property var styles: line ? [] : modelData.slice(2)
                     readonly property bool ticks: menu.choices.some(c => c !== null && c.slice(2).indexOf("current") >= 0)
+                    readonly property bool checkable: menu._checkable(modelData)
                     width: column.width
                     height: line ? menu.lineHeight : menu.rowHeight
                     Rectangle {
@@ -295,6 +308,13 @@ Item {
                                 size: Tokens.secondary
                                 color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
                             }
+                        }
+                        RoundCheck {
+                            visible: entry.checkable
+                            anchors.right: parent.right
+                            anchors.rightMargin: menu.rowInset
+                            anchors.verticalCenter: parent.verticalCenter
+                            chosen: entry.styles.indexOf("checked") >= 0
                         }
                         Glyph {
                             visible: entry.ticks
