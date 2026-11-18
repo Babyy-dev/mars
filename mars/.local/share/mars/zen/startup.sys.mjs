@@ -10,8 +10,9 @@
 //  - settings: defaults.json (shared by every machine) and ~/.config/mars/theme/zen-prefs.json
 //    (this machine's, from the Settings app) become Zen's defaults, so a choice made in
 //    Zen's own settings still wins
-//  - mods: each Zen Mod listed in mods.json is installed once per profile, by Zen's own mod
-//    manager; one removed later stays removed
+//  - mods and extensions: each Zen Mod listed in mods.json and each extension listed in
+//    extensions.json (its id: where to download it) is installed once per profile; one
+//    removed later stays removed
 //
 // Asking a running Zen: connect to $XDG_RUNTIME_DIR/mars-zen/<pid>.sock, write one line, read
 // one line of JSON back.
@@ -27,6 +28,7 @@ const { PrivateBrowsingUtils } = ChromeUtils.importESModule(
 );
 
 const SEEDED_MODS = "mars.mods.seeded";
+const SEEDED_EXTENSIONS = "mars.extensions.seeded";
 
 const sheets = Cc["@mozilla.org/content/style-sheet-service;1"].getService(
   Ci.nsIStyleSheetService
@@ -239,8 +241,33 @@ async function seedMods(window) {
   if (fresh.length) {
     await manager.updateMods(mods);
   }
-  const known = wanted.filter(id => id in mods);
+  const known = wanted.filter(id => seeded.includes(id) || id in mods);
   Services.prefs.setStringPref(SEEDED_MODS, known.join(" "));
+}
+
+// An extension that fails to download is tried again at the next start.
+async function seedExtensions() {
+  const { AddonManager } = ChromeUtils.importESModule(
+    "resource://gre/modules/AddonManager.sys.mjs"
+  );
+  const wanted = JSON.parse(
+    Cu.readUTF8URI(Services.io.newURI("resource://mars/extensions.json"))
+  );
+  const seeded = Services.prefs.getStringPref(SEEDED_EXTENSIONS, "").split(" ");
+  const known = [];
+  for (const [id, address] of Object.entries(wanted)) {
+    if (!seeded.includes(id) && !(await AddonManager.getAddonByID(id))) {
+      const install = await AddonManager.getInstallForURL(address);
+      try {
+        await install.install();
+      } catch (error) {
+        console.error(error);
+        continue;
+      }
+    }
+    known.push(id);
+  }
+  Services.prefs.setStringPref(SEEDED_EXTENSIONS, known.join(" "));
 }
 
 // Each part stands alone: a typo in defaults.json must not cost Zen its theme or the launcher
@@ -272,4 +299,5 @@ Services.obs.addObserver(function uiStarted() {
 Services.obs.addObserver(function firstWindow(window) {
   Services.obs.removeObserver(firstWindow, "browser-delayed-startup-finished");
   seedMods(window).catch(console.error);
+  seedExtensions().catch(console.error);
 }, "browser-delayed-startup-finished");

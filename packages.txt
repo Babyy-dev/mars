@@ -87,7 +87,7 @@ qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
 gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
-# browser (its look, shared settings and mods: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
+# browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
 aur: zen-browser-bin
 # lyrics, SponsorBlock, covers, map tiles and place search: mars-core fetches through curl
 curl

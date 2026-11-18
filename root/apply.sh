@@ -90,7 +90,7 @@ swap_room() {
 }
 shopt -s nullglob
 # Zen (the browser) runs mars.cfg from its own folder when it starts, which loads
-# ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods. Both files are ours
+# ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods, extensions. Both files are ours
 # alone, so a Zen update leaves them in place.
 zen=/opt/zen-browser-bin
 
