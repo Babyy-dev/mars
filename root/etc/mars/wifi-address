@@ -1,0 +1,151 @@
+#!/usr/bin/python3 -I
+"""Which hardware address a saved Wi-Fi network sees: a private one, or the card's real one.
+
+  wifi-address keep-saved          every network saved so far keeps the real address
+                                   (root/apply.sh runs this once, before private addresses go on)
+  wifi-address real SSID TYPE      this network sees the real address
+  wifi-address private SSID TYPE   this network sees its private address again
+
+/etc/iwd/main.conf sets AddressRandomization=network: iwd then joins each network with an
+address made from the network's name and the real address, the same one every time, so a
+network can't recognise the laptop anywhere else. A network that should keep seeing the real
+one (a router that hands out addresses by it, a login tied to it) gets AddressOverride= in
+its file under /var/lib/iwd, which is root-only: that is all this edits. iwd reads the file
+again by itself; the address changes at the next join.
+
+TYPE is iwd's: psk, open or 8021x. The Wi-Fi panel runs `real` and `private` through pkexec
+(root/etc/polkit-1/rules.d/50-mars-wifi.rules lets wheel do it without a password).
+"""
+
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+KEY = "AddressOverride"
+TYPES = ("psk", "open", "8021x")
+VERBATIM = re.compile(r"[A-Za-z0-9 _-]+")
+MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+
+
+def fail(msg: str) -> None:
+    print(f"wifi-address: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def networks_dir() -> Path:
+    """/var/lib/iwd; a test (never root) points MARS_IWD_DIR at its own folder."""
+    if os.geteuid() != 0 and "MARS_IWD_DIR" in os.environ:
+        return Path(os.environ["MARS_IWD_DIR"])
+    return Path("/var/lib/iwd")
+
+
+def real_address() -> str:
+    """The card's own address, which stays readable while the interface wears another."""
+    if os.geteuid() != 0 and "MARS_WIFI_REAL_ADDRESS" in os.environ:
+        return os.environ["MARS_WIFI_REAL_ADDRESS"]
+    for phy in sorted(Path("/sys/class/ieee80211").glob("*/macaddress")):
+        address = phy.read_text().strip().lower()
+        if MAC.fullmatch(address):
+            return address
+    fail("no Wi-Fi card")
+
+
+def network_file(ssid: str, kind: str) -> Path:
+    """iwd's name for a network's file: the SSID as it is, or = and its bytes in hex."""
+    if kind not in TYPES:
+        fail(f"unknown network type {kind!r}")
+    raw = ssid.encode()
+    if not 1 <= len(raw) <= 32:
+        fail("a network name is 1 to 32 bytes")
+    stem = ssid if VERBATIM.fullmatch(ssid) else "=" + raw.hex()
+    return networks_dir() / f"{stem}.{kind}"
+
+
+def sectioned(text: str):
+    """Each line with the section it is in (None before the first) and whether it sets KEY."""
+    section = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+        sets_key = section == "Settings" and stripped.partition("=")[0].strip() == KEY
+        yield line, section, sets_key
+
+
+def overridden(text: str) -> bool:
+    return any(sets_key for _, _, sets_key in sectioned(text))
+
+
+def with_override(text: str, address: str | None) -> str:
+    """The file's text with [Settings] AddressOverride set to address, or gone for None."""
+    last, settings_end, out = None, None, []
+    for line, section, sets_key in sectioned(text):
+        if last == "Settings" and section != "Settings":
+            settings_end = len(out)
+        last = section
+        if sets_key:
+            continue
+        out.append(line)
+    section = last
+    if section == "Settings":
+        settings_end = len(out)
+    if address is not None:
+        entry = f"{KEY}={address}"
+        if settings_end is None:
+            if out and out[-1].strip():
+                out.append("")
+            out += ["[Settings]", entry]
+        else:
+            while settings_end > 0 and not out[settings_end - 1].strip():
+                settings_end -= 1
+            out.insert(settings_end, entry)
+    return "\n".join(out) + "\n"
+
+
+def rewrite(path: Path, address: str | None) -> None:
+    text = path.read_text()
+    new = with_override(text, address)
+    if new == text:
+        return
+    stat = path.stat()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".mars-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(new)
+        os.chmod(tmp, stat.st_mode & 0o777)
+        if os.geteuid() == 0:
+            os.chown(tmp, stat.st_uid, stat.st_gid)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def keep_saved() -> None:
+    address = real_address()
+    folder = networks_dir()
+    if not folder.is_dir():
+        return
+    for kind in TYPES:
+        for path in sorted(folder.glob(f"*.{kind}")):
+            if not overridden(path.read_text()):
+                rewrite(path, address)
+
+
+def main(argv: list[str]) -> None:
+    if argv == ["keep-saved"]:
+        keep_saved()
+    elif len(argv) == 3 and argv[0] in ("real", "private"):
+        path = network_file(argv[1], argv[2])
+        if not path.is_file():
+            fail(f"{argv[1]} isn't a saved network")
+        rewrite(path, real_address() if argv[0] == "real" else None)
+    else:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

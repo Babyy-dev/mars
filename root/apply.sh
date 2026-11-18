@@ -59,6 +59,20 @@ grub_here() { command -v grub-mkconfig >/dev/null && [ -f /boot/grub/grub.cfg ];
 # that decision in $docker_kept so check stops asking.
 docker_kept=/var/lib/mars/docker-at-boot
 docker_at_boot() { systemctl is-enabled -q docker.service 2>/dev/null && [ ! -e $docker_kept ]; }
+# Wi-Fi privacy: each network sees its own hardware address (root/etc/iwd/main.conf), and the
+# hostname and the machine-wide DHCP identity stay off the networks the laptop joins
+# (drop-ins for the installer's .network files, only where those files are). Networks saved
+# before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
+# once, noted in $address_kept, and main.conf goes in only after that.
+address_kept=/var/lib/mars/wifi-address-kept
+network_dropins() {
+  local f base
+  for f in root/etc/systemd/network/*.network.d/*.conf; do
+    base=${f%/*}
+    base=/${base#root/}
+    [ -f "${base%.d}" ] && echo "$f"
+  done
+}
 swap_gib=$((($(awk '/^MemTotal/{print $2}' /proc/meminfo) + 2097151) / 2097152))
 can_hibernate() {
   [ -d /sys/firmware/efi ] && grep -qw disk /sys/power/state &&
@@ -122,6 +136,13 @@ if [ "$mode" = check ]; then
   systemctl is-active -q keyd 2>/dev/null || pending+=("start keyd (it isn't running)")
   stub_resolv || pending+=("/etc/resolv.conf -> systemd-resolved's stub (VPN DNS)")
   [ -e /var/lib/mars-vpn/profiles.json ] || pending+=("mars-vpn profile list")
+  [ -e $address_kept ] || pending+=("saved Wi-Fi networks keep their hardware address")
+  for f in root/etc/iwd/*.conf; do
+    changed "$f" && pending+=("${f#root} (a private address on new Wi-Fi networks; Wi-Fi restarts)")
+  done
+  for f in $(network_dropins); do
+    changed "$f" && pending+=("${f#root} (the hostname stays off the network)")
+  done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
   if [ -d $zen ]; then
     for f in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
@@ -285,6 +306,24 @@ for src in root/etc/systemd/networkd.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && networkd=1
 done
 [ $networkd = 1 ] && systemctl try-restart systemd-networkd
+# Wi-Fi privacy. The drop-ins first (networkctl reload asks DHCP again, a second's blip),
+# then the saved networks pinned, then main.conf: iwd only reads it at start, so Wi-Fi is
+# away for a few seconds and comes back on the same network with the same address.
+dropins=0
+for src in $(network_dropins); do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && dropins=1
+done
+[ $dropins = 1 ] && networkctl reload
+if [ ! -e $address_kept ]; then
+  if /etc/mars/wifi-address keep-saved; then install -Dm644 /dev/null $address_kept; else pkg_failed=1; fi
+fi
+if [ -e $address_kept ]; then
+  iwd=0
+  for src in root/etc/iwd/*.conf; do
+    changed "$src" && install -Dm644 "$src" "/${src#root/}" && iwd=1
+  done
+  [ $iwd = 1 ] && systemctl try-restart iwd
+fi
 # hibernation: sleep.conf.d is read at each sleep, nothing to reload
 for src in root/etc/systemd/sleep.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"
