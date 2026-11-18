@@ -24,6 +24,7 @@ use crate::util;
 const TIME_WORDS_REFRESH: Duration = Duration::from_secs(30);
 const CENTER_SURFACE: &str = "notifications";
 const PICTURES_DIR_MODE: u32 = 0o700;
+const DND_AS_SAVED: &str = "saved";
 const GAMEMODE_TOPIC: &str = "gamemode";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +54,7 @@ pub(super) struct Runner {
     pictures_written: HashSet<PathBuf>,
     pictures_serial: u64,
     center_shown: bool,
+    pub(super) dnd_from: String,
 }
 
 impl Runner {
@@ -60,7 +62,7 @@ impl Runner {
         let dnd = dnd_file::load();
         ctx.state(
             "notify",
-            json!({"dnd": dnd, "server": ServerState::Starting.as_str()}),
+            json!({"dnd": dnd, "server": ServerState::Starting.as_str(), "dnd_from": DND_AS_SAVED}),
         );
         let bus = bus::start(serving(&ctx)).await?;
         let pictures_dir = ctx.opts.dir.join("notify");
@@ -79,6 +81,7 @@ impl Runner {
             pictures_written: HashSet::new(),
             pictures_serial: 0,
             center_shown: false,
+            dnd_from: DND_AS_SAVED.into(),
             ctx,
         })
     }
@@ -233,6 +236,7 @@ impl Runner {
             match effect {
                 Out::Closed { id, reason } => self.bus.closed(id, reason.code()).await,
                 Out::Invoked { id, key } => self.bus.invoked(id, &key).await,
+                Out::Answered { verb, id, key } => self.answer(&verb, id, &key),
                 Out::Replied { id, text } => self.bus.replied(id, &text).await,
                 Out::Token { id, token } => self.bus.token(id, &token).await,
                 Out::OsdWords(words) => {
@@ -254,6 +258,17 @@ impl Runner {
                     }
                 }
             }
+        }
+    }
+
+    fn answer(&self, verb: &str, id: u32, key: &str) {
+        let module = verb.split_once('.').map_or(verb, |(module, _)| module);
+        if !self
+            .ctx
+            .hub
+            .tell(module, verb, json!({"id": id, "key": key}))
+        {
+            log::info!("notify: no {module} module to hear what note {id} was answered");
         }
     }
 
@@ -286,7 +301,7 @@ impl Runner {
         self.ctx.list("notify.toasts", toasts.collect());
         self.ctx.state(
             "notify",
-            json!({"dnd": self.center.dnd, "server": self.server.as_str()}),
+            json!({"dnd": self.center.dnd, "server": self.server.as_str(), "dnd_from": self.dnd_from}),
         );
     }
 }

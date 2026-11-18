@@ -108,6 +108,7 @@ pub(crate) struct Note {
     pub reply: Option<Reply>,
     pub reply_error: Option<String>,
     pub sound: Sound,
+    pub answer_to: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -241,6 +242,7 @@ pub(super) fn parse(
             .and_then(Hint::as_str)
             .map(String::from),
         sound: sound_of(hints, urgency),
+        answer_to: None,
     };
     Ok(Parsed { note, picture })
 }

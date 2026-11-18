@@ -225,6 +225,7 @@ mod tests {
             reply: None,
             reply_error: None,
             sound: Sound::Silent,
+            answer_to: None,
         }
     }
 

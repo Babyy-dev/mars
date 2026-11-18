@@ -31,6 +31,7 @@ impl CloseReason {
 pub(super) enum Out {
     Closed { id: u32, reason: CloseReason },
     Invoked { id: u32, key: String },
+    Answered { verb: String, id: u32, key: String },
     Replied { id: u32, text: String },
     Token { id: u32, token: String },
     OsdWords(Vec<String>),
@@ -54,6 +55,8 @@ pub(super) struct Post<'a> {
     pub key: Option<&'a str>,
     pub transient: bool,
     pub silent: bool,
+    pub actions: &'a [(String, String)],
+    pub answer_to: Option<&'a str>,
 }
 
 struct Waiting {
@@ -161,7 +164,7 @@ impl Center {
             theme_icon: post.icon.into(),
             summary: post.summary.into(),
             body_as_sent: post.body.into(),
-            actions_but_default: vec![],
+            actions_but_default: post.actions.to_vec(),
             default: false,
             urgency: post.urgency,
             timeout: default_timeout(post.urgency),
@@ -177,6 +180,7 @@ impl Center {
             } else {
                 note::sound_by_urgency(post.urgency)
             },
+            answer_to: post.answer_to.map(String::from),
         }
     }
 
@@ -340,6 +344,7 @@ impl Center {
     pub(super) fn invoke(&mut self, id: u32, key: &str, token: Option<&str>) -> Option<Vec<Out>> {
         let note = self.find_live(id)?;
         let (has_default, resident) = (note.default, note.resident);
+        let answer_to = note.answer_to.clone();
         let mut out = Vec::new();
         if key == DEFAULT_ACTION && !has_default {
             self.toasts.remove(id);
@@ -355,6 +360,13 @@ impl Center {
             id,
             key: key.into(),
         });
+        if let Some(verb) = answer_to {
+            out.push(Out::Answered {
+                verb,
+                id,
+                key: key.into(),
+            });
+        }
         if !resident {
             out.extend(self.dismiss(id));
         }

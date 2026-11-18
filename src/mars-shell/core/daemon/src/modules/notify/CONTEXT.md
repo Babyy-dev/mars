@@ -15,8 +15,10 @@ is what lets `tests.rs` drive the timing with made-up instants.
 
 - `notify.list`: the history, newest first. `notify.toasts`: newest first; a note that is also
   in the history is only `{id}`, a transient one (never kept) is the whole row.
-- `notify {dnd, server}`: `server` is `starting`, `owned` or `lost` (another server took the
-  name).
+- `notify {dnd, server, dnd_from}`: `server` is `starting`, `owned` or `lost` (another server
+  took the name). `dnd_from` is where DND last changed: `notify.dnd`'s `from` ("center" from the
+  center's button), "" for a key or the front door, "saved" as read back at start. The inbox
+  follows it to ask whether to pause Slack too, and asks only when it isn't "saved".
 - Pictures sent as raw pixels are written to `<core dir>/notify/<id>-<n>.png` and removed once
   no note uses them.
 - DND lives in `$XDG_STATE_HOME/mars/notifications.json` as `{"dnd": bool}`, the file the
@@ -55,6 +57,9 @@ is what lets `tests.rs` drive the timing with made-up instants.
   `notify-send -h string:x-canonical-private-synchronous:KEY` and a post replace each other.
 - Ids run 1, 2, ... and wrap after u32::MAX back to 1, never 0.
 - `notify.post` with `transient` is `notify-send -e`: closed when its toast goes, never kept.
+- `notify.post` with `actions` ([[key, label]]) and, from a module only (a caller without a
+  role), `answer_to` (a verb): invoking one of its actions also tells that verb `{id, key}`, so
+  the module hears the answer without a bus round trip to our own server.
 
 ## Timing kept as the Python has it (quirks included)
 

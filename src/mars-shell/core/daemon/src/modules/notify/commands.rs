@@ -28,6 +28,19 @@ fn bool_arg(args: &Value, name: &str) -> Option<bool> {
     args.get(name).and_then(Value::as_bool)
 }
 
+fn action_pairs(args: &Value) -> Vec<(String, String)> {
+    args.get("actions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|pair| {
+            let key = pair.get(0)?.as_str()?;
+            let label = pair.get(1)?.as_str()?;
+            Some((key.to_string(), label.to_string()))
+        })
+        .collect()
+}
+
 fn nothing_to_say() -> Value {
     json!({})
 }
@@ -47,6 +60,7 @@ impl Runner {
             "notify.clear_group" => self.clear_group(args).await,
             "notify.dnd" => {
                 let on = bool_arg(args, "on").unwrap_or(!self.center.dnd);
+                self.dnd_from = str_arg(args, "from").unwrap_or_default().to_string();
                 self.change(|center| center.set_dnd(on)).await
             }
             "notify.hold" => {
@@ -57,7 +71,7 @@ impl Runner {
             "notify.invoke" => self.invoke(args).await,
             "notify.reply" => self.reply(args).await,
             "notify.copy_code" => self.copy_code(args).await,
-            "notify.post" => self.post(args).await,
+            "notify.post" => self.post(args, cmd.from.role.is_none()).await,
             other => Err(CmdError::unknown(format!("no command {other}"))),
         };
         cmd.reply.send(answer);
@@ -116,8 +130,9 @@ impl Runner {
         Ok(nothing_to_say())
     }
 
-    async fn post(&mut self, args: &Value) -> Answer {
+    async fn post(&mut self, args: &Value, from_a_module: bool) -> Answer {
         let text = |name: &str| str_arg(args, name).unwrap_or("");
+        let actions = action_pairs(args);
         let post = Post {
             app: text("app"),
             summary: text("summary"),
@@ -130,6 +145,8 @@ impl Runner {
             key: str_arg(args, "key"),
             transient: bool_arg(args, "transient").unwrap_or(false),
             silent: bool_arg(args, "suppress_sound").unwrap_or(false),
+            actions: &actions,
+            answer_to: str_arg(args, "answer_to").filter(|_| from_a_module),
         };
         let note = self.center.post(&post, util::now_s());
         let id = note.id;
@@ -152,6 +169,7 @@ impl Runner {
                     "toggle" => !self.center.dnd,
                     word => word == "on",
                 };
+                self.dnd_from.clear();
                 self.center.set_dnd(on)
             }
             Some("clear") => self.center.clear(None),

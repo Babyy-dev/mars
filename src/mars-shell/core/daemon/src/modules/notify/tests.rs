@@ -167,6 +167,7 @@ fn note(id: u32, urgency: i64) -> Note {
         reply: None,
         reply_error: None,
         sound: note::sound_by_urgency(urgency),
+        answer_to: None,
     }
 }
 
@@ -521,6 +522,8 @@ fn vpn_post(summary: &str) -> Post<'_> {
         key: Some("vpn"),
         transient: false,
         silent: false,
+        actions: &[],
+        answer_to: None,
     }
 }
 
@@ -541,6 +544,29 @@ fn post_and_notify_send_with_the_same_key_replace_each_other() {
     assert_eq!(sent, posted_id);
     let again = c.post(&vpn_post("Back"), 0.0);
     assert_eq!(again.id, posted_id);
+}
+
+#[test]
+fn a_modules_post_tells_it_which_action_was_taken() {
+    let t0 = Instant::now();
+    let mut c = Center::new(true);
+    let actions = [("pause".to_string(), "Pause".to_string())];
+    let asked = Post {
+        urgency: CRITICAL,
+        actions: &actions,
+        answer_to: Some("inbox.pause_toast"),
+        ..vpn_post("Also pause?")
+    };
+    let posted = c.post(&asked, 0.0);
+    let id = posted.id;
+    c.notify(posted, Asking::First, Verdict::NotShown, t0);
+    assert_eq!(c.toasts().count(), 1, "critical gets through DND");
+    let out = c.invoke(id, "pause", None).unwrap();
+    assert!(out.contains(&Out::Answered {
+        verb: "inbox.pause_toast".into(),
+        id,
+        key: "pause".into()
+    }));
 }
 
 #[test]

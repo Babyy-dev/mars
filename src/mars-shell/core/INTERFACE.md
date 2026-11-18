@@ -736,10 +736,12 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   default: b, urgency: 0|1|2, critical: b, code: s?, resident: b, ts, time: s}`.
   `time` ("now", "5m ago", "3h ago", "%a %H:%M") refreshed every 30 s while the center is shown.
   List `notify.toasts {id}` (ids into `notify.list`, plus transient notes that are not kept:
-  those rows carry the full note). State `notify {dnd: b, server: "owned"|"lost"|"starting"}`.
+  those rows carry the full note). State `notify {dnd: b, server: "owned"|"lost"|"starting",
+  dnd_from}` (`dnd_from`: the last `notify.dnd`'s `from`, "" for a key or the front door,
+  "saved" as read back at start).
 - Commands: `notify.dismiss {id}` (reason 2), `notify.dismiss_latest`, `notify.dismiss_all`,
-  `notify.clear`, `notify.clear_group {group}`, `notify.dnd {on?|toggle}` (OSD pill when the
-  center is not shown, as today), `notify.invoke {id, key, token?}` (emits `ActivationToken` when a
+  `notify.clear`, `notify.clear_group {group}`, `notify.dnd {on?|toggle, from?}` (OSD pill
+  when the center is not shown, as today; the center's button sends `from: "center"`), `notify.invoke {id, key, token?}` (emits `ActivationToken` when a
   token came, then `ActionInvoked`; dismisses unless resident; the ui creates the token because it
   needs a Wayland surface), `notify.copy_code {id}` (wl-copy + OSD "Copied CODE"), `notify.hold {on}`.
 - Internal API for other modules (no bus round trip, and no deadlock on our own server):
@@ -752,6 +754,9 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - **As built (acting, 2026-11-16):** the real name is served by the live profile and by a dev or
   test core with `--allow notify`; otherwise `org.mars.DevNotifications`. Dismiss, clear, invoke,
   DND and copy_code act on the name served.
+- **As built (2026-11-18):** `notify.post {app, summary, body, icon, urgency, key, transient,
+  suppress_sound, actions: [[key, label]], answer_to}`: `answer_to` (a verb, from a module
+  only) is told `{id, key}` when one of the note's actions is invoked.
 
 ### 3.5 `polkit`
 - Owns: `org.freedesktop.PolicyKit1.AuthenticationAgent` at `/dev/marsian/Shell/PolkitAgent` on its
