@@ -70,7 +70,9 @@ Enter, Escape and Space, so Enter held down after a choice doesn't send. Its row
 a model would turn the choices into variants and drop their calls. A press outside only closes
 it (a GTK grab ate that click). A "checked"/"unchecked" row flips in place and the menu stays.
 TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; Txt and ReadText
-zoom their `size` (a Txt never sets `font.pixelSize`).
+zoom their `size` (a Txt never sets `font.pixelSize`). A submenu's list may be a function, made
+when it opens (a checklist from a topic that may still be on its way when the menu opens). Taller
+than the room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 
 ## Controls copied from GTK
 
@@ -332,6 +334,35 @@ row is hovered or held) and `MediaStage` (photos and videos over a window, dark 
   of it) and opens above a thing with `over()`, as menu.py's head and over().
 - A map card's top corners stay square: Qt has no clip to a rounded rectangle for a group of
   tiles short of a shader pass.
+- `Chip` is every small tag (an account's, a mail's labels, an address); `error` draws a wrong
+  one. `ChipField` holds chips and a line to type more (comma, Enter or Tab makes one, Backspace
+  takes the last back to text, leaving the field makes one of what was typed), with the owner's
+  `suggestions` under it; the line sits after the last chip while 80 px are left on that row,
+  placed once the Flow has laid out (a Flow can't size its last item to the rest of the row).
+  `SuggestionList` is every pick list under a field (mentions, addresses).
+- `SidePane` is the card beside a conversation (Details, Replies): one look, one entrance, and a
+  second `open()` while shown leaves the card still while its content changes. `RepliesStrip`
+  (under a bubble), `BubbleNote` (a clickable line over one; `tappable: false` when its row takes the tap), `CheckLine` (a check with words).
+- `ReadText` styles `img { vertical-align: middle }`: core's inline custom emoji carry only a size,
+  and QTextDocument sits an image on the baseline, which raised the line it was on.
+- `AccountPicture` is an account's or workspace's own icon (rounded square): `SettingsRow.leadPicture`,
+  a Menu choice's fourth part, `Chip.picture`. A reaction pill shows its `picture` (custom emoji).
+- `Avatar.mark` draws `AvailabilityMark` on the face's edge at 45° (`markAtTop` when an app badge
+  holds the bottom corner): a green dot, a dim-ink ring, a moon (paused) or headphones (huddle), in
+  a ring of `Theme.bg`. Others' marks change in place (many on screen, not acted on); only
+  `markPops` (your own, after your Active / Away) pops from 0.4 on `POP`, ~1.7 px past a 15 px mark.
+- `StatusEmoji`: a status's character (emoji font through `emojiScale`) or a custom emoji's
+  picture; a `:name:` without its picture yet shows nothing. `NameLine` is every name followed
+  by one (rows, heads, a bubble's lead); `SettingsRow.titleTrail` puts one after a row's title;
+  a Menu choice styled `"emoji"` leads with one (its fourth part the picture).
+- Menu `underChoices`: a component under the choices, as `overChoices` over them (the status
+  popover). Inside a menu: `LabelledPills` (a header with its pills), `ActionLine` (a state in
+  words with its one button).
+- `EmojiButton` asks the emoji panel through the singleton `EmojiAsk`: the pick comes back to the
+  caller instead of being typed (`emoji.type` types into whatever has the keyboard once the
+  picker has gone, and a ZWJ sequence typed key by key arrives in pieces). The pick takes the
+  ask at once; every close drops what is left, so a picker reopened mid-leave by a key never
+  answers an old ask.
 
 ## Pick lists and the session sheet (clipboard, session)
 

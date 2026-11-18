@@ -12,6 +12,7 @@ Item {
     property Item held: null
     property Item returnTo: null
     property Component overChoices: null
+    property Component underChoices: null
     property bool upward: false
     signal closed()
 
@@ -25,6 +26,7 @@ Item {
     readonly property real rowInset: 10
     readonly property real headingPadY: 4
     readonly property real glyphColumn: 26
+    readonly property int pictureSize: 16
     readonly property real detailGap: 12
 
     visible: open
@@ -40,7 +42,7 @@ Item {
     }
     function popup(item: Item, x: real, y: real, list: var, head: string): void {
         const root = item.Window.window ? item.Window.window.contentItem : null
-        if (!root || ((!list || !list.length) && !overChoices))
+        if (!root || ((!list || !list.length) && !overChoices && !underChoices))
             return
         const had = item.Window.window.activeFocusItem
         if (!open && had && !_inside(had))
@@ -49,6 +51,7 @@ Item {
         const p = item.mapToItem(root, x, y)
         choices = list
         heading = head ?? ""
+        column.toTop()
         at = p
         limit.stop()
         leaving = false
@@ -66,6 +69,7 @@ Item {
         limit.stop()
         upward = false
         overChoices = null
+        underChoices = null
         const hadKeys = card.activeFocus || catcher.activeFocus
         open = false
         leaving = false
@@ -100,7 +104,7 @@ Item {
     }
 
     function choose(choice: var): void {
-        if (leaving)
+        if (leaving || choice.indexOf("disabled") >= 2)
             return
         const call = choice[1]
         if (_checkable(choice)) {
@@ -108,9 +112,11 @@ Item {
             call()
             return
         }
-        if (Array.isArray(call)) {
+        if (typeof call === "object" && call !== null) {
             overChoices = null
-            popup(menu.parent, at.x, at.y, call[1], call[0])
+            underChoices = null
+            const inner = typeof call[1] === "function" ? call[1]() : call[1]
+            popup(menu.parent, at.x, at.y, inner && inner.length ? inner : [["Nothing here", null, "disabled"]], call[0])
             return
         }
         leave()
@@ -122,6 +128,18 @@ Item {
             returnTo = now
         if (open)
             catcher.forceActiveFocus()
+    }
+
+    component BetweenLine: Item {
+        x: Tokens.menuPad
+        width: column.width - 2 * Tokens.menuPad
+        height: menu.lineHeight
+        Rectangle {
+            y: (menu.lineHeight - 1) / 2
+            width: parent.width
+            height: 1
+            color: Theme.alpha(Theme.fg, Tokens.divider)
+        }
     }
 
     Spring { id: scaling; feel: Feels.unfold; target: 1 }
@@ -160,8 +178,11 @@ Item {
         readonly property real w: Math.max(menu.minWidth, column.implicitWidth) + 2 * Tokens.menuPad
         readonly property real h: column.implicitHeight + 2 * Tokens.menuPad
         readonly property real margin: menu.screenMargin
-        readonly property bool down: menu.upward ? menu.at.y - margin - h < 0
-                                                 : menu.at.y + margin + h <= menu.height || menu.at.y - margin - h < 0
+        readonly property real whole: column.contentHeight + 2 * Tokens.menuPad
+        readonly property real roomBelow: menu.height - menu.at.y - 2 * margin
+        readonly property real roomAbove: menu.at.y - 2 * margin
+        readonly property bool down: menu.upward ? roomAbove < whole && roomBelow > roomAbove
+                                                 : roomBelow >= whole || roomBelow >= roomAbove
         x: Math.max(margin, Math.min(menu.at.x - w / 2, menu.width - w - margin))
         y: down ? menu.at.y + margin : menu.at.y - margin - h
         width: w
@@ -200,11 +221,12 @@ Item {
             ground: 1
             edgeAlpha: Tokens.divider
         }
-        Column {
+        ScrollBox {
             id: column
             x: Tokens.menuPad
             y: Tokens.menuPad
             width: card.width - 2 * Tokens.menuPad
+            maxHeight: Math.max(menu.rowHeight, (card.down ? card.roomBelow : card.roomAbove) - 2 * Tokens.menuPad)
             property int focusIndex: -1
             function move(d: int): void {
                 let i = focusIndex
@@ -212,6 +234,8 @@ Item {
                     i = (i + d + menu.choices.length) % menu.choices.length
                     if (menu.choices[i] !== null) {
                         focusIndex = i
+                        const shown = entries.itemAt(i)
+                        intoView(shown.y, shown.y + shown.height, false)
                         return
                     }
                 }
@@ -221,19 +245,7 @@ Item {
                 visible: active
                 sourceComponent: menu.overChoices
             }
-            Rectangle {
-                visible: menu.overChoices !== null && menu.choices.length > 0
-                x: Tokens.menuPad
-                width: column.width - 2 * Tokens.menuPad
-                height: menu.lineHeight
-                color: "transparent"
-                Rectangle {
-                    y: (menu.lineHeight - 1) / 2
-                    width: parent.width
-                    height: 1
-                    color: Theme.alpha(Theme.fg, Tokens.divider)
-                }
-            }
+            BetweenLine { visible: menu.overChoices !== null && menu.choices.length > 0 }
             Txt {
                 visible: menu.heading !== ""
                 leftPadding: menu.rowInset
@@ -245,6 +257,7 @@ Item {
                 color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
             }
             Repeater {
+                id: entries
                 model: menu.choices.length
                 delegate: Item {
                     id: entry
@@ -252,6 +265,7 @@ Item {
                     readonly property var modelData: menu.choices[index]
                     readonly property bool line: modelData === null
                     readonly property var name: line ? null : modelData[0]
+                    readonly property bool parts: typeof name === "object" && name !== null
                     readonly property var styles: line ? [] : modelData.slice(2)
                     readonly property bool ticks: menu.choices.some(c => c !== null && c.slice(2).indexOf("current") >= 0)
                     readonly property bool checkable: menu._checkable(modelData)
@@ -285,26 +299,46 @@ Item {
                             x: menu.rowInset
                             height: parent.height
                             width: parent.width - 2 * menu.rowInset
-                            Glyph {
-                                visible: Array.isArray(entry.name) && entry.name[0] !== ""
+                            Item {
+                                id: choiceLead
+                                readonly property string picture: entry.parts ? entry.name[3] ?? "" : ""
+                                readonly property bool emoji: entry.styles.indexOf("emoji") >= 0
+                                visible: entry.parts && (entry.name[0] !== "" || picture !== "")
                                 height: parent.height
                                 width: menu.glyphColumn
-                                horizontalAlignment: Text.AlignLeft
-                                text: Array.isArray(entry.name) ? entry.name[0] : ""
-                                font.pixelSize: Tokens.body
-                                color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+                                Glyph {
+                                    visible: entry.parts && entry.name[0] !== "" && !choiceLead.emoji && pictured.status !== Image.Ready
+                                    height: parent.height
+                                    width: parent.width
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: entry.parts ? entry.name[0] : ""
+                                    font.pixelSize: Tokens.body
+                                    color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+                                }
+                                AccountPicture {
+                                    id: pictured
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    size: menu.pictureSize
+                                    picture: choiceLead.emoji ? "" : choiceLead.picture
+                                }
+                                StatusEmoji {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    emoji: choiceLead.emoji && entry.parts ? entry.name[0] : ""
+                                    picture: choiceLead.emoji ? choiceLead.picture : ""
+                                }
                             }
                             Txt {
                                 height: parent.height
-                                text: Array.isArray(entry.name) ? entry.name[1] : (entry.name ?? "")
-                                color: entry.styles.indexOf("danger") >= 0 ? Theme.red : Theme.fg
+                                text: entry.parts ? entry.name[1] : (entry.name ?? "")
+                                color: entry.styles.indexOf("danger") >= 0 ? Theme.red
+                                     : entry.styles.indexOf("disabled") >= 0 ? Theme.alpha(Theme.fg, Tokens.tertiaryAlpha) : Theme.fg
                             }
                             Txt {
-                                visible: Array.isArray(entry.name) && (entry.name[2] ?? "") !== ""
+                                visible: entry.parts && (entry.name[2] ?? "") !== ""
                                 height: parent.height
                                 leftPadding: menu.detailGap
                                 num: true
-                                text: Array.isArray(entry.name) ? (entry.name[2] ?? "") : ""
+                                text: entry.parts ? (entry.name[2] ?? "") : ""
                                 size: Tokens.secondary
                                 color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
                             }
@@ -329,6 +363,12 @@ Item {
                         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: menu.choose(entry.modelData) }
                     }
                 }
+            }
+            BetweenLine { visible: menu.underChoices !== null && (menu.choices.length > 0 || menu.overChoices !== null) }
+            Loader {
+                active: menu.underChoices !== null
+                visible: active
+                sourceComponent: menu.underChoices
             }
         }
     }

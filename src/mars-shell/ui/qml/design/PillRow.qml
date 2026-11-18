@@ -62,6 +62,7 @@ Flickable {
         reorder.release()
     }
 
+    WheelSideways { flickable: pills }
     Reorder {
         id: reorder
         onMoved: (from, to) => pills.moved(from, to)

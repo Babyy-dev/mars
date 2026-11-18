@@ -37,8 +37,9 @@ FocusScope {
 
     Txt {
         x: field.textInset
+        y: field.textTop
         width: parent.width - 2 * field.textInset
-        height: parent.height
+        height: field.lineHeight
         visible: edit.length === 0 && edit.preeditText === ""
         text: field.placeholder
         elide: Text.ElideRight

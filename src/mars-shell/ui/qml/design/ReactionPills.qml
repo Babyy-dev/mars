@@ -15,6 +15,8 @@ Flow {
     readonly property real wordsAlpha: 0.85
     readonly property real mineAlpha: 0.22
     readonly property real mineEdgeAlpha: 0.55
+    readonly property int customEmoji: 16
+    readonly property int countGap: 3
 
     spacing: Tokens.chatMarkGap
     topPadding: above
@@ -34,13 +36,30 @@ Flow {
             border.width: 1
             border.color: mine ? Theme.alpha(Theme.accent, pills.mineEdgeAlpha) : "transparent"
             Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
-            Txt {
+            Row {
                 id: label
                 anchors.centerIn: parent
-                num: true
-                text: pill.modelData.count > 1 ? `${pill.modelData.emoji} ${pill.modelData.count}` : pill.modelData.emoji
-                size: Tokens.secondary
-                color: pill.mine ? Theme.fg : Theme.alpha(Theme.fg, pills.wordsAlpha)
+                spacing: pills.countGap
+                Image {
+                    id: customEmoji
+                    visible: status === Image.Ready
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: pills.customEmoji
+                    height: pills.customEmoji
+                    source: (pill.modelData.picture ?? "") !== "" ? "file://" + pill.modelData.picture : ""
+                    sourceSize: Qt.size(Math.ceil(width * Shell.devicePixelRatio(customEmoji)), Math.ceil(height * Shell.devicePixelRatio(customEmoji)))
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                }
+                Txt {
+                    visible: text !== ""
+                    num: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: customEmoji.visible ? (pill.modelData.count > 1 ? String(pill.modelData.count) : "")
+                        : pill.modelData.count > 1 ? `${pill.modelData.emoji} ${pill.modelData.count}` : pill.modelData.emoji
+                    size: Tokens.secondary
+                    color: pill.mine ? Theme.fg : Theme.alpha(Theme.fg, pills.wordsAlpha)
+                }
             }
             HoverHandler {
                 id: hover

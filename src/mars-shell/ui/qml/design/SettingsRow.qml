@@ -8,6 +8,7 @@ Item {
     property string lead
     property string leadClass
     property string leadTint
+    property string leadPicture
     property url icon
     property var iconNames: null
     property string sub
@@ -27,6 +28,7 @@ Item {
     property Component trail: null
     property Component leadControl: null
     property Component subLead: null
+    property Component titleTrail: null
     property Component below: null
     property Component detail: null
     property bool expanded: false
@@ -113,15 +115,22 @@ Item {
         y: row.sep
         width: visible ? row.leadWidth : 0
         height: row.bodyHeight
-        visible: row.lead !== "" || row.icon.toString() !== "" || row.hasMark || !!row.iconNames || row.leadControl !== null
+        visible: row.lead !== "" || row.leadPicture !== "" || row.icon.toString() !== "" || row.hasMark || !!row.iconNames || row.leadControl !== null
         Loader {
             anchors.centerIn: parent
             sourceComponent: row.leadControl
             active: row.leadControl !== null
         }
+        AccountPicture {
+            id: leadPictured
+            anchors.centerIn: parent
+            visible: row.leadPicture !== ""
+            size: row.leadWidth
+            picture: row.leadPicture
+        }
         Badge {
             anchors.centerIn: parent
-            visible: row.leadClass.indexOf("badge") >= 0
+            visible: row.leadClass.indexOf("badge") >= 0 && leadPictured.status !== Image.Ready
             glyph: row.lead
             on: row.leadClass.indexOf(" on") >= 0
             alert: row.leadClass.indexOf("alert") >= 0
@@ -131,7 +140,7 @@ Item {
         Glyph {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: row.evenRowNudge
-            visible: row.lead !== "" && row.leadClass.indexOf("badge") < 0 && !row.emojiLead && !leadIcon.visible
+            visible: row.lead !== "" && leadPictured.status !== Image.Ready && row.leadClass.indexOf("badge") < 0 && !row.emojiLead && !leadIcon.visible
             text: row.lead
             color: row.leadClass === "flag" ? Theme.fg : Theme.alpha(Theme.fg, row.leadGlyphAlpha)
             font.pixelSize: row.leadClass === "flag" ? row.flagSize : Tokens.glyph
@@ -180,15 +189,26 @@ Item {
         width: row.editing ? Math.min(Math.ceil(titleMetrics.advanceWidth), (tail.x - x) / 2) : tail.x - x
         TextMetrics { id: titleMetrics; font: titleText.font; text: row.title }
         y: row.sep + (row.bodyHeight - height) / 2 + row.evenRowNudge
-        Txt {
-            id: titleText
+        Item {
             width: parent.width
-            text: row.title
-            elide: Text.ElideRight
-            wrapMode: row.titleLines > 1 ? Text.Wrap : Text.NoWrap
-            maximumLineCount: row.titleLines
-            color: row.titleColor
-            role: row.titleStrong ? "strong" : ""
+            height: titleText.height
+            Txt {
+                id: titleText
+                width: row.titleTrail !== null ? Math.min(implicitWidth, parent.width - titleTrailSlot.width - Tokens.chatMarkGap) : parent.width
+                text: row.title
+                elide: Text.ElideRight
+                wrapMode: row.titleLines > 1 ? Text.Wrap : Text.NoWrap
+                maximumLineCount: row.titleLines
+                color: row.titleColor
+                role: row.titleStrong ? "strong" : ""
+            }
+            Loader {
+                id: titleTrailSlot
+                x: titleText.width + Tokens.chatMarkGap
+                anchors.verticalCenter: titleText.verticalCenter
+                sourceComponent: row.titleTrail
+                active: row.titleTrail !== null
+            }
         }
         Row {
             width: parent.width

@@ -99,6 +99,7 @@ QtObject {
     readonly property int heroHeight: 40
     readonly property int heroText: 18
     readonly property int fieldPad: 10
+    readonly property int chipHeight: 20
     readonly property int heroPad: 16
     readonly property int iconSize: 16
     readonly property int iconGap: 6
@@ -293,6 +294,7 @@ QtObject {
     readonly property int inboxWindowHeight: 760
     readonly property int inboxSide: 330
     readonly property int inboxSearchSettleMs: 160
+    readonly property int inboxDraftSaveMs: 2500
     readonly property real textZoomStep: 0.1
     readonly property int textZoomStepsDown: 2
     readonly property int textZoomStepsUp: 6
@@ -426,9 +428,11 @@ QtObject {
     readonly property int mailAttachmentWidth: 200
     readonly property int mailKeepRows: 1000000
     readonly property string glyphStar: "\u{F04CE}"
-    readonly property int mentionRow: 36
-    readonly property real mentionRowsShown: 5.5
-    readonly property int mentionFace: 24
+    readonly property string glyphLabel: "\u{F0316}"
+    readonly property string glyphNewMail: "\u{F090C}"
+    readonly property int suggestionRow: 36
+    readonly property real suggestionRowsShown: 5.5
+    readonly property int suggestionFace: 24
     readonly property int reactionEmoji: 20
     readonly property int findListMax: 260
     readonly property int findWhenWidth: 110
@@ -437,6 +441,7 @@ QtObject {
     readonly property int placeSettleMs: 700
     readonly property int pollMostOptions: 12
     readonly property int detailsWidth: 340
+    readonly property int repliesWidth: 400
     readonly property int detailsFace: 96
     readonly property int viewerStripThumb: 48
     readonly property int viewerStripGap: 8
@@ -464,8 +469,6 @@ QtObject {
     readonly property real viewerDeepest: 4
     readonly property real viewerZoomStep: 1.25
     readonly property real viewerOneToOne: 2
-    readonly property real detailsOriginY: 0.3
-    readonly property real detailsShrink: 0.94
 
     readonly property int mediaWidth: 360
     readonly property int mediaArt: 72
@@ -589,6 +592,15 @@ QtObject {
     readonly property string glyphBell: "\u{F009A}"
     readonly property string glyphSoundLow: "\u{F057F}"
     readonly property string glyphSoundOff: "\u{F075F}"
+    readonly property string glyphPaused: "\u{F0F65}"
+    readonly property string glyphHuddle: "\u{F02CB}"
+    readonly property int meAvatar: 34
+    readonly property int statusEmoji: 13
+    readonly property int pickedEmoji: 16
+    readonly property int statusTextMost: 100
+    readonly property int mePopoverWidth: 440
+    readonly property int pauseMorningHour: 9
+    readonly property int pauseNightEndHour: 5
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1

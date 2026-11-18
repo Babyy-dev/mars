@@ -9,7 +9,7 @@ TextEdit {
     property color linkColor: Theme.accent
     property real size: Tokens.body
 
-    text: rich ? `<style>a { color: ${linkColor}; }</style>${shown}` : shown
+    text: rich ? `<style>a { color: ${linkColor}; } img { vertical-align: middle; }</style>${shown}` : shown
     textFormat: rich ? TextEdit.RichText : TextEdit.PlainText
     readOnly: true
     selectByMouse: true
