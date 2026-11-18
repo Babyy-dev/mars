@@ -232,8 +232,23 @@ if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || 
     "$stamps/mars-shell-src"
 fi
 
+# The terminal's shell (zsh/.zshrc). Oh My Zsh and the plugins .zshrc loads aren't in the
+# repos: cloned once, where Oh My Zsh looks for them. Before stow, which links
+# zsh/.oh-my-zsh/custom into the clone; with no ~/.oh-my-zsh yet it would make that a link
+# into this repo instead (taken away here if an earlier run did). Terminals that are open
+# keep the shell they have: a new one, or `exec zsh`, has the new .zshrc.
+[ -L ~/.oh-my-zsh ] && rm ~/.oh-my-zsh
+zsh_clones=(ohmyzsh/ohmyzsh ~/.oh-my-zsh
+  Aloxaf/fzf-tab ~/.oh-my-zsh/custom/plugins/fzf-tab
+  zsh-users/zsh-autosuggestions ~/.oh-my-zsh/custom/plugins/zsh-autosuggestions
+  zsh-users/zsh-completions ~/.oh-my-zsh/custom/plugins/zsh-completions
+  zsh-users/zsh-syntax-highlighting ~/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting)
+for ((i = 0; i < ${#zsh_clones[@]}; i += 2)); do
+  [ -e "${zsh_clones[i + 1]}" ] && continue
+  git clone -q --depth 1 "https://github.com/${zsh_clones[i]}.git" "${zsh_clones[i + 1]}" ||
+    problem "Couldn't fetch ${zsh_clones[i]}" "zsh starts without it until a run that can"
+done
 stow -R zsh
-mars-reset-zsh
 
 # anyrun is gone (mars-shell's launcher replaced it; root/apply.sh uninstalls the package):
 # what it left behind, its config (a link into this repo, which no longer has it), its AUR

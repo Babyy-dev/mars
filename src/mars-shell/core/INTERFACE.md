@@ -1381,7 +1381,7 @@ LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for 
 | 3 `mars-sleep`, `mars-idle-dim` | stay (scripts); `session` calls `mars-sleep` |
 | 3 `mars-idle-sleep` | stays; its pidfile check changes (Q11) |
 | 3 `mars-toggle-camera|nightlight|kbd-backlight|touchpad|workspace-gaps|screen-record`, `mars-screenshot`, `mars-theme` | stay (scripts); their `mars-osd` and `send bar recording` reach core unchanged |
-| 3 `mars-update`, `mars-sleep-log`, `mars-power-bench`, `mars-restart-app`, `mars-reset-zsh`, git helpers | stay outside (not shell) |
+| 3 `mars-update`, `mars-sleep-log`, `mars-power-bench`, `mars-restart-app`, git helpers | stay outside (not shell) |
 | 4 all root files | stay as they are (6); modules list what they use |
 | 5 mars-inbox, mars-dictate, mars-lockcanvas, mars-overview, mars-lens, mars-caret, mars-press | see above and 6 |
 | 6 bar rows | `hypr`, `wifi`, `bluetooth`, `vpn`, `power`, `audio`, `media`, `session`, `gesture`, `claude`, `inbox`, `record`; clicks are ui |
