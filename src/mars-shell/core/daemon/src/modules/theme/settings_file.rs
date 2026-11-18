@@ -25,6 +25,14 @@ pub(in crate::modules) const TRANSLUCENT: &str = "translucent";
 pub(in crate::modules) const SITES: &str = "sites";
 pub(in crate::modules) const BROWSER_SITES: &str = "browser.site";
 const SITE: &str = "site";
+pub(in crate::modules) const GAME_MODE: &str = "game_mode";
+pub(in crate::modules) const HOLD_NOTIFICATIONS: &str = "hold_notifications";
+pub(in crate::modules) const MUTE_CLICKS: &str = "mute_clicks";
+pub(in crate::modules) const KEEP_AWAKE: &str = "keep_awake";
+pub(in crate::modules) const PERFORMANCE_ON_BATTERY: &str = "performance_on_battery";
+pub(in crate::modules) const UPSCALE: &str = "upscale";
+pub(in crate::modules) const RENDER_SCALE: &str = "render_scale";
+pub(in crate::modules) const OVERLAY: &str = "overlay";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -118,12 +126,44 @@ impl BrowserSetting {
     }
 }
 
+const DEFAULT_RENDER_SCALE: f64 = 0.67;
+
+#[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of its own on the Settings page"
+)]
+pub(in crate::modules) struct GameModeSetting {
+    pub hold_notifications: bool,
+    pub mute_clicks: bool,
+    pub keep_awake: bool,
+    pub performance_on_battery: bool,
+    pub upscale: bool,
+    pub render_scale: f64,
+    pub overlay: bool,
+}
+
+impl Default for GameModeSetting {
+    fn default() -> GameModeSetting {
+        GameModeSetting {
+            hold_notifications: true,
+            mute_clicks: true,
+            keep_awake: true,
+            performance_on_battery: false,
+            upscale: false,
+            render_scale: DEFAULT_RENDER_SCALE,
+            overlay: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
     pub wallpaper: WallpaperSetting,
     pub sounds: SoundsSetting,
     pub browser: BrowserSetting,
+    pub game_mode: GameModeSetting,
 }
 
 #[must_use]
@@ -222,6 +262,7 @@ fn settings_in(document: &DocumentMut) -> Settings {
     let wallpaper = document.get(WALLPAPER).and_then(Item::as_table);
     let sounds = document.get(SOUNDS).and_then(Item::as_table);
     let browser = document.get(BROWSER).and_then(Item::as_table);
+    let game_mode = document.get(GAME_MODE).and_then(Item::as_table);
     let defaults = WallpaperSetting::default();
     let browser_defaults = BrowserSetting::default();
     let notifications_volume =
@@ -253,6 +294,21 @@ fn settings_in(document: &DocumentMut) -> Settings {
             sites: flag_in(browser, SITES).unwrap_or(browser_defaults.sites),
             site: flags_under(browser, SITE),
         },
+        game_mode: game_mode_in(game_mode),
+    }
+}
+
+fn game_mode_in(table: Option<&Table>) -> GameModeSetting {
+    let defaults = GameModeSetting::default();
+    let flag = |key: &str, default: bool| flag_in(table, key).unwrap_or(default);
+    GameModeSetting {
+        hold_notifications: flag(HOLD_NOTIFICATIONS, defaults.hold_notifications),
+        mute_clicks: flag(MUTE_CLICKS, defaults.mute_clicks),
+        keep_awake: flag(KEEP_AWAKE, defaults.keep_awake),
+        performance_on_battery: flag(PERFORMANCE_ON_BATTERY, defaults.performance_on_battery),
+        upscale: flag(UPSCALE, defaults.upscale),
+        render_scale: number_in(table, RENDER_SCALE).unwrap_or(defaults.render_scale),
+        overlay: flag(OVERLAY, defaults.overlay),
     }
 }
 

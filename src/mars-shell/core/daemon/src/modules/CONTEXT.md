@@ -65,6 +65,13 @@ settings.toml and, while a trial is on, to the trial file too, so the apply that
 it), and a terminal's options belong beside the browser's. It reaches the applier as the
 wallpaper module does, with `theme.apply`.
 
+## gamemode (gamemode/, its own CONTEXT.md, INTERFACE 3.1e)
+
+Says when a game Steam started is the focused window, and keeps the switches for what the
+shell then does. It does none of it to another module: `notify`, `clicks` and `power` follow
+its state and read one flag each, so nothing has to be put back when the game goes, and a
+restart of either side lands right.
+
 ## record (record.rs, INTERFACE 3.17)
 
 Whether mars-toggle-screen-record is recording and for how long, as the bar's Recording source

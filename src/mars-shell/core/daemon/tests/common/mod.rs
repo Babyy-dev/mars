@@ -1,4 +1,5 @@
 pub mod demo;
+pub mod game;
 pub mod mpris;
 
 use std::env;

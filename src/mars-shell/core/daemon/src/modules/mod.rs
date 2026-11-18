@@ -9,6 +9,7 @@ mod core;
 mod dictate;
 mod display;
 mod emoji;
+mod gamemode;
 mod gesture;
 mod hypr;
 mod inbox;
@@ -66,6 +67,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(vpn::Vpn),
         Arc::new(inbox::Inbox),
         Arc::new(gesture::Gesture),
+        Arc::new(gamemode::GameMode),
         Arc::new(clicks::Clicks),
         Arc::new(sounds::Sounds),
         Arc::new(apps::Apps),

@@ -126,6 +126,12 @@ are marked where they are in the text.
 - 3.19: `steam:APPID` rows, the games Steam has installed (its "As built (2026-11-18, Steam
   games)").
 
+### Changes after building (2026-11-18, game mode)
+
+- 3.1e: new module `gamemode`: state `gamemode`, command `gamemode.set`.
+- 3.2: `hypr.active` has `pid`.
+- 3.4, 3.14 and `clicks` follow `gamemode` (3.1e "Followers").
+
 ### Changes after building (2026-11-18, Gmail in the inbox)
 
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
@@ -611,6 +617,39 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `not_found` and nothing is written. Acting. A theme apply (coalesced, theme/CONTEXT.md) runs
   behind it: a running Zen takes the colours and the sites' styles at once; its window turns
   see-through or solid only at its next start.
+
+### 3.1e `gamemode` (2026-11-18)
+- While a game Steam started is the focused window, the shell does a few things, each a switch
+  kept in settings.toml's `[game_mode]` (keys as in `choices` below; absent means the default).
+  A window is a game's when its class starts with `steam_app_` (Proton) or its process descends
+  from a Steam launch (gamemode/CONTEXT.md).
+- State `gamemode {on: b, game: s?, holds_notifications: b, mutes_clicks: b, performance: b,
+  choices: {hold_notifications: b, mute_clicks: b, keep_awake: b, performance_on_battery: b,
+  upscale: b, render_scale: n, overlay: b}, upscaler_installed: b, overlay_installed: b}`.
+  `game` is the window's title while `on`. Each of `holds_notifications`, `mutes_clicks` and
+  `performance` is `on` and its switch (`performance` is `performance_on_battery`'s).
+  `upscaler_installed` / `overlay_installed`: `gamescope` / `mangohud` is on PATH. Defaults: the
+  first three switches on, the rest off, `render_scale` 0.67.
+- Command `gamemode.set {hold_notifications?, mute_clicks?, keep_awake?, performance_on_battery?,
+  upscale?, overlay?: b, render_scale?: 0.5 | 0.67 | 0.77}` → `{}` once settings.toml has them
+  and the state shows them. At least one key; anything else is `bad_request`. Acting.
+- Followers: no module is told anything and nothing is restored afterwards. `notify`, `clicks`
+  and `power` follow this state and each reads its own flag; no `gamemode` state means every
+  flag is false. `keep_awake` is this module's own: a logind idle inhibitor (`idle`, `block`)
+  held while `on`, in a core that may act.
+  - `notify`, while `holds_notifications`: a new note that isn't critical is kept in
+    `notify.list` and neither toasted nor sounded, as under DND; but `notify {dnd, dnd_from}`,
+    the DND file and the OSD pill don't change, toasts already up stay, and nothing is replayed
+    when the flag drops.
+  - `clicks`, while `mutes_clicks`: as while `session.locked`, the sound thread is stopped and
+    the device freed; the chosen sounds are kept.
+  - `power`, while `performance` and on battery: the power mode is `performance`, as the
+    daemon's own change (not saved as power.json's `profile`, no OSD). When the flag drops the
+    mode is what the power source asks for. A mode picked by hand on battery during the game
+    (`power.mode`, Fn+F11, the saver's) is kept and remembered as usual, and isn't forced over
+    again until the flag has dropped and risen. On the charger the flag changes nothing.
+- `upscale`, `render_scale` and `overlay` are read by the `mars-game` script, which a game's
+  Steam launch options run (`mars-game %command%`); core only keeps them.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
