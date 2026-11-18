@@ -53,3 +53,6 @@ mars/.local/share/mars/plugins/hyprlock/
 # Claude Code: this machine's own permissions (the project's skills are tracked)
 .claude/settings.local.json
 *.plan.md
+
+# Playwright MCP console logs and page snapshots
+.playwright-mcp/
