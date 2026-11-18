@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 use super::cuts::Cuts;
 use super::player::Player;
+use super::quiet::Quiet;
 use super::sample::DecodeError;
 use super::sample::Sample;
 use super::sample::decoded_cuts;
@@ -34,7 +35,7 @@ pub(super) struct Chosen {
     key: Option<Cuts<Sample>>,
     click: Option<Cuts<Sample>>,
     volume: f64,
-    locked: bool,
+    quiet: Quiet,
     player: Option<Player>,
 }
 
@@ -72,15 +73,15 @@ impl Chosen {
         Ok(())
     }
 
-    pub(super) async fn set_locked(&mut self, locked: bool) {
-        if self.locked != locked {
-            self.locked = locked;
+    pub(super) async fn set_quiet(&mut self, quiet: Quiet) {
+        if self.quiet != quiet {
+            self.quiet = quiet;
             self.apply().await;
         }
     }
 
     fn sounds(&self) -> Option<Sounds> {
-        if self.locked || (self.key.is_none() && self.click.is_none()) {
+        if self.quiet.is_quiet() || (self.key.is_none() && self.click.is_none()) {
             return None;
         }
         let playable = |cuts: &Cuts<Sample>| cuts.map(|sample| Arc::clone(&sample.pcm));

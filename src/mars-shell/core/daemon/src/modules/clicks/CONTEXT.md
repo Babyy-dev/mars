@@ -27,6 +27,11 @@ While the session is locked the thread is stopped as well (followed through the 
 topic). Besides keeping the lock screen silent, it means nothing of ours reads the keyboard
 while a password is typed. The decoded sounds are kept, so unlocking starts at once.
 
+`gamemode.mutes_clicks` (followed through the `gamemode` topic) stops it the same way: two
+reasons for being quiet, either one is enough, and both are read again at start, so a restart
+lands right. Nothing is written for it; the choice stays as `sounds` sent it, so the sounds
+return by themselves when the flag drops.
+
 ## Reading presses (libinput through udev)
 
 - Its own libinput context on `seat0` with the udev backend, so a keyboard or mouse plugged in

@@ -4,6 +4,7 @@ mod cuts;
 mod mixer;
 mod player;
 mod presses;
+mod quiet;
 mod sample;
 mod sound_card;
 mod sound_presses;
@@ -21,6 +22,7 @@ use crate::module::Ctx;
 use crate::module::Module;
 use chosen::Choice;
 use chosen::Chosen;
+use quiet::Quiet;
 
 pub(in crate::modules) use burst::Typing;
 pub(in crate::modules) use burst::burst_wav;
@@ -29,6 +31,7 @@ pub(in crate::modules) use cuts::Cuts;
 pub(in crate::modules) use cuts::Role;
 
 const SESSION_TOPIC: &str = "session";
+const GAMEMODE_TOPIC: &str = "gamemode";
 
 pub(super) struct Clicks;
 
@@ -39,26 +42,27 @@ impl Module for Clicks {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
-            let mut session = ctx.hub.follow(&[SESSION_TOPIC]);
+            let mut followed = ctx.hub.follow(&[SESSION_TOPIC, GAMEMODE_TOPIC]);
             let mut chosen = Chosen::default();
-            chosen.set_locked(locked(&ctx.hub)).await;
+            chosen.set_quiet(quiet(&ctx.hub)).await;
             if !ctx.hub.tell("sounds", "sounds.clicks_started", json!({})) {
                 log::debug!("clicks: no sounds module yet; it tells us when it starts");
             }
             loop {
                 tokio::select! {
                     cmd = ctx.cmd() => answer(&mut chosen, cmd).await,
-                    _ = session.changed_topics() => chosen.set_locked(locked(&ctx.hub)).await,
+                    _ = followed.changed_topics() => chosen.set_quiet(quiet(&ctx.hub)).await,
                 }
             }
         })
     }
 }
 
-fn locked(hub: &Hub) -> bool {
-    hub.get(SESSION_TOPIC)
-        .and_then(|session| session.get("locked")?.as_bool())
-        .unwrap_or(false)
+fn quiet(hub: &Hub) -> Quiet {
+    Quiet::from_topics(
+        hub.get(SESSION_TOPIC).as_ref(),
+        hub.get(GAMEMODE_TOPIC).as_ref(),
+    )
 }
 
 async fn answer(chosen: &mut Chosen, cmd: Cmd) {
