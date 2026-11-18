@@ -4,15 +4,20 @@
 //! Two connections: one waits in IDLE on All Mail and wakes the other, which asks what
 //! changed since it last looked (CONDSTORE) and does whatever the shell asks.
 
+mod drafts;
 mod files;
+mod find;
 mod imap;
+mod labels;
 mod login;
 mod mail;
 mod notes;
+mod people;
+mod quote;
 mod send;
 mod sync;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -21,9 +26,9 @@ use anyhow::{Result, anyhow, bail};
 use log::{error, info, warn};
 use tokio::sync::{Notify, oneshot};
 
-use crate::bus::{Backend, Bus, Reply, State};
+use crate::bus::{Backend, Bus, Draft, Reply, State};
 use crate::chat_notes;
-use crate::store::{Shown, Store};
+use crate::store::{Chat, Shown, Store};
 use imap::{Folders, Refused, Session};
 use login::Login;
 use mail::Mail;
@@ -36,6 +41,14 @@ const VIEWING_FOR: Duration = Duration::from_secs(50);
 /// Gmail ends an IDLE after 29 minutes, and a quiet connection can die on the way sooner.
 const IDLE_FOR: Duration = Duration::from_secs(10 * 60);
 const RETRY_AFTER: Duration = Duration::from_secs(30);
+/// How long the working connection may sit unused and still be trusted without a NOOP.
+const QUIET_FOR: Duration = Duration::from_secs(60);
+
+/// The working connection between jobs, and when it last did one.
+struct Kept {
+    session: Session,
+    used: Instant,
+}
 
 pub struct Gm {
     store: Arc<Store>,
@@ -45,7 +58,7 @@ pub struct Gm {
     bus: OnceLock<Bus>,
     login: Mutex<Option<Login>>,
     /// The connection that does the work; none until signed in, or after it broke.
-    work: tokio::sync::Mutex<Option<Session>>,
+    work: tokio::sync::Mutex<Option<Kept>>,
     folders: Mutex<Folders>,
     /// While nobody is signed in: what `SignIn` tells once a login worked.
     signing_in: Mutex<Option<oneshot::Sender<()>>>,
@@ -54,6 +67,17 @@ pub struct Gm {
     viewing: Mutex<(String, Instant)>,
     /// Something changed in the account (the watching connection saw it).
     changed: Notify,
+    /// Threads opened that the store holds only a part of, to look at whole (find::want);
+    /// the ones asked for this run; and a wake for the working connection.
+    wanted: Mutex<Vec<String>>,
+    looked: Mutex<HashSet<String>>,
+    /// Kept mails seen read as now and whole, by thread: a look doesn't parse them again.
+    fresh: Mutex<HashMap<String, HashSet<String>>>,
+    want: Notify,
+    /// The account's drafts, as last counted.
+    drafts: Mutex<u32>,
+    /// When the account's labels were last listed.
+    labels_listed: Mutex<Option<Instant>>,
     /// Someone signed in (the watching connection waits for it after a refused login).
     signed_in: Notify,
 }
@@ -99,24 +123,33 @@ impl Gm {
         let login = self.login()?;
         let (session, folders) = imap::connect(&login.address, &login.password).await?;
         *self.folders.lock().unwrap() = folders;
+        *self.labels_listed.lock().unwrap() = Some(Instant::now());
         Ok(session)
     }
 
-    /// Runs `job` on the working connection, opening one first if there is none, giving up
-    /// on it after imap::LONGEST. A connection that broke on the way is let go: the next
-    /// job opens a fresh one.
+    /// Runs `job` on the working connection (each exchange in it given up on after
+    /// imap::LONGEST). A connection that broke on the way is let go: the next job opens a
+    /// fresh one.
     async fn with_session<T>(&self, job: impl AsyncFnOnce(&mut Session, &Folders) -> Result<T>) -> Result<T> {
         let mut work = self.work.lock().await;
-        let mut session = match work.take() {
-            Some(session) => session,
-            None => self.open().await?,
-        };
+        let mut session = self.alive_or_fresh(work.take()).await?;
         let folders = self.folders();
-        let done = imap::bounded(job(&mut session, &folders)).await;
+        let done = job(&mut session, &folders).await;
         if !matches!(&done, Err(e) if imap::broken(e)) {
-            *work = Some(session);
+            *work = Some(Kept { session, used: Instant::now() });
         }
         done
+    }
+
+    /// The kept connection, unless it sat quiet long enough to have been dropped on the way
+    /// and doesn't answer a NOOP: then a fresh one.
+    async fn alive_or_fresh(&self, kept: Option<Kept>) -> Result<Session> {
+        let Some(mut kept) = kept else { return self.open().await };
+        if kept.used.elapsed() < QUIET_FOR || imap::answers(&mut kept.session).await {
+            return Ok(kept.session);
+        }
+        info!("the working connection died while quiet, opening another");
+        self.open().await
     }
 
     /// The mail kept as `message` in `chat`, and its text.
@@ -145,6 +178,7 @@ impl Gm {
         if self.store.meta("account").is_some_and(|was| was != address) {
             self.store.wipe()?;
             self.inbox.lock().unwrap().clear();
+            self.fresh.lock().unwrap().clear();
         }
         self.store.set_meta("account", &address)?;
         if let Some(bus) = self.bus.get() {
@@ -249,6 +283,7 @@ impl Backend for Gm {
     fn delete<'a>(&'a self, chat: &'a str, message: &'a str, _everyone: bool) -> Reply<'a, ()> {
         Box::pin(async move {
             sync::trash_mail(self, message).await?;
+            self.fresh.lock().unwrap().remove(chat);
             if self.store.delete_message(chat, message)?
                 && let Some(bus) = self.bus.get()
             {
@@ -257,6 +292,13 @@ impl Backend for Gm {
             }
             Ok(())
         })
+    }
+
+    fn dress_chat(&self, chat: &mut Chat) {
+        match self.store.has_attachments(&chat.id) {
+            Ok(attached) => chat.attached = attached,
+            Err(e) => warn!("reading whether {} has attachments: {e:#}", chat.id),
+        }
     }
 
     fn attachment<'a>(&'a self, chat: &'a str, message: &'a str, index: u32) -> Reply<'a, String> {
@@ -277,6 +319,47 @@ impl Backend for Gm {
 
     fn viewing(&self, chat: &str) {
         *self.viewing.lock().unwrap() = (chat.to_string(), Instant::now());
+        find::want(self, chat);
+    }
+
+    fn listed(&self, chat: &str) {
+        find::want(self, chat);
+    }
+
+    fn folders<'a>(&'a self) -> Reply<'a, Vec<(u32, String, u32)>> {
+        Box::pin(async move { Ok(labels::list(self)) })
+    }
+
+    fn folder_chats<'a>(&'a self, folder: u32, limit: u32) -> Reply<'a, Vec<Chat>> {
+        Box::pin(async move { find::folder_chats(self, folder, limit).await })
+    }
+
+    fn find_chats<'a>(&'a self, query: &'a str, limit: u32) -> Reply<'a, Option<Vec<Chat>>> {
+        Box::pin(async move { Ok(Some(find::find_chats(self, query, limit).await?)) })
+    }
+
+    fn label<'a>(&'a self, chat: &'a str, label: &'a str, on: bool) -> Reply<'a, ()> {
+        Box::pin(async move { labels::label(self, chat, label, on).await })
+    }
+
+    fn draft<'a>(&'a self, chat: &'a str) -> Reply<'a, Option<Draft>> {
+        Box::pin(async move { drafts::draft(self, chat).await })
+    }
+
+    fn save_draft<'a>(&'a self, chat: &'a str, draft: Draft) -> Reply<'a, String> {
+        Box::pin(async move { drafts::save(self, chat, &draft).await })
+    }
+
+    fn drop_draft<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { drafts::drop(self, chat).await })
+    }
+
+    fn compose<'a>(&'a self, draft: Draft, chat: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { send::compose(self, &draft, chat).await })
+    }
+
+    fn people<'a>(&'a self, query: &'a str, limit: u32) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async move { people::find(self, query, limit) })
     }
 
     fn more_history<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
@@ -285,8 +368,8 @@ impl Backend for Gm {
 
     fn logout(&self) -> Reply<'_, ()> {
         Box::pin(async move {
-            if let Some(mut session) = self.work.lock().await.take()
-                && let Err(e) = session.logout().await
+            if let Some(mut kept) = self.work.lock().await.take()
+                && let Err(e) = kept.session.logout().await
             {
                 warn!("signing out of IMAP: {e}");
             }
@@ -313,7 +396,7 @@ impl Backend for Gm {
             };
             login.save(&self.state_dir)?;
             *self.folders.lock().unwrap() = folders;
-            *self.work.lock().await = Some(session);
+            *self.work.lock().await = Some(Kept { session, used: Instant::now() });
             *self.login.lock().unwrap() = Some(login);
             self.signed_in.notify_one();
             if waiting.send(()).is_err() {
@@ -331,6 +414,8 @@ impl Backend for Gm {
         message.to = mail.to.iter().map(mail::Person::line).collect();
         message.cc = mail.cc.iter().map(mail::Person::line).collect();
         message.attachments = mail.attachments;
+        message.quote = mail.quote;
+        message.quote_html = mail.quote_html;
     }
 }
 
@@ -383,6 +468,12 @@ pub async fn run(account: crate::Account) -> Result<()> {
         viewing: Mutex::new((String::new(), Instant::now())),
         changed: Notify::new(),
         signed_in: Notify::new(),
+        wanted: Mutex::default(),
+        looked: Mutex::default(),
+        fresh: Mutex::default(),
+        want: Notify::new(),
+        drafts: Mutex::new(0),
+        labels_listed: Mutex::new(None),
     });
     let bus = Bus::start(&account.service, gm.store.clone(), gm.clone()).await?;
     let _ = gm.bus.set(bus);
@@ -410,12 +501,27 @@ pub async fn run(account: crate::Account) -> Result<()> {
         bus.history("").await;
     }
     tokio::spawn(watch(gm.clone()));
+    let rereading = gm.clone();
+    tokio::spawn(async move {
+        if let Err(e) = sync::reread(&rereading).await {
+            warn!("reading kept mails again: {e:#}");
+        }
+    });
     loop {
         tokio::select! {
             () = gm.changed.notified() => {}
+            () = gm.want.notified() => {
+                find::look_wanted(&gm).await;
+                continue;
+            }
             _ = tokio::signal::ctrl_c() => return Ok(()),
         }
-        let Err(e) = sync::look(&gm, Arrival::Live).await else { continue };
+        let Err(e) = sync::look(&gm, Arrival::Live).await else {
+            if let Err(e) = people::harvest_if_due(&gm).await {
+                warn!("reading whom you wrote to: {e:#}");
+            }
+            continue;
+        };
         warn!("changes: {e:#}");
         if let Some(why) = e.downcast_ref::<Refused>() {
             gm.refused(why).await?;

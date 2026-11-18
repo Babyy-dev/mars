@@ -433,7 +433,7 @@ impl Backend for Tg {
         })
     }
 
-    fn folder_chats<'a>(&'a self, folder: u32) -> Reply<'a, Vec<crate::store::Chat>> {
+    fn folder_chats<'a>(&'a self, folder: u32, _limit: u32) -> Reply<'a, Vec<crate::store::Chat>> {
         Box::pin(async move {
             let found = folders::list(self, self.client()?).await?;
             let Some(folder) = found.into_iter().find(|f| f.id == folder) else { return Ok(Vec::new()) };

@@ -8,6 +8,7 @@ mod gmail;
 mod mime;
 mod notify;
 mod screen;
+mod slack;
 mod store;
 mod telegram;
 mod voice;
@@ -88,7 +89,8 @@ async fn main() -> Result<()> {
         "whatsapp" => whatsapp::run(account(whatsapp::APP)).await,
         "telegram" => telegram::run(account(telegram::APP)).await,
         "gmail" => gmail::run(account(gmail::APP)).await,
-        _ => bail!("usage: mars-inbox whatsapp|telegram|gmail (a second account: whatsapp2)"),
+        "slack" => slack::run(account(slack::APP)).await,
+        _ => bail!("usage: mars-inbox whatsapp|telegram|gmail|slack (a second account: whatsapp2)"),
     }
 }
 

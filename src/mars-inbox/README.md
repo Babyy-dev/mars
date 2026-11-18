@@ -23,12 +23,20 @@ with 2-Step Verification), so no Google Cloud project and no sign-in that runs o
 address and app password are typed into the Inbox's Accounts page and kept in the state
 folder, readable by you alone.
 
+Slack is the fourth, one workspace per account. It signs in with the session Zen already has
+(the `d` cookie and the web client's token, read from copies of Zen's profile databases; no
+browser runs) and speaks Slack's web API and socket as the web client does. That is an
+unofficial client too, and a workspace's admins can see it; it asks Slack for as little as
+it can (one limiter, capped pages, people fetched as needed) and stops at once when Slack
+ends the session.
+
 ## Running
 
 ```
 mars-inbox whatsapp        the WhatsApp daemon (in a terminal it draws the code to scan)
 mars-inbox telegram        the Telegram daemon (its QR code is the bus's PairingCode)
 mars-inbox gmail           the Gmail daemon (waits in State "sign-in" until SignIn is called)
+mars-inbox slack           the Slack daemon (waits in State "sign-in" until ChooseWorkspace is called)
 mars-inbox whatsapp2       a second WhatsApp account (`org.mars.Inbox.WhatsApp2`); a third is whatsapp3
 ```
 
@@ -61,6 +69,11 @@ scanned the code.
 ~/.local/state/mars/inbox/gmail/login           the address and app password (mode 0600)
 ~/.local/state/mars/inbox/gmail/inbox.db         threads and mails: the same store
 ~/.cache/mars/inbox/gmail/media/                 attachments and originals opened, a folder per mail
+~/.local/state/mars/inbox/slack/session.json     the chosen workspace's token and cookie (mode 0600)
+~/.local/state/mars/inbox/slack/inbox.db         its chats and messages: the same store
+~/.local/state/mars/inbox/slack/people.json      the workspace's people as last fetched
+~/.local/state/mars/inbox/slack/statuses.json    the custom statuses you set here last, to offer again
+~/.cache/mars/inbox/slack/{pictures,media,emoji,teams}/   pictures, files opened, the workspace's emoji, icons
 $XDG_RUNTIME_DIR/mars-inbox/whatsapp/            a call's video pipes, for the shell to play
 ~/.cache/mars/inbox-target/                      the build tree (~1.7 GB; safe to delete)
 ```
@@ -80,8 +93,11 @@ $XDG_RUNTIME_DIR/mars-inbox/whatsapp/            a call's video pipes, for the s
 | doing | `Send(chat, text, reply_to) -> id` (with a link's preview, made here as the phone makes one), `SendText(chat, text, reply_to, preview) -> id`, `LinkPreview(url)` (the preview a link would go with, made once and kept a while: show it while typing), `SendPoll(chat, question, options, selectable) -> id`, `SendContact(chat, person) -> id` (a person's card, as a vCard with their WhatsApp number), `SendPlace(chat, latitude, longitude, name, address) -> id`, `MessageInfo(chat, message) -> [(id, name, delivered, read, played)]` (each person's receipts for one of ours, kept as they come; a group's ticks turn read once all its members have), `Vote(chat, poll, options)` (none: takes the vote back), `PinMessage(chat, message, s)` (a day, 7 or 30 days; 0 unpins), `Played(chat, message)` (a voice message of theirs was played), `SendFile(chat, path, caption) -> id`, `React(chat, message, emoji)`, `Edit(chat, message, text)`, `Delete(chat, message, for_everyone)`, `Forward(chat, message, to) -> id`, `Typing(chat, what)` ("typing", "recording", ""), `Record(chat)` then `StopRecording(send) -> id` (a voice message), `MarkRead(chat)`, `Viewing(chat)` (on screen: no notification for it; repeat it while it is), `Media(chat, message) -> file` (streamed to disk, told by `Progress`; the message is announced again once it has its file), `Stream(chat, message) -> (file, whole, checked)` (a video to play as it comes: returns at once with where its file grows; `Checked` says how far may be played), `Logout()` |
 | calls | `StartCall(chat)`, `StartVideoCall(chat)`, `Answer()` (a video call with the camera on), `HangUp()` (declines one that rings), `Mute(muted)`, `Camera(on)` (a voice call becomes a video call; asked for while the camera key has it switched off, it waits and comes on with the key, and the key switches it off mid-call: the other side is told our camera stopped, then resumed), `ShareScreen(on)` (a screen or a window, chosen in the desktop's ScreenCast picker, sent in the camera's place; stopping brings the camera back if it was on). `Call` carries camera (asked for, on or waiting), sharing, camera_note ("off": switched off with the camera key; "silent": no picture came), their_video, turned (their picture's quarter turns, counted counterclockwise as WhatsApp writes them) and video_in / video_out: pipes of H.264 as it travels, theirs and yours, for the shell to decode. Group calls: `StartCall`/`StartVideoCall` on a group rings the whole group; a group's call rings here too and is answered the same way. `RaiseHand(raised)`, `CallReact(emoji)` (a moment, for everyone), `AddToCall(person)` (invites them; a call between two becomes a group call; someone in it who isn't on is rung again). `Call` then carries group, people [(id, name, state, hand)], hand (yours) and pictures [(id, pipe, quarter turns)]: one pipe each, four at most |
 | Status | Posts are messages of the chat `status@broadcast` (in no chat list): `ListMessages`, `Message`, `Deleted`, `Media` as any chat's, a text post's `background` ("#rrggbb") and `font`; status 3 once seen. Kept a day. `ViewStatus(id)` (seen here; they're told unless your read receipts are off), `PostStatus(text, background) -> id` (0xRRGGBB), `PostStatusFile(path, caption) -> id` (a photo or a video), `DeleteStatus(id)`; who saw yours: `MessageInfo("status@broadcast", id)`. Posts go to whom your phone's Status privacy says (all contacts, all but some, only some) |
-| mail | State "sign-in" (no account, or Google refused the saved password; `PairingCode` is the address last used) until `SignIn(address, password)` works (its error says what to change). A thread is a chat of kind "mail": its subject as its name, `stranger` outside Primary (listed, not counted, not notified), `archived` once it left the inbox. A mail is a message of kind "mail": its id the Message-ID, `title` the subject, `text` the plain body (else the HTML as text), `html` the HTML cleaned down to what Qt's rich text draws (no images, no styles, links to the web and to mail only), `to` and `cc` ("Name <address>"), `attachments` [(name, type, bytes)]. `Reply(chat, message, text, everyone, files) -> id` (to the sender, Reply-To honoured, or to everyone but you; the original quoted below), `Attachment(chat, message, index) -> file`, `Original(chat, message) -> file` (the mail as sent, as a page, scripts blocked). `Send`/`SendFile` are a Reply to the newest mail. `MarkRead`, `MarkUnread`, `Archive`, `Star` (one mail), `Delete` (one mail, to the bin) change Gmail itself |
-| signals | `Progress(chat, message, done, total)` (bytes of a fetch so far; 0 of 0: it stopped, failed), `Checked(chat, message, upto)` (bytes from its start checked against the video's sidecar), `Message(chat, message)` (new, or the same id again when it changed), `ChatChanged(chat)`, `Status(chat, message, status)`, `Deleted(chat, message)`, `History(chat)`, `Open(chat)` (a notification was clicked), `Activity(chat, who, what)` (someone is typing or recording, or stopped), `Presence(chat, online, last_seen)` (the person of the chat on screen), `CallReaction(who, emoji)` (someone in a group call reacted) |
+| mail | State "sign-in" (no account, or Google refused the saved password; `PairingCode` is the address last used) until `SignIn(address, password)` works (its error says what to change). A thread is a chat of kind "mail": its subject as its name, `stranger` outside Primary (listed, not counted, not notified), `archived` once it left the inbox. A thread also has `labels` (the account's own, by name), `draft` (its unsent answer's text) and `attached` (a mail of it came with attachments); one that is only a draft so far is of kind "mail-draft" (in Drafts, not the inbox). A mail is a message of kind "mail": its id the Message-ID, `title` the subject, `text` the plain body above its quote (else the HTML as text), `html` the HTML above its quote cleaned down to what Qt's rich text draws (no images, no styles, links to the web and to mail only), `quote` and `quote_html` the quoted history cut off below ("" for none), `to` and `cc` ("Name <address>"), `attachments` [(name, type, bytes)]. `Folders()` (Starred, Sent, Drafts, Important, then the labels, ids from 1000), `ListFolder(folder, limit)` and `FindChats(query, limit)` (Gmail's own search) bring threads in shallow (their newest found mail; whole once opened, then `History(chat)`). `Label(chat, label, on)`, `Draft(chat)`, `SaveDraft(chat, message, everyone, to, cc, bcc, subject, text, files) -> chat`, `DropDraft(chat)`, `Compose(to, cc, bcc, subject, text, files, chat) -> chat`, `People(query, limit) -> [(name, address)]`. `Reply(chat, message, text, everyone, files) -> id` (to the sender, Reply-To honoured, or to everyone but you; the original quoted below), `Attachment(chat, message, index) -> file`, `Original(chat, message) -> file` (the mail as sent, as a page, scripts blocked). `Send`/`SendFile` are a Reply to the newest mail. `MarkRead`, `MarkUnread`, `Archive`, `Star` (one mail), `Delete` (one mail, to the bin) change Gmail itself |
+| replies | A message's replies are messages with `parent` (its id; `in_chat` when sent to the chat too). ListMessages leaves them out but those; a message with replies has `replies` (how many), `repliers` [(name, picture)], `last_reply`, `following`, `unread_replies`. `ListReplies(chat, parent, before, limit)` (oldest first; the message itself first once the page reaches its first reply), `SendReply(chat, parent, text, in_chat) -> id`, `SendReplyFile(chat, parent, path, caption, in_chat) -> id`, `MarkRepliesRead(chat, parent)`, `Follow(chat, parent, on)`, `ViewingReplies(chat, parent)` ("" for none). A reply comes as `Message` with its `parent`, and its parent again with the new count |
+| Slack | State "sign-in" while no workspace is chosen (or Slack ended the session and Zen has none for it): `Workspaces() -> [(id, name, domain, icon)]`, `ChooseWorkspace(id)`. `Title` and `Picture` are the workspace's name and icon. Chats of kind "channel", "private", "dm" (`person` its user), "group-dm" (`loud`: it counts every message, as a chat set to every message does); `~threads` (the replies you follow) and `~activity` (mentions, replies and reactions to yours: rows with `origin`, `origin_name`, `activity`) pinned first. Messages also carry `links` [(words, address)], `emoji` [(":name:", picture)] (the workspace's own), `yours` (every emoji you reacted with); mentions read as "@Name", "#channel", "@here" (`mention_ids` "U…", "C…", "!here"); one is sent as "@" and the id. `Reactors(chat, message) -> [(emoji, [names])]`. `Folders()` are the sidebar's sections. A reply's notification clicked: `Open(chat)`, then `OpenReplies(chat, parent)` |
+| availability | `Watch(people)`: whose availability is on screen ([] once nothing is); only then does the service ask for it. `Availability(people) -> {person: {presence ("active", "away", ""), paused, huddling, status_emoji (a character, or ":name:" with its picture `status_emoji_file`), status_text, status_until}}`, and the `Availability(person, availability)` signal while anyone is watched (for the people watched and you). A one-to-one chat (`person` set) carries its person's the same, flat; a message carries `sender_emoji` (a custom one's picture in `emoji`). `Me` (property): `{name, picture, presence, away_by_hand, paused_until, emoji, emoji_file, text, until}`, {} for a service without one. `SetPresence(away)` (false: active whenever you use the laptop), `PauseNotifications(minutes)` (0 resumes), `SetStatus(emoji, text, until)` (both empty clears it), `StatusChoices() -> [(emoji, text, when it clears in words, seconds)]`, `EmojiFile(name) -> file` (a custom emoji's picture, "" until fetched) |
+| signals | `Availability(person, availability)` (see availability), `Progress(chat, message, done, total)` (bytes of a fetch so far; 0 of 0: it stopped, failed), `Checked(chat, message, upto)` (bytes from its start checked against the video's sidecar), `Message(chat, message)` (new, or the same id again when it changed), `ChatChanged(chat)`, `Status(chat, message, status)`, `Deleted(chat, message)`, `History(chat)`, `Open(chat)` (a notification was clicked), `Activity(chat, who, what)` (someone is typing or recording, or stopped), `Presence(chat, online, last_seen)` (the person of the chat on screen), `CallReaction(who, emoji)` (someone in a group call reacted) |
 
 `busctl --user introspect org.mars.Inbox.WhatsApp /org/mars/Inbox` shows it live.
 
@@ -106,10 +122,33 @@ src/gmail/mod.rs       the Gmail daemon: signing in, the two connections, what t
 src/gmail/imap.rs      IMAP to All Mail, with Gmail's thread ids, labels and searches
 src/gmail/sync.rs      threads into the store: the newest at first, then what changed (CONDSTORE)
 src/gmail/mail.rs      a mail read out of its RFC 5322 form; its HTML cleaned for the shell
-src/gmail/send.rs      answers through Gmail's SMTP
+src/gmail/quote.rs     where a mail's own words end and its quoted history begins
+src/gmail/send.rs      answers and new mails through Gmail's SMTP
+src/gmail/drafts.rs    drafts kept in Gmail: read, saved, replaced and dropped for good
+src/gmail/find.rs      Gmail's search and folders, threads brought in shallow, whole once opened
+src/gmail/labels.rs    labels as folders: their ids, counts, putting one on a thread
+src/gmail/people.rs    whom a new mail may go to: kept mails, and the sent mail read daily
 src/gmail/files.rs     attachments and originals fetched into the cache
 src/gmail/login.rs     the address and app password on disk
 src/gmail/notes.rs     its notifications (chat_notes)
+src/slack/mod.rs       the Slack daemon: the workspace chosen, the session's life, what the shell can ask of it
+src/slack/session.rs   signing in with Zen's session: its profile, cookie and the web client's config, checked
+src/slack/snappy.rs    raw Snappy, as Firefox keeps a large localStorage value
+src/slack/api.rs       Slack's web API as the browser calls it, behind one limiter; files in and out
+src/slack/socket.rs    the live socket: its address, pings, reconnecting, catching up
+src/slack/sync.rs      chats, counts, sections, emoji and history into the store
+src/slack/events.rs    what the socket says, into the store and onto the bus
+src/slack/text.rs      Slack's formatting to the shell's marks and back; mentions, links, emoji
+src/slack/emoji.rs     emoji by Slack's names (shortcodes.tsv, made by shortcodes.py from iamcal/emoji-data)
+src/slack/replies.rs   replies: fetched, answered, followed, read; the Threads row
+src/slack/reactions.rs reactions, several per person, kept in the message's JSON
+src/slack/files.rs     files sent (Slack's upload flow) and fetched from files.slack.com
+src/slack/people.rs    people fetched as they're needed, their pictures and custom statuses
+src/slack/availability.rs  active or away, paused, huddles, statuses: for the people on screen only
+src/slack/me.rs        your own: presence, pause, custom status, the statuses offered
+src/slack/activity.rs  active only while you use the laptop (ext-idle-notify-v1), else Slack's idle rule
+src/slack/channels.rs  whom a message can mention
+src/slack/notes.rs     what counts and notifies, by Slack's own settings (chat_notes)
 src/whatsapp/voice.rs      recording a voice message (ffmpeg) and sending it
 src/whatsapp/chats.rs      a chat pinned, muted, archived, marked unread; one started by number
 src/whatsapp/mentions.rs   a group's members to mention; whom a text names; whether one names you
@@ -224,10 +263,61 @@ IDLE on All Mail and the other asks what changed since the last look (CONDSTORE)
 read, starred or archived on the phone follows here.
 
 Does: the inbox's threads with unread counts, Primary told apart (only it counts and
-notifies), mails with their HTML as rich text and their attachments, answers and answers to
-everyone with files, mark read and unread, archive, star, delete to the bin, notifications
-with Reply typed into them.
+notifies), mails with their HTML as rich text and their attachments, the quoted history
+folded away under a mail's own words, answers and answers to everyone with files, new mails
+(addresses suggested from kept mail and the sent mail of the last 2000), drafts kept in
+Gmail (so the phone and the web have them, and theirs show here), labels as folders (put on
+and taken off), Gmail's own search, mark read and unread, archive, star, delete to the bin,
+notifications with Reply typed into them.
 
-Doesn't yet: writing a new mail, labels and folders besides the inbox, drafts, searching
-Gmail itself, threads older than the first look's 100 (they come back when something new
-arrives in them), pictures of senders, quoted text folded away, other mail providers.
+A search or a folder brings its threads in shallow: the newest found mail of each (its
+first 64 KB), in four exchanges whatever the count; a thread is looked at whole (about four
+exchanges) when it's opened. Mails kept before the quote was cut are read again once, a
+few dozen per exchange, in the background.
+
+Doesn't yet: creating labels, pictures of senders, other mail providers.
+
+## What Slack does here, and doesn't yet
+
+Ids: a chat is Slack's channel id (C…, G…, D…); a message is its `ts` ("1700000000.000100").
+The first connect asks Slack for the workspace once (`client.userBoot`, `client.counts`, the
+sidebar's sections, the emoji) and the newest 30 messages of up to 15 chats with something
+unread; other chats are fetched when opened, older pages as they're scrolled to. After a
+reconnect that wasn't quick, only the chats whose newest message moved, at most 20.
+
+Does: channels you joined, DMs and group DMs, with unread as Slack counts it (DMs, mentions,
+keywords, followed replies count and notify; other channel messages only make a chat unread;
+each chat's own notification setting and mute decide), sections as folders, messages in and
+out with Slack's formatting, mentions, named links and the workspace's emoji, files (sent and
+opened), edits, deletions, reactions (several each), replies (fetched, answered, also sent to
+the channel, followed, read both ways), the Threads and Activity rows, read state both ways,
+mark unread, typing both ways (shown for the chat or replies on screen), notifications whose
+Reply answers where the message was.
+
+Availability is asked for only while the shell watches someone (`Watch`), and only of them:
+`presence_sub` names exactly the people watched and you (at most 500, again on each
+connection; nobody once Watch is []), `dnd.teamInfo` asks the newly watched's pauses (100 a
+call, again after half an hour at the soonest, after 5 minutes when it failed, never again
+when Slack refuses it; `dnd_updated_user` keeps them), and custom statuses and huddles come
+with the people (`users.info`, `user_change`, `user_status_changed`, `user_huddle_changed`;
+an event's partial user changes only what it carries). A status, pause or huddle whose time
+runs out is cleared here, unasked. Someone who leaves the watch is forgotten. Yours (`Me`) is asked once connected (`users.getPresence`, and
+`dnd.info` unless userBoot said) and after a long time away; then `manual_presence_change`
+and `dnd_updated` keep it. Setting it: `users.setPresence` (away, or `auto`),
+`dnd.setSnooze`/`dnd.endSnooze` (`dnd.endDnd` for a scheduled pause going on),
+`users.profile.set`. `StatusChoices` are Slack's own five (In a meeting, Commuting, Out sick,
+Vacationing, Working remotely) and then the last five you set here (`statuses.json` in the
+state folder).
+
+You look active only while you use the laptop: ext-idle-notify-v1 on the unit's
+`WAYLAND_DISPLAY` (its input form where the compositor has it) says when you were idle 5
+minutes and when you're back, and you count as here only once input is seen (a second
+notification of a second's idleness, dropped at its first `resumed`); while you're here and
+not away by hand (as `users.getPresence` said: nothing goes until it has) a `tickle` goes
+over the socket at once on coming back and every 4 minutes, and while idle nothing goes, so Slack's
+own idle rule turns you away. Without Wayland nothing is ever sent, and `users.setPresence
+auto` is never sent on its own (it would undo an away set on the phone).
+
+Doesn't yet: browsing, joining and making channels, search, pins, saved messages, scheduled messages, audio clips, link
+previews, Slack Connect's companies, user groups in "@", app messages' layout and buttons,
+huddles.

@@ -8,6 +8,8 @@ use std::sync::LazyLock;
 use mail_parser::{Address, HeaderValue, MessageParser, MimeHeaders};
 use serde::{Deserialize, Serialize};
 
+use super::quote;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Person {
     pub name: String,
@@ -30,7 +32,12 @@ impl Person {
     }
 }
 
+/// How mails are read now: a mail kept from an older reading (before the quote was cut
+/// off) is read again.
+pub const SHAPE: u32 = 1;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Mail {
     pub id: String,
     /// Gmail's own id for it; 0 for an answer sent from here that Gmail hasn't filed yet.
@@ -40,16 +47,40 @@ pub struct Mail {
     pub reply_to: Vec<Person>,
     pub to: Vec<Person>,
     pub cc: Vec<Person>,
+    /// Whom it went to unseen (only your own mail, or a draft, says).
+    pub bcc: Vec<Person>,
     pub ts: i64,
-    /// The readable body (text/plain, else the HTML as text); kept in the store's text.
+    /// The readable body above its quote (text/plain, else the HTML as text); kept in the
+    /// store's text.
     #[serde(skip)]
     pub text: String,
-    /// The HTML part cleaned (`clean_html`); empty for a plain mail.
+    /// The HTML part above its quote, cleaned (`clean_html`); empty for a plain mail.
     pub html: String,
+    /// The history it quotes, as text and as cleaned HTML; empty when nothing was cut off.
+    pub quote: String,
+    pub quote_html: String,
     /// (file name, type, bytes)
     pub attachments: Vec<(String, String, u64)>,
     /// What it answers, oldest first: an answer to it names these and it.
     pub references: Vec<String>,
+    /// How it was read (SHAPE when read as mails are now).
+    pub shape: u32,
+    /// Brought in alone by a search or a folder: the rest of its thread wasn't looked at.
+    pub shallow: bool,
+    /// Only the start of it was fetched (a search brings in a mail's first PARTIAL bytes).
+    pub partial: bool,
+}
+
+impl Mail {
+    /// The body as written, its quote below its own words.
+    pub fn whole_text(&self) -> String {
+        if self.quote.is_empty() { self.text.clone() } else { format!("{}\n\n{}", self.text, self.quote) }
+    }
+
+    /// Kept from before mails were read as they are now, or only a part of it.
+    pub fn stale(&self) -> bool {
+        self.shape < SHAPE || self.partial
+    }
 }
 
 /// A mail's id: its Message-ID, else Gmail's own id for it (an old mail sent without one).
@@ -68,7 +99,7 @@ pub fn id_in_header(header: &[u8], gmail_id: u64) -> String {
     id_of(MessageParser::default().parse_headers(header).as_ref().and_then(|m| m.message_id()), gmail_id)
 }
 
-fn people(address: Option<&Address>) -> Vec<Person> {
+pub fn people(address: Option<&Address>) -> Vec<Person> {
     address.map_or_else(Vec::new, |address| {
         address
             .iter()
@@ -95,6 +126,9 @@ pub fn read(raw: &[u8], gmail_id: u64, arrived: i64) -> Option<Mail> {
     let message = MessageParser::default().parse(raw)?;
     let id = id_of(message.message_id(), gmail_id);
     let html = message.html_part(0).filter(|part| part.is_text_html()).and_then(|part| part.text_contents());
+    let plain = message.text_part(0).is_some_and(|part| !part.is_text_html());
+    let text = message.body_text(0).map(|text| text.trim_end().to_string()).unwrap_or_default();
+    let body = quote::split(html, &text, plain);
     let mut references = texts(message.references());
     for answered in texts(message.in_reply_to()) {
         if !references.contains(&answered) {
@@ -117,13 +151,18 @@ pub fn read(raw: &[u8], gmail_id: u64, arrived: i64) -> Option<Mail> {
         reply_to: people(message.reply_to()),
         to: people(message.to()),
         cc: people(message.cc()),
+        bcc: people(message.bcc()),
         ts: message.date().map_or(arrived, mail_parser::DateTime::to_timestamp),
-        text: message.body_text(0).map(|text| text.trim_end().to_string()).unwrap_or_default(),
-        html: html.map(clean_html).unwrap_or_default(),
+        text: body.text,
+        html: body.html,
+        quote: body.quote,
+        quote_html: body.quote_html,
         attachments,
         references,
         id,
         gmail_id,
+        shape: SHAPE,
+        ..Mail::default()
     })
 }
 
@@ -162,6 +201,14 @@ static CLEANER: LazyLock<ammonia::Builder<'static>> = LazyLock::new(|| {
 
 pub fn clean_html(html: &str) -> String {
     CLEANER.clean(html).to_string()
+}
+
+/// A thread's name: its subject without the answers' marks, "(no subject)" for none.
+pub fn thread_name(subject: &str) -> &str {
+    match topic(subject) {
+        "" => "(no subject)",
+        topic => topic,
+    }
 }
 
 /// A subject as a thread is named: without the "Re:" and "Fwd:" answers put before it.

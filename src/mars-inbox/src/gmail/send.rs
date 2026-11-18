@@ -1,22 +1,32 @@
-//! Answers, sent through Gmail's SMTP with the same app password. Gmail files its own
-//! copy in Sent; ours is kept at once under the same Message-ID, so the copy finds it there.
+//! Mail sent through Gmail's SMTP with the same app password: answers, and new mails.
+//! Gmail files its own copy in Sent; an answer's is kept at once under the same Message-ID,
+//! so the copy finds it there. A draft is made the same way, but kept in Drafts.
+
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
+use lettre::address::Envelope;
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
+use log::warn;
 
-use super::Gm;
-use super::mail::{GMAIL_ID, Mail, Person};
-use super::sync::keep;
+use super::imap::{self, THREADS, uid_set};
+use super::mail::{GMAIL_ID, Mail, Person, SHAPE};
+use super::sync::{Arrival, keep, look_at_thread};
+use super::{Gm, drafts};
+use crate::bus::Draft;
 
 const SMTP: &str = "smtp.gmail.com";
 /// What Gmail takes as one mail's attachments.
 const MAX_BYTES: u64 = 25 * 1024 * 1024;
+/// How long a new mail's sender waits for Gmail to file its copy, and how often it looks.
+const FILED_WITHIN: Duration = Duration::from_secs(15);
+const LOOK_EVERY: Duration = Duration::from_millis(1500);
 
 /// The mail to answer: the one asked for, else the newest from someone else, else the newest.
-fn answered(gm: &Gm, chat: &str, message: &str) -> Result<Mail> {
+pub fn answered(gm: &Gm, chat: &str, message: &str) -> Result<Mail> {
     if !message.is_empty() {
         return gm.kept(chat, message);
     }
@@ -27,7 +37,7 @@ fn answered(gm: &Gm, chat: &str, message: &str) -> Result<Mail> {
 
 /// To whom an answer goes: the sender (or whom they asked answers to go to), and with
 /// `everyone` also the rest it went to, never you.
-fn recipients(answered: &Mail, me: &str, everyone: bool) -> (Vec<Person>, Vec<Person>) {
+pub fn recipients(answered: &Mail, me: &str, everyone: bool) -> (Vec<Person>, Vec<Person>) {
     let mine = answered.from.is(me);
     let mut to = if mine {
         answered.to.clone()
@@ -49,7 +59,7 @@ fn recipients(answered: &Mail, me: &str, everyone: bool) -> (Vec<Person>, Vec<Pe
     (to, cc)
 }
 
-fn subject_of(answered: &Mail) -> String {
+pub fn subject_of(answered: &Mail) -> String {
     if answered.subject.to_ascii_lowercase().starts_with("re:") {
         answered.subject.clone()
     } else {
@@ -57,13 +67,25 @@ fn subject_of(answered: &Mail) -> String {
     }
 }
 
-/// The words typed, then the answered mail quoted below them as Gmail quotes it.
+/// The words typed, then the answered mail (its quote too) quoted below them as Gmail
+/// quotes it.
 fn body_of(text: &str, answered: &Mail) -> String {
     let when = chrono::DateTime::from_timestamp(answered.ts, 0)
         .map(|at| at.with_timezone(&chrono::Local).format("%a, %-d %b %Y at %H:%M").to_string())
         .unwrap_or_default();
-    let quoted: String = answered.text.lines().map(|line| format!("\n> {line}")).collect();
+    let quoted: String = answered.whole_text().lines().map(|line| format!("\n> {line}")).collect();
     format!("{text}\n\nOn {when}, {} wrote:{quoted}\n", answered.from.line())
+}
+
+/// An address as typed: "Asha Rao <asha@example.com>" or the address alone.
+pub fn person(typed: &str) -> Result<Person> {
+    let mailbox: Mailbox = typed.trim().parse().map_err(|_| anyhow!("“{}” isn't an address.", typed.trim()))?;
+    Ok(Person { name: mailbox.name.unwrap_or_default(), address: mailbox.email.to_string() })
+}
+
+/// Every address typed, or an error naming the first that isn't one.
+pub fn people(typed: &[String]) -> Result<Vec<Person>> {
+    typed.iter().filter(|line| !line.trim().is_empty()).map(|line| person(line)).collect()
 }
 
 fn mailbox(person: &Person) -> Result<Mailbox> {
@@ -72,7 +94,7 @@ fn mailbox(person: &Person) -> Result<Mailbox> {
 }
 
 /// The files to attach, read: (name, type, bytes), within what Gmail takes in one mail.
-async fn attachments(files: &[String]) -> Result<Vec<(String, String, Vec<u8>)>> {
+pub async fn attachments(files: &[String]) -> Result<Vec<(String, String, Vec<u8>)>> {
     let mut read = Vec::new();
     let mut total = 0;
     for path in files {
@@ -88,80 +110,202 @@ async fn attachments(files: &[String]) -> Result<Vec<(String, String, Vec<u8>)>>
     Ok(read)
 }
 
-pub async fn reply(gm: &Gm, chat: &str, message: &str, text: &str, everyone: bool, files: &[String]) -> Result<String> {
-    let login = gm.login()?;
-    let answered = answered(gm, chat, message)?;
-    let (to, cc) = recipients(&answered, &login.address, everyone);
-    if to.is_empty() && cc.is_empty() {
-        return Err(anyhow!("nobody to answer"));
+/// A mail to send or keep as a draft.
+pub struct Outgoing {
+    pub from: String,
+    pub to: Vec<Person>,
+    pub cc: Vec<Person>,
+    pub bcc: Vec<Person>,
+    pub subject: String,
+    /// The mail it answers: it names that one and what it answered (In-Reply-To, References).
+    pub answers: Option<Mail>,
+    pub body: String,
+    /// (name, type, bytes)
+    pub files: Vec<(String, String, Vec<u8>)>,
+}
+
+impl Outgoing {
+    /// The mail in its RFC 5322 form with a fresh Message-ID, and that id. A draft keeps
+    /// its Bcc and may go to nobody yet.
+    pub fn build(&self, draft: bool) -> Result<(lettre::Message, String)> {
+        let from = mailbox(&Person { name: String::new(), address: self.from.clone() })?;
+        let mut builder = lettre::Message::builder().from(from.clone()).subject(self.subject.clone()).message_id(None);
+        if let Some(answered) = &self.answers {
+            let references = references(answered);
+            if !references.is_empty() {
+                builder = builder.references(references.iter().map(|id| format!("<{id}>")).collect::<Vec<_>>().join(" "));
+            }
+            if !answered.id.starts_with(GMAIL_ID) {
+                builder = builder.in_reply_to(format!("<{}>", answered.id));
+            }
+        }
+        for person in &self.to {
+            builder = builder.to(mailbox(person)?);
+        }
+        for person in &self.cc {
+            builder = builder.cc(mailbox(person)?);
+        }
+        for person in &self.bcc {
+            builder = builder.bcc(mailbox(person)?);
+        }
+        if draft {
+            builder = builder.keep_bcc().envelope(Envelope::new(Some(from.email.clone()), vec![from.email])?);
+        }
+        let words = SinglePart::plain(self.body.clone());
+        let built = if self.files.is_empty() {
+            builder.singlepart(words)?
+        } else {
+            let mut parts = MultiPart::mixed().singlepart(words);
+            for (name, mime, bytes) in &self.files {
+                parts = parts.singlepart(Attachment::new(name.clone()).body(bytes.clone(), ContentType::parse(mime)?));
+            }
+            builder.multipart(parts)?
+        };
+        let id = built.headers().get_raw("Message-ID").unwrap_or_default().trim_matches(['<', '>', ' ']).to_string();
+        Ok((built, id))
     }
+
+    fn attached(&self) -> Vec<(String, String, u64)> {
+        self.files.iter().map(|(name, mime, bytes)| (name.clone(), mime.clone(), bytes.len() as u64)).collect()
+    }
+}
+
+/// What an answer to `answered` names: what it answered, and it.
+fn references(answered: &Mail) -> Vec<String> {
     let mut references = answered.references.clone();
     references.push(answered.id.clone());
     references.retain(|id| !id.starts_with(GMAIL_ID));
-    let mut builder = lettre::Message::builder()
-        .from(mailbox(&Person { name: String::new(), address: login.address.clone() })?)
-        .subject(subject_of(&answered))
-        .references(references.iter().map(|id| format!("<{id}>")).collect::<Vec<_>>().join(" "))
-        .message_id(None);
-    if !answered.id.starts_with(GMAIL_ID) {
-        builder = builder.in_reply_to(format!("<{}>", answered.id));
-    }
-    for person in &to {
-        builder = builder.to(mailbox(person)?);
-    }
-    for person in &cc {
-        builder = builder.cc(mailbox(person)?);
-    }
-    let words = SinglePart::plain(body_of(text, &answered));
-    let files = attachments(files).await?;
-    let attached = files.iter().map(|(name, mime, bytes)| (name.clone(), mime.clone(), bytes.len() as u64)).collect();
-    let sent = if files.is_empty() {
-        builder.singlepart(words)?
-    } else {
-        let mut parts = MultiPart::mixed().singlepart(words);
-        for (name, mime, bytes) in files {
-            parts = parts.singlepart(Attachment::new(name).body(bytes, ContentType::parse(&mime)?));
-        }
-        builder.multipart(parts)?
-    };
-    let id = sent.headers().get_raw("Message-ID").unwrap_or_default().trim_matches(['<', '>', ' ']).to_string();
+    references
+}
+
+async fn smtp(gm: &Gm, mail: lettre::Message) -> Result<()> {
+    let login = gm.login()?;
     let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(SMTP)?
         .credentials(Credentials::new(login.address.clone(), login.password.clone()))
         .build();
-    transport.send(sent).await.map_err(|e| anyhow!("Gmail didn't take the mail: {e}"))?;
-    let mail = Mail {
-        id: id.clone(),
-        subject: subject_of(&answered),
-        from: Person { name: String::new(), address: login.address },
+    transport.send(mail).await.map_err(|e| anyhow!("Gmail didn't take the mail: {e}"))?;
+    Ok(())
+}
+
+pub async fn reply(gm: &Gm, chat: &str, message: &str, text: &str, everyone: bool, files: &[String]) -> Result<String> {
+    let me = gm.address();
+    let answered = answered(gm, chat, message)?;
+    let (to, cc) = recipients(&answered, &me, everyone);
+    if to.is_empty() && cc.is_empty() {
+        return Err(anyhow!("nobody to answer"));
+    }
+    let outgoing = Outgoing {
+        from: me.clone(),
         to,
         cc,
+        bcc: Vec::new(),
+        subject: subject_of(&answered),
+        body: body_of(text, &answered),
+        files: attachments(files).await?,
+        answers: Some(answered),
+    };
+    let (sent, id) = outgoing.build(false)?;
+    smtp(gm, sent).await?;
+    let mail = Mail {
+        id: id.clone(),
+        subject: outgoing.subject.clone(),
+        from: Person { name: String::new(), address: me },
         ts: chrono::Utc::now().timestamp(),
         text: text.to_string(),
-        attachments: attached,
-        references,
+        attachments: outgoing.attached(),
+        references: outgoing.answers.as_ref().map(references).unwrap_or_default(),
+        shape: SHAPE,
+        to: outgoing.to,
+        cc: outgoing.cc,
         ..Mail::default()
     };
-    keep(gm, chat, &mail, true)?;
-    gm.announce(chat, &id).await;
+    match keep(gm, chat, &mail, true) {
+        Ok(_) => gm.announce(chat, &id).await,
+        Err(e) => warn!("keeping the answer sent: {e:#}"),
+    }
     gm.notes.forget(chat).await;
+    if drafts::has(gm, chat)
+        && let Err(e) = drafts::drop(gm, chat).await
+    {
+        warn!("dropping the draft of an answer sent: {e:#}");
+    }
     Ok(id)
+}
+
+/// Sends a new mail, drops the draft it was written in, and brings in the thread Gmail
+/// files it in (answered: "" when Gmail hadn't filed it within FILED_WITHIN).
+pub async fn compose(gm: &Gm, draft: &Draft, chat: &str) -> Result<String> {
+    let to = people(&draft.to)?;
+    let cc = people(&draft.cc)?;
+    let bcc = people(&draft.bcc)?;
+    if to.is_empty() && cc.is_empty() && bcc.is_empty() {
+        bail!("Who is it to? Add an address.");
+    }
+    let outgoing = Outgoing {
+        from: gm.address(),
+        to,
+        cc,
+        bcc,
+        subject: draft.subject.trim().to_string(),
+        answers: None,
+        body: draft.text.clone(),
+        files: attachments(&draft.files).await?,
+    };
+    let (sent, id) = outgoing.build(false)?;
+    smtp(gm, sent).await?;
+    if !chat.is_empty()
+        && let Err(e) = drafts::drop(gm, chat).await
+    {
+        warn!("dropping the draft of a mail sent: {e:#}");
+    }
+    let started = tokio::time::Instant::now();
+    while started.elapsed() < FILED_WITHIN {
+        tokio::time::sleep(LOOK_EVERY).await;
+        let looked = gm
+            .with_session(async |session, _| {
+                imap::noop(session).await?;
+                let uids = imap::search(session, &format!("HEADER Message-ID {}", imap::quoted(&id))).await?;
+                let Some(thread) = imap::fetch(session, &uid_set(&uids), THREADS, "").await?.first().map(|row| row.thread) else {
+                    return Ok(None);
+                };
+                look_at_thread(gm, session, thread, Arrival::Live).await?;
+                Ok(Some(thread.to_string()))
+            })
+            .await;
+        let filed = match looked {
+            Ok(filed) => filed,
+            Err(e) => {
+                warn!("looking for the mail sent: {e:#}");
+                return Ok(String::new());
+            }
+        };
+        if let Some(thread) = filed {
+            if let Some(bus) = gm.bus.get() {
+                bus.history("").await;
+            }
+            return Ok(thread);
+        }
+    }
+    Ok(String::new())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Mail, Person, body_of, recipients, subject_of};
+    use super::{Mail, Outgoing, Person, body_of, people, person, recipients, subject_of};
 
-    fn person(name: &str, address: &str) -> Person {
+    fn someone(name: &str, address: &str) -> Person {
         Person { name: name.into(), address: address.into() }
     }
 
     fn asked() -> Mail {
         Mail {
+            id: "a1@example.com".into(),
             subject: "Lunch".into(),
-            from: person("Asha", "asha@example.com"),
-            to: vec![person("You", "you@example.com"), person("Ravi", "ravi@example.com")],
-            cc: vec![person("", "meera@example.com"), person("", "asha@example.com")],
+            from: someone("Asha", "asha@example.com"),
+            to: vec![someone("You", "you@example.com"), someone("Ravi", "ravi@example.com")],
+            cc: vec![someone("", "meera@example.com"), someone("", "asha@example.com")],
             text: "Friday?\nOr Monday.".into(),
+            references: vec!["z9@example.com".into()],
             ..Mail::default()
         }
     }
@@ -169,27 +313,66 @@ mod tests {
     #[test]
     fn an_answer_goes_to_the_sender_or_to_everyone_but_you() {
         let (to, cc) = recipients(&asked(), "YOU@example.com", false);
-        assert_eq!((to, cc), (vec![person("Asha", "asha@example.com")], vec![]));
+        assert_eq!((to, cc), (vec![someone("Asha", "asha@example.com")], vec![]));
         let (to, cc) = recipients(&asked(), "you@example.com", true);
-        assert_eq!(to, [person("Asha", "asha@example.com")]);
-        assert_eq!(cc, [person("Ravi", "ravi@example.com"), person("", "meera@example.com")]);
+        assert_eq!(to, [someone("Asha", "asha@example.com")]);
+        assert_eq!(cc, [someone("Ravi", "ravi@example.com"), someone("", "meera@example.com")]);
     }
 
     #[test]
     fn an_answer_honours_reply_to_and_your_own_mail_goes_where_it_went() {
         let mut list = asked();
-        list.reply_to = vec![person("", "list@example.com")];
-        assert_eq!(recipients(&list, "you@example.com", false).0, [person("", "list@example.com")]);
+        list.reply_to = vec![someone("", "list@example.com")];
+        assert_eq!(recipients(&list, "you@example.com", false).0, [someone("", "list@example.com")]);
         let mut yours = asked();
-        yours.from = person("", "you@example.com");
-        assert_eq!(recipients(&yours, "you@example.com", false).0, [person("Ravi", "ravi@example.com")]);
+        yours.from = someone("", "you@example.com");
+        assert_eq!(recipients(&yours, "you@example.com", false).0, [someone("Ravi", "ravi@example.com")]);
     }
 
     #[test]
-    fn the_answer_quotes_what_it_answers() {
+    fn the_answer_quotes_what_it_answers_its_quote_too() {
         assert_eq!(subject_of(&asked()), "Re: Lunch");
         let body = body_of("Friday.", &asked());
         assert!(body.starts_with("Friday.\n\nOn "));
         assert!(body.ends_with(" Asha <asha@example.com> wrote:\n> Friday?\n> Or Monday.\n"));
+        let mut cut = asked();
+        cut.quote = "On Mon, Ravi wrote:\n> Lunch?".into();
+        assert!(body_of("Yes.", &cut).ends_with("> Or Monday.\n> \n> On Mon, Ravi wrote:\n> > Lunch?\n"));
+    }
+
+    #[test]
+    fn an_address_is_taken_as_typed_or_named_as_not_one() {
+        assert_eq!(person(" Asha Rao <asha@example.com> ").unwrap(), someone("Asha Rao", "asha@example.com"));
+        assert_eq!(person("ravi@example.com").unwrap(), someone("", "ravi@example.com"));
+        assert_eq!(person("asha@").unwrap_err().to_string(), "“asha@” isn't an address.");
+        let typed = ["meera@example.com".to_string(), " ".to_string(), "nope".to_string()];
+        assert_eq!(people(&typed).unwrap_err().to_string(), "“nope” isn't an address.");
+    }
+
+    #[test]
+    fn a_draft_keeps_its_bcc_and_names_what_it_answers() {
+        let draft = Outgoing {
+            from: "you@example.com".into(),
+            to: vec![someone("Asha", "asha@example.com")],
+            cc: Vec::new(),
+            bcc: vec![someone("", "boss@example.com")],
+            subject: "Re: Lunch".into(),
+            answers: Some(asked()),
+            body: "Friday.".into(),
+            files: vec![("menu.txt".into(), "text/plain".into(), b"soup".to_vec())],
+        };
+        let (built, id) = draft.build(true).unwrap();
+        let raw = String::from_utf8(built.formatted()).unwrap();
+        assert!(raw.contains("Bcc: boss@example.com\r\n"));
+        assert!(raw.contains("In-Reply-To: <a1@example.com>\r\n"));
+        assert!(raw.contains("References: <z9@example.com> <a1@example.com>\r\n"));
+        assert!(raw.contains(&format!("Message-ID: <{id}>\r\n")));
+        assert!(raw.contains("filename=\"menu.txt\""));
+        let sent = Outgoing { bcc: Vec::new(), answers: None, files: Vec::new(), ..draft };
+        let (built, _) = sent.build(false).unwrap();
+        let raw = String::from_utf8(built.formatted()).unwrap();
+        assert!(!raw.contains("In-Reply-To") && !raw.contains("References"));
+        let nobody = Outgoing { to: Vec::new(), ..sent };
+        assert!(nobody.build(true).is_ok());
     }
 }

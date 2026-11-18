@@ -58,6 +58,20 @@ pub async fn attachment(gm: &Gm, chat: &str, message: &str, index: u32) -> Resul
     .await
 }
 
+/// Every attachment of a mail in hand (`raw`, whole) as a file, in order.
+pub async fn keep_attachments(gm: &Gm, message: &str, raw: &[u8], attachments: &[(String, String, u64)]) -> Result<Vec<String>> {
+    let mut kept = Vec::new();
+    for (index, (name, _, _)) in attachments.iter().enumerate() {
+        let dir = folder(gm, message).join(index.to_string());
+        let path = kept_or(&dir, &file_name(name), async || {
+            mail::attachment(raw, index as u32).ok_or_else(|| anyhow!("the attachment isn't in the mail"))
+        })
+        .await?;
+        kept.push(path);
+    }
+    Ok(kept)
+}
+
 pub async fn original(gm: &Gm, message: &str) -> Result<String> {
     kept_or(&folder(gm, message), "original.html", async || {
         let raw = whole(gm, message).await?;

@@ -174,7 +174,8 @@ impl Notes {
         }
     }
 
-    fn chat_of(&self, id: u32) -> Option<String> {
+    /// The chat (as notes were shown for it) a notification of ours is about.
+    pub fn chat_of(&self, id: u32) -> Option<String> {
         let notes = self.by_chat.lock().unwrap();
         notes.iter().find(|(_, note)| note.id == id).map(|(chat, _)| chat.clone())
     }

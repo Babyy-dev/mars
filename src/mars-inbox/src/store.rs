@@ -47,11 +47,40 @@ pub struct Chat {
     /// shown, never counted, never "for you".
     pub stranger: bool,
     /// What kind of chat, where the service tells more than person or group: "group",
-    /// "channel" (posts), "forum" (topics), "bot", "mail" (a thread); empty for a person or
-    /// a plain chat.
+    /// "channel" (posts), "forum" (topics), "bot", "mail" (a thread); Slack's "channel",
+    /// "private", "dm", "group-dm", and the chats listing messages kept elsewhere: "threads"
+    /// (`~threads`), "activity" (`~activity`); empty for a person or a plain chat.
     pub kind: String,
     /// You can't write here (a channel of someone else's): the shell shows no field.
     pub readonly: bool,
+    /// A mail thread's own labels (the account's, not the system's), by name, sorted.
+    pub labels: Vec<String>,
+    /// The text of a mail thread's unsent answer, saved as a draft; empty for none.
+    pub draft: String,
+    /// The one person a one-to-one chat is with, where that isn't the chat's own id (a
+    /// Slack DM's user); "" otherwise.
+    pub person: String,
+    /// A shared channel's or an outside person's company; "" for your own.
+    pub org: String,
+    /// How many people are in a channel; 0 when not told.
+    pub members: u32,
+    /// A group that counts (and notifies) every message, not only those naming you: a
+    /// Slack chat set to every message, a group DM.
+    pub loud: bool,
+    /// The availability of a one-to-one chat's `person` (as `bus::Availability` has it):
+    /// "active", "away" or ""; notifications paused; in a huddle; their custom status. The
+    /// service fills these in.
+    pub presence: String,
+    pub paused: bool,
+    pub huddling: bool,
+    pub status_emoji: String,
+    pub status_emoji_file: String,
+    pub status_text: String,
+    pub status_until: i64,
+    /// A huddle is going on in the chat.
+    pub huddle: bool,
+    /// A mail in the thread came with attachments. The service fills it in.
+    pub attached: bool,
 }
 
 /// What the Inbox shows of a chat when asked (the service fills it in).
@@ -173,7 +202,56 @@ pub struct Shown {
     pub to: Vec<String>,
     pub cc: Vec<String>,
     pub attachments: Vec<(String, String, u64)>,
+    /// The history a mail quotes, cut from below its own words: as text, and as cleaned
+    /// HTML ("" for a plain mail). Both "" when nothing was cut.
+    pub quote: String,
+    pub quote_html: String,
+    /// The message whose replies this one is among ("" for a chat's own message), and
+    /// whether it was sent to the chat too.
+    pub parent: String,
+    pub in_chat: bool,
+    /// The replies under it: how many (0: none), who answered as (name, picture file; the
+    /// newest first, at most 5), when the last came (s), whether you follow them and how
+    /// many of them you haven't read.
+    pub replies: u32,
+    pub repliers: Vec<(String, String)>,
+    pub last_reply: i64,
+    pub following: bool,
+    pub unread_replies: u32,
+    /// A message listed outside its own chat (Threads, Activity): the chat it is in, and
+    /// that chat's name. Both "" in its own chat.
+    pub origin: String,
+    pub origin_name: String,
+    /// Every emoji you answered it with, where a service lets you add several (`reacted`
+    /// stays the first of them). The service fills it in.
+    pub yours: Vec<String>,
+    /// Custom emoji it uses, in its text and its reactions: (":name:", picture file).
+    pub emoji: Vec<(String, String)>,
+    /// Named links: (the words shown in `text`, the address).
+    pub links: Vec<(String, String)>,
+    /// On an Activity row, what happened: "mention", "reaction", "reply", "invite".
+    pub activity: String,
+    /// The sender's custom status emoji: a character, or ":name:" (its picture in `emoji`).
+    pub sender_emoji: String,
 }
+
+/// What the store keeps of a message's replies: how many, the last one's time (s), who
+/// answered (ids, the newest first, at most 5), whether you follow them, how many you
+/// haven't read and whether one of those names you, and the service's own mark of how far
+/// you read.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Replies {
+    pub count: u32,
+    pub last_ts: i64,
+    pub repliers: Vec<String>,
+    pub following: bool,
+    pub unread: u32,
+    pub mentioned: bool,
+    pub read_ts: String,
+}
+
+/// At most this many repliers are kept per message.
+const REPLIERS: usize = 5;
 
 /// How far one of our own messages has got.
 /// Where Status posts are kept (theirs and ours): as messages, but in no chat of the list.
@@ -215,7 +293,7 @@ pub struct Store {
     quiet_groups: AtomicBool,
 }
 
-const VERSION: i32 = 12;
+const VERSION: i32 = 14;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chats (
@@ -233,7 +311,13 @@ CREATE TABLE IF NOT EXISTS chats (
     stranger    INTEGER NOT NULL DEFAULT 0, -- not among your contacts, or a bot: never counted
     kind        TEXT NOT NULL DEFAULT '',   -- group, channel, forum, bot (where the service tells)
     readonly    INTEGER NOT NULL DEFAULT 0, -- you can't write here
-    expiration  INTEGER NOT NULL DEFAULT 0  -- disappearing messages: they go after this long (s); 0 off
+    expiration  INTEGER NOT NULL DEFAULT 0, -- disappearing messages: they go after this long (s); 0 off
+    labels      TEXT NOT NULL DEFAULT '',   -- a mail thread's own labels, one per line
+    draft       TEXT NOT NULL DEFAULT '',   -- a mail thread's unsent answer
+    person      TEXT NOT NULL DEFAULT '',   -- the one person a one-to-one chat is with, where that isn't its id
+    org         TEXT NOT NULL DEFAULT '',   -- a shared chat's or an outside person's company
+    members     INTEGER NOT NULL DEFAULT 0, -- how many are in a channel
+    loud        INTEGER NOT NULL DEFAULT 0  -- a group that counts every message, even with quiet groups
 );
 CREATE TABLE IF NOT EXISTS people (
     id          TEXT PRIMARY KEY,
@@ -256,9 +340,24 @@ CREATE TABLE IF NOT EXISTS messages (
     media       TEXT NOT NULL DEFAULT '',
     edited      INTEGER NOT NULL DEFAULT 0,
     starred     INTEGER NOT NULL DEFAULT 0,
+    parent      TEXT NOT NULL DEFAULT '',   -- the message whose replies this one is among
+    in_chat     INTEGER NOT NULL DEFAULT 0, -- a reply sent to the chat too
     PRIMARY KEY (chat, id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, ts);
+-- each message's replies, as the service tells them
+CREATE TABLE IF NOT EXISTS replies (
+    chat        TEXT NOT NULL,
+    parent      TEXT NOT NULL,
+    count       INTEGER NOT NULL DEFAULT 0,
+    last_ts     INTEGER NOT NULL DEFAULT 0,  -- the last reply's time (s)
+    repliers    TEXT NOT NULL DEFAULT '',    -- ids, the newest first, one per line, at most 5
+    following   INTEGER NOT NULL DEFAULT 0,
+    unread      INTEGER NOT NULL DEFAULT 0,
+    mentioned   INTEGER NOT NULL DEFAULT 0,  -- an unread one names you
+    read_ts     TEXT NOT NULL DEFAULT '',    -- the service's mark of how far they were read
+    PRIMARY KEY (chat, parent)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reactions (
     chat        TEXT NOT NULL,
@@ -291,6 +390,13 @@ CREATE TABLE IF NOT EXISTS receipts (
     read        INTEGER NOT NULL DEFAULT 0,
     played      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (chat, message, who)
+) WITHOUT ROWID;
+-- whom mail went to and came from, to suggest as you write an address
+CREATE TABLE IF NOT EXISTS addresses (
+    address     TEXT PRIMARY KEY,          -- lowercase
+    name        TEXT NOT NULL DEFAULT '',
+    written     INTEGER NOT NULL DEFAULT 0, -- mails you sent them
+    last        INTEGER NOT NULL DEFAULT 0  -- the newest mail to or from them (s)
 ) WITHOUT ROWID;
 -- messages whose file the sender's phone was asked to upload again (unasked: once each)
 CREATE TABLE IF NOT EXISTS reasked (
@@ -338,7 +444,8 @@ const CHAT: &str = concat!(
     "SELECT c.id, c.name, ",
     known!("c.id"),
     ", c.is_group, c.unread, c.last_ts, c.last_text, (c.muted_until < 0 OR c.muted_until > ?1), c.archived,
-        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked, c.mentioned, c.expiration, c.stranger, c.kind, c.readonly
+        COALESCE(NULLIF(c.name, ''), NULLIF(p.name, ''), NULLIF(p.push_name, ''), c.id), c.pinned > 0, c.marked, c.mentioned, c.expiration, c.stranger, c.kind, c.readonly,
+        c.labels, c.draft, c.person, c.org, c.members, c.loud
      FROM chats c LEFT JOIN people p ON p.id = c.id"
 );
 
@@ -538,6 +645,39 @@ impl Store {
                 )?;
             }
         }
+        if has_chats && version < 13 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('chats') WHERE name = 'labels'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch(
+                    "ALTER TABLE chats ADD COLUMN labels TEXT NOT NULL DEFAULT '';
+                     ALTER TABLE chats ADD COLUMN draft TEXT NOT NULL DEFAULT ''",
+                )?;
+            }
+        }
+        if has_chats && version < 14 {
+            for (table, column, sql) in [
+                ("chats", "person", "ALTER TABLE chats ADD COLUMN person TEXT NOT NULL DEFAULT ''"),
+                ("chats", "org", "ALTER TABLE chats ADD COLUMN org TEXT NOT NULL DEFAULT ''"),
+                ("chats", "members", "ALTER TABLE chats ADD COLUMN members INTEGER NOT NULL DEFAULT 0"),
+                ("chats", "loud", "ALTER TABLE chats ADD COLUMN loud INTEGER NOT NULL DEFAULT 0"),
+                ("messages", "parent", "ALTER TABLE messages ADD COLUMN parent TEXT NOT NULL DEFAULT ''"),
+                ("messages", "in_chat", "ALTER TABLE messages ADD COLUMN in_chat INTEGER NOT NULL DEFAULT 0"),
+            ] {
+                let has: bool = db.query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
+                    params![table, column],
+                    |row| row.get(0),
+                )?;
+                if !has {
+                    db.execute_batch(sql)?;
+                }
+            }
+        }
+        db.execute_batch("CREATE INDEX IF NOT EXISTS messages_by_parent ON messages (chat, parent, ts)")?;
         if version != VERSION {
             db.pragma_update(None, "user_version", VERSION)?;
         }
@@ -1048,6 +1188,157 @@ impl Store {
         Ok(())
     }
 
+    /// A mail thread's own labels, by name.
+    pub fn set_labels(&self, chat: &str, labels: &[String]) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET labels = ?2 WHERE id = ?1", params![chat, labels.join("\n")])?;
+        Ok(())
+    }
+
+    /// The text of a thread's unsent answer (empty: none); the chat is made if it isn't one yet.
+    pub fn set_draft(&self, chat: &str, is_group: bool, draft: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        Self::chat_exists(&db, chat, is_group)?;
+        db.execute("UPDATE chats SET draft = ?2 WHERE id = ?1", params![chat, draft])?;
+        Ok(())
+    }
+
+    /// A chat's time and last line, for one with no messages to take them from (a mail
+    /// that is only a draft so far).
+    pub fn set_last(&self, chat: &str, ts: i64, line: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET last_ts = ?2, last_text = ?3 WHERE id = ?1", params![chat, ts, preview(line)])?;
+        Ok(())
+    }
+
+    /// A chat's time and last line taken again from its newest message (one whose last line
+    /// came from elsewhere: a draft's, before its thread's mails were here).
+    pub fn refresh_last(&self, chat: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        Self::last_from_newest(&db, chat)
+    }
+
+    fn last_from_newest(db: &Connection, chat: &str) -> Result<()> {
+        let newest: Option<(String, String, String, bool, i64, String, String)> = db
+            .query_row(
+                "SELECT id, sender, sender_name, from_me, ts, kind, text FROM messages WHERE chat = ?1
+                 ORDER BY ts DESC, id DESC LIMIT 1",
+                params![chat],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
+            )
+            .optional()?;
+        let Some((id, sender, sender_name, from_me, ts, kind, text)) = newest else { return Ok(()) };
+        let is_group: bool =
+            db.query_row("SELECT is_group FROM chats WHERE id = ?1", params![chat], |row| row.get(0)).optional()?.unwrap_or(false);
+        let message = Message {
+            chat,
+            id: &id,
+            sender: &sender,
+            sender_name: &sender_name,
+            from_me,
+            ts,
+            kind: &kind,
+            text: &text,
+            quoted: "",
+            status: status::SENT,
+            raw: None,
+        };
+        let line = Self::last_line(db, &message, is_group);
+        db.execute("UPDATE chats SET last_ts = ?2, last_text = ?3 WHERE id = ?1", params![chat, ts, line])?;
+        Ok(())
+    }
+
+    /// Chats with something unread carrying `label` (one of a mail thread's `labels`).
+    pub fn unread_labelled(&self, label: &str) -> u32 {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT COUNT(*) FROM chats WHERE unread > 0 AND instr(char(10) || labels || char(10), char(10) || ?1 || char(10)) > 0",
+            params![label],
+            |row| row.get(0),
+        )
+        .unwrap_or(0)
+    }
+
+    /// Whether a mail of the chat came with attachments.
+    pub fn has_attachments(&self, chat: &str) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM messages WHERE chat = ?1 AND kind = 'mail' \
+             AND json_array_length(CAST(raw AS TEXT), '$.attachments') > 0)",
+            params![chat],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// What the service kept of every message of a kind, as (chat, id, kept).
+    pub fn kept_of_kind(&self, kind: &str) -> Result<Vec<(String, String, Vec<u8>)>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare("SELECT chat, id, raw FROM messages WHERE kind = ?1 AND raw IS NOT NULL")?;
+        let rows = query.query_map(params![kind], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// A message read again (the service now reads more of it, or differently): its text
+    /// and what was kept of it replace the old, without counting as an edit; the chat's last
+    /// line follows. True if we had it.
+    pub fn reread(&self, chat: &str, id: &str, text: &str, raw: &[u8]) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        let had =
+            db.execute("UPDATE messages SET text = ?3, raw = ?4 WHERE chat = ?1 AND id = ?2", params![chat, id, text, raw])? > 0;
+        if had {
+            Self::last_from_newest(&db, chat)?;
+        }
+        Ok(had)
+    }
+
+    /// Someone mail went to or came from, at `ts` (s); `written` when it was yours to them.
+    pub fn note_address(&self, address: &str, name: &str, written: bool, ts: i64) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO addresses (address, name, written, last) VALUES (lower(?1), ?2, ?3, ?4)
+             ON CONFLICT (address) DO UPDATE SET
+                name = CASE WHEN excluded.name != '' THEN excluded.name ELSE addresses.name END,
+                written = addresses.written + excluded.written,
+                last = MAX(addresses.last, excluded.last)",
+            params![address, name, u32::from(written), ts],
+        )?;
+        Ok(())
+    }
+
+    /// How many mails you sent each address, counted again from your sent mail as
+    /// (address, name, mails, newest): the counts replace the ones noted one by one.
+    pub fn set_written(&self, written: &[(String, String, u32, i64)]) -> Result<()> {
+        let mut db = self.db.lock().unwrap();
+        let tx = db.transaction()?;
+        tx.execute("UPDATE addresses SET written = 0", [])?;
+        for (address, name, count, last) in written {
+            tx.execute(
+                "INSERT INTO addresses (address, name, written, last) VALUES (lower(?1), ?2, ?3, ?4)
+                 ON CONFLICT (address) DO UPDATE SET
+                    name = CASE WHEN addresses.name = '' THEN excluded.name ELSE addresses.name END,
+                    written = excluded.written,
+                    last = MAX(addresses.last, excluded.last)",
+                params![address, name, count, last],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// (name, address) of those whose name or address holds `query` (any case), the ones
+    /// written to most first, then the latest; never `me`.
+    pub fn addresses(&self, query: &str, limit: u32, me: &str) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let pattern = format!("%{}%", query.trim().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let mut q = db.prepare_cached(
+            "SELECT name, address FROM addresses WHERE address != lower(?3)
+                AND (address LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\')
+             ORDER BY written DESC, last DESC LIMIT ?2",
+        )?;
+        let rows = q.query_map(params![pattern, limit, me], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every chat, archived ones too, most recent first.
     pub fn every_chat(&self) -> Result<Vec<Chat>> {
         let db = self.db.lock().unwrap();
@@ -1058,11 +1349,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The archived chats, most recent first.
+    /// The archived chats, most recent first (a mail thread that is only a draft isn't one:
+    /// it lists among the drafts).
     pub fn archived(&self, limit: u32) -> Result<Vec<Chat>> {
         let db = self.db.lock().unwrap();
         let me = Self::me(&db);
-        let sql = format!("{CHAT} WHERE c.last_ts > 0 AND c.archived = 1 ORDER BY c.last_ts DESC LIMIT ?2");
+        let sql = format!(
+            "{CHAT} WHERE c.last_ts > 0 AND c.archived = 1 AND c.kind != 'mail-draft' ORDER BY c.last_ts DESC LIMIT ?2"
+        );
         let mut query = db.prepare_cached(&sql)?;
         let rows = query.query_map(params![now_ms(), limit], |row| Self::chat_row(&db, row, &me))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -1185,6 +1479,7 @@ impl Store {
         db.execute("DELETE FROM votes WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM pins WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM reasked WHERE chat = ?1", params![chat])?;
+        db.execute("DELETE FROM replies WHERE chat = ?1", params![chat])?;
         db.execute("DELETE FROM chats WHERE id = ?1", params![chat])?;
         Ok(())
     }
@@ -1232,7 +1527,7 @@ impl Store {
             "SELECT COUNT(*) FROM chats
              WHERE (unread > 0 OR marked) AND last_ts > 0 AND archived = 0
                 AND (mentioned OR NOT (muted_until < 0 OR muted_until > ?1))
-                AND (NOT ?2 OR NOT is_group OR mentioned OR marked)
+                AND (NOT ?2 OR NOT is_group OR mentioned OR marked OR loud)
                 AND (NOT stranger OR mentioned OR marked)",
             params![now_ms(), self.quiet_groups.load(Ordering::Relaxed)],
             |row| row.get(0),
@@ -1397,6 +1692,13 @@ impl Store {
             stranger: row.get(16)?,
             kind: row.get(17)?,
             readonly: row.get(18)?,
+            labels: row.get::<_, String>(19)?.lines().map(str::to_string).collect(),
+            draft: row.get(20)?,
+            person: row.get(21)?,
+            org: row.get(22)?,
+            members: row.get(23)?,
+            loud: row.get(24)?,
+            ..Chat::default()
         })
     }
 
@@ -1428,7 +1730,7 @@ impl Store {
             "{CHAT} WHERE (c.last_ts > 0 OR c.is_group) AND
                 (c.name LIKE ?3 ESCAPE '\\' OR p.name LIKE ?3 ESCAPE '\\' OR p.push_name LIKE ?3 ESCAPE '\\')
              UNION ALL
-             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0, 0, 0, 0, '', 0 FROM people p
+             SELECT p.id, '', {}, 0, 0, 0, '', 0, 0, p.name, 0, 0, 0, 0, 0, '', 0, '', '', '', '', 0, 0 FROM people p
              WHERE p.alias_of = '' AND p.name LIKE ?3 ESCAPE '\\'
                 AND NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = p.id AND c.last_ts > 0)
              ORDER BY 8 DESC, 12 COLLATE NOCASE LIMIT ?2",
@@ -1461,8 +1763,31 @@ impl Store {
             edited: row.get(11)?,
             starred: row.get(15)?,
             reacted: row.get(16)?,
+            parent: row.get(17)?,
+            in_chat: row.get(18)?,
+            replies: row.get(19)?,
+            last_reply: row.get(20)?,
+            // (ids for now: `name_repliers` names them)
+            repliers: row.get::<_, String>(21)?.lines().map(|id| (id.to_string(), String::new())).collect(),
+            following: row.get(22)?,
+            unread_replies: row.get(23)?,
             ..Shown::default()
         })
+    }
+
+    /// The repliers of a message as names (they come from `shown` as ids).
+    fn name_repliers(db: &Connection, shown: &mut Shown) {
+        if shown.repliers.is_empty() {
+            return;
+        }
+        let sql = format!("SELECT {}", known!("?1"));
+        for (who, _) in &mut shown.repliers {
+            let found: (String, String, String) = db
+                .prepare_cached(&sql)
+                .and_then(|mut query| query.query_row(params![&*who], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))))
+                .unwrap_or_default();
+            *who = title(&found.0, &found.1, &found.2, who, true, false);
+        }
     }
 
     // The sender's name: the address book's, else their own, else their number where we know it.
@@ -1475,20 +1800,46 @@ impl Store {
             m.edited, ",
         known!("m.sender"),
         ", m.starred,
-            COALESCE((SELECT emoji FROM reactions r WHERE r.chat = m.chat AND r.message = m.id AND r.sender = ''), '')
-            FROM messages m"
+            COALESCE((SELECT emoji FROM reactions r WHERE r.chat = m.chat AND r.message = m.id AND r.sender = ''), ''),
+            m.parent, m.in_chat, COALESCE(rp.count, 0), COALESCE(rp.last_ts, 0), COALESCE(rp.repliers, ''),
+            COALESCE(rp.following, 0), COALESCE(rp.unread, 0)
+            FROM messages m LEFT JOIN replies rp ON rp.chat = m.chat AND rp.parent = m.id"
     );
 
     /// The `limit` messages up to `before` (s; 0 for the newest), oldest first. A page
     /// ends on a second that the next one starts with: ask from the oldest shown, and
-    /// skip the ones already had.
+    /// skip the ones already had. Replies are left out, but those sent to the chat too.
     pub fn messages(&self, chat: &str, before: i64, limit: u32) -> Result<Vec<Shown>> {
         let db = self.db.lock().unwrap();
         let me = Self::me(&db);
         let before = if before <= 0 { i64::MAX } else { before };
-        let sql = format!("{} WHERE m.chat = ?1 AND m.ts <= ?2 ORDER BY m.ts DESC, m.id DESC LIMIT ?3", Self::SHOWN);
+        let sql = format!(
+            "{} WHERE m.chat = ?1 AND m.ts <= ?2 AND (m.parent = '' OR m.in_chat = 1) ORDER BY m.ts DESC, m.id DESC LIMIT ?3",
+            Self::SHOWN
+        );
         let mut query = db.prepare_cached(&sql)?;
         let rows = query.query_map(params![chat, before, limit], Self::shown)?;
+        let mut rows: Vec<Shown> = rows.collect::<rusqlite::Result<_>>()?;
+        rows.reverse();
+        for row in &mut rows {
+            Self::name_mentions(&db, row, &me, chat.ends_with("@g.us"));
+            Self::name_repliers(&db, row);
+        }
+        Ok(rows)
+    }
+
+    /// A message's replies, as `messages` pages a chat: the `limit` up to `before` (s; 0 for
+    /// the newest), oldest first.
+    pub fn replies(&self, chat: &str, parent: &str, before: i64, limit: u32) -> Result<Vec<Shown>> {
+        let db = self.db.lock().unwrap();
+        let me = Self::me(&db);
+        let before = if before <= 0 { i64::MAX } else { before };
+        let sql = format!(
+            "{} WHERE m.chat = ?1 AND m.parent = ?2 AND m.ts <= ?3 ORDER BY m.ts DESC, m.id DESC LIMIT ?4",
+            Self::SHOWN
+        );
+        let mut query = db.prepare_cached(&sql)?;
+        let rows = query.query_map(params![chat, parent, before, limit], Self::shown)?;
         let mut rows: Vec<Shown> = rows.collect::<rusqlite::Result<_>>()?;
         rows.reverse();
         for row in &mut rows {
@@ -1503,8 +1854,228 @@ impl Store {
         let mut shown = db.query_row(&sql, params![chat, id], Self::shown).optional()?;
         if let Some(shown) = shown.as_mut() {
             Self::name_mentions(&db, shown, &Self::me(&db), chat.ends_with("@g.us"));
+            Self::name_repliers(&db, shown);
         }
         Ok(shown)
+    }
+
+    /// Adds a reply to `parent`'s replies (`in_chat`: sent to the chat too). Only one sent to
+    /// the chat moves the chat's last line or counts toward its unread; a `live` one counts
+    /// toward the replies' own unread while they're followed (ours reads them). False when
+    /// we already had it.
+    pub fn add_reply(&self, m: &Message, parent: &str, in_chat: bool, is_group: bool, live: bool) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        Self::chat_exists(&db, m.chat, is_group)?;
+        let added = db.execute(
+            "INSERT INTO messages (chat, id, sender, sender_name, from_me, ts, kind, text, quoted, status, raw, parent, in_chat)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO NOTHING",
+            params![m.chat, m.id, m.sender, m.sender_name, m.from_me, m.ts, m.kind, m.text, m.quoted, m.status, m.raw, parent, in_chat],
+        )? > 0;
+        if !added {
+            return Ok(false);
+        }
+        if !m.from_me && !m.sender_name.is_empty() && !m.sender.is_empty() {
+            db.execute(
+                "INSERT INTO people (id, push_name) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET push_name = excluded.push_name",
+                params![m.sender, m.sender_name],
+            )?;
+        }
+        if in_chat {
+            let line = Self::last_line(&db, m, is_group);
+            db.execute(
+                "UPDATE chats SET last_ts = ?2, last_text = ?3 WHERE id = ?1 AND last_ts <= ?2",
+                params![m.chat, m.ts, line],
+            )?;
+            if live && m.kind != "notice" {
+                let unread = if m.from_me { "0" } else { "unread + 1" };
+                db.execute(&format!("UPDATE chats SET unread = {unread} WHERE id = ?1"), params![m.chat])?;
+            }
+        }
+        if live && m.kind != "notice" {
+            let unread = if m.from_me { "0" } else { "unread + 1" };
+            db.execute(
+                &format!("UPDATE replies SET unread = {unread} WHERE chat = ?1 AND parent = ?2 AND following = 1"),
+                params![m.chat, parent],
+            )?;
+            if m.from_me {
+                db.execute("UPDATE replies SET mentioned = 0 WHERE chat = ?1 AND parent = ?2", params![m.chat, parent])?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// What the service says of a message's replies: how many, the last one's time (s), who
+    /// answered (the newest first), and (`None`: as it is) whether you follow them.
+    pub fn set_replies(
+        &self,
+        chat: &str,
+        parent: &str,
+        count: u32,
+        last_ts: i64,
+        repliers: &[String],
+        following: Option<bool>,
+    ) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        let repliers: Vec<&str> = repliers.iter().map(String::as_str).take(REPLIERS).collect();
+        db.execute(
+            "INSERT INTO replies (chat, parent, count, last_ts, repliers, following) VALUES (?1, ?2, ?3, ?4, ?5, COALESCE(?6, 0))
+             ON CONFLICT (chat, parent) DO UPDATE SET count = excluded.count, last_ts = excluded.last_ts,
+                repliers = excluded.repliers, following = COALESCE(?6, replies.following)",
+            params![chat, parent, count, last_ts, repliers.join("\n"), following],
+        )?;
+        if following == Some(false) {
+            db.execute("UPDATE replies SET unread = 0, mentioned = 0 WHERE chat = ?1 AND parent = ?2", params![chat, parent])?;
+        }
+        Ok(())
+    }
+
+    /// You follow a message's replies, or no longer.
+    pub fn set_following(&self, chat: &str, parent: &str, following: bool) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO replies (chat, parent, following) VALUES (?1, ?2, ?3)
+             ON CONFLICT (chat, parent) DO UPDATE SET following = excluded.following",
+            params![chat, parent, following],
+        )?;
+        if !following {
+            db.execute("UPDATE replies SET unread = 0, mentioned = 0 WHERE chat = ?1 AND parent = ?2", params![chat, parent])?;
+        }
+        Ok(())
+    }
+
+    /// How far a message's replies were read (the service's mark), and how many are left
+    /// unread; none left clears their mention.
+    pub fn set_replies_read(&self, chat: &str, parent: &str, read_ts: &str, unread: u32) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "INSERT INTO replies (chat, parent, read_ts, unread) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (chat, parent) DO UPDATE SET read_ts = excluded.read_ts, unread = excluded.unread,
+                mentioned = CASE WHEN excluded.unread = 0 THEN 0 ELSE replies.mentioned END",
+            params![chat, parent, read_ts, unread],
+        )?;
+        Ok(())
+    }
+
+    /// How many of a message's replies we hold.
+    pub fn held_replies(&self, chat: &str, parent: &str) -> u32 {
+        let db = self.db.lock().unwrap();
+        db.query_row("SELECT COUNT(*) FROM messages WHERE chat = ?1 AND parent = ?2", params![chat, parent], |row| row.get(0))
+            .unwrap_or(0)
+    }
+
+    /// Something unread names you, or (no longer) nothing does: as the service counts it.
+    pub fn set_mention(&self, chat: &str, mentioned: bool) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET mentioned = ?2 WHERE id = ?1", params![chat, mentioned])?;
+        Ok(())
+    }
+
+    /// Something unread among a message's replies names you.
+    pub fn set_replies_mentioned(&self, chat: &str, parent: &str) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE replies SET mentioned = 1 WHERE chat = ?1 AND parent = ?2", params![chat, parent])?;
+        Ok(())
+    }
+
+    /// What is kept of a message's replies, if anything.
+    pub fn replies_of(&self, chat: &str, parent: &str) -> Option<Replies> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT count, last_ts, repliers, following, unread, mentioned, read_ts FROM replies WHERE chat = ?1 AND parent = ?2",
+            params![chat, parent],
+            |row| {
+                Ok(Replies {
+                    count: row.get(0)?,
+                    last_ts: row.get(1)?,
+                    repliers: row.get::<_, String>(2)?.lines().map(str::to_string).collect(),
+                    following: row.get(3)?,
+                    unread: row.get(4)?,
+                    mentioned: row.get(5)?,
+                    read_ts: row.get(6)?,
+                })
+            },
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    /// The replies you follow, as (chat, parent): those with something unread first, then
+    /// the latest answered.
+    pub fn followed_replies(&self, limit: u32) -> Result<Vec<(String, String)>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare_cached(
+            "SELECT chat, parent FROM replies WHERE following = 1 ORDER BY unread > 0 DESC, last_ts DESC LIMIT ?1",
+        )?;
+        let rows = query.query_map(params![limit], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Replies you follow and haven't read, in all; and whether one of them names you.
+    pub fn unread_replies(&self) -> (u32, bool) {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT COALESCE(SUM(unread), 0), COALESCE(MAX(mentioned), 0) FROM replies WHERE following = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap_or((0, false))
+    }
+
+    /// The one person a one-to-one chat is with, a chat's company and how many are in it.
+    /// `None` leaves one as it is.
+    pub fn set_details(&self, chat: &str, person: Option<&str>, org: Option<&str>, members: Option<u32>) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute(
+            "UPDATE chats SET person = COALESCE(?2, person), org = COALESCE(?3, org), members = COALESCE(?4, members)
+             WHERE id = ?1",
+            params![chat, person, org, members],
+        )?;
+        Ok(())
+    }
+
+    /// A group that counts every message it gets, even with `quiet_groups` (one whose
+    /// notifications are for everything), or only those naming you again.
+    pub fn set_loud(&self, chat: &str, loud: bool) -> Result<()> {
+        let db = self.db.lock().unwrap();
+        db.execute("UPDATE chats SET loud = ?2 WHERE id = ?1", params![chat, loud])?;
+        Ok(())
+    }
+
+    /// The newest message of a chat we hold (replies left out but those sent to the chat
+    /// too), as (id, time).
+    pub fn newest(&self, chat: &str) -> Option<(String, i64)> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT id, ts FROM messages WHERE chat = ?1 AND (parent = '' OR in_chat = 1) ORDER BY ts DESC, id DESC LIMIT 1",
+            params![chat],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    /// The newest of a message's replies we hold, as (id, time).
+    pub fn newest_reply(&self, chat: &str, parent: &str) -> Option<(String, i64)> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT id, ts FROM messages WHERE chat = ?1 AND parent = ?2 ORDER BY ts DESC, id DESC LIMIT 1",
+            params![chat, parent],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten()
+    }
+
+    /// Every chat's id (those with no messages yet too).
+    pub fn chat_ids(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare("SELECT id FROM chats")?;
+        let rows = query.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The newest incoming messages of a chat, as (id, sender): what a read receipt names.
@@ -1536,7 +2107,10 @@ impl Store {
     /// Forgets everything: another account is about to use this store.
     pub fn wipe(&self) -> Result<()> {
         let db = self.db.lock().unwrap();
-        db.execute_batch("DELETE FROM messages; DELETE FROM reactions; DELETE FROM chats; DELETE FROM people; DELETE FROM meta;")?;
+        db.execute_batch(
+            "DELETE FROM messages; DELETE FROM reactions; DELETE FROM chats; DELETE FROM people; DELETE FROM meta;
+             DELETE FROM addresses; DELETE FROM replies;",
+        )?;
         Ok(())
     }
 
@@ -1552,6 +2126,20 @@ impl Store {
             )
             .optional()?;
         Ok((count, oldest))
+    }
+
+    /// The oldest message of a chat we hold, replies left out (but those sent to the chat
+    /// too), as (id, time).
+    pub fn oldest_in_chat(&self, chat: &str) -> Option<(String, i64)> {
+        let db = self.db.lock().unwrap();
+        db.query_row(
+            "SELECT id, ts FROM messages WHERE chat = ?1 AND (parent = '' OR in_chat = 1) ORDER BY ts ASC, id ASC LIMIT 1",
+            params![chat],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten()
     }
 
     /// The oldest message we hold of one thread in a chat (a forum's topic), by number: what
@@ -1645,6 +2233,18 @@ mod tests {
         assert_eq!(store.chat("919000000001@s.whatsapp.net").unwrap().unwrap().name, "You");
         assert_eq!(fallback_name("919999:3@s.whatsapp.net"), "+919999");
         assert_eq!(fallback_name("1234@lid"), "1234");
+    }
+
+    #[test]
+    fn a_thread_with_a_file_is_attached() {
+        let store = Store::in_memory().unwrap();
+        let mail = |chat, id, ts, raw: &'static str| Message { kind: "mail", raw: Some(raw.as_bytes()), ..message(chat, id, "a@b", "A", false, ts, "") };
+        store.add_message(&mail("t1", "m1", 10, r#"{"attachments":[]}"#), false, false).unwrap();
+        store.add_message(&mail("t1", "m2", 11, r#"{"attachments":[["menu.pdf","application/pdf",9]]}"#), false, false).unwrap();
+        store.add_message(&mail("t2", "m3", 12, r#"{"attachments":[]}"#), false, false).unwrap();
+        assert!(store.has_attachments("t1").unwrap());
+        assert!(!store.has_attachments("t2").unwrap());
+        assert!(!store.has_attachments("t3").unwrap());
     }
 
     #[test]
@@ -1964,6 +2564,115 @@ mod tests {
         store.merge_chat("92@s.whatsapp.net", "8@lid").unwrap();
         assert!(store.chat("8@lid").unwrap().is_none());
         assert_eq!(store.name_of("8@lid", "", false), "Bo");
+    }
+
+    #[test]
+    fn a_mail_thread_keeps_its_labels_its_draft_and_a_draft_alone_lists_apart() {
+        let store = Store::in_memory().unwrap();
+        store.add_message(&message("t1", "m1", "asha@example.com", "Asha", false, 10, "Lunch?"), true, true).unwrap();
+        store.set_labels("t1", &["Notes".into(), "Work/Clients".into()]).unwrap();
+        store.set_draft("t1", true, "Friday then").unwrap();
+        let chat = store.chat("t1").unwrap().unwrap();
+        assert_eq!((chat.labels.as_slice(), chat.draft.as_str()), (&["Notes".to_string(), "Work/Clients".to_string()][..], "Friday then"));
+        assert_eq!((store.unread_labelled("Work/Clients"), store.unread_labelled("Work")), (1, 0));
+        store.set_draft("t2", true, "Hello").unwrap();
+        store.describe_chat("t2", true, Some("Plans"), Some(0), None, Some(true)).unwrap();
+        store.set_kind("t2", "mail-draft", false).unwrap();
+        store.set_last("t2", 50, "Draft: Hello").unwrap();
+        assert_eq!(store.chat("t2").unwrap().unwrap().last, "Draft: Hello");
+        assert!(store.archived(10).unwrap().is_empty());
+        assert_eq!(store.chats(10, "").unwrap().len(), 1);
+        assert!(store.reread("t1", "m1", "Lunch on Friday?", b"{}").unwrap());
+        assert_eq!(store.chat("t1").unwrap().unwrap().last, "Asha: Lunch on Friday?");
+        assert!(!store.messages("t1", 0, 10).unwrap()[0].edited);
+        store.set_last("t1", 99, "Draft: Friday then").unwrap();
+        store.refresh_last("t1").unwrap();
+        let chat = store.chat("t1").unwrap().unwrap();
+        assert_eq!((chat.ts, chat.last.as_str()), (10, "Asha: Lunch on Friday?"));
+    }
+
+    #[test]
+    fn replies_stay_under_their_message_and_count_apart() {
+        let store = Store::in_memory().unwrap();
+        store.quiet_groups();
+        let c = "C1";
+        store.add_message(&message(c, "100.1", "U1", "Asha", false, 100, "lunch?"), true, false).unwrap();
+        store.set_person("U2", Some("Ravi Kumar"), None).unwrap();
+        store.set_replies(c, "100.1", 2, 120, &["U2".into(), "U1".into()], Some(true)).unwrap();
+        // a reply: in its replies, not in the chat, and never the chat's unread or last line
+        assert!(store.add_reply(&message(c, "110.1", "U2", "Ravi", false, 110, "yes"), "100.1", false, true, true).unwrap());
+        assert!(!store.add_reply(&message(c, "110.1", "U2", "Ravi", false, 110, "yes"), "100.1", false, true, true).unwrap());
+        let chat = store.chat(c).unwrap().unwrap();
+        assert_eq!((chat.unread, chat.last.as_str()), (0, "Asha: lunch?"));
+        assert_eq!(store.messages(c, 0, 10).unwrap().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["100.1"]);
+        // one sent to the chat too: in both, and it counts there
+        store.add_reply(&message(c, "120.1", "U1", "Asha", false, 120, "where?"), "100.1", true, true, true).unwrap();
+        let shown = store.messages(c, 0, 10).unwrap();
+        assert_eq!(shown.iter().map(|m| (m.id.as_str(), m.in_chat)).collect::<Vec<_>>(), [("100.1", false), ("120.1", true)]);
+        assert_eq!(shown[1].parent, "100.1");
+        assert_eq!(store.chat(c).unwrap().unwrap().unread, 1);
+        let replies = store.replies(c, "100.1", 0, 10).unwrap();
+        assert_eq!(replies.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["110.1", "120.1"]);
+        assert_eq!(store.replies(c, "100.1", 115, 10).unwrap().len(), 1);
+        assert_eq!(store.held_replies(c, "100.1"), 2);
+        // the parent carries their summary, the repliers named
+        let parent = store.message(c, "100.1").unwrap().unwrap();
+        assert_eq!((parent.replies, parent.last_reply, parent.following, parent.unread_replies), (2, 120, true, 2));
+        assert_eq!(parent.repliers, [("Ravi Kumar".to_string(), String::new()), ("~\u{202f}Asha".to_string(), String::new())]);
+        assert_eq!(store.unread_replies(), (2, false));
+        // read elsewhere; then ours reads them
+        store.set_replies_mentioned(c, "100.1").unwrap();
+        assert_eq!(store.unread_replies(), (2, true));
+        store.set_replies_read(c, "100.1", "120.1", 0).unwrap();
+        assert_eq!(store.unread_replies(), (0, false));
+        assert_eq!(store.replies_of(c, "100.1").unwrap().read_ts, "120.1");
+        store.add_reply(&message(c, "130.1", "U2", "Ravi", false, 130, "at 1"), "100.1", false, true, true).unwrap();
+        assert_eq!(store.unread_replies(), (1, false));
+        store.add_reply(&message(c, "140.1", "", "", true, 140, "ok"), "100.1", false, true, true).unwrap();
+        assert_eq!(store.unread_replies(), (0, false));
+        // unfollowed ones don't count, and the followed list puts unread ones first
+        store.add_message(&message(c, "200.1", "U1", "Asha", false, 200, "another"), true, false).unwrap();
+        store.set_replies(c, "200.1", 1, 210, &["U1".into()], None).unwrap();
+        store.add_reply(&message(c, "210.1", "U1", "Asha", false, 210, "x"), "200.1", false, true, true).unwrap();
+        assert_eq!(store.unread_replies(), (0, false));
+        assert_eq!(store.followed_replies(10).unwrap(), [("C1".to_string(), "100.1".to_string())]);
+        store.set_following(c, "200.1", true).unwrap();
+        store.add_reply(&message(c, "220.1", "U1", "Asha", false, 220, "y"), "200.1", false, true, true).unwrap();
+        store.set_replies(c, "100.1", 4, 300, &["U2".into()], None).unwrap();
+        let followed = store.followed_replies(10).unwrap();
+        assert_eq!(followed.iter().map(|(_, p)| p.as_str()).collect::<Vec<_>>(), ["200.1", "100.1"]);
+        assert_eq!(store.newest(c), Some(("200.1".to_string(), 200)));
+        assert_eq!(store.newest_reply(c, "200.1"), Some(("220.1".to_string(), 220)));
+        assert_eq!(store.oldest_in_chat(c), Some(("100.1".to_string(), 100)));
+        store.set_following(c, "200.1", false).unwrap();
+        assert_eq!(store.unread_replies(), (0, false));
+        store.delete_chat(c).unwrap();
+        assert!(store.replies_of(c, "100.1").is_none());
+    }
+
+    #[test]
+    fn a_chats_person_company_and_members_and_a_loud_group() {
+        let store = Store::in_memory().unwrap();
+        store.quiet_groups();
+        store.add_message(&message("D1", "1.0", "U1", "", false, 10, "hi"), false, false).unwrap();
+        store.set_details("D1", Some("U1"), Some("Acme"), None).unwrap();
+        store.add_message(&message("C1", "1.0", "U1", "", false, 10, "hi"), true, true).unwrap();
+        store.set_details("C1", None, None, Some(42)).unwrap();
+        let (dm, channel) = (store.chat("D1").unwrap().unwrap(), store.chat("C1").unwrap().unwrap());
+        assert_eq!((dm.person.as_str(), dm.org.as_str(), dm.members), ("U1", "Acme", 0));
+        assert_eq!((channel.person.as_str(), channel.members, channel.loud), ("", 42, false));
+        assert_eq!(store.unread(), 0);
+        store.set_loud("C1", true).unwrap();
+        assert_eq!(store.unread(), 1);
+        assert!(store.chat("C1").unwrap().unwrap().loud);
+        store.set_mention("C1", true).unwrap();
+        store.set_loud("C1", false).unwrap();
+        assert_eq!(store.unread(), 1);
+        store.set_mention("C1", false).unwrap();
+        assert_eq!((store.unread(), store.chat("C1").unwrap().unwrap().unread), (0, 1));
+        // a search's rows have them too
+        store.set_person("U9", Some("Zed"), None).unwrap();
+        assert_eq!(store.chats(10, "zed").unwrap()[0].person, "");
     }
 
     #[test]

@@ -24,6 +24,25 @@
 //!   Press(chat, message, row, col) -> what the bot answered: one of a message's `buttons`
 //!   Reply(chat, message, text, everyone, files) -> id: a mail's answer, to its sender or to all
 //!   Attachment(chat, message, index) -> file      Original(chat, message) -> file (a mail as sent)
+//!   Folders() -> [(id, name, count)]   ListFolder(folder, limit): a folder's chats (mail: labels too)
+//!   FindChats(query, limit): the service's own search where it has one (Gmail's), else ListChats'
+//!   Label(chat, label, on): a mail thread's label (by name) put on or taken off
+//!   Draft(chat) -> {message, everyone, to, cc, bcc, subject, text, files}: its unsent answer ({} none)
+//!   SaveDraft(chat, message, everyone, to, cc, bcc, subject, text, files) -> chat   DropDraft(chat)
+//!   Compose(to, cc, bcc, subject, text, files, chat) -> chat (a new mail's thread; "" not filed yet)
+//!   People(query, limit) -> [(name, address)]: whom a new mail may go to
+//!   ListReplies(chat, parent, before, limit): a message's replies, oldest first (the message
+//!     itself first once the page reaches the first reply)
+//!   SendReply(chat, parent, text, in_chat) -> id   SendReplyFile(chat, parent, path, caption, in_chat) -> id
+//!   MarkRepliesRead(chat, parent)   Follow(chat, parent, on)   ViewingReplies(chat, parent)
+//!   Reactors(chat, message) -> [(emoji, [names])]
+//!   Workspaces() -> [(id, name, domain, icon file)] while "sign-in"   ChooseWorkspace(id)
+//!   Title, Picture: what the account shows itself as (a workspace's name and icon), "" for the app's
+//!   Watch(people): whose availability is on screen ([] once nothing is)
+//!   Availability(people) -> {person: availability}: what is known of each now
+//!   SetPresence(away)   PauseNotifications(minutes) (0 resumes)   SetStatus(emoji, text, until)
+//!   StatusChoices() -> [(emoji, text, when it clears in words, seconds)]   EmojiFile(name) -> file
+//!   Me: your own name, picture and availability (`Me`), {} for a service without one
 //!
 //!   Progress(chat, message, done, total): bytes of a message's media fetched so far
 //!     (0, 0: the fetch stopped, it failed); the message comes again once it is whole
@@ -32,8 +51,12 @@
 //!   ChatChanged(chat)   Status(chat, message, status)   Deleted(chat, message)
 //!   History(chat): older messages arrived (empty: of many chats)
 //!   Open(chat): a notification was clicked; the shell shows that chat
-//!   Activity(chat, who, what): someone there is "typing", "recording", or stopped ("")
+//!   OpenReplies(chat, parent): it was a reply's (Open(chat) comes first): the shell shows those replies
+//!   Activity(chat, who, what): someone there is "typing", "recording", or stopped ("") (Slack:
+//!     in the chat on screen, or among its replies on screen)
 //!   Presence(chat, online, last_seen): the person of the chat on screen came or went
+//!   Availability(person, availability): someone watched (or a one-to-one chat's person) changed
+//!   A reply comes as Message(chat, reply) with `parent` set, its parent again with the new summary.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -46,7 +69,7 @@ use log::{info, warn};
 use zbus::Connection;
 use zbus::fdo::{self, RequestNameFlags};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{OwnedValue, SerializeDict, Type, Value};
 
 use crate::store::{Chat, Receipt, Shown, Store};
 
@@ -125,6 +148,109 @@ impl Call {
 
 pub type Reply<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
+/// A mail not sent yet: a thread's answer being written, or a new mail.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Draft {
+    /// The mail it answers ("" for a new mail, or the thread's newest from someone else).
+    pub message: String,
+    /// It answers everyone the answered mail went to, not only its sender.
+    pub everyone: bool,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub bcc: Vec<String>,
+    pub subject: String,
+    pub text: String,
+    /// Its attachments, as files.
+    pub files: Vec<String>,
+}
+
+impl Draft {
+    /// Nothing written in it at all: saving it drops it.
+    pub fn is_empty(&self) -> bool {
+        [&self.to, &self.cc, &self.bcc, &self.files].iter().all(|list| list.is_empty())
+            && self.subject.trim().is_empty()
+            && self.text.trim().is_empty()
+    }
+
+    /// As the bus carries it: a dict, empty for none.
+    fn dict(found: Option<Self>) -> HashMap<String, OwnedValue> {
+        let Some(draft) = found else { return HashMap::new() };
+        let fields: [(&str, Value); 8] = [
+            ("message", draft.message.into()),
+            ("everyone", draft.everyone.into()),
+            ("to", draft.to.into()),
+            ("cc", draft.cc.into()),
+            ("bcc", draft.bcc.into()),
+            ("subject", draft.subject.into()),
+            ("text", draft.text.into()),
+            ("files", draft.files.into()),
+        ];
+        fields
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_string(), value.try_into_owned().ok()?)))
+            .collect()
+    }
+}
+
+/// Someone's availability: active or away, notifications paused, in a huddle, and their
+/// custom status. One-to-one chats carry their person's, flat, under the same names.
+#[derive(Debug, Clone, Default, PartialEq, SerializeDict, Type)]
+#[zvariant(signature = "a{sv}")]
+pub struct Availability {
+    /// "active", "away", or "" when not known.
+    pub presence: String,
+    pub paused: bool,
+    pub huddling: bool,
+    /// The custom status's emoji (a character, or ":name:" for the workspace's own, its
+    /// picture in `status_emoji_file`), its words, and when it clears (s; 0 never).
+    pub status_emoji: String,
+    pub status_emoji_file: String,
+    pub status_text: String,
+    pub status_until: i64,
+}
+
+/// Your own availability, as the `Me` property carries it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Me {
+    /// Your name in the account, and your picture as a file ("" until it is fetched).
+    pub name: String,
+    pub picture: String,
+    /// "active" or "away"; "" not known yet.
+    pub presence: String,
+    /// Away because you said so (not for being idle): it stays until you say otherwise.
+    pub away_by_hand: bool,
+    /// Notifications paused until then (s); 0 when they aren't.
+    pub paused_until: i64,
+    /// Your custom status: its emoji (a character, or ":name:" with its picture
+    /// `emoji_file`), its words, and when it clears (s; 0 never).
+    pub emoji: String,
+    pub emoji_file: String,
+    pub text: String,
+    pub until: i64,
+}
+
+impl Me {
+    /// As the bus carries it: a dict, empty for a service without one.
+    fn dict(found: Option<Self>) -> HashMap<String, OwnedValue> {
+        let Some(me) = found else { return HashMap::new() };
+        let fields: [(&str, Value); 9] = [
+            ("name", me.name.into()),
+            ("picture", me.picture.into()),
+            ("presence", me.presence.into()),
+            ("away_by_hand", me.away_by_hand.into()),
+            ("paused_until", me.paused_until.into()),
+            ("emoji", me.emoji.into()),
+            ("emoji_file", me.emoji_file.into()),
+            ("text", me.text.into()),
+            ("until", me.until.into()),
+        ];
+        fields
+            .into_iter()
+            .filter_map(|(key, value)| Some((key.to_string(), value.try_into_owned().ok()?)))
+            .collect()
+    }
+}
+
 /// What only the service itself can do.
 pub trait Backend: Send + Sync + 'static {
     /// Sends a text (answering `reply_to`, a message id, unless empty); returns the new message's id.
@@ -175,9 +301,14 @@ pub trait Backend: Send + Sync + 'static {
     fn folders<'a>(&'a self) -> Reply<'a, Vec<(u32, String, u32)>> {
         Box::pin(async { Ok(Vec::new()) })
     }
-    /// A folder's chats, its pinned ones first, then the newest.
-    fn folder_chats<'a>(&'a self, _folder: u32) -> Reply<'a, Vec<Chat>> {
+    /// A folder's chats (at most `limit`), its pinned ones first, then the newest.
+    fn folder_chats<'a>(&'a self, _folder: u32, _limit: u32) -> Reply<'a, Vec<Chat>> {
         Box::pin(async { Ok(Vec::new()) })
+    }
+    /// Chats the service's own search finds (at most `limit`, the newest first), brought
+    /// into the store; None for a service without one (the store's search answers then).
+    fn find_chats<'a>(&'a self, _query: &'a str, _limit: u32) -> Reply<'a, Option<Vec<Chat>>> {
+        Box::pin(async { Ok(None) })
     }
     /// Signs out for good: the account forgets this device.
     fn logout(&self) -> Reply<'_, ()>;
@@ -203,6 +334,34 @@ pub trait Backend: Send + Sync + 'static {
     fn original<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, String> {
         Box::pin(async { bail!("this service has no mail") })
     }
+    /// Puts one of the account's labels (by name) on every mail of a thread, or takes it off.
+    fn label<'a>(&'a self, _chat: &'a str, _label: &'a str, _on: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no labels") })
+    }
+    /// The thread's unsent answer (or a new mail's draft), its attachments fetched as files.
+    fn draft<'a>(&'a self, _chat: &'a str) -> Reply<'a, Option<Draft>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// Makes or replaces the thread's draft (`chat` empty: a new mail's first save); an
+    /// empty one is dropped. Answers the thread it lives in.
+    fn save_draft<'a>(&'a self, _chat: &'a str, _draft: Draft) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no drafts") })
+    }
+    fn drop_draft<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no drafts") })
+    }
+    /// Sends a new mail (`draft.message` unused), dropping `chat`'s draft; answers the
+    /// thread it went into, empty when the service hasn't filed it yet.
+    fn compose<'a>(&'a self, _draft: Draft, _chat: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service can't write new mail") })
+    }
+    /// Whom a new mail may go to, as (name, address): the ones written to most first.
+    fn people<'a>(&'a self, _query: &'a str, _limit: u32) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// The shell asked for a chat's newest messages: one the store holds only a part of
+    /// can be brought in whole now (the History signal says when).
+    fn listed(&self, _chat: &str) {}
 
     /// Fills in what only the service can tell of a message (a photo's size and preview).
     fn dress(&self, _chat: &str, _message: &mut Shown) {}
@@ -404,6 +563,90 @@ pub trait Backend: Send + Sync + 'static {
     fn mute<'a>(&'a self, _muted: bool) -> Reply<'a, ()> {
         Box::pin(async { bail!("this service has no calls") })
     }
+
+    // Replies: the conversation under one message, kept in the store with its `parent`.
+    /// The messages of a chat the service lists itself (one listing messages kept
+    /// elsewhere: Slack's `~threads`), oldest first as ListMessages answers; None: the
+    /// store's.
+    fn list_messages(&self, _chat: &str, _before: i64, _limit: u32) -> Option<Vec<Shown>> {
+        None
+    }
+    /// The shell asks for a message's replies (up to `before`, s; 0 the newest): ones the
+    /// store doesn't hold yet are fetched before it is read.
+    fn listing_replies<'a>(&'a self, _chat: &'a str, _parent: &'a str, _before: i64) -> Reply<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    /// Sends a text among a message's replies (`in_chat`: to the chat too); its id.
+    fn send_reply<'a>(&'a self, _chat: &'a str, _parent: &'a str, _text: &'a str, _in_chat: bool) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no replies") })
+    }
+    /// Sends a file among a message's replies, with a caption; its id.
+    fn send_reply_file<'a>(
+        &'a self,
+        _chat: &'a str,
+        _parent: &'a str,
+        _path: &'a str,
+        _caption: &'a str,
+        _in_chat: bool,
+    ) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no replies") })
+    }
+    fn mark_replies_read<'a>(&'a self, _chat: &'a str, _parent: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no replies") })
+    }
+    /// Follows a message's replies (they count and notify), or no longer.
+    fn follow<'a>(&'a self, _chat: &'a str, _parent: &'a str, _on: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't follow replies") })
+    }
+    /// The replies on screen right now (`parent` empty: none), beside `viewing`.
+    fn viewing_replies(&self, _chat: &str, _parent: &str) {}
+    /// Who answered a message with each emoji: (emoji, names; yours as "You").
+    fn reactors<'a>(&'a self, _chat: &'a str, _message: &'a str) -> Reply<'a, Vec<(String, Vec<String>)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// While State is "sign-in", the workspaces one could be signed in to: (id, name,
+    /// domain, icon file).
+    fn workspaces<'a>(&'a self) -> Reply<'a, Vec<(String, String, String, String)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn choose_workspace<'a>(&'a self, _id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no workspaces") })
+    }
+
+    // Availability: who is active or away, paused, in a huddle, and custom statuses.
+    /// Fills in what only the service knows of a chat as it is listed (a one-to-one chat's
+    /// person's availability).
+    fn dress_chat(&self, _chat: &mut Chat) {}
+    /// Whose availability is on screen now ([] for nobody's).
+    fn watch(&self, _people: &[String]) {}
+    /// What is known now of each of `people`.
+    fn availability(&self, _people: &[String]) -> HashMap<String, Availability> {
+        HashMap::new()
+    }
+    /// Your own availability; None for a service without one.
+    fn me(&self) -> Option<Me> {
+        None
+    }
+    /// Away by hand, or (false) active again whenever you use the laptop.
+    fn set_presence<'a>(&'a self, _away: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no presence") })
+    }
+    /// Pauses the account's notifications for `minutes`; 0 resumes them.
+    fn pause_notifications<'a>(&'a self, _minutes: u32) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't pause notifications") })
+    }
+    /// Your custom status (both empty: none), cleared at `until` (s; 0 never).
+    fn set_status<'a>(&'a self, _emoji: &'a str, _text: &'a str, _until: i64) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no custom status") })
+    }
+    /// Statuses to pick from: (emoji, text, when it clears in words, seconds; 0 never).
+    fn status_choices<'a>(&'a self) -> Reply<'a, Vec<(String, String, String, i64)>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    /// A custom emoji's picture (":name:" or "name") as a file, "" until it is fetched.
+    fn custom_emoji(&self, _name: &str) -> String {
+        String::new()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -437,6 +680,8 @@ struct Said {
     state: State,
     pairing_code: String,
     account: String,
+    title: String,
+    picture: String,
 }
 
 struct Inbox {
@@ -447,6 +692,12 @@ struct Inbox {
 
 fn failed(e: anyhow::Error) -> fdo::Error {
     fdo::Error::Failed(e.to_string())
+}
+
+/// A chat as it goes to the shell: its picture, and what else only the service knows.
+fn dressed(backend: &dyn Backend, chat: &mut Chat) {
+    chat.picture = backend.picture(&chat.id);
+    backend.dress_chat(chat);
 }
 
 #[zbus::interface(name = "org.mars.Inbox1")]
@@ -460,7 +711,7 @@ impl Inbox {
             chats.insert(0, new);
         }
         for chat in &mut chats {
-            chat.picture = self.backend.picture(&chat.id);
+            dressed(&*self.backend, chat);
         }
         Ok(chats)
     }
@@ -469,7 +720,7 @@ impl Inbox {
     async fn list_archived(&self, limit: u32) -> fdo::Result<Vec<Chat>> {
         let mut chats = self.store.archived(limit).map_err(failed)?;
         for chat in &mut chats {
-            chat.picture = self.backend.picture(&chat.id);
+            dressed(&*self.backend, chat);
         }
         Ok(chats)
     }
@@ -498,13 +749,19 @@ impl Inbox {
     async fn get_chat(&self, chat: &str) -> fdo::Result<Chat> {
         let mut found = self.store.chat(chat).map_err(failed)?.unwrap_or_default();
         if !found.id.is_empty() {
-            found.picture = self.backend.picture(chat);
+            dressed(&*self.backend, &mut found);
         }
         Ok(found)
     }
 
     /// Up to `limit` messages before `before` (seconds; 0 for the newest), oldest first.
     async fn list_messages(&self, chat: &str, before: i64, limit: u32) -> fdo::Result<Vec<Shown>> {
+        if let Some(listed) = self.backend.list_messages(chat, before, limit) {
+            return Ok(listed);
+        }
+        if before <= 0 {
+            self.backend.listed(chat);
+        }
         let mut messages = self.store.messages(chat, before, limit).map_err(failed)?;
         for message in &mut messages {
             self.backend.dress(chat, message);
@@ -715,12 +972,75 @@ impl Inbox {
     }
 
     async fn list_folder(&self, folder: u32, limit: u32) -> fdo::Result<Vec<Chat>> {
-        let mut chats = self.backend.folder_chats(folder).await.map_err(failed)?;
+        let mut chats = self.backend.folder_chats(folder, limit).await.map_err(failed)?;
         chats.truncate(limit as usize);
         for chat in &mut chats {
-            chat.picture = self.backend.picture(&chat.id);
+            dressed(&*self.backend, chat);
         }
         Ok(chats)
+    }
+
+    /// Chats the service's own search finds, the newest first (archived ones too); the
+    /// store's ListChats search where the service has none.
+    async fn find_chats(&self, query: &str, limit: u32) -> fdo::Result<Vec<Chat>> {
+        let limit = limit.min(100);
+        let mut chats = match self.backend.find_chats(query, limit).await.map_err(failed)? {
+            Some(found) => found,
+            None => self.store.chats(limit, query).map_err(failed)?,
+        };
+        for chat in &mut chats {
+            dressed(&*self.backend, chat);
+        }
+        Ok(chats)
+    }
+
+    async fn label(&self, chat: &str, label: &str, on: bool) -> fdo::Result<()> {
+        self.backend.label(chat, label, on).await.map_err(failed)
+    }
+
+    /// The chat's unsent answer; an empty dict for none.
+    async fn draft(&self, chat: &str) -> fdo::Result<HashMap<String, OwnedValue>> {
+        Ok(Draft::dict(self.backend.draft(chat).await.map_err(failed)?))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn save_draft(
+        &self,
+        chat: &str,
+        message: &str,
+        everyone: bool,
+        to: Vec<String>,
+        cc: Vec<String>,
+        bcc: Vec<String>,
+        subject: &str,
+        text: &str,
+        files: Vec<String>,
+    ) -> fdo::Result<String> {
+        let draft = Draft { message: message.into(), everyone, to, cc, bcc, subject: subject.into(), text: text.into(), files };
+        self.backend.save_draft(chat, draft).await.map_err(failed)
+    }
+
+    async fn drop_draft(&self, chat: &str) -> fdo::Result<()> {
+        self.backend.drop_draft(chat).await.map_err(failed)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn compose(
+        &self,
+        to: Vec<String>,
+        cc: Vec<String>,
+        bcc: Vec<String>,
+        subject: &str,
+        text: &str,
+        files: Vec<String>,
+        chat: &str,
+    ) -> fdo::Result<String> {
+        let draft = Draft { to, cc, bcc, subject: subject.into(), text: text.into(), files, ..Draft::default() };
+        self.backend.compose(draft, chat).await.map_err(failed)
+    }
+
+    async fn people(&self, query: &str, limit: u32) -> fdo::Result<Vec<(String, String)>> {
+        self.backend.people(query, limit).await.map_err(failed)
     }
 
     async fn logout(&self) -> fdo::Result<()> {
@@ -783,6 +1103,110 @@ impl Inbox {
         self.backend.mute(muted).await.map_err(failed)
     }
 
+    /// Up to `limit` of a message's replies before `before` (s; 0 for the newest), oldest
+    /// first; the message itself first when the page reaches its first reply.
+    async fn list_replies(&self, chat: &str, parent: &str, before: i64, limit: u32) -> fdo::Result<Vec<Shown>> {
+        if let Err(e) = self.backend.listing_replies(chat, parent, before).await {
+            warn!("fetching the replies to {chat} {parent}: {e:#}");
+        }
+        // (one more than asked for says whether older ones are held: if not, the page
+        // reaches the first reply, and the message itself goes first)
+        let mut replies = self.store.replies(chat, parent, before, limit.saturating_add(1)).map_err(failed)?;
+        if replies.len() > limit as usize {
+            replies.remove(0);
+        } else if let Some(first) = self.store.message(chat, parent).map_err(failed)? {
+            replies.insert(0, first);
+        }
+        for message in &mut replies {
+            self.backend.dress(chat, message);
+        }
+        Ok(replies)
+    }
+
+    async fn send_reply(&self, chat: &str, parent: &str, text: &str, in_chat: bool) -> fdo::Result<String> {
+        self.backend.send_reply(chat, parent, text, in_chat).await.map_err(failed)
+    }
+
+    async fn send_reply_file(&self, chat: &str, parent: &str, path: &str, caption: &str, in_chat: bool) -> fdo::Result<String> {
+        self.backend.send_reply_file(chat, parent, path, caption, in_chat).await.map_err(failed)
+    }
+
+    async fn mark_replies_read(&self, chat: &str, parent: &str) -> fdo::Result<()> {
+        self.backend.mark_replies_read(chat, parent).await.map_err(failed)
+    }
+
+    async fn follow(&self, chat: &str, parent: &str, on: bool) -> fdo::Result<()> {
+        self.backend.follow(chat, parent, on).await.map_err(failed)
+    }
+
+    async fn viewing_replies(&self, chat: &str, parent: &str) {
+        self.backend.viewing_replies(chat, parent);
+    }
+
+    /// Who answered a message with each emoji: [(emoji, [names])].
+    async fn reactors(&self, chat: &str, message: &str) -> fdo::Result<Vec<(String, Vec<String>)>> {
+        self.backend.reactors(chat, message).await.map_err(failed)
+    }
+
+    /// The workspaces one could sign in to: [(id, name, domain, icon file)].
+    async fn workspaces(&self) -> fdo::Result<Vec<(String, String, String, String)>> {
+        self.backend.workspaces().await.map_err(failed)
+    }
+
+    async fn choose_workspace(&self, id: &str) -> fdo::Result<()> {
+        self.backend.choose_workspace(id).await.map_err(failed)
+    }
+
+    async fn watch(&self, people: Vec<String>) {
+        self.backend.watch(&people);
+    }
+
+    /// What is known now of each one's availability: {person: availability}.
+    #[zbus(name = "Availability")]
+    async fn availability_of(&self, people: Vec<String>) -> HashMap<String, Availability> {
+        self.backend.availability(&people)
+    }
+
+    async fn set_presence(&self, away: bool) -> fdo::Result<()> {
+        self.backend.set_presence(away).await.map_err(failed)
+    }
+
+    async fn pause_notifications(&self, minutes: u32) -> fdo::Result<()> {
+        self.backend.pause_notifications(minutes).await.map_err(failed)
+    }
+
+    async fn set_status(&self, emoji: &str, text: &str, until: i64) -> fdo::Result<()> {
+        self.backend.set_status(emoji, text, until).await.map_err(failed)
+    }
+
+    /// Statuses to pick from: [(emoji, text, when it clears in words, seconds)].
+    async fn status_choices(&self) -> fdo::Result<Vec<(String, String, String, i64)>> {
+        self.backend.status_choices().await.map_err(failed)
+    }
+
+    async fn emoji_file(&self, name: &str) -> String {
+        self.backend.custom_emoji(name)
+    }
+
+    /// Your own availability; {} for a service without one.
+    #[zbus(property)]
+    async fn me(&self) -> HashMap<String, OwnedValue> {
+        Me::dict(self.backend.me())
+    }
+
+    /// What the account shows itself as where it isn't just the app (a workspace's name);
+    /// "" for the app's own.
+    #[zbus(property)]
+    async fn title(&self) -> String {
+        self.said.lock().unwrap().title.clone()
+    }
+
+    /// The picture that goes with `Title` (a workspace's icon), as a file; "" for none.
+    #[zbus(property)]
+    async fn picture(&self) -> String {
+        self.said.lock().unwrap().picture.clone()
+    }
+
     #[zbus(property)]
     async fn call(&self) -> HashMap<String, OwnedValue> {
         self.backend.call().dict()
@@ -837,11 +1261,18 @@ impl Inbox {
     #[zbus(signal)]
     async fn open(emitter: &SignalEmitter<'_>, chat: &str) -> zbus::Result<()>;
 
+    /// A notification of a reply was clicked (Open(chat) comes too): the shell shows those replies.
+    #[zbus(signal)]
+    async fn open_replies(emitter: &SignalEmitter<'_>, chat: &str, parent: &str) -> zbus::Result<()>;
+
     #[zbus(signal)]
     async fn activity(emitter: &SignalEmitter<'_>, chat: &str, who: &str, what: &str) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn presence(emitter: &SignalEmitter<'_>, chat: &str, online: bool, last_seen: i64) -> zbus::Result<()>;
+
+    #[zbus(signal, name = "Availability")]
+    async fn availability_changed(emitter: &SignalEmitter<'_>, person: &str, availability: Availability) -> zbus::Result<()>;
 }
 
 /// The service's seat on the bus, and how it announces what happened.
@@ -872,6 +1303,8 @@ impl Bus {
             state: State::Starting,
             pairing_code: String::new(),
             account: String::new(),
+            title: String::new(),
+            picture: String::new(),
         }));
         let inbox = Inbox { store: store.clone(), backend: backend.clone(), said: said.clone() };
         let bus = zbus::connection::Builder::session()?.serve_at(PATH, inbox)?.build().await?;
@@ -921,6 +1354,24 @@ impl Bus {
         tell!(self, |inbox| inbox.get().await.account_changed(inbox.signal_emitter()).await);
     }
 
+    /// What the account shows itself as (a workspace's name), and its picture as a file.
+    pub async fn set_title(&self, title: &str, picture: &str) {
+        {
+            let mut said = self.said.lock().unwrap();
+            if said.title == title && said.picture == picture {
+                return;
+            }
+            said.title = title.to_string();
+            said.picture = picture.to_string();
+        }
+        tell!(self, |inbox| {
+            let it = inbox.get().await;
+            it.title_changed(inbox.signal_emitter()).await?;
+            it.picture_changed(inbox.signal_emitter()).await
+        });
+    }
+
+
     /// A message was added to `chat`: say so, and say what the chat looks like now.
     pub async fn message(&self, chat: &str, mut message: Shown) {
         self.backend.dress(chat, &mut message);
@@ -938,7 +1389,7 @@ impl Bus {
         let Ok(Some(mut row)) = self.store.chat(chat) else {
             return self.unread_changed().await;
         };
-        row.picture = self.backend.picture(chat);
+        dressed(&*self.backend, &mut row);
         tell!(self, |inbox| {
             Inbox::chat_changed(inbox.signal_emitter(), row).await?;
             inbox.get().await.unread_changed(inbox.signal_emitter()).await
@@ -988,8 +1439,23 @@ impl Bus {
         tell!(self, |inbox| Inbox::presence(inbox.signal_emitter(), chat, online, last_seen).await);
     }
 
+    /// Someone's availability changed.
+    pub async fn availability(&self, person: &str, availability: Availability) {
+        tell!(self, |inbox| Inbox::availability_changed(inbox.signal_emitter(), person, availability).await);
+    }
+
+    /// Your own availability changed.
+    pub async fn me_changed(&self) {
+        tell!(self, |inbox| inbox.get().await.me_changed(inbox.signal_emitter()).await);
+    }
+
     /// Ask whatever shows the inbox to show this chat.
     pub async fn open(&self, chat: &str) {
         tell!(self, |inbox| Inbox::open(inbox.signal_emitter(), chat).await);
+    }
+
+    /// Ask it to show a message's replies (after `open` of their chat).
+    pub async fn open_replies(&self, chat: &str, parent: &str) {
+        tell!(self, |inbox| Inbox::open_replies(inbox.signal_emitter(), chat, parent).await);
     }
 }

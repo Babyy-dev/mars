@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# One binary, one process per account: `mars-inbox whatsapp`, `telegram`, `gmail`.
+# One binary, one process per account: `mars-inbox whatsapp`, `telegram`, `gmail`, `slack`.
 [dependencies]
 anyhow = "1"
 log = "0.4"
@@ -15,7 +15,7 @@ serde = { version = "1", features = ["derive"] }
 # reading PipeWire's graph (pw-dump) for the camera; the version whatsapp-rust already builds
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 # Same version and features as whatsapp-rust uses, so it is one copy in the binary.
 ureq = { version = "3.3", default-features = false, features = ["rustls"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
@@ -45,6 +45,11 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "s
 ammonia = "4"
 # the date an answer quotes, in local time
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# Slack's live socket: the version and features whatsapp-rust already builds, so it is one copy
+tokio-websockets = { version = "0.13.3", features = ["client", "rustls-bring-your-own-connector", "rand", "ring"] }
+# whether you are at the laptop (ext-idle-notify-v1), so Slack shows you active only then
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [profile.release]
 opt-level = "s"
