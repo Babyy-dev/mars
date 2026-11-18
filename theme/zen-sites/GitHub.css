@@ -1,0 +1,513 @@
+/* GitHub in the scheme's colors, whatever the site's own light or dark setting. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/github),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document regexp("https:\/\/github\.com(?!(\/home$|\/features($|\/.*)|\/organizations\/plan)).*$"), domain("gist.github.com"), domain("docs.github.com"), domain("viewscreen.githubusercontent.com") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-comment: {{comment}};
+    --mars-accent: {{accent}};
+    --mars-accent-alt: {{accent_alt}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-orange: {{orange}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-teal: {{teal}};
+    --mars-purple: {{purple}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-faint: {{faint}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  [data-color-mode] {
+    color-scheme: dark !important;
+    accent-color: var(--mars-accent) !important;
+    color: var(--mars-fg) !important;
+    --color-social-reaction-bg-reacted-hover: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --color-notifications-button-hover-bg: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --color-workflow-card-header-shadow: rgba(27, 31, 35, 0.04) !important;
+    --color-icon-directory: var(--fgColor-muted, var(--color-fg-muted)) !important;
+    --color-calendar-halloween-graph-day-L1-bg: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --color-calendar-halloween-graph-day-L2-bg: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --color-calendar-halloween-graph-day-L3-bg: color-mix(in srgb, var(--mars-accent) 80%, transparent) !important;
+    --color-calendar-halloween-graph-day-L4-bg: var(--mars-accent) !important;
+    --color-calendar-winter-graph-day-L1-bg: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --color-calendar-winter-graph-day-L2-bg: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --color-calendar-winter-graph-day-L3-bg: color-mix(in srgb, var(--mars-accent) 80%, transparent) !important;
+    --color-calendar-winter-graph-day-L4-bg: var(--mars-accent) !important;
+    --color-calendar-graph-day-bg: var(--mars-bg-alt) !important;
+    --color-calendar-graph-day-border: transparent !important;
+    --color-calendar-graph-day-L1-bg: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --color-calendar-graph-day-L2-bg: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --color-calendar-graph-day-L3-bg: color-mix(in srgb, var(--mars-accent) 80%, transparent) !important;
+    --color-calendar-graph-day-L4-bg: var(--mars-accent) !important;
+    --color-calendar-graph-day-L2-border: transparent !important;
+    --color-calendar-graph-day-L3-border: transparent !important;
+    --color-calendar-graph-day-L4-border: transparent !important;
+    --contribution-default-bgColor-0: color-mix(in srgb, var(--mars-accent) 10%, transparent) !important;
+    --contribution-default-bgColor-1: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --contribution-default-bgColor-2: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --contribution-default-bgColor-3: color-mix(in srgb, var(--mars-accent) 80%, transparent) !important;
+    --contribution-default-bgColor-4: var(--mars-accent) !important;
+    --color-user-mention-fg: var(--mars-accent) !important;
+    --color-user-mention-bg: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --color-dashboard-feed-bg: var(--color-scale-gray-9) !important;
+    --color-mktg-btn-shadow-outline: rgba(255, 255, 255, 0.25) 0 0 0 1px inset !important;
+    --color-marketing-icon-secondary: var(--color-scale-blue-5) !important;
+    --color-project-header-bg: var(--color-scale-gray-9) !important;
+    --color-project-sidebar-bg: var(--color-scale-gray-8) !important;
+    --color-project-gradient-in: var(--color-scale-gray-8) !important;
+    --color-project-gradient-out: rgba(22, 27, 34, 0) !important;
+    --color-diff-blob-selected-line-highlight-mix-blend-mode: screen !important;
+    --topicTag-borderColor: #0000 !important;
+    --highlight-neutral-bgColor: color-mix(in srgb, var(--mars-yellow) 30%, transparent) !important;
+    --page-header-bgColor: var(--mars-bg-deepest) !important;
+    --diffBlob-additionNum-bgColor: color-mix(in srgb, var(--mars-green) 30%, transparent) !important;
+    --diffBlob-additionNum-fgColor: var(--mars-fg) !important;
+    --diffBlob-additionLine-bgColor: color-mix(in srgb, var(--mars-green) 15%, transparent) !important;
+    --diffBlob-additionWord-bgColor: color-mix(in srgb, var(--mars-green) 30%, transparent) !important;
+    --diffBlob-additionWord-fgColor: var(--mars-fg) !important;
+    --diffBlob-deletionNum-bgColor: color-mix(in srgb, var(--mars-red) 30%, transparent) !important;
+    --diffBlob-deletionNum-fgColor: var(--mars-fg) !important;
+    --diffBlob-deletionLine-bgColor: color-mix(in srgb, var(--mars-red) 15%, transparent) !important;
+    --diffBlob-deletionWord-bgColor: color-mix(in srgb, var(--mars-red) 30%, transparent) !important;
+    --diffBlob-deletionWord-fgColor: var(--mars-fg) !important;
+    --diffBlob-hunkNum-bgColor-rest: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --diffBlob-hunkNum-bgColor-hover: color-mix(in srgb, var(--mars-accent) 75%, transparent) !important;
+    --diffBlob-hunkLine-bgColor: color-mix(in srgb, var(--mars-accent) 25%, transparent) !important;
+    --diffBlob-expander-iconColor: var(--mars-fg-3) !important;
+    --diffBlob-emptyNum-bgColor: var(--mars-bg-deep) !important;
+    --diffBlob-emptyLine-bgColor: var(--mars-bg-deep) !important;
+    --codeMirror-fgColor: var(--mars-fg) !important;
+    --codeMirror-bgColor: var(--mars-bg) !important;
+    --codeMirror-gutters-bgColor: var(--mars-bg) !important;
+    --codeMirror-gutterMarker-fgColor-default: var(--mars-bg) !important;
+    --codeMirror-gutterMarker-fgColor-muted: var(--mars-faint) !important;
+    --codeMirror-lineNumber-fgColor: var(--mars-comment) !important;
+    --codeMirror-cursor-fgColor: var(--mars-fg) !important;
+    --codeMirror-selection-bgColor: #388bfd66 !important;
+    --codeMirror-activeline-bgColor: #6e768166 !important;
+    --codeMirror-matchingBracket-fgColor: var(--mars-fg) !important;
+    --codeMirror-lines-bgColor: var(--mars-bg) !important;
+    --codeMirror-syntax-fgColor-comment: var(--mars-fg-4) !important;
+    --codeMirror-syntax-fgColor-constant: var(--mars-accent-dim) !important;
+    --codeMirror-syntax-fgColor-entity: var(--mars-accent-dim) !important;
+    --codeMirror-syntax-fgColor-keyword: var(--mars-purple) !important;
+    --codeMirror-syntax-fgColor-storage: var(--mars-orange) !important;
+    --codeMirror-syntax-fgColor-string: var(--mars-green) !important;
+    --codeMirror-syntax-fgColor-support: #79c0ff !important;
+    --codeMirror-syntax-fgColor-variable: var(--mars-orange) !important;
+    --header-fgColor-default: var(--mars-fg) !important;
+    --header-fgColor-logo: var(--mars-fg) !important;
+    --header-bgColor: var(--mars-bg-deepest) !important;
+    --header-borderColor-divider: #8b949e !important;
+    --headerSearch-bgColor: var(--mars-bg-deep) !important;
+    --headerSearch-borderColor: var(--mars-bg-alt) !important;
+    --avatar-bgColor: color-mix(in srgb, var(--mars-fg) 26%, transparent) !important;
+    --avatar-borderColor: var(--mars-bg-alt) !important;
+    --avatar-shadow: 0px 0px 0px 2px #0d1117 !important;
+    --avatarStack-fade-bgColor-default: var(--mars-surface) !important;
+    --avatarStack-fade-bgColor-muted: #21262d !important;
+    --control-bgColor-rest: var(--mars-red) !important;
+    --control-bgColor-hover: #292e36 !important;
+    --control-bgColor-active: var(--mars-surface) !important;
+    --control-bgColor-disabled: color-mix(in srgb, var(--mars-bg-deep) 60%, transparent) !important;
+    --control-bgColor-selected: #161b22 !important;
+    --control-fgColor-rest: var(--mars-fg) !important;
+    --control-fgColor-placeholder: #484f58 !important;
+    --control-fgColor-disabled: color-mix(in srgb, var(--mars-fg-3) 70%, transparent) !important;
+    --control-borderColor-rest: var(--mars-surface) !important;
+    --control-borderColor-emphasis: #666e79 !important;
+    --control-borderColor-disabled: color-mix(in srgb, var(--mars-surface) 75%, transparent) !important;
+    --control-borderColor-selected: #f0f6fc !important;
+    --control-borderColor-success: var(--mars-green) !important;
+    --control-borderColor-danger: var(--mars-red) !important;
+    --control-borderColor-warning: var(--mars-yellow) !important;
+    --control-iconColor-rest: #848d97 !important;
+    --control-transparent-bgColor-rest: #0000 !important;
+    --control-transparent-bgColor-hover: color-mix(in srgb, var(--mars-overlay) 20%, transparent) !important;
+    --control-transparent-bgColor-active: color-mix(in srgb, var(--mars-faint) 50%, transparent) !important;
+    --control-transparent-bgColor-disabled: #21262db3 !important;
+    --control-transparent-bgColor-selected: #b1bac414 !important;
+    --control-transparent-borderColor-rest: #0000 !important;
+    --control-transparent-borderColor-hover: #0000 !important;
+    --control-transparent-borderColor-active: #0000 !important;
+    --control-danger-fgColor-rest: var(--mars-red) !important;
+    --control-danger-fgColor-hover: var(--mars-bg-deepest) !important;
+    --control-danger-bgColor-hover: color-mix(in srgb, var(--mars-red) 80%, transparent) !important;
+    --control-danger-bgColor-active: var(--mars-red) !important;
+    --control-checked-bgColor-rest: var(--mars-accent) !important;
+    --control-checked-bgColor-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --control-checked-bgColor-active: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --control-checked-bgColor-disabled: #6e7681 !important;
+    --control-checked-fgColor-rest: var(--mars-bg-deepest) !important;
+    --control-checked-fgColor-disabled: #010409 !important;
+    --control-checked-borderColor-rest: var(--mars-accent) !important;
+    --control-checked-borderColor-hover: var(--mars-accent) !important;
+    --control-checked-borderColor-active: var(--mars-accent) !important;
+    --control-checked-borderColor-disabled: var(--mars-bg-alt) !important;
+    --controlTrack-bgColor-rest: var(--mars-bg-alt) !important;
+    --controlTrack-bgColor-hover: var(--mars-surface) !important;
+    --controlTrack-bgColor-active: var(--mars-overlay) !important;
+    --controlTrack-bgColor-disabled: #6e7681 !important;
+    --controlTrack-fgColor-rest: #848d97 !important;
+    --controlTrack-fgColor-disabled: var(--mars-fg) !important;
+    --controlTrack-borderColor-rest: #0000 !important;
+    --controlTrack-borderColor-disabled: #6e7681 !important;
+    --controlKnob-bgColor-rest: var(--mars-bg) !important;
+    --controlKnob-bgColor-disabled: #21262db3 !important;
+    --controlKnob-bgColor-checked: var(--mars-fg) !important;
+    --controlKnob-borderColor-rest: var(--mars-overlay) !important;
+    --controlKnob-borderColor-disabled: #21262db3 !important;
+    --controlKnob-borderColor-checked: var(--mars-accent-dim) !important;
+    --button-default-fgColor-rest: var(--mars-fg) !important;
+    --button-default-bgColor-rest: var(--mars-bg-alt) !important;
+    --button-default-bgColor-hover: var(--mars-surface) !important;
+    --button-default-bgColor-active: var(--mars-overlay) !important;
+    --button-default-bgColor-selected: var(--mars-overlay) !important;
+    --button-default-bgColor-disabled: color-mix(in srgb, var(--mars-bg-alt) 70%, transparent) !important;
+    --button-default-borderColor-rest: var(--mars-surface) !important;
+    --button-default-borderColor-hover: var(--mars-surface) !important;
+    --button-default-borderColor-active: var(--mars-surface) !important;
+    --button-default-borderColor-disabled: color-mix(in srgb, var(--mars-bg-alt) 70%, transparent) !important;
+    --button-default-shadow-resting: 0px 0px 0px 0px #000 !important;
+    --button-primary-fgColor-rest: var(--mars-bg) !important;
+    --button-primary-fgColor-disabled: color-mix(in srgb, var(--mars-bg) 60%, transparent) !important;
+    --button-primary-iconColor-rest: var(--mars-bg) !important;
+    --button-primary-bgColor-rest: var(--mars-green) !important;
+    --button-primary-bgColor-hover: color-mix(in srgb, var(--mars-green) 90%, white) !important;
+    --button-primary-bgColor-active: var(--mars-green) !important;
+    --button-primary-bgColor-disabled: color-mix(in srgb, var(--mars-green) 70%, transparent) !important;
+    --button-primary-borderColor-rest: var(--mars-green) !important;
+    --button-primary-borderColor-hover: var(--mars-green) !important;
+    --button-primary-borderColor-active: var(--mars-green) !important;
+    --button-primary-borderColor-disabled: color-mix(in srgb, var(--mars-green) 70%, transparent) !important;
+    --button-primary-shadow-selected: 0px 0px 0px 0px #000 !important;
+    --button-invisible-fgColor-rest: var(--mars-fg) !important;
+    --button-invisible-fgColor-hover: color-mix(in srgb, var(--mars-accent) 80%, white) !important;
+    --button-invisible-fgColor-disabled: #6e7681 !important;
+    --button-invisible-iconColor-rest: var(--mars-fg-4) !important;
+    --button-invisible-iconColor-hover: #e6edf3 !important;
+    --button-invisible-iconColor-disabled: #6e7681 !important;
+    --button-invisible-bgColor-rest: #0000 !important;
+    --button-invisible-bgColor-hover: #b1bac41f !important;
+    --button-invisible-bgColor-active: #b1bac433 !important;
+    --button-invisible-bgColor-disabled: color-mix(in srgb, var(--mars-surface) 70%, transparent) !important;
+    --button-invisible-borderColor-rest: #0000 !important;
+    --button-invisible-borderColor-hover: #0000 !important;
+    --button-invisible-borderColor-disabled: color-mix(in srgb, var(--mars-surface) 70%, transparent) !important;
+    --button-outline-fgColor-rest: color-mix(in srgb, var(--mars-fg-3) 78%, white) !important;
+    --button-outline-fgColor-hover: #58a6ff !important;
+    --button-outline-fgColor-active: var(--mars-fg) !important;
+    --button-outline-fgColor-disabled: #4493f880 !important;
+    --button-outline-bgColor-rest: #f0f6fc !important;
+    --button-outline-bgColor-hover: var(--mars-surface) !important;
+    --button-outline-bgColor-active: #0d419d !important;
+    --button-outline-bgColor-disabled: #0d1117 !important;
+    --button-outline-borderColor-hover: #f0f6fc1a !important;
+    --button-outline-borderColor-selected: #f0f6fc1a !important;
+    --button-outline-shadow-selected: 0px 0px 0px 0px #000 !important;
+    --button-danger-fgColor-rest: var(--mars-red) !important;
+    --button-danger-fgColor-hover: var(--mars-bg) !important;
+    --button-danger-fgColor-active: var(--mars-bg) !important;
+    --button-danger-fgColor-disabled: color-mix(in srgb, var(--mars-red) 50%, transparent) !important;
+    --button-danger-iconColor-rest: var(--mars-red) !important;
+    --button-danger-iconColor-hover: var(--mars-bg-deepest) !important;
+    --button-danger-bgColor-rest: var(--mars-bg-alt) !important;
+    --button-danger-bgColor-hover: var(--mars-red) !important;
+    --button-danger-bgColor-active: color-mix(in srgb, var(--mars-red) 90%, black) !important;
+    --button-danger-bgColor-disabled: var(--mars-bg) !important;
+    --button-danger-borderColor-rest: var(--mars-surface) !important;
+    --button-danger-borderColor-hover: var(--mars-red) !important;
+    --button-danger-borderColor-active: color-mix(in srgb, var(--mars-red) 90%, black) !important;
+    --button-danger-shadow-selected: 0px 0px 0px 0px #000 !important;
+    --button-inactive-fgColor: #8b949e !important;
+    --button-inactive-bgColor: #21262d !important;
+    --button-star-iconColor: var(--mars-yellow) !important;
+    --buttonCounter-default-bgColor-rest: var(--mars-surface) !important;
+    --buttonCounter-invisible-bgColor-rest: var(--mars-surface) !important;
+    --buttonCounter-primary-bgColor-rest: #04260f33 !important;
+    --buttonCounter-outline-bgColor-rest: #051d4d33 !important;
+    --buttonCounter-outline-bgColor-hover: #051d4d33 !important;
+    --buttonCounter-outline-bgColor-disabled: #1f6feb0d !important;
+    --buttonCounter-outline-fgColor-rest: color-mix(in srgb, var(--mars-fg-3) 78%, white) !important;
+    --buttonCounter-outline-fgColor-hover: #58a6ff !important;
+    --buttonCounter-outline-fgColor-disabled: #4493f880 !important;
+    --buttonCounter-danger-bgColor-hover: color-mix(in srgb, var(--mars-fg) 20%, transparent) !important;
+    --buttonCounter-danger-bgColor-disabled: #da36330d !important;
+    --buttonCounter-danger-bgColor-rest: #49020233 !important;
+    --buttonCounter-danger-fgColor-rest: var(--mars-red) !important;
+    --buttonCounter-danger-fgColor-hover: var(--mars-fg) !important;
+    --buttonCounter-danger-fgColor-disabled: color-mix(in srgb, var(--mars-red) 50%, transparent) !important;
+    --focus-outlineColor: var(--mars-accent) !important;
+    --menu-bgColor-active: var(--mars-bg-deep) !important;
+    --overlay-bgColor: var(--mars-bg) !important;
+    --overlay-borderColor: var(--mars-bg-alt) !important;
+    --overlay-backdrop-bgColor: #161b2266 !important;
+    --selectMenu-borderColor: #484f58 !important;
+    --selectMenu-bgColor-active: #0c2d6b !important;
+    --sideNav-bgColor-selected: #21262d !important;
+    --skeletonLoader-bgColor: #161b22 !important;
+    --timelineBadge-bgColor: var(--mars-bg-deep) !important;
+    --treeViewItem-leadingVisual-iconColor-rest: var(--mars-fg-3) !important;
+    --underlineNav-borderColor-active: var(--mars-accent) !important;
+    --underlineNav-borderColor-hover: #6e768166 !important;
+    --underlineNav-iconColor-rest: #848d97 !important;
+    --selection-bgColor: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --reactionButton-selected-bgColor-rest: color-mix(in srgb, var(--mars-accent) 20%, transparent) !important;
+    --reactionButton-selected-bgColor-hover: color-mix(in srgb, var(--mars-accent) 35%, transparent) !important;
+    --reactionButton-selected-fgColor-rest: var(--mars-accent) !important;
+    --reactionButton-selected-fgColor-hover: var(--mars-accent) !important;
+    --fgColor-default: var(--mars-fg) !important;
+    --fgColor-muted: var(--mars-fg-2) !important;
+    --fgColor-onEmphasis: var(--mars-bg) !important;
+    --fgColor-white: var(--mars-fg) !important;
+    --fgColor-disabled: var(--mars-overlay) !important;
+    --fgColor-link: var(--mars-accent) !important;
+    --fgColor-neutral: var(--mars-fg-2) !important;
+    --fgColor-accent: var(--mars-accent) !important;
+    --fgColor-success: var(--mars-green) !important;
+    --fgColor-attention: var(--mars-yellow) !important;
+    --fgColor-severe: var(--mars-orange) !important;
+    --fgColor-danger: var(--mars-red) !important;
+    --fgColor-open: var(--mars-green) !important;
+    --fgColor-closed: var(--mars-red) !important;
+    --fgColor-done: var(--mars-purple) !important;
+    --fgColor-sponsors: var(--mars-purple) !important;
+    --bgColor-default: var(--mars-bg) !important;
+    --bgColor-muted: var(--mars-bg-deep) !important;
+    --bgColor-inset: var(--mars-bg-deepest) !important;
+    --bgColor-emphasis: var(--mars-fg-4) !important;
+    --bgColor-inverse: var(--mars-fg) !important;
+    --bgColor-disabled: #21262db3 !important;
+    --bgColor-transparent: #0000 !important;
+    --bgColor-neutral-muted: color-mix(in srgb, var(--mars-bg-alt) 40%, transparent) !important;
+    --bgColor-neutral-emphasis: var(--mars-fg-3) !important;
+    --bgColor-accent-muted: color-mix(in srgb, var(--mars-accent) 20%, transparent) !important;
+    --bgColor-accent-emphasis: var(--mars-accent) !important;
+    --bgColor-success-muted: #2ea04326 !important;
+    --bgColor-success-emphasis: var(--mars-green) !important;
+    --bgColor-attention-muted: color-mix(in srgb, var(--mars-yellow) 15%, transparent) !important;
+    --bgColor-attention-emphasis: var(--mars-yellow) !important;
+    --bgColor-severe-muted: color-mix(in srgb, var(--mars-orange) 26%, transparent) !important;
+    --bgColor-severe-emphasis: var(--mars-orange) !important;
+    --bgColor-danger-muted: color-mix(in srgb, var(--mars-red) 26%, transparent) !important;
+    --bgColor-danger-emphasis: var(--mars-red) !important;
+    --bgColor-open-muted: #2ea0431a !important;
+    --bgColor-open-emphasis: var(--mars-green) !important;
+    --bgColor-closed-muted: color-mix(in srgb, var(--mars-red) 15%, transparent) !important;
+    --bgColor-closed-emphasis: var(--mars-red) !important;
+    --bgColor-done-muted: #a371f726 !important;
+    --bgColor-done-emphasis: var(--mars-purple) !important;
+    --bgColor-sponsors-muted: #db61a21a !important;
+    --bgColor-sponsors-emphasis: var(--mars-purple) !important;
+    --borderColor-default: var(--mars-surface) !important;
+    --borderColor-muted: var(--mars-bg-alt) !important;
+    --borderColor-emphasis: #484f58 !important;
+    --borderColor-disabled: #21262db3 !important;
+    --borderColor-transparent: #0000 !important;
+    --borderColor-neutral-muted: #6e768166 !important;
+    --borderColor-neutral-emphasis: #6e7681 !important;
+    --borderColor-accent-muted: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --borderColor-accent-emphasis: var(--mars-accent) !important;
+    --borderColor-success-muted: color-mix(in srgb, var(--mars-green) 90%, black) !important;
+    --borderColor-success-emphasis: var(--mars-green) !important;
+    --borderColor-attention-muted: color-mix(in srgb, var(--mars-orange) 30%, transparent) !important;
+    --borderColor-attention-emphasis: var(--mars-orange) !important;
+    --borderColor-severe-muted: var(--mars-orange) !important;
+    --borderColor-severe-emphasis: #bd561d !important;
+    --borderColor-danger-muted: var(--mars-red) !important;
+    --borderColor-danger-emphasis: var(--mars-red) !important;
+    --borderColor-open-muted: color-mix(in srgb, var(--mars-green) 90%, black) !important;
+    --borderColor-open-emphasis: var(--mars-green) !important;
+    --borderColor-closed-muted: var(--mars-red) !important;
+    --borderColor-closed-emphasis: var(--mars-red) !important;
+    --borderColor-done-muted: var(--mars-accent-alt) !important;
+    --borderColor-done-emphasis: var(--mars-purple) !important;
+    --borderColor-sponsors-muted: #db61a266 !important;
+    --borderColor-sponsors-emphasis: var(--mars-purple) !important;
+    --color-ansi-black: var(--mars-surface) !important;
+    --color-ansi-black-bright: var(--mars-overlay) !important;
+    --color-ansi-gray: var(--mars-overlay) !important;
+    --color-ansi-white: var(--mars-fg-2) !important;
+    --color-ansi-white-bright: var(--mars-fg-3) !important;
+    --color-ansi-red: var(--mars-red) !important;
+    --color-ansi-red-bright: var(--mars-red) !important;
+    --color-ansi-green: var(--mars-green) !important;
+    --color-ansi-green-bright: var(--mars-green) !important;
+    --color-ansi-yellow: var(--mars-yellow) !important;
+    --color-ansi-yellow-bright: var(--mars-yellow) !important;
+    --color-ansi-blue: var(--mars-accent-dim) !important;
+    --color-ansi-blue-bright: var(--mars-accent-dim) !important;
+    --color-ansi-magenta: var(--mars-purple) !important;
+    --color-ansi-magenta-bright: var(--mars-purple) !important;
+    --color-ansi-cyan: var(--mars-teal) !important;
+    --color-ansi-cyan-bright: var(--mars-teal) !important;
+    --color-prettylights-syntax-comment: var(--mars-fg-4) !important;
+    --color-prettylights-syntax-constant: var(--mars-accent-dim) !important;
+    --color-prettylights-syntax-constant-other-reference-link: var(--mars-accent-dim) !important;
+    --color-prettylights-syntax-entity: var(--mars-accent-dim) !important;
+    --color-prettylights-syntax-storage-modifier-import: var(--mars-orange) !important;
+    --color-prettylights-syntax-entity-tag: var(--mars-accent-dim) !important;
+    --color-prettylights-syntax-keyword: var(--mars-purple) !important;
+    --color-prettylights-syntax-string: var(--mars-green) !important;
+    --color-prettylights-syntax-variable: var(--mars-orange) !important;
+    --color-prettylights-syntax-invalid-illegal-text: var(--mars-red) !important;
+    --color-prettylights-syntax-invalid-illegal-bg: color-mix(in srgb, var(--mars-red) 15%, transparent) !important;
+    --color-prettylights-syntax-markup-heading: var(--mars-red) !important;
+    --color-prettylights-syntax-markup-italic: var(--mars-yellow) !important;
+    --color-prettylights-syntax-markup-bold: var(--mars-yellow) !important;
+    --color-prettylights-syntax-markup-deleted-text: var(--mars-fg) !important;
+    --color-prettylights-syntax-markup-deleted-bg: color-mix(in srgb, var(--mars-red) 40%, transparent) !important;
+    --color-prettylights-syntax-markup-inserted-text: var(--mars-fg) !important;
+    --color-prettylights-syntax-markup-inserted-bg: color-mix(in srgb, var(--mars-green) 40%, transparent) !important;
+    --color-prettylights-syntax-markup-changed-text: var(--mars-fg) !important;
+    --color-prettylights-syntax-markup-changed-bg: color-mix(in srgb, var(--mars-yellow) 40%, transparent) !important;
+    --color-prettylights-syntax-markup-ignored-text: var(--mars-fg) !important;
+    --bgColor-white: var(--mars-bg) !important;
+    --color-scale-white: var(--mars-bg) !important;
+    --color-scale-gray-3: var(--mars-fg-4) !important;
+    --color-scale-gray-5: var(--mars-faint) !important;
+    --color-scale-gray-6: var(--mars-surface) !important;
+    --color-scale-gray-7: var(--mars-surface) !important;
+    --color-scale-blue-2: var(--mars-accent) !important;
+    --color-scale-blue-5: var(--mars-accent-dim) !important;
+    --color-scale-green-3: var(--mars-green) !important;
+    --color-scale-green-4: var(--mars-green) !important;
+    --color-scale-yellow-3: var(--mars-orange) !important;
+    --color-scale-orange-4: var(--mars-orange) !important;
+    --color-scale-red-4: var(--mars-red) !important;
+    --shadow-inset: inset 0px 1px 0px 0px var(--mars-bg-deepest) !important;
+    --shadow-resting-xsmall: 0px 1px 0px 0px var(--mars-bg-deepest) !important;
+    --shadow-resting-small: 0px 1px 0px 0px var(--mars-bg-deepest), 0px 1px 3px 0px var(--mars-bg-deepest) !important;
+    --shadow-resting-medium: 0px 3px 6px 0px var(--mars-bg-deepest) !important;
+    --shadow-floating-small: 0px 0px 0px 1px var(--mars-bg), 0px 6px 12px -3px var(--mars-bg-deepest), 0px 6px 18px 0px var(--mars-bg-deepest) !important;
+    --shadow-floating-medium: 0px 0px 0px 1px var(--mars-bg-alt), 0px 8px 16px -4px var(--mars-bg-deepest), 0px 4px 32px -4px var(--mars-bg-deepest), 0px 24px 48px -12px var(--mars-bg-deepest), 0px 48px 96px -24px var(--mars-bg-deepest) !important;
+    --shadow-floating-large: 0px 0px 0px 1px var(--mars-bg-alt), 0px 24px 48px 0px #010409 !important;
+    --shadow-floating-xlarge: 0px 0px 0px 1px var(--mars-bg-alt), 0px 32px 64px 0px #010409 !important;
+    --shadow-floating-legacy: 0px 6px 12px -3px var(--mars-bg-deepest), 0px 6px 18px 0px var(--mars-bg-deepest) !important;
+    --outline-focus: var(--mars-accent-dim) solid 2px !important;
+    --data-blue-color-emphasis: var(--mars-accent) !important;
+    --data-red-color-emphasis: var(--mars-red) !important;
+    --data-green-color-emphasis: var(--mars-green) !important;
+    --display-green-fgColor: var(--mars-green) !important;
+    --display-teal-fgColor: var(--mars-teal) !important;
+    --display-purple-fgColor: var(--mars-purple) !important;
+    --display-blue-fgColor: var(--mars-accent-dim) !important;
+    --display-pink-fgColor: var(--mars-purple) !important;
+    --display-gray-fgColor: var(--mars-fg-3) !important;
+    --color-fg-default: var(--mars-fg) !important;
+    --color-canvas-default: var(--mars-bg) !important;
+    --color-canvas-subtle: var(--mars-bg-deep) !important;
+    --tooltip-fgColor: var(--mars-bg) !important;
+    --tooltip-bgColor: var(--mars-fg-4) !important;
+    --rgh-heat-color: var(--mars-orange) !important;
+  }
+  [data-color-mode] ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  [data-color-mode] input::placeholder,
+  [data-color-mode] textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  [data-color-mode] .cm-placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  [data-color-mode] .feed-item-content a code,
+  [data-color-mode] .feed-item-content a tt {
+    color: var(--mars-accent) !important;
+  }
+  [data-color-mode] .enterprise-customer-agreement {
+    color: var(--mars-fg) !important;
+  }
+  [data-color-mode] .enterprise-customer-agreement:hover .octicon,
+  [data-color-mode] .enterprise-customer-agreement:hover h3 {
+    color: var(--mars-accent) !important;
+  }
+  [data-color-mode] react-app[app-name="copilot-immersive-v1"] button,
+  [data-color-mode] copilot-dashboard-entrypoint button {
+    color: var(--mars-fg) !important;
+  }
+  [data-color-mode] .turbo-progress-bar {
+    background-color: var(--mars-accent) !important;
+  }
+  [data-color-mode] .form-select {
+    background-image: url("data:image/svg+xml,%3Csvg%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22%23{{fg_3.strip}}%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22m4.427%209.427%203.396%203.396a.25.25%200%200%200%20.354%200l3.396-3.396A.25.25%200%200%200%2011.396%209H4.604a.25.25%200%200%200-.177.427M4.423%206.47%207.82%203.072a.25.25%200%200%201%20.354%200L11.57%206.47a.25.25%200%200%201-.177.427H4.6a.25.25%200%200%201-.177-.427%22/%3E%3C/svg%3E") !important;
+  }
+  [data-color-mode] img[src="https://github.githubassets.com/assets/mona-loading-default-c3c7aad1282f.gif"] {
+    content: url("https://giscus.catppuccin.com/assets/loading_48x48.gif") !important;
+  }
+  [data-color-mode] .header-search-button svg {
+    fill: var(--mars-fg) !important;
+  }
+  [data-color-mode] .HeaderMenu-toggle-bar {
+    border-color: var(--mars-fg) !important;
+  }
+  [data-color-mode] .notification-indicator .mail-status {
+    background-image: linear-gradient(var(--mars-accent), color-mix(in srgb, var(--mars-accent) 90%, black)) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-r {
+    color: var(--color-ansi-red) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-y {
+    color: var(--color-ansi-yellow) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-g {
+    color: var(--color-ansi-green) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-b {
+    color: var(--color-ansi-blue) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-c {
+    color: var(--color-ansi-cyan) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-m {
+    color: var(--color-ansi-magenta) !important;
+  }
+  [data-color-mode] .CheckStep .ansifg-gr {
+    color: var(--color-ansi-gray) !important;
+  }
+  [data-color-mode] .js-activity-overview-graph .js-highlight-blob {
+    fill: var(--mars-accent) !important;
+    stroke: var(--mars-accent) !important;
+  }
+  [data-color-mode] .subnav-link.selected {
+    border-bottom-color: var(--mars-accent) !important;
+  }
+  [data-color-mode] [stroke="#DBAB0A" i] {
+    stroke: color-mix(in srgb, var(--mars-yellow) 70%, transparent) !important;
+  }
+  [data-color-mode] [fill="#DBAB0A" i] {
+    fill: var(--mars-yellow) !important;
+  }
+  [data-color-mode] [class*="prc-Timeline-TimelineBadge"],
+  [data-color-mode] .TimelineItem-Badge {
+  }
+  [data-color-mode] [class*="prc-Timeline-TimelineBadge"] path[d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"],
+  [data-color-mode] .TimelineItem-Badge path[d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"],
+  [data-color-mode] [class*="prc-Timeline-TimelineBadge"] path[d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z"],
+  [data-color-mode] .TimelineItem-Badge path[d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM3.965 13.096a6.5 6.5 0 0 0 9.131-9.131ZM1.5 8a6.474 6.474 0 0 0 1.404 4.035l9.131-9.131A6.499 6.499 0 0 0 1.5 8Z"],
+  [data-color-mode] [class*="prc-Timeline-TimelineBadge"] path[d="M5.029 2.217a6.5 6.5 0 0 1 9.437 5.11.75.75 0 1 0 1.492-.154 8 8 0 0 0-14.315-4.03L.427 1.927A.25.25 0 0 0 0 2.104V5.75A.25.25 0 0 0 .25 6h3.646a.25.25 0 0 0 .177-.427L2.715 4.215a6.491 6.491 0 0 1 2.314-1.998ZM1.262 8.169a.75.75 0 0 0-1.22.658 8.001 8.001 0 0 0 14.315 4.03l1.216 1.216a.25.25 0 0 0 .427-.177V10.25a.25.25 0 0 0-.25-.25h-3.646a.25.25 0 0 0-.177.427l1.358 1.358a6.501 6.501 0 0 1-11.751-3.11.75.75 0 0 0-.272-.506Z"],
+  [data-color-mode] .TimelineItem-Badge path[d="M5.029 2.217a6.5 6.5 0 0 1 9.437 5.11.75.75 0 1 0 1.492-.154 8 8 0 0 0-14.315-4.03L.427 1.927A.25.25 0 0 0 0 2.104V5.75A.25.25 0 0 0 .25 6h3.646a.25.25 0 0 0 .177-.427L2.715 4.215a6.491 6.491 0 0 1 2.314-1.998ZM1.262 8.169a.75.75 0 0 0-1.22.658 8.001 8.001 0 0 0 14.315 4.03l1.216 1.216a.25.25 0 0 0 .427-.177V10.25a.25.25 0 0 0-.25-.25h-3.646a.25.25 0 0 0-.177.427l1.358 1.358a6.501 6.501 0 0 1-11.751-3.11.75.75 0 0 0-.272-.506Z"],
+  [data-color-mode] [class*="prc-Timeline-TimelineBadge"] path[d="M9.06 9.06a1.5 1.5 0 1 1-2.12-2.12 1.5 1.5 0 0 1 2.12 2.12Z"],
+  [data-color-mode] .TimelineItem-Badge path[d="M9.06 9.06a1.5 1.5 0 1 1-2.12-2.12 1.5 1.5 0 0 1 2.12 2.12Z"] {
+    fill: var(--mars-bg) !important;
+  }
+}

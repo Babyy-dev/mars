@@ -39,9 +39,9 @@
 
   /* YouTube's newer colors sit in slots with machine-made names, the same in each of its
    * apps. Each is set by what it holds in YouTube's dark look: a grey by how light it is, a
-   * color by its hue. youtube-slots (beside this file) wrote the list and writes it again
-   * when YouTube adds a slot. */
-  /* slots: begin (youtube-slots writes this part) */
+   * color by its hue. site-slots (beside this file) wrote the list and writes it again when
+   * YouTube adds a slot. */
+  /* slots: begin (site-slots writes this part) */
   :root,
   [dark],
   [light] {

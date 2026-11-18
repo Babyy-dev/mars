@@ -1,0 +1,199 @@
+/* Reddit in the scheme's colors, whatever the site's own light or dark setting. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/reddit),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document domain("reddit.com") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-accent: {{accent}};
+    --mars-accent-alt: {{accent_alt}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  :root,
+  .theme-rpl,
+  .theme-beta,
+  .theme-light,
+  .theme-dark {
+    color-scheme: dark !important;
+    --color-pizzaRed: var(--mars-red) !important;
+    --color-global-brand-orangered: var(--mars-accent) !important;
+    --color-global-focus: var(--mars-surface) !important;
+    --color-interactive-content-disabled: var(--mars-fg-3) !important;
+    --color-interactive-background-disabled: color-mix(in srgb, var(--mars-overlay) 70%, transparent) !important;
+    --color-interactive-pressed: var(--mars-overlay) !important;
+    --color-neutral-content: var(--mars-fg) !important;
+    --color-neutral-content-disabled: var(--mars-fg-3) !important;
+    --color-neutral-content-weak: var(--mars-fg-3) !important;
+    --color-neutral-content-strong: var(--mars-fg) !important;
+    --color-global-white: var(--mars-bg-deepest) !important;
+    --color-neutral-background: var(--mars-bg) !important;
+    --color-neutral-background-selected: var(--mars-bg-alt) !important;
+    --color-neutral-background-weak: var(--mars-bg-deep) !important;
+    --color-neutral-background-medium: var(--mars-bg) !important;
+    --color-neutral-background-strong: var(--mars-bg-deepest) !important;
+    --color-neutral-background-hover: var(--mars-bg-alt) !important;
+    --color-neutral-border: var(--mars-bg-alt) !important;
+    --color-neutral-border-medium: var(--mars-bg-alt) !important;
+    --color-neutral-border-weak: var(--mars-bg-alt) !important;
+    --color-neutral-border-strong: var(--mars-overlay) !important;
+    --color-primary: var(--mars-accent) !important;
+    --color-primary-hover: color-mix(in srgb, var(--mars-accent) 80%, white) !important;
+    --color-primary-visited: var(--mars-accent-alt) !important;
+    --color-primary-background: var(--mars-accent) !important;
+    --color-primary-background-hover: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-primary-background-selected: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-primary-onBackground: var(--mars-bg) !important;
+    --color-primary-onBackground-selected: var(--mars-bg-deepest) !important;
+    --color-secondary: var(--mars-fg-3) !important;
+    --color-secondary-hover: var(--mars-fg-2) !important;
+    --color-secondary-weak: var(--mars-fg-3) !important;
+    --color-secondary-onBackground: var(--mars-fg) !important;
+    --color-secondary-background: var(--mars-bg-deep) !important;
+    --color-secondary-background-hover: var(--mars-surface) !important;
+    --color-secondary-background-selected: var(--mars-surface) !important;
+    --color-secondary-plain: var(--mars-fg-3) !important;
+    --color-secondary-plain-hover: var(--mars-fg-2) !important;
+    --color-secondary-plain-weak: var(--mars-fg-3) !important;
+    --color-danger-background: var(--mars-red) !important;
+    --color-danger-background-disabled: color-mix(in srgb, var(--mars-red) 20%, transparent) !important;
+    --color-danger-background-hover: color-mix(in srgb, var(--mars-red) 98%, transparent) !important;
+    --color-danger-onBackground: var(--mars-fg) !important;
+    --color-danger-content: var(--mars-red) !important;
+    --color-danger-content-default: var(--mars-bg-deepest) !important;
+    --color-danger-content-hover: color-mix(in srgb, var(--mars-red) 96%, black) !important;
+    --color-success-content: var(--mars-green) !important;
+    --color-success-hover: color-mix(in srgb, var(--mars-green) 96%, black) !important;
+    --color-success-onBackground: var(--mars-bg-deepest) !important;
+    --color-success-background: var(--mars-green) !important;
+    --color-success-background-hover: color-mix(in srgb, var(--mars-green) 96%, black) !important;
+    --color-warning-content: var(--mars-yellow) !important;
+    --color-warning-content-hover: color-mix(in srgb, var(--mars-yellow) 96%, black) !important;
+    --color-warning-onBackground: var(--mars-bg) !important;
+    --color-warning-background: var(--mars-yellow) !important;
+    --color-warning-background-hover: color-mix(in srgb, var(--mars-yellow) 96%, black) !important;
+    --color-upvote-content: var(--mars-accent) !important;
+    --color-upvote-disabled: var(--mars-fg-3) !important;
+    --color-upvote-onBackground: var(--mars-fg) !important;
+    --color-upvote-background: var(--mars-bg) !important;
+    --color-upvote-background-hover: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-upvote-background-disabled: var(--mars-bg) !important;
+    --color-downvote-content: var(--mars-fg) !important;
+    --color-downvote-content-weak: var(--mars-fg) !important;
+    --color-downvote-disabled: var(--mars-fg-3) !important;
+    --color-downvote-onBackground: var(--mars-fg) !important;
+    --color-downvote-background: var(--mars-bg) !important;
+    --color-downvote-background-hover: color-mix(in srgb, var(--mars-accent-dim) 90%, black) !important;
+    --color-downvote-background-disabled: var(--mars-bg-deep) !important;
+    --color-tone-1: var(--mars-fg) !important;
+    --color-tone-2: var(--mars-fg-3) !important;
+    --color-tone-3: var(--mars-fg-4) !important;
+    --color-tone-4: var(--mars-bg-alt) !important;
+    --color-tone-5: var(--mars-surface) !important;
+    --color-tone-6: var(--mars-overlay) !important;
+    --color-tone-7: var(--mars-bg) !important;
+    --color-avatar-gradient: var(--mars-accent) !important;
+    --color-transparent-background-hover: color-mix(in srgb, var(--mars-bg-alt) 30%, transparent) !important;
+    --color-opacity-50: color-mix(in srgb, var(--mars-bg) 50%, transparent) !important;
+    --color-online: var(--mars-accent) !important;
+    --color-favorite: var(--mars-accent) !important;
+    --color-brand-background: var(--mars-accent) !important;
+    --color-brand-background-hover: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-brand-onBackground: var(--mars-bg-deepest) !important;
+    --color-global-orangered: var(--mars-accent) !important;
+    --color-action-upvote: var(--mars-accent) !important;
+    --color-action-downvote: var(--mars-accent-dim) !important;
+    --color-banner-error-text: var(--mars-bg) !important;
+    --shreddit-color-wordmark: var(--mars-accent) !important;
+  }
+  :root ::selection,
+  .theme-rpl ::selection,
+  .theme-beta ::selection,
+  .theme-light ::selection,
+  .theme-dark ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  :root input::placeholder,
+  .theme-rpl input::placeholder,
+  .theme-beta input::placeholder,
+  .theme-light input::placeholder,
+  .theme-dark input::placeholder,
+  :root textarea::placeholder,
+  .theme-rpl textarea::placeholder,
+  .theme-beta textarea::placeholder,
+  .theme-light textarea::placeholder,
+  .theme-dark textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  :root #reddit-logo circle[fill="#FF4500"],
+  .theme-rpl #reddit-logo circle[fill="#FF4500"],
+  .theme-beta #reddit-logo circle[fill="#FF4500"],
+  .theme-light #reddit-logo circle[fill="#FF4500"],
+  .theme-dark #reddit-logo circle[fill="#FF4500"] {
+    fill: var(--mars-accent) !important;
+  }
+  :root #reddit-logo path[fill="#FFF"],
+  .theme-rpl #reddit-logo path[fill="#FFF"],
+  .theme-beta #reddit-logo path[fill="#FFF"],
+  .theme-light #reddit-logo path[fill="#FFF"],
+  .theme-dark #reddit-logo path[fill="#FFF"] {
+    fill: var(--mars-bg-deepest) !important;
+  }
+  :root shreddit-gallery-carousel .text-primary-onBackground,
+  .theme-rpl shreddit-gallery-carousel .text-primary-onBackground,
+  .theme-beta shreddit-gallery-carousel .text-primary-onBackground,
+  .theme-light shreddit-gallery-carousel .text-primary-onBackground,
+  .theme-dark shreddit-gallery-carousel .text-primary-onBackground {
+    color: var(--mars-fg) !important;
+  }
+  :root shreddit-gallery-carousel .text-coolgray-350,
+  .theme-rpl shreddit-gallery-carousel .text-coolgray-350,
+  .theme-beta shreddit-gallery-carousel .text-coolgray-350,
+  .theme-light shreddit-gallery-carousel .text-coolgray-350,
+  .theme-dark shreddit-gallery-carousel .text-coolgray-350 {
+    color: var(--mars-fg-2) !important;
+  }
+  :root #pdp-credit-bar,
+  .theme-rpl #pdp-credit-bar,
+  .theme-beta #pdp-credit-bar,
+  .theme-light #pdp-credit-bar,
+  .theme-dark #pdp-credit-bar {
+    --color-neutral-background: var(--mars-bg) !important;
+    --color-neutral-content: var(--mars-fg) !important;
+    --color-neutral-content-weak: var(--mars-fg-3) !important;
+    --color-primary-hover: color-mix(in srgb, var(--mars-accent) 80%, white) !important;
+  }
+  :root reddit-header-large reddit-search-large::before,
+  .theme-rpl reddit-header-large reddit-search-large::before,
+  .theme-beta reddit-header-large reddit-search-large::before,
+  .theme-light reddit-header-large reddit-search-large::before,
+  .theme-dark reddit-header-large reddit-search-large::before,
+  :root reddit-header-large reddit-search-large::after,
+  .theme-rpl reddit-header-large reddit-search-large::after,
+  .theme-beta reddit-header-large reddit-search-large::after,
+  .theme-light reddit-header-large reddit-search-large::after,
+  .theme-dark reddit-header-large reddit-search-large::after {
+    background: linear-gradient(var(--mars-bg), var(--mars-bg)) padding-box, linear-gradient(90deg, var(--mars-accent), var(--mars-accent)) border-box !important;
+  }
+}

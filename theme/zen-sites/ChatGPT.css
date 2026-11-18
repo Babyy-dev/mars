@@ -1,0 +1,310 @@
+/* ChatGPT in the scheme's colors, while the site is in its dark look. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/chatgpt),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document domain("chatgpt.com") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-comment: {{comment}};
+    --mars-accent: {{accent}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-orange: {{orange}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-purple: {{purple}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-faint: {{faint}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark !important;
+    --gray-0: var(--mars-bg-deepest) !important;
+    --gray-25: var(--mars-bg-deepest) !important;
+    --gray-50: var(--mars-bg-deep) !important;
+    --gray-75: var(--mars-bg-deep) !important;
+    --gray-100: var(--mars-bg-deep) !important;
+    --gray-150: var(--mars-bg) !important;
+    --gray-200: var(--mars-bg) !important;
+    --gray-250: var(--mars-bg-alt) !important;
+    --gray-300: var(--mars-bg-alt) !important;
+    --gray-350: var(--mars-surface) !important;
+    --gray-400: var(--mars-surface) !important;
+    --gray-450: var(--mars-overlay) !important;
+    --gray-500: var(--mars-overlay) !important;
+    --gray-550: var(--mars-faint) !important;
+    --gray-600: var(--mars-comment) !important;
+    --gray-650: var(--mars-fg-4) !important;
+    --gray-700: var(--mars-fg-3) !important;
+    --gray-750: var(--mars-fg-3) !important;
+    --gray-800: var(--mars-fg-2) !important;
+    --gray-850: var(--mars-fg-2) !important;
+    --gray-900: var(--mars-fg) !important;
+    --gray-925: var(--mars-fg) !important;
+    --gray-950: var(--mars-fg) !important;
+    --gray-975: var(--mars-fg) !important;
+    --gray-1000: var(--mars-fg) !important;
+    --white: var(--mars-fg) !important;
+    --app-color-background-surface: var(--mars-bg) !important;
+    --app-color-background-surface-under: var(--mars-bg-deep) !important;
+    --app-color-background-editor-opaque: var(--mars-bg-deep) !important;
+    --app-color-background-application-menu: var(--mars-bg-deep) !important;
+    --app-color-background-control: var(--mars-bg-alt) !important;
+    --app-color-background-elevated-primary: var(--mars-bg-alt) !important;
+    --app-color-background-elevated-primary-opaque: var(--mars-bg-alt) !important;
+    --app-color-background-elevated-secondary: var(--mars-bg-alt) !important;
+    --app-color-background-elevated-secondary-opaque: var(--mars-bg-alt) !important;
+    --app-color-background-elevated-tertiary-opaque: var(--mars-bg-deep) !important;
+    --app-color-background-card: var(--mars-bg-alt) !important;
+    --color-background-control-opaque: var(--mars-bg-alt) !important;
+    --color-background-callout-surface: var(--mars-surface) !important;
+    --color-background-composer-action-bar: var(--mars-surface) !important;
+    --color-background-panel: var(--mars-bg) !important;
+    --color-surface-elevated-secondary: var(--mars-bg-alt) !important;
+    --app-color-text-foreground: var(--mars-fg) !important;
+    --app-color-text-foreground-secondary: var(--mars-fg-2) !important;
+    --app-color-text-foreground-tertiary: var(--mars-fg-3) !important;
+    --app-color-foreground-application-menu: var(--mars-fg) !important;
+    --app-color-icon-primary: var(--mars-fg) !important;
+    --app-color-icon-secondary: var(--mars-fg-2) !important;
+    --app-color-icon-tertiary: var(--mars-fg-3) !important;
+    --app-color-icon-accent: var(--mars-accent) !important;
+    --color-text-secondary: var(--mars-fg-2) !important;
+    --color-text-header-upgrade: var(--mars-accent) !important;
+    --text-status-error: var(--mars-red) !important;
+    --color-text-info: var(--mars-accent-dim) !important;
+    --color-text-info-solid: var(--mars-bg) !important;
+    --color-background-info-solid: var(--mars-accent-dim) !important;
+    --color-background-info-solid-hover: color-mix(in srgb, var(--mars-accent-dim) 90%, white) !important;
+    --color-background-info-solid-active: color-mix(in srgb, var(--mars-accent-dim) 90%, black) !important;
+    --color-background-info-soft-alpha: color-mix(in srgb, var(--mars-accent-dim) 15%, transparent) !important;
+    --color-background-info-soft-alpha-hover: color-mix(in srgb, var(--mars-accent-dim) 20%, transparent) !important;
+    --color-background-info-soft-alpha-active: color-mix(in srgb, var(--mars-accent-dim) 25%, transparent) !important;
+    --color-background-info-surface: color-mix(in srgb, var(--mars-accent-dim) 10%, transparent) !important;
+    --color-border-info-outline: var(--mars-accent-dim) !important;
+    --color-text-danger: var(--mars-red) !important;
+    --color-text-danger-solid: var(--mars-bg) !important;
+    --color-background-danger-solid: var(--mars-red) !important;
+    --color-background-danger-solid-hover: color-mix(in srgb, var(--mars-red) 90%, white) !important;
+    --color-background-danger-solid-active: color-mix(in srgb, var(--mars-red) 90%, black) !important;
+    --color-background-danger-soft-alpha: color-mix(in srgb, var(--mars-red) 15%, transparent) !important;
+    --color-background-danger-soft-alpha-hover: color-mix(in srgb, var(--mars-red) 20%, transparent) !important;
+    --color-background-danger-soft-alpha-active: color-mix(in srgb, var(--mars-red) 25%, transparent) !important;
+    --color-background-danger-surface: color-mix(in srgb, var(--mars-red) 10%, transparent) !important;
+    --color-border-danger-outline: var(--mars-red) !important;
+    --color-text-success: var(--mars-green) !important;
+    --color-text-success-solid: var(--mars-bg) !important;
+    --color-background-success-solid: var(--mars-green) !important;
+    --color-background-success-solid-hover: color-mix(in srgb, var(--mars-green) 90%, white) !important;
+    --color-background-success-solid-active: color-mix(in srgb, var(--mars-green) 90%, black) !important;
+    --color-background-success-soft-alpha: color-mix(in srgb, var(--mars-green) 15%, transparent) !important;
+    --color-background-success-soft-alpha-hover: color-mix(in srgb, var(--mars-green) 20%, transparent) !important;
+    --color-background-success-soft-alpha-active: color-mix(in srgb, var(--mars-green) 25%, transparent) !important;
+    --color-background-success-surface: color-mix(in srgb, var(--mars-green) 10%, transparent) !important;
+    --color-border-success-outline: var(--mars-green) !important;
+    --color-text-warning: var(--mars-orange) !important;
+    --color-text-warning-solid: var(--mars-bg) !important;
+    --color-background-warning-solid: var(--mars-orange) !important;
+    --color-background-warning-solid-hover: color-mix(in srgb, var(--mars-orange) 90%, white) !important;
+    --color-background-warning-solid-active: color-mix(in srgb, var(--mars-orange) 90%, black) !important;
+    --color-background-warning-soft-alpha: color-mix(in srgb, var(--mars-orange) 15%, transparent) !important;
+    --color-background-warning-soft-alpha-hover: color-mix(in srgb, var(--mars-orange) 20%, transparent) !important;
+    --color-background-warning-soft-alpha-active: color-mix(in srgb, var(--mars-orange) 25%, transparent) !important;
+    --color-background-warning-surface: color-mix(in srgb, var(--mars-orange) 10%, transparent) !important;
+    --color-border-warning-outline: var(--mars-orange) !important;
+    --color-text-caution: var(--mars-yellow) !important;
+    --color-text-caution-solid: var(--mars-bg) !important;
+    --color-background-caution-solid: var(--mars-yellow) !important;
+    --color-background-caution-solid-hover: color-mix(in srgb, var(--mars-yellow) 90%, white) !important;
+    --color-background-caution-solid-active: color-mix(in srgb, var(--mars-yellow) 90%, black) !important;
+    --color-background-caution-soft-alpha: color-mix(in srgb, var(--mars-yellow) 15%, transparent) !important;
+    --color-background-caution-soft-alpha-hover: color-mix(in srgb, var(--mars-yellow) 20%, transparent) !important;
+    --color-background-caution-soft-alpha-active: color-mix(in srgb, var(--mars-yellow) 25%, transparent) !important;
+    --color-background-caution-surface: color-mix(in srgb, var(--mars-yellow) 10%, transparent) !important;
+    --color-border-caution-outline: var(--mars-yellow) !important;
+    --color-text-discovery: var(--mars-purple) !important;
+    --color-text-discovery-solid: var(--mars-bg) !important;
+    --color-background-discovery-solid: var(--mars-purple) !important;
+    --color-background-discovery-solid-hover: color-mix(in srgb, var(--mars-purple) 90%, white) !important;
+    --color-background-discovery-solid-active: color-mix(in srgb, var(--mars-purple) 90%, black) !important;
+    --color-background-discovery-soft-alpha: color-mix(in srgb, var(--mars-purple) 15%, transparent) !important;
+    --color-background-discovery-soft-alpha-hover: color-mix(in srgb, var(--mars-purple) 20%, transparent) !important;
+    --color-background-discovery-soft-alpha-active: color-mix(in srgb, var(--mars-purple) 25%, transparent) !important;
+    --color-background-discovery-surface: color-mix(in srgb, var(--mars-purple) 10%, transparent) !important;
+    --color-border-discovery-outline: var(--mars-purple) !important;
+    --app-color-border: var(--mars-surface) !important;
+    --app-color-border-light: var(--mars-bg-alt) !important;
+    --app-color-border-heavy: var(--mars-overlay) !important;
+    --app-color-border-focus: var(--mars-accent) !important;
+    --app-color-border-application-menu-separator: var(--mars-surface) !important;
+    --app-color-background-button-primary: var(--mars-fg) !important;
+    --app-color-background-button-primary-hover: var(--mars-fg-2) !important;
+    --app-color-background-button-primary-active: var(--mars-fg-3) !important;
+    --app-color-background-button-primary-inactive: var(--mars-overlay) !important;
+    --app-color-text-button-primary: var(--mars-bg) !important;
+    --app-color-background-button-secondary: var(--mars-bg-alt) !important;
+    --app-color-background-button-secondary-hover: var(--mars-surface) !important;
+    --app-color-background-button-secondary-active: var(--mars-overlay) !important;
+    --app-color-background-button-secondary-inactive: var(--mars-bg-deep) !important;
+    --app-color-text-button-secondary: var(--mars-fg) !important;
+    --app-color-background-button-tertiary: transparent !important;
+    --app-color-background-button-tertiary-hover: var(--mars-bg-alt) !important;
+    --app-color-background-button-tertiary-active: var(--mars-surface) !important;
+    --app-color-text-button-tertiary: var(--mars-fg-3) !important;
+    --color-background-primary-solid: var(--mars-accent) !important;
+    --color-background-primary-solid-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --color-background-primary-solid-active: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-text-primary-solid: var(--mars-bg) !important;
+    --color-text-neutral-solid: var(--mars-bg) !important;
+    --color-text-button-outline: var(--mars-fg) !important;
+    --color-border-button-outline: var(--mars-surface) !important;
+    --color-background-button-outline-hover: var(--mars-bg-alt) !important;
+    --app-color-background-accent: color-mix(in srgb, var(--mars-accent) 15%, transparent) !important;
+    --app-color-background-accent-hover: color-mix(in srgb, var(--mars-accent) 20%, transparent) !important;
+    --app-color-background-accent-active: color-mix(in srgb, var(--mars-accent) 25%, transparent) !important;
+    --app-color-text-accent: var(--mars-accent) !important;
+    --app-color-text-on-accent: var(--mars-bg) !important;
+    --color-accent: var(--mars-accent) !important;
+    --color-background-accent-solid: var(--mars-accent) !important;
+    --color-background-accent-ghost-hover: color-mix(in srgb, var(--mars-accent) 15%, transparent) !important;
+    --link-primary-text-color: var(--mars-accent) !important;
+    --color-text-accent: var(--mars-accent) !important;
+    --color-text-accent-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --color-text-on-accent: var(--mars-bg) !important;
+    --color-text-accent-solid: var(--mars-bg) !important;
+    --color-token-on-accent: var(--mars-bg) !important;
+    --color-button-accent: var(--mars-accent) !important;
+    --color-button-accent-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --color-button-accent-active: color-mix(in srgb, var(--mars-accent) 90%, black) !important;
+    --color-ring: var(--mars-accent) !important;
+    --color-background-text-selection: color-mix(in srgb, var(--mars-accent) 25%, transparent) !important;
+    --color-background-attribution-highlight: color-mix(in srgb, var(--mars-accent) 25%, transparent) !important;
+    --color-background-composer-primary: var(--mars-accent) !important;
+    --color-text-composer-primary: var(--mars-bg) !important;
+    --color-text-composer-reference: var(--mars-accent) !important;
+    --color-background-user-message: color-mix(in srgb, var(--mars-accent) 15%, transparent) !important;
+    --color-text-user-message: var(--mars-fg) !important;
+    --color-background-user-message-compact: var(--mars-bg-alt) !important;
+    --color-background-mode-toggle-track: var(--mars-bg-deep) !important;
+    --color-background-mode-toggle-selected: var(--mars-bg-alt) !important;
+    --color-border-mode-toggle-selected: var(--mars-surface) !important;
+    --color-text-mode-toggle-primary: var(--mars-fg) !important;
+    --color-text-mode-toggle-inactive: var(--mars-fg-3) !important;
+    --color-text-mode-toggle-accent: var(--mars-accent) !important;
+    --app-color-decoration-added: var(--mars-green) !important;
+    --app-color-decoration-deleted: var(--mars-red) !important;
+    --app-color-editor-added: color-mix(in srgb, var(--mars-green) 20%, transparent) !important;
+    --app-color-editor-deleted: color-mix(in srgb, var(--mars-red) 20%, transparent) !important;
+    --blue-25: color-mix(in srgb, var(--mars-accent-dim) 80%, white) !important;
+    --blue-50: color-mix(in srgb, var(--mars-accent-dim) 80%, white) !important;
+    --blue-75: color-mix(in srgb, var(--mars-accent-dim) 80%, white) !important;
+    --blue-100: color-mix(in srgb, var(--mars-accent-dim) 80%, white) !important;
+    --blue-200: color-mix(in srgb, var(--mars-accent-dim) 90%, white) !important;
+    --blue-300: color-mix(in srgb, var(--mars-accent-dim) 90%, white) !important;
+    --blue-400: var(--mars-accent-dim) !important;
+    --blue-500: color-mix(in srgb, var(--mars-accent-dim) 90%, black) !important;
+    --blue-600: color-mix(in srgb, var(--mars-accent-dim) 90%, black) !important;
+    --blue-700: color-mix(in srgb, var(--mars-accent-dim) 80%, black) !important;
+    --blue-800: color-mix(in srgb, var(--mars-accent-dim) 80%, black) !important;
+    --blue-900: color-mix(in srgb, var(--mars-accent-dim) 80%, black) !important;
+    --red-25: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --red-50: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --red-75: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --red-100: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --red-200: color-mix(in srgb, var(--mars-red) 90%, white) !important;
+    --red-300: color-mix(in srgb, var(--mars-red) 90%, white) !important;
+    --red-400: var(--mars-red) !important;
+    --red-500: color-mix(in srgb, var(--mars-red) 90%, black) !important;
+    --red-600: color-mix(in srgb, var(--mars-red) 90%, black) !important;
+    --red-700: color-mix(in srgb, var(--mars-red) 80%, black) !important;
+    --red-800: color-mix(in srgb, var(--mars-red) 80%, black) !important;
+    --red-900: color-mix(in srgb, var(--mars-red) 80%, black) !important;
+    --green-25: color-mix(in srgb, var(--mars-green) 80%, white) !important;
+    --green-50: color-mix(in srgb, var(--mars-green) 80%, white) !important;
+    --green-75: color-mix(in srgb, var(--mars-green) 80%, white) !important;
+    --green-100: color-mix(in srgb, var(--mars-green) 80%, white) !important;
+    --green-200: color-mix(in srgb, var(--mars-green) 90%, white) !important;
+    --green-300: color-mix(in srgb, var(--mars-green) 90%, white) !important;
+    --green-400: var(--mars-green) !important;
+    --green-500: color-mix(in srgb, var(--mars-green) 90%, black) !important;
+    --green-600: color-mix(in srgb, var(--mars-green) 90%, black) !important;
+    --green-700: color-mix(in srgb, var(--mars-green) 80%, black) !important;
+    --green-800: color-mix(in srgb, var(--mars-green) 80%, black) !important;
+    --green-900: color-mix(in srgb, var(--mars-green) 80%, black) !important;
+    --orange-25: color-mix(in srgb, var(--mars-orange) 80%, white) !important;
+    --orange-50: color-mix(in srgb, var(--mars-orange) 80%, white) !important;
+    --orange-75: color-mix(in srgb, var(--mars-orange) 80%, white) !important;
+    --orange-100: color-mix(in srgb, var(--mars-orange) 80%, white) !important;
+    --orange-200: color-mix(in srgb, var(--mars-orange) 90%, white) !important;
+    --orange-300: color-mix(in srgb, var(--mars-orange) 90%, white) !important;
+    --orange-400: var(--mars-orange) !important;
+    --orange-500: color-mix(in srgb, var(--mars-orange) 90%, black) !important;
+    --orange-600: color-mix(in srgb, var(--mars-orange) 90%, black) !important;
+    --orange-700: color-mix(in srgb, var(--mars-orange) 80%, black) !important;
+    --orange-800: color-mix(in srgb, var(--mars-orange) 80%, black) !important;
+    --orange-900: color-mix(in srgb, var(--mars-orange) 80%, black) !important;
+    --yellow-25: color-mix(in srgb, var(--mars-yellow) 80%, white) !important;
+    --yellow-50: color-mix(in srgb, var(--mars-yellow) 80%, white) !important;
+    --yellow-75: color-mix(in srgb, var(--mars-yellow) 80%, white) !important;
+    --yellow-100: color-mix(in srgb, var(--mars-yellow) 80%, white) !important;
+    --yellow-200: color-mix(in srgb, var(--mars-yellow) 90%, white) !important;
+    --yellow-300: color-mix(in srgb, var(--mars-yellow) 90%, white) !important;
+    --yellow-400: var(--mars-yellow) !important;
+    --yellow-500: color-mix(in srgb, var(--mars-yellow) 90%, black) !important;
+    --yellow-600: color-mix(in srgb, var(--mars-yellow) 90%, black) !important;
+    --yellow-700: color-mix(in srgb, var(--mars-yellow) 80%, black) !important;
+    --yellow-800: color-mix(in srgb, var(--mars-yellow) 80%, black) !important;
+    --yellow-900: color-mix(in srgb, var(--mars-yellow) 80%, black) !important;
+    --purple-25: color-mix(in srgb, var(--mars-purple) 80%, white) !important;
+    --purple-50: color-mix(in srgb, var(--mars-purple) 80%, white) !important;
+    --purple-75: color-mix(in srgb, var(--mars-purple) 80%, white) !important;
+    --purple-100: color-mix(in srgb, var(--mars-purple) 80%, white) !important;
+    --purple-200: color-mix(in srgb, var(--mars-purple) 90%, white) !important;
+    --purple-300: color-mix(in srgb, var(--mars-purple) 90%, white) !important;
+    --purple-400: var(--mars-purple) !important;
+    --purple-500: color-mix(in srgb, var(--mars-purple) 90%, black) !important;
+    --purple-600: color-mix(in srgb, var(--mars-purple) 90%, black) !important;
+    --purple-700: color-mix(in srgb, var(--mars-purple) 80%, black) !important;
+    --purple-800: color-mix(in srgb, var(--mars-purple) 80%, black) !important;
+    --purple-900: color-mix(in srgb, var(--mars-purple) 80%, black) !important;
+    --color-codex-syntax-keyword: var(--mars-purple) !important;
+    --color-codex-syntax-string: var(--mars-green) !important;
+    --color-codex-syntax-comment: var(--mars-fg-4) !important;
+    --color-codex-syntax-literal: var(--mars-orange) !important;
+    --color-codex-syntax-variable: var(--mars-fg) !important;
+    --color-codex-syntax-name: var(--mars-red) !important;
+    --color-codex-syntax-attribute: var(--mars-yellow) !important;
+    --color-codex-syntax-error: var(--mars-red) !important;
+  }
+  [data-theme="dark"] ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  [data-theme="dark"] input::placeholder,
+  [data-theme="dark"] textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  [data-theme="dark"][data-code-block],
+  [data-theme="dark"] [class*="CodeBlockPlaceholder-"] {
+    --color-background-secondary-soft-alpha: var(--mars-bg-deep) !important;
+  }
+  [data-theme="dark"] [class*="home-suggestion-list-item"] img {
+    filter: brightness(0) invert(0.7) !important;
+  }
+}

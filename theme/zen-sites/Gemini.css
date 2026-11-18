@@ -1,0 +1,744 @@
+/* Gemini in the scheme's colors, whatever the site's own light or dark setting. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/google-gemini),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document domain("gemini.google.com") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-fg-bright: {{fg_bright}};
+    --mars-comment: {{comment}};
+    --mars-accent: {{accent}};
+    --mars-accent-alt: {{accent_alt}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-orange: {{orange}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-teal: {{teal}};
+    --mars-purple: {{purple}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-faint: {{faint}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  /* Gemini's newer colors follow Material's slot names (surface, on-surface, primary...). Each
+   * is set by what it holds in Gemini's dark look: a grey by how light it is, a color by its
+   * hue. site-slots (beside this file) wrote the list and writes it again when Gemini adds a
+   * slot. The rules below the list are its older names, which some parts still read. */
+  /* slots: begin (site-slots writes this part) */
+  .theme-host {
+    --gem-sys-color--blue-low: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--gems-blue-low: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-primary: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-primary-fixed: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-primary-fixed-variant: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-secondary: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-secondary-fixed: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-secondary-fixed-variant: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--primary-container: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--secondary-container: color-mix(in srgb, var(--mars-accent) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-primary-container: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--on-secondary-container: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary-fixed: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary-fixed-dim: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--secondary-emphasis-1: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--secondary-fixed: color-mix(in srgb, var(--mars-accent) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--gems-violet-low: color-mix(in srgb, var(--mars-accent-alt) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-primary-emphasis-1: color-mix(in srgb, var(--mars-accent-alt) 30%, var(--mars-bg)) !important;
+    --lumi-sys-color--surface-accent: color-mix(in srgb, var(--mars-accent-alt) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--gems-violet-high: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--on-primary-container-emphasis-1: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--outline-gradient-stop-1: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary-container-emphasis-2: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary-emphasis-1: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--primary-emphasis-2: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--tertiary-emphasis-1: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--tertiary-emphasis-2: color-mix(in srgb, var(--mars-accent-alt) 35%, var(--mars-fg)) !important;
+    --lumi-sys-color--on-surface-low: color-mix(in srgb, var(--mars-fg) 12%, transparent) !important;
+    --lumi-sys-color--on-surface-variant: color-mix(in srgb, var(--mars-fg) 55%, transparent) !important;
+    --gem-sys-color--green-low: color-mix(in srgb, var(--mars-green) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-tertiary: color-mix(in srgb, var(--mars-green) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-tertiary-fixed: color-mix(in srgb, var(--mars-green) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-tertiary-fixed-variant: color-mix(in srgb, var(--mars-green) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--tertiary-container: color-mix(in srgb, var(--mars-green) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--green-high: color-mix(in srgb, var(--mars-green) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--on-tertiary-container: color-mix(in srgb, var(--mars-green) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--tertiary-fixed: color-mix(in srgb, var(--mars-green) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--gems-orange-low: color-mix(in srgb, var(--mars-orange) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--gems-yellow-low: color-mix(in srgb, var(--mars-orange) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--orange-low: color-mix(in srgb, var(--mars-orange) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--orange-high: color-mix(in srgb, var(--mars-orange) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--gems-pink-low: color-mix(in srgb, var(--mars-purple) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--gems-purple-low: color-mix(in srgb, var(--mars-purple) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--text-advanced-stop-low: color-mix(in srgb, var(--mars-purple) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--mic-gradient-stop-1: color-mix(in srgb, var(--mars-purple) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--mic-gradient-stop-3: color-mix(in srgb, var(--mars-purple) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--purple-medium: color-mix(in srgb, var(--mars-purple) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--error-container: color-mix(in srgb, var(--mars-red) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--on-error: color-mix(in srgb, var(--mars-red) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--red-low: color-mix(in srgb, var(--mars-red) 30%, var(--mars-bg)) !important;
+    --lumi-sys-color--error-container: color-mix(in srgb, var(--mars-red) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--error: color-mix(in srgb, var(--mars-red) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--on-error-container: color-mix(in srgb, var(--mars-red) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--red-medium: color-mix(in srgb, var(--mars-red) 35%, var(--mars-fg)) !important;
+    --gem-sys-color--gems-cyan-low: color-mix(in srgb, var(--mars-teal) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--gems-teal-low: color-mix(in srgb, var(--mars-teal) 30%, var(--mars-bg)) !important;
+    --lumi-sys-color--positive-container: color-mix(in srgb, var(--mars-teal) 30%, var(--mars-bg)) !important;
+    --gem-sys-color--blue-medium: var(--mars-accent) !important;
+    --gem-sys-color--blue-primary: var(--mars-accent) !important;
+    --gem-sys-color--brand-blue: var(--mars-accent) !important;
+    --gem-sys-color--brand-floaty-blue: var(--mars-accent) !important;
+    --gem-sys-color--brand-transition-blue-1: var(--mars-accent) !important;
+    --gem-sys-color--brand-transition-blue-2: var(--mars-accent) !important;
+    --gem-sys-color--gems-blue-high: var(--mars-accent) !important;
+    --gem-sys-color--inverse-primary: var(--mars-accent) !important;
+    --gem-sys-color--outline-gradient-stop-3: var(--mars-accent) !important;
+    --gem-sys-color--outline-solid-2: var(--mars-accent) !important;
+    --gem-sys-color--secondary: var(--mars-accent) !important;
+    --gem-sys-color--secondary-fixed-dim: var(--mars-accent) !important;
+    --gem-sys-color--soft-glow-blue-1: var(--mars-accent) !important;
+    --gem-sys-color--soft-glow-blue-2: var(--mars-accent) !important;
+    --gem-sys-color--tertiary-container-emphasis-2: var(--mars-accent) !important;
+    --gem-sys-color--text-basic-stop-high: var(--mars-accent) !important;
+    --lumi-sys-color--code-blue-text: var(--mars-accent) !important;
+    --gem-sys-color--outline-solid-1: var(--mars-accent-alt) !important;
+    --gem-sys-color--primary-container-emphasis-1: var(--mars-accent-alt) !important;
+    --gem-sys-color--secondary-container-emphasis-1: var(--mars-accent-alt) !important;
+    --gem-sys-color--tertiary-container-emphasis-1: var(--mars-accent-alt) !important;
+    --lumi-sys-color--code-purple-text: var(--mars-accent-alt) !important;
+    --gem-sys-color--scrim: var(--mars-bg) !important;
+    --gem-sys-color--shadow: var(--mars-bg) !important;
+    --gem-sys-color--surface: var(--mars-bg) !important;
+    --gem-sys-color--surface-container-lowest: var(--mars-bg) !important;
+    --gem-sys-color--surface-dim: var(--mars-bg) !important;
+    --lumi-sys-color--black: var(--mars-bg) !important;
+    --lumi-sys-color--surface: var(--mars-bg) !important;
+    --lumi-sys-color--surface-background: var(--mars-bg) !important;
+    --gem-sys-color--surface-bright: var(--mars-bg-alt) !important;
+    --gem-sys-color--surface-container: var(--mars-bg-alt) !important;
+    --gem-sys-color--surface-container-low: var(--mars-bg-alt) !important;
+    --lumi-sys-color--code-background: var(--mars-bg-alt) !important;
+    --lumi-sys-color--surface-bright: var(--mars-bg-alt) !important;
+    --lumi-sys-color--surface-dim: var(--mars-bg-alt) !important;
+    --gem-sys-color--universal-stop: var(--mars-comment) !important;
+    --gem-sys-color--blue-high: var(--mars-fg) !important;
+    --gem-sys-color--inverse-surface: var(--mars-fg) !important;
+    --gem-sys-color--on-surface: var(--mars-fg) !important;
+    --gem-sys-color--outline-gradient-stop-2: var(--mars-fg) !important;
+    --gem-sys-color--outline-solid-3: var(--mars-fg) !important;
+    --gem-sys-color--purple-high: var(--mars-fg) !important;
+    --gem-sys-color--red-high: var(--mars-fg) !important;
+    --gem-sys-color--secondary-emphasis-2: var(--mars-fg) !important;
+    --lumi-sys-color--code-primary-text: var(--mars-fg) !important;
+    --lumi-sys-color--on-surface: var(--mars-fg) !important;
+    --lumi-sys-color--white: var(--mars-fg) !important;
+    --gem-sys-color--on-surface-variant: var(--mars-fg-2) !important;
+    --gem-sys-color--gems-grey-high: var(--mars-fg-3) !important;
+    --gem-sys-color--on-surface-low: var(--mars-fg-4) !important;
+    --gem-sys-color--outline: var(--mars-fg-4) !important;
+    --lumi-sys-color--code-grey-text: var(--mars-fg-4) !important;
+    --gem-sys-color--brand-green: var(--mars-green) !important;
+    --gem-sys-color--green-medium: var(--mars-green) !important;
+    --gem-sys-color--green-primary: var(--mars-green) !important;
+    --gem-sys-color--tertiary: var(--mars-green) !important;
+    --gem-sys-color--tertiary-fixed-dim: var(--mars-green) !important;
+    --lumi-sys-color--code-green-text: var(--mars-green) !important;
+    --lumi-sys-color--on-positive-container: var(--mars-green) !important;
+    --lumi-sys-color--positive: var(--mars-green) !important;
+    --gem-sys-color--gems-orange-high: var(--mars-orange) !important;
+    --gem-sys-color--gems-yellow-high: var(--mars-orange) !important;
+    --gem-sys-color--orange-medium: var(--mars-orange) !important;
+    --gem-sys-color--orange-primary: var(--mars-orange) !important;
+    --lumi-sys-color--code-yellow-text: var(--mars-orange) !important;
+    --gem-sys-color--gems-grey-low: var(--mars-overlay) !important;
+    --gem-sys-color--outline-low: var(--mars-overlay) !important;
+    --gem-sys-color--outline-variant: var(--mars-overlay) !important;
+    --gem-sys-color--surface-variant: var(--mars-overlay) !important;
+    --gem-sys-color--brand-transition-purple: var(--mars-purple) !important;
+    --gem-sys-color--gems-pink-high: var(--mars-purple) !important;
+    --gem-sys-color--gems-purple-high: var(--mars-purple) !important;
+    --gem-sys-color--mic-gradient-stop-2: var(--mars-purple) !important;
+    --gem-sys-color--purple-low: var(--mars-purple) !important;
+    --gem-sys-color--purple-primary: var(--mars-purple) !important;
+    --gem-sys-color--secondary-container-emphasis-2: var(--mars-purple) !important;
+    --gem-sys-color--soft-glow-pink-1: var(--mars-purple) !important;
+    --gem-sys-color--soft-glow-pink-2: var(--mars-purple) !important;
+    --lumi-sys-color--code-pink-text: var(--mars-purple) !important;
+    --gem-sys-color--brand-red: var(--mars-red) !important;
+    --gem-sys-color--brand-transition-orange: var(--mars-red) !important;
+    --gem-sys-color--brand-transition-pink: var(--mars-red) !important;
+    --gem-sys-color--brand-transition-red: var(--mars-red) !important;
+    --gem-sys-color--red-primary: var(--mars-red) !important;
+    --gem-sys-color--text-advanced-stop-high: var(--mars-red) !important;
+    --lumi-sys-color--code-red-text: var(--mars-red) !important;
+    --lumi-sys-color--error: var(--mars-red) !important;
+    --lumi-sys-color--on-error-container: var(--mars-red) !important;
+    --gem-sys-color--image-stop: var(--mars-surface) !important;
+    --gem-sys-color--inverse-on-surface: var(--mars-surface) !important;
+    --gem-sys-color--surface-container-high: var(--mars-surface) !important;
+    --gem-sys-color--surface-container-highest: var(--mars-surface) !important;
+    --gem-sys-color--text-basic-stop-low: var(--mars-surface) !important;
+    --gem-sys-color--brand-transition-teal: var(--mars-teal) !important;
+    --gem-sys-color--gems-cyan-high: var(--mars-teal) !important;
+    --gem-sys-color--gems-teal-high: var(--mars-teal) !important;
+    --lumi-sys-color--code-turquoise-text: var(--mars-teal) !important;
+    --gem-sys-color--brand-yellow: var(--mars-yellow) !important;
+    --lumi-sys-color--code-citron-text: var(--mars-yellow) !important;
+  }
+  /* slots: end */
+
+  :root .dark-theme,
+  :root .light-theme {
+    color-scheme: dark !important;
+    --ctp-rosewater: var(--mars-fg-bright) !important;
+    --ctp-flamingo: var(--mars-orange) !important;
+    --ctp-pink: var(--mars-purple) !important;
+    --ctp-mauve: var(--mars-purple) !important;
+    --ctp-red: var(--mars-red) !important;
+    --ctp-maroon: var(--mars-red) !important;
+    --ctp-peach: var(--mars-orange) !important;
+    --ctp-yellow: var(--mars-yellow) !important;
+    --ctp-green: var(--mars-green) !important;
+    --ctp-teal: var(--mars-teal) !important;
+    --ctp-sky: var(--mars-accent) !important;
+    --ctp-sapphire: var(--mars-accent-alt) !important;
+    --ctp-blue: var(--mars-accent-dim) !important;
+    --ctp-lavender: var(--mars-accent-alt) !important;
+    --ctp-text: var(--mars-fg) !important;
+    --ctp-subtext1: var(--mars-fg-2) !important;
+    --ctp-subtext0: var(--mars-fg-3) !important;
+    --ctp-overlay2: var(--mars-fg-4) !important;
+    --ctp-overlay1: var(--mars-comment) !important;
+    --ctp-overlay0: var(--mars-faint) !important;
+    --ctp-surface2: var(--mars-overlay) !important;
+    --ctp-surface1: var(--mars-surface) !important;
+    --ctp-surface0: var(--mars-bg-alt) !important;
+    --ctp-base: var(--mars-bg) !important;
+    --ctp-mantle: var(--mars-bg-deep) !important;
+    --ctp-crust: var(--mars-bg-deepest) !important;
+    --bard-color-neutral-90: var(--mars-bg-deep) !important;
+    --bard-color-on-selected-conversation-metadata-v2: var(--mars-fg) !important;
+    --bard-color-surface-container: var(--mars-bg-deep) !important;
+    --bard-color-on-surface-opacity-38: var(--mars-overlay) !important;
+    --bard-color-surface-container-highest: color-mix(in srgb, var(--mars-bg) 90%, white) !important;
+    --bard-color-response-container-flipped-background: var(--mars-bg-alt) !important;
+    --bard-color-inverse-on-surface: color-mix(in srgb, var(--mars-bg-deep) 98%, black) !important;
+    --bard-color-sidenav-mobile-controls: var(--mars-fg) !important;
+    --bard-color-main-container-background: var(--mars-bg) !important;
+    --bard-color-main-container-background-rgb: {{bg.rgb}} !important;
+    --bard-color-window-container-background: var(--mars-bg) !important;
+    --bard-color-response-container-background: var(--mars-bg) !important;
+    --bard-color-response-container-background-rgb: {{bg.rgb}} !important;
+    --bard-color-onhover-conversation-metadata-button-v2: var(--mars-surface) !important;
+    --bard-color-selected-conversation-metadata-button-v2: color-mix(in srgb, var(--mars-accent) 40%, transparent) !important;
+    --bard-color-new-conversation-button: var(--mars-bg-alt) !important;
+    --bard-color-on-new-conversation-button: var(--mars-fg) !important;
+    --bard-color-onhover-conversation-metadata-v2: var(--mars-bg-alt) !important;
+    --bard-color-sidenav-upgrade-button: var(--mars-bg-alt) !important;
+    --bard-color-form-field-placeholder: var(--mars-fg-3) !important;
+    --bard-color-discovery-carousel-background: var(--mars-bg-deep) !important;
+    --bard-color-discovery-carousel-icon: var(--mars-accent) !important;
+    --bard-color-example-prompt-background: var(--mars-bg-deepest) !important;
+    --bard-color-bard-mode-logo-prefix: var(--mars-fg-2) !important;
+    --bard-color-neutral-96: var(--mars-bg-deepest) !important;
+    --bard-color-adv-marketing-basic-background: var(--mars-bg-alt) !important;
+    --bard-color-adv-marketing-product-background: var(--mars-bg-alt) !important;
+    --bard-color-adv-marketing-disclaimer: var(--mars-fg-3) !important;
+    --bard-color-input-area-buttons-selected-background: color-mix(in srgb, var(--mars-accent) 70%, transparent) !important;
+    --bard-color-zero-state-card-selected: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --bard-color-zero-state-prompt-chip-background: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --bard-color-zero-state-prompt-chip-text: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --bard-color-regular-banner: var(--mars-accent) !important;
+    --bard-color-regular-banner-text: var(--mars-bg-deepest) !important;
+    --bard-color-skeleton-loader-background-1-rgb: {{bg_deep.rgb}} !important;
+    --bard-color-skeleton-loader-background-2-rgb: {{accent.rgb}} !important;
+    --bard-color-skeleton-loader-background-3-rgb: {{accent.rgb}} !important;
+    --bard-color-brand-text-gradient-stop-1: var(--mars-accent-dim) !important;
+    --bard-color-brand-text-gradient-stop-2: var(--mars-accent-alt) !important;
+    --bard-color-brand-text-gradient-stop-3: var(--mars-orange) !important;
+    --bard-color-on-surface-opacity-12: color-mix(in srgb, var(--mars-teal) 10%, transparent) !important;
+    --bard-color-footer-background: var(--mars-bg-deep) !important;
+    --bard-color-draft-chip-background: var(--mars-bg-alt) !important;
+    --bard-color-processing-animation-color-1: var(--mars-surface) !important;
+    --bard-color-processing-animation-color-2: var(--mars-bg-deepest) !important;
+    --bard-color-tunable-selection-button: var(--mars-bg-deep) !important;
+    --bard-color-tunable-selection-button-icon: var(--mars-fg) !important;
+    --bard-color-feedback-form-container-background: var(--mars-bg-deep) !important;
+    --bard-color-fact-check-tooltip-entailed-highlight: color-mix(in srgb, var(--mars-green) 25%, transparent) !important;
+    --bard-color-fact-check-tooltip-entailed-selected: color-mix(in srgb, var(--mars-green) 35%, transparent) !important;
+    --bard-color-fact-check-tooltip-contradictory-highlight: color-mix(in srgb, var(--mars-red) 25%, transparent) !important;
+    --bard-color-fact-check-tooltip-contradictory-selected: color-mix(in srgb, var(--mars-red) 40%, transparent) !important;
+    --bard-color-factuality-form-background: var(--mars-bg-deep) !important;
+    --bard-color-fact-check-button-complete: var(--mars-bg-alt) !important;
+    --bard-color-fact-check-button-loading: var(--mars-surface) !important;
+    --bard-color-tunable-selection-menu-text: var(--mars-fg) !important;
+    --bard-color-tunable-selection-menu-background: var(--mars-bg-deep) !important;
+    --bard-color-tunable-selection-textarea-background: var(--mars-bg) !important;
+    --bard-color-tunable-selection-shimmer-non-advanced: var(--mars-accent) !important;
+    --bard-color-onegooglebar-product-controls: var(--mars-fg) !important;
+    --bard-color-adv-marketing-check: var(--mars-fg) !important;
+    --mdc-switch-selected-hover-handle-color: color-mix(in srgb, var(--mars-accent) 80%, white) !important;
+    --mdc-switch-selected-focus-handle-color: color-mix(in srgb, var(--mars-accent) 80%, white) !important;
+    --mdc-switch-selected-pressed-handle-color: color-mix(in srgb, var(--mars-accent) 70%, white) !important;
+    --mdc-switch-selected-track-color: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --mdc-switch-selected-hover-track-color: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --mdc-switch-selected-focus-track-color: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --mdc-switch-selected-pressed-track-color: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+    --mdc-switch-selected-handle-color: var(--mars-accent) !important;
+    --mdc-switch-unselected-handle-color: var(--mars-fg-3) !important;
+    --mdc-switch-unselected-hover-handle-color: var(--mars-fg-2) !important;
+    --mdc-switch-unselected-focus-handle-color: var(--mars-fg) !important;
+    --mdc-switch-unselected-pressed-handle-color: var(--mars-fg) !important;
+    --mdc-switch-unselected-track-color: var(--mars-overlay) !important;
+    --mdc-switch-unselected-hover-track-color: var(--mars-overlay) !important;
+    --mdc-switch-unselected-pressed-track-color: var(--mars-overlay) !important;
+    --mdc-switch-unselected-focus-track-color: var(--mars-overlay) !important;
+    --mdc-checkbox-selected-icon-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-checkmark-color: var(--gem-sys-color--on-primary) !important;
+    --mdc-checkbox-selected-hover-icon-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-pressed-icon-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-focus-icon-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-focus-state-layer-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-hover-state-layer-color: var(--mars-accent) !important;
+    --mdc-checkbox-selected-pressed-state-layer-color: var(--mars-fg) !important;
+    --mdc-checkbox-unselected-pressed-state-layer-color: var(--mars-accent) !important;
+    --mdc-checkbox-unselected-focus-state-layer-color: var(--mars-fg) !important;
+    --mdc-checkbox-unselected-hover-state-layer-color: var(--mars-fg) !important;
+    --mdc-checkbox-unselected-focus-icon-color: var(--mars-fg) !important;
+    --mdc-checkbox-unselected-icon-color: var(--mars-fg-2) !important;
+    --mdc-checkbox-unselected-hover-icon-color: var(--mars-fg) !important;
+    --mdc-text-button-label-text-color: var(--mars-fg-2) !important;
+    --mdc-text-button-hover-label-text-color: var(--mars-fg-4) !important;
+    --mdc-list-list-item-hover-label-text-color: var(--mars-fg) !important;
+    --mdc-filled-button-label-text-color: var(--mars-bg-deepest) !important;
+    --mdc-circular-progress-active-indicator-color: var(--mars-accent) !important;
+    --mdc-outlined-button-focus-outline-color: var(--mars-fg) !important;
+    --mdc-outlined-button-hover-label-text-color: var(--mars-fg-2) !important;
+    --mdc-list-list-item-focus-label-text-color: var(--mars-fg) !important;
+    --mdc-icon-button-disabled-icon-color: var(--mars-overlay) !important;
+    --mdc-outlined-text-field-input-text-color: var(--mars-fg) !important;
+    --mdc-outlined-text-field-focus-outline-color: var(--mars-accent) !important;
+    --mdc-outlined-text-field-outline-color: var(--mars-comment) !important;
+    --mat-app-text-color: var(--mars-fg) !important;
+    --mat-text-button-state-layer-color: var(--mars-fg-4) !important;
+    --mat-sidenav-container-text-color: var(--mars-fg) !important;
+    --mat-expansion-header-text-color: var(--mars-fg) !important;
+    --mat-expansion-header-indicator-color: var(--mars-fg) !important;
+    --mat-expansion-container-text-color: var(--mars-fg) !important;
+    --mat-checkbox-label-text-color: var(--mars-fg) !important;
+    --mat-bottom-sheet-container-text-color: var(--mars-fg) !important;
+    --mat-bottom-sheet-container-background-color: var(--mars-bg) !important;
+    --mat-menu-item-hover-state-layer-color: var(--mars-bg-alt) !important;
+    --mat-menu-item-focus-state-layer-color: var(--mars-bg-alt) !important;
+    --mat-menu-item-label-text-color: var(--mars-fg) !important;
+    --mat-menu-container-color: var(--mars-bg) !important;
+    --mat-menu-item-icon-color: var(--mars-fg) !important;
+    --mat-filled-button-state-layer-color: var(--mars-fg-4) !important;
+    --mat-focus-indicator-border-color: var(--mars-accent) !important;
+    --mat-fab-small-hover-state-layer-opacity: 1 !important;
+    --mat-divider-color: var(--mars-fg-4) !important;
+    --gm-outlinedtextfield-outline-color: var(--mars-fg-3) !important;
+    --gm-outlinedtextfield-outline-color--stateful: var(--mars-accent) !important;
+    --gm-outlinedtextfield-ink-color: var(--mars-fg) !important;
+    --gm3-sys-color-on-secondary-container: var(--mars-bg-deepest) !important;
+    --gm3-sys-color-secondary-container: var(--mars-fg) !important;
+    --gem-sys-color--surface: var(--mars-bg) !important;
+    --gem-sys-color--surface-container: var(--mars-bg-deep) !important;
+    --gem-sys-color--surface--rgb: {{bg.rgb}} !important;
+    --gem-sys-color--on-surface: var(--mars-fg) !important;
+    --gem-sys-color--on-surface-variant: var(--mars-fg-2) !important;
+    --gem-sys-color--outline-variant: var(--mars-surface) !important;
+    --gem-sys-color--surface-container-high: var(--mars-bg-alt) !important;
+    --gem-sys-color--surface-container-low: color-mix(in srgb, var(--mars-bg-deep) 96%, white) !important;
+    --gem-sys-color--outline: var(--mars-fg-3) !important;
+    --gem-sys-color--on-primary-container: var(--mars-fg) !important;
+    --gem-sys-color--on-primary-fixed: color-mix(in srgb, var(--mars-accent) 20%, black) !important;
+    --gem-sys-color--on-primary: #000000 !important;
+    --gem-sys-color--primary: var(--mars-accent) !important;
+    --gem-sys-color--primary-container: color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --gem-sys-color--on-surface--rgb: {{fg_3.rgb}} !important;
+    --gem-sys-color--surface-dim--rgb: {{bg_deepest.rgb}} !important;
+    --gem-sys-color--surface-container-highest: var(--mars-bg-alt) !important;
+    --gem-sys-color--primary-fixed: var(--mars-fg) !important;
+    --gem-sys-color--on-secondary: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --gem-sys-color--surface-variant: var(--mars-bg-alt) !important;
+    --gem-sys-color--surface-bright: var(--mars-bg-alt) !important;
+    --og-theme-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme ::selection,
+  :root .light-theme ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  :root .dark-theme input::placeholder,
+  :root .light-theme input::placeholder,
+  :root .dark-theme textarea::placeholder,
+  :root .light-theme textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  :root .dark-theme .action-icon,
+  :root .light-theme .action-icon {
+    --gem-sys-color--on-primary: var(--mars-accent) !important;
+    --gem-sys-color--on-surface-variant: var(--mars-bg-deep) !important;
+  }
+  :root .dark-theme .draft-preview-label-chip.selected,
+  :root .light-theme .draft-preview-label-chip.selected {
+    color: var(--mars-bg-deepest) !important;
+  }
+  :root .dark-theme .buttons-container-link-button,
+  :root .light-theme .buttons-container-link-button {
+    color: var(--mars-bg-deepest) !important;
+  }
+  :root .dark-theme .mdc-text-field--outlined:hover:not(
+      .mdc-text-field--disabled,
+      .mdc-text-field--focused
+    ) .mdc-notched-outline__leading,
+  :root .light-theme .mdc-text-field--outlined:hover:not(
+      .mdc-text-field--disabled,
+      .mdc-text-field--focused
+    ) .mdc-notched-outline__leading,
+  :root .dark-theme .mdc-text-field--outlined:hover:not(
+      .mdc-text-field--disabled,
+      .mdc-text-field--focused
+    ) .mdc-notched-outline__trailing,
+  :root .light-theme .mdc-text-field--outlined:hover:not(
+      .mdc-text-field--disabled,
+      .mdc-text-field--focused
+    ) .mdc-notched-outline__trailing {
+    border-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .gmat-mdc-dialog .mat-mdc-dialog-container .mdc-dialog__content,
+  :root .light-theme .gmat-mdc-dialog .mat-mdc-dialog-container .mdc-dialog__content {
+    color: var(--mars-fg-3) !important;
+  }
+  :root .dark-theme .gmat-mdc-dialog .mat-mdc-dialog-container .mdc-dialog__title,
+  :root .light-theme .gmat-mdc-dialog .mat-mdc-dialog-container .mdc-dialog__title {
+    color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-outlined-button.mat-unthemed,
+  :root .light-theme .gmat-mdc-button.mat-mdc-outlined-button.mat-unthemed {
+    --mdc-outlined-button-outline-color: var(--mars-faint) !important;
+    --mdc-outlined-button-label-text-color: var(--mars-fg-3) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-outlined-button,
+  :root .light-theme .gmat-mdc-button.mat-mdc-outlined-button {
+    --mat-outlined-button-state-layer-color: var(--mars-fg-4) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-outlined-button:not(
+      .mat-mdc-button-disabled,
+      [disabled],
+      :disabled
+    ).mdc-ripple-upgraded--background-focused,
+  :root .light-theme .gmat-mdc-button.mat-mdc-outlined-button:not(
+      .mat-mdc-button-disabled,
+      [disabled],
+      :disabled
+    ).mdc-ripple-upgraded--background-focused,
+  :root .dark-theme .gmat-mdc-button.mat-mdc-outlined-button:not(
+      .mat-mdc-button-disabled,
+      [disabled],
+      :disabled,
+      .mdc-ripple-upgraded
+    ):focus,
+  :root .light-theme .gmat-mdc-button.mat-mdc-outlined-button:not(
+      .mat-mdc-button-disabled,
+      [disabled],
+      :disabled,
+      .mdc-ripple-upgraded
+    ):focus {
+    color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .gmat-mdc-chip,
+  :root .light-theme .gmat-mdc-chip {
+    --mdc-chip-label-text-color: var(--mars-fg-3) !important;
+  }
+  :root .dark-theme .gmat-mdc-chip.gmat-hairline-chip,
+  :root .light-theme .gmat-mdc-chip.gmat-hairline-chip {
+    --mdc-chip-outline-color: var(--mars-fg-3) !important;
+  }
+  :root .dark-theme .gmat-mdc-chip.cdk-focused,
+  :root .light-theme .gmat-mdc-chip.cdk-focused {
+    --mdc-chip-label-text-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .mat-mdc-standard-chip,
+  :root .light-theme .mat-mdc-standard-chip {
+    --mdc-chip-hover-state-layer-color: var(--mars-comment) !important;
+    --mdc-chip-focus-state-layer-color: var(--mars-fg-4) !important;
+  }
+  :root .dark-theme .mdc-tooltip__surface,
+  :root .light-theme .mdc-tooltip__surface {
+    --mdc-plain-tooltip-container-color: var(--mars-faint) !important;
+    --mdc-plain-tooltip-supporting-text-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .mdc-form-field,
+  :root .light-theme .mdc-form-field {
+    --mdc-form-field-label-text-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .mdc-icon-button,
+  :root .light-theme .mdc-icon-button {
+    --mdc-icon-button-icon-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .mdc-dialog__surface,
+  :root .light-theme .mdc-dialog__surface {
+    background-color: var(--mars-bg) !important;
+  }
+  :root .dark-theme .expandable-button:disabled,
+  :root .light-theme .expandable-button:disabled {
+    color: rgba(var(--gem-sys-color--on-surface--rgb), 0.38) !important;
+  }
+  :root .dark-theme .mat-mdc-progress-bar,
+  :root .light-theme .mat-mdc-progress-bar {
+    --mdc-linear-progress-active-indicator-color: var(--mars-accent) !important;
+    --mdc-linear-progress-track-color: color-mix(in srgb, var(--mars-accent) 50%, transparent) !important;
+  }
+  :root .dark-theme .mdc-list-item,
+  :root .light-theme .mdc-list-item,
+  :root .dark-theme .gmat-mdc-list,
+  :root .light-theme .gmat-mdc-list {
+    --mdc-list-list-item-hover-state-layer-color: var(--mars-comment) !important;
+    --mdc-list-list-item-label-text-color: var(--mars-fg) !important;
+    --mdc-list-list-item-leading-icon-color: var(--mars-fg) !important;
+    --mdc-list-list-item-focus-state-layer-color: var(--mars-fg-4) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-button.mat-primary,
+  :root .light-theme .gmat-mdc-button.mat-mdc-button.mat-primary {
+    --mdc-text-button-label-text-color: var(--mars-accent) !important;
+    --mdc-text-button-hover-label-text-color: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --mdc-text-button-focus-label-text-color: color-mix(in srgb, var(--mars-accent) 84%, white) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-button.mat-unthemed,
+  :root .light-theme .gmat-mdc-button.mat-mdc-button.mat-unthemed {
+    --mat-text-button-state-layer-color: var(--mars-fg-4) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-icon-button,
+  :root .light-theme .gmat-mdc-button.mat-mdc-icon-button {
+    --mat-icon-button-state-layer-color: var(--mars-fg-4) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-fab:not(
+      .mat-mdc-button-disabled
+    ).mat-primary.gmat-mdc-fab-fill,
+  :root .light-theme .gmat-mdc-button.mat-mdc-fab:not(
+      .mat-mdc-button-disabled
+    ).mat-primary.gmat-mdc-fab-fill {
+    --mdc-fab-container-color: var(--mars-accent) !important;
+    --mat-fab-foreground-color: var(--mars-bg-deepest) !important;
+  }
+  :root .dark-theme .gmat-mdc-button.mat-mdc-mini-fab:not(
+      .mat-mdc-button-disabled
+    ).mat-primary.gmat-mdc-fab-outline,
+  :root .light-theme .gmat-mdc-button.mat-mdc-mini-fab:not(
+      .mat-mdc-button-disabled
+    ).mat-primary.gmat-mdc-fab-outline {
+    --mat-fab-small-state-layer-color: var(--mars-bg-alt) !important;
+  }
+  :root .dark-theme .mat-mdc-fab:not(.mdc-riple-upgraded):focus::before,
+  :root .light-theme .mat-mdc-fab:not(.mdc-riple-upgraded):focus::before,
+  :root .dark-theme .mat-mdc-mini-fab:not(.mdc-riple-upgraded):focus::before,
+  :root .light-theme .mat-mdc-mini-fab:not(.mdc-riple-upgraded):focus::before {
+    background: var(--mars-overlay) !important;
+  }
+  :root .dark-theme .mat-mdc-menu-panel,
+  :root .light-theme .mat-mdc-menu-panel {
+    background-color: var(--mars-bg) !important;
+  }
+  :root .dark-theme .mat-mdc-fab.mat-accent,
+  :root .light-theme .mat-mdc-fab.mat-accent {
+    --mat-fab-foreground-color: var(--mars-fg) !important;
+  }
+  :root .dark-theme .xap-count-badge-dot,
+  :root .light-theme .xap-count-badge-dot {
+    background-color: var(--mars-red) !important;
+  }
+  :root .dark-theme [data-mat-icon-name="search"] svg > path:nth-child(1),
+  :root .light-theme [data-mat-icon-name="search"] svg > path:nth-child(1) {
+    fill: var(--mars-accent-dim) !important;
+  }
+  :root .dark-theme [data-mat-icon-name="search"] svg > path:nth-child(2),
+  :root .light-theme [data-mat-icon-name="search"] svg > path:nth-child(2) {
+    fill: var(--mars-green) !important;
+  }
+  :root .dark-theme [data-mat-icon-name="search"] svg > path:nth-child(3),
+  :root .light-theme [data-mat-icon-name="search"] svg > path:nth-child(3) {
+    fill: var(--mars-yellow) !important;
+  }
+  :root .dark-theme [data-mat-icon-name="search"] svg > path:nth-child(4),
+  :root .light-theme [data-mat-icon-name="search"] svg > path:nth-child(4) {
+    fill: var(--mars-red) !important;
+  }
+  :root .dark-theme .google-logo img,
+  :root .light-theme .google-logo img {
+    content: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22148%22%20height%3D%2248%22%20viewBox%3D%220%200%20148%2048%22%3E%3Cpath%20d%3D%22M113%202.43h4.93v33.53H113zM49.5%2014.04c-6.31%200-11.45%204.82-11.45%2011.46%200%206.6%205.14%2011.46%2011.45%2011.46S60.95%2032.1%2060.95%2025.5c0-6.64-5.14-11.46-11.45-11.46m0%2018.4c-3.46%200-6.44-2.86-6.44-6.94%200-4.12%202.98-6.94%206.44-6.94s6.44%202.82%206.44%206.94c0%204.08-2.98%206.94-6.44%206.94m25-18.35c-6.31%200-11.45%204.82-11.45%2011.46%200%206.6%205.14%2011.46%2011.45%2011.46s11.45-4.86%2011.45-11.46c0-6.65-5.14-11.46-11.45-11.46m0%2018.4c-3.46%200-6.44-2.86-6.44-6.94%200-4.12%202.98-6.94%206.44-6.94s6.44%202.82%206.44%206.94c0%204.07-2.98%206.94-6.44%206.94m30.73-15.84h-.17c-1.13-1.34-3.3-2.56-6.03-2.56-5.73%200-10.98%205.03-10.98%2011.5C88.05%2032.01%2093.3%2037%2099.03%2037c2.73%200%204.9-1.22%206.03-2.6h.17v1.65c0%204.38-2.34%206.73-6.12%206.73-3.08%200-4.99-2.21-5.77-4.08l-4.38%201.82c1.26%203.04%204.6%206.77%2010.15%206.77%205.9%200%2010.89-3.47%2010.89-11.93V15h-4.77zm-5.78%2015.84c-3.47%200-6.38-2.91-6.38-6.9%200-4.04%202.91-6.99%206.38-6.99%203.43%200%206.12%202.95%206.12%206.99%200%203.99-2.69%206.9-6.12%206.9m-71.22-4.08c1.39-1.39%202.32-3.42%202.67-6.41H19.22v-4.76H35.6c.17.87.3%202.06.3%203.2%200%203.66-1%208.19-4.22%2011.41-3.14%203.27-7.14%205.01-12.46%205.01C9.38%2036.86%201.1%2028.84%201.1%2019S9.38%201.14%2019.22%201.14c5.44%200%209.32%202.13%2012.24%204.92L28.02%209.5c-2.09-1.96-4.92-3.48-8.8-3.48-7.19%200-12.81%205.79-12.81%2012.98s5.62%2012.98%2012.81%2012.98c4.66%200%207.32-1.87%209.01-3.57m103.54%204.08c-2.56%200-4.38-1.17-5.55-3.47l15.32-6.34-.52-1.3c-.95-2.56-3.86-7.29-9.81-7.29-5.9%200-10.81%204.64-10.81%2011.46%200%206.42%204.86%2011.46%2011.37%2011.46%205.25%200%208.29-3.21%209.55-5.08l-3.91-2.6c-1.3%201.9-3.08%203.16-5.64%203.16m-.39-13.98c2%200%203.69%201%204.25%202.43l-10.24%204.25c-.13-4.42%203.43-6.68%205.99-6.68%22%20fill%3D%22%23{{fg_2.strip}}%22/%3E%3C/svg%3E") !important;
+  }
+  :root .dark-theme [src="https://www.gstatic.com/lamda/images/replit_dark_24px_7d0347bf84c2570074db9.svg"],
+  :root .light-theme [src="https://www.gstatic.com/lamda/images/replit_dark_24px_7d0347bf84c2570074db9.svg"],
+  :root .dark-theme [src="https://www.gstatic.com/lamda/images/replit_light_24px_3a2ee6003110f3c8460c9.svg"],
+  :root .light-theme [src="https://www.gstatic.com/lamda/images/replit_light_24px_3a2ee6003110f3c8460c9.svg"] {
+    content: url("data:image/svg+xml,%3Csvg%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cpath%20d%3D%22M12.334%208.669H5.252A1.25%201.25%200%200%201%204%207.417V3.252C4%202.559%204.56%202%205.252%202h5.83c.693%200%201.252.56%201.252%201.252z%22%20fill%3D%22%23{{fg.strip}}%22/%3E%3Cpath%20d%3D%22M19.416%2015.333h-7.082V8.668h7.082c.689%200%201.248.56%201.248%201.248v4.165a1.25%201.25%200%200%201-1.248%201.252M11.082%2022h-5.83a1.25%201.25%200%200%201-1.248-1.247v-4.165c0-.689.56-1.248%201.248-1.248h7.082v5.417c0%20.68-.56%201.243-1.252%201.243%22%20fill%3D%22%23{{fg.strip}}%22/%3E%3C/svg%3E") !important;
+  }
+  :root .dark-theme chat-window > div > input-container,
+  :root .light-theme chat-window > div > input-container {
+    background: unset !important;
+  }
+  :root .dark-theme input-container::before,
+  :root .light-theme input-container::before {
+    background: unset !important;
+  }
+  code.hljs {
+    color: var(--ctp-text) !important;
+    background: var(--ctp-base) !important;
+  }
+  code .hljs-keyword {
+    color: var(--ctp-mauve) !important;
+  }
+  code .hljs-built_in {
+    color: var(--ctp-red) !important;
+  }
+  code .hljs-type {
+    color: var(--ctp-yellow) !important;
+  }
+  code .hljs-literal {
+    color: var(--ctp-peach) !important;
+  }
+  code .hljs-number {
+    color: var(--ctp-peach) !important;
+  }
+  code .hljs-operator {
+    color: var(--ctp-sky) !important;
+  }
+  code .hljs-punctuation {
+    color: var(--ctp-subtext1) !important;
+  }
+  code .hljs-property {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-regexp {
+    color: var(--ctp-pink) !important;
+  }
+  code .hljs-string {
+    color: var(--ctp-green) !important;
+  }
+  code .hljs-char.escape_ {
+    color: var(--ctp-green) !important;
+  }
+  code .hljs-subst {
+    color: var(--ctp-subtext0) !important;
+  }
+  code .hljs-symbol {
+    color: var(--ctp-flamingo) !important;
+  }
+  code .hljs-variable {
+    color: var(--ctp-mauve) !important;
+  }
+  code .hljs-variable.language_ {
+    color: var(--ctp-mauve) !important;
+  }
+  code .hljs-variable.constant_ {
+    color: var(--ctp-peach) !important;
+  }
+  code .hljs-title {
+    color: var(--ctp-blue) !important;
+  }
+  code .hljs-title.class_ {
+    color: var(--ctp-yellow) !important;
+  }
+  code .hljs-title.function_ {
+    color: var(--ctp-blue) !important;
+  }
+  code .hljs-params {
+    color: var(--ctp-text) !important;
+  }
+  code .hljs-comment {
+    color: var(--ctp-overlay2) !important;
+  }
+  code .hljs-doctag {
+    color: var(--ctp-red) !important;
+  }
+  code .hljs-meta {
+    color: var(--ctp-peach) !important;
+  }
+  code .hljs-section {
+    color: var(--ctp-blue) !important;
+  }
+  code .hljs-tag {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-name {
+    color: var(--ctp-mauve) !important;
+  }
+  code .hljs-attr {
+    color: var(--ctp-blue) !important;
+  }
+  code .hljs-attribute {
+    color: var(--ctp-green) !important;
+  }
+  code .hljs-bullet {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-code {
+    color: var(--ctp-green) !important;
+  }
+  code .hljs-emphasis {
+    color: var(--ctp-red) !important;
+    font-style: italic !important;
+  }
+  code .hljs-strong {
+    color: var(--ctp-red) !important;
+    font-weight: bold !important;
+  }
+  code .hljs-formula {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-link {
+    color: var(--ctp-sapphire) !important;
+    font-style: italic !important;
+  }
+  code .hljs-quote {
+    color: var(--ctp-green) !important;
+    font-style: italic !important;
+  }
+  code .hljs-selector-tag {
+    color: var(--ctp-yellow) !important;
+  }
+  code .hljs-selector-id {
+    color: var(--ctp-blue) !important;
+  }
+  code .hljs-selector-class {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-selector-attr {
+    color: var(--ctp-mauve) !important;
+  }
+  code .hljs-selector-pseudo {
+    color: var(--ctp-teal) !important;
+  }
+  code .hljs-template-tag {
+    color: var(--ctp-flamingo) !important;
+  }
+  code .hljs-template-variable {
+    color: var(--ctp-flamingo) !important;
+  }
+  code .hljs-addition {
+    color: var(--ctp-green) !important;
+    background: rgb(from var(--ctp-green) r g b/15%) !important;
+  }
+  code .hljs-deletion {
+    color: var(--ctp-red) !important;
+    background: rgb(from var(--ctp-red) r g b/15%) !important;
+  }
+}

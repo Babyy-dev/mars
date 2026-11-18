@@ -17,6 +17,7 @@ Template placeholders (in theme/templates/*):
   {{name.strip}}  RRGGBB
   {{name.rgba}}   RRGGBBAA            (Hyprland: rgba({{bg.rgba}}))
   {{name.rgb}}    46, 52, 64
+  {{name.hsl}}    220 16.4% 21.6%     (a site that keeps its colors as bare hsl numbers)
   {{name.alpha}}  0.68
   {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
   {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
@@ -25,6 +26,7 @@ Template placeholders (in theme/templates/*):
   {{ENTER.ms}}    how long that spring takes to settle, with its unit (412ms)
 """
 
+import colorsys
 import json
 import math
 import os
@@ -106,11 +108,14 @@ class Color:
                 return self.rgb + self.a
             case "rgb":
                 return f"{r}, {g}, {b}"
+            case "hsl":
+                hue, light, saturation = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+                return f"{hue * 360:.1f} {saturation * 100:.1f}% {light * 100:.1f}%"
             case "alpha":
                 return f"{alpha:.3g}"
             case "css":
                 return f"#{self.rgb}" if self.a == "FF" else f"rgba({r}, {g}, {b}, {alpha:.3g})"
-        raise ThemeError(f"unknown filter '.{f}' (use strip, rgba, rgb, alpha, css)")
+        raise ThemeError(f"unknown filter '.{f}' (use strip, rgba, rgb, hsl, alpha, css)")
 
 
 def read_toml(path: Path) -> dict:
@@ -250,8 +255,9 @@ def build() -> tuple[dict[Path, str], Path | None]:
     choice = chosen()
     if not choice["browser_follows"]:
         outputs[ZEN_SHEET] = ""
+    site_colors = colors | in_between(colors)
     outputs[ZEN_SITES] = "\n".join(
-        render(site["file"].read_text(), colors, f"zen-sites/{site['file'].name}")
+        render(site["file"].read_text(), site_colors, f"zen-sites/{site['file'].name}")
         for site in zen_sites(choice) if site["on"])
     # Zen makes its window see-through or solid when it starts, so this waits for its next
     # start (templates/zen.css goes by the same pref)
@@ -265,6 +271,25 @@ def zen_sites(choice: dict) -> list[dict]:
     return [{"id": file.stem.lower(), "name": file.stem, "file": file,
              "on": choice["browser_sites"] and choice["browser_site"].get(file.stem.lower(), True)}
             for file in sorted((THEME_SRC / "zen-sites").glob("*.css"))]
+
+
+def in_between(colors: dict[str, Color]) -> dict[str, Color]:
+    """The colors a website needs between ours: text from bright to dim (fg_2, fg_3, fg_4,
+    faint) and grounds darker than the page's (bg_deep, bg_deepest)."""
+    def mixed(a: str, share: float, b: str) -> Color:
+        one, other = (colors[n].rgb if n in colors else n for n in (a, b))
+        return Color("".join(
+            f"{round(int(one[i:i + 2], 16) * share + int(other[i:i + 2], 16) * (1 - share)):02X}"
+            for i in (0, 2, 4)))
+
+    return {
+        "fg_2": mixed("fg", 0.75, "comment"),
+        "fg_3": mixed("fg", 0.55, "comment"),
+        "fg_4": mixed("fg", 0.25, "comment"),
+        "faint": mixed("comment", 0.6, "overlay"),
+        "bg_deep": mixed("bg", 0.88, "000000"),
+        "bg_deepest": mixed("bg", 0.76, "000000"),
+    }
 
 
 def write_atomic(path: Path, content: str) -> bool:
@@ -374,7 +399,7 @@ def refresh_gtk3_portal() -> bool:
 
 
 def restyle_zen() -> bool:
-    """Ask every running Zen to load its sheet again: its startup hook listens on a socket
+    """Ask every running Zen to load its sheets again: its startup hook listens on a socket
     per process (startup.sys.mjs lists what it answers)."""
     asked = False
     for path in ZEN_SOCKETS.glob("*.sock"):

@@ -1,0 +1,264 @@
+/* MDN in the scheme's colors, whatever the site's own light or dark setting. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/mdn),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document domain("developer.mozilla.org") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-fg-bright: {{fg_bright}};
+    --mars-comment: {{comment}};
+    --mars-accent: {{accent}};
+    --mars-accent-alt: {{accent_alt}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-orange: {{orange}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-teal: {{teal}};
+    --mars-purple: {{purple}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-faint: {{faint}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  .token.keyword {
+    color: var(--ctp-mauve) !important;
+  }
+  .token.builtin {
+    color: var(--ctp-red) !important;
+  }
+  .token.class-name {
+    color: var(--ctp-yellow) !important;
+  }
+  .token.function {
+    color: var(--ctp-blue) !important;
+  }
+  .token.boolean,
+  .token.number {
+    color: var(--ctp-peach) !important;
+  }
+  .token.string,
+  .token.char {
+    color: var(--ctp-green) !important;
+  }
+  .token.symbol {
+    color: var(--ctp-yellow) !important;
+  }
+  .token.regex {
+    color: var(--ctp-pink) !important;
+  }
+  .token.url {
+    color: var(--ctp-green) !important;
+  }
+  .token.operator {
+    color: var(--ctp-sky) !important;
+  }
+  .token.variable {
+    color: var(--ctp-text) !important;
+  }
+  .token.constant {
+    color: var(--ctp-peach) !important;
+  }
+  .token.property {
+    color: var(--ctp-blue) !important;
+  }
+  .token.punctuation {
+    color: var(--ctp-overlay2) !important;
+  }
+  .token.important {
+    color: var(--ctp-mauve) !important;
+  }
+  .token.comment {
+    color: var(--ctp-overlay2) !important;
+  }
+  .token.tag {
+    color: var(--ctp-blue) !important;
+  }
+  .token.attr-name {
+    color: var(--ctp-yellow) !important;
+  }
+  .token.attr-value {
+    color: var(--ctp-green) !important;
+  }
+  .token.namespace {
+    color: var(--ctp-yellow) !important;
+  }
+  .token.prolog,
+  .token.doctype {
+    color: var(--ctp-mauve) !important;
+  }
+  .token.cdata {
+    color: var(--ctp-teal) !important;
+  }
+  .token.entity {
+    color: var(--ctp-red) !important;
+  }
+  .token.atrule {
+    color: var(--ctp-mauve) !important;
+  }
+  .token.selector {
+    color: var(--ctp-blue) !important;
+  }
+  .token.deleted {
+    color: var(--ctp-red) !important;
+  }
+  .token.inserted {
+    color: var(--ctp-green) !important;
+  }
+  .token.important,
+  .token.bold {
+    font-weight: bold !important;
+  }
+  .token.italic {
+    font-style: italic !important;
+  }
+  :root,
+  .light,
+  .dark {
+    color-scheme: dark !important;
+    --ctp-rosewater: var(--mars-fg-bright) !important;
+    --ctp-flamingo: var(--mars-orange) !important;
+    --ctp-pink: var(--mars-purple) !important;
+    --ctp-mauve: var(--mars-purple) !important;
+    --ctp-red: var(--mars-red) !important;
+    --ctp-maroon: var(--mars-red) !important;
+    --ctp-peach: var(--mars-orange) !important;
+    --ctp-yellow: var(--mars-yellow) !important;
+    --ctp-green: var(--mars-green) !important;
+    --ctp-teal: var(--mars-teal) !important;
+    --ctp-sky: var(--mars-accent) !important;
+    --ctp-sapphire: var(--mars-accent-alt) !important;
+    --ctp-blue: var(--mars-accent-dim) !important;
+    --ctp-lavender: var(--mars-accent-alt) !important;
+    --ctp-text: var(--mars-fg) !important;
+    --ctp-subtext1: var(--mars-fg-2) !important;
+    --ctp-subtext0: var(--mars-fg-3) !important;
+    --ctp-overlay2: var(--mars-fg-4) !important;
+    --ctp-overlay1: var(--mars-comment) !important;
+    --ctp-overlay0: var(--mars-faint) !important;
+    --ctp-surface2: var(--mars-overlay) !important;
+    --ctp-surface1: var(--mars-surface) !important;
+    --ctp-surface0: var(--mars-bg-alt) !important;
+    --ctp-base: var(--mars-bg) !important;
+    --ctp-mantle: var(--mars-bg-deep) !important;
+    --ctp-crust: var(--mars-bg-deepest) !important;
+    --color-text-primary: var(--mars-fg) !important;
+    --color-text-secondary: var(--mars-fg-3) !important;
+    --color-background-page: var(--mars-bg) !important;
+    --color-background-primary: var(--mars-bg-deep) !important;
+    --color-background-secondary: var(--mars-bg-alt) !important;
+    --color-link-normal: var(--mars-accent-dim) !important;
+    --color-link-visited: var(--mars-purple) !important;
+    --color-border-primary: var(--mars-surface) !important;
+    --color-border-secondary: var(--mars-fg-4) !important;
+    --color-border-active: var(--mars-accent) !important;
+    --color-area-background: color-mix(in srgb, var(--mars-accent) 25%, transparent) !important;
+    --color-area-highlight-border: var(--mars-accent) !important;
+    --color-area-link: var(--mars-accent) !important;
+    --color-background-red: color-mix(in srgb, var(--mars-red) 25%, transparent) !important;
+    --color-background-orange: color-mix(in srgb, var(--mars-orange) 25%, transparent) !important;
+    --color-background-yellow: color-mix(in srgb, var(--mars-yellow) 25%, transparent) !important;
+    --color-background-green: color-mix(in srgb, var(--mars-green) 25%, transparent) !important;
+    --color-background-blue: color-mix(in srgb, var(--mars-accent-dim) 25%, transparent) !important;
+    --color-background-purple: color-mix(in srgb, var(--mars-purple) 25%, transparent) !important;
+    --color-white: var(--mars-fg) !important;
+    --color-white-alpha-25: color-mix(in srgb, var(--mars-fg) 25%, transparent) !important;
+    --color-white-alpha-75: color-mix(in srgb, var(--mars-fg) 75%, transparent) !important;
+    --color-black: var(--mars-bg-deepest) !important;
+    --color-black-alpha-25: color-mix(in srgb, var(--mars-bg-deepest) 25%, transparent) !important;
+    --color-black-alpha-75: color-mix(in srgb, var(--mars-bg-deepest) 75%, transparent) !important;
+    --color-gray-90: hsl(305.88235294, 100%, 90%) !important;
+    --color-gray-80: hsl(305.88235294, 100%, 80%) !important;
+    --color-gray-60: hsl(305.88235294, 100%, 60%) !important;
+    --color-gray-40: hsl(305.88235294, 100%, 40%) !important;
+    --color-gray-20: hsl(305.88235294, 100%, 20%) !important;
+    --color-gray-10: hsl(305.88235294, 100%, 10%) !important;
+    --color-gray-05: hsl(305.88235294, 100%, 5%) !important;
+    --color-red-90: hsl(59.05882353, 100%, 90%) !important;
+    --color-red-80: hsl(59.05882353, 100%, 80%) !important;
+    --color-red-50: hsl(59.05882353, 100%, 50%) !important;
+    --color-red-20: hsl(59.05882353, 100%, 20%) !important;
+    --color-red-10: hsl(59.05882353, 100%, 10%) !important;
+    --color-orange-90: hsl(84.94117647, 100%, 90%) !important;
+    --color-orange-80: hsl(84.94117647, 100%, 80%) !important;
+    --color-orange-50: hsl(84.94117647, 100%, 50%) !important;
+    --color-orange-20: hsl(84.94117647, 100%, 20%) !important;
+    --color-orange-10: hsl(84.94117647, 100%, 10%) !important;
+    --color-yellow-90: hsl(97.88235294, 100%, 90%) !important;
+    --color-yellow-80: hsl(97.88235294, 100%, 80%) !important;
+    --color-yellow-50: hsl(97.88235294, 100%, 50%) !important;
+    --color-yellow-20: hsl(97.88235294, 100%, 20%) !important;
+    --color-yellow-10: hsl(97.88235294, 100%, 10%) !important;
+    --color-green-90: hsl(111.05882353, 100%, 90%) !important;
+    --color-green-80: hsl(111.05882353, 100%, 80%) !important;
+    --color-green-50: hsl(111.05882353, 100%, 50%) !important;
+    --color-green-20: hsl(111.05882353, 100%, 20%) !important;
+    --color-green-10: hsl(111.05882353, 100%, 10%) !important;
+    --color-blue-90: hsl(163.05882353, 100%, 90%) !important;
+    --color-blue-80: hsl(163.05882353, 100%, 80%) !important;
+    --color-blue-50: hsl(163.05882353, 100%, 50%) !important;
+    --color-blue-20: hsl(163.05882353, 100%, 20%) !important;
+    --color-blue-10: hsl(163.05882353, 100%, 10%) !important;
+    --color-purple-90: hsl(45.88235294, 100%, 90%) !important;
+    --color-purple-80: hsl(45.88235294, 100%, 80%) !important;
+    --color-purple-50: hsl(45.88235294, 100%, 50%) !important;
+    --color-purple-20: hsl(45.88235294, 100%, 20%) !important;
+    --color-purple-10: hsl(45.88235294, 100%, 10%) !important;
+  }
+  :root ::selection,
+  .light ::selection,
+  .dark ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  :root input::placeholder,
+  .light input::placeholder,
+  .dark input::placeholder,
+  :root textarea::placeholder,
+  .light textarea::placeholder,
+  .dark textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  :root .baseline-indicator,
+  .light .baseline-indicator,
+  .dark .baseline-indicator {
+    --baseline-bg: var(--mars-bg-alt) !important;
+    --baseline-engine-bg: var(--mars-bg) !important;
+    --baseline-check: var(--mars-green) !important;
+    --baseline-cross: var(--mars-orange) !important;
+    --baseline-img: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20fill%3D%22none%22%20viewBox%3D%220%200%20111%2062%22%3E%3Cpath%20fill%3D%22%23{{orange.strip}}%22%20d%3D%22m30.833%200%2018.5%2018.6-6.166%206.2-18.5-18.6z%22/%3E%3Cpath%20fill%3D%22rgba%28149,%20255,%200,%200.2%29%22%20d%3D%22M86.333%206.2%20111%2031%2086.333%2055.8l-6.166-6.2%2018.5-18.6-18.5-18.6z%22/%3E%3Cpath%20fill%3D%22%23{{orange.strip}}%22%20d%3D%22m67.833%2037.2-6.166%206.2%2018.5%2018.6%206.166-6.2z%22/%3E%3Cpath%20fill%3D%22rgba%28149,%20255,%200,%200.2%29%22%20d%3D%22m24.667%206.2%206.166%206.2-18.5%2018.6%2018.5%2018.6-6.166%206.2L0%2031z%22/%3E%3Cpath%20fill%3D%22%23{{orange.strip}}%22%20d%3D%22m80.167%200%206.166%206.2-55.5%2055.8-6.166-6.2z%22/%3E%3C/svg%3E") !important;
+  }
+  :root .baseline-indicator.high,
+  .light .baseline-indicator.high,
+  .dark .baseline-indicator.high {
+    --baseline-bg: color-mix(in srgb, var(--mars-green) 20%, transparent) !important;
+    --baseline-engine-bg: color-mix(in srgb, var(--mars-green) 20%, transparent) !important;
+    --baseline-check: var(--mars-green) !important;
+    --baseline-img: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20fill%3D%22none%22%20viewBox%3D%220%200%20111%2062%22%3E%3Cpath%20fill%3D%22rgba%2838,%20255,%200,%200.2%29%22%20d%3D%22m86.333%206.2-6.166%206.2%2018.5%2018.6-18.5%2018.6-12.334-12.4-6.166%206.2%2018.5%2018.6L111%2031zM30.833%200%206.167%2024.8l6.166%206.2%2018.5-18.6%2012.334%2012.4%206.166-6.2z%22/%3E%3Cpath%20fill%3D%22%23{{green.strip}}%22%20d%3D%22m80.167%200%206.166%206.2-55.5%2055.8L0%2031l6.167-6.2%2024.666%2024.8z%22/%3E%3C/svg%3E") !important;
+  }
+  :root .baseline-indicator.low,
+  .light .baseline-indicator.low,
+  .dark .baseline-indicator.low {
+    --baseline-bg: color-mix(in srgb, var(--mars-accent-dim) 20%, transparent) !important;
+    --baseline-engine-bg: color-mix(in srgb, var(--mars-accent-dim) 20%, transparent) !important;
+    --baseline-check: var(--mars-accent-dim) !important;
+    --baseline-pill-bg: var(--mars-accent-dim) !important;
+    --baseline-pill-color: var(--mars-bg) !important;
+    --baseline-img: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20fill%3D%22none%22%20viewBox%3D%220%200%20111%2061%22%3E%3Cpath%20fill%3D%22rgba%280,%20255,%20183,%200.2%29%22%20d%3D%22M30.833%200%2037%206.1l-6.167%206.1-6.166-6.1zm12.334%2012.2%206.166%206.1-6.166%206.1L37%2018.3zm49.333%200%206.167%206.1-6.167%206.1-6.167-6.1zm12.333%2012.2L111%2030.5l-6.167%206.1-6.166-6.1zM92.5%2036.6l6.167%206.1-6.167%206.1-6.167-6.1zM80.167%2048.8l6.166%206.1-6.166%206.1L74%2054.9zM67.833%2036.6%2074%2042.7l-6.167%206.1-6.166-6.1zM18.5%2012.2l6.167%206.1-6.167%206.1-6.167-6.1z%22/%3E%3Cpath%20fill%3D%22%23{{accent_dim.strip}}%22%20d%3D%22m80.167%200%206.166%206.1-55.5%2054.9L0%2030.5l6.167-6.1%2024.666%2024.4z%22/%3E%3C/svg%3E") !important;
+  }
+}

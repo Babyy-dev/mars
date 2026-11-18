@@ -1,0 +1,378 @@
+/* Claude in the scheme's colors, while the site is in its dark look or follows the system's. mars-theme fills this
+ * in and joins it with the other sites that are switched on ([browser] sites and
+ * [browser.site] in ~/.config/mars/settings.toml) into ~/.config/mars/theme/zen-sites.css,
+ * which Zen's startup hook loads (~/.local/share/mars/zen/startup.sys.mjs). A sheet loaded
+ * that way only beats the page's own rules where it says !important, so every line here does.
+ *
+ * The file name is the site's name in Settings. The scheme is filled in once, in the first
+ * block (the in-between colors, fg_2 to bg_deepest, are mixed by mars-theme); a slot the site
+ * reads as bare "hue saturation lightness" numbers takes a placeholder of its own.
+ *
+ * Which of the site's colors is which comes from catppuccin/userstyles (styles/claude),
+ * Copyright (c) 2021 Catppuccin, MIT: LICENSE.catppuccin beside this file. */
+
+@-moz-document domain("claude.ai") {
+  :root {
+    --mars-bg: {{bg}};
+    --mars-bg-alt: {{bg_alt}};
+    --mars-surface: {{surface}};
+    --mars-overlay: {{overlay}};
+    --mars-fg: {{fg}};
+    --mars-comment: {{comment}};
+    --mars-accent: {{accent}};
+    --mars-accent-dim: {{accent_dim}};
+    --mars-red: {{red}};
+    --mars-orange: {{orange}};
+    --mars-yellow: {{yellow}};
+    --mars-green: {{green}};
+    --mars-purple: {{purple}};
+    --mars-fg-2: {{fg_2}};
+    --mars-fg-3: {{fg_3}};
+    --mars-fg-4: {{fg_4}};
+    --mars-faint: {{faint}};
+    --mars-bg-deep: {{bg_deep}};
+    --mars-bg-deepest: {{bg_deepest}};
+  }
+
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) {
+    color-scheme: dark !important;
+    --accent-brand: {{accent.hsl}} !important;
+    --accent-000: {{accent.hsl}} !important;
+    --accent-100: {{accent.hsl}} !important;
+    --accent-200: {{accent.hsl}} !important;
+    --accent-900: {{accent.hsl}} !important;
+    --accent-main-000: {{accent.hsl}} !important;
+    --accent-main-100: {{accent.hsl}} !important;
+    --accent-main-200: {{accent.hsl}} !important;
+    --accent-main-900: {{accent.hsl}} !important;
+    --accent-pro-000: {{accent.hsl}} !important;
+    --accent-pro-100: {{accent.hsl}} !important;
+    --accent-pro-200: {{accent.hsl}} !important;
+    --accent-pro-900: {{accent.hsl}} !important;
+    --accent-secondary-000: {{accent.hsl}} !important;
+    --accent-secondary-100: {{accent.hsl}} !important;
+    --accent-secondary-200: {{accent.hsl}} !important;
+    --accent-secondary-900: {{accent.hsl}} !important;
+    --bg-000: {{bg_alt.hsl}} !important;
+    --bg-100: {{bg.hsl}} !important;
+    --bg-200: {{bg_deep.hsl}} !important;
+    --bg-300: {{bg_alt.hsl}} !important;
+    --bg-400: {{surface.hsl}} !important;
+    --bg-500: {{overlay.hsl}} !important;
+    --brand-000: {{accent.hsl}} !important;
+    --brand-100: {{accent.hsl}} !important;
+    --brand-200: {{accent.hsl}} !important;
+    --brand-900: {{bg_deepest.hsl}} !important;
+    --border-000: {{bg.hsl}} !important;
+    --border-100: {{bg_deepest.hsl}} !important;
+    --border-200: {{bg_deepest.hsl}} !important;
+    --border-300: {{faint.hsl}} !important;
+    --border-400: {{comment.hsl}} !important;
+    --border-500: {{fg_4.hsl}} !important;
+    --danger-000: {{red.hsl}} !important;
+    --danger-100: {{red.hsl}} !important;
+    --danger-200: {{red.hsl}} !important;
+    --danger-900: {{purple.hsl}} !important;
+    --oncolor-000: {{bg_deep.hsl}} !important;
+    --oncolor-100: {{bg_deep.hsl}} !important;
+    --oncolor-200: {{bg_deep.hsl}} !important;
+    --oncolor-300: {{bg_deep.hsl}} !important;
+    --success-000: {{green.hsl}} !important;
+    --success-100: {{green.hsl}} !important;
+    --success-200: {{green.hsl}} !important;
+    --success-900: {{green.hsl}} !important;
+    --text-000: {{fg.hsl}} !important;
+    --text-100: {{fg.hsl}} !important;
+    --text-200: {{fg.hsl}} !important;
+    --text-300: {{fg_3.hsl}} !important;
+    --text-400: {{fg_2.hsl}} !important;
+    --text-500: {{fg_3.hsl}} !important;
+    --warning-000: {{yellow.hsl}} !important;
+    --warning-100: {{yellow.hsl}} !important;
+    --warning-200: {{yellow.hsl}} !important;
+    --warning-900: {{yellow.hsl}} !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) ::selection {
+    background-color: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) input::placeholder,
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) textarea::placeholder {
+    color: var(--mars-fg-3) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]).cds-root,
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .cds-root:not([data-mode="light"]) {
+    --cds-surface-0: var(--mars-bg-deepest) !important;
+    --cds-surface-1: var(--mars-bg-deep) !important;
+    --cds-surface-2: var(--mars-bg) !important;
+    --cds-surface-3: var(--mars-bg-alt) !important;
+    --cds-surface-panel: var(--mars-bg) !important;
+    --cds-surface-popover: var(--mars-bg-alt) !important;
+    --cds-text-primary: var(--mars-fg) !important;
+    --cds-text-secondary: var(--mars-fg-2) !important;
+    --cds-text-muted: var(--mars-fg-3) !important;
+    --cds-fizzy-lake-color-secondary: var(--mars-fg-2) !important;
+    --cds-text-disabled: color-mix(in srgb, var(--mars-fg) 35%, transparent) !important;
+    --cds-text-accent: var(--mars-accent) !important;
+    --cds-text-danger: var(--mars-red) !important;
+    --cds-text-success: var(--mars-green) !important;
+    --cds-text-warning: var(--mars-yellow) !important;
+    --cds-text-pro: var(--mars-accent) !important;
+    --cds-text-git-added: var(--mars-green) !important;
+    --cds-text-git-removed: var(--mars-red) !important;
+    --cds-text-git-modified: var(--mars-yellow) !important;
+    --cds-text-git-merged: var(--mars-purple) !important;
+    --cds-text-git-closed: var(--mars-red) !important;
+    --cds-text-git-conflicting: var(--mars-orange) !important;
+    --cds-text-git-draft: var(--mars-comment) !important;
+    --cds-fill-git-added: var(--mars-green) !important;
+    --cds-fill-git-added-hover: color-mix(in srgb, var(--mars-green) 80%, white) !important;
+    --cds-fill-git-removed: var(--mars-red) !important;
+    --cds-fill-git-removed-hover: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --cds-fill-git-modified: var(--mars-yellow) !important;
+    --cds-fill-git-modified-hover: color-mix(in srgb, var(--mars-yellow) 80%, white) !important;
+    --cds-fill-git-merged: var(--mars-purple) !important;
+    --cds-fill-git-merged-hover: color-mix(in srgb, var(--mars-purple) 80%, white) !important;
+    --cds-fill-git-closed: var(--mars-red) !important;
+    --cds-fill-git-closed-hover: color-mix(in srgb, var(--mars-red) 80%, white) !important;
+    --cds-fill-git-conflicting: var(--mars-orange) !important;
+    --cds-fill-git-conflicting-hover: color-mix(in srgb, var(--mars-orange) 80%, white) !important;
+    --cds-fill-git-draft: var(--mars-comment) !important;
+    --cds-fill-git-draft-hover: color-mix(in srgb, var(--mars-comment) 80%, white) !important;
+    --cds-clay: var(--mars-accent) !important;
+    --cds-clay-emphasized: color-mix(in srgb, var(--mars-accent) 84%, black) !important;
+    --cds-bg-accent: color-mix(in srgb, var(--mars-accent) 15%, transparent) !important;
+    --cds-bg-danger: color-mix(in srgb, var(--mars-red) 15%, transparent) !important;
+    --cds-bg-success: color-mix(in srgb, var(--mars-green) 15%, transparent) !important;
+    --cds-bg-warning: color-mix(in srgb, var(--mars-yellow) 15%, transparent) !important;
+    --cds-bg-pro: color-mix(in srgb, var(--mars-accent) 15%, transparent) !important;
+    --cds-bg-neutral: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --cds-bg-neutral-hover: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-bg-neutral-chip: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --cds-bg-neutral-chip-hover: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-border: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-border-strong: color-mix(in srgb, var(--mars-fg) 20%, transparent) !important;
+    --cds-border-stronger: color-mix(in srgb, var(--mars-fg) 40%, transparent) !important;
+    --cds-border-accent: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --cds-border-danger: color-mix(in srgb, var(--mars-red) 30%, transparent) !important;
+    --cds-border-success: color-mix(in srgb, var(--mars-green) 30%, transparent) !important;
+    --cds-border-warning: color-mix(in srgb, var(--mars-yellow) 30%, transparent) !important;
+    --cds-border-pro: color-mix(in srgb, var(--mars-accent) 30%, transparent) !important;
+    --cds-fill-accent: var(--mars-accent) !important;
+    --cds-fill-accent-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --cds-fill-danger: var(--mars-red) !important;
+    --cds-fill-danger-hover: color-mix(in srgb, var(--mars-red) 90%, white) !important;
+    --cds-fill-success: var(--mars-green) !important;
+    --cds-fill-success-hover: color-mix(in srgb, var(--mars-green) 90%, white) !important;
+    --cds-fill-warning: var(--mars-yellow) !important;
+    --cds-fill-warning-hover: color-mix(in srgb, var(--mars-yellow) 90%, white) !important;
+    --cds-fill-pro: var(--mars-accent) !important;
+    --cds-fill-pro-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --cds-fill-primary: var(--mars-fg) !important;
+    --cds-fill-primary-hover: var(--mars-fg-2) !important;
+    --cds-fill-secondary: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-fill-secondary-hover: color-mix(in srgb, var(--mars-fg) 15%, transparent) !important;
+    --cds-fill-ghost-hover: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --cds-fill-disabled: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --cds-fill-control: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-fill-control-hover: color-mix(in srgb, var(--mars-fg) 20%, transparent) !important;
+    --cds-fill-field: color-mix(in srgb, var(--mars-fg) 10%, transparent) !important;
+    --cds-on-primary: var(--mars-bg) !important;
+    --cds-on-accent: var(--mars-bg) !important;
+    --cds-on-danger: var(--mars-bg) !important;
+    --cds-on-success: var(--mars-bg) !important;
+    --cds-on-warning: var(--mars-bg) !important;
+    --cds-on-pro: var(--mars-bg) !important;
+    --cds-on-brand: var(--mars-bg) !important;
+    --cds-tooltip-bg: var(--mars-bg-alt) !important;
+    --cds-tooltip-fg: var(--mars-fg) !important;
+    --cds-focus-shadow: inset 0 0 0 1px var(--mars-bg), 0 0 0 1px var(--mars-accent), 0 0 6px 1px color-mix(in srgb, var(--mars-accent) 60%, transparent) !important;
+    --cds-segmented-control-track: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --cds-segmented-control-thumb: var(--mars-bg-alt) !important;
+    --cds-backdrop: color-mix(in srgb, var(--mars-bg-deepest) 50%, transparent) !important;
+    --cds-gray-0: var(--mars-fg) !important;
+    --cds-gray-10: var(--mars-fg) !important;
+    --cds-gray-20: var(--mars-fg) !important;
+    --cds-gray-30: var(--mars-fg) !important;
+    --cds-gray-40: var(--mars-fg) !important;
+    --cds-gray-50: var(--mars-fg-2) !important;
+    --cds-gray-60: var(--mars-fg-2) !important;
+    --cds-gray-70: var(--mars-fg-2) !important;
+    --cds-gray-80: var(--mars-fg-3) !important;
+    --cds-gray-90: var(--mars-fg-3) !important;
+    --cds-gray-100: var(--mars-fg-3) !important;
+    --cds-gray-150: var(--mars-fg-4) !important;
+    --cds-gray-200: var(--mars-fg-4) !important;
+    --cds-gray-250: var(--mars-comment) !important;
+    --cds-gray-300: var(--mars-comment) !important;
+    --cds-gray-350: var(--mars-faint) !important;
+    --cds-gray-400: var(--mars-faint) !important;
+    --cds-gray-450: var(--mars-overlay) !important;
+    --cds-gray-500: var(--mars-overlay) !important;
+    --cds-gray-550: var(--mars-surface) !important;
+    --cds-gray-600: var(--mars-surface) !important;
+    --cds-gray-650: var(--mars-bg-alt) !important;
+    --cds-gray-700: var(--mars-bg-alt) !important;
+    --cds-gray-750: var(--mars-bg-alt) !important;
+    --cds-gray-800: var(--mars-bg) !important;
+    --cds-gray-810: var(--mars-bg) !important;
+    --cds-gray-820: var(--mars-bg) !important;
+    --cds-gray-830: var(--mars-bg) !important;
+    --cds-gray-840: var(--mars-bg-deep) !important;
+    --cds-gray-850: var(--mars-bg-deep) !important;
+    --cds-gray-860: var(--mars-bg-deep) !important;
+    --cds-gray-870: var(--mars-bg-deepest) !important;
+    --cds-gray-880: var(--mars-bg-deepest) !important;
+    --cds-gray-890: var(--mars-bg-deepest) !important;
+    --cds-gray-900: var(--mars-bg-deepest) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .epitaxy-root {
+    --z0: var(--mars-bg-deepest) !important;
+    --z1: var(--mars-bg-deep) !important;
+    --z2: var(--mars-bg) !important;
+    --z3: var(--mars-bg-alt) !important;
+    --z4: var(--mars-surface) !important;
+    --z5: var(--mars-overlay) !important;
+    --z6: var(--mars-faint) !important;
+    --t0: color-mix(in srgb, var(--mars-fg) 0%, transparent) !important;
+    --t1: color-mix(in srgb, var(--mars-fg) 4%, transparent) !important;
+    --t2: color-mix(in srgb, var(--mars-fg) 8%, transparent) !important;
+    --t3: color-mix(in srgb, var(--mars-fg) 12%, transparent) !important;
+    --t4: color-mix(in srgb, var(--mars-fg) 16%, transparent) !important;
+    --t5: color-mix(in srgb, var(--mars-fg) 25%, transparent) !important;
+    --t6: color-mix(in srgb, var(--mars-fg) 48%, transparent) !important;
+    --t7: color-mix(in srgb, var(--mars-fg) 70%, transparent) !important;
+    --t8: color-mix(in srgb, var(--mars-fg) 80%, transparent) !important;
+    --t9: var(--mars-fg) !important;
+    --accent: var(--mars-accent) !important;
+    --accent-hover: color-mix(in srgb, var(--mars-accent) 90%, white) !important;
+    --accent-20-brightness: color-mix(in srgb, var(--mars-accent) 20%, var(--mars-bg-deepest)) !important;
+    --accent-brand: var(--mars-accent) !important;
+    --core-red: var(--mars-red) !important;
+    --core-red-hover: color-mix(in srgb, var(--mars-red) 90%, white) !important;
+    --extended-green: var(--mars-green) !important;
+    --extended-pink: var(--mars-purple) !important;
+    --extended-purple: var(--mars-purple) !important;
+    --extended-yellow: var(--mars-yellow) !important;
+    --extended-orange: var(--mars-orange) !important;
+    --surface-primary-elevated: color-mix(in srgb, var(--mars-bg-deepest) 95%, transparent) !important;
+    --surface-prompt-blur: var(--mars-bg-deep) !important;
+    --surface-prompt-focus-hover: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .dframe-root {
+    --df-bg-page-hsl: {{bg_deep.hsl}} !important;
+    --df-sidebar-bg: var(--mars-bg-deep) !important;
+    --df-web-sidebar-bg: var(--mars-bg-deep) !important;
+    --df-web-sidebar-bg-image: none !important;
+    --df-hover: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --df-selected: color-mix(in srgb, var(--mars-fg) 8%, transparent) !important;
+    --panel-hairline: color-mix(in srgb, var(--mars-faint) 40%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .dframe-root .dframe-sidebar,
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .dframe-root .dframe-card {
+    --df-sidebar-bg: var(--mars-bg-deep) !important;
+    --df-surface-primary: var(--mars-bg-deep) !important;
+    --df-web-sidebar-bg: var(--mars-bg-deep) !important;
+    --df-hover: color-mix(in srgb, var(--mars-fg) 5%, transparent) !important;
+    --df-selected: color-mix(in srgb, var(--mars-fg) 8%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .dframe-root .df-pills[data-segmented] {
+    background-color: color-mix(in srgb, var(--mars-fg) 6%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) nav.\!bg-bg-200 {
+    background: var(--mars-bg-deep) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code {
+    background: var(--mars-bg-deepest) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span {
+    color: var(--mars-fg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(152, 195, 121);"] {
+    color: var(--mars-green) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(209, 154, 102);"] {
+    color: var(--mars-yellow) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(97, 175, 239);"] {
+    color: var(--mars-accent-dim) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(224, 108, 117);"] {
+    color: var(--mars-red) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(198, 120, 221);"] {
+    color: var(--mars-purple) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .code-block__code code span.token[style="color: rgb(171, 178, 191);"] {
+    color: var(--mars-fg-4) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-warning-900 div,
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-warning-900 button {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) code.text-danger-000 {
+    color: var(--mars-accent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-black\/80 {
+    background: var(--mars-bg-deepest) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.text-white {
+    color: var(--mars-fg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-always-black\/80 {
+    background: color-mix(in srgb, var(--mars-bg-deepest) 80%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-always-black\/80.text-always-white {
+    color: var(--mars-fg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.text-\[\#D97757\] {
+    color: var(--mars-accent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.text-always-white svg {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.bg-accent-pro-100 > span.inline-block {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.bg-accent-secondary-900 span.text-text-000 {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.bg-accent-secondary-900 span.text-text-300 {
+    color: var(--mars-overlay) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.bg-accent-secondary-900 div.bg-accent-secondary-000 {
+    background: color-mix(in srgb, var(--mars-accent) 70%, black) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.\!text-danger-000.\[\&\[data-highlighted\]\]\:bg-danger-900[data-highlighted] {
+    background: color-mix(in srgb, var(--mars-red) 20%, transparent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) input[type="checkbox"] + div.bg-bg-000 {
+    background: var(--mars-fg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.\!text-accent-secondary-100.bg-accent-secondary-900 {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.\!text-accent-secondary-100.bg-accent-secondary-900:hover {
+    color: var(--mars-fg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.\!bg-accent-secondary-900.text-accent-secondary-000 {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) div.bg-accent-secondary-900.text-text-200 {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.hover\:bg-accent-secondary-900.hover\:text-accent-secondary-000 {
+    color: var(--mars-accent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.hover\:bg-accent-secondary-900.hover\:text-accent-secondary-000:hover {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.\!text-accent-secondary-100.hover\:\!bg-accent-secondary-900 {
+    color: var(--mars-accent) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) button.\!text-accent-secondary-100.hover\:\!bg-accent-secondary-900:hover {
+    color: var(--mars-bg) !important;
+  }
+  :root[data-color-version="v2"]:is([data-mode="dark"], [data-mode="system"]) .bg-white {
+    background-color: var(--mars-fg) !important;
+  }
+}
