@@ -39,6 +39,7 @@ set_source_files_properties(
 set_source_files_properties(
     qml/design/Tokens.qml
     qml/design/Tip.qml
+    qml/design/EmojiAsk.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS

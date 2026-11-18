@@ -22,3 +22,7 @@
   Its compositor blur stays off meanwhile: the blur ignores the card's opacity and would flash the
   panel's shape on every shell start.
   First open measured 285 ms -> 75 ms (headless), later opens 50-75 ms.
+- While `EmojiAsk.asking` (a button in the ui asked), a picked emoji is handed back after the
+  picker has gone instead of typed; kaomoji and stickers end the ask with nothing, and so does
+  any close.
+

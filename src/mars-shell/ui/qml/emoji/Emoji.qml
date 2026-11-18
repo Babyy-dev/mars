@@ -144,6 +144,10 @@ Popover {
             openKitchen(c.key)
             return
         }
+        if (EmojiAsk.asking) {
+            answerAsk(c)
+            return
+        }
         if (c.kind === "mix") {
             const id = c.key
             close()
@@ -160,6 +164,15 @@ Popover {
                 Core.call("emoji.use", { glyph: it.key }, reply("use"))
         const text = items.map(it => it.text).join("")
         afterClose = () => Core.call(copy ? "emoji.copy" : "emoji.type", { text: text }, reply(copy ? "copy" : "type"))
+        close()
+    }
+    function answerAsk(c: var): void {
+        const emoji = c.kind === "emoji" ? c.text : ""
+        const answer = EmojiAsk.take()
+        if (emoji !== "") {
+            Core.call("emoji.use", { glyph: c.key }, reply("use"))
+            afterClose = () => answer(emoji)
+        }
         close()
     }
     property var afterClose: null
@@ -182,6 +195,7 @@ Popover {
         if (then)
             then()
     }
+    onClosing: EmojiAsk.drop()
 
     function openStrip(): void {
         const c = current
