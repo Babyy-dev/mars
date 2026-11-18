@@ -53,7 +53,7 @@ Item {
                 text: "No apps"
             }
             Header { x: page.inset; width: page.contentWidth; text: "Browser"; first: true; visible: page.hasBrowser }
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
                 visible: page.hasBrowser

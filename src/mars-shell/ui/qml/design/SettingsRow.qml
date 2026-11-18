@@ -68,7 +68,18 @@ Item {
     readonly property bool hasMark: mark.a > 0
     readonly property bool emojiLead: leadClass === "flag" && lead.codePointAt(0) >= 0x1F1E6 && lead.codePointAt(0) <= 0x1F1FF
     readonly property int sep: first && !nested ? 0 : 1
-    readonly property real bodyHeight: Math.max(size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (titleLines > 1 ? wrappedTitleRoom : 0))
+    readonly property bool roomy: {
+        for (let above = parent; above; above = above.parent) {
+            const group = above as Group
+            if (group)
+                return group.roomy
+            const outerRow = above as SettingsRow
+            if (outerRow)
+                return outerRow.roomy
+        }
+        return false
+    }
+    readonly property real bodyHeight: Math.max(roomy && size !== "short" ? Tokens.roomyRow : size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (roomy ? 2 * Tokens.roomyRowRoom : titleLines > 1 ? wrappedTitleRoom : 0))
     width: parent ? parent.width : implicitWidth
     implicitHeight: bodyHeight + sep + (belowItem ? belowItem.implicitHeight + belowGap : 0) + detailBox.implicitHeight
     opacity: faded ? fadedOpacity : 1

@@ -552,6 +552,8 @@ QtObject {
     readonly property int shimmerMs: 1200
     readonly property int settingsCardPad: 12
     readonly property int settingsContentMax: 900
+    readonly property int roomyRow: 52
+    readonly property int roomyRowRoom: 12
     readonly property int keycapGap: 3
     readonly property string glyphSuperKey: "\u{F033D}"
     readonly property string glyphAssistKey: "\u{F0674}"

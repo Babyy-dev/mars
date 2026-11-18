@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Group {
+SettingsGroup {
     id: section
 
     required property var schemes

@@ -134,7 +134,7 @@ Item {
 
             Gap { height: Tokens.settingsPaneX }
             Header { x: page.inset; width: page.contentWidth; text: "Themes"; first: true }
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
                 ChoiceGrid {
@@ -170,7 +170,7 @@ Item {
             }
 
             Header { x: page.inset; width: page.contentWidth; text: "Alerts"; above: Tokens.groupGap; visible: page.alertEvents.length > 0 }
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
                 visible: page.alertEvents.length > 0
@@ -178,7 +178,7 @@ Item {
             }
 
             Header { x: page.inset; width: page.contentWidth; text: "Typing"; above: Tokens.groupGap; visible: page.typedEvents.length > 0 }
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
                 visible: page.typedEvents.length > 0
