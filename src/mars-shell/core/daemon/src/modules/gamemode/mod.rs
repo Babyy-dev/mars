@@ -1,7 +1,14 @@
 mod choices;
 mod focus;
 mod idle_inhibitor;
+mod launch_option_files;
+mod launch_options;
+mod local_config;
 mod playing;
+mod processes;
+mod steam_games;
+
+use std::time::Duration;
 
 use mars_core_proto::Kind;
 use serde_json::Value;
@@ -9,6 +16,7 @@ use serde_json::Value;
 use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
+use crate::module::DEFAULT_COMMAND_TIMEOUT;
 use crate::module::Module;
 use playing::Playing;
 
@@ -23,6 +31,13 @@ impl Module for GameMode {
         vec![(playing::TOPIC.into(), Kind::State)]
     }
 
+    fn timeout(&self, verb: &str) -> Option<Duration> {
+        Some(match verb {
+            "gamemode.launch_options" => steam_games::REWRITE_TIMEOUT,
+            _ => DEFAULT_COMMAND_TIMEOUT,
+        })
+    }
+
     fn latest_key(&self, _verb: &str, _args: &Value) -> Option<String> {
         None
     }
@@ -34,8 +49,13 @@ impl Module for GameMode {
             loop {
                 tokio::select! {
                     _ = active_window.changed_topics() => playing.follow_focus(&ctx).await?,
+                    Some(ended) = playing.rewriting_ended() => {
+                        playing.launch_options_rewritten(&ctx, ended).await?;
+                    }
                     cmd = ctx.cmd() => match cmd.verb.as_str() {
                         "gamemode.set" => playing.set(&ctx, cmd).await,
+                        "gamemode.launch_options" => playing.rewrite_launch_options(&ctx, cmd).await,
+                        "gamemode.recount" => playing.recount(&ctx, cmd).await?,
                         verb => cmd
                             .reply
                             .err(CmdError::unknown(format!("no command {verb}"))),

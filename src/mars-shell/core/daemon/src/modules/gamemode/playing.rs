@@ -4,9 +4,11 @@ use tokio::task::JoinError;
 
 use super::choices;
 use super::choices::Installed;
-use super::focus;
 use super::focus::Focused;
 use super::idle_inhibitor::IdleInhibitor;
+use super::processes;
+use super::steam_games::Rewritten;
+use super::steam_games::SteamGames;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
@@ -25,6 +27,7 @@ pub(super) struct Playing {
     a_game_is_focused: bool,
     installed: Installed,
     awake: Option<IdleInhibitor>,
+    steam: SteamGames,
 }
 
 impl Playing {
@@ -39,6 +42,7 @@ impl Playing {
             a_game_is_focused: false,
             installed: Installed::default(),
             awake: None,
+            steam: SteamGames::counted().await?,
         };
         playing
             .look_at(Focused::of(ctx.hub.get(ACTIVE_WINDOW).as_ref()))
@@ -62,7 +66,7 @@ impl Playing {
         let window = focused.clone();
         let (a_game, installed) = task::spawn_blocking(move || {
             (
-                window.started_by_steam(&focus::proc_folder()),
+                window.started_by_steam(&processes::proc_folder()),
                 Installed::on_this_machine(),
             )
         })
@@ -98,7 +102,39 @@ impl Playing {
         let game = self
             .a_game_is_focused
             .then_some(self.focused.title.as_str());
-        ctx.state(TOPIC, choices::state(&self.choices, game, self.installed));
+        let mut state = choices::state(&self.choices, game, self.installed);
+        state["steam"] = self.steam.state();
+        ctx.state(TOPIC, state);
+    }
+
+    pub(super) async fn recount(&mut self, ctx: &Ctx, cmd: Cmd) -> Result<(), JoinError> {
+        self.steam.recount().await?;
+        self.take_effect(ctx).await;
+        cmd.reply.ok(json!({}));
+        Ok(())
+    }
+
+    pub(super) async fn rewrite_launch_options(&mut self, ctx: &Ctx, cmd: Cmd) {
+        self.steam.start_rewriting(ctx, cmd);
+        self.take_effect(ctx).await;
+    }
+
+    pub(super) async fn rewriting_ended(&mut self) -> Option<Result<Rewritten, JoinError>> {
+        self.steam.rewriting_ended().await
+    }
+
+    pub(super) async fn launch_options_rewritten(
+        &mut self,
+        ctx: &Ctx,
+        ended: Result<Rewritten, JoinError>,
+    ) -> Result<(), JoinError> {
+        self.steam.recount().await?;
+        self.take_effect(ctx).await;
+        match ended {
+            Ok(rewritten) => rewritten.send(),
+            Err(error) => log::warn!("gamemode: changing the launch options: {error}"),
+        }
+        Ok(())
     }
 
     async fn keep_awake(&mut self, ctx: &Ctx) {

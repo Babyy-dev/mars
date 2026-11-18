@@ -132,6 +132,11 @@ are marked where they are in the text.
 - 3.2: `hypr.active` has `pid`.
 - 3.4, 3.14 and `clicks` follow `gamemode` (3.1e "Followers").
 
+### Changes after building (2026-11-19, game mode's launch options)
+
+- 3.1e: `gamemode.steam`, `gamemode.launch_options {on}`, `gamemode.recount` (its "As built
+  (2026-11-19, launch options)").
+
 ### Changes after building (2026-11-18, Gmail in the inbox)
 
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
@@ -650,6 +655,23 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     again until the flag has dropped and risen. On the charger the flag changes nothing.
 - `upscale`, `render_scale` and `overlay` are read by the `mars-game` script, which a game's
   Steam launch options run (`mars-game %command%`); core only keeps them.
+- **As built (2026-11-19, launch options):** the state also has `steam`: `null` when there is no
+  `$XDG_DATA_HOME/Steam`, else `{games: n, with_mars_game: n, busy: b}`. `games`: installed apps
+  the launcher counts as games (not Proton, the runtimes, the redistributables); `with_mars_game`:
+  those whose `LaunchOptions` have the word `mars-game` in every account's localconfig.vdf (no
+  entry, or no file at all, counts as without); `busy`: a `gamemode.launch_options` is running.
+  Counted at start and on `gamemode.recount {}` → `{}` (not acting; the Settings page sends it
+  when it opens).
+  Command `gamemode.launch_options {on: b}` → `{games: n, changed: n}` (`changed`: files
+  written), acting, timeout 60 s. `playing` "Close the game first" while a Steam game runs;
+  `unavailable` without Steam; `busy` while one already runs. A running Steam is closed
+  (`steam -shutdown`, waited for up to 30 s, else `steam_busy` and nothing changed) and started
+  again afterwards (`uwsm-app -- steam -silent`, or `steam -silent`). On: options with the word
+  `mars-game` stay; else `mars-game ` goes before the first `%command%`; empty options become
+  `mars-game %command%`; other options follow it (`mars-game %command% OLD`); a game with no
+  block gets one. Off: `mars-game %command%` becomes `%command%`, and options that are then
+  only `%command%` become empty. Each file is backed up once to `localconfig.vdf.mars-backup`
+  and replaced atomically. gamemode/CONTEXT.md has the why.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,

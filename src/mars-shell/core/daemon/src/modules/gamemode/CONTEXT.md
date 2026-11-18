@@ -48,3 +48,26 @@ windows only.
 `upscale`, `render_scale` and `overlay` are kept here and shown in Settings, but core does
 nothing with them: `mars-game` (mars/.local/share/mars/bin) reads them when Steam starts a game
 whose launch options are `mars-game %command%`, so they take effect at the game's next start.
+
+## Every game's launch options
+
+`gamemode.launch_options` puts `mars-game %command%` into the launch options of every installed
+game (util/steam's launched apps), or takes it out.
+
+- Launch options are per Steam account, in `userdata/<account id>/config/localconfig.vdf`:
+  `UserLocalConfigStore > Software > Valve > Steam > apps > "<appid>" > "LaunchOptions"`. Steam
+  matches KeyValues keys without regard to case. An app played once has a block there; one
+  never touched may have none, so a block is added for it. Every account's file is changed.
+- Steam keeps that file in memory and writes it when it exits, so a change made while it runs
+  is lost. So a running Steam (a process whose `comm` is `steam`, under `MARS_SYSROOT`'s
+  `/proc`) is closed with `steam -shutdown` first, and started again afterwards, the way the
+  launcher starts an app. Nothing is changed while a game runs (a process with `SteamLaunch`
+  in its command line), since closing Steam would end it.
+- The file is edited in place: only the values and blocks that change are touched, the rest is
+  copied byte for byte, escapes are kept as written. Before the first change of a file, a copy
+  is kept beside it (`localconfig.vdf.mars-backup`), and never overwritten after.
+- A file that doesn't parse stops the change before any file is written.
+- Options without `%command%` are arguments Steam appends to the game's command, which is why
+  they go after `mars-game %command%`.
+- The job runs beside the module's loop (focus changes and other commands go on), one at a time;
+  `steam.busy` is up meanwhile, and the reply comes after the recount is published.

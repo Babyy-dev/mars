@@ -68,7 +68,10 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   name, when the topic's `upscaler_installed` / `overlay_installed` is false. Render scale is a
   nested row of three pills (0.5, 0.67, 0.77) shown only while Upscale is on.
 - Upscale and the overlay only reach games whose Steam launch options are `mars-game %command%`;
-  the page says so under "Picture".
+  "Use for every game" sets that for all installed games (`gamemode.launch_options`), hidden when
+  the topic's `steam` is null. Steam must close for it, so the switch asks first in a
+  `ConfirmDialog` and springs back on Cancel, Escape or a press outside. The page calls `gamemode.recount` on open, as
+  games installed since then have no launch options yet.
 - Its heading "Play" is the only section under it.
 
 ## Sounds

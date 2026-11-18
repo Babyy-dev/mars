@@ -10,6 +10,8 @@ Item {
     readonly property bool upscalerInstalled: !!gameTopic.data.upscaler_installed
     readonly property bool overlayInstalled: !!gameTopic.data.overlay_installed
     readonly property bool upscaleOn: !!choices.upscale
+    readonly property var steam: gameTopic.data.steam ?? null
+    readonly property bool everyGameUsesIt: !!steam && steam.games > 0 && steam.with_mars_game === steam.games
     property string error
 
     function set(change: var, settled: var): void {
@@ -21,7 +23,26 @@ Item {
         })
     }
 
+    function setEveryGame(on: bool, settled: var): void {
+        error = ""
+        Core.call("gamemode.launch_options", { on: on }, (ok, reply) => {
+            settled()
+            if (!ok)
+                page.error = reply.msg ?? reply.code ?? ""
+        })
+    }
+    function steamCount(): string {
+        if (!steam || steam.games === 0)
+            return "No games installed"
+        if (steam.with_mars_game === steam.games)
+            return `All ${steam.games} games use it`
+        if (steam.with_mars_game === 0)
+            return "Steam closes and reopens to change this"
+        return `${steam.with_mars_game} of ${steam.games} games use it`
+    }
+
     Topic { id: gameTopic; name: "gamemode" }
+    Component.onCompleted: Core.call("gamemode.recount", {}, () => {})
 
     component ChoiceSwitch: SettingsRow {
         id: choiceRow
@@ -67,7 +88,7 @@ Item {
                 text: "While a game started from Steam is the window in focus."
             }
             Gap {}
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
                 ChoiceSwitch {
@@ -96,12 +117,49 @@ Item {
                 width: page.contentWidth - 2 * Tokens.pad
                 role: "sub"
                 wrapMode: Text.Wrap
-                text: "These two apply to games whose Steam launch options are mars-game %command%."
+                text: "Upscaling and the overlay need mars-game %command% in a game's Steam launch options."
             }
             Gap {}
-            Group {
+            SettingsGroup {
                 x: page.inset
                 width: page.contentWidth
+                SettingsRow {
+                    id: everyGameRow
+                    property bool asking: false
+                    visible: page.steam !== null
+                    title: "Use for every game"
+                    sub: page.steamCount()
+                    busy: !!page.steam && page.steam.busy
+                    enabled: !!page.steam && page.steam.games > 0 && !page.steam.busy
+                    trail: Component {
+                        Switch {
+                            id: everyGameSwitch
+                            checked: page.everyGameUsesIt
+                            function settle(): void {
+                                everyGameRow.asking = false
+                                checked = Qt.binding(() => page.everyGameUsesIt)
+                            }
+                            onToggled: on => {
+                                everyGameRow.asking = true
+                                confirmDialog.ask(on ? "Use mars-game for every game?" : "Stop using mars-game?",
+                                                  (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it. Options a game already has are kept."
+                                                      : "mars-game %command% comes out of every game's launch options. The rest of each game's options are kept.")
+                                                  + " Steam closes while this happens and opens again afterwards.",
+                                                  "Close Steam and continue", () => {
+                                    everyGameRow.asking = false
+                                    page.setEveryGame(on, () => everyGameSwitch.settle())
+                                })
+                            }
+                            Connections {
+                                target: confirmDialog
+                                function onCancelled(): void {
+                                    if (everyGameRow.asking)
+                                        everyGameSwitch.settle()
+                                }
+                            }
+                        }
+                    }
+                }
                 ChoiceSwitch {
                     key: "upscale"
                     title: "Upscale"
@@ -130,4 +188,5 @@ Item {
             Gap { height: Tokens.settingsPaneBottom }
         }
     }
+    ConfirmDialog { id: confirmDialog }
 }

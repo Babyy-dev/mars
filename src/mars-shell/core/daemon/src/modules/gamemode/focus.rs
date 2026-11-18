@@ -1,12 +1,11 @@
-use std::env;
 use std::fs;
 use std::path::Path;
-use std::path::PathBuf;
 
 use serde_json::Value;
 
+use super::processes;
+
 const PROTON_CLASS_START: &str = "steam_app_";
-const STEAM_LAUNCH_WORD: &str = "SteamLaunch";
 const INIT: u32 = 1;
 const ANCESTORS_LOOKED_AT: usize = 64;
 
@@ -52,14 +51,6 @@ impl Focused {
     }
 }
 
-#[must_use]
-pub(super) fn proc_folder() -> PathBuf {
-    env::var_os("MARS_SYSROOT")
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-        .join("proc")
-}
-
 fn under_a_steam_launch(proc: &Path, pid: u32) -> bool {
     let mut process = pid;
     for _ in 0..ANCESTORS_LOOKED_AT {
@@ -67,7 +58,7 @@ fn under_a_steam_launch(proc: &Path, pid: u32) -> bool {
             return false;
         }
         let folder = proc.join(process.to_string());
-        if is_a_steam_launch(&folder) {
+        if processes::is_a_steam_launch(&folder) {
             return true;
         }
         let Some(parent) = parent_of(&folder) else {
@@ -78,13 +69,6 @@ fn under_a_steam_launch(proc: &Path, pid: u32) -> bool {
     false
 }
 
-fn is_a_steam_launch(process: &Path) -> bool {
-    fs::read(process.join("cmdline")).is_ok_and(|line| {
-        line.split(|&byte| byte == 0)
-            .any(|word| word == STEAM_LAUNCH_WORD.as_bytes())
-    })
-}
-
 fn parent_of(process: &Path) -> Option<u32> {
     let stat = fs::read_to_string(process.join("stat")).ok()?;
     let after_name = &stat[stat.rfind(')')? + 1..];
@@ -93,6 +77,8 @@ fn parent_of(process: &Path) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use std::env;
+    use std::path::PathBuf;
     use std::process;
 
     use serde_json::json;

@@ -93,6 +93,11 @@ zoom their `size` (a Txt never sets `font.pixelSize`).
 - SettingsRow: the half-pixel offset is rows.py's even-row fix. Its hover fill rounds itself at a
   Group's ends because GTK clips to the group's corners. An inline-edited title keeps at most half the row.
   Disabled, only its words and value fade to half: its controls fade themselves, so none fades twice.
+  Settings pages put rows in a `SettingsGroup` (a roomy Group): at least `roomyRow` tall, `roomyRowRoom`
+  above and below the words; rows in a detail inherit it from their row. Panels stay dense.
+- ConfirmDialog is the in-window question before an action that disrupts something outside the
+  window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
+  dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
 - Tip copies GTK 4.24's gtktooltip.c: 500 ms, or 60 ms while browsing within 500 ms of the last
   tip. The anchor is the widget grown by 4 px (MAX(4, cursor size 24 - 32)); over 56 px tall it is
   the cursor's square at the pointer less 4 instead; the tip hangs centred under it, pushed sideways

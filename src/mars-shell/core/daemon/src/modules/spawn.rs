@@ -199,6 +199,16 @@ pub(super) fn open_as_app(uri: &str) -> Result<(), CmdError> {
     start(&launch)
 }
 
+pub(super) fn start_as_app(argv: &[&str]) -> Result<(), CmdError> {
+    let launch = plan(
+        "spawn.cmd",
+        &json!({"argv": argv, "app": true}),
+        &|name| env::var(name).ok(),
+        &|program| util::which(program).is_some(),
+    )?;
+    start(&launch)
+}
+
 fn start(launch: &Launch) -> Result<(), CmdError> {
     let mut command = Command::new(&launch.argv[0]);
     command

@@ -115,6 +115,15 @@ where nothing listens, so no test takes an idle inhibitor from the real logind. 
 window is known by its class (`steam_app_70`); the other way a game is known, its process's
 ancestry, is unit-tested over a made-up `/proc` (`MARS_SYSROOT`).
 
+## gamemode_launch_options.rs
+
+A `Desk` with a made-up Steam under `XDG_DATA_HOME/Steam` (two games, two accounts' localconfig
+files) and a made-up `/proc` (`MARS_SYSROOT`) where a test puts a process named `steam` or one
+under a `SteamLaunch`. PATH holds only logging fakes: `steam -shutdown` turns the fake Steam
+process's `comm` into another name (as Steam's exit would take it away), and `uwsm-app` runs
+the rest of its command line, so a restart logs both. Not tested: Steam not closing within
+30 s (`steam_busy`), which would make a test wait that long.
+
 ## gamemode_notify.rs, gamemode_clicks.rs
 
 Core runs `hypr,gamemode` plus the follower on a `Desk`; focus moves onto a Steam game and off
