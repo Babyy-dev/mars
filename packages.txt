@@ -75,8 +75,9 @@ qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
 # by nothing now.
 # waybar, swayosd and polkit-kde-agent: mars-shell's bar, OSD and polkit agent replaced them.
 # dunst: mars-shell is the notification daemon, and an installed dunst gets D-Bus-started
-# in its place while it restarts. wofi: the launcher replaced it.
-gone: anyrun waybar swayosd polkit-kde-agent dunst wofi
+# in its place while it restarts. wofi: the launcher replaced it. hyprsunset: mars-nightlight
+# (src/mars-nightlight) replaced it.
+gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
 # browser (its look, shared settings and mods: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
