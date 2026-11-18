@@ -9,7 +9,8 @@ projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
 
 - `launcher.query {gen, text}` is fire-and-forget, latest wins; `launcher.results` is the
   answer. The sources run in panel.py's `LauncherPanel.update` order: calc, apps (a project's
-  row stands in for its window's), projects, Things, timers, shortcuts, extras (the web
+  row stands in for its window's, and so does a Steam game's: `steam/CONTEXT.md`), Steam's
+  games, projects, Things, timers, shortcuts, extras (the web
   fallback when nothing else matched), then the slow rows; a stable sort by score, so equal
   scores keep that order; the first 8 are shown.
 - A query that also reads as a conversion skips the Things: "100 c to f" is not "Connect VPN
@@ -21,7 +22,8 @@ projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
   for an older generation is dropped. qalc's answers are remembered (64), a failure is not.
 - What the sources read is collected again on each open (`ui.shown` gains `launcher`), as
   panel.py did: desktop entries, the frecency file, Hyprland's `clients` and `binds`
-  (read-only queries), VS Code's storage, timers.json, the Things, where Zen's profile is.
+  (read-only queries), VS Code's storage, timers.json, the Things, where Zen's profile is,
+  Steam's library.
 - Not built: the look-ups over the network (`:def`, `:de`), so their copy rows don't exist yet.
 
 ## Rows on the wire

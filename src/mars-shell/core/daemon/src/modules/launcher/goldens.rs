@@ -38,6 +38,7 @@ use super::settings::Vpn;
 use super::settings::VpnPlace;
 use super::settings::Wifi;
 use super::shortcuts;
+use super::steam::Library;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
@@ -366,6 +367,7 @@ fn world(world: &Value, states: &Value) -> World {
     thing_list.extend(timers::things(&pending, now, &tz));
     let index = Index {
         apps,
+        games: Library::default(),
         projects,
         things: thing_list,
         shortcuts: shortcuts::load(&world["binds"]),

@@ -14,6 +14,7 @@ use super::projects::Projects;
 use super::row::Row;
 use super::shortcuts;
 use super::shortcuts::Shortcut;
+use super::steam::Library;
 use super::tabs;
 use super::text::lower;
 use super::text::split;
@@ -41,6 +42,7 @@ struct ZenRows {
 
 pub(super) struct Index {
     pub apps: Apps,
+    pub games: Library,
     pub projects: Projects,
     pub things: Vec<Thing>,
     pub shortcuts: Vec<Shortcut>,
@@ -111,7 +113,10 @@ fn source_rows(text: &str, words: &[String], index: &Index, now: f64, tz: &TimeZ
         .into_iter()
         .collect();
     found.extend(index.apps.rows(words, now));
-    found.retain(|row| !index.projects.claimed.contains(&row.key));
+    found.retain(|row| {
+        !index.games.claimed.contains(&row.key) && !index.projects.claimed.contains(&row.key)
+    });
+    found.extend(index.games.rows(words, now, tz));
     found.extend(index.projects.rows(words, now, tz));
     let phrasing = calc::phrasing(text);
     if phrasing == Phrasing::Other {

@@ -121,6 +121,11 @@ are marked where they are in the text.
 - 3.19: `tab:PID:ID` rows, Zen's open tabs, and `launcher.focus_tab {zen, tab}` (its "As built
   (2026-11-18, Zen tabs)").
 
+### Changes after building (2026-11-18, Steam games in the launcher)
+
+- 3.19: `steam:APPID` rows, the games Steam has installed (its "As built (2026-11-18, Steam
+  games)").
+
 ### Changes after building (2026-11-18, Gmail in the inbox)
 
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
@@ -1120,6 +1125,11 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   Zen"). Enter: `launcher.focus_tab {zen: pid, tab: id}` (acting): Zen selects the tab, then
   `hypr.focus_window` on that pid's window; answers `failed` when Zen refuses or says nothing,
   `not_found` when no window of that pid fits.
+- **As built (2026-11-18, Steam games):** rows `steam:APPID` (caption `Game`, sub "played …",
+  lead the icon of Steam's own shortcut or the one Steam cached), read from Steam's library at
+  each open. They take the place of the `app:` rows of Steam's shortcuts. Enter:
+  `spawn.cmd {argv: [steam, steam://rungameid/APPID], app: true}`; a running game's (caption
+  `Running`) is `hypr.focus_window`. What is read and why: launcher/steam/CONTEXT.md.
 
 ### 3.20 `calendar`
 - Owns: `~/.config/mars/calendars` (0600, header line), cache `~/.cache/mars/calendars/` (0700,

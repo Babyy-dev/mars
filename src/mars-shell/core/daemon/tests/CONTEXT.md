@@ -127,6 +127,10 @@ setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty dire
   there are no windows or bindings.
 - A fake `qalc` first on PATH sleeps the given delay, then prints `= 3.107 mi (QUERY)`: the row
   shows what core asked qalc, and the delay lets a test type on while it runs.
+- The Steam test puts a library with one game under `XDG_DATA_HOME/Steam`, the shortcut Steam
+  would write for it among the desktop entries, and a `steam` on PATH (an entry whose program
+  isn't installed is never read). It has no `appinfo.vdf`, so the game is known from its
+  manifest alone.
 - The Things test adds the display module over a made-up backlight (`MARS_SYSROOT`, 200 of
   400) and a runtime dir of its own: `mars-nightlight-on` there is the flag
   the mars-nightlight daemon keeps while the night light is on.

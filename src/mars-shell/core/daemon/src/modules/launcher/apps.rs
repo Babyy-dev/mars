@@ -15,7 +15,6 @@ use super::shell_words::shell_argv;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
-use crate::util::desktop;
 use crate::util::desktop::Entry;
 
 const USED_WEIGHT: f64 = 12.0;
@@ -238,20 +237,6 @@ impl Apps {
             last_window_by_app_id: HashMap::new(),
             uses,
         }
-    }
-
-    #[must_use]
-    pub(super) fn from_system(state_home: &Path) -> Apps {
-        let entries = desktop::all(
-            &desktop::data_dirs(),
-            &desktop::languages(),
-            &desktop::path_dirs(),
-        );
-        Apps::load(
-            entries,
-            &desktop::current_desktops(),
-            Uses::load(&uses_file(state_home)),
-        )
     }
 
     pub(super) fn set_windows(&mut self, clients: &[Value]) {

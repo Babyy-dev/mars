@@ -19,6 +19,7 @@ mod settings;
 mod shell_words;
 mod shortcuts;
 mod shown_results;
+mod steam;
 mod tabs;
 mod text;
 mod things;
@@ -590,8 +591,7 @@ async fn collect(ctx: &Ctx) -> Collected {
         let now = util::now_s();
         let tz = TimeZone::system();
         let windows = apps::windows_of(&clients);
-        let mut apps = apps::Apps::from_system(&state);
-        apps.set_windows(&windows);
+        let (apps, games) = load_apps_and_games(&state, &windows);
         let projects = load_projects(&windows);
         let pending = timers::load(&timer_commands::timers_file());
         let things_by_source: Vec<Vec<Thing>> = (0..settings::SOURCES)
@@ -601,6 +601,7 @@ async fn collect(ctx: &Ctx) -> Collected {
         let things = all_things(&things_by_source, &timer_things);
         let index = Index {
             apps,
+            games,
             projects,
             things,
             shortcuts: shortcuts::load(&binds),
@@ -616,6 +617,24 @@ async fn collect(ctx: &Ctx) -> Collected {
     built
         .await
         .expect("reading the launcher's sources doesn't panic")
+}
+
+fn load_apps_and_games(state: &Path, windows: &[Value]) -> (apps::Apps, steam::Library) {
+    let mut entries = desktop::all(
+        &desktop::data_dirs(),
+        &desktop::languages(),
+        &desktop::path_dirs(),
+    );
+    let steam_root = xdg_dir("XDG_DATA_HOME", ".local/share").join("Steam");
+    let games = steam::Library::load(&steam_root, &entries, windows);
+    entries.retain(|entry| !games.replaces(entry));
+    let mut apps = apps::Apps::load(
+        entries,
+        &desktop::current_desktops(),
+        apps::Uses::load(&apps::uses_file(state)),
+    );
+    apps.set_windows(windows);
+    (apps, games)
 }
 
 fn load_projects(windows: &[Value]) -> projects::Projects {

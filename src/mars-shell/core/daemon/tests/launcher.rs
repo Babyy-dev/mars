@@ -32,13 +32,16 @@ const FIREFOX_ENTRY: &str =
 const FILES_ENTRY: &str = "[Desktop Entry]\nType=Application\nName=Files\nExec=sh\n";
 const FREEDESKTOP_SOUNDS: &str = "name = \"Freedesktop\"\ndir = \"/usr/share/sounds/freedesktop/stereo\"\n[sounds]\n\"alarm-clock-elapsed\" = \"alarm-clock-elapsed.oga\"\n";
 
-fn fake_qalc(bin: &Path, delay_secs: &str) {
-    let qalc = bin.join("qalc");
-    let script = format!("#!/bin/sh\nsleep {delay_secs}\necho \"= 3.107 mi ($2)\"\n");
-    fs::write(&qalc, script).unwrap();
-    let mut permissions = fs::metadata(&qalc).unwrap().permissions();
+fn write_program(program: &Path, script: &str) {
+    fs::write(program, script).unwrap();
+    let mut permissions = fs::metadata(program).unwrap().permissions();
     permissions.set_mode(0o755);
-    fs::set_permissions(&qalc, permissions).unwrap();
+    fs::set_permissions(program, permissions).unwrap();
+}
+
+fn fake_qalc(bin: &Path, delay_secs: &str) {
+    let script = format!("#!/bin/sh\nsleep {delay_secs}\necho \"= 3.107 mi ($2)\"\n");
+    write_program(&bin.join("qalc"), &script);
 }
 
 fn world(name: &str, qalc_delay_secs: &str) -> (PathBuf, Vec<(String, String)>) {
@@ -169,6 +172,60 @@ fn typing_gives_ranked_rows_for_its_generation() {
         .call("launcher.query", json!({"gen": 3, "text": "files"}))
         .unwrap();
     assert!(replied.is_ok());
+    remove_dir_if_present(&dir);
+}
+
+const HALF_LIFE_SHORTCUT: &str = "[Desktop Entry]\nType=Application\nName=Half-Life\nExec=steam steam://rungameid/70\nIcon=steam_icon_70\n";
+const HALF_LIFE_MANIFEST: &str =
+    "\"AppState\"\n{\n\t\"appid\"\t\t\"70\"\n\t\"name\"\t\t\"Half-Life\"\n}\n";
+
+fn install_half_life(dir: &Path) {
+    let steam = dir.join("data/Steam");
+    fs::create_dir_all(steam.join("steamapps")).unwrap();
+    let folders = format!(
+        "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+        steam.display()
+    );
+    fs::write(steam.join("steamapps/libraryfolders.vdf"), folders).unwrap();
+    fs::write(
+        steam.join("steamapps/appmanifest_70.acf"),
+        HALF_LIFE_MANIFEST,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("data/applications/Half-Life.desktop"),
+        HALF_LIFE_SHORTCUT,
+    )
+    .unwrap();
+    write_program(&dir.join("bin/steam"), "#!/bin/sh\n");
+}
+
+#[test]
+fn a_steam_game_is_one_row_from_the_library_in_place_of_its_shortcut() {
+    let (dir, variables) = world("steam", "0");
+    install_half_life(&dir);
+    let core = start_core("launcher", &variables, &[]);
+    let mut results = Results::follow(&core);
+    let mut ui = core.client(Role::Ui);
+    ui.fire("launcher.query", json!({"gen": 1, "text": "half"}))
+        .unwrap();
+    let shown = results.until(3, |shown| shown["gen"] == 1);
+    let half_lifes: Vec<&Value> = shown["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["title"] == "Half-Life")
+        .collect();
+    assert_eq!(half_lifes.len(), 1, "{shown}");
+    assert_eq!(
+        (
+            half_lifes[0]["id"].as_str(),
+            half_lifes[0]["caption"].as_str()
+        ),
+        (Some("steam:70"), Some("Game"))
+    );
+    assert_eq!(half_lifes[0]["lead"]["icons"], json!(["steam_icon_70"]));
+    drop(core);
     remove_dir_if_present(&dir);
 }
 
