@@ -96,6 +96,8 @@ qt_add_qml_module(mars-ui
         src/video/videostream.h src/video/videostream.cpp
         src/video/videonode.h src/video/videonode.cpp
         src/video/videofeed.h src/video/videofeed.cpp
+        src/arrangement/snapmath.h src/arrangement/snapmath.cpp
+        src/arrangement/snap.h src/arrangement/snap.cpp
     QML_FILES ${MARS_QML}
 )
 
@@ -151,7 +153,7 @@ foreach(protocol
     target_sources(mars-ui PRIVATE ${header} ${code})
 endforeach()
 
-target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video)
+target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video src/arrangement)
 target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS MARS_UI_BUILD="${MARS_UI_BUILD}")
 target_link_libraries(mars-ui PRIVATE
     Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient

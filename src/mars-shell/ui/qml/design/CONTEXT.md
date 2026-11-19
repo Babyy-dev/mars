@@ -444,5 +444,18 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, the `Desk*` windows, the s
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside an interactive Flickable scrolls the list instead.
   `SliderRow` is a row with one under it (Sound's parameters, Camera's values); it never rounds, the owner snaps.
-- Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip`, a `PillRow` by `reorderable`): the owner's model changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back. A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's), and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit).
-
+- Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip` on their lead, or by a `ReorderHandle` (⠿) at their end, which lifts the held row on a ground and shadow of its own under the row's content; a `PillRow` by `reorderable`; a Menu's choices styled `"movable"`, whose order comes back through `moved` and `rearranged(list)`): the owner's model changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back. A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's), and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit).
+  The dropped row lands on `ARRIVE` (the drag gave it force), the rows making room glide; rows of different heights pass `spans`.
+- A Menu choice's name parts are glyph, words, detail, picture and key combo (`KeyCombos`). `WhenPicker` is a day and a time
+  stepped in `scheduleStepMinutes`, its button off for a time already past; a Menu's `underChoices` under preset times.
+- `NameLine.org`: a Slack Connect company after the name (and its status emoji), in tertiary ink, at most half the room.
+- Arrangement parts: `ScreenStage` (the picture's tiles, landing slot and bar ghost, and the drag),
+  `ScreenTile` (wallpaper scaled from one decode, bar strip, name; lifts on PRESS, comes and goes
+  through Presence), `LandingSlot`, `BarStrip`, `SizeScreens`, `ChosenRing` (the picked ring of
+  every picture and swatch), `Carry` (a 2D drag: grab offset kept, `movePx` as Detach and Reorder,
+  speed from a fixed ring of samples), `GlyphButton.filled`.
+- `SettingsRow.pickOptions` with `pickMenu`: the row's value opens a Menu of its options under it,
+  the current one ticked, the row held while it is open. Every pop-up value in a group is one.
+- `WindowDialog` is the in-window card over a dim (title, content, buttons); ConfirmDialog is one.
+  It sits under menus (z), so a row's Menu opens over it, gives the keyboard back to what had it
+  when it closes, and closes on a press outside after the press.

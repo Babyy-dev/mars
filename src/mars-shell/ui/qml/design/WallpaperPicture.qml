@@ -12,6 +12,7 @@ Item {
     property list<string> colours: []
     property bool recolour: false
     property real strength: Tokens.recolourStrength
+    property real radius: 0
     readonly property bool ready: shownUrl.toString() !== ""
     readonly property bool settled: ready && !fading && incoming.source.toString() === ""
 
@@ -71,7 +72,7 @@ Item {
         z: picture.frontIsA ? 0 : 1
         opacity: picture.frontIsA ? 1 : blend.value
         visible: source.toString() !== "" && (picture.frontIsA ? picture.ready : picture.fading)
-        radius: 0
+        radius: picture.radius
         bare: true
         colours: picture.colours
         recolour: picture.recolour
@@ -84,7 +85,7 @@ Item {
         z: picture.frontIsA ? 1 : 0
         opacity: picture.frontIsA ? blend.value : 1
         visible: source.toString() !== "" && (picture.frontIsA ? picture.fading : picture.ready)
-        radius: 0
+        radius: picture.radius
         bare: true
         colours: picture.colours
         recolour: picture.recolour

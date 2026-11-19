@@ -15,6 +15,14 @@ Checks and measurements.
 - `themecheck.py REPO_ROOT`: the feels.json reader mars-theme uses against
   spring_easing over the Python shell's spring.py: the same CSS `linear()` easing for every spring. The 1 ms step is one spring.py sub-step.
 
+## Arrangement snap (must stay exact)
+
+- `snapcheck.cpp` + `snapcheck.py`: `Snap`'s maths (src/arrangement/snapmath.cpp, no Qt) against
+  core's `core/daemon/tests/fixtures/arrangement/snap.json`, the same cases core's own copy is
+  tested on, so the slot the page shows is where core keeps the screen:
+  `c++ -O2 -std=c++20 -Isrc tests/snapcheck.cpp src/arrangement/snapmath.cpp -o SN && python3
+  -I tests/snapcheck.py SN`. Never edit the fixture to make it pass.
+
 ## Measurements (rerun when the host, PanelSlot or a panel's model changes)
 
 - `panelmem.py`: smaps_rollup PSS and private (clean + dirty) at 1 s (bar only, before the warm

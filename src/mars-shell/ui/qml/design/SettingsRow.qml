@@ -18,6 +18,9 @@ Item {
     property bool check: false
     property bool choice: false
     property bool chevron: false
+    property Menu pickMenu: null
+    property var pickOptions: null
+    property var pickChosen
     property string size: ""
     property bool clickable: false
     property bool pending: false
@@ -46,6 +49,7 @@ Item {
     property bool editing: false
     readonly property Item editSlot: slot
     signal clicked()
+    signal pickMade(var value)
 
     readonly property int heightTall: 48
     readonly property int heightShort: 32
@@ -63,6 +67,9 @@ Item {
     readonly property int valueMaxChars: 22
     readonly property real averageCharWidth: 0.6
     readonly property bool first: Positioner.isFirstItem
+    readonly property bool pickable: pickOptions !== null && pickMenu !== null
+    readonly property string shownValue: value !== "" || !pickable ? value
+        : pickOptions.find(option => option !== null && option[1] === pickChosen)?.[0] ?? ""
     readonly property Item belowItem: belowLoader.item as Item
     readonly property Item detailItem: detailLoader.item as Item
     property bool detailMade: false
@@ -105,7 +112,7 @@ Item {
         bottomLeftRadius: row.Positioner.isLastItem && !row.expanded ? row.groupCorner : 0
         bottomRightRadius: row.Positioner.isLastItem && !row.expanded ? row.groupCorner : 0
         color: row.pending ? Theme.alpha(Theme.fg, Tokens.selected)
-             : row.clickable && (mouse.containsMouse || row.held) ? Theme.alpha(Theme.fg, Tokens.hover)
+             : (row.clickable || row.pickable) && (mouse.containsMouse || row.held) ? Theme.alpha(Theme.fg, Tokens.hover)
              : Theme.alpha(Theme.fg, 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
@@ -253,11 +260,11 @@ Item {
         y: row.sep
         height: row.bodyHeight
         Txt {
-            visible: row.value !== "" && !row.editing
+            visible: row.shownValue !== "" && !row.editing
             opacity: row.wordsOpacity
             height: parent.height
             leftPadding: Tokens.markGap
-            text: row.value
+            text: row.shownValue
             num: row.valueNum
             elide: Text.ElideRight
             width: Math.min(implicitWidth, row.valueMaxChars * font.pixelSize * row.averageCharWidth + leftPadding)
@@ -309,11 +316,11 @@ Item {
             Spring { id: turn; feel: Tokens.springy(Feels.fit); target: row.expanded ? 1 : 0 }
         }
         Glyph {
-            visible: row.chevron
+            visible: row.chevron || row.pickable
             height: parent.height
             width: Tokens.chevronWidth + Tokens.chevronGap
             leftPadding: Tokens.chevronGap
-            text: Tokens.glyphNext
+            text: row.pickable ? Tokens.glyphChoices : Tokens.glyphNext
             color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
             font.pixelSize: Tokens.secondary
         }
@@ -343,6 +350,15 @@ Item {
             opacity: height > 0 ? Tokens.unit(detailBox.implicitHeight / height) : 0
         }
     }
+    function openOptions(): void {
+        const listed = pickOptions.map(option => option === null ? null
+            : [option[2] ? ["", option[0], option[2]] : option[0], () => {
+                if (option[1] !== row.pickChosen)
+                    row.pickMade(option[1])
+            }].concat(option[1] === pickChosen ? ["current"] : []))
+        pickMenu.held = row
+        pickMenu.popup(row, tail.x + tail.width / 2, sep + bodyHeight, listed, "")
+    }
     onExpandedChanged: {
         if (expanded) {
             detailMade = true
@@ -370,11 +386,11 @@ Item {
         id: mouse
         width: parent.width
         height: row.detail !== null ? row.sep + row.bodyHeight : parent.height
-        enabled: row.clickable
+        enabled: row.clickable || row.pickable
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onPressed: Tip.leave(row)
-        onClicked: row.clicked()
+        onClicked: row.pickable ? row.openOptions() : row.clicked()
         z: -1
     }
 }

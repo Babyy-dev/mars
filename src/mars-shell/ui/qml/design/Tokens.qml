@@ -638,6 +638,29 @@ QtObject {
     readonly property int mentionChannels: 20
     readonly property string glyphTranscript: "\u{F09A8}"
 
+    readonly property string glyphArrangement: "\u{F0FB0}"
+    readonly property string glyphCog: "\u{F08BB}"
+    readonly property string glyphChoices: "\u{F054F}"
+    readonly property int arrangementPicture: 300
+    readonly property int arrangementSide: 24
+    readonly property int arrangementPad: 16
+    readonly property int arrangementHintBelow: 12
+    readonly property int arrangementButtonsInset: 12
+    readonly property real arrangementFitMost: 0.165
+    readonly property real arrangementAir: 0.9
+    readonly property int mirrorOffset: 8
+    readonly property int tileNameLeast: 92
+    readonly property int tilePicture: 320
+    readonly property real tileLift: 0.035
+    readonly property real tileDim: 0.4
+    readonly property real barStripAlpha: 0.78
+    readonly property int barStripLeast: 3
+    readonly property int barStripGrab: 14
+    readonly property int barGhostWidth: 120
+    readonly property int barGhostHeight: 7
+    readonly property int sizeScreen: 104
+    readonly property int sizeScreenGap: 14
+    readonly property int windowDialogWidth: 480
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1
