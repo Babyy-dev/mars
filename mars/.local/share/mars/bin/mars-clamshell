@@ -5,13 +5,15 @@
   mars-clamshell watch   exec-once: settle the state at login, then follow
                          monitor hotplug
 
-Lid closed + external monitor   laptop screen off, external made standalone
+Lid closed + external monitor   laptop screen off, external made standalone (or, when
+                                Settings > Arrangement says a shut lid sleeps, as the next line)
 Lid closed, no external         suspend (hypridle locks first), unless kept awake
 Lid closed, kept awake          the Claude panel's lid toggle is on and Claude works here:
                                 lock, screen off, sleep-due left for mars-shell, which
                                 sleeps once Claude is done (or too hot, battery low, 3 h)
 Lid open                        monitors.lua re-applied (laptop screen back,
-                                mirroring restored); the lid toggle goes off again
+                                mirroring restored); the lid toggle goes off again. A laptop
+                                screen turned off in Settings > Arrangement stays off
 External unplugged while shut   laptop screen back on, then suspend
 
 Scale is picked per monitor from its pixel density (EDID physical size): an
@@ -25,7 +27,11 @@ which of switch:on / switch:off fires. Only real connectors count as external
 monitors: a headless output (mars-shell's dev host) or Hyprland's FALLBACK once
 put the lid into clamshell mode with nothing to show (2026-11-13). autostart.lua holds a
 handle-lid-switch inhibitor so logind leaves all of this to us.
-Monitor rules come from monitors.lua (nwg-displays), read fresh every time.
+Monitor rules come from monitors.lua, read fresh every time. mars-core writes it from
+Settings > Arrangement (~/.config/mars/arrangement.toml), which also holds the two choices
+read here: what a shut lid does, and which screens the user turned off. monitors.lua never
+has the laptop screen disabled (a login without the other screens would be dark), so that
+one is asked of the arrangement.
 """
 
 import json
@@ -35,15 +41,19 @@ import socket
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 MONITORS_LUA = Path.home() / ".config/hypr/monitors.lua"
+ARRANGEMENT = Path.home() / ".config/mars/arrangement.toml"
 LID = Path("/proc/acpi/button/lid")
 SETTLE = 2.0  # s: hotplug comes in bursts, and our own changes echo back as events
 SHELL = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "mars-shell"
 LID_ARMED = SHELL / "lid-awake"      # the Claude panel's lid toggle (panels/claude/awake.py)
 CLAUDE_BUSY = SHELL / "claude-busy"  # a Claude Code session here is working
 SLEEP_DUE = SHELL / "sleep-due"      # mars-shell sleeps once Claude is done
+TRYING = SHELL / "arrangement-trying"  # mars-core: a change in Settings waits to be kept
+TRIAL = 30.0  # s: a trial lasts 10; an older flag was left behind by a core that died
 REFERENCE_PPI = {"internal": 150, "external": 110}  # comfortable density at each viewing distance
 
 
@@ -75,7 +85,7 @@ def physical(name: str) -> bool:
 
 def conf_lines() -> dict[str, dict]:
     """monitor name -> its hl.monitor({...}) fields from monitors.lua, in file order.
-    nwg-displays writes one call per monitor, one plain `key = value` per field."""
+    mars-core writes one call per monitor, one plain `key = value` per field."""
     rules = {}
     try:
         text = re.sub(r"--[^\n]*", "", MONITORS_LUA.read_text())
@@ -87,6 +97,35 @@ def conf_lines() -> dict[str, dict]:
         if "output" in rule:
             rules[rule["output"]] = rule
     return rules
+
+
+def arrangement() -> dict:
+    try:
+        with ARRANGEMENT.open("rb") as file:
+            return tomllib.load(file)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def sleeps_when_shut() -> bool:
+    return arrangement().get("choices", {}).get("lid") == "sleep"
+
+
+def laptop_screen_turned_off() -> bool:
+    """The user turned the laptop screen off for the screens connected now."""
+    saved = arrangement()
+    screens = saved.get("layouts", {}).get(saved.get("latest", ""), {})
+    return any(isinstance(s, dict) and internal(str(s.get("connector", ""))) and s.get("use") == "off"
+               for s in screens.values())
+
+
+def trying() -> bool:
+    """A change made in Settings > Arrangement is on screen but not saved yet, so
+    monitors.lua and the arrangement still describe the screens as they were."""
+    try:
+        return time.time() - TRYING.stat().st_mtime < TRIAL
+    except OSError:
+        return False
 
 
 def default(name: str) -> dict:
@@ -128,11 +167,13 @@ def lua(value) -> str:
         return "true" if value else "false"
     if isinstance(value, (int, float)):
         return fmt_scale(value)
+    if value in ("true", "false"):
+        return value  # as the file has it (a screen turned off: disabled = true)
     try:
         float(value)
-        return value  # a number as nwg-displays wrote it
+        return value  # a number as the file has it
     except ValueError:
-        return json.dumps(value)  # a Lua string literal, for what nwg-displays writes
+        return json.dumps(value)  # a Lua string literal
 
 
 def batch(rules: list[dict]) -> None:
@@ -194,15 +235,16 @@ def settle(event: bool) -> None:
     laptop_off = any(m.get("disabled") for m in laptop)
 
     if not lid_closed():
-        if laptop_off:
+        if laptop_off and not laptop_screen_turned_off():
             restore()
         rules = conf_lines()
-        # monitors nwg-displays has never seen: scale them for their density
+        # monitors the file has no rule for: scale them for their density
         unknown = [m for m in externals if m["name"] not in rules and m.get("mirrorOf", "none") == "none"
                    and abs(m["scale"] - auto_scale(m)) > 0.01]
-        if unknown:
+        # once mars-core keeps the arrangement it places and scales a new screen itself
+        if unknown and not ARRANGEMENT.exists():
             batch([default(m["name"]) | {"scale": auto_scale(m)} for m in unknown])
-    elif externals:
+    elif externals and not sleeps_when_shut():
         if not laptop_off or any(m.get("mirrorOf", "none") != "none" for m in externals):
             clamshell_on(laptop, externals)
     else:
@@ -224,6 +266,9 @@ def watch() -> int:
         try:
             chunk = sock.recv(4096)
         except TimeoutError:
+            if trying():  # settling now would put back what is being tried; look again after
+                pending = (time.monotonic() + SETTLE, pending[1])
+                continue
             settle(event=pending[1] and lid_closed())
             pending = None
             continue
