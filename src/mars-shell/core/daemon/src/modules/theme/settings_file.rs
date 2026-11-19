@@ -33,6 +33,13 @@ pub(in crate::modules) const PERFORMANCE_ON_BATTERY: &str = "performance_on_batt
 pub(in crate::modules) const UPSCALE: &str = "upscale";
 pub(in crate::modules) const RENDER_SCALE: &str = "render_scale";
 pub(in crate::modules) const OVERLAY: &str = "overlay";
+pub(in crate::modules) const CAMERA: &str = "camera";
+pub(in crate::modules) const CAMERA_PRESETS: &str = "camera.presets";
+pub(in crate::modules) const CAMERA_PRESET: &str = "preset";
+pub(in crate::modules) const CAMERA_FPS: &str = "fps";
+pub(in crate::modules) const CAMERA_VALUES: &str = "values";
+pub(in crate::modules) const CAMERA_ORDER: &str = "order";
+const CAMERA_OWN_PRESETS: &str = "presets";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -157,6 +164,15 @@ impl Default for GameModeSetting {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct CameraSetting {
+    pub preset: Option<String>,
+    pub fps: Option<i64>,
+    pub values: BTreeMap<String, i64>,
+    pub presets: BTreeMap<String, BTreeMap<String, i64>>,
+    pub order: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -164,6 +180,7 @@ pub(in crate::modules) struct Settings {
     pub sounds: SoundsSetting,
     pub browser: BrowserSetting,
     pub game_mode: GameModeSetting,
+    pub camera: CameraSetting,
 }
 
 #[must_use]
@@ -295,6 +312,48 @@ fn settings_in(document: &DocumentMut) -> Settings {
             site: flags_under(browser, SITE),
         },
         game_mode: game_mode_in(game_mode),
+        camera: camera_in(document.get(CAMERA).and_then(Item::as_table)),
+    }
+}
+
+fn integers_in(table: Option<&Table>) -> BTreeMap<String, i64> {
+    let Some(table) = table else {
+        return BTreeMap::new();
+    };
+    table
+        .iter()
+        .filter_map(|(key, item)| Some((key.to_string(), item.as_integer()?)))
+        .collect()
+}
+
+fn camera_in(camera: Option<&Table>) -> CameraSetting {
+    let subtable = |key: &str| camera?.get(key)?.as_table();
+    let presets = subtable(CAMERA_OWN_PRESETS).map_or_else(BTreeMap::new, |presets| {
+        presets
+            .iter()
+            .filter_map(|(name, preset)| {
+                Some((name.to_string(), integers_in(Some(preset.as_table()?))))
+            })
+            .collect()
+    });
+    let order = camera
+        .and_then(|table| table.get(CAMERA_ORDER))
+        .and_then(Item::as_array)
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|name| name.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    CameraSetting {
+        preset: text_in(camera, CAMERA_PRESET),
+        fps: camera
+            .and_then(|table| table.get(CAMERA_FPS))
+            .and_then(Item::as_integer),
+        values: integers_in(subtable(CAMERA_VALUES)),
+        presets,
+        order,
     }
 }
 
@@ -322,6 +381,8 @@ pub(in crate::modules) fn settings_or_default(path: &Path) -> Settings {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::modules) enum Entry {
+    Integer(i64),
+    Integers(Vec<(String, i64)>),
     Text(String),
     Flag(bool),
     Number(f64),
@@ -427,6 +488,14 @@ pub(in crate::modules) fn edited(
             Entry::Texts(texts) => {
                 let list: toml_edit::Array = texts.iter().map(String::as_str).collect();
                 table.insert(key, toml_edit::value(list))
+            }
+            Entry::Integer(integer) => table.insert(key, toml_edit::value(*integer)),
+            Entry::Integers(integers) => {
+                let mut numbers = Table::new();
+                for (name, integer) in integers {
+                    numbers.insert(name, toml_edit::value(*integer));
+                }
+                table.insert(key, Item::Table(numbers))
             }
             Entry::Absent => table.remove(key),
         };

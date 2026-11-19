@@ -2,6 +2,7 @@ mod apps;
 mod audio;
 mod bluetooth;
 mod calendar;
+mod camera;
 mod claude;
 mod clicks;
 mod clipboard;
@@ -70,6 +71,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(gamemode::GameMode),
         Arc::new(clicks::Clicks),
         Arc::new(sounds::Sounds),
+        Arc::new(camera::Camera),
         Arc::new(apps::Apps),
         Arc::new(session::Session),
         Arc::new(spawn::Spawn),

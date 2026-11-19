@@ -56,6 +56,11 @@ in every app that follows them; nothing on screen follows reduced-motion.
 System sounds: the catalog, the choice, the applied theme folder for GTK, and playback for the
 other modules (`sounds.play`). It tells `clicks` which key and click cuts to use.
 
+## camera (camera/, its own CONTEXT.md, INTERFACE 3.1g)
+
+The camera's picture choices (settings.toml `[camera]`, rendered into `camera.conf` for
+`mars-camera-stream`) and what the camera is doing, from mars-camera's state file.
+
 ## apps (apps.rs, INTERFACE 3.1d)
 
 Options for other programs' look that mars-theme renders (today the browser's `[browser]`

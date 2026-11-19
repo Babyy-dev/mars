@@ -137,6 +137,11 @@ are marked where they are in the text.
 - 3.1e: `gamemode.steam`, `gamemode.launch_options {on}`, `gamemode.recount` (its "As built
   (2026-11-19, launch options)").
 
+### Changes after building (2026-11-19, camera)
+
+- 3.1g: new module `camera`: state `camera`, commands `camera.set`, `camera.preset`,
+  `camera.save`, `camera.forget`, `camera.arrange`; error code `exists` (2.4).
+
 ### Changes after building (2026-11-18, Gmail in the inbox)
 
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
@@ -365,6 +370,7 @@ subscriber leaves.
 - Error codes: `bad_request`, `unknown`, `not_found`, `busy`, `denied` (permission, or a dev core in
   observe mode), `unavailable` (backend not running: iwd, BlueZ, PipeWire), `timeout`, `canceled`,
   `failed` (the backend said no; `msg` is today's user-facing text), `internal`.
+  **As built (camera):** `exists` (a name that is taken: `camera.save` with a built-in's name).
   `disconnected` is made up by the client for commands lost when the socket dropped.
 - `msg` is the exact string today's panel shows for that error ("That password didn't work. Try
   again.", "Bluetooth is blocked (airplane mode?)"). The mapping lives in core, once.
@@ -679,6 +685,50 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   block gets one. Off: `mars-game %command%` becomes `%command%`, and options that are then
   only `%command%` become empty. Each file is backed up once to `localconfig.vdf.mars-backup`
   and replaced atomically. gamemode/CONTEXT.md has the why.
+
+### 3.1g `camera` (2026-11-19)
+- The Settings > Camera page's choices and the camera's live facts. The camera is
+  `src/mars-camera`: core neither starts nor stops it (camera/CONTEXT.md).
+- settings.toml `[camera]`: `preset` (a name; absent = `Natural`), `fps`, `[camera.values]`
+  (integers), own presets `[camera.presets."NAME"]` (the values and `fps`), `order` (preset
+  names as arranged; names missing from it follow, built-ins first in their own order, then
+  own ones by name). Values missing read as neutral, out of range as clamped.
+- `~/.config/mars/camera.conf`: `key = value` per line, every key of `values` then `fps`,
+  written atomically after each command and at start when its text differs (never by a dev
+  core). `mars-camera-stream` reads it live.
+- State `camera {on: b, source: "intel"|"libcamera"|null, apps: [s], preview: b, preset: s|null,
+  edited: b, values: {exposure, shadows, warmth, saturation, contrast, brightness, skin, denoise,
+  sharpness: i}, fps: i, presets: [{name, own: b, values: {...}, fps: i}], ranges: {KEY: {min,
+  max, neutral, step}}, fps_choices: [30, 24, 15], usage: {cpu: f, memory_mb: f, watts: f|null}|null}`.
+  - `on`, `source`, `preview` from `$XDG_RUNTIME_DIR/mars-camera/state` (the monitor's; no file
+    is off). `source` is null while off.
+  - `preset`: the chosen one while it exists, `edited` when the values or fps differ from it;
+    else the first preset (arranged order) with exactly these values and fps (`edited` false);
+    else null (`edited` true).
+  - `presets`: built-ins and own ones in the arranged order.
+  - `ranges`: exposure -3..3, shadows / warmth / sharpness -100..100, saturation 0..200 (neutral
+    100), contrast 50..150 (100), brightness -50..50, skin / denoise 0..100; neutral 0 unless
+    given; step 1.
+  - `apps`: programs other than mars-camera's with the loopback (the lowest
+    `/sys/devices/virtual/video4linux/video*`) open, named by a Hyprland window of the process or
+    an ancestor (its desktop entry's name, else its class), else `comm`; deduplicated.
+  - `usage`: while `on`, every 2 s: `cpu` the stream's % of one core (utime + stime), `memory_mb`
+    its VmRSS, `watts` the package's (RAPL `intel-rapl:0`; null when unreadable). Null while off
+    and until two samples of the same stream pid exist.
+- Commands, each acting (a dev core answers `denied`), each `{}` once settings.toml and
+  camera.conf are written and the state shows it:
+  - `camera.set {values?: {KEY: n}, fps?: i}`: numbers rounded and clamped to `ranges`; neither
+    key, an unknown key, a non-number or an fps not in `fps_choices` is `bad_request`. The chosen
+    preset stays (so `edited` turns true). Fire-and-forget calls are latest-wins per set of keys.
+  - `camera.preset {name}`: values and fps become the preset's, and it is the chosen one;
+    `not_found`.
+  - `camera.save {name}` (trimmed): an own preset from the current values and fps, replacing an
+    own one of that name, and it becomes the chosen one. A built-in's name (any case) is
+    `exists`; empty is `bad_request`.
+  - `camera.forget {name}`: own only; a built-in is `bad_request`, else `not_found`. Its place in
+    `order` goes too.
+  - `camera.arrange {preset, before?}`: the preset's place among all; no `before`: last. An
+    unknown preset or `before` is `not_found`.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
