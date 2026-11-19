@@ -6,13 +6,31 @@ Column {
     required property var rows
     property string chosenId: ""
     property var drafts: ({})
+    property string topic: ""
+    property int current: -1
     signal picked(var chat)
     signal menuAsked(var chat, Item row, real x, real y)
-    signal meAsked(var me, Item row)
 
     width: parent ? parent.width : implicitWidth
+    onTopicChanged: current = -1
+
+    function step(by: int): void {
+        for (let at = current + by; at >= 0 && at < lines.count; at += by) {
+            if (chatAt(at)) {
+                current = at
+                return
+            }
+        }
+        if (by < 0)
+            current = -1
+    }
+    function chatAt(at: int): var {
+        const row = (lines.itemAt(at) as Loader)?.item as ChatRow
+        return row ? row.chat : null
+    }
 
     Repeater {
+        id: lines
         model: chatRows.rows
         delegate: Loader {
             id: slot
@@ -21,7 +39,6 @@ Column {
             readonly property var entry: modelData.row ?? modelData
             width: chatRows.width
             sourceComponent: entry.type === "chat" ? chatLine
-                           : entry.type === "me" ? meLine
                            : entry.type === "heading" ? headingLine
                            : entry.type === "vacancy" ? vacancyLine : null
             Component {
@@ -32,23 +49,14 @@ Column {
                     chat: slot.entry
                     draft: chatRows.drafts[slot.entry.id] ?? (chosen ? "" : slot.entry.draft ?? "")
                     chosen: chatRows.chosenId === slot.entry.id
+                    held: chatRows.current === slot.index
                     onPicked: chatRows.picked(slot.entry)
                     onMenuAsked: (x, y) => chatRows.menuAsked(slot.entry, line, x, y)
                 }
             }
             Component {
-                id: meLine
-                MeRow {
-                    id: you
-                    objectName: "inbox.me"
-                    row: slot.entry
-                    service: slot.entry.service ?? ""
-                    onClicked: chatRows.meAsked(you.me, you)
-                }
-            }
-            Component {
                 id: headingLine
-                Header { first: slot.index === 0; text: slot.entry.text ?? "" }
+                Header { first: slot.y === 0; text: slot.entry.text ?? "" }
             }
             Component {
                 id: vacancyLine

@@ -16,7 +16,9 @@ AppWindow {
     readonly property var services: servicesTopic.list
     readonly property bool anyConnected: services.some(service => service.state === "connected")
     readonly property RowModel rows: shownChats.rows
+    readonly property string rowsName: shownChats.name
     readonly property bool hasMore: shownChats.list.some(row => row.type === "more")
+    readonly property var you: shownChats.list.find(row => row.type === "me") ?? null
     readonly property var hiddenInAll: (overview.views ?? []).filter(line => line !== null && line.in_all === false).map(line => line.view)
     readonly property var statusServices: (overview.status_services ?? []).filter(service => view === "all" ? hiddenInAll.indexOf(service) < 0 : view === service)
     readonly property bool statusShown: statusServices.length > 0
@@ -34,12 +36,13 @@ AppWindow {
     readonly property var drafts: pane.thread.drafts
     property string found: ""
     property var newMail: ({ service: "", chat: "" })
+    property string pageService: ""
     readonly property var shownView: (overview.views ?? []).find(line => line !== null && line.view === view) ?? ({})
-    readonly property bool finding: found !== "" && !archived && !shownChats.name.endsWith(`/find/${found}`)
+    readonly property bool finding: found !== "" && !archived && !shownChats.name.endsWith(`/find/${encodeURIComponent(found)}`)
 
     readonly property string chatsMode: archived ? "/archived"
-                                      : found !== "" ? `/find/${found}`
-                                      : query !== "" ? `/search/${query}`
+                                      : found !== "" ? `/find/${encodeURIComponent(found)}`
+                                      : query !== "" ? `/search/${encodeURIComponent(query)}`
                                       : folder !== 0 ? `/folder/${folder}` : ""
 
     function followServices(): void {
@@ -53,7 +56,14 @@ AppWindow {
         followServices()
         placeFirstPage()
     }
-    onOverviewChanged: placeFirstPage()
+    function followViews(): void {
+        if (overviewTopic.ready && view !== "all" && !(overview.views ?? []).some(line => line !== null && line.view === view))
+            switchTo("all")
+    }
+    onOverviewChanged: {
+        followViews()
+        placeFirstPage()
+    }
 
     function open(words: var): void {
         const asked = words ? Array.from(words) : []
@@ -75,6 +85,8 @@ AppWindow {
         limit = Tokens.inboxPage
         placed = false
         placeFirstPage()
+        if (!chosen)
+            side.focusSearch()
     }
     function placeFirstPage(): void {
         if (placed || !servicesTopic.ready || !overviewTopic.ready)
@@ -130,9 +142,28 @@ AppWindow {
             openNewMail(chat.service, chat.chat)
             return
         }
-        chosen = { service: chat.service, chat: chat.chat }
+        const opens = chat.opens ?? null
+        chosen = { service: chat.service, chat: opens?.chat || chat.chat }
         page = "thread"
         pane.thread.focusField()
+        if (opens?.parent)
+            pane.thread.openRepliesIn(chosen.chat, opens.parent)
+        else if (opens?.message)
+            pane.thread.seek(opens.message, chat.ts ?? 0)
+    }
+    function startNew(action: string, service: string): void {
+        if (action === "new_mail") {
+            openNewMail(service, "")
+            return
+        }
+        chosen = null
+        pageService = service
+        page = action
+    }
+    function viewOfKey(key: int): string {
+        const typed = key === Qt.Key_QuoteLeft ? "`" : key >= Qt.Key_1 && key <= Qt.Key_9 ? String(key - Qt.Key_0) : ""
+        const line = typed === "" ? null : (overview.views ?? []).find(each => each !== null && each.key === typed)
+        return line ? line.view : ""
     }
     function openNewMail(service: string, chat: string): void {
         if (page === "compose")
@@ -145,6 +176,7 @@ AppWindow {
     function closeChat(): void {
         chosen = null
         page = "nothing"
+        side.focusSearch()
     }
     function showAccounts(): void {
         chosen = null
@@ -155,9 +187,10 @@ AppWindow {
         page = "starred"
     }
     function openStatus(person: var): void { statusViewer.show(statusPeople, person) }
-    function postStatus(): void {
-        if (statusServices.length)
-            statusComposer.show(statusServices[0])
+    function postStatus(service: string): void {
+        const yours = statusPeople.find(person => person.me && person.service === service)
+        const line = (overview.views ?? []).find(each => each !== null && each.view === service) ?? ({})
+        statusComposer.show(service, (yours?.text_posts ?? line.status_text) !== false)
     }
     function startCall(video: bool): void {
         if (!chosen)
@@ -186,7 +219,7 @@ AppWindow {
             closeChat()
         } else if (archived) {
             showArchived(false)
-        } else if ((page === "starred" || page === "accounts" || page === "compose") && anyConnected) {
+        } else if (["starred", "accounts", "compose", "browse", "new_channel"].includes(page) && anyConnected) {
             page = "nothing"
         } else {
             close()
@@ -225,7 +258,11 @@ AppWindow {
             if (statusComposer.visible || statusViewer.visible)
                 return
             const zoomStep = event.modifiers & Qt.ControlModifier ? inbox.zoomStepOf(event.key) : null
-            if (zoomStep !== null) {
+            const keyedView = event.modifiers & Qt.ControlModifier ? inbox.viewOfKey(event.key) : ""
+            if (keyedView !== "") {
+                inbox.switchTo(keyedView)
+                event.accepted = true
+            } else if (zoomStep !== null) {
                 inbox.zoomText(zoomStep)
                 event.accepted = true
             } else if (event.key === Qt.Key_Escape) {
@@ -256,7 +293,7 @@ AppWindow {
             height: parent.height
         }
 
-        StatusViewer { id: statusViewer; anchors.fill: parent; onAddAsked: inbox.postStatus() }
+        StatusViewer { id: statusViewer; anchors.fill: parent; onAddAsked: inbox.postStatus(statusViewer.person.service ?? "") }
         StatusComposer { id: statusComposer; anchors.fill: parent }
     }
 }

@@ -12,9 +12,11 @@ Item {
     signal findAsked()
     signal detailsAsked()
     signal callAsked(bool video)
+    signal huddleAsked()
 
-    function callFailed(why: string): void {
-        failure = `Couldn't call: ${why}`
+    function callFailed(why: string): void { fail(`Couldn't call: ${why}`) }
+    function fail(words: string): void {
+        failure = words
         failureTimer.restart()
     }
 
@@ -49,6 +51,7 @@ Item {
                 text: head.chat.name ?? ""
                 emoji: head.chatState.status_emoji ?? ""
                 picture: head.chatState.status_emoji_file ?? ""
+                org: head.chat.org ?? ""
             }
             Chip {
                 id: tag
@@ -74,6 +77,29 @@ Item {
                     glyph: Tokens.glyphLabel
                     text: modelData
                 }
+            }
+        }
+        Row {
+            visible: !!head.chatState.huddle
+            spacing: Tokens.chatMarkGap
+            topPadding: Tokens.chatMarkGap
+            Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                text: Tokens.glyphHuddle
+                font.pixelSize: Tokens.secondary
+                color: Theme.green
+            }
+            Txt {
+                anchors.verticalCenter: parent.verticalCenter
+                role: "sub"
+                text: "Huddle on"
+            }
+            PillButton {
+                objectName: "inbox.huddle.join"
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Join"
+                tip: "Join the huddle in the browser"
+                onClicked: head.huddleAsked()
             }
         }
         Txt {

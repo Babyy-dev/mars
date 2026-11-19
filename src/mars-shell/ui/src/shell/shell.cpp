@@ -1,12 +1,18 @@
 #include "shell.h"
 
+#include <QBuffer>
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
+#include <QImageReader>
 #include <QJSEngine>
 #include <QKeyEvent>
+#include <QMimeData>
+#include <QMimeDatabase>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QUrl>
 #include <QVariantMap>
 #include <chrono>
 #include <cstdio>
@@ -227,4 +233,28 @@ void Shell::forwardKey(QQuickItem *target, QObject *event)
 QString Shell::clipboardText() const
 {
     return QGuiApplication::clipboard()->text();
+}
+
+bool Shell::copyFile(const QString &path) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray bytes = file.readAll();
+    const QUrl url = QUrl::fromLocalFile(path);
+    auto *data = new QMimeData;
+    const QImage image = QImageReader(path).read();
+    if (!image.isNull()) {
+        QByteArray png;
+        QBuffer buffer(&png);
+        image.save(&buffer, "PNG");
+        data->setData(u"image/png"_s, png);
+        const QString type = QMimeDatabase().mimeTypeForFileNameAndData(path, bytes).name();
+        if (type != u"image/png")
+            data->setData(type, bytes);
+    }
+    data->setUrls({url});
+    data->setData(u"x-special/gnome-copied-files"_s, "copy\n" + url.toEncoded());
+    QGuiApplication::clipboard()->setMimeData(data);
+    return true;
 }

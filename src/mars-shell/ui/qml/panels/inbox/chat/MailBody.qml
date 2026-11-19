@@ -11,15 +11,20 @@ Column {
     readonly property var attachments: mail.attachments ?? []
     readonly property real indent: chatView.narrow ? 0 : Tokens.mailFace + Tokens.pad
     readonly property string quote: mail.quote ?? ""
-    readonly property bool quoteShown: chatView.mailFolds.quoteShown(message.id ?? "")
+    readonly property bool quoteShown: chatView.mailFolds.partShown("quote", message.id ?? "")
     property bool quoteMade: quoteShown
 
     onQuoteShownChanged: if (quoteShown) quoteMade = true
+
+    function linkUnder(from: Item, x: real, y: real): string {
+        return said.linkUnder(from, x, y) || (quoted.item as ReadText)?.linkUnder(from, x, y) || ""
+    }
 
     topPadding: Tokens.pad
     spacing: Tokens.pad
 
     ReadText {
+        id: said
         x: body.indent
         width: body.width - x
         shown: body.mail.rich ?? ""
@@ -33,9 +38,10 @@ Column {
         PillButton {
             text: "•••"
             tip: body.quoteShown ? "Hide trimmed content" : "Show trimmed content"
-            onClicked: body.chatView.mailFolds.showQuote(body.message.id ?? "", !body.quoteShown)
+            onClicked: body.chatView.mailFolds.showPart("quote", body.message.id ?? "", !body.quoteShown)
         }
         Loader {
+            id: quoted
             width: parent.width
             visible: body.quoteShown
             active: body.quoteMade

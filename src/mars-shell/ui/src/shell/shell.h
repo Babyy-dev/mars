@@ -55,6 +55,7 @@ public:
     Q_INVOKABLE bool isShown(const QString &surface) const { return m_shown.contains(surface); }
     Q_INVOKABLE void log(const QString &message) const;
     Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE bool copyFile(const QString &path) const;
     Q_INVOKABLE double devicePixelRatio(QQuickItem *item) const;
 
     Q_INVOKABLE void registerIcon(const QString &output, const QString &panel, QQuickItem *item);

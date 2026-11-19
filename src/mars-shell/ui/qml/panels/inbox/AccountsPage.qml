@@ -10,7 +10,32 @@ ScrollBox {
     readonly property var accountRows: accounts.accounts ?? []
     readonly property var addable: accounts.addable ?? []
     property var linking: []
+    property var laid: []
     signal linked()
+
+    function keysOf(account: var): var {
+        return (account.key ?? "") !== "" ? [["Ctrl", account.key]] : []
+    }
+    function movedAsAsked(): bool {
+        const names = laid.map(account => account.name)
+        names.splice(accountOrder.to, 0, names.splice(accountOrder.from, 1)[0])
+        return accountRows.length === names.length && accountRows.every((account, i) => account.name === names[i])
+    }
+    function lay(): void {
+        const left = accountOrder.settling && movedAsAsked() ? accountOrder.leftovers() : null
+        if (accountOrder.from < 0)
+            laid = accountRows
+        if (left)
+            accountOrder.carryOn(left)
+    }
+    function arrange(from: int, to: int): void {
+        const names = laid.map(account => account.name)
+        names.splice(to, 0, names.splice(from, 1)[0])
+        command("inbox.order", { services: names })
+    }
+    function rowHeights(): var {
+        return laid.map((account, i) => accountRepeater.itemAt(i)?.height ?? 0)
+    }
 
     function command(verb: string, args: var): void { Core.call(verb, args, Core.logged(`inbox: ${verb}`)) }
     function followLinking(): void {
@@ -18,12 +43,21 @@ ScrollBox {
             linked()
         linking = accountRows.filter(account => ["scan", "password", "sign_in", "workspace", "zen"].includes(account.ask)).map(account => account.name)
     }
-    onAccountRowsChanged: followLinking()
+    onAccountRowsChanged: {
+        followLinking()
+        lay()
+    }
     onShownChanged: if (shown) linking = []
+    Component.onCompleted: lay()
 
     maxHeight: height
 
     Topic { id: accountsTopic; name: page.shown ? "inbox.accounts" : "" }
+    Reorder {
+        id: accountOrder
+        onMoved: (from, to) => page.arrange(from, to)
+        onFromChanged: page.lay()
+    }
     Menu { id: menu }
 
     Column {
@@ -58,10 +92,19 @@ ScrollBox {
             width: parent.width
             visible: page.installed && page.accountRows.length > 0
             Repeater {
-                model: page.accountRows
+                id: accountRepeater
+                model: page.laid
                 AccountRow {
+                    id: accountRow
                     required property var modelData
+                    required property int index
                     account: modelData
+                    keys: page.keysOf(modelData)
+                    order: accountOrder
+                    place: index
+                    count: page.laid.length
+                    spans: page.rowHeights
+                    transform: Reordered { order: accountOrder; index: accountRow.index }
                     onRemoveAsked: (row, account) => menu.under(row, [["Remove", () => page.command("inbox.account_remove", { name: account.name }), "danger"]],
                                                                 `Remove ${account.title}? The phone unlinks this computer`)
                     onCancelled: account => page.command("inbox.account_remove", { name: account.name })

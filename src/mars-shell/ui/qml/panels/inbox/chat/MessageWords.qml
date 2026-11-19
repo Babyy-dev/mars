@@ -22,6 +22,8 @@ Item {
     implicitWidth: lead.implicitWidth + (captionOnly ? 0 : wordsText.implicitWidth) + total.implicitWidth + stampRoom
     implicitHeight: Math.max(lead.height, wordsText.visible ? wordsText.implicitHeight : 0, stamp.implicitHeight, total.implicitHeight)
 
+    function linkUnder(from: Item, x: real, y: real): string { return wordsText.linkUnder(from, x, y) }
+
     Row {
         id: lead
         Glyph {

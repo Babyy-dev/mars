@@ -7,7 +7,7 @@ MessageBubble {
     required property var message
     required property ChatView chatView
     property bool answerable: true
-    signal menuAsked(Item at, real x, real y)
+    signal menuAsked(Item at, real x, real y, string link)
 
     readonly property string kind: message.kind ?? "text"
     readonly property bool picture: kind === "image" || kind === "video" || kind === "sticker"
@@ -24,12 +24,25 @@ MessageBubble {
     readonly property bool shownWide: picture || wideCard
     readonly property bool leadApart: sticker || (kind === "text" && big)
     readonly property bool named: chatView.group && !message.me && !message.run
+    readonly property real pillsRowWidth: {
+        let w = -pills.spacing
+        for (let i = 0; i < pills.children.length; ++i)
+            if (pills.children[i].implicitWidth > 0)
+                w += pills.children[i].implicitWidth + pills.spacing
+        return pills.visible ? Math.max(0, w) : 0
+    }
     readonly property real maxWidth: shownWide ? middle.implicitWidth : chatView.wordsWidth
 
     mine: !!message.me
     bare: big || sticker
     contentWidth: Math.min(maxWidth, Math.max(lead.implicitWidth, middle.implicitWidth, words.implicitWidth,
-                                              code.implicitWidth, pills.implicitWidth))
+                                              code.implicitWidth, pillsRowWidth, transcript.visible ? Tokens.messageWordsNarrow : 0))
+
+    function linkUnder(from: Item, x: real, y: real): string {
+        const onCard = link && middle.contains(middle.mapFromItem(from, x, y))
+        return onCard ? message.href ?? "" : words.linkUnder(from, x, y)
+    }
+    function askMenu(from: Item, x: real, y: real): void { menuAsked(from, x, y, linkUnder(from, x, y)) }
 
     MessageLead {
         id: lead
@@ -60,6 +73,12 @@ MessageBubble {
         kindGlyph: !bubble.picture && !bubble.poll && !bubble.card && !bubble.voice && bubble.kind !== "text"
         pollTotal: bubble.poll ? bubble.message.total ?? "" : ""
     }
+    MessageTranscript {
+        id: transcript
+        width: bubble.contentWidth
+        message: bubble.message
+        chatView: bubble.chatView
+    }
     PillButton {
         id: code
         visible: (bubble.message.code ?? "") !== ""
@@ -78,17 +97,18 @@ MessageBubble {
         reactions: bubble.message.reaction_pills ?? []
         answerable: bubble.answerable
         onPicked: emoji => bubble.chatView.react(bubble.message.id, emoji)
+        onWhoWanted: if (bubble.chatView.repliesOffered) bubble.chatView.askReactors(bubble.message, answer => pills.who = answer)
     }
 
     TapHandler {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.RightButton
-        onTapped: (point, button) => bubble.menuAsked(bubble, point.position.x, point.position.y)
+        onTapped: (point, button) => bubble.askMenu(parent, point.position.x, point.position.y)
     }
     TapHandler {
         id: longPress
         acceptedDevices: PointerDevice.TouchScreen
-        onLongPressed: bubble.menuAsked(bubble, longPress.point.position.x, longPress.point.position.y)
+        onLongPressed: bubble.askMenu(longPress.parent, longPress.point.position.x, longPress.point.position.y)
     }
 
     Component {

@@ -96,6 +96,21 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.send()
-        HoverHandler { onHoveredChanged: hovered ? Tip.hover(send, row.composer.mail ? "Send (Ctrl+Enter)" : "Send (Enter)") : Tip.leave(send) }
+        HoverHandler {
+            onHoveredChanged: hovered ? Tip.hover(send, row.composer.mail ? "Send (Ctrl+Enter)"
+                                                       : row.composer.schedulable ? "Send (Enter). Right-click or hold to send later"
+                                                       : "Send (Enter)")
+                                      : Tip.leave(send)
+        }
+        TapHandler {
+            enabled: row.composer.schedulable
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            acceptedButtons: Qt.RightButton
+            onTapped: row.composer.offerLater(send)
+        }
+        TapHandler {
+            enabled: row.composer.schedulable
+            onLongPressed: row.composer.offerLater(send)
+        }
     }
 }

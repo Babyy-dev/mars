@@ -5,22 +5,28 @@ Popover {
     id: peek
     name: "inbox"
     end: true
-    contentReady: chatsTopic.ready && askedChat === null
+    contentReady: shownChats.ready && askedChat === null
 
     readonly property var overview: overviewTopic.data
-    readonly property var rows: chatsTopic.list
-    readonly property var chats: rows.filter(row => row.type === "chat")
+    readonly property var chats: shownChats.list.filter(row => row.type === "chat")
+    readonly property bool hasMore: shownChats.list.some(row => row.type === "more")
+    property int limit: Tokens.inboxPeekPage
     property var openChat: null
     property var askedChat: null
 
     function pick(chat: var, slide: bool): void {
-        openChat = chat
+        const opens = chat.opens ?? null
+        openChat = opens ? { service: chat.service, chat: opens.chat || chat.chat, name: chat.name ?? "" } : chat
         askedChat = null
         if (slide)
             pages.go("thread")
         else
             pages.jump("thread")
         thread.focusField()
+        if (opens?.parent)
+            thread.openRepliesIn(openChat.chat, opens.parent)
+        else if (opens?.message)
+            thread.seek(opens.message, chat.ts ?? 0)
     }
     function goAskedChat(words: var): void {
         if (words.length < 2)
@@ -29,7 +35,14 @@ Popover {
         pickAskedChatOnceHere()
     }
     function pickAskedChatOnceHere(): void {
-        if (!askedChat || !askedChatState.ready || askedChatState.data.loading !== false)
+        if (!askedChat || !askedChatState.ready)
+            return
+        if (askedChatState.data.missing) {
+            askedChat = null
+            toList()
+            return
+        }
+        if (askedChatState.data.loading !== false)
             return
         const asked = askedChat
         pick(asked, false)
@@ -39,6 +52,20 @@ Popover {
     function back(): void {
         pages.go("main")
         openChat = null
+        thread.focus = false
+    }
+    function toList(): void {
+        pages.jump("main")
+        openChat = null
+        thread.focus = false
+    }
+    function showAsked(): void {
+        if (chatsTopic.name === "" || chatsTopic.ready)
+            shownChats.name = chatsTopic.name
+    }
+    function showMore(): void {
+        if (chatsTopic.ready)
+            limit += Tokens.inboxPeekPage
     }
     function openWindow(words: var): void {
         close()
@@ -46,8 +73,9 @@ Popover {
     }
 
     onOpening: words => {
-        pages.jump("main")
-        openChat = null
+        limit = Tokens.inboxPeekPage
+        list.toTop()
+        toList()
         goAskedChat(words)
     }
     onAgain: words => goAskedChat(words)
@@ -75,7 +103,13 @@ Popover {
     }
 
     Topic { id: overviewTopic; name: "inbox.overview" }
-    Topic { id: chatsTopic; name: peek.inUse ? "inbox.chats/peek" : "" }
+    Topic {
+        id: chatsTopic
+        name: peek.inUse ? `inbox.chats/peek/${peek.limit}` : ""
+        onChanged: peek.showAsked()
+        onListChanged: peek.showAsked()
+    }
+    Topic { id: shownChats }
     Topic { id: openChatState; name: peek.openChat ? `inbox.chat/${peek.openChat.service}/${peek.openChat.chat}` : "" }
     Topic {
         id: askedChatState
@@ -102,7 +136,6 @@ Popover {
                     width: parent.width
                     TitleHero {
                         title: "Inbox"
-                        summary: peek.overview.summary ?? ""
                         trail: Component {
                             Button {
                                 objectName: "inbox.open"
@@ -112,12 +145,26 @@ Popover {
                             }
                         }
                     }
-                    ChatRows {
+                    ScrollBox {
+                        id: list
+                        objectName: "inbox.peek.chats"
+                        width: parent.width
                         visible: peek.chats.length > 0
-                        rows: peek.chats
-                        drafts: thread.drafts
-                        onPicked: chat => peek.pick(chat, true)
-                        onMenuAsked: (chat, row, x, y) => chatMenu.offer(chat, row, x, y)
+                        maxHeight: Tokens.inboxPeekListHeight
+                        ChatRows {
+                            rows: shownChats.rows
+                            drafts: thread.drafts
+                            onPicked: chat => peek.pick(chat, true)
+                            onMenuAsked: (chat, row, x, y) => chatMenu.offer(chat, row, x, y)
+                        }
+                        Connections {
+                            target: list.flick
+                            function onContentYChanged(): void {
+                                const flick = list.flick
+                                if (peek.hasMore && flick.contentY > flick.contentHeight - flick.height - Tokens.inboxMoreReach)
+                                    peek.showMore()
+                            }
+                        }
                     }
                     EmptyState {
                         visible: peek.chats.length === 0

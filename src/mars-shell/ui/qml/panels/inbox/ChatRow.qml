@@ -8,6 +8,7 @@ ListRow {
     property string draft: ""
     readonly property bool unread: (chat.unread ?? 0) > 0 || !!chat.dot
     readonly property bool hasDraft: draft.trim() !== ""
+    readonly property string threadLine: chat.thread_line ?? ""
     signal picked()
     signal menuAsked(real x, real y)
 
@@ -60,22 +61,24 @@ ListRow {
             emoji: chatRow.chat.status_emoji ?? ""
             picture: chatRow.chat.status_emoji_file ?? ""
             tip: chatRow.chat.status_text ?? ""
+            org: chatRow.chat.org ?? ""
         }
         Row {
             width: parent.width
             spacing: Tokens.chatMarkGap
             Txt {
                 id: draftMark
-                visible: chatRow.hasDraft
+                visible: chatRow.hasDraft || chatRow.threadLine !== ""
                 role: "accent"
-                text: "Draft:"
+                text: chatRow.hasDraft ? "Draft:" : `${Tokens.glyphInThread} in thread`
             }
             Txt {
                 width: parent.width - (draftMark.visible ? draftMark.width + parent.spacing : 0)
                 elide: Text.ElideRight
                 role: "sub"
                 color: chatRow.unread ? Theme.alpha(Theme.fg, Tokens.chatUnreadLineAlpha) : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
-                text: chatRow.hasDraft ? chatRow.draft.trim().split(/\s+/).join(" ") : (chatRow.chat.line ?? "")
+                text: chatRow.hasDraft ? chatRow.draft.trim().split(/\s+/).join(" ")
+                    : chatRow.threadLine !== "" ? chatRow.threadLine : (chatRow.chat.line ?? "")
             }
         }
     }
@@ -95,6 +98,11 @@ ListRow {
             anchors.right: parent.right
             height: Tokens.countHeight
             spacing: Tokens.chatMarkGap
+            RowMark {
+                visible: !!chatRow.chat.huddle
+                text: Tokens.glyphHuddle
+                color: Theme.green
+            }
             RowMark {
                 visible: !!chatRow.chat.attached
                 text: Tokens.glyphAttach
@@ -119,7 +127,8 @@ ListRow {
                 visible: !!chatRow.chat.count_shown || !!chatRow.chat.dot
                 opacity: visible ? 1 : 0
                 anchors.verticalCenter: parent.verticalCenter
-                value: Number(chatRow.chat.count ?? 0)
+                value: isNaN(Number(chatRow.chat.count ?? 0)) ? 0 : Number(chatRow.chat.count ?? 0)
+                mark: isNaN(Number(chatRow.chat.count ?? 0)) ? String(chatRow.chat.count) : ""
                 dot: !!chatRow.chat.dot
                 accent: true
                 quiet: !!chatRow.chat.muted

@@ -4,6 +4,11 @@ import QtQuick
 SettingsRow {
     id: accountRow
     required property var account
+    required property var keys
+    required property Reorder order
+    required property int place
+    required property int count
+    required property var spans
     signal removeAsked(Item button, var account)
     signal cancelled(var account)
     signal addAsked(var account)
@@ -18,9 +23,35 @@ SettingsRow {
     sub: account.sub ?? ""
     subError: !!account.sub_error
     extra: Component {
-        StateLine { dot: accountRow.account.dot ?? ""; word: accountRow.account.word ?? "" }
+        Row {
+            spacing: Tokens.pad
+            KeyCombos {
+                visible: accountRow.keys.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                combos: accountRow.keys
+            }
+            StateLine { dot: accountRow.account.dot ?? ""; word: accountRow.account.word ?? "" }
+        }
     }
-    trail: (account.trail ?? "") !== "" ? trailButton : null
+    trail: Component {
+        Row {
+            spacing: Tokens.controlGap
+            Loader {
+                anchors.verticalCenter: parent.verticalCenter
+                active: (accountRow.account.trail ?? "") !== ""
+                sourceComponent: trailButton
+            }
+            ReorderHandle {
+                anchors.verticalCenter: parent.verticalCenter
+                order: accountRow.order
+                row: accountRow
+                index: accountRow.place
+                count: accountRow.count
+                spans: accountRow.spans
+                corner: accountRow.groupCorner
+            }
+        }
+    }
     below: account.ask === "scan" ? scanAsk
          : account.ask === "password" ? passwordAsk
          : account.ask === "sign_in" ? signInAsk

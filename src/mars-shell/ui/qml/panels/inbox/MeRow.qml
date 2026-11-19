@@ -48,6 +48,6 @@ ListRow {
         id: chevron
         anchors.right: parent.right
         anchors.verticalCenter: face.verticalCenter
-        text: Tokens.glyphDown
+        text: Tokens.glyphUp
     }
 }

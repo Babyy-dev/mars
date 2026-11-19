@@ -41,7 +41,7 @@ Menu {
         held = row
         overChoices = editor
         underChoices = availability
-        under(row, rows, "")
+        over(row, rows, "")
     }
     onStatusRowsChanged: if (open && !leaving) choices = rows
 

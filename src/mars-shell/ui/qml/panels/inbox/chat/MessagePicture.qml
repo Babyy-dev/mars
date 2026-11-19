@@ -26,6 +26,6 @@ MediaShot {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.RightButton
         onTapped: (point, button) => picture.chatView.messageMenu.openAt(picture.message, null, picture,
-                                                                         point.position.x, point.position.y)
+                                                                         point.position.x, point.position.y, "")
     }
 }

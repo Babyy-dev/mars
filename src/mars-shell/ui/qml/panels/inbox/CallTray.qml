@@ -30,7 +30,7 @@ Grow {
     Timer { id: settle; interval: Tokens.callSearchSettleMs; onTriggered: tray.search = field.text.trim() }
     Topic {
         id: found
-        name: tray.adding ? `inbox.chats/${tray.card.call.service}/${Tokens.callPicked}${tray.search !== "" ? "/search/" + tray.search : ""}` : ""
+        name: tray.adding ? `inbox.chats/${tray.card.call.service}/${Tokens.callPicked}${tray.search !== "" ? "/search/" + encodeURIComponent(tray.search) : ""}` : ""
     }
 
     Column {

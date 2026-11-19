@@ -32,7 +32,8 @@ FocusScope {
     readonly property bool mail: chat.kind === "mail"
     readonly property bool repliesOffered: !!chatState.replies
     readonly property bool listedElsewhere: ["threads", "activity", "scheduled"].includes(chat.kind)
-    readonly property bool writable: !listedElsewhere && appFooter === null
+    readonly property bool readOnly: !!chatState.readonly
+    readonly property bool writable: !listedElsewhere && appFooter === null && !readOnly
     readonly property var pins: inReplies ? [] : chatState.pins ?? []
     readonly property real wordsWidth: compact ? Tokens.messageWordsNarrow : Tokens.messageWords
     readonly property real pictureWidth: compact ? Tokens.messagePictureNarrow : Tokens.messagePicture
@@ -126,6 +127,15 @@ FocusScope {
         composer.say("Copied")
     }
     function react(messageId: string, emoji: string): void { act("react", { message: messageId, emoji: emoji }) }
+    function askReactors(message: var, then: var): void {
+        Core.call("inbox.call_method", { service: service, method: "Reactors", args: [chatId, message.id] }, (ok, answer) => {
+            if (ok)
+                then(Object.fromEntries((answer.result ?? []).map(([emoji, names]) => [emoji, conversation.namesLine(names)])))
+        })
+    }
+    function namesLine(names: var): string {
+        return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+    }
     function vote(message: var, options: var): void { act("vote", { message: message.id, options: options }) }
     function press(message: var, row: int, column: int): void {
         act("press", { message: message.id, row: row, column: column }, answer => {
@@ -148,6 +158,16 @@ FocusScope {
     }
     function shareContact(): void {
         forward.ask("Share a contact", true, person => act("send_contact", { person: person.chat }))
+    }
+    function copyMedia(message: var): void {
+        const copied = path => {
+            if (!Shell.copyFile(path))
+                complain("Couldn't copy it")
+        }
+        if (message.media)
+            copied(message.media)
+        else
+            act("fetch", { message: message.id, open: false }, answer => copied(answer.path ?? ""))
     }
     function fetch(message: var): void { act("fetch", { message: message.id, open: true }) }
     function openLink(message: var, link: string): void {
@@ -307,6 +327,14 @@ FocusScope {
                 width: below.width
                 active: conversation.appFooter !== null
                 sourceComponent: conversation.appFooter
+            }
+            Txt {
+                visible: conversation.readOnly && !conversation.listedElsewhere
+                width: below.width
+                padding: Tokens.pad
+                role: "caption"
+                horizontalAlignment: Text.AlignHCenter
+                text: "Only admins can post here"
             }
         }
     }

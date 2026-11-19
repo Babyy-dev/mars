@@ -33,6 +33,7 @@ Item {
             text: lead.message.who ?? lead.message.name ?? ""
             emoji: lead.message.sender_emoji ?? ""
             picture: lead.message.sender_emoji_file ?? ""
+            org: lead.message.org ?? ""
         }
         QuoteLine {
             id: quote

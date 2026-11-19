@@ -5,6 +5,7 @@ Nudge {
     id: face
     required property var person
     property bool adding: false
+    property var app: ({})
     signal clicked()
 
     pressed: tap.pressed
@@ -29,6 +30,14 @@ Nudge {
             picture: face.person.me ? "" : (face.person.picture ?? "")
             ring: face.adding ? "" : face.person.unseen ? "unseen" : "seen"
             adding: face.adding
+            AppMark {
+                visible: (face.app.glyph ?? "") !== ""
+                anchors.right: parent.right
+                anchors.top: parent.top
+                glyph: face.app.glyph ?? ""
+                tint: face.app.tint ?? ""
+                picture: face.app.picture ?? ""
+            }
         }
         Txt {
             width: Tokens.statusNameWidth

@@ -16,7 +16,8 @@ Item {
     implicitHeight: Tokens.mailGap + bubble.height
 
     function openMenu(at: Item, x: real, y: real): void {
-        chatView.messageMenu.openAt(message, card, at, x, y)
+        const link = open ? (body.item as MailBody)?.linkUnder(at, x, y) ?? "" : ""
+        chatView.messageMenu.openAt(message, card, at, x, y, link)
     }
 
     onOpenChanged: if (open) bodyMade = true
@@ -50,6 +51,7 @@ Item {
             width: bubble.contentWidth
             open: card.open
             Loader {
+                id: body
                 width: parent.width
                 active: card.bodyMade
                 sourceComponent: MailBody {

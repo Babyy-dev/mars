@@ -12,9 +12,12 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
   `stepBack()` before the conversation is closed; the head calls `openFind()` (also Ctrl+F) and
   `toggleDetails()`; the Starred page is chat/'s `StarredPage`, its pick opens the chat and
   `seek`s. Drafts (`drafts`) give the rows their "Draft:" line.
-- Still to settle with chat/: a forum's topic bar and a read-only chat's footer
-  (apps/telegram/topics.py, footer.py) live in the conversation's bar and composer slots; they
-  need a `topic` property and a footer slot on ChatView, and the topics from core.
+- A chat whose state says `readonly` (`inbox.chat/SVC/CHAT`, a Telegram channel you can't post
+  in) has no composer: ChatView shows "Only admins can post here" in its place (footer.py).
+- A chat whose state says `missing` (an id the daemon doesn't know, as a stale notification
+  carries) is never opened by the peek: it stays on its list.
+- Still to settle with chat/: a forum's topic bar (apps/telegram/topics.py) lives in the
+  conversation's bar slot; it needs a `topic` property on ChatView and the topics from core.
 
 ## Missing from core (the UI binds to these shapes; without them the parts stay empty)
 
@@ -33,19 +36,23 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 - `inbox.chat/SVC/CHAT`: `subtitle`, the head's line when nobody types: the chat's about and
   kind, a group's members "Asha, Ravi, Meera and 5 others" (window.py `pick`, Members).
 - "Seen by N" on a status post (MessageInfo).
-- `clipboard.copy {text}` for the UI's copy (Copy, a one-time code, an invite link) and
-  `inbox.copy_media {message}`.
+- `clipboard.copy {text}` for the UI's copy (Copy, a one-time code, an invite link). Media is
+  copied by the UI itself (`Shell.copyFile`, below).
 
 ## Choices kept from the Python
 
-- The peek lists `inbox.chats/peek` (newest first, pinned or not); the window
-  `inbox.chats/VIEW/LIMIT[/archived|/search/Q|/folder/N]`, growing LIMIT by a page (80) when the
-  list is scrolled within 200 px of its end and core's rows end in `more`. A new name is a new
+- The peek lists `inbox.chats/peek/LIMIT` (newest first, pinned or not); the window
+  `inbox.chats/VIEW/LIMIT[/archived|/search/Q|/folder/N]`. Both grow LIMIT by a page (the window
+  80, the peek 20) when the list is scrolled within 200 px of its end and core's rows end in
+  `more`. The peek shows 7 rows' height and scrolls the rest (the user's ask of 2026-11-19; the
+  Python's peek was 7 rows and no more); its page is small because rows aren't recycled, every
+  one loaded is built with its picture as the peek opens, and it starts again from one page at
+  each opening. A new name is a new
   topic, empty until core answers, so the window shows the last one that was ready (a second
   `Topic` takes the asked name once it is): growing or searching never empties the list under the
   fingers. The window's ChatRows gets that topic's rows, so a changed chat updates its row in
   place; an array made at each change rebuilt every row, a 100-200 ms stall per incoming message
-  while scrolling. The peek and the call's people pass plain arrays.
+  while scrolling. The peek does the same; the call's people pass plain arrays.
 - Search waits 160 ms after the last key before the topic changes.
 - A chat asked for by id (`open inbox SERVICE CHAT`, a clicked notification) is shown once core
   has its first page (`inbox.chat/...` `loading` false); until then the peek shows its list, and
@@ -72,7 +79,10 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 ## Your own availability (Slack)
 
 - The you row (`MeRow`, a chats row of type "me", account views only) follows `inbox.me/SVC`
-  while it shows; its popover (`MeMenu`) is the shared Menu: the status editor over the
+  while it shows. Core sends it first in the chats list (core decides when it exists); the
+  window lifts it out (`InboxWindow.you`) and the side pins it in its foot, under the hairline
+  that ends the list and over Accounts / Archived / Starred, so it never scrolls away. Its
+  popover opens upward (`Menu.over`): the status editor over the
   choices, Active / Away and the pause under them. A choice or Save sets and closes; Active /
   Away and the pause act and stay open, so the change shows (the row's mark pops; the pills
   give way to "Paused until …" and Resume).
@@ -90,6 +100,30 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
   an hour shorter or longer. A kept status end already past is sent as 1 s: it clears now.
 - In All and For you, a DM row's mark moves to the face's top corner: the app badge holds the
   bottom one.
+
+## Milestone 3: views, order, threads in All (2026-11-19)
+
+- All stays conversations: an app's own tools (the + menu, Browse channels, New channel, the you
+  row, Threads/Activity/Scheduled) show only in its own view. The title row's right button is
+  All's filter in All, the + in a view whose line has `creates` (one entry acts at once: Gmail's
+  New mail, Ctrl+N stays), nothing in For you. Browse and New channel are pages of the pane
+  (`page` "browse", "new_channel", for `pageService`); Escape goes back as from Starred.
+- Ctrl+` and Ctrl+1..9 pick the view whose line's `key` matches (core numbers them in the
+  user's order); Ctrl+0 stays the zoom reset. The switcher's lines and the Accounts rows show
+  the key as caps.
+- One order (core's `inbox.order`): the switcher's account lines are `movable` Menu choices and
+  the Accounts rows wear a `ReorderHandle`. Both keep what is shown until core's answer has the
+  order asked for, then hand the rows' leftover glide over (`commit`), as PillRow does; the
+  Accounts page's Repeater shows `laid`, not the topic's array, for that reason.
+- A row with `thread_line` (a reply in a followed thread, lifted into All, For you or the peek)
+  says "↳ in thread" then the line; picking any row with `opens` opens `opens.chat`, then its
+  replies on `opens.parent` (or `seek`s `opens.message`), in the window and the peek alike.
+- The status strip has your own face per status service (an add face while nothing is posted
+  there), each with its app's mark once there are several. The composer hides the text card and
+  colours for a service without text posts (the own row's `text_posts`, else the view line's
+  `status_text`) and asks for a photo or a video instead.
+- A chat whose state says `huddle` shows "Huddle on" with Join (`inbox.huddle`) under its name,
+  and its row a green headphones mark.
 
 ## Changed from the Python
 

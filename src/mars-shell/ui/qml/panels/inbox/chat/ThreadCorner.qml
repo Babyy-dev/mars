@@ -9,21 +9,33 @@ Column {
     property bool loading: false
     signal mentionAsked()
 
-    readonly property bool downShown: !loading && thread.landed && (thread.far || (downShownBefore && !thread.stuck))
-    property bool downShownBefore: false
+    property bool downShown: false
     property bool downEverShown: false
 
-    Component.onCompleted: down.leave()
+    function judgeDown(): void {
+        downShown = !loading && thread.landed && (thread.far || (downShown && !thread.stuck))
+    }
+
+    Component.onCompleted: {
+        down.leave()
+        judgeDown()
+    }
+    onLoadingChanged: judgeDown()
 
     spacing: Tokens.gap
     bottomPadding: Tokens.messageCornerInset
 
     onDownShownChanged: {
-        downShownBefore = downShown
         downEverShown = downEverShown || downShown
         downShown ? down.enter() : down.leave()
     }
 
+    Connections {
+        target: corner.thread
+        function onFarChanged(): void { corner.judgeDown() }
+        function onStuckChanged(): void { corner.judgeDown() }
+        function onLandedChanged(): void { corner.judgeDown() }
+    }
     FloatButton {
         visible: corner.mentioned && !corner.thread.stuck
         anchors.right: parent.right

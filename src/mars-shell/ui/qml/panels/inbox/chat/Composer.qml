@@ -25,6 +25,8 @@ FocusScope {
     readonly property bool forming: poll.visible || place.visible
     readonly property var held: mail ? files : attachment !== "" ? [attachment] : []
     readonly property bool ready: typed.trim() !== "" || held.length > 0 || recording
+    readonly property bool schedulable: !!chatView.chatState.schedules && editing === null && replying === null && attachment === "" && !mail
+                                        && !(chatView.inReplies && alsoInChat)
     readonly property bool micShown: !ready && editing === null && !mail && !chatView.inReplies
     readonly property string alsoWords: ["dm", "group-dm"].includes(chatView.chat.kind) ? "Also send as direct message"
                                       : `Also send to ${chatView.pageState.chat_name ?? chatView.chat.name ?? ""}`
@@ -33,6 +35,7 @@ FocusScope {
 
     function focusField(): void { field.focusField() }
     function say(text: string): void { said = text }
+    function setText(text: string): void { typing.quietly(() => { field.text = text }) }
     function placed(extra: var): var {
         return chatView.inPlace(chatView.inReplies ? Object.assign({ in_chat: alsoInChat }, extra) : extra)
     }
@@ -45,7 +48,7 @@ FocusScope {
         else
             delete kept[key]
         clear()
-        field.text = kept[newKey] ?? ""
+        setText(kept[newKey] ?? "")
         delete kept[newKey]
         drafts = kept
         mentionList.forget()
@@ -55,12 +58,12 @@ FocusScope {
     function recall(older: bool): bool {
         if (editing !== null)
             return false
-        return older ? history.older() : history.newer()
+        return typing.quietly(() => older ? history.older() : history.newer())
     }
     function clear(): void {
         if (recording)
             endRecording(false)
-        field.clear()
+        typing.quietly(() => field.clear())
         attachment = ""
         files = []
         everyone = false
@@ -100,7 +103,7 @@ FocusScope {
         attachment = ""
         editing = message
         picked = (message.mentions ?? []).map((name, i) => ({ name: name, id: (message.mention_ids ?? [])[i] ?? "" }))
-        field.text = message.text ?? ""
+        setText(message.text ?? "")
         field.input.cursorPosition = field.text.length
         focusField()
     }
@@ -140,6 +143,30 @@ FocusScope {
                 composing.putBack(verb, sent, answer)
         })
     }
+    function offerLater(under: Item): void {
+        if (!schedulable || typed.trim() === "")
+            return
+        later.ask(under, "Send later", "Schedule", at => composing.sendAt(at))
+    }
+    function sendAt(at: real): void {
+        const text = typed.trim()
+        const sent = { text: text, mentions: picked, at: at }
+        history.remember(text)
+        clear()
+        typing.sent()
+        Core.call("inbox.schedule", chatView.args(placed(sent)), (ok, answer) => {
+            if (ok) {
+                composing.say(`Scheduled for ${Qt.formatDateTime(new Date(at * 1000), "ddd d MMM, HH:mm")}`)
+                return
+            }
+            Core.logged("inbox: schedule")(false, answer)
+            if (composing.typed === "") {
+                composing.setText(sent.text)
+                composing.picked = sent.mentions
+            }
+            composing.say(`Not scheduled: ${answer.msg ?? ""}`)
+        })
+    }
     function sendMail(text: string): void {
         if (text === "" && files.length === 0)
             return
@@ -156,7 +183,7 @@ FocusScope {
     function putBack(verb: string, sent: var, answer: var): void {
         Core.logged(`inbox: ${verb}`)(false, answer)
         if (typed === "" && held.length === 0) {
-            field.text = sent.text
+            setText(sent.text)
             attachment = sent.path ?? ""
             files = sent.files ?? []
             everyone = !!sent.everyone
@@ -192,6 +219,7 @@ FocusScope {
         running: composing.recording
         onTriggered: composing.recordedSeconds += 1
     }
+    ScheduleMenu { id: later }
     ReplyDraft {
         id: replyDraft
         composer: composing

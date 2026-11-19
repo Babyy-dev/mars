@@ -88,7 +88,7 @@ FocusScope {
         else if (event.key === Qt.Key_0)
             shownPicture.fit()
         else if (event.key === Qt.Key_C && control)
-            chatView.act("copy_media", { message: currentId })
+            chatView.copyMedia(current)
         event.accepted = true
     }
 
@@ -108,7 +108,7 @@ FocusScope {
         media: shownPicture.shownRect
         strip: viewerStrip
         actions: [{ glyph: Tokens.glyphInbox, tip: "Show in chat", then: () => viewer.showInChat() },
-                  { glyph: "\u{F018F}", tip: "Copy (Ctrl+C)", then: () => viewer.chatView.act("copy_media", { message: viewer.currentId }) },
+                  { glyph: "\u{F018F}", tip: "Copy (Ctrl+C)", then: () => viewer.chatView.copyMedia(viewer.current) },
                   { glyph: Tokens.glyphOutward, tip: "Open in an app",
                     then: () => Core.call("spawn.open", { uri: "file://" + viewer.file }, Core.logged("inbox: open outside")) },
                   { glyph: Tokens.glyphClose, tip: "Close (Escape)", then: () => viewer.close() }]

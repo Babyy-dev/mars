@@ -8,6 +8,8 @@ Column {
     required property Menu menu
     readonly property var info: details.known
     readonly property bool group: !!info.group
+    readonly property bool channel: ["channel", "private"].includes(details.chatView.chat.kind ?? "")
+    readonly property string topic: channel ? info.about ?? "" : ""
 
     spacing: Tokens.messageGap
     bottomPadding: Tokens.cardPad
@@ -44,23 +46,58 @@ Column {
         visible: body.details.loading || body.details.failed !== ""
         width: body.width
         role: "sub"
-        text: body.details.failed !== "" ? body.details.failed : "Asking WhatsApp…"
+        text: body.details.failed !== "" ? body.details.failed : "Asking…"
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
     }
     Header {
-        visible: (body.info.about ?? "") !== ""
+        visible: (body.info.about ?? "") !== "" && !body.channel
         first: true
         text: body.group ? "Description" : "About"
     }
     Group {
-        visible: (body.info.about ?? "") !== ""
+        visible: (body.info.about ?? "") !== "" && !body.channel
         width: body.width
         Txt {
             width: parent.width
             padding: Tokens.pad
             text: body.info.about ?? ""
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+        }
+    }
+    Header {
+        visible: body.channel && !body.details.loading
+        text: "Topic"
+    }
+    Group {
+        visible: body.channel && !body.details.loading
+        width: body.width
+        SettingsRow {
+            id: topicRow
+            objectName: "inbox.details.topic"
+            lead: Tokens.glyphTopic
+            title: body.topic !== "" ? body.topic : "Add a topic"
+            titleColor: body.topic !== "" ? Theme.fg : Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
+            tip: body.topic
+            clickable: true
+            onClicked: topicEdit.begin(body.topic)
+        }
+        SettingsRow {
+            objectName: "inbox.details.add"
+            lead: Tokens.glyphAddPerson
+            title: "Add people…"
+            clickable: true
+            detail: Component { PeopleAdder { details: body.details } }
+            onClicked: expanded = !expanded
+        }
+    }
+    InlineEdit {
+        id: topicEdit
+        row: topicRow
+        commit: text => {
+            body.details.chatView.act("topic", { name: body.info.name ?? "", topic: text.trim() }, () => body.details.load(),
+                                      () => topicEdit.resolve(""))
+            return null
         }
     }
     Txt {
@@ -117,13 +154,13 @@ Column {
         SettingsRow {
             id: end
             readonly property string who: body.info.name || "them"
-            title: body.group ? "Leave the group…" : body.info.blocked ? "Unblock" : "Block…"
+            title: body.channel ? "Leave the channel…" : body.group ? "Leave the group…" : body.info.blocked ? "Unblock" : "Block…"
             lead: body.group ? "\u{F0206}" : "\u{F00B2}"
             titleColor: body.info.blocked && !body.group ? Theme.fg : Theme.red
             clickable: true
             onClicked: {
-                if (body.group)
-                    body.menu.under(end, [["Leave", () => body.details.change("leave", {}), "danger"]], "Leave this group?")
+                if (body.group || body.channel)
+                    body.menu.under(end, [["Leave", () => body.details.change("leave", {}), "danger"]], body.channel ? "Leave this channel?" : "Leave this group?")
                 else if (body.info.blocked)
                     body.details.change("block", { blocked: false })
                 else

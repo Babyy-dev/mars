@@ -27,6 +27,10 @@ Item {
             onCallAsked: video => pane.host.startCall(video)
             onFindAsked: thread.openFind()
             onDetailsAsked: thread.toggleDetails()
+            onHuddleAsked: Core.call("inbox.huddle", { service: pane.host.chosen.service, chat: pane.host.chosen.chat }, (ok, answer) => {
+                if (!ok)
+                    head.fail(`Couldn't open the huddle: ${answer.msg ?? answer.code ?? ""}`)
+            })
         }
         ChatView {
             id: thread
@@ -89,6 +93,40 @@ Item {
                 saver: pane.mailDraft
                 onClosed: pane.host.closeChat()
                 onSent: chat => chat !== "" ? pane.host.pick({ service: service, chat: chat }) : pane.host.closeChat()
+            }
+        }
+    }
+    Fade {
+        current: pane.host.page === "browse"
+        anchors.fill: parent
+        Loader {
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.inboxPaneX
+            anchors.rightMargin: Tokens.inboxPaneX
+            anchors.topMargin: Tokens.inboxPaneTop
+            anchors.bottomMargin: Tokens.inboxPaneBottom
+            active: pane.host.page === "browse"
+            sourceComponent: BrowsePage {
+                service: pane.host.pageService
+                onJoined: chat => pane.host.pick({ service: service, chat: chat })
+                onCreateAsked: pane.host.startNew("new_channel", service)
+            }
+        }
+    }
+    Fade {
+        current: pane.host.page === "new_channel"
+        anchors.fill: parent
+        Loader {
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.inboxPaneX
+            anchors.rightMargin: Tokens.inboxPaneX
+            anchors.topMargin: Tokens.inboxPaneTop
+            anchors.bottomMargin: Tokens.inboxPaneBottom
+            active: pane.host.page === "new_channel"
+            sourceComponent: NewChannelPage {
+                service: pane.host.pageService
+                onClosed: pane.host.closeChat()
+                onMade: chat => pane.host.pick({ service: service, chat: chat })
             }
         }
     }

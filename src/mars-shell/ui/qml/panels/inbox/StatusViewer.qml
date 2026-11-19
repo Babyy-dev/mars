@@ -160,6 +160,13 @@ DarkStage {
                 placeholder: `Reply to ${postViewer.firstName}…`
                 onFocusedChanged: postViewer.setPaused(focused)
                 onAccepted: postViewer.reply()
+                onKeyPressed: event => {
+                    if (event.key !== Qt.Key_Escape)
+                        return
+                    replyField.focus = false
+                    keys.forceActiveFocus()
+                    event.accepted = true
+                }
             }
             Row {
                 visible: postViewer.mine

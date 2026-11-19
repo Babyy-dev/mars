@@ -11,15 +11,26 @@ SuggestionList {
     signal chosen(string name, string id)
 
     readonly property var typedMention: chatView.mail ? null : mentionAtCursor(field.text, field.input.cursorPosition)
-    readonly property var shown: typedMention === null || typedMention.at === shutAt ? [] : matching(typedMention.word)
+    readonly property bool channelsAsked: typedMention !== null && typedMention.sign === "#"
+    readonly property var channels: channelsTopic.list.filter(row => row.type === "chat" && ["channel", "private"].includes(row.kind))
+                                                      .map(row => ({ id: row.chat, name: row.name.replace(/^#/, ""), channel: true }))
+    readonly property var shown: typedMention === null || typedMention.at === shutAt ? []
+                               : channelsAsked ? channels : matching(typedMention.word)
 
-    entries: shown.map(member => ({ title: member.name, detail: member.id === "all" ? "@all" : "",
-                                    face: member.id === "all" ? "@" : member.name.replace(/^~ /, "") }))
+    entries: shown.map(member => ({ title: member.channel ? `#${member.name}` : member.name, detail: detailOf(member),
+                                    face: member.channel ? "#" : member.id === "all" ? "@" : member.name.replace(/^~ /, "") }))
     onPicked: index => choose(shown[index])
 
+    function detailOf(member: var): string {
+        if (member.id === "all")
+            return "@all"
+        if (member.id.startsWith("!"))
+            return "Notifies everyone"
+        return member.id.startsWith("S") && member.id === member.id.toUpperCase() ? "Group" : ""
+    }
     function mentionAtCursor(text: string, cursor: int): var {
-        const found = text.slice(0, cursor).match(/(?:^|\s)@([^\s@]*)$/)
-        return found ? { at: cursor - found[1].length - 1, word: found[1] } : null
+        const found = text.slice(0, cursor).match(chatView.repliesOffered ? /(?:^|\s)([@#])([^\s@#]*)$/ : /(?:^|\s)(@)([^\s@]*)$/)
+        return found ? { at: cursor - found[2].length - 1, sign: found[1], word: found[2] } : null
     }
     function matching(word: string): var {
         if (members === null)
@@ -55,8 +66,8 @@ SuggestionList {
         const name = member.id === "all" ? "all" : member.name.replace(/^~ /, "")
         const input = field.input
         input.remove(typedMention.at, input.cursorPosition)
-        input.insert(input.cursorPosition, `@${name} `)
-        if (member.id !== "all")
+        input.insert(input.cursorPosition, `${typedMention.sign}${name} `)
+        if (member.id !== "all" && !member.channel)
             chosen(name, member.id)
         field.focusField()
     }
@@ -68,5 +79,12 @@ SuggestionList {
         return true
     }
 
-    onTypedMentionChanged: if (typedMention !== null && members === null) askMembers()
+    onTypedMentionChanged: if (typedMention !== null && !channelsAsked && members === null) askMembers()
+
+    Topic {
+        id: channelsTopic
+        name: !mentions.channelsAsked ? ""
+            : mentions.typedMention.word === "" ? `inbox.chats/${mentions.chatView.service}/${Tokens.mentionChannels}`
+            : `inbox.chats/${mentions.chatView.service}/${Tokens.mentionChannels}/search/${encodeURIComponent(mentions.typedMention.word)}`
+    }
 }

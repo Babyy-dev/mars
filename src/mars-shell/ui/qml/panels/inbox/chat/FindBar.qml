@@ -6,6 +6,7 @@ Column {
 
     required property ChatView chatView
     property var hits: []
+    property int at: -1
     property string said
     property int asking: 0
     signal picked(string messageId, real ts)
@@ -43,6 +44,13 @@ Column {
             find.said = ok ? answer.said ?? "" : answer.msg ?? ""
         })
     }
+    onHitsChanged: at = -1
+    function step(by: int): void {
+        if (!hits.length)
+            return
+        at = at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length
+        picked(hits[at].id, hits[at].ts ?? 0)
+    }
     function go(hit: var): void {
         find.close()
         find.picked(hit.id, hit.ts ?? 0)
@@ -68,10 +76,12 @@ Column {
             width: parent.width - count.width - close.width - 2 * parent.spacing
             placeholder: "Search this chat"
             onEdited: settle.restart()
-            onAccepted: if (find.hits.length) find.go(find.hits[0])
             onKeyPressed: event => {
                 if (event.key === Qt.Key_Escape) {
                     find.close()
+                    event.accepted = true
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    find.step(event.modifiers & Qt.ShiftModifier ? -1 : 1)
                     event.accepted = true
                 }
             }

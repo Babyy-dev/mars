@@ -129,7 +129,15 @@ Discard asks first when anything is written or a draft exists.
 Every acting command answers `denied` in a dev core; the view shows the refusal where the Python
 said its failures (the field's placeholder, `ChatView.complain`).
 
-- `inbox.copy_media {message}` and `clipboard.copy {text}` (Copy, a one-time code, an invite link).
+- `clipboard.copy {text}` (Copy, a one-time code, an invite link). Media goes through
+  `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch` when the file isn't
+  here yet). It offers several types at once, which `wl-copy` can't: a picture as decoded image
+  data (png and friends) plus its own bytes; any file as `text/uri-list` and
+  `x-special/gnome-copied-files`, so a chat box pastes the picture and a file manager the file.
+  Offered from the viewer (button, Ctrl+C) and the bubble menu (Copy image / video / GIF / sticker).
+- A right-click or long press on a link (in a message's words, a mail's body or its trimmed
+  content, a link card) leads the menu with Copy link: the href, not the words shown. A `mailto:`
+  link gives Copy address (no scheme, no `?subject=`); a mention gives nothing.
 - A failed send stays in the thread as a row with `ticks: failed`; the error's `detail.message`
   names it. The composer sends `inbox.drop_unsent {message}` for it when it puts the words back
   into an empty field, and leaves the row when the field has new text.
@@ -174,3 +182,16 @@ said its failures (the field's placeholder, `ChatView.complain`).
   followed only while the details show (its people are watched only then); `chat_info` is an
   answer, its members' marks only as they were then.
 
+## Slack's channels and the rest (milestone 3)
+
+- "Send later…" is the send button's right-click or hold menu where the chat state says
+  `schedules`: Tomorrow and Monday at `scheduleMorningHour`, or a day and time (`WhenPicker`).
+  Not while replying, editing, holding a file or with "Also send" on: `inbox.schedule` carries none of those.
+  The same `ScheduleMenu` is a scheduled row's Edit time; Send now is `reschedule` at 0.
+- A channel's details (kinds channel, private): its topic (chat_info's `about`) edited in place,
+  Add people (a search on `inbox.people` opening under the row), "Leave the channel…".
+- A clip's transcript folds under its voice note; folds of a message's parts (a mail's quote, a
+  transcript) live in `MailFolds.partShown` until the conversation changes.
+- A reaction pill's tip names who reacted, asked (`Reactors`) each time it is hovered, only in chats with `replies` (Slack).
+- "#" suggests the account's channels (its chats list, kinds channel and private) in chats whose
+  state has `replies`; "@" shows Slack's @here/@channel ("!…") and groups ("S…") as such.

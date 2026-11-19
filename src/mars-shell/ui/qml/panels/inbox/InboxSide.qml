@@ -22,10 +22,52 @@ Item {
             return [[view.glyph, view.name, "", view.picture ?? ""], toggle, shown ? "checked" : "unchecked"]
         })
     }
+    function keysOf(view: var): var {
+        return (view.key ?? "") !== "" ? ["Ctrl", view.key] : []
+    }
     function switcherChoices(): var {
         return views.map(view => view === null ? null
-            : [[view.glyph, view.name, view.unread, view.picture ?? ""], () => side.host.switchTo(view.view)].concat(view.view === side.host.view ? ["current"] : []))
+            : [[view.glyph, view.name, view.unread, view.picture ?? "", keysOf(view)], () => side.host.switchTo(view.view)]
+                .concat(view.view === side.host.view ? ["current"] : [])
+                .concat(view.view !== "you" && view.view !== "all" ? ["movable"] : []))
     }
+    function accountNames(): var {
+        return views.filter(view => view !== null && view.view !== "you" && view.view !== "all").map(view => view.view)
+    }
+    function openSwitcher(): void {
+        switcherShown = true
+        menu.under(switcher, switcherChoices(), "")
+    }
+    function arrange(from: int, to: int): void {
+        const names = accountNames()
+        names.splice(to, 0, names.splice(from, 1)[0])
+        askedOrder = names
+        Core.call("inbox.order", { services: names }, Core.logged("inbox: order"))
+    }
+    function followViews(): void {
+        if (!menu.open || !switcherShown)
+            return
+        if (menu.arrangement.settling && accountNames().join("\n") === askedOrder.join("\n"))
+            menu.rearranged(switcherChoices())
+        else if (!menu.arrangement.settling)
+            menu.choices = switcherChoices()
+    }
+    function createTip(entry: var): string {
+        return entry.action === "new_mail" ? `${entry.label} (Ctrl+N)` : entry.label
+    }
+    function create(entry: var): void {
+        side.host.startNew(entry.action, side.host.view)
+    }
+    function offerCreates(): void {
+        const creates = side.viewNamed.creates ?? []
+        if (creates.length === 1)
+            create(creates[0])
+        else
+            menu.under(creator, creates.map(entry => [entry.label, () => side.create(entry)]), "")
+    }
+    property bool switcherShown: false
+    property var askedOrder: []
+    onViewsChanged: followViews()
 
     Column {
         id: heading
@@ -42,7 +84,7 @@ Item {
                 objectName: "inbox.switcher"
                 x: Tokens.inboxSideInset
                 text: side.host.archived ? "Archived" : (side.viewNamed.name ?? "")
-                onClicked: menu.under(switcher, side.switcherChoices(), "")
+                onClicked: side.openSwitcher()
             }
             Button {
                 id: allFilter
@@ -57,23 +99,33 @@ Item {
                 glyph: Tokens.glyphFilter
                 glyphSize: Tokens.glyph
                 glyphColor: side.host.hiddenInAll.length > 0 ? Theme.accent : "transparent"
-                onClicked: menu.under(allFilter, side.allFilterChoices(), "Show in All")
+                onClicked: {
+                    side.switcherShown = false
+                    menu.under(allFilter, side.allFilterChoices(), "Show in All")
+                }
                 HoverHandler { onHoveredChanged: hovered ? Tip.hover(allFilter, "Choose accounts") : Tip.leave(allFilter) }
             }
             Button {
-                id: newMail
-                objectName: "inbox.newMail"
+                id: creator
+                readonly property var creates: side.viewNamed.creates ?? []
+                objectName: "inbox.create"
                 anchors.right: parent.right
                 anchors.rightMargin: Tokens.inboxSideInset
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !!side.viewNamed.compose && !side.host.archived
+                visible: creates.length > 0 && !side.host.archived
                 kind: "icon"
                 width: Tokens.threadHeadButton
                 height: Tokens.threadHeadButton
-                glyph: Tokens.glyphNewMail
+                glyph: Tokens.glyphPlus
                 glyphSize: Tokens.glyph
-                onClicked: side.host.openNewMail(side.host.view, "")
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(newMail, "New mail (Ctrl+N)") : Tip.leave(newMail) }
+                onClicked: {
+                    side.switcherShown = false
+                    side.offerCreates()
+                }
+                HoverHandler {
+                    onHoveredChanged: hovered ? Tip.hover(creator, creator.creates.length === 1 ? side.createTip(creator.creates[0]) : "New")
+                                              : Tip.leave(creator)
+                }
             }
         }
         Field {
@@ -86,6 +138,16 @@ Item {
             placeholder: side.accountView ? `Search ${side.viewNamed.name ?? ""}` : "Search"
             onTextChanged: side.host.typed(text)
             onAccepted: side.host.findEverywhere()
+            onKeyPressed: event => {
+                if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+                    rows.step(event.key === Qt.Key_Down ? 1 : -1)
+                    event.accepted = true
+                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && rows.current >= 0) {
+                    side.host.pick(rows.chatAt(rows.current))
+                    rows.current = -1
+                    event.accepted = true
+                }
+            }
         }
         Txt {
             x: Tokens.inboxSideInset
@@ -106,8 +168,11 @@ Item {
             width: parent.width
             visible: side.host.statusShown && !side.searching
             people: side.host.statusPeople
+            services: side.host.statusServices
+            lines: side.views
+            posting: side.accountView
             onOpened: person => side.host.openStatus(person)
-            onPostAsked: side.host.postStatus()
+            onPostAsked: service => side.host.postStatus(service)
         }
     }
 
@@ -117,17 +182,17 @@ Item {
         x: Tokens.inboxSideX
         y: heading.y + heading.height + Tokens.chatTailGap
         width: side.width - 2 * Tokens.inboxSideX
-        height: footer.y - Tokens.chatTailGap - y
+        height: foot.y - y
         maxHeight: height
         ChatRows {
             id: rows
             visible: !finding.shown
             rows: side.host.rows
+            topic: side.host.rowsName
             drafts: side.host.drafts
             chosenId: side.host.chosen ? `${side.host.chosen.service}/${side.host.chosen.chat}` : ""
             onPicked: chat => side.host.pick(chat)
             onMenuAsked: (chat, row, x, y) => chatMenu.offer(chat, row, x, y)
-            onMeAsked: (me, row) => meMenu.offer(row, me)
         }
         Connections {
             target: list.flick
@@ -139,33 +204,50 @@ Item {
         }
     }
 
-    Row {
-        id: footer
-        x: Tokens.inboxSideX + Tokens.inboxSideInset
-        y: side.height - height - Tokens.inboxSideX
-        width: side.width - 2 * x
-        Button {
-            id: accounts
-            objectName: "inbox.accounts"
-            glyph: Tokens.glyphAccounts
-            text: "Accounts"
-            onClicked: side.host.showAccounts()
+    Column {
+        id: foot
+        y: side.height - height
+        width: side.width
+        Hairline { width: foot.width }
+        Item { width: 1; height: Tokens.inboxFootGap }
+        MeRow {
+            id: you
+            objectName: "inbox.me"
+            x: Tokens.inboxSideX
+            width: foot.width - 2 * Tokens.inboxSideX
+            visible: side.host.you !== null
+            row: side.host.you ?? ({})
+            service: side.host.you?.service ?? ""
+            onClicked: meMenu.offer(you, you.me)
         }
-        Item { width: footer.width - accounts.width - archived.width - starred.width; height: 1 }
-        Button {
-            id: archived
-            objectName: "inbox.archived"
-            glyph: side.host.archived ? Tokens.glyphBack : Tokens.glyphArchive
-            text: side.host.archived ? "Back to chats" : "Archived"
-            onClicked: side.host.showArchived(!side.host.archived)
+        Row {
+            id: footer
+            x: Tokens.inboxSideX + Tokens.inboxSideInset
+            width: foot.width - 2 * x
+            Button {
+                id: accounts
+                objectName: "inbox.accounts"
+                glyph: Tokens.glyphAccounts
+                text: "Accounts"
+                onClicked: side.host.showAccounts()
+            }
+            Item { width: footer.width - accounts.width - archived.width - starred.width; height: 1 }
+            Button {
+                id: archived
+                objectName: "inbox.archived"
+                glyph: side.host.archived ? Tokens.glyphBack : Tokens.glyphArchive
+                text: side.host.archived ? "Back to chats" : "Archived"
+                onClicked: side.host.showArchived(!side.host.archived)
+            }
+            Button {
+                id: starred
+                objectName: "inbox.starred"
+                glyph: Tokens.glyphStarred
+                text: "Starred"
+                onClicked: side.host.showStarred()
+            }
         }
-        Button {
-            id: starred
-            objectName: "inbox.starred"
-            glyph: Tokens.glyphStarred
-            text: "Starred"
-            onClicked: side.host.showStarred()
-        }
+        Item { width: 1; height: Tokens.inboxSideX }
     }
 
     Hairline {
@@ -192,5 +274,9 @@ Item {
         id: meMenu
         workspaces: side.views.filter(view => view !== null && !!view.availability).length
     }
-    Menu { id: menu }
+    Menu {
+        id: menu
+        onMoved: (from, to) => side.arrange(from, to)
+        onClosed: side.switcherShown = false
+    }
 }

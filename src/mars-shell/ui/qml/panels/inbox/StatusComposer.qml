@@ -7,19 +7,23 @@ DarkStage {
     property int hue: 0
     property string path: ""
     property string said: ""
-    readonly property bool postable: path !== "" || card.typed.trim() !== ""
+    property bool textPosts: true
+    readonly property bool writing: textPosts && path === ""
+    readonly property bool postable: path !== "" || (textPosts && card.typed.trim() !== "")
 
     visible: false
 
-    function show(on: string): void {
+    function show(on: string, texts: bool): void {
         service = on
+        textPosts = texts
         path = ""
         said = ""
         caption.text = ""
         card.clear()
         hue = (hue + 1) % Tokens.statusColours.length
         visible = true
-        card.focusField()
+        if (writing)
+            card.focusField()
     }
     function close(): void { visible = false }
     function stepColour(): void {
@@ -68,7 +72,7 @@ DarkStage {
                 id: buttons
                 anchors.right: parent.right
                 spacing: Tokens.controlGap
-                Button { visible: composer.path === ""; kind: "icon"; glyph: Tokens.glyphPalette; glyphColor: composer.ink; onClicked: composer.stepColour() }
+                Button { visible: composer.writing; kind: "icon"; glyph: Tokens.glyphPalette; glyphColor: composer.ink; onClicked: composer.stepColour() }
                 Button { kind: "icon"; glyph: Tokens.glyphImage; glyphColor: composer.ink; onClicked: composer.pickFile() }
                 Button { objectName: "inbox.compose.close"; kind: "icon"; glyph: Tokens.glyphClose; glyphColor: composer.ink; onClicked: composer.close() }
             }
@@ -76,7 +80,7 @@ DarkStage {
 
         TextCard {
             id: card
-            visible: composer.path === ""
+            visible: composer.writing
             anchors.horizontalCenter: parent.horizontalCenter
             y: heading.y + heading.height + Tokens.statusStageY + Tokens.chatTailGap
             height: foot.y - y - Tokens.statusStageY
@@ -84,6 +88,25 @@ DarkStage {
             editable: true
             hint: "Type a status"
             ground: Tokens.statusColours[composer.hue]
+        }
+        Column {
+            visible: !composer.textPosts && composer.path === ""
+            anchors.centerIn: parent
+            spacing: Tokens.pad
+            Txt {
+                anchors.horizontalCenter: parent.horizontalCenter
+                role: "sub"
+                color: composer.subInk
+                text: "Pick a photo or a video to post"
+            }
+            PillButton {
+                objectName: "inbox.compose.pick"
+                anchors.horizontalCenter: parent.horizontalCenter
+                large: true
+                glyph: Tokens.glyphImage
+                text: "Choose…"
+                onClicked: composer.pickFile()
+            }
         }
         RoundImage {
             visible: composer.path !== ""

@@ -22,8 +22,8 @@ Item {
 
     implicitHeight: (run ? Tokens.messageRunGap : Tokens.messageGap) + body.height
 
-    function openMenu(at: Item, x: real, y: real): void {
-        chatView.messageMenu.openAt(message, messageRow, at, x, y)
+    function openMenu(at: Item, x: real, y: real, link: string): void {
+        chatView.messageMenu.openAt(message, messageRow, at, x, y, link)
     }
 
     HoverHandler { id: hover }
@@ -76,7 +76,7 @@ Item {
                 chatView: messageRow.chatView
                 lit: messageRow.lit
                 answerable: messageRow.answerable
-                onMenuAsked: (at, x, y) => messageRow.openMenu(at, x, y)
+                onMenuAsked: (at, x, y, link) => messageRow.openMenu(at, x, y, link)
             }
             MessageKeys {
                 visible: (messageRow.message.buttons ?? []).length > 0

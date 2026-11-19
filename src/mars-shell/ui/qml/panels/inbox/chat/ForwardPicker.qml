@@ -11,7 +11,7 @@ ComposeStrip {
     property string query
 
     readonly property string view: query === "" ? `inbox.chats/${chatView.service}/${Tokens.forwardChats}`
-                                               : `inbox.chats/${chatView.service}/${Tokens.forwardChats}/search/${query}`
+                                               : `inbox.chats/${chatView.service}/${Tokens.forwardChats}/search/${encodeURIComponent(query)}`
     readonly property var chats: chatsTopic.list.filter(row => row.type === "chat" && !(peopleOnly && row.group))
 
     visible: then !== null

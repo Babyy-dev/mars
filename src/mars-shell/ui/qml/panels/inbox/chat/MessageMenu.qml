@@ -15,11 +15,11 @@ Item {
         menu.held = row
         const id = about.id ?? ""
         const answerable = about.kind !== "deleted" && !id.startsWith("call-") && !id.startsWith("sending-")
-        menu.overChoices = answerable && !chatView.mail ? reactions : null
+        menu.overChoices = answerable && !chatView.mail && chatView.chat.kind !== "scheduled" ? reactions : null
     }
-    function openAt(about: var, row: Item, at: Item, x: real, y: real): void {
+    function openAt(about: var, row: Item, at: Item, x: real, y: real, link: string): void {
         prepare(about, row)
-        menu.popup(at, x, y, choicesFor(about), "")
+        menu.popup(at, x, y, linkChoices(link).concat(choicesFor(about)), "")
     }
     function openUnder(about: var, row: Item, button: Item): void {
         prepare(about, row)
@@ -35,6 +35,19 @@ Item {
         menu.under(anchorRow ?? chatView, [], "")
     }
 
+    function linkChoices(link: string): var {
+        if (link === "" || link.startsWith("mention:"))
+            return []
+        if (link.startsWith("mailto:"))
+            return [["Copy address", () => chatView.copy(link.slice("mailto:".length).split("?")[0])], null]
+        return [["Copy link", () => chatView.copy(link)], null]
+    }
+    function mediaCopy(about: var): string {
+        const kind = about.kind ?? ""
+        if (kind === "video")
+            return about.gif ? "Copy GIF" : "Copy video"
+        return kind === "image" ? "Copy image" : kind === "sticker" ? "Copy sticker" : ""
+    }
     function choicesFor(about: var): var {
         const id = about.id ?? ""
         const now = Date.now() / 1000
@@ -45,6 +58,8 @@ Item {
                                             : [copy]
         if (chatView.mail)
             return mailChoices(about, copy)
+        if (chatView.chat.kind === "scheduled")
+            return scheduledChoices(about, copy)
         const known = !id.startsWith("call-") && about.kind !== "deleted"
         const text = (about.kind ?? "text") === "text"
         const answer = !known ? []
@@ -53,6 +68,12 @@ Item {
         const acts = []
         if (text && about.text)
             acts.push(copy)
+        const copyable = mediaCopy(about)
+        if (known && copyable !== "") {
+            acts.push([copyable, () => chatView.copyMedia(about)])
+            if (about.text)
+                acts.push(["Copy caption", () => chatView.copy(about.text)])
+        }
         if (known)
             acts.push(["Forward…", () => chatView.forwardMessage(about)])
         if (about.me && text && now < (about.edit_until ?? 0))
@@ -85,12 +106,20 @@ Item {
         return [["Reply", () => chatView.reply(about)], ["Reply all", () => chatView.replyAll(about)], null]
             .concat(acts, [null, ["Move to Trash…", ["Move this mail to the Trash?", trash], "danger"]])
     }
+    function scheduledChoices(about: var, copy: var): var {
+        const id = about.id ?? ""
+        const gone = [["Delete", () => chatView.act("delete", { message: id, everyone: true }), "danger"]]
+        return [["Send now", () => chatView.act("reschedule", { id: id, at: 0 })],
+                ["Edit time…", () => later.ask(anchorRow ?? chatView, "Send at", "Reschedule", at => chatView.act("reschedule", { id: id, at: at }))],
+                copy, null, ["Delete…", ["Delete this scheduled message?", gone], "danger"]]
+    }
     function pinLengths(id: string): var {
         return [["24 hours", "day"], ["7 days", "week"], ["30 days", "month"]]
             .map(([name, length]) => [name, () => chatView.act("pin_message", { message: id, length: length })])
     }
 
     Menu { id: menu }
+    ScheduleMenu { id: later }
     LabelChoices { id: labels; service: messageMenu.chatView.mail ? messageMenu.chatView.service : "" }
 
     Component {
