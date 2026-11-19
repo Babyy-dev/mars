@@ -2,7 +2,8 @@
 Slack's pieces without an account: replies (a followed one with something new, one not
 followed, one also sent to the channel), the Threads and Activity rows, custom emoji in words
 and reactions, named links, a channel mention, the workspace sign-in, people's availability
-(told only for the people watched) and your own status.
+(told only for the people watched) and your own status; channels to browse, join and make,
+scheduled messages, a huddle, and each chat's new replies in followed threads.
 
 It takes the bus name a Slack account has, so it only runs on a private session bus
 (`dbus-run-session`), never on yours, where a real core would show it as an account.
@@ -11,7 +12,7 @@ It takes the bus name a Slack account has, so it only runs on a private session 
   MARS_FAKE_SLACK=Slack2 python3 fake_slack.py   a second workspace (its Account is taken)
   python3 fake_slack.py do WHAT                  sign-in | sign-in-none | connect | reply |
                                                  broadcast | message | mention | open-replies |
-                                                 typing | idle | asha-away
+                                                 typing | idle | asha-away | huddle
                                                  (MARS_FAKE_SLACK picks which one is told)"""
 import os, struct, sys, time, zlib
 from gi.repository import Gio, GLib
@@ -32,6 +33,9 @@ METHODS = {
     "ChatInfo": ("s", "a{sv}"), "Watch": ("as", ""), "Availability": ("as", "a{sa{sv}}"),
     "SetPresence": ("b", ""), "PauseNotifications": ("u", ""), "SetStatus": ("ssx", ""),
     "StatusChoices": ("", "a(sssx)"), "EmojiFile": ("s", "s"),
+    "Browse": ("su", "aa{sv}"), "Join": ("s", ""), "CreateChannel": ("sbs", "s"), "Leave": ("s", ""),
+    "DescribeGroup": ("sss", ""), "ChangeMember": ("sss", ""), "ScheduleSend": ("sssx", "s"),
+    "Reschedule": ("sx", ""), "HuddleLink": ("s", "s"), "FindChats": ("su", "aa{sv}"),
 }
 SIGNALS = {"Message": "sa{sv}", "ChatChanged": "a{sv}", "Status": "ssu", "Deleted": "ss", "History": "s",
            "Open": "s", "OpenReplies": "ss", "Activity": "sss", "Availability": "sa{sv}"}
@@ -117,21 +121,29 @@ def ts(ago):
     return f"{now - ago}.{count[0]:06d}"
 
 
-def chat(cid, name, kind, ago, last, unread=0, mentioned=False, person="", pinned=False, muted=False, loud=False):
+def chat(cid, name, kind, ago, last, unread=0, mentioned=False, person="", pinned=False, muted=False, loud=False,
+         about="", members=0):
     return dict(id=cid, name=name, kind=kind, group=kind not in ("dm",), ts=now - ago, last=last, unread=unread,
                 mentioned=mentioned, person=person, pinned=pinned, muted=muted, loud=loud,
-                picture=FACES[person][1] if person else "")
+                picture=FACES[person][1] if person else "", about=about, members=members, huddle=False)
 
 
 CHATS = [
     chat("~threads", "Threads", "threads", 30, "Ravi: I'll take the second half", unread=1, pinned=True),
     chat("~activity", "Activity", "activity", 40, "Asha mentioned you in #design", unread=1, pinned=True),
-    chat("C0GENERAL", "general", "channel", 30, "Ravi: I'll take the second half", unread=2),
+    chat("~scheduled", "Scheduled", "scheduled", 50, "You: Standup notes are in the doc", pinned=True),
+    chat("C0GENERAL", "general", "channel", 30, "Ravi: I'll take the second half", unread=2, members=3),
     chat("C0DESIGN", "design", "channel", 40, "Asha: @you can you look at the icons?", unread=1, mentioned=True),
     chat("G0LEADS", "leads", "private", 7200, "Mira: Minutes are up", unread=1, loud=True),
     chat("D0ASHA", "Asha Rao", "dm", 300, "Lunch at one?", unread=1, person="U0ASHA"),
     chat("D0RAVI", "Ravi Menon", "dm", 86400, "You: Thanks!", person="U0RAVI"),
     chat("G0MPIM", "Asha, Ravi", "group-dm", 86400 * 3, "Ravi: works for me"),
+]
+
+
+UNJOINED = [
+    chat("C0RANDOM", "random", "channel", 9000, "Mira: Cake in the kitchen", about="Anything goes", members=42),
+    chat("C0RELEASE", "release", "channel", 20000, "Ravi: v2 is out", about="Release talk", members=7),
 ]
 
 
@@ -174,7 +186,10 @@ MSGS = {
     "C0GENERAL": [launch, notes, moved, broadcast],
     "C0DESIGN": [msg("U0MIRA", 7000, "New icon set is up", kind="image", media=PHOTO), design_ask],
     "G0LEADS": [msg("U0MIRA", 7200, "Minutes are up")],
-    "D0ASHA": [msg("U0ASHA", 600, "Hi!"), msg("", 500, "Hey"), msg("U0ASHA", 300, "Lunch at one?")],
+    "D0ASHA": [msg("U0ASHA", 600, "Hi!"), msg("", 500, "Hey"),
+               msg("U0ASHA", 400, "", kind="voice", clip=True, seconds=14, length="0:14",
+                   transcript="Quick one: the vendor call moved to Thursday, can you bring the numbers?"),
+               msg("U0ASHA", 300, "Lunch at one?", org="Northwind Partners")],
     "D0RAVI": [msg("U0RAVI", 86400 + 60, "Sent the numbers"), msg("", 86400, "Thanks!")],
     "G0MPIM": [msg("U0RAVI", 86400 * 3, "works for me")],
 }
@@ -185,11 +200,15 @@ def elsewhere(m, origin, **kw):
 
 
 def chat_of(cid):
-    return next(c for c in CHATS if c["id"] == cid)
+    return next(c for c in CHATS + UNJOINED if c["id"] == cid)
+
+
+SCHEDULED = [elsewhere(msg("", 50, "Standup notes are in the doc"), "C0GENERAL", scheduled=clock() + 86400)]
 
 
 def listed():
     MSGS["~threads"] = [elsewhere(launch, "C0GENERAL")]
+    MSGS["~scheduled"] = SCHEDULED
     MSGS["~activity"] = [
         elsewhere(dict(design_ask, id="a-" + design_ask["id"]), "C0DESIGN", activity="mention"),
         elsewhere(dict(notes, id="a-" + notes["id"], reactions="✅", text="See the release notes before Friday"),
@@ -224,7 +243,7 @@ def me_changed(**fields):
     changed("Me")
 
 TYPES = {"replies": U, "unread_replies": U, "last_reply": X, "status": U, "following": B, "in_chat": B, "me": B,
-         "ts": X, "repliers": "a(ss)", "emoji": "a(ss)", "links": "a(ss)", "yours": "as", "mentions": "as",
+         "ts": X, "scheduled": X, "clip": B, "seconds": U, "repliers": "a(ss)", "emoji": "a(ss)", "links": "a(ss)", "yours": "as", "mentions": "as",
          "mention_ids": "as"}
 
 
@@ -236,11 +255,23 @@ def msg_v(m):
     return out
 
 
+def new_replies(cid):
+    waiting = [p for p in MSGS.get(cid, []) if p.get("following") and p.get("unread_replies") and not p.get("origin")]
+    theirs = [r for p in waiting for r in REPLIES.get(p["id"], []) if not r["me"]]
+    newest = max(theirs, key=lambda r: r["ts"], default=None)
+    if newest is None:
+        return {"replies_unread": V(U, 0), "replies_ts": V(X, 0), "replies_line": V(S, ""), "replies_parent": V(S, "")}
+    return {"replies_unread": V(U, sum(p["unread_replies"] for p in waiting)), "replies_ts": V(X, newest["ts"]),
+            "replies_line": V(S, f"{newest['name']}: {newest['text']}"), "replies_parent": V(S, newest["parent"])}
+
+
 def chat_v(c):
     out = {"id": V(S, c["id"]), "name": V(S, c["name"]), "kind": V(S, c["kind"]), "group": V(B, c["group"]),
            "unread": V(U, c["unread"]), "ts": V(X, c["ts"]), "last": V(S, c["last"]), "muted": V(B, c["muted"]),
            "mentioned": V(B, c["mentioned"]), "pinned": V(B, c["pinned"]), "picture": V(S, c["picture"]),
-           "person": V(S, c["person"]), "archived": V(B, False), "marked": V(B, False), "loud": V(B, c["loud"])}
+           "person": V(S, c["person"]), "archived": V(B, False), "marked": V(B, False), "loud": V(B, c["loud"]),
+           "about": V(S, c["about"]), "members": V(U, c["members"]), "huddle": V(B, c["huddle"])}
+    out.update(new_replies(c["id"]))
     return out
 
 
@@ -297,6 +328,8 @@ def reply_came(cid, parent_id, m):
     if m.get("in_chat"):
         MSGS[cid].append(m)
         came(cid, m)
+    else:
+        emit("ChatChanged", chat_v(chat_of(cid)))
     listed()
     emit("Message", "~threads", msg_v(MSGS["~threads"][0]))
 
@@ -329,6 +362,8 @@ def demo(what):
         emit("Activity", "C0GENERAL", "Ravi Menon", "typing")
     elif what == "idle":
         emit("Activity", "C0GENERAL", "Ravi Menon", "")
+    elif what == "huddle":
+        c = chat_of("C0GENERAL"); c["huddle"] = not c["huddle"]; emit("ChatChanged", chat_v(c))
     elif what == "asha-away":
         AVAILABILITY["U0ASHA"].update(presence="away", paused=True)
         if "U0ASHA" in watched:
@@ -399,8 +434,46 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         parent = find(a[0], a[1])
         if parent and parent.get("unread_replies"):
             parent["unread_replies"] = 0; emit("Message", a[0], msg_v(parent))
+            emit("ChatChanged", chat_v(chat_of(a[0])))
     elif method == "Follow":
         parent = find(a[0], a[1]); parent["following"] = a[2]; emit("Message", a[0], msg_v(parent))
+        emit("ChatChanged", chat_v(chat_of(a[0])))
+    elif method in ("Browse", "FindChats"):
+        q = a[0].lower()
+        pool = UNJOINED if method == "Browse" else CHATS
+        out = [chat_v(c) for c in pool if q in c["name"].lower() or q in c["about"].lower()][:a[1]]
+    elif method == "Join":
+        c = next((c for c in UNJOINED if c["id"] == a[0]), None)
+        if c is None:
+            return inv.return_dbus_error("org.mars.Inbox.Error", "no such channel to join")
+        UNJOINED.remove(c); CHATS.append(c); MSGS.setdefault(c["id"], []); emit("ChatChanged", chat_v(c))
+    elif method == "CreateChannel":
+        cid = ("G0" if a[1] else "C0") + a[0].upper().replace("-", "")[:8]
+        c = chat(cid, a[0], "private" if a[1] else "channel", 0, "", about=a[2], members=1)
+        CHATS.append(c); MSGS[cid] = []; emit("ChatChanged", chat_v(c))
+        out = cid
+    elif method == "Leave":
+        c = chat_of(a[0]); CHATS.remove(c); UNJOINED.append(c); emit("History", "")
+    elif method == "DescribeGroup":
+        c = chat_of(a[0])
+        c.update(name=a[1] or c["name"], about=a[2]); emit("ChatChanged", chat_v(c))
+    elif method == "ChangeMember":
+        c = chat_of(a[0]); c["members"] += 1 if a[2] == "add" else -1; emit("ChatChanged", chat_v(c))
+    elif method == "ScheduleSend":
+        m = elsewhere(dict(msg("", 0, a[2]), parent=a[1]), a[0], scheduled=a[3])
+        SCHEDULED.append(m); listed(); emit("Message", "~scheduled", msg_v(m))
+        out = m["id"]
+    elif method == "Reschedule":
+        m = next((m for m in SCHEDULED if m["id"] == a[0]), None)
+        if m is None:
+            return inv.return_dbus_error("org.mars.Inbox.Error", "no such scheduled message")
+        if a[1] <= time.time():
+            SCHEDULED.remove(m); emit("Deleted", "~scheduled", m["id"])
+            sent(m["origin"], m["text"], parent=m.get("parent", ""))
+        else:
+            m["scheduled"] = a[1]; emit("Message", "~scheduled", msg_v(m))
+    elif method == "HuddleLink":
+        out = f"https://app.slack.com/huddle/{mine[0]}/{a[0]}"
     elif method == "React":
         react(a[0], a[1], a[2])
     elif method == "Reactors":
@@ -410,6 +483,8 @@ def on_call(_c, _s, _p, _i, method, params, inv):
     elif method == "Edit":
         m = find(a[0], a[1]); m["text"] = a[2]; emit("Message", a[0], msg_v(m))
     elif method == "Delete":
+        if a[0] == "~scheduled":
+            SCHEDULED[:] = [m for m in SCHEDULED if m["id"] != a[1]]
         MSGS[a[0]] = [m for m in MSGS.get(a[0], []) if m["id"] != a[1]]; emit("Deleted", a[0], a[1])
     elif method in ("Media", "MediaAsked"):
         out = (find(a[0], a[1]) or {}).get("media", "")
