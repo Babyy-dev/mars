@@ -26,9 +26,10 @@ zsh fzf zoxide eza bat keychain tmux
 # picture, mangohud is the frame rate overlay; both only run for a game that asks
 gamescope mangohud
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
+#  ttf-nerd-fonts-symbols(-mono): the icon fallback for whichever coding font is chosen;
 #  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
 #  as in Claude Code's VS Code chat: Noto Sans Mono, Adwaita Mono, Noto Sans Mono CJK)
-otf-geist-mono-nerd
+otf-geist-mono-nerd ttf-nerd-fonts-symbols ttf-nerd-fonts-symbols-mono
 noto-fonts adwaita-fonts noto-fonts-cjk
 aur: otf-geist
 # screenshots (hyprpicker freezes the screen while you pick), recording, overview fallback

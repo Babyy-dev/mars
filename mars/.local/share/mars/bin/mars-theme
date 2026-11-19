@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """mars-theme: render the chosen scheme (theme/schemes/*.toml over theme/base.toml) into every
 app's color file. The choice is per machine, in ~/.config/mars/settings.toml ([theme] scheme,
-accent; [wallpaper] file; [browser] follow_theme, translucent, sites; [browser.site] <site>),
+accent; [wallpaper] file; [fonts.text] and [fonts.code] id, family; [browser] follow_theme, translucent, sites; [browser.site] <site>),
 written by the Settings app (or MARS_THEME_SETTINGS, the file of a choice the Settings app is
 trying before it is saved).
 
-Usage:
-  mars-theme           render, then bring running apps onto what changed (no restarts, no
-                       blinking: see reload_apps)
-  mars-theme render    render only (setup.sh uses this; it restarts apps itself)
+learn: Look: Recolour every app after editing a scheme or template
+  mars-theme           render, then bring running apps onto what changed, with no
+                       restarts and no blinking
   mars-theme check     validate the scheme + templates, write nothing
+Also:
+  mars-theme render    render only (setup.sh uses this; it restarts apps itself)
+  mars-theme gsettings     set GTK's interface fonts to the chosen ones (setup.sh uses this)
   mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
 
 Template placeholders (in theme/templates/*):
@@ -21,9 +23,22 @@ Template placeholders (in theme/templates/*):
   {{name.alpha}}  0.68
   {{name.css}}    #RRGGBB, or rgba(r, g, b, a) when the color has alpha
   {{wallpaper}}   absolute path of the wallpaper symlink (stable across changes)
+  {{font_text}}   the chosen text family (default Geist)
+  {{font_code}}   the chosen coding family (default GeistMono Nerd Font)
   {{ENTER.ease}}  a mars-shell motion feel (ENTER, LEAVE, FADE...: ui/feels.json) as a
                   CSS linear() easing that traces its spring, overshoot included
   {{ENTER.ms}}    how long that spring takes to settle, with its unit (412ms)
+
+Fonts reach apps three ways. Through fontconfig (templates/fontconfig-fonts.conf ->
+~/.config/fontconfig/conf.d/50-mars-fonts.conf: sans-serif, system-ui and monospace), which
+apps asking for the generic names follow with no reload (VS Code's editor, Lens, Overview).
+Through gsettings org.gnome.desktop.interface font-name, document-font-name and
+monospace-font-name (apply only; the size already set is kept), which GTK apps and the settings
+portal pick up at once. And through generated files: Ghostty (reloaded on SIGUSR2), hyprlock
+(read at each lock), VS Code's workbench.css.
+Needs an app restart or reload for a new family: VS Code ("Developer: Reload Window"), Zen
+(its page default fonts follow fontconfig at start), and any app that read fontconfig at its own
+start (Qt/GTK apps keep their font list until restarted).
 """
 
 import colorsys
@@ -67,6 +82,8 @@ OUTPUT_OVERRIDES = {
     # in OUT_DIR), so running apps can re-read them (mars-core's portal module).
     "gtk4-import.css": HOME / ".config/gtk-4.0/gtk.css",
     "gtk3.css": HOME / ".config/gtk-3.0/gtk.css",
+    # fontconfig reads every conf.d file; 50- sorts after the system's 10-/45-/49- defaults
+    "fontconfig-fonts.conf": HOME / ".config/fontconfig/conf.d/50-mars-fonts.conf",
 }
 # VS Code redraws as soon as its theme file changes, and its loader then fetches
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.
@@ -127,6 +144,13 @@ def read_toml(path: Path) -> dict:
         raise ThemeError(f"{path}: {e}")
 
 
+def font_family(settings: dict, kind: str, default: str) -> str:
+    family = settings.get("fonts", {}).get(kind, {}).get("family") or default
+    if not isinstance(family, str) or re.search(r"[\x00-\x1f<>&\"'{}\\]", family):
+        raise ThemeError(f"[fonts.{kind}] family {family!r}: not a plain font family name")
+    return family
+
+
 def chosen() -> dict:
     """This machine's choices (written by the Settings app), with the repo's defaults."""
     settings = read_toml(SETTINGS_FILE)
@@ -142,6 +166,8 @@ def chosen() -> dict:
         "browser_translucent": follows and browser.get("translucent", True),
         "browser_sites": follows and browser.get("sites", True),
         "browser_site": browser.get("site", {}),
+        "font_text": font_family(settings, "text", "Geist"),
+        "font_code": font_family(settings, "code", "GeistMono Nerd Font"),
         "base": base,
     }
 
@@ -224,6 +250,8 @@ def spring_easing(response: float, damping: float, samples: int = 40) -> tuple[s
 
 def render(text: str, colors: dict[str, Color], name: str) -> str:
     feels = None
+    choice = chosen()
+    fonts = {"font_text": choice["font_text"], "font_code": choice["font_code"]}
 
     def sub(m: re.Match) -> str:
         nonlocal feels
@@ -236,6 +264,8 @@ def render(text: str, colors: dict[str, Color], name: str) -> str:
                 raise ThemeError(f"templates/{name}: unknown feel '{key}' in {m[0]}")
             ease, ms = feels[key]
             return ease if f == "ease" else f"{ms}ms"
+        if key in fonts and f is None:
+            return fonts[key]
         if key not in colors:
             raise ThemeError(f"templates/{name}: unknown color '{key}' in {m[0]}")
         return colors[key].fmt(f)
@@ -417,6 +447,47 @@ def restyle_zen() -> bool:
     return asked
 
 
+def gsettings_get(key: str) -> str | None:
+    out = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", key],
+                         capture_output=True, text=True)
+    return out.stdout.strip().strip("'") if out.returncode == 0 else None
+
+
+# words that are a weight or a style, not a part of a family name or a size
+FONT_STYLE_WORDS = {"thin", "extralight", "ultralight", "light", "semilight", "book", "regular",
+                    "normal", "medium", "semibold", "demibold", "bold", "extrabold", "ultrabold",
+                    "black", "heavy", "italic", "oblique", "condensed", "expanded"}
+
+
+def font_with_size(current: str | None, family: str, default_size: str = "11") -> str:
+    """gsettings font string for `family`, keeping the size of `current`
+    ('Adwaita Sans Medium 12' -> 'Geist 12'); the weight words are dropped."""
+    size = default_size
+    if current:
+        words = current.split()
+        if len(words) > 1 and re.fullmatch(r"\d+(\.\d+)?", words[-1]):
+            size = words[-1]
+    return f"{family} {size}"
+
+
+def set_gsettings_fonts() -> list[str]:
+    """Point GTK's three interface fonts at the chosen families, each only when it differs
+    from the family now set (the size stays whatever the user has)."""
+    choice = chosen()
+    wanted = {"font-name": choice["font_text"], "document-font-name": choice["font_text"],
+              "monospace-font-name": choice["font_code"]}
+    done = []
+    for key, family in wanted.items():
+        current = gsettings_get(key)
+        if current is None:
+            continue
+        new = font_with_size(current, family)
+        if new != current and subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.interface", key, new]).returncode == 0:
+            done.append(key)
+    return done
+
+
 def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
     blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
@@ -440,6 +511,8 @@ def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     if wallpaper_changed and running("swaybg"):
         subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "mars-swaybg.service"])
         done.append("swaybg")
+    if fonts := set_gsettings_fonts():
+        done.append("gsettings " + ", ".join(fonts))
     return done
 
 
@@ -447,6 +520,10 @@ def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "apply"
     if mode == "restyle-zen":
         restyle_zen()
+        return 0
+    if mode == "gsettings":
+        for key in set_gsettings_fonts():
+            print(f"gsettings {key}")
         return 0
     if mode not in ("apply", "render", "check"):
         print(__doc__.strip(), file=sys.stderr)

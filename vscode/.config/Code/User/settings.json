@@ -1,7 +1,7 @@
 {
     "workbench.iconTheme": "vscode-icons",
     "workbench.colorTheme": "Mars",
-    "editor.fontFamily": "'GeistMono Nerd Font', monospace",
+    "editor.fontFamily": "monospace",
     "workbench.activityBar.location": "bottom",
     "workbench.statusBar.visible": false,
     "workbench.experimental.modernUI": false,

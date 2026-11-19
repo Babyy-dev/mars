@@ -17,7 +17,7 @@ from collections.abc import Callable
 from gi.repository import Gdk, GLib, Gtk, Pango
 from mars_shell.shared.motion import Presence
 from mars_shell.shared.spinner import Spinner
-from mars_shell.shared.tokens import (BODY, CAPTION, CARD, FILL, FONT_MONO, FONT_TEXT, PILL, QUIET_ALPHA,
+from mars_shell.shared.tokens import (BODY, CAPTION, CARD, FILL, PILL, QUIET_ALPHA,
                                       SECONDARY, SECONDARY_ALPHA, SELECTED, SMALL)
 
 ICON_COPY, ICON_TRANSLATE, ICON_SEARCH, ICON_LENS = "󰆏", "󰗊", "󰍉", "󰥷"
@@ -38,7 +38,7 @@ ACTIONS = [
 # (shared/theme.py), installed by app.py; the numbers are its tokens.
 CSS = f"""
 .keycap {{
-  font-family: {FONT_MONO}; font-size: {CAPTION}px; color: alpha(@fg, {SECONDARY_ALPHA});
+  font-family: monospace; font-size: {CAPTION}px; color: alpha(@fg, {SECONDARY_ALPHA});
   background-color: alpha(@fg, {FILL}); border-radius: {SMALL}px; padding: 0 5px;
 }}
 
@@ -50,7 +50,7 @@ CSS = f"""
 .field-pill entry.search-hero {{ padding: 0 4px; }}
 button.badge.big {{ min-width: 44px; min-height: 44px; }}
 .field-pill button.badge {{ min-width: 36px; min-height: 36px; }}
-button.badge.lang label {{ font-family: {FONT_TEXT}; font-size: {SECONDARY}px; font-weight: 600; }}
+button.badge.lang label {{ font-family: sans-serif; font-size: {SECONDARY}px; font-weight: 600; }}
 
 .contextpill {{ padding: 4px; }}
 .contextpill button.plain, .codechip button.plain {{ border-radius: {PILL}px; padding: 6px 14px; }}

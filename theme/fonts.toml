@@ -1,0 +1,210 @@
+repo = "google/fonts"
+commit = "5bd87dfc525c8a0d1d8529d3684716e00c3fc59a"
+
+[[text]]
+id = "geist"
+family = "Geist"
+
+[[text]]
+id = "inter"
+family = "Inter"
+files = ["ofl/inter/Inter[opsz,wght].ttf", "ofl/inter/Inter-Italic[opsz,wght].ttf"]
+
+[[text]]
+id = "figtree"
+family = "Figtree"
+files = ["ofl/figtree/Figtree[wght].ttf", "ofl/figtree/Figtree-Italic[wght].ttf"]
+
+[[text]]
+id = "open-sans"
+family = "Open Sans"
+files = ["ofl/opensans/OpenSans[wdth,wght].ttf", "ofl/opensans/OpenSans-Italic[wdth,wght].ttf"]
+
+[[text]]
+id = "manrope"
+family = "Manrope"
+files = ["ofl/manrope/Manrope[wght].ttf"]
+
+[[text]]
+id = "dm-sans"
+family = "DM Sans"
+files = ["ofl/dmsans/DMSans[opsz,wght].ttf", "ofl/dmsans/DMSans-Italic[opsz,wght].ttf"]
+
+[[text]]
+id = "plus-jakarta-sans"
+family = "Plus Jakarta Sans"
+files = ["ofl/plusjakartasans/PlusJakartaSans[wght].ttf", "ofl/plusjakartasans/PlusJakartaSans-Italic[wght].ttf"]
+
+[[text]]
+id = "ibm-plex-sans"
+family = "IBM Plex Sans"
+files = ["ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf", "ofl/ibmplexsans/IBMPlexSans-Italic[wdth,wght].ttf"]
+
+[[text]]
+id = "onest"
+family = "Onest"
+files = ["ofl/onest/Onest[wght].ttf"]
+
+[[text]]
+id = "instrument-sans"
+family = "Instrument Sans"
+files = ["ofl/instrumentsans/InstrumentSans[wdth,wght].ttf", "ofl/instrumentsans/InstrumentSans-Italic[wdth,wght].ttf"]
+
+[[text]]
+id = "public-sans"
+family = "Public Sans"
+files = ["ofl/publicsans/PublicSans[wght].ttf", "ofl/publicsans/PublicSans-Italic[wght].ttf"]
+
+[[text]]
+id = "atkinson-hyperlegible-next"
+family = "Atkinson Hyperlegible Next"
+files = ["ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext[wght].ttf", "ofl/atkinsonhyperlegiblenext/AtkinsonHyperlegibleNext-Italic[wght].ttf"]
+
+[[text]]
+id = "outfit"
+family = "Outfit"
+files = ["ofl/outfit/Outfit[wght].ttf"]
+
+[[text]]
+id = "lexend"
+family = "Lexend"
+files = ["ofl/lexend/Lexend[wght].ttf"]
+
+[[text]]
+id = "nunito"
+family = "Nunito"
+files = ["ofl/nunito/Nunito[wght].ttf", "ofl/nunito/Nunito-Italic[wght].ttf"]
+
+[[text]]
+id = "rubik"
+family = "Rubik"
+files = ["ofl/rubik/Rubik[wght].ttf", "ofl/rubik/Rubik-Italic[wght].ttf"]
+
+[[text]]
+id = "work-sans"
+family = "Work Sans"
+files = ["ofl/worksans/WorkSans[wght].ttf", "ofl/worksans/WorkSans-Italic[wght].ttf"]
+
+[[text]]
+id = "source-sans-3"
+family = "Source Sans 3"
+files = ["ofl/sourcesans3/SourceSans3[wght].ttf", "ofl/sourcesans3/SourceSans3-Italic[wght].ttf"]
+
+[[text]]
+id = "mona-sans"
+family = "Mona Sans"
+files = ["ofl/monasans/MonaSans[wdth,wght].ttf", "ofl/monasans/MonaSans-Italic[wdth,wght].ttf"]
+
+[[text]]
+id = "hanken-grotesk"
+family = "Hanken Grotesk"
+files = ["ofl/hankengrotesk/HankenGrotesk[wght].ttf", "ofl/hankengrotesk/HankenGrotesk-Italic[wght].ttf"]
+
+[[text]]
+id = "albert-sans"
+family = "Albert Sans"
+files = ["ofl/albertsans/AlbertSans[wght].ttf", "ofl/albertsans/AlbertSans-Italic[wght].ttf"]
+
+[[text]]
+id = "red-hat-text"
+family = "Red Hat Text"
+files = ["ofl/redhattext/RedHatText[wght].ttf", "ofl/redhattext/RedHatText-Italic[wght].ttf"]
+
+[[text]]
+id = "host-grotesk"
+family = "Host Grotesk"
+files = ["ofl/hostgrotesk/HostGrotesk[wght].ttf", "ofl/hostgrotesk/HostGrotesk-Italic[wght].ttf"]
+
+[[text]]
+id = "schibsted-grotesk"
+family = "Schibsted Grotesk"
+files = ["ofl/schibstedgrotesk/SchibstedGrotesk[wght].ttf", "ofl/schibstedgrotesk/SchibstedGrotesk-Italic[wght].ttf"]
+
+[[text]]
+id = "space-grotesk"
+family = "Space Grotesk"
+files = ["ofl/spacegrotesk/SpaceGrotesk[wght].ttf"]
+
+[[code]]
+id = "geist-mono"
+family = "GeistMono Nerd Font"
+
+[[code]]
+id = "jetbrains-mono"
+family = "JetBrains Mono"
+files = ["ofl/jetbrainsmono/JetBrainsMono[wght].ttf", "ofl/jetbrainsmono/JetBrainsMono-Italic[wght].ttf"]
+
+[[code]]
+id = "fira-code"
+family = "Fira Code"
+files = ["ofl/firacode/FiraCode[wght].ttf"]
+
+[[code]]
+id = "ibm-plex-mono"
+family = "IBM Plex Mono"
+files = ["ofl/ibmplexmono/IBMPlexMono-Regular.ttf", "ofl/ibmplexmono/IBMPlexMono-Italic.ttf", "ofl/ibmplexmono/IBMPlexMono-Bold.ttf", "ofl/ibmplexmono/IBMPlexMono-BoldItalic.ttf"]
+
+[[code]]
+id = "source-code-pro"
+family = "Source Code Pro"
+files = ["ofl/sourcecodepro/SourceCodePro[wght].ttf", "ofl/sourcecodepro/SourceCodePro-Italic[wght].ttf"]
+
+[[code]]
+id = "red-hat-mono"
+family = "Red Hat Mono"
+files = ["ofl/redhatmono/RedHatMono[wght].ttf", "ofl/redhatmono/RedHatMono-Italic[wght].ttf"]
+
+[[code]]
+id = "space-mono"
+family = "Space Mono"
+files = ["ofl/spacemono/SpaceMono-Regular.ttf", "ofl/spacemono/SpaceMono-Italic.ttf", "ofl/spacemono/SpaceMono-Bold.ttf", "ofl/spacemono/SpaceMono-BoldItalic.ttf"]
+
+[[code]]
+id = "roboto-mono"
+family = "Roboto Mono"
+files = ["ofl/robotomono/RobotoMono[wght].ttf", "ofl/robotomono/RobotoMono-Italic[wght].ttf"]
+
+[[code]]
+id = "dm-mono"
+family = "DM Mono"
+files = ["ofl/dmmono/DMMono-Regular.ttf", "ofl/dmmono/DMMono-Italic.ttf", "ofl/dmmono/DMMono-Medium.ttf", "ofl/dmmono/DMMono-MediumItalic.ttf"]
+
+[[code]]
+id = "martian-mono"
+family = "Martian Mono"
+files = ["ofl/martianmono/MartianMono[wdth,wght].ttf"]
+
+[[code]]
+id = "inconsolata"
+family = "Inconsolata"
+files = ["ofl/inconsolata/Inconsolata[wdth,wght].ttf"]
+
+[[code]]
+id = "cascadia-code"
+family = "Cascadia Code"
+files = ["ofl/cascadiacode/CascadiaCode[wght].ttf", "ofl/cascadiacode/CascadiaCode-Italic[wght].ttf"]
+
+[[code]]
+id = "fragment-mono"
+family = "Fragment Mono"
+files = ["ofl/fragmentmono/FragmentMono-Regular.ttf", "ofl/fragmentmono/FragmentMono-Italic.ttf"]
+
+[[code]]
+id = "azeret-mono"
+family = "Azeret Mono"
+files = ["ofl/azeretmono/AzeretMono[wght].ttf", "ofl/azeretmono/AzeretMono-Italic[wght].ttf"]
+
+[[code]]
+id = "sometype-mono"
+family = "Sometype Mono"
+files = ["ofl/sometypemono/SometypeMono[wght].ttf", "ofl/sometypemono/SometypeMono-Italic[wght].ttf"]
+
+[[code]]
+id = "atkinson-hyperlegible-mono"
+family = "Atkinson Hyperlegible Mono"
+files = ["ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono[wght].ttf", "ofl/atkinsonhyperlegiblemono/AtkinsonHyperlegibleMono-Italic[wght].ttf"]
+
+[[code]]
+id = "victor-mono"
+family = "Victor Mono"
+files = ["ofl/victormono/VictorMono[wght].ttf", "ofl/victormono/VictorMono-Italic[wght].ttf"]

@@ -652,7 +652,7 @@ class Overview(Gtk.Widget):
             if len(self.layouts) >= 256:
                 self.layouts.clear()
             layout = self.layouts[key] = self.create_pango_layout(text)
-            desc = Pango.FontDescription.from_string("GeistMono Nerd Font Propo")
+            desc = Pango.FontDescription.from_string("monospace")
             desc.set_absolute_size(size * Pango.SCALE)  # px, any size (labels scale with the zoom)
             layout.set_font_description(desc)
         return layout

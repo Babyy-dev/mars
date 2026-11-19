@@ -163,6 +163,10 @@ if ! err=$(./mars/.local/share/mars/bin/mars-theme render 2>&1 >/dev/null); then
   notify-send -u critical "setup.sh aborted" "$err"
   exit 1
 fi
+# GTK's interface fonts follow the chosen fonts (the fontconfig file is in the render above)
+if ! err=$(./mars/.local/share/mars/bin/mars-theme gsettings 2>&1 >/dev/null); then
+  notify-send "setup.sh: GTK fonts not set" "$err"
+fi
 
 # ── Builds, in the background ──
 # They need the packages above (Hyprland's headers), and only the reload at the end needs
