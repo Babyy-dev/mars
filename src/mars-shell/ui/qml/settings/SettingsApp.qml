@@ -20,7 +20,8 @@ AppWindow {
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "game", name: "Game mode", glyph: Tokens.glyphGame, heading: "Play", page: gamePage },
-        { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage }
+        { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
+        { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
     readonly property var schemes: schemesTopic.data.schemes ?? []
     readonly property string schemeId: themeTopic.data.scheme ?? ""
@@ -75,6 +76,11 @@ AppWindow {
     Component {
         id: shortcutsPage
         ShortcutsPage {}
+    }
+
+    Component {
+        id: commandsPage
+        CommandsPage {}
     }
 
     FocusScope {

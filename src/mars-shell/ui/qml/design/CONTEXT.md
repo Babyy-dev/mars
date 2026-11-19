@@ -432,6 +432,8 @@ person's picture in a group, named) and `VideoFeed` (the C++ item, `src/video`).
 
 The Settings-only parts (`FlowTile`, `ScreenPreview`, the `Desk*` windows, the shortcut demos): qml/settings/CONTEXT.md.
 - `KeyCombos`: a binding's combos as `Keycap`s, "or" between them; any list of key bindings shows them so.
+- `CommandUsage`: a command line (mono) over what it does, with a copy button that shows a tick
+  for `copiedMs`; it only signals `copy`, the page does the copying.
   A cap the shell names (Super, Copilot, Touchpad, "N fingers", "... drag") gets its glyph from `Tokens.keycapGlyph`.
 - `SettingsRow.detail` opens under the row in a `Grow` (the chevron turns on FIT); it is made on open and
   destroyed `detailKeepMs` after closing, then `gc()`, so a closed row holds nothing. Rows inside a detail are `nested` (a lead one step in, at `textIndent`); under a Group's last row the last one rounds to its corners.

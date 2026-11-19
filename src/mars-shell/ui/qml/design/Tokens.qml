@@ -403,6 +403,9 @@ QtObject {
     readonly property string glyphDelete: "\u{F01B4}"
     readonly property string glyphPalette: "\u{F03D8}"
     readonly property string glyphKeyboard: "\u{F030C}"
+    readonly property string glyphTerminal: "\u{F018D}"
+    readonly property string glyphCopy: "\u{F018F}"
+    readonly property string glyphCopied: "\u{F012C}"
     readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphGame: "\u{F0297}"
     readonly property string glyphImage: "\u{F02E9}"
@@ -584,6 +587,8 @@ QtObject {
     readonly property var keycapGlyphs: ({ Super: glyphSuperKey, Copilot: glyphAssistKey, Touchpad: glyphTrackpad })
     readonly property int demoWidth: 400
     readonly property int demoHeight: 250
+    readonly property int usageLineGap: 2
+    readonly property int usageGap: 10
     readonly property int demoInputGap: 14
     readonly property int demoVeilMs: 260
     readonly property real demoEdgeAlpha: 0.24

@@ -10,6 +10,10 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   A row opens into its demo (below), one row at a time (`RowAccordion`, shared with Sounds);
   opening scrolls the row and its demo into view, allowing for a row above that is closing at the
   same moment.
+- Commands lists `settings.commands` (modules/CONTEXT.md, "settings": a script or alias is listed
+  by a `learn:` tag beside it). Same page as Shortcuts (`SearchedGroups`: search, error line,
+  groups, one open row); a row opens into its usages (`CommandUsage`), each with a copy button
+  (`clipboard.copy`), under "Runs …" when the row is an alias.
 
 - A pick applies to the whole system at once through core's trial (`theme.try`,
   `wallpaper.try`, `wallpaper.strength`/`follow` with `try: true`); `theme.trying` is on while a
