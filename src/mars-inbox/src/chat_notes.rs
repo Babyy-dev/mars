@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use log::error;
@@ -91,11 +91,12 @@ pub struct Notes {
     app: &'static str,
     icon: &'static str,
     by_chat: Mutex<HashMap<String, Note>>,
+    posting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl Notes {
     pub fn new(app: &'static str, icon: &'static str) -> Self {
-        Self { app, icon, by_chat: Mutex::default() }
+        Self { app, icon, by_chat: Mutex::default(), posting: Mutex::default() }
     }
 
     /// Shows `line` for `chat`, on top of what its notification already says.
@@ -129,6 +130,8 @@ impl Notes {
     }
 
     async fn post(&self, chat: &str, reply_error: Option<&str>) {
+        let turn = self.posting.lock().unwrap().entry(chat.to_string()).or_default().clone();
+        let _turn = turn.lock().await;
         let Some((replaces, title, picture, body)) = self.by_chat.lock().unwrap().get(chat).map(|note| {
             (note.id, note.title.clone(), note.picture.clone(), note.lines.join("\n"))
         }) else {
