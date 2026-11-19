@@ -88,6 +88,30 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   spins until core answers, and a newer preview takes over (core plays only the latest).
 - The system sounds' two volumes (Notifications, System) live in the Sound panel, not here.
 
+## Camera
+
+- Everything goes through core's `camera` topic and commands (core/INTERFACE.md); a dev core
+  answers `denied`, which shows in the line under the preview. The page shows nothing but the
+  preview until the topic has `ranges`.
+- The preview is `VideoCompare` on `VideoFeed`'s `camera` source (src/video/CONTEXT.md, "The camera
+  preview"): left of the divider the camera alone, right of it with the look. It plays only while
+  the page shows; holding it is what keeps the camera on, so leaving the page or closing Settings
+  lets the camera go about 1.5 s later unless an app uses it. No pause, no buttons on it.
+- The line under it says which apps also use the camera (`apps`), or "Starting the camera…" until
+  the first frame, or a failed call.
+- Presets work as Sound's tuning presets do: built-ins and own ones in one reorderable `PillRow`
+  (`camera.arrange`), "Save as Preset…" names the current values (`camera.save`, an `InlineEdit`
+  that waits for core's answer: a built-in's name is refused), "Forget" asks in a Menu heading.
+- Sliders send `camera.set` while dragging, one call in flight at a time: moves made meanwhile go
+  out together when it answers. Until the last answer the rows show what was sent, so the knob
+  doesn't jump back to the topic's older value on release. Values snap to the range's `step`.
+- Groups follow where a setting runs: Camera (Intel's processing and the stream's noise
+  reduction, both sides of the split) and Look (the GPU's `vapostproc`, the right side only). Warmth is pills, not a slider: 0 is the
+  camera's auto white balance and any other value a fixed colour temperature
+  (src/mars-camera/README.md), so the values next to 0 aren't close to it. Usage shows while the stream runs; the line
+  under it is measured (2026-11-19: no look 26%, the user's 31%, everything maxed 27% of a core;
+  noise reduction adds ~6 ms a frame, 43% in all at the sensor's ~41 fps).
+
 ## Its parts in qml/design
 
 `FlowTile` (`flow.frag` on a render-thread UniformAnimator, only while its window is active),
