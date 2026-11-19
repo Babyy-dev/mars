@@ -14,7 +14,10 @@ Item {
     property Component overChoices: null
     property Component underChoices: null
     property bool upward: false
+    readonly property int movables: choices.filter(choice => choice !== null && choice.indexOf("movable") >= 2).length
+    readonly property Reorder arrangement: Reorder { onMoved: (from, to) => menu.moved(from, to) }
     signal closed()
+    signal moved(int from, int to)
 
     readonly property real from: Tokens.reducedMotion ? 1 : 0.90
     readonly property real to: Tokens.reducedMotion ? 1 : 0.96
@@ -41,6 +44,7 @@ Item {
         popup(item, item.width / 2, 0, list, head)
     }
     function popup(item: Item, x: real, y: real, list: var, head: string): void {
+        arrangement.clear()
         const root = item.Window.window ? item.Window.window.contentItem : null
         if (!root || ((!list || !list.length) && !overChoices && !underChoices))
             return
@@ -65,7 +69,13 @@ Item {
         alpha.target = 1
     }
 
+    function rearranged(list: var): void {
+        choices = list
+        arrangement.commit()
+    }
+
     function dismiss(): void {
+        arrangement.clear()
         limit.stop()
         upward = false
         overChoices = null
@@ -175,7 +185,12 @@ Item {
 
     FocusScope {
         id: card
-        readonly property real w: Math.max(menu.minWidth, column.implicitWidth) + 2 * Tokens.menuPad
+        readonly property real widestChoice: Array.from({ length: entries.count }, (_, i) => entries.itemAt(i)?.naturalWidth ?? 0)
+                                                  .reduce((widest, choice) => Math.max(widest, choice), 0)
+        readonly property real widestPart: Math.max(overPart.active ? overPart.implicitWidth : 0, menu.heading !== "" ? headingText.implicitWidth : 0,
+                                                    underPart.active ? underPart.implicitWidth : 0)
+        readonly property real w: Math.min(Math.max(menu.minWidth, widestPart, widestChoice) + 2 * Tokens.menuPad,
+                                           menu.width - 2 * margin)
         readonly property real h: column.implicitHeight + 2 * Tokens.menuPad
         readonly property real margin: menu.screenMargin
         readonly property real whole: column.contentHeight + 2 * Tokens.menuPad
@@ -201,7 +216,14 @@ Item {
         Keys.onEscapePressed: menu.dismiss()
         Keys.onUpPressed: column.move(-1)
         Keys.onDownPressed: column.move(1)
-        Keys.onReturnPressed: if (column.focusIndex >= 0) menu.choose(menu.choices[column.focusIndex])
+        Keys.onReturnPressed: column.focusIndex >= 0 ? menu.choose(menu.choices[column.focusIndex]) : column.move(1)
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                column.focusIndex = event.key === Qt.Key_Home ? -1 : menu.choices.length
+                column.move(event.key === Qt.Key_Home ? 1 : -1)
+                event.accepted = true
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -241,12 +263,14 @@ Item {
                 }
             }
             Loader {
+                id: overPart
                 active: menu.overChoices !== null
                 visible: active
                 sourceComponent: menu.overChoices
             }
             BetweenLine { visible: menu.overChoices !== null && menu.choices.length > 0 }
             Txt {
+                id: headingText
                 visible: menu.heading !== ""
                 leftPadding: menu.rowInset
                 topPadding: menu.headingPadY
@@ -259,113 +283,15 @@ Item {
             Repeater {
                 id: entries
                 model: menu.choices.length
-                delegate: Item {
-                    id: entry
-                    required property int index
-                    readonly property var modelData: menu.choices[index]
-                    readonly property bool line: modelData === null
-                    readonly property var name: line ? null : modelData[0]
-                    readonly property bool parts: typeof name === "object" && name !== null
-                    readonly property var styles: line ? [] : modelData.slice(2)
-                    readonly property bool ticks: menu.choices.some(c => c !== null && c.slice(2).indexOf("current") >= 0)
-                    readonly property bool checkable: menu._checkable(modelData)
+                delegate: MenuChoice {
+                    owner: menu
+                    focused: column.focusIndex === index
                     width: column.width
-                    height: line ? menu.lineHeight : menu.rowHeight
-                    Rectangle {
-                        visible: entry.line
-                        x: Tokens.menuPad
-                        y: (menu.lineHeight - 1) / 2
-                        width: parent.width - 2 * Tokens.menuPad
-                        height: 1
-                        color: Theme.alpha(Theme.fg, Tokens.divider)
-                    }
-                    Rectangle {
-                        visible: !entry.line && column.focusIndex !== entry.index
-                        anchors.fill: parent
-                        radius: Tokens.inner - Tokens.menuPad
-                        color: Theme.alpha(Theme.fg, hover.hovered ? Tokens.selected : 0)
-                        Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
-                    }
-                    Rectangle {
-                        visible: !entry.line && column.focusIndex === entry.index
-                        anchors.fill: parent
-                        radius: Tokens.inner - Tokens.menuPad
-                        color: Theme.alpha(Theme.fg, Tokens.selected)
-                    }
-                    Item {
-                        visible: !entry.line
-                        anchors.fill: parent
-                        Row {
-                            x: menu.rowInset
-                            height: parent.height
-                            width: parent.width - 2 * menu.rowInset
-                            Item {
-                                id: choiceLead
-                                readonly property string picture: entry.parts ? entry.name[3] ?? "" : ""
-                                readonly property bool emoji: entry.styles.indexOf("emoji") >= 0
-                                visible: entry.parts && (entry.name[0] !== "" || picture !== "")
-                                height: parent.height
-                                width: menu.glyphColumn
-                                Glyph {
-                                    visible: entry.parts && entry.name[0] !== "" && !choiceLead.emoji && pictured.status !== Image.Ready
-                                    height: parent.height
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignLeft
-                                    text: entry.parts ? entry.name[0] : ""
-                                    font.pixelSize: Tokens.body
-                                    color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
-                                }
-                                AccountPicture {
-                                    id: pictured
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    size: menu.pictureSize
-                                    picture: choiceLead.emoji ? "" : choiceLead.picture
-                                }
-                                StatusEmoji {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    emoji: choiceLead.emoji && entry.parts ? entry.name[0] : ""
-                                    picture: choiceLead.emoji ? choiceLead.picture : ""
-                                }
-                            }
-                            Txt {
-                                height: parent.height
-                                text: entry.parts ? entry.name[1] : (entry.name ?? "")
-                                color: entry.styles.indexOf("danger") >= 0 ? Theme.red
-                                     : entry.styles.indexOf("disabled") >= 0 ? Theme.alpha(Theme.fg, Tokens.tertiaryAlpha) : Theme.fg
-                            }
-                            Txt {
-                                visible: entry.parts && (entry.name[2] ?? "") !== ""
-                                height: parent.height
-                                leftPadding: menu.detailGap
-                                num: true
-                                text: entry.parts ? (entry.name[2] ?? "") : ""
-                                size: Tokens.secondary
-                                color: Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
-                            }
-                        }
-                        RoundCheck {
-                            visible: entry.checkable
-                            anchors.right: parent.right
-                            anchors.rightMargin: menu.rowInset
-                            anchors.verticalCenter: parent.verticalCenter
-                            chosen: entry.styles.indexOf("checked") >= 0
-                        }
-                        Glyph {
-                            visible: entry.ticks
-                            anchors.right: parent.right
-                            anchors.rightMargin: menu.rowInset
-                            height: parent.height
-                            text: entry.styles.indexOf("current") >= 0 ? "\u{F012C}" : ""
-                            color: Theme.accent
-                            font.pixelSize: Tokens.title
-                        }
-                        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: menu.choose(entry.modelData) }
-                    }
                 }
             }
             BetweenLine { visible: menu.underChoices !== null && (menu.choices.length > 0 || menu.overChoices !== null) }
             Loader {
+                id: underPart
                 active: menu.underChoices !== null
                 visible: active
                 sourceComponent: menu.underChoices

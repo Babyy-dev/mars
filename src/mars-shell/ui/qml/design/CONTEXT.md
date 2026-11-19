@@ -73,6 +73,8 @@ TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; 
 zoom their `size` (a Txt never sets `font.pixelSize`). A submenu's list may be a function, made
 when it opens (a checklist from a topic that may still be on its way when the menu opens). Taller
 than the room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
+It is as wide as its widest choice (words, detail, keys, tick and ⠿ together) or its heading and
+over/under parts, at least `minWidth` and at most the window; capped, a choice's words elide.
 
 ## Controls copied from GTK
 

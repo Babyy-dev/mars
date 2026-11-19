@@ -28,5 +28,6 @@ Text {
     font.features: num ? { "tnum": 1 } : {}
     padding: role === "empty" ? emptyPadding : 0
     renderType: Text.NativeRendering
+    textFormat: Text.PlainText
     verticalAlignment: Text.AlignVCenter
 }

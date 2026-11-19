@@ -5,6 +5,7 @@ QtObject {
     id: order
     property int from: -1
     property int to: -1
+    property int landed: -1
     property int count: 0
     property real offset: 0
     property real step: 0
@@ -45,6 +46,9 @@ QtObject {
     function held(index: int): bool {
         return index === from && !settling
     }
+    function landing(index: int): bool {
+        return index === (settling ? from : landed)
+    }
     function place(): int {
         let at = from, edge = 0
         if (offset >= 0)
@@ -72,6 +76,7 @@ QtObject {
 
     function begin(index: int, among: int): void {
         clear()
+        landed = -1
         count = among
         from = index
         to = index
@@ -85,7 +90,9 @@ QtObject {
     function release(): void {
         letGo()
         if (to === from) {
+            const back = from
             clear()
+            landed = back
             return
         }
         settling = true
@@ -108,7 +115,9 @@ QtObject {
             const was = i === b ? a : a < b && i >= a && i < b ? i + 1 : b < a && i > b && i <= a ? i - 1 : i
             left.push(worn[was] ? worn[was].slide.value - rest(was) : 0)
         }
+        const arriving = to
         clear()
+        landed = arriving
         return left
     }
     function carryOn(left: var): void {

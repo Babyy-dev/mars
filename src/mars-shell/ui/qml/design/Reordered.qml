@@ -8,7 +8,7 @@ Translate {
     property bool sideways: false
     readonly property real along: order.held(index) ? order.offset : slide.value
     readonly property Spring slide: Spring {
-        feel: Feels.glide
+        feel: place.order.landing(place.index) ? Tokens.springy(Feels.arrive) : Feels.glide
         target: place.order.rest(place.index)
     }
 

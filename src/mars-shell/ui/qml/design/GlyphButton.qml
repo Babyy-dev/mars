@@ -9,6 +9,7 @@ Nudge {
     property real glyphAlpha: 1
     property real corner: Tokens.pill
     property bool on: false
+    property bool filled: false
     property string tip
     signal clicked()
 
@@ -30,9 +31,9 @@ Nudge {
         height: button.height
         radius: Math.min(button.corner, height / 2)
         color: button.on ? Theme.fg
-             : tap.pressed ? Theme.alpha(Theme.fg, Tokens.selected)
-             : hover.hovered && button.enabled ? Theme.alpha(Theme.fg, Tokens.hoverBare)
-             : Theme.alpha(Theme.fg, 0)
+             : tap.pressed ? Theme.alpha(Theme.fg, (button.filled ? Tokens.fill : 0) + Tokens.selected)
+             : hover.hovered && button.enabled ? Theme.alpha(Theme.fg, button.filled ? Tokens.fill + Tokens.hover : Tokens.hoverBare)
+             : Theme.alpha(Theme.fg, button.filled ? Tokens.fill : 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
         Nudge {

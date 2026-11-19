@@ -3,12 +3,13 @@ import QtQuick
 MouseArea {
     id: grip
     required property Reorder order
-    required property SettingsRow row
+    required property Item row
     required property int index
     required property int count
+    property var spans: null
     property real startY
 
-    width: Tokens.pad * 2 + row.leadWidth
+    width: Tokens.pad * 2 + ((row as SettingsRow)?.leadWidth ?? 0)
     height: row.height
     enabled: count > 1
     preventStealing: true
@@ -19,7 +20,7 @@ MouseArea {
     }
     onPressed: mouse => {
         startY = pointerY(mouse)
-        order.spans = []
+        order.spans = spans ? spans() : []
         order.step = row.height
         order.begin(index, count)
     }

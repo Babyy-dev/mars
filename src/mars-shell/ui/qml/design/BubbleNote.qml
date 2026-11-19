@@ -54,6 +54,7 @@ Item {
             role: "caption"
             elide: Text.ElideRight
             color: Theme.alpha(Theme.fg, note.wordsAlpha)
+            textFormat: Text.StyledText
             text: note.words
         }
     }

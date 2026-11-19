@@ -4,7 +4,6 @@ import QtQuick
 Item {
     id: hero
     property string title
-    property string summary
     property Component trail: null
     readonly property real above: Tokens.heroAbove
     readonly property real below: Tokens.heroCompactBelow
@@ -12,13 +11,12 @@ Item {
     width: parent ? parent.width : implicitWidth
     height: Math.max(words.implicitHeight, trailer.height) + above + below
 
-    Column {
+    Txt {
         id: words
         x: Tokens.heroInset
-        width: hero.width - x - (trailer.width > 0 ? trailer.width + Tokens.heroEnd : Tokens.heroEnd)
         y: hero.above + (hero.height - hero.above - hero.below - height) / 2
-        Txt { role: "headline"; text: hero.title }
-        Txt { width: parent.width; role: "sub"; elide: Text.ElideRight; text: hero.summary }
+        role: "headline"
+        text: hero.title
     }
     Loader {
         id: trailer

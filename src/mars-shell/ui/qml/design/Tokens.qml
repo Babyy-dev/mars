@@ -275,6 +275,7 @@ QtObject {
     readonly property string glyphPin: "\u{F0403}"
     readonly property string glyphMuted: "\u{F009B}"
     readonly property string glyphDown: "\u{F0140}"
+    readonly property string glyphUp: "\u{F0143}"
     readonly property string glyphFilter: "\u{F0236}"
     readonly property string glyphSearch: "\u{F0349}"
     readonly property string glyphVoiceCall: "\u{F03F2}"
@@ -311,6 +312,8 @@ QtObject {
     readonly property int textZoomStepsUp: 6
     readonly property int inboxMoreReach: 200
     readonly property int inboxPage: 80
+    readonly property int inboxPeekPage: 20
+    readonly property int inboxPeekListHeight: 448
     readonly property int chatAvatar: 44
     readonly property int inboxVacancyAbove: 28
     readonly property int inboxVacancySide: 16
@@ -327,6 +330,7 @@ QtObject {
     readonly property int inboxSideTop: 18
     readonly property int inboxSideX: 10
     readonly property int inboxSideInset: 4
+    readonly property int inboxFootGap: 6
     readonly property int inboxPaneX: 18
     readonly property int inboxPaneTop: 14
     readonly property int inboxPaneBottom: 16
@@ -616,6 +620,19 @@ QtObject {
     readonly property int mePopoverWidth: 440
     readonly property int pauseMorningHour: 9
     readonly property int pauseNightEndHour: 5
+    readonly property int reorderHandle: 24
+    readonly property string glyphChannel: "\u{F0423}"
+    readonly property string glyphLocked: "\u{F033E}"
+    readonly property string glyphSchedule: "\u{F0150}"
+    readonly property string glyphTopic: "\u{F03EB}"
+    readonly property string glyphInThread: "↳"
+    readonly property int scheduleMorningHour: 9
+    readonly property int scheduleStepMinutes: 15
+    readonly property int scheduleLeadMinutes: 60
+    readonly property int whenStepperWords: 96
+    readonly property int mentionChannels: 20
+    readonly property string glyphTranscript: "\u{F09A8}"
+
 
     property bool reducedMotion: false
     readonly property real noOvershoot: 1

@@ -23,6 +23,11 @@ TextEdit {
     font.weight: Tokens.weight
     renderType: Text.NativeRendering
 
+    function linkUnder(from: Item, x: real, y: real): string {
+        const point = mapFromItem(from, x, y)
+        return visible ? linkAt(point.x, point.y) : ""
+    }
+
     onSelectedTextChanged: if (selectedText !== "" && !activeFocus) forceActiveFocus()
     Keys.onEscapePressed: event => {
         event.accepted = selectedText !== ""
