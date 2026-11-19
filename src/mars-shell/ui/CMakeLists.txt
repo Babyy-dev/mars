@@ -92,6 +92,7 @@ qt_add_qml_module(mars-ui
         src/overview/picturematerial.h src/overview/picturematerial.cpp
         src/overview/livepicture.h src/overview/livepicture.cpp
         src/overview/cardgrid.h src/overview/cardgrid.cpp
+        src/video/camerawant.h src/video/camerawant.cpp
         src/video/videostream.h src/video/videostream.cpp
         src/video/videonode.h src/video/videonode.cpp
         src/video/videofeed.h src/video/videofeed.cpp

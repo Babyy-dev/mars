@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-SettingsRow {
+SliderRow {
     id: row
     required property SoundNames names
     required property string label
@@ -14,8 +14,6 @@ SettingsRow {
     readonly property real high: range ? range[1] : 1
     readonly property bool logScale: names.logScale(unit) && low > 0
     readonly property real fraction: logScale ? Math.log(current / low) / Math.log(high / low) : (current - low) / (high - low)
-    property bool dragging: false
-    property real dragged: 0
 
     function valueAt(share: real): real {
         const v = logScale ? low * Math.pow(high / low, share) : low + share * (high - low)
@@ -23,19 +21,7 @@ SettingsRow {
     }
 
     title: label
-    size: "short"
-    value: names.shown(unit, dragging ? dragged : row.current)
-    valueNum: true
-    below: Component {
-        RowSlider {
-            id: slider
-            from: 0; to: 1; step: 0.01
-            onDraggingChanged: row.dragging = dragging
-            onMoved: share => {
-                row.dragged = row.valueAt(share)
-                row.moved(row.dragged)
-            }
-            Binding on value { value: row.fraction; when: !slider.dragging }
-        }
-    }
+    position: fraction
+    value: names.shown(unit, dragging ? valueAt(shownPosition) : current)
+    onSlid: share => row.moved(row.valueAt(share))
 }

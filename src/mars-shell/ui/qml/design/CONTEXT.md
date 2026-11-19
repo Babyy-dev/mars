@@ -437,5 +437,6 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, the `Desk*` windows, the s
   once playing (after any download): `busy` until then; nothing tells when it ends.
 - `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
   `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside an interactive Flickable scrolls the list instead.
+  `SliderRow` is a row with one under it (Sound's parameters, Camera's values); it never rounds, the owner snaps.
 - Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip`, a `PillRow` by `reorderable`): the owner's model changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back. A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's), and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit).
 

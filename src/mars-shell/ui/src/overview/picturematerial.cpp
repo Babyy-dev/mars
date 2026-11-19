@@ -23,6 +23,7 @@ struct Uniforms {
     std::array<float, 4> clip;
     std::array<float, 4> tint;
     std::array<float, 2> pixelStep;
+    float split;
 };
 
 class PictureShader : public QSGMaterialShader
@@ -53,6 +54,7 @@ public:
         uniforms.tint = {float(shape.tint.redF()) * alpha, float(shape.tint.greenF()) * alpha,
                          float(shape.tint.blueF()) * alpha, alpha};
         uniforms.pixelStep = {float(shape.pixelStep.x()), float(shape.pixelStep.y())};
+        uniforms.split = float(shape.split);
         QByteArray *buffer = state.uniformData();
         std::memcpy(buffer->data(), &uniforms, sizeof uniforms);
         return true;

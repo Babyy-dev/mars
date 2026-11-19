@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFileSystemWatcher>
+#include <QLatin1StringView>
 #include <QMutex>
 #include <QObject>
 #include <QSize>
@@ -11,16 +12,19 @@
 #include <gst/app/gstappsink.h>
 #include <gst/gst.h>
 
+#include "camerawant.h"
+
 class VideoStream : public QObject
 {
     Q_OBJECT
 public:
     enum class Direction { Upright, TurnedLeft, UpsideDown, TurnedRight, Mirrored };
+    static constexpr QLatin1StringView kCameraSource{"camera"};
 
     explicit VideoStream(QObject *parent = nullptr);
     ~VideoStream() override;
 
-    void play(const QString &path);
+    void play(const QString &source);
     void stop();
     void setPaused(bool paused);
     void setDirection(Direction direction);
@@ -33,6 +37,8 @@ Q_SIGNALS:
 private:
     void open();
     bool openPipe();
+    bool previewOffered();
+    QByteArray sourceElements(bool file) const;
     void close();
     void waitForPipe();
     void failed(quint64 generation, const QString &why);
@@ -45,6 +51,8 @@ private:
     static GstBusSyncReply busMessage(GstBus *bus, GstMessage *message, gpointer self);
 
     QString m_path;
+    bool m_camera = false;
+    CameraWant m_want;
     Direction m_direction = Direction::Upright;
     GstElement *m_pipeline = nullptr;
     int m_fd = -1;

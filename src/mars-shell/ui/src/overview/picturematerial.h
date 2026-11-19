@@ -17,6 +17,7 @@ struct PictureShape {
     QColor tint = Qt::transparent;
     int taps = 1;
     QPointF pixelStep;
+    qreal split = -1;
 
     static int tapsFor(double texelsPerPixel);
 };

@@ -15,6 +15,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 clipRect;
     vec4 tint;
     vec2 pixelStep;
+    float split;
 };
 
 void main()

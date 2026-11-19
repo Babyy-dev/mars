@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QMutexLocker>
+#include <QStandardPaths>
 #include <QStringList>
 #include <array>
 #include <chrono>
@@ -17,6 +18,11 @@
 namespace {
 
 constexpr std::chrono::milliseconds kRetryAfterError{500};
+constexpr QLatin1StringView kCameraFolder("/mars-camera");
+constexpr QLatin1StringView kCameraPreview("/preview");
+constexpr QLatin1StringView kCameraWant("/want");
+constexpr const char *kCameraPreviewCaps =
+    "video/x-raw,format=NV12,width=960,height=1080,framerate=0/1";
 constexpr std::array<QLatin1StringView, 4> kOpaqueRgbFourccs{
     QLatin1StringView("XB24"), QLatin1StringView("AB24"), QLatin1StringView("XR24"),
     QLatin1StringView("AR24")};
@@ -98,6 +104,11 @@ QByteArray gpuFrameCaps()
            formats.join(QStringLiteral(", ")).toLatin1() + "}";
 }
 
+QString cameraFolder()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + kCameraFolder;
+}
+
 const QByteArray &gpuCaps()
 {
     static const QByteArray caps = gpuFrameCaps();
@@ -119,12 +130,17 @@ VideoStream::VideoStream(QObject *parent) : QObject(parent)
 
 VideoStream::~VideoStream() { stop(); }
 
-void VideoStream::play(const QString &path)
+void VideoStream::play(const QString &source)
 {
+    const bool camera = source == kCameraSource;
+    const QString path = camera ? cameraFolder() + kCameraPreview : source;
     if (path == m_path && m_pipeline)
         return;
     stop();
     m_path = path;
+    m_camera = camera;
+    if (m_camera)
+        m_want.hold(cameraFolder() + kCameraWant);
     open();
 }
 
@@ -132,6 +148,8 @@ void VideoStream::stop()
 {
     close();
     m_path.clear();
+    m_camera = false;
+    m_want.letGo();
     if (!m_pipeWatch.directories().isEmpty())
         m_pipeWatch.removePaths(m_pipeWatch.directories());
 }
@@ -187,19 +205,34 @@ bool VideoStream::openPipe()
     return true;
 }
 
+bool VideoStream::previewOffered()
+{
+    if (QFileInfo::exists(m_path))
+        return true;
+    waitForPipe();
+    return false;
+}
+
+QByteArray VideoStream::sourceElements(bool file) const
+{
+    if (m_camera)
+        return QByteArray("shmsrc name=shm is-live=true do-timestamp=true ! ") +
+               kCameraPreviewCaps + " ! ";
+    if (file)
+        return "filesrc name=file ! decodebin ! ";
+    const QByteArray pipeDecoder = gpuCaps().isEmpty() ? "decodebin ! " : "vah264dec ! ";
+    return "fdsrc fd=" + QByteArray::number(m_fd) + " ! h264parse ! " + pipeDecoder;
+}
+
 void VideoStream::open()
 {
     if (m_path.isEmpty() || m_pipeline)
         return;
-    const bool file = QFileInfo(m_path).isFile();
-    if (!file && !openPipe())
+    const bool file = !m_camera && QFileInfo(m_path).isFile();
+    if (m_camera ? !previewOffered() : !file && !openPipe())
         return;
-    const QByteArray pipeDecoder = gpuCaps().isEmpty() ? "decodebin ! " : "vah264dec ! ";
-    const QByteArray source =
-        file ? QByteArray("filesrc name=file ! decodebin ! ")
-             : "fdsrc fd=" + QByteArray::number(m_fd) + " ! h264parse ! " + pipeDecoder;
     GError *error = nullptr;
-    m_pipeline = gst_parse_launch(pipelineFrom(source, file).constData(), &error);
+    m_pipeline = gst_parse_launch(pipelineFrom(sourceElements(file), file).constData(), &error);
     if (error) {
         std::fprintf(stderr, "mars-ui: video: %s\n", error->message);
         g_error_free(error);
@@ -213,6 +246,11 @@ void VideoStream::open()
         GstElement *source = gst_bin_get_by_name(GST_BIN(m_pipeline), "file");
         g_object_set(source, "location", QFile::encodeName(m_path).constData(), nullptr);
         gst_object_unref(source);
+    }
+    if (m_camera) {
+        GstElement *shm = gst_bin_get_by_name(GST_BIN(m_pipeline), "shm");
+        g_object_set(shm, "socket-path", QFile::encodeName(m_path).constData(), nullptr);
+        gst_object_unref(shm);
     }
     GstElement *sink = gst_bin_get_by_name(GST_BIN(m_pipeline), "sink");
     GstAppSinkCallbacks callbacks{};

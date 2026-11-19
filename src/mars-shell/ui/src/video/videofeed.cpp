@@ -2,6 +2,7 @@
 
 #include <QQuickWindow>
 #include <QSGTexture>
+#include <algorithm>
 #include <array>
 
 #include "picturematerial.h"
@@ -77,6 +78,15 @@ void VideoFeed::setFill(bool fill)
     Q_EMIT shapeChanged();
 }
 
+void VideoFeed::setSplit(qreal split)
+{
+    if (split == m_split)
+        return;
+    m_split = split;
+    update();
+    Q_EMIT splitChanged();
+}
+
 void VideoFeed::setRadius(qreal radius)
 {
     if (radius == m_radius)
@@ -132,6 +142,8 @@ void VideoFeed::frameArrived(QSize size)
 {
     if (m_source.isEmpty())
         return;
+    if (stacked())
+        size.setHeight(size.height() / 2);
     if (size != m_frameSize) {
         m_frameSize = size;
         Q_EMIT frameSizeChanged();
@@ -147,6 +159,15 @@ void VideoFeed::setShowing(bool showing)
     m_showing = showing;
     update();
     Q_EMIT showingChanged();
+}
+
+qreal VideoFeed::splitWithin(const QRectF &picture) const
+{
+    if (!stacked())
+        return -1;
+    if (m_split < 0)
+        return 0;
+    return std::clamp((m_split * width() - picture.x()) / picture.width(), 0.0, 1.0);
 }
 
 QSGNode *VideoFeed::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
@@ -166,7 +187,10 @@ QSGNode *VideoFeed::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         delete node;
         return nullptr;
     }
-    const QRectF picture = placed(texture->textureSize(), size(), m_fill);
+    const QSizeF textureSize = texture->textureSize();
+    const QSizeF frame(textureSize.width(),
+                       stacked() ? textureSize.height() / 2 : textureSize.height());
+    const QRectF picture = placed(frame, size(), m_fill);
     QSGGeometry::updateTexturedRectGeometry(node->geometry(), picture, QRectF(0, 0, 1, 1));
     const qreal pixelRatio = window()->effectiveDevicePixelRatio();
     PictureMaterial *material = node->picture();
@@ -178,8 +202,9 @@ QSGNode *VideoFeed::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     shape.clipRadius = m_radius;
     shape.band = QPointF(-kEverywhere, kEverywhere);
     shape.tint = Qt::transparent;
+    shape.split = splitWithin(picture);
     const QSizeF drawnPixels = picture.size() * pixelRatio;
-    shape.taps = PictureShape::tapsFor(texture->textureSize().width() / drawnPixels.width());
+    shape.taps = PictureShape::tapsFor(textureSize.width() / drawnPixels.width());
     shape.pixelStep = QPointF(1.0 / drawnPixels.width(), 1.0 / drawnPixels.height());
     node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
     return node;

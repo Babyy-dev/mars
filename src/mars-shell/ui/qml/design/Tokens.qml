@@ -270,6 +270,7 @@ QtObject {
     readonly property string glyphVoiceCall: "\u{F03F2}"
     readonly property string glyphVideoCall: "\u{F0567}"
     readonly property string glyphVideoOff: "\u{F0568}"
+    readonly property string glyphCamera: "\u{F05A0}"
     readonly property string glyphMic: "\u{F036C}"
     readonly property string glyphMicOff: "\u{F036D}"
     readonly property string glyphShareScreen: "\u{F1483}"
@@ -542,6 +543,7 @@ QtObject {
     readonly property int swatch: 26
     readonly property int strengthSlider: 180
     readonly property real wallpaperAspect: 16 / 10
+    readonly property real cameraAspect: 16 / 9
     readonly property int wallpaperThumbMin: 148
     readonly property int wallpaperGap: 8
     readonly property int wallpaperPage: 12

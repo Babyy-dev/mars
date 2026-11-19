@@ -1,4 +1,4 @@
-# src/video: a call's video, and GIFs
+# src/video: a call's video, GIFs, and the camera preview
 
 mars-inbox (src/mars-inbox/src/whatsapp/video.rs) writes each picture of a call as Annex-B H.264
 into a FIFO of its own under `$XDG_RUNTIME_DIR/mars-inbox/<account>/` (`video_in`, `video_out`,
@@ -56,3 +56,20 @@ frames the scene graph draws. The Python did the same with GStreamer
 - A feed stops whenever its window is hidden, not only when the item is.
 - A real `.gif` file is no video: GStreamer has no GIF decoder here; Qt's `AnimatedImage` plays
   those (design `RoundImage.animated`, the viewer's `ViewerPicture`).
+
+## The camera preview (source `camera`)
+
+- Settings > Camera shows `mars-camera`'s preview (src/mars-camera/README.md).
+  While the feed plays, `CameraWant` holds a connection to `$XDG_RUNTIME_DIR/mars-camera/want`;
+  each open connection counts as someone using the camera, so the camera runs exactly as long as
+  the preview is shown (the feed stops when hidden, like every feed). Nothing is sent either way.
+  A monitor that starts or restarts later is reached through a watch on the folder.
+- The frames come over `shmsrc` from the stream's `shmsink` at `.../mars-camera/preview`: raw NV12,
+  960x1080, two 960x540 pictures stacked (top: the camera alone; bottom: with the look). That
+  socket exists only while the stream runs and goes away when it restarts (an fps change), so it
+  is waited for like a missing FIFO, and a read error retries after `kRetryAfterError`.
+- A stacked source reports one picture as `frameSize`. `PictureMaterial`'s `split` uniform picks
+  the half per fragment: left of it the top picture, right of it the bottom one, the sampled y
+  halved and offset. `VideoFeed.split` is a share of the item's width (-1, the default, shows only
+  the bottom picture). A negative uniform leaves sampling untouched, which is what the overview's
+  pictures and every other feed get.
