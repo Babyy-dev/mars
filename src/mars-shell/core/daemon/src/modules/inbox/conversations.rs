@@ -128,11 +128,16 @@ impl Reader {
             return;
         };
         let chat = chat.filter(|c| !c.is_empty()).unwrap_or_else(|| {
-            json!({"id": key.chat, "name": key.chat.split('@').next().unwrap_or(""), "group": key.chat.ends_with("@g.us")})
+            json!({"id": key.chat, "name": key.chat.split('@').next().unwrap_or(""), "group": key.chat.ends_with("@g.us"), "missing": true})
                 .as_object()
                 .cloned()
                 .unwrap_or_default()
         });
+        let mut chat = chat;
+        if chat.get("name").and_then(Value::as_str).is_none_or(|name| name.trim().is_empty()) {
+            let readable = key.chat.split('@').next().unwrap_or(key.chat.as_str());
+            chat.insert("name".into(), readable.into());
+        }
         let mut model = Thread::new(chat, tz);
         model.carry_over(&conversation.model);
         model.account = account;
@@ -286,6 +291,10 @@ impl Reader {
                 state["calls"] =
                     (app.calls && !truthy(conversation.model.chat.get("group"))).into();
                 state["replies"] = app.replies.into();
+                state["schedules"] = app.schedules.into();
+                state["huddle"] = truthy(conversation.model.chat.get("huddle")).into();
+                state["readonly"] = truthy(conversation.model.chat.get("readonly")).into();
+                state["missing"] = truthy(conversation.model.chat.get("missing")).into();
                 self.dress_chat_state(key, &conversation.model.chat, &mut state);
                 state
             };

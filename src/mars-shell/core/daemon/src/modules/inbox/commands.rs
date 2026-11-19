@@ -43,7 +43,9 @@ impl Reader {
             "inbox.search" | "inbox.message_info" | "inbox.starred" | "inbox.chat_info"
             | "inbox.draft" | "inbox.people" => self.read_verb(cmd),
             "inbox.place_search" => self.place_search(cmd),
+            "inbox.browse" => self.browse(cmd),
             "inbox.show_in_all" => self.show_in_all(cmd),
+            "inbox.order" => self.reorder(cmd),
             "inbox.set_presence" | "inbox.pause" | "inbox.set_status" => self.set_own(cmd),
             "inbox.pause_answer" => self.pause_answer(cmd),
             pause_ask::ANSWERED_BY_TOAST => self.pause_toast(cmd),

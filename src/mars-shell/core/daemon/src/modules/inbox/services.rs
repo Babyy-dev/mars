@@ -6,7 +6,7 @@ use super::chat_lists::Spec;
 use super::chats::{self, ChatKey, Item};
 use super::conversations::{Phase, waiting_model};
 use super::view::{self, Service};
-use super::{Reader, RecentChats, Tag, look, now_s, status};
+use super::{Reader, RecentChats, Tag, look, now_s, order, status};
 
 const RECENT: u32 = 40;
 const RECENT_SETTLE: Duration = Duration::from_secs(3);
@@ -21,7 +21,7 @@ pub(super) enum Presence {
 impl Reader {
     pub(super) fn services(&self) -> Vec<&Service> {
         let mut services: Vec<&Service> = self.daemons.values().map(|d| &d.service).collect();
-        services.sort_by(|a, b| a.name.cmp(&b.name));
+        services.sort_by(|a, b| order::in_order(&self.order, &a.name, &b.name));
         services
     }
 
@@ -64,7 +64,7 @@ impl Reader {
             .collect();
         self.ctx.state(
             "inbox.overview",
-            json!({"summary": chats::summary(&list), "empty": chats::why_empty(&list), "views": views,
+            json!({"empty": chats::why_empty(&list), "views": views,
                    "status_services": self.status_services()}),
         );
     }
@@ -119,7 +119,7 @@ impl Reader {
                 .get_mut(&topic)
                 .expect("a listed topic is a view");
             match &v.spec {
-                Spec::Peek => {
+                Spec::Peek { .. } => {
                     if connected != v.listed {
                         self.load(&topic);
                     } else if !v.list.items().iter().any(|i| matches!(i, Item::Chat(_))) {
@@ -127,7 +127,7 @@ impl Reader {
                     }
                 }
                 Spec::Window { .. } => {
-                    if presence == Presence::Gone {
+                    if presence == Presence::Gone || (!here && v.list.any_of(name)) {
                         v.list.drop_service(name);
                         self.publish_view(&topic);
                     } else if here && !v.list.any_of(name) && in_spec {
@@ -165,14 +165,16 @@ impl Reader {
             Some(Spec::Window { view, .. }) => {
                 chats::view_includes(view, service, &self.hidden_in_all)
             }
-            Some(Spec::Peek) => true,
+            Some(Spec::Peek { .. }) => true,
             None => false,
         }
     }
 
     pub(super) fn publish_recent(&self) {
         let mut rows = Vec::new();
-        for recent in &self.recent {
+        let mut services: Vec<&RecentChats> = self.recent.iter().collect();
+        services.sort_by(|a, b| order::in_order(&self.order, &a.service, &b.service));
+        for recent in services {
             for chat in &recent.chats {
                 let mut row = chat.clone();
                 row.insert("chat".into(), chat.get("id").cloned().unwrap_or_default());
@@ -255,7 +257,13 @@ impl Reader {
             .book
             .people(now)
             .iter()
-            .map(|p| p.row(now, &self.tz))
+            .map(|person| {
+                let mut row = person.row(now, &self.tz);
+                if person.me {
+                    row["text_posts"] = look::app_of(&person.service).status_text.into();
+                }
+                row
+            })
             .collect();
         self.ctx.list("inbox.status", rows);
     }

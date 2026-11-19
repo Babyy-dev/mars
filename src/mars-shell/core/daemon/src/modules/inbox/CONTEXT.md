@@ -28,6 +28,9 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   live profile only. The Slack stand-in (dev/fake_slack.py) takes a real account's name
   (`org.mars.Inbox.Slack`), so it refuses the user's session bus and runs only under
   `dbus-run-session` or a test's private bus.
+- Browse is a read too (it lists channels you could join; nothing changes). Join,
+  CreateChannel, DescribeGroup, ScheduleSend, Reschedule and HuddleLink act: HuddleLink only
+  serves `inbox.huddle`, which opens the browser.
 - ListReplies, Workspaces, Reactors, Availability, StatusChoices and EmojiFile are reads; the
   rest of Slack's (SendReply, SendReplyFile, MarkRepliesRead, Follow, ViewingReplies,
   ChooseWorkspace, Watch, SetPresence, PauseNotifications, SetStatus) act. Watch acts: it makes
@@ -79,9 +82,6 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   "Starting…" for an added unit lasts until its daemon shows up or 30 s; a failure stands on the row
   (key: unit, or the account's name) until the next try. The scan code's modules come from
   `qrencode` once per code. `installed` is `~/.local/bin/mars-inbox` existing.
-- `inbox.copy_media` (copy.rs; viewer.py copy): `wl-copy --type MIME` fed the file from the open
-  chat's message; video copies its file URI as `text/uri-list`. Python put the decoded picture on
-  the clipboard; the type comes from the file's extension here.
 - `inbox.view_status` only for a post of someone else's not yet seen (Python's viewer checks the
   same); `inbox.mute_status` changes the strip once the daemon said yes.
 
@@ -128,8 +128,9 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   daemon answered, archived threads included. A ChatChanged updates a chat listed there in place
   and nothing else comes in; they aren't asked again 0.4 s later as Telegram's folders are, since
   each asking is an IMAP search. `History("")` asks them again like every list.
-- An open conversation's chat is what GetChat said, as in Python, except `labels` and `draft`,
-  which follow ChatChanged (the chat state's `labels` and the reply box's draft must be current).
+- An open conversation's chat is what GetChat said, as in Python, except `labels`, `draft` and
+  `huddle`, which follow ChatChanged (the chat state's `labels`, the reply box's draft and the
+  head's "Huddle on" must be current).
 - `inbox.save_draft` and `drop_draft` are quiet: the ui shows neither a wait nor a failure (it
   saves again on the next change); core logs a failure at info and still answers it.
 
@@ -147,12 +148,16 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
 
 - `inbox.services` (list), `inbox.bar`, `inbox.call` (state): client.py's Service/Services and
   the bar's `Feed.view()`. A state topic drops null keys, so "no call" is `{"on": false}`.
-- `inbox.overview` {summary, empty, views, status_services}: the peek's header line and empty
-  text, the switcher's views with their unread counts.
+- `inbox.overview` {empty, views, status_services}: the peek's empty text, the switcher's views
+  with their unread counts. The peek's line under its title ("3 unread · WhatsApp · Telegram",
+  panel.py `show_summary`) went on the user's word (2026-11-19); the goldens still record it.
 - `inbox.recent`: each connected service's latest 40 chats, for the launcher (bar.py). Asked
   as a service connects, and 3 s after ChatChanged or History.
-- `inbox.chats/peek` and `inbox.chats/VIEW[/LIMIT[/archived|/search/Q|/folder/N|/find/Q]]`
-  (VIEW: you, all, or a service; `find` only for a service), while followed. A search or find that
+- `inbox.chats/peek[/LIMIT]` and `inbox.chats/VIEW[/LIMIT[/archived|/search/Q|/folder/N|/find/Q]]`
+  (VIEW: you, all, or a service; `find` only for a service), while followed. The peek asks every
+  connected account for its newest LIMIT and keeps the newest LIMIT of them all, so its order is
+  exact at any length (the Python's peek was 7 rows and no more, the default); it ends in `more`
+  when an account gave LIMIT rows or more were gathered than kept. A search or find that
   strips to nothing and folder 0 are the plain list, as in window.py.
 - `inbox.thread/SERVICE/CHAT` (list) and `inbox.chat/SERVICE/CHAT` (state), while followed;
   either opens the conversation. `inbox.thread/SERVICE/CHAT/N` is a forum topic's messages alone
@@ -256,10 +261,12 @@ takes U+001C..U+001F). Links keep their marks.
 - A custom emoji is an `<img>` 18 px square: RichText takes pixels only, and 18 is the body
   line at zoom 1. It counts as a word for the spaces around it.
 - Busy channels stay out of All, For you and the peek (the user's decision, SLACK.plan.md): a
-  channel shows there while it is for you, marked, or `loud` (the daemon's flag for a channel
-  whose Slack notification setting is "every message") with something unread. Its `unread` alone
-  doesn't count: the daemon counts every channel message there, and only its own `Unread`
-  property leaves quiet channels out.
+  channel shows there while it is for you, marked, `loud` (the daemon's flag for a channel
+  whose Slack notification setting is "every message") with something unread, or has new
+  replies in a followed thread (`replies_unread`). Its `unread` alone doesn't count: the daemon
+  counts every channel message there, and only its own `Unread` property leaves quiet channels
+  out. The Threads, Activity and Scheduled rows never leave their account's own view (the
+  user's decision of 2026-11-19: All stays conversations).
 - Workspaces is asked as a Slack account enters "sign-in" and each time the window shows (it
   reads Zen's files and fetches icons), and, while one found none and the window shows, again
   every 10 s (the user may be signing in in Zen right then); the Accounts page's "Try again" is
@@ -271,8 +278,27 @@ takes U+001C..U+001F). Links keep their marks.
   first one not taken, in order), since Slack's text names each link where it stands. `@`
   mentions keep today's rule (any `@`), which the goldens hold.
 
+## Threads in All, the account order and shortcuts (new_replies.rs, order.rs)
+
+- A chat's new replies (`replies_unread`, `replies_ts`, `replies_line`, `replies_parent`, from
+  the daemon) change it only in lists that mix accounts (All, For you, the peek): its count
+  adds them, it sorts by the newer of its own time and the reply's, and only when the reply is
+  the newer does it carry `thread_line` and `opens`. The chat dict is changed before it enters
+  the list (its `ts` and `unread` are the shown ones), so ChatList's rules stay the golden
+  ones. A chat with new replies is for you in every view, the account's own included.
+- `order` in inbox.json is the user's order of accounts; accounts it doesn't name follow by name
+  (the order before there was one). `inbox.order` puts the named ones first and keeps the rest
+  after them in their old order, so reordering the connected accounts in the switcher doesn't
+  lose where a signed-out one stood. Everything listing accounts follows it: the switcher, the
+  Accounts page, `inbox.services`, the bar's tooltip, `inbox.recent`, the status strip's
+  services. A removed account leaves the order.
+- Shortcut keys (`key`) count view lines, not accounts: For you, All, then the connected
+  accounts in order, so an account that isn't connected has none and the others close up.
+
 ## WhatsApp Status (status.rs; apps/whatsapp/status.py)
 
+Telegram's stories come the same way (the daemon makes them messages of `status@broadcast`), so
+the strip is one for both; only `text_posts` differs (Telegram has no text-only stories).
 The day's posts are the messages of `status@broadcast` (ListMessages for 400, then its Message
 and Deleted signals), with MutedStatuses and each poster's name and picture from GetChat, asked
 once a person. A post lasts 24 h. A post's status below 3 (read) is unseen. people(): yours

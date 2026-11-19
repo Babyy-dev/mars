@@ -3,6 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde_json::{Map, Value, json};
 
 use super::look::{self, int, text};
+use super::order;
 use super::view::Service;
 use crate::modules::vpn::model::truthy;
 
@@ -357,26 +358,6 @@ pub(super) fn why_empty(services: &[&Service]) -> String {
     "No messages yet".into()
 }
 
-pub(super) fn summary(services: &[&Service]) -> String {
-    let unread: i64 = services.iter().map(|s| s.unread()).sum();
-    let mut names: Vec<String> = Vec::new();
-    for app in services.iter().map(|s| look::app_name(&s.name)) {
-        if !names.contains(&app) {
-            names.push(app);
-        }
-    }
-    let said = if unread != 0 {
-        format!("{unread} unread")
-    } else {
-        "Nothing unread".into()
-    };
-    if names.is_empty() {
-        "No account".into()
-    } else {
-        format!("{said} · {}", names.join(" · "))
-    }
-}
-
 fn services_for<'a>(
     view: &str,
     services: &[&'a Service],
@@ -395,6 +376,7 @@ pub(super) fn views(
     hidden_in_all: &BTreeSet<String>,
 ) -> Vec<Option<Value>> {
     let accounts = services_for(YOU, services, hidden_in_all);
+    let keys = shortcuts(services, hidden_in_all);
     let name = |view: &str| match view {
         YOU => "For you".to_string(),
         ALL => "All".to_string(),
@@ -418,10 +400,16 @@ pub(super) fn views(
             .find(|s| s.name == view)
             .map(|s| s.picture())
             .unwrap_or_default();
+        let creates: Vec<Value> = app
+            .creates
+            .iter()
+            .map(|create| json!({"label": create.label, "action": create.action}))
+            .collect();
         Some(
             json!({"view": view, "glyph": glyph, "tint": app.tint, "name": name(view), "unread": if n != 0 { n.to_string() } else { String::new() },
-                    "current": view == current, "in_all": !hidden_in_all.contains(view), "finds": app.is_mail(), "compose": app.is_mail(),
-                    "picture": picture, "replies": app.replies, "availability": app.availability, "pauses": app.pauses}),
+                    "current": view == current, "in_all": !hidden_in_all.contains(view), "finds": app.finds, "compose": app.is_mail(),
+                    "picture": picture, "replies": app.replies, "availability": app.availability, "pauses": app.pauses,
+                    "creates": creates, "status_text": app.status_text, "key": keys.get(view).copied().unwrap_or_default()}),
         )
     };
     let mut out = vec![line(YOU, look::GLYPH_FOR_YOU), line(ALL, look::GLYPH_ALL)];
@@ -432,6 +420,19 @@ pub(super) fn views(
         }
     }
     out
+}
+
+pub(super) fn shortcuts(
+    services: &[&Service],
+    hidden_in_all: &BTreeSet<String>,
+) -> HashMap<String, &'static str> {
+    let accounts = services_for(YOU, services, hidden_in_all);
+    [YOU, ALL]
+        .into_iter()
+        .chain(accounts.iter().map(|s| s.name.as_str()))
+        .enumerate()
+        .map(|(position, view)| (view.to_string(), order::shortcut(position)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -584,7 +585,6 @@ mod goldens {
             None
         };
         assert_eq!(json!(empty), c["empty"], "{line}");
-        assert_eq!(json!(summary(&refs)), c["summary"], "{line}");
     }
 
     fn check_switcher(c: &Value, line: &str) {
@@ -625,5 +625,85 @@ mod goldens {
             (n["list"], n["window"], n["peek"], n["switcher"]),
             (250, 700, 300, 300)
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn connected(name: &str) -> Service {
+        let mut props = Map::new();
+        props.insert("State".into(), CONNECTED.into());
+        Service {
+            name: name.into(),
+            bus: String::new(),
+            props,
+        }
+    }
+
+    #[test]
+    fn view_lines_carry_their_shortcut_and_what_they_create() {
+        let names = [
+            "Slack",
+            "Gmail",
+            "WhatsApp",
+            "Telegram",
+            "Slack2",
+            "Gmail2",
+            "WhatsApp2",
+            "Telegram2",
+            "Slack3",
+        ];
+        let services: Vec<Service> = names.into_iter().map(connected).collect();
+        let refs: Vec<&Service> = services.iter().collect();
+        let lines: Vec<Value> = views(&refs, "", &BTreeSet::new())
+            .into_iter()
+            .flatten()
+            .collect();
+        let keys: Vec<&str> = lines.iter().map(|l| l["key"].as_str().unwrap()).collect();
+        assert_eq!(keys, ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", ""]);
+        let creates = |view: &str| {
+            lines
+                .iter()
+                .find(|l| l["view"] == view)
+                .map(|l| l["creates"].clone())
+                .unwrap()
+        };
+        assert_eq!(creates(YOU), json!([]));
+        let status_text =
+            |view: &str| lines.iter().find(|l| l["view"] == view).unwrap()["status_text"].clone();
+        assert_eq!(
+            (status_text("WhatsApp"), status_text("Telegram")),
+            (json!(true), json!(false))
+        );
+        assert_eq!(creates(ALL), json!([]));
+        assert_eq!(creates("WhatsApp"), json!([]));
+        assert_eq!(
+            creates("Gmail"),
+            json!([{"label": "New mail", "action": "new_mail"}])
+        );
+        assert_eq!(
+            creates("Slack2"),
+            json!([{"label": "New channel", "action": "new_channel"},
+                   {"label": "Browse channels", "action": "browse"}])
+        );
+        let finds = |view: &str| lines.iter().find(|l| l["view"] == view).unwrap()["finds"].clone();
+        assert_eq!(
+            (finds("Slack"), finds("Gmail"), finds("Telegram")),
+            (json!(true), json!(true), json!(false))
+        );
+    }
+
+    #[test]
+    fn an_account_not_connected_has_no_shortcut() {
+        let mut waiting = connected("Gmail");
+        waiting.props.insert("State".into(), "sign-in".into());
+        let services = [connected("WhatsApp"), waiting, connected("Slack")];
+        let refs: Vec<&Service> = services.iter().collect();
+        let keys = shortcuts(&refs, &BTreeSet::new());
+        assert_eq!(keys.get("WhatsApp"), Some(&"2"));
+        assert_eq!(keys.get("Slack"), Some(&"3"));
+        assert_eq!(keys.get("Gmail"), None);
     }
 }

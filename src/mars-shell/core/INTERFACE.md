@@ -1440,13 +1440,14 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   what it fetches) only in a core that may act, never a dev core; nothing else in this build (every
   call that acts on an account, MoreHistory and Viewing and MarkRead too, is held back). Always
   NoAutoStart. Topics (row ids are strings; ids of rows that aren't chats or messages start with `#`):
-  - state `inbox.overview {summary, empty, views: [{view, glyph, name, unread, in_all}|null], status_services}`:
-    the peek's header line and empty text, the switcher's lines (null: the divider). `in_all` is
+  - state `inbox.overview {empty, views: [{view, glyph, name, unread, in_all}|null], status_services}`:
+    the peek's empty text, the switcher's lines (null: the divider). `in_all` is
     false for an account hidden from All by `inbox.show_in_all {service, shown}` (answers `{}`).
   - list `inbox.recent`: each connected service's latest 40 chats (the launcher's "Message Asha"),
     asked as it connects and 3 s after ChatChanged/History; rows are the daemon's chat dicts with
     `id: "SERVICE/CHAT"`, `chat` (the daemon's id), `service`; services by name.
-  - list `inbox.chats/peek` (7, the newest first, pinned or not) and `inbox.chats/VIEW[/LIMIT[/MODE]]`
+  - list `inbox.chats/peek[/LIMIT]` (the newest LIMIT first, pinned or not; default 7; a last row
+    `{type: "more"}` when older ones exist) and `inbox.chats/VIEW[/LIMIT[/MODE]]`
     (VIEW `you` | `all` | a service; LIMIT default 80; MODE `archived`, `search/QUERY`, `folder/N`):
     rows `{type: "chat", id: "SERVICE/CHAT", chat, service, …the chat dict…, when, line, count,
     count_shown, dot, for_you, badge?}`, `{type: "heading", text}` (For you's), `{type: "vacancy",
@@ -1510,7 +1511,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `status_post {text, background} | {path, caption}`, `account_add {unit}`, `account_remove
   {name}`, `account_password {service, password}`, `call_start {video}`, `call_answer`,
   `call_hang_up`, `call_mute|camera|share|hand {on}`, `call_react {emoji}`, `call_add {chat}`.
-  `inbox.copy_media {service, chat, message}` is `wl-copy --type MIME` with the file (a video: its `text/uri-list`); `failed` "Couldn't copy it" when it can't. State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_error, dot, word, trail, ask: scan|password|sign_in|signed_out|"", state, qr, steps, hint}], addable: [{unit, name, glyph, tint, sub, adding, error}]}` follows the daemons and the add/remove verbs.
+State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_error, dot, word, trail, ask: scan|password|sign_in|signed_out|"", state, qr, steps, hint}], addable: [{unit, name, glyph, tint, sub, adding, error}]}` follows the daemons and the add/remove verbs.
 - **As built (Gmail, 2026-11-18):** the daemon `org.mars.Inbox.Gmail` (unit `mars-inbox@gmail`).
   `inbox.accounts`: Gmail is addable (`sub` "Sign in with an app password"); its row in State
   "sign-in" has `ask: "sign_in"`, `hint` (the address last used, from PairingCode), `word` "Needs
@@ -1654,6 +1655,39 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   inbox.json `paused_for_dnd`, so a restart still undoes them), and takes the ask and its note
   away. `inbox.pause_toast` is the toast's answer, from notify only. Gate reads: Availability, StatusChoices, EmojiFile; Watch, SetPresence,
   PauseNotifications, SetStatus act.
+- **As built (milestone 3, 2026-11-19):** additions only. Threads in All: the Threads, Activity
+  and Scheduled chats (kinds "threads", "activity", "scheduled") are never listed beyond their
+  account. A chat whose dict has `replies_unread` > 0 (the daemon's unread replies in followed
+  threads, with `replies_ts`, `replies_line`, `replies_parent`) is listed in `inbox.chats/all`,
+  `/you` and `/peek` whatever its kind and is "for you" (`for_you` true in every view); in those
+  three its `count` is unread + replies_unread and it sorts by max(ts, replies_ts), and when
+  replies_ts > ts its row has `thread_line` (`replies_line` as plain text) and `opens {chat,
+  parent: replies_parent, message: ""}`; in the account's own view the row is as before. Order:
+  `~/.local/state/mars/inbox.json` `order` (service names; a dev core keeps it in memory);
+  `inbox.order {services}` -> `{}` (`bad_request` without `services`) puts those first, the
+  ones it leaves out keep their old order after them; accounts never ordered come last, by
+  name. `inbox.overview.views` (and so All's filter), `inbox.accounts.accounts`,
+  `inbox.services`, the bar's tooltip, `inbox.recent` and `status_services` follow it. Each
+  view line has `key` ("`" For you, "1" All, "2".."9" the connected accounts in order, "" past
+  the ninth line) and `creates: [{label, action}]` (Gmail: New mail `new_mail`; Slack: New
+  channel `new_channel`, Browse channels `browse`; [] for the rest, For you and All); `finds` is
+  true for Gmail and Slack (`/find/Q` is FindChats). Accounts rows have the same `key`. Telegram
+  has the status strip (`status_services`); `inbox.status` rows of yours carry `text_posts`
+  (WhatsApp true, Telegram false: hide "Text"), and view lines carry the app's `status_text`. Slack: `inbox.browse {service, query}` ->
+  `{rows: [{chat, name, about, members_line ("42 members", "1 member", ""), private}]}` (Browse,
+  at most 100; a read a dev core answers); acting: `inbox.join {service, chat}` (Join),
+  `inbox.create_channel {service, name, private, about}` -> `{chat}` (CreateChannel;
+  `bad_request` without a name), `inbox.topic {service, chat, name, topic}` (DescribeGroup),
+  `inbox.schedule {service, chat, parent?, text, mentions?, at}` -> `{id}` (ScheduleSend; `at`
+  unix s, `bad_request` unless it is to come), `inbox.reschedule {service, id, at}`
+  (Reschedule; `at` 0 or past sends it now), `inbox.huddle {service, chat}` -> `{link}`
+  (HuddleLink, then `spawn.open`), each -> `{result}` unless named. `inbox.chat/SVC/CHAT` has
+  `huddle` (follows ChatChanged; rows carry the chat's own `huddle`) and `schedules` (the app can
+  schedule: Slack). Edit and Delete with chat
+  `~scheduled` act on a scheduled message as the daemon does. Rows of a listed-elsewhere conversation with `scheduled` have `goes`
+  ("Sends today at 18:00", "Sends tomorrow at 09:00", "Sends Friday at 09:00", "Sends 3 Dec at
+  09:00"; a time already gone by a day or more says its date). Gate: Browse reads; Join, CreateChannel, DescribeGroup, ScheduleSend, Reschedule,
+  HuddleLink act.
 
 ### 3.25 `setup`
 - State `setup {state: "idle"|"running"|"paused"|"done"|"problems", title, text, clock: s,

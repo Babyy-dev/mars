@@ -16,12 +16,14 @@ use crate::options;
 const HIDDEN_IN_ALL: &str = "hidden_in_all";
 const PAUSE_WITH_DND: &str = "pause_with_dnd";
 const PAUSED_FOR_DND: &str = "paused_for_dnd";
+const ORDER: &str = "order";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Saved {
     pub hidden_in_all: BTreeSet<String>,
     pub pause_with_dnd: BTreeMap<String, bool>,
     pub paused_for_dnd: BTreeMap<String, Ours>,
+    pub order: Vec<String>,
 }
 
 fn saved_file() -> PathBuf {
@@ -42,22 +44,26 @@ fn object<'a>(saved: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, 
         .flatten()
 }
 
+fn names<'a>(saved: &'a Value, key: &str) -> impl Iterator<Item = String> + 'a {
+    saved
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(String::from)
+}
+
 fn parsed(saved: &Value) -> Saved {
     Saved {
-        hidden_in_all: saved
-            .get(HIDDEN_IN_ALL)
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(String::from)
-            .collect(),
+        hidden_in_all: names(saved, HIDDEN_IN_ALL).collect(),
         pause_with_dnd: object(saved, PAUSE_WITH_DND)
             .filter_map(|(service, pause)| Some((service.clone(), pause.as_bool()?)))
             .collect(),
         paused_for_dnd: object(saved, PAUSED_FOR_DND)
             .filter_map(|(service, ours)| Some((service.clone(), ours_of(ours)?)))
             .collect(),
+        order: names(saved, ORDER).collect(),
     }
 }
 
@@ -91,7 +97,8 @@ fn written(saved: &Saved) -> Value {
             (service.clone(), ours)
         })
         .collect();
-    json!({HIDDEN_IN_ALL: saved.hidden_in_all, PAUSE_WITH_DND: pauses, PAUSED_FOR_DND: paused})
+    json!({HIDDEN_IN_ALL: saved.hidden_in_all, PAUSE_WITH_DND: pauses, PAUSED_FOR_DND: paused,
+           ORDER: saved.order})
 }
 
 async fn save(file: &Path, saved: &Saved, serial: u64) -> io::Result<()> {
@@ -136,6 +143,7 @@ impl Reader {
             hidden_in_all: self.hidden_in_all.clone(),
             pause_with_dnd: self.pauses.remembered.clone(),
             paused_for_dnd: self.pauses.ours.clone(),
+            order: self.order.clone(),
         }));
     }
 }
@@ -157,6 +165,7 @@ mod tests {
                     given_up: false,
                 },
             )]),
+            order: vec!["Slack".into(), "WhatsApp".into()],
         };
         assert_eq!(parsed(&written(&saved)), saved);
         let before_pauses = json!({"hidden_in_all": ["Telegram"]});
@@ -164,5 +173,6 @@ mod tests {
             parsed(&before_pauses).hidden_in_all,
             BTreeSet::from(["Telegram".to_string()])
         );
+        assert!(parsed(&before_pauses).order.is_empty());
     }
 }

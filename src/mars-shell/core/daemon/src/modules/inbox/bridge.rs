@@ -38,7 +38,7 @@ pub(super) enum BridgeError {
 pub(super) const PATH: &str = "/org/mars/Inbox";
 pub(super) const IFACE: &str = "org.mars.Inbox1";
 
-const READ: [&str; 23] = [
+const READ: [&str; 24] = [
     "ListChats",
     "ListArchived",
     "Members",
@@ -62,6 +62,7 @@ const READ: [&str; 23] = [
     "Availability",
     "StatusChoices",
     "EmojiFile",
+    "Browse",
 ];
 pub(super) fn gate(method: &str, acting: Result<(), CmdError>) -> Result<(), CmdError> {
     if READ.contains(&method) {
@@ -315,6 +316,43 @@ async fn workspace_call_json(
             json!(call::<_, Vec<(String, String, String, i64)>>(conn, bus, method, &()).await?)
         }
         "EmojiFile" => json!(call::<_, String>(conn, bus, method, &(text(0)?,)).await?),
+        other => return channel_call_json(conn, bus, other, args).await,
+    })
+}
+
+async fn channel_call_json(
+    conn: &Connection,
+    bus: &str,
+    method: &str,
+    args: &[Value],
+) -> Result<Value, BridgeError> {
+    let text = |i| arg_str(args, i);
+    let time = |i| arg_i64(args, i);
+    Ok(match method {
+        "Browse" => {
+            dicts_json(&call::<_, Dicts>(conn, bus, method, &(text(0)?, arg_u32(args, 1)?)).await?)
+        }
+        "CreateChannel" => {
+            let channel = (text(0)?, arg_bool(args, 1)?, text(2)?);
+            json!(call::<_, String>(conn, bus, method, &channel).await?)
+        }
+        "ScheduleSend" => {
+            let scheduled = (text(0)?, text(1)?, text(2)?, time(3)?);
+            json!(call::<_, String>(conn, bus, method, &scheduled).await?)
+        }
+        "HuddleLink" => json!(call::<_, String>(conn, bus, method, &(text(0)?,)).await?),
+        "Join" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?,)).await?;
+            Value::Null
+        }
+        "Reschedule" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?, time(1)?)).await?;
+            Value::Null
+        }
+        "DescribeGroup" => {
+            call::<_, ()>(conn, bus, method, &(text(0)?, text(1)?, text(2)?)).await?;
+            Value::Null
+        }
         other => return acting_call_json(conn, bus, other, args).await,
     })
 }

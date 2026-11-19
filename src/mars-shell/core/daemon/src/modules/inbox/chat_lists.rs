@@ -5,7 +5,7 @@ use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::chats::{self, Chat, ChatList, Item, Shown, Vacancy, key};
-use super::{Reader, Tag, availability, look, now_s};
+use super::{Reader, Tag, availability, look, new_replies, now_s};
 use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
@@ -25,7 +25,9 @@ pub(super) enum WindowFilter {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Spec {
-    Peek,
+    Peek {
+        limit: u32,
+    },
     Window {
         view: String,
         limit: u32,
@@ -36,13 +38,19 @@ pub(super) enum Spec {
 impl Spec {
     fn parse(args: &[String]) -> Option<Spec> {
         let view = args.first()?.clone();
-        if view == "peek" && args.len() == 1 {
-            return Some(Spec::Peek);
-        }
-        let limit = match args.get(1) {
-            Some(n) => n.parse().ok().filter(|n| *n > 0)?,
-            None => WINDOW_PAGE,
+        let limit_or = |unsaid: u32| match args.get(1) {
+            Some(n) => n.parse().ok().filter(|n| *n > 0),
+            None => Some(unsaid),
         };
+        if view == "peek" {
+            return match args.len() {
+                1 | 2 => Some(Spec::Peek {
+                    limit: limit_or(PEEK_ROWS)?,
+                }),
+                _ => None,
+            };
+        }
+        let limit = limit_or(WINDOW_PAGE)?;
         let rest = args
             .get(3..)
             .filter(|rest| !rest.is_empty())
@@ -73,7 +81,7 @@ impl Spec {
 
     fn mixes_accounts(&self) -> bool {
         match self {
-            Spec::Peek => true,
+            Spec::Peek { .. } => true,
             Spec::Window { view, filter, .. } => {
                 !is_account(view) && *filter == WindowFilter::Everything
             }
@@ -82,8 +90,7 @@ impl Spec {
 
     fn limit(&self) -> u32 {
         match self {
-            Spec::Peek => PEEK_ROWS,
-            Spec::Window { limit, .. } => *limit,
+            Spec::Peek { limit } | Spec::Window { limit, .. } => *limit,
         }
     }
 }
@@ -109,7 +116,7 @@ struct Filled {
 impl ChatsView {
     fn new(spec: Spec) -> ChatsView {
         let list = match spec {
-            Spec::Peek => ChatList::newest_first(PEEK_ROWS as usize),
+            Spec::Peek { limit } => ChatList::newest_first(limit as usize),
             Spec::Window { .. } => ChatList::pinned_first(),
         };
         ChatsView {
@@ -159,14 +166,14 @@ impl Reader {
         v.full = false;
         v.asking = asking;
         let services: Vec<String> = match &v.spec {
-            Spec::Peek => connected.clone(),
+            Spec::Peek { .. } => connected.clone(),
             Spec::Window { view, .. } => connected
                 .iter()
                 .filter(|s| chats::view_includes(view, s, &self.hidden_in_all))
                 .cloned()
                 .collect(),
         };
-        if v.spec == Spec::Peek {
+        if matches!(v.spec, Spec::Peek { .. }) {
             v.listed = connected.into_iter().collect();
         }
         v.pending = services.len();
@@ -221,12 +228,13 @@ impl Reader {
         };
         if v.spec.mixes_accounts() {
             v.gathered.retain(look::shown_beyond_its_account);
+            v.gathered.iter_mut().for_each(new_replies::dress);
         }
         let filled = match &v.spec {
-            Spec::Peek => {
+            Spec::Peek { limit } => {
                 v.list.show(Shown::Flat(chats::peek_sort(&v.gathered)));
                 Filled {
-                    more: false,
+                    more: v.full || v.gathered.len() > *limit as usize,
                     badges: true,
                     vacancy: None,
                 }
@@ -282,7 +290,7 @@ impl Reader {
             }
         }
         match &v.spec {
-            Spec::Peek => {
+            Spec::Peek { .. } => {
                 if rows.is_empty() {
                     rows.push(json!({"id": "#vacancy", "type": "vacancy", "text": chats::why_empty(&self.services())}));
                 }
@@ -291,10 +299,10 @@ impl Reader {
                 if let Some(vacancy) = filled.vacancy.as_ref().filter(|v| v.shown) {
                     rows.push(json!({"id": "#vacancy", "type": "vacancy", "text": vacancy.text}));
                 }
-                if filled.more {
-                    rows.push(json!({"id": "#more", "type": "more"}));
-                }
             }
+        }
+        if filled.more {
+            rows.push(json!({"id": "#more", "type": "more"}));
         }
         self.ctx.list(topic, rows);
     }
@@ -328,9 +336,15 @@ impl Reader {
                 if v.list.has(&k) {
                     self.load(&topic);
                 }
-            } else if v.spec != Spec::Peek {
-                self.window_chat_changed(&topic, chat);
-            } else if truthy(chat.get("archived")) || !v.list.update(chat.clone()) {
+                continue;
+            }
+            let mut listed = chat.clone();
+            if v.spec.mixes_accounts() {
+                new_replies::dress(&mut listed);
+            }
+            if !matches!(v.spec, Spec::Peek { .. }) {
+                self.window_chat_changed(&topic, &listed);
+            } else if truthy(listed.get("archived")) || !v.list.update(listed) {
                 self.load(&topic);
             } else {
                 self.publish_view(&topic);
@@ -384,7 +398,7 @@ impl Reader {
 
 fn chats_call(spec: &Spec) -> (&'static str, Vec<Value>) {
     match spec {
-        Spec::Peek => ("ListChats", vec![PEEK_ROWS.into(), "".into()]),
+        Spec::Peek { limit } => ("ListChats", vec![(*limit).into(), "".into()]),
         Spec::Window { limit, filter, .. } => match filter {
             WindowFilter::Archived => ("ListArchived", vec![(*limit).into()]),
             WindowFilter::Folder(folder) => ("ListFolder", vec![(*folder).into(), (*limit).into()]),

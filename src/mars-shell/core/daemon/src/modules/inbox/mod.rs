@@ -4,6 +4,7 @@ mod acting;
 mod availability;
 mod bridge;
 mod bubble;
+mod channel_acts;
 mod chat_acts;
 mod chat_lists;
 mod chat_marks;
@@ -11,7 +12,6 @@ mod chats;
 mod chooser;
 mod commands;
 mod conversations;
-mod copy;
 mod daemons;
 mod elsewhere;
 mod hidden_in_all;
@@ -21,6 +21,8 @@ mod mail_acts;
 mod markup;
 mod me;
 mod message_acts;
+mod new_replies;
+mod order;
 mod pause_ask;
 mod pauses;
 mod places;
@@ -220,6 +222,7 @@ struct Reader {
     typing: BTreeMap<ChatKey, typing::Typing>,
     pending: account_rows::Pending,
     hidden_in_all: BTreeSet<String>,
+    order: Vec<String>,
     watching: watching::Watching,
     own: me::OwnStatus,
     pauses: pauses::Pauses,
@@ -258,6 +261,7 @@ impl Reader {
             typing: BTreeMap::new(),
             pending: account_rows::Pending::default(),
             hidden_in_all: saved.hidden_in_all,
+            order: saved.order,
             watching: watching::Watching::default(),
             own: me::OwnStatus::default(),
             pauses,

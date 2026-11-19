@@ -410,10 +410,11 @@ fn words(text: &str, mentions: &Names, marks: Marks, first: bool) -> String {
                 write!(out, "<a href=\"mention:{index}\"><b>{sign}{name}</b></a>")
                     .expect("writing to a String can't fail");
             }
-            Named::Link { words, address } => {
+            Named::Link { words, address } if super::bubble::linkable(address) => {
                 write!(out, "<a href=\"{address}\">{words}</a>")
                     .expect("writing to a String can't fail");
             }
+            Named::Link { words, .. } => out.push_str(words),
             Named::Emoji { picture } => {
                 write!(
                     out,

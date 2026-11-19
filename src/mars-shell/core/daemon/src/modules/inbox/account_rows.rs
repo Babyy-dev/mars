@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 
 use super::accounts::{KNOWN, KnownApp, free_unit, known_app, unit_id};
-use super::chats::CONNECTED;
+use super::chats::{self, CONNECTED};
 use super::view::Service;
 use super::{Ev, Reader, look, markup, workspaces};
 use crate::util::send_if_listening;
@@ -164,8 +164,17 @@ impl Reader {
         let services = self.services();
         let state = if binary().exists() {
             let taken: BTreeSet<String> = services.iter().map(|s| unit_id(&s.name)).collect();
+            let keys = chats::shortcuts(&services, &self.hidden_in_all);
+            let accounts: Vec<Value> = services
+                .iter()
+                .map(|s| {
+                    let mut row = self.account_row(s);
+                    row["key"] = keys.get(&s.name).copied().unwrap_or_default().into();
+                    row
+                })
+                .collect();
             json!({"installed": true,
-                   "accounts": services.iter().map(|s| self.account_row(s)).collect::<Vec<_>>(),
+                   "accounts": accounts,
                    "addable": KNOWN.iter()
                        .map(|known| self.addable_row(&free_unit(known.name, &taken), known))
                        .collect::<Vec<_>>()})

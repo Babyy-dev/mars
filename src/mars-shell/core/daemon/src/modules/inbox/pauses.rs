@@ -142,6 +142,9 @@ impl Reader {
     }
 
     pub(super) fn pause_for_dnd(&mut self, service: &str) {
+        if self.paused_until(service).is_some_and(|until| until > now_s()) {
+            return;
+        }
         self.tell_pause(service, PAUSED_FOR_MINUTES);
         self.pauses
             .ours
@@ -290,6 +293,8 @@ impl Reader {
         self.pauses.forget(service);
         self.watching.forget(service);
         self.own.forget(service);
+        self.forget_place(service);
+        self.hidden_in_all.remove(service);
         self.remember();
     }
 }

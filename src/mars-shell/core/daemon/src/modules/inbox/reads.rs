@@ -297,6 +297,14 @@ fn starred_rows(
         .collect()
 }
 
+fn quoted_name(name: &str) -> String {
+    if !name.contains([',', ';', ':', '<', '>', '@', '(', ')', '[', ']', '\\', '"']) {
+        return name.to_string();
+    }
+    let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
 fn people_rows(answer: &Value) -> Value {
     let people = answer
         .as_array()
@@ -308,7 +316,7 @@ fn people_rows(answer: &Value) -> Value {
             let line = if name.is_empty() || name == address {
                 address.to_string()
             } else {
-                format!("{name} <{address}>")
+                format!("{} <{address}>", quoted_name(name))
             };
             Some(json!({"name": name, "address": address, "line": line}))
         })
@@ -316,9 +324,9 @@ fn people_rows(answer: &Value) -> Value {
     Value::Array(people.collect())
 }
 
-struct ReadCall {
-    method: &'static str,
-    args: Vec<Value>,
+pub(super) struct ReadCall {
+    pub method: &'static str,
+    pub args: Vec<Value>,
 }
 
 pub(super) fn failed(why: &BridgeError) -> CmdError {
@@ -340,7 +348,7 @@ impl Reader {
         }
     }
 
-    fn answer_shaped<F>(&self, reply: Reply, service: &str, call: ReadCall, shape: F)
+    pub(super) fn answer_shaped<F>(&self, reply: Reply, service: &str, call: ReadCall, shape: F)
     where
         F: FnOnce(Value) -> Value + Send + 'static,
     {

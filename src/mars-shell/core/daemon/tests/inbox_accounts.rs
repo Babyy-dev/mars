@@ -7,15 +7,14 @@ pub mod common;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use common::Core;
 use common::demo::{Follow, Setup};
-use common::{Core, LONG_WAIT, eventually};
 use mars_core_proto::Role;
 use serde_json::{Value, json};
 
 const ACCOUNTS: &str = "inbox.accounts";
-const THREAD: &str = "inbox.thread/Demo/asha@demo";
 
 struct Sandbox {
     dir: PathBuf,
@@ -31,10 +30,6 @@ impl Sandbox {
         fs::write(dir.join("home/.local/bin/mars-inbox"), "").unwrap();
         let sandbox = Sandbox { dir };
         sandbox.fake("systemctl", "echo \"$@\" >> \"$D/systemctl.log\"\n[ -e \"$D/fail\" ] && [ \"$2\" = enable ] && exit 1\nexit 0");
-        sandbox.fake(
-            "wl-copy",
-            "echo \"$@\" > \"$D/wl-copy.args\"\ncat > \"$D/wl-copy.input\"",
-        );
         sandbox
     }
 
@@ -185,49 +180,4 @@ fn the_accounts_page_follows_and_acts() {
     the_page_follows_the_daemons(&mut ui, &setup);
     adding_runs_systemctl_and_a_failure_is_said(&mut ui, &sandbox);
     removing_disables_the_unit(&mut ui, &sandbox);
-}
-
-fn waited(path: &Path) -> String {
-    eventually(LONG_WAIT, || path.exists());
-    fs::read_to_string(path).unwrap()
-}
-
-#[test]
-fn copy_media_puts_the_file_on_the_clipboard_with_its_type() {
-    let setup = Setup::start();
-    let sandbox = Sandbox::new("copy");
-    let core = sandbox.core(&setup);
-    let mut ui = Follow::new(&core, Role::Ui, &[THREAD]);
-    ui.until(10, "photo fetched", |f| {
-        f.row(THREAD, "m4")["media"]
-            .as_str()
-            .is_some_and(|p| p.ends_with("mars-inbox-demo-status.png"))
-    });
-    let path = ui.row(THREAD, "m4")["media"].as_str().unwrap().to_string();
-    let copied = ui
-        .client
-        .call(
-            "inbox.copy_media",
-            json!({"service": "Demo", "chat": "asha@demo", "message": "m4"}),
-        )
-        .unwrap()
-        .unwrap();
-    assert_eq!(copied, json!({}));
-    assert_eq!(
-        waited(&sandbox.dir.join("wl-copy.args")).trim(),
-        "--type image/png"
-    );
-    assert_eq!(
-        fs::read(sandbox.dir.join("wl-copy.input")).unwrap(),
-        fs::read(path).unwrap()
-    );
-    let none = ui
-        .client
-        .call(
-            "inbox.copy_media",
-            json!({"service": "Demo", "chat": "asha@demo", "message": "nope"}),
-        )
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(none.code, "not_found");
 }

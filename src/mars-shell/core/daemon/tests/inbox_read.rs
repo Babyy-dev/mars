@@ -37,6 +37,7 @@ const CHAT: &str = "inbox.chat/Demo/asha@demo";
 
 const STATUS_LOAD_SETTLE: Duration = Duration::from_millis(300);
 const FETCH_WOULD_HAVE_COME: Duration = Duration::from_millis(500);
+const PEEK_OF_TWO: &str = "inbox.chats/peek/2";
 const PEEK_ORDER: [&str; 4] = [
     "Demo/asha@demo",
     "Demo/trek@demo",
@@ -72,7 +73,14 @@ fn check_chat_lists(ui: &mut Follow) {
         "\n1 other chats have something unread, in All."
     );
     ui.until(10, "all", |f| f.ids("inbox.chats/all/80") == PEEK_ORDER);
-    assert_eq!(ui.get("inbox.overview")["summary"], "2 unread · Demo");
+}
+
+fn check_peek_says_when_more_exist(ui: &mut Follow) {
+    ui.client.sub(&[PEEK_OF_TWO]).unwrap().unwrap();
+    ui.until(5, "the peek's two newest", |f| {
+        f.ids(PEEK_OF_TWO) == [PEEK_ORDER[0], PEEK_ORDER[1], "#more"]
+    });
+    ui.client.unsub(&[PEEK_OF_TWO]).unwrap();
 }
 
 fn check_search_and_archive(ui: &mut Follow) {
@@ -187,6 +195,11 @@ fn check_status(ui: &mut Follow, setup: &Setup) -> zbus::Connection {
         (json!("Asha R."), json!(true), json!("Asha"))
     );
     assert_eq!(ui.row("inbox.status", "WhatsApp/bo@x")["muted"], true);
+    assert_eq!(ui.row("inbox.status", "WhatsApp/")["text_posts"], true);
+    assert_eq!(
+        ui.row("inbox.status", "WhatsApp/asha@x").get("text_posts"),
+        None
+    );
     assert!(
         ui.row("inbox.status", "WhatsApp/")["tooltip"]
             .as_str()
@@ -259,6 +272,7 @@ fn chats_threads_and_status_from_the_demo_daemon_read_only() {
         ],
     );
     check_chat_lists(&mut ui);
+    check_peek_says_when_more_exist(&mut ui);
     check_search_and_archive(&mut ui);
     check_conversation(&mut ui);
     check_demo_signals(&mut ui, &setup);

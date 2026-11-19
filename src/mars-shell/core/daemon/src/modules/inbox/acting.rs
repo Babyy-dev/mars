@@ -5,7 +5,7 @@ use super::chats::ChatKey;
 use super::commands::{arg, arg_key};
 use super::status::PosterKey;
 use super::thread::{Fetched, Outgoing, Words};
-use super::{Ev, Reader, chat_acts, mail_acts, message_acts, now_s};
+use super::{Ev, Reader, channel_acts, chat_acts, mail_acts, message_acts, now_s};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::send_if_listening;
 
@@ -13,7 +13,7 @@ pub(super) enum Acted {
     Sent { key: ChatKey, mine: Option<String> },
     StatusMuted { poster: PosterKey, muted: bool },
     Fetched(FetchAsked),
-    Opened,
+    Opened(&'static str),
     Named(&'static str),
     Drafted(&'static str),
     Done,
@@ -69,7 +69,12 @@ impl Request {
     }
 
     pub(super) fn opened(mut self) -> Request {
-        self.acted = Acted::Opened;
+        self.acted = Acted::Opened("path");
+        self
+    }
+
+    pub(super) fn opened_link(mut self) -> Request {
+        self.acted = Acted::Opened("link");
         self
     }
 
@@ -88,7 +93,6 @@ impl Reader {
             "inbox.drop_unsent" => return self.drop_unsent(cmd),
             "inbox.typing" => return self.typing(cmd),
             "inbox.choose_file" | "inbox.pick_file" => return self.choose_file(cmd),
-            "inbox.copy_media" => return self.copy_media(cmd),
             "inbox.account_add" | "inbox.account_remove" => return self.account(cmd),
             _ => {}
         }
@@ -120,6 +124,7 @@ impl Reader {
             }
             verb => message_acts::request(cmd)
                 .or_else(|| chat_acts::request(cmd, now_s()))
+                .or_else(|| channel_acts::request(cmd, now_s()))
                 .or_else(|| mail_acts::request(cmd))
                 .unwrap_or_else(|| {
                     Err(CmdError::unavailable(format!(
@@ -331,8 +336,8 @@ impl Reader {
                 answered_as = "path";
                 self.fetch_answered(&asked, &answer);
             }
-            Acted::Opened => {
-                answered_as = "path";
+            Acted::Opened(name) => {
+                answered_as = name;
                 if let Ok(Value::String(path)) = &answer {
                     self.open_file(path);
                 }

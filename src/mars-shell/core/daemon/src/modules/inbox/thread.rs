@@ -21,7 +21,7 @@ const PICTURES: [&str; 3] = ["image", "video", "sticker"];
 const FETCHING: &str = "Fetching…";
 const NOTHING_YET: &str = "0%";
 const MAIL: &str = "mail";
-const FIELDS_FOLLOWING_THE_CHAT: [&str; 2] = ["labels", "draft"];
+const FIELDS_FOLLOWING_THE_CHAT: [&str; 3] = ["labels", "draft", "huddle"];
 
 pub(super) type Msg = Map<String, Value>;
 
@@ -888,15 +888,6 @@ impl Thread {
         self.bubbles.get(id).map(|b| kind(&b.msg))
     }
 
-    pub(super) fn media_file(&self, id: &str) -> Option<(String, String)> {
-        let msg = &self.bubbles.get(id)?.msg;
-        let path = msg
-            .get("media")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())?;
-        Some((kind(msg).to_string(), path.to_string()))
-    }
-
     fn shown_fields(&self, m: &Msg) -> Msg {
         shown_of(&self.chat, &self.account, m, &self.tz)
     }
@@ -1186,7 +1177,7 @@ impl Thread {
                 replies_rows::in_chat_rich(parent).into(),
             );
         }
-        elsewhere::dress(&mut row, &b.msg);
+        elsewhere::dress(&mut row, &b.msg, now, &self.tz);
         availability::dress_sender(&mut row, &b.msg);
         if let Some(members) = &b.album_members {
             let grid: Vec<Value> = members

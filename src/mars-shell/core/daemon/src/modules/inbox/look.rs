@@ -186,6 +186,25 @@ pub(super) enum Writes {
     Mail,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Create {
+    pub label: &'static str,
+    pub action: &'static str,
+}
+
+const NEW_MAIL: Create = Create {
+    label: "New mail",
+    action: "new_mail",
+};
+const NEW_CHANNEL: Create = Create {
+    label: "New channel",
+    action: "new_channel",
+};
+const BROWSE_CHANNELS: Create = Create {
+    label: "Browse channels",
+    action: "browse",
+};
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each flag is one thing an app can do, independent of the others"
@@ -195,12 +214,16 @@ pub(super) struct App {
     pub glyph: &'static str,
     pub tint: &'static str,
     pub status: bool,
+    pub status_text: bool,
     pub calls: bool,
     pub groups_for_you: bool,
     pub writes: Writes,
     pub replies: bool,
     pub availability: bool,
     pub pauses: bool,
+    pub schedules: bool,
+    pub finds: bool,
+    pub creates: &'static [Create],
 }
 
 const APPS: [App; 4] = [
@@ -209,48 +232,64 @@ const APPS: [App; 4] = [
         glyph: "\u{F05A3}",
         tint: "green",
         status: true,
+        status_text: true,
         calls: true,
         groups_for_you: true,
         writes: Writes::Chats,
         replies: false,
         availability: false,
         pauses: false,
+        schedules: false,
+        finds: false,
+        creates: &[],
     },
     App {
         name: "Telegram",
         glyph: "\u{F2C6}",
         tint: "accent_alt",
-        status: false,
+        status: true,
+        status_text: false,
         calls: false,
         groups_for_you: false,
         writes: Writes::Chats,
         replies: false,
         availability: false,
         pauses: false,
+        schedules: false,
+        finds: false,
+        creates: &[],
     },
     App {
         name: "Gmail",
         glyph: "\u{F02AB}",
         tint: "orange",
         status: false,
+        status_text: false,
         calls: false,
         groups_for_you: false,
         writes: Writes::Mail,
         replies: false,
         availability: false,
         pauses: false,
+        schedules: false,
+        finds: true,
+        creates: &[NEW_MAIL],
     },
     App {
         name: "Slack",
         glyph: "\u{F04B1}",
         tint: "purple",
         status: false,
+        status_text: false,
         calls: false,
         groups_for_you: false,
         writes: Writes::Chats,
         replies: true,
         availability: true,
         pauses: true,
+        schedules: true,
+        finds: true,
+        creates: &[NEW_CHANNEL, BROWSE_CHANNELS],
     },
 ];
 const UNKNOWN: App = App {
@@ -258,12 +297,16 @@ const UNKNOWN: App = App {
     glyph: "\u{F0361}",
     tint: "fg",
     status: false,
+    status_text: false,
     calls: false,
     groups_for_you: false,
     writes: Writes::Chats,
     replies: false,
     availability: false,
     pauses: false,
+    schedules: false,
+    finds: false,
+    creates: &[],
 };
 pub(super) const GLYPH_FOR_YOU: &str = "\u{F02D1}";
 pub(super) const GLYPH_ALL: &str = "\u{F0361}";
@@ -297,23 +340,34 @@ pub(super) fn is_channel(chat: &Map<String, Value>) -> bool {
     CHANNEL_KINDS.contains(&text(chat, "kind"))
 }
 
+fn is_listed_elsewhere(chat: &Map<String, Value>) -> bool {
+    LISTED_ELSEWHERE_KINDS.contains(&text(chat, "kind"))
+}
+
+pub(super) fn has_new_replies(chat: &Map<String, Value>) -> bool {
+    int(chat.get("replies_unread")) > 0
+}
+
 pub(super) fn shown_beyond_its_account(chat: &Map<String, Value>) -> bool {
-    if !app_of(text(chat, "service")).replies {
+    if is_listed_elsewhere(chat) {
+        return false;
+    }
+    if !app_of(text(chat, "service")).replies || has_new_replies(chat) || !is_channel(chat) {
         return true;
     }
     let unread = int(chat.get("unread")) > 0;
-    if LISTED_ELSEWHERE_KINDS.contains(&text(chat, "kind")) {
-        return unread;
-    }
-    if !is_channel(chat) {
-        return true;
-    }
     for_you(chat) || truthy(chat.get("marked")) || (truthy(chat.get("loud")) && unread)
 }
 
 pub(super) fn for_you(chat: &Map<String, Value>) -> bool {
     let t = |k: &str| truthy(chat.get(k));
-    if t("archived") || !(t("unread") || t("marked")) {
+    if t("archived") {
+        return false;
+    }
+    if has_new_replies(chat) {
+        return true;
+    }
+    if !(t("unread") || t("marked")) {
         return false;
     }
     if t("mentioned") {
@@ -372,5 +426,18 @@ mod goldens {
             }
         }
         assert_eq!((texts, times, chats), (2556, 5160, 600));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn telegram_has_stories_but_no_text_posts() {
+        let (whatsapp, telegram) = (app_of("WhatsApp"), app_of("Telegram2"));
+        assert!(whatsapp.status && whatsapp.status_text);
+        assert!(telegram.status && !telegram.status_text);
+        assert!(!app_of("Slack").status && !app_of("Gmail").status_text);
     }
 }

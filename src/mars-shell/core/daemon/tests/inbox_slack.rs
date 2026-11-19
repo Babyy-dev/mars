@@ -303,7 +303,7 @@ fn chat_ids(ui: &Follow, topic: &str) -> Vec<String> {
 fn busy_channels_stay_out_of_all(ui: &mut Follow) {
     ui.client.sub(&[ALL, OWN_VIEW]).unwrap().unwrap();
     ui.until(10, "both lists", |f| {
-        chat_ids(f, ALL).len() >= 7 && chat_ids(f, OWN_VIEW).len() == 8
+        chat_ids(f, ALL).len() >= 6 && chat_ids(f, OWN_VIEW).len() == 9
     });
     let design = ui
         .get(ALL)
@@ -329,27 +329,17 @@ fn busy_channels_stay_out_of_all(ui: &mut Follow) {
         all,
         [
             "Slack/C0DESIGN",
+            "Slack/C0GENERAL",
             "Slack/D0ASHA",
             "Slack/D0RAVI",
             "Slack/G0LEADS",
-            "Slack/G0MPIM",
-            "Slack/~activity",
-            "Slack/~threads"
+            "Slack/G0MPIM"
         ]
     );
     assert_eq!(
         &chat_ids(ui, OWN_VIEW)[..2],
         ["Slack/~threads", "Slack/~activity"]
     );
-    ok(
-        ui,
-        "inbox.mark_read",
-        json!({"service": "Slack", "chat": "~threads"}),
-    );
-    ui.until(5, "read threads leave All", |f| {
-        !chat_ids(f, ALL).contains(&"Slack/~threads".to_string())
-    });
-    assert!(chat_ids(ui, OWN_VIEW).contains(&"Slack/~threads".to_string()));
     ui.client.unsub(&[ALL, OWN_VIEW]).unwrap();
 }
 

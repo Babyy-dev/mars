@@ -164,6 +164,13 @@ pub(super) fn href(url: &str) -> String {
     }
 }
 
+pub(super) fn linkable(url: &str) -> bool {
+    let lowered = url.trim_start().to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lowered.starts_with(scheme))
+}
+
 fn mime_comment(mime: &str) -> String {
     let path = format!("{MIME_DIR}/{mime}.xml");
     let comment = fs::read_to_string(path).ok().and_then(|xml| {
@@ -433,7 +440,10 @@ fn link_fields(m: &Map<String, Value>, out: &mut Map<String, Value>) {
     let url = text(m, "url");
     if !url.is_empty() {
         out.insert("site".into(), site(url).into());
-        out.insert("href".into(), href(url).into());
+        let link = href(url);
+        if linkable(&link) {
+            out.insert("href".into(), link.into());
+        }
     }
 }
 
