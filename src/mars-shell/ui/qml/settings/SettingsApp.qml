@@ -15,6 +15,7 @@ AppWindow {
     readonly property bool trying: page !== null && page.trying
     readonly property var sections: [
         { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
+        { key: "fonts", name: "Fonts", glyph: Tokens.glyphFont, heading: "Look & Feel", page: fontsPage },
         { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
@@ -44,6 +45,11 @@ AppWindow {
             schemes: app.schemes
             recolourCollections: schemesTopic.data.recolour ?? []
         }
+    }
+
+    Component {
+        id: fontsPage
+        FontsPage {}
     }
 
     Component {

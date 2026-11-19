@@ -88,6 +88,25 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   spins until core answers, and a newer preview takes over (core plays only the latest).
 - The system sounds' two volumes (Notifications, System) live in the Sound panel, not here.
 
+## Fonts
+
+- A pick applies and saves at once through core (`fonts.set`, `fonts.choose`), as Sounds' do; a dev
+  core answers `denied`. The header spins when `fonts.busy` is that kind and the pick came from
+  elsewhere.
+- A row (`FontRow`) loads its catalog `preview` URL with `FontLoader` straight from the network
+  into the Settings process's memory (no disk cache is set, nothing is written), only once the row
+  comes within `fontSeenAhead` of view. Settings exits when its window closes, so the fonts go with
+  it. This is the one place the UI fetches from the network: the bytes are only for display, and a
+  fetch in core would have to write a file to hand them over.
+- `Tokens.fontText` / `fontMono` follow the `fonts` topic; an applied `file` is loaded with a
+  `FontLoader` because a font installed after the process started is unknown to Qt's fontconfig
+  snapshot. Icon glyphs use `Tokens.fontGlyph`, which never follows the topic: a coding font
+  without Nerd glyphs would otherwise turn every icon into a fallback. Mono text (digits,
+  workspace numbers, `minor` captions, mono fields, the preview desk's code) follows the coding
+  font. Workspace labels mix digits and Nerd glyphs (home, other), so the bar strip and the
+  overview's card labels pick per label (`Tokens.isGlyph`: a Private Use Area first character):
+  Qt's fallback for a glyph missing from a loaded coding font picked a far smaller icon.
+
 ## Camera
 
 - Everything goes through core's `camera` topic and commands (core/INTERFACE.md); a dev core
