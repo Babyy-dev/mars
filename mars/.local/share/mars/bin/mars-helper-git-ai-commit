@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # mars-helper-git-ai-commit — AI-powered backdated git commits (one file per commit)
+# learn: Git: One commit per changed file, written by a local model, dated across a span
+#   gcai FROM [TO]   spread the commits from FROM minutes ago to TO (default: now)
 
 set -euo pipefail
 

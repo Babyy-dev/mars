@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Dictation: hold the Copilot key and talk; let go and the text is typed where you are.
-#   mars-dictate start|stop|cancel   key down / key up / Esc (hypr bindings/dictate.lua; Esc is bound by the daemon)
-#   mars-dictate again               type the last dictation again (Ctrl + the key)
-#   mars-dictate learn               the selected words fix the last dictation: learn them (Ctrl+Alt + the key)
-#   mars-dictate settings [TAB]      the Dictation window: history, words, snippets, settings
-#   mars-dictate daemon              the daemon (mars-dictate.service)
-#   mars-dictate file WAV...         transcribe and clean recordings, print what would be typed
-#   mars-dictate cases               run the cleanup test sentences (src/mars-dictate/tests)
+# learn: Dictation: Words, snippets and recordings for dictation
 #   mars-dictate words [add HEARD MEANT | forget HEARD]   the personal word list
 #   mars-dictate snippets [add PHRASE TEXT | forget PHRASE]   say PHRASE on its own, TEXT goes in
+#   mars-dictate settings [TAB]      the Dictation window: history, words, snippets, settings
+#   mars-dictate again               type the last dictation again (Ctrl + the key)
+#   mars-dictate learn               the selected words fix the last dictation: learn them (Ctrl+Alt + the key)
+#   mars-dictate file WAV...         transcribe and clean recordings, print what would be typed
+# Also:
+#   mars-dictate start|stop|cancel   key down / key up / Esc (hypr bindings/dictate.lua; Esc is bound by the daemon)
+#   mars-dictate daemon              the daemon (mars-dictate.service)
+#   mars-dictate cases               run the cleanup test sentences (src/mars-dictate/tests)
 # The code is ~/stow/src/mars-dictate; it runs from the venv its install.sh builds.
 case $1 in
   start | stop | cancel | again | learn)

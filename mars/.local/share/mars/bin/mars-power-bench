@@ -2,8 +2,11 @@
 """Measure what the laptop draws while it does one thing, so a power change can be judged
 by numbers: run it before the change and after, same label, same activity.
 
+learn: Power: Measure what the laptop draws while it does one thing
     mars-power-bench LABEL [SECONDS] [--wait N] [--note TEXT] [--quiet]
-    mars-power-bench --list [LABEL]
+                                       measure for SECONDS (120) after N (10), beside
+                                       the last run with the same label
+    mars-power-bench --list [LABEL]    the runs so far
 
 It waits N seconds (default 10: time to take your hands off, or start the video), then
 samples for SECONDS (default 120) and prints the averages next to the last run with the

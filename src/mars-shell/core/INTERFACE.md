@@ -618,6 +618,10 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
   `settings.close` on the `settings.events` channel.
+- `settings.commands {}` → `{groups: [{name, commands: [{name, summary, runs, usages: [{usage,
+  description}]}]}]}`, reading: the terminal commands for the Learn > Commands page, read each
+  time from the scripts in `$XDG_DATA_HOME/mars/bin` and the aliases in
+  `~/.oh-my-zsh/custom/*.zsh` (modules/CONTEXT.md, "settings").
 
 ### 3.1c `sounds` (2026-11-18)
 - State `sounds.catalog {events: [s], themes: [{id, name, sounds: [s]}]}` (the repo's

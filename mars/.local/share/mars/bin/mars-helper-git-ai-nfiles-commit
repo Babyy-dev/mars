@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # mars-helper-git-ai-nfiles-commit — AI-powered backdated git commits (N files per commit)
-# Alias: gcain
-# Usage: gcain N FROM [TO]
+# learn: Git: Commits of up to N nearby files, written by a local model, dated across a span
+#   gcain N FROM [TO]   up to N files a commit, from FROM minutes ago to TO (default: now)
+# Where:
 #   N     : max number of files per commit (grouped by folder structure)
 #   FROM  : minutes ago — start of time range (further in the past)
 #   TO    : minutes ago — end of time range (closer to now; default 0 = now)

@@ -1,3 +1,4 @@
+mod commands;
 mod watched;
 
 use std::path::PathBuf;
@@ -91,6 +92,7 @@ impl Window {
             "settings.close" => Wanted::Close,
             "settings.toggle" => Wanted::Toggle,
             "settings.save" | "settings.revert" => return ctx.hub.forward("theme", cmd),
+            "settings.commands" => return answer_commands(ctx, cmd),
             verb => {
                 let error = CmdError::unknown(format!("no command {verb}"));
                 return cmd.reply.err(error);
@@ -142,6 +144,16 @@ impl Window {
         self.watched = Some(Watched::Child(child));
         Ok(())
     }
+}
+
+fn answer_commands(ctx: &Ctx, cmd: Cmd) {
+    ctx.spawn(async move {
+        let answer = commands::read()
+            .await
+            .map(|groups| json!({ "groups": groups }))
+            .map_err(|error| CmdError::new("failed", format!("commands: {error}")));
+        cmd.reply.send(answer);
+    });
 }
 
 fn lock_path(ctx: &Ctx) -> PathBuf {

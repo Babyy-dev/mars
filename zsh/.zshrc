@@ -140,8 +140,6 @@ export PATH="$HOME/.local/share/mars/bin:$PATH"
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
-alias update=mars-update  # pull ~/stow, upgrade the system, run setup.sh
-
 export PATH="$HOME/.local/bin:$PATH"
 
 #cargo

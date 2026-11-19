@@ -3,7 +3,9 @@
 # mars-ui.service) or the Python one it replaced (src/mars-legacy: mars-legacy.service),
 # the way back while the new one settles in. One at a time: they hold the same socket
 # (keys, scripts), the notification name, the polkit agent, the bar and the Inbox's call card.
+# learn: Shell: Switch between the shell and the legacy Python one
 #   mars-shell-switch                the other one (SUPER+SHIFT+L); it says so in a pop-up
+# Also:
 #   mars-shell-switch start          the chosen one, the other stopped (setup.sh)
 #   mars-shell-switch is new|legacy  is it the one to run? (the services' ExecCondition, the
 #                                    legacy power and VPN daemons' too)

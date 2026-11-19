@@ -3,7 +3,8 @@
 
 Put it in a game's Steam launch options (Properties > General > Launch options):
 
-  mars-game %command%
+learn: Games: Start a Steam game with Game mode's upscaling and overlay
+  mars-game %command%   in a game's Steam launch options
 
 It reads [game_mode] in ~/.config/mars/settings.toml (the shell's Settings app writes it):
 

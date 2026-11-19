@@ -12,6 +12,9 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
   (both its `check` and `apply` modes).
 - **No hardcoded `/home/u`** or `marsian` paths. Use `~` or `$HOME` in shell, and
   `os.getenv("HOME")` in Hyprland's Lua.
+- **New command people type** (a script in `mars/.local/share/mars/bin`, an alias in
+  `aliases.zsh`) → give it a `learn: GROUP: SUMMARY` line and its usage lines, so Settings >
+  Commands lists it (format: `src/mars-shell/core/daemon/src/modules/CONTEXT.md`, "settings").
 - **Built things** (Hyprland plugins, C helpers) → build them from `setup.sh`, and
   gitignore the outputs.
 - **New stow package** → add `stow -R <pkg>` to `setup.sh`. `-R` prunes links to files

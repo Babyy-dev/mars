@@ -1,12 +1,13 @@
 #!/bin/sh
 # Battery and power: mars-shell's power module (src/mars-shell/core/daemon/src/modules/power),
 # which also keeps the modes, the charge limit, battery saver and the sleep report.
-#   mars-power              toggle the panel (in mars-shell)
-#   mars-power mode NAME    low-power | quiet | balanced | performance
+# learn: Power: Power modes and the charge limit
+#   mars-power              open or close the battery panel
+#   mars-power mode NAME    low-power, quiet, balanced or performance
 #   mars-power limit N      stop charging at N% (50-100, in steps of 5)
 #   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-#   mars-power daemon       the legacy shell's background half (mars-power-daemon.service)
 # With the legacy shell switched on (SUPER+SHIFT+L), the Python one answers instead.
+#   mars-power daemon       the legacy shell's background half (mars-power-daemon.service)
 here="$(dirname "$(readlink -f "$0")")"
 [ $# -eq 0 ] && exec "$here/mars-shell" toggle power
 if [ "$1" = daemon ] || "$here/mars-shell-switch" is legacy; then
@@ -18,7 +19,7 @@ case "$1 $#" in
   "limit 2") call power.limit value="$2" ;;
   "full-once 1") call power.full_once on=true ;;
   *)
-    sed -n '4,7p' "$0" | sed 's/^# *//' >&2
+    sed -n '5,8p' "$0" | sed 's/^# *//' >&2
     exit 2
     ;;
 esac

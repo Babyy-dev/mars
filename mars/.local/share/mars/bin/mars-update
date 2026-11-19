@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bring this machine fully up to date: pull the dotfiles, upgrade the system, run setup.sh.
-#   mars-update     (zsh alias: update)
+# learn: Everyday: Bring everything up to date
+#   update   pull the dotfiles, upgrade the system, then set it up again
 # Run it in a terminal, as yourself. It asks for your password once, up front, then runs
 # without questions (pacman/yay --noconfirm). Each step's output goes to the log below;
 # the terminal shows a spinner with the step's latest line, then a summary (a failed step

@@ -2,6 +2,7 @@
 """What each sleep cost, from the log /etc/mars/sleep-hook writes at both ends of every
 sleep phase (/var/lib/mars/sleep.jsonl).
 
+learn: Power: What each sleep cost the battery
   mars-sleep-log        the last 15 phases
   mars-sleep-log N      the last N
 

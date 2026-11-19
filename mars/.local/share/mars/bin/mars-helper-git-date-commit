@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# learn: Git: Commit with a date some minutes back
+#   gctm MINUTES "message" [git flags...]      commit, dated MINUTES ago
+#   gctm -a MINUTES "message" [git flags...]   stage everything first
 
 set -euo pipefail
 

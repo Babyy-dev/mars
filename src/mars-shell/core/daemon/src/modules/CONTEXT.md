@@ -28,6 +28,19 @@ Settings process (start, open, toggle, close; a dead child or adopted pid counts
 reverts a trial first. The live miss this covers: `make install` restarted core while Settings
 was open; the window closed unwatched and its trial stayed in effect.
 
+`settings.commands` lists the terminal commands worth learning (the Learn > Commands page). A
+command is listed only when its own file says so, so its words live beside it and nothing else
+names it:
+- A script in `mars/bin` has a line `learn: GROUP: SUMMARY` (in a `#` comment or its docstring),
+  and the lines right under it indented by two spaces or more (after the `#`) are its usages:
+  `NAME ARGS`, two spaces, then what it does; an indented line not starting with the command's
+  name carries on the one above. The block ends at the first line less indented, so a script
+  keeps internal subcommands below a line like `# Also:`. Only the first tag in a file counts.
+- An alias (`alias NAME=VALUE`) of a tagged script takes the script's row under its own name, and
+  its usages may start with either name. Any other alias is listed only with a trailing
+  `# learn: GROUP: SUMMARY`, as what it runs.
+- Groups keep the order they first appear in: the alias files first, then the scripts by name.
+
 ## portal (portal/)
 
 The Settings backend for xdg-desktop-portal that the Python `mars-portal` was, with one job:
