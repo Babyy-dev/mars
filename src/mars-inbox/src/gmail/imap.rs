@@ -288,7 +288,7 @@ pub fn quoted(text: &str) -> String {
 
 /// A search as typed in Gmail's search box, as an IMAP argument.
 pub fn gmail_search(query: &str) -> String {
-    format!("X-GM-RAW {}", quoted(query))
+    format!("X-GM-RAW {}", quoted(&query.replace(['\r', '\n'], " ")))
 }
 
 /// The mails `criteria` finds (IMAP SEARCH criteria), the oldest first.

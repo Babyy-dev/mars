@@ -79,8 +79,17 @@ fn body_of(text: &str, answered: &Mail) -> String {
 
 /// An address as typed: "Asha Rao <asha@example.com>" or the address alone.
 pub fn person(typed: &str) -> Result<Person> {
-    let mailbox: Mailbox = typed.trim().parse().map_err(|_| anyhow!("“{}” isn't an address.", typed.trim()))?;
-    Ok(Person { name: mailbox.name.unwrap_or_default(), address: mailbox.email.to_string() })
+    let typed = typed.trim();
+    let wrong = || anyhow!("“{typed}” isn't an address.");
+    if let Ok(mailbox) = typed.parse::<Mailbox>() {
+        return Ok(Person { name: mailbox.name.unwrap_or_default(), address: mailbox.email.to_string() });
+    }
+    let open = typed.rfind('<').ok_or_else(wrong)?;
+    let address = typed[open + 1..].strip_suffix('>').ok_or_else(wrong)?.trim();
+    let email: lettre::Address = address.parse().map_err(|_| wrong())?;
+    let name = typed[..open].trim();
+    let name = name.strip_prefix('"').and_then(|n| n.strip_suffix('"')).unwrap_or(name);
+    Ok(Person { name: name.replace("\\\"", "\"").replace("\\\\", "\\"), address: email.to_string() })
 }
 
 /// Every address typed, or an error naming the first that isn't one.

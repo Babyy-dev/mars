@@ -507,6 +507,7 @@ pub async fn run(account: crate::Account) -> Result<()> {
             warn!("reading kept mails again: {e:#}");
         }
     });
+    let mut retry = RETRY_AFTER;
     loop {
         tokio::select! {
             () = gm.changed.notified() => {}
@@ -517,12 +518,20 @@ pub async fn run(account: crate::Account) -> Result<()> {
             _ = tokio::signal::ctrl_c() => return Ok(()),
         }
         let Err(e) = sync::look(&gm, Arrival::Live).await else {
+            retry = RETRY_AFTER;
             if let Err(e) = people::harvest_if_due(&gm).await {
                 warn!("reading whom you wrote to: {e:#}");
             }
             continue;
         };
         warn!("changes: {e:#}");
+        let waking = gm.clone();
+        let after = retry;
+        tokio::spawn(async move {
+            tokio::time::sleep(after).await;
+            waking.changed.notify_one();
+        });
+        retry = (retry * 2).min(Duration::from_secs(4 * 60));
         if let Some(why) = e.downcast_ref::<Refused>() {
             gm.refused(why).await?;
             gm.set_state(State::Connected, "").await;

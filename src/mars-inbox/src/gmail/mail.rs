@@ -19,7 +19,15 @@ pub struct Person {
 impl Person {
     /// "Asha Rao <asha@example.com>", or the address alone.
     pub fn line(&self) -> String {
-        if self.name.is_empty() { self.address.clone() } else { format!("{} <{}>", self.name, self.address) }
+        if self.name.is_empty() {
+            return self.address.clone();
+        }
+        let plain = self.name.chars().all(|c| c.is_alphanumeric() || " !#$%&'*+-/=?^_`{|}~".contains(c));
+        if plain {
+            format!("{} <{}>", self.name, self.address)
+        } else {
+            format!("\"{}\" <{}>", self.name.replace('\\', "\\\\").replace('"', "\\\""), self.address)
+        }
     }
 
     /// What to call them: their name, else their address.
