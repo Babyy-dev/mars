@@ -186,6 +186,8 @@ build "mars-caret failed to build" make -s -C src/mars-caret install
 build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
 # mars-nightlight: the night light, fading the screen warmer on a schedule
 build "mars-nightlight failed to build" make -s -C src/mars-nightlight install
+# mars-camera: the camera every app sees, on only while one reads it
+build "mars-camera failed to build" make -s -C src/mars-camera install
 # hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
 # rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
 # A whole hyprlock build when the version changed, and nothing waits for it: detached, and
@@ -200,6 +202,10 @@ setsid -f src/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
 # daemons onto the new binary. No unit is enabled here: adding an account in the Inbox
 # window enables that service's (mars-inbox@.service), so one nobody uses never runs.
 setsid -f src/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
+# Intel's camera stack, where there's an IPU7 (a few minutes the first time). Detached; it
+# reports its own failures and restarts mars-camera onto it. Until it's there, the camera
+# runs on libcamera.
+[ -d /sys/module/intel_ipu7 ] && setsid -f src/mars-camera/intel.sh >/dev/null 2>&1 </dev/null
 
 # ── Changed since the last run? ──
 # changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)
@@ -353,6 +359,11 @@ fi
 systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
     mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
     mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
+# the camera (src/mars-camera) replaces the Galaxy Book fixes project's camera-relay
+systemctl --user disable --now camera-relay.service 2>/dev/null
+systemctl --user enable --now mars-camera.service
+# WirePlumber reads its rules at start: which cameras apps are offered (50-mars-camera.conf)
+changed wireplumber-conf ~/.config/wireplumber && systemctl --user restart wireplumber.service
 # the dictation daemon holds its code from when it started
 changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
 # mars-core's portal module makes running GTK 4 apps take up new theme colours:
@@ -479,6 +490,9 @@ if [ ${#build_pids[@]} -gt 0 ]; then
     problem "${build_msgs[i]}" "$(tail -n 3 "${build_logs[i]}")"
   done
 fi
+# The camera's monitor holds its code from when it started (a stream starts each time from
+# the new file): restart it on a new one, which turns off a camera in use for a second
+changed mars-camera ~/.local/bin/mars-camera && systemctl --user try-restart mars-camera.service
 # A rebuilt mars-caret or mars-nightlight replaces the file the running one was started from:
 # stop that one, and the autostart loop below starts the new one.
 for pid in $(pgrep -x 'mars-caret|mars-nightlight'); do
