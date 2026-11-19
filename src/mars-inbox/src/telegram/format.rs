@@ -28,9 +28,17 @@ pub async fn send(tg: &Tg, chat: &str, text: &str, reply_to: &str, preview: bool
     let peer = sync::peer_ref(tg, chat).await?;
     let (plain, mut entities) = parse(text);
     let plain = mention(tg, &plain, &mut entities).await;
-    let message =
-        InputMessage::new().text(plain).fmt_entities(entities.clone()).reply_to(tg.reply_in(chat, reply_to)).link_preview(preview);
-    let mut sent = client.send_message(peer, message).await?;
+    let mut sent = match super::stories::answered(tg, chat, reply_to).await {
+        Some(story) => super::stories::reply(client, peer, plain, entities.clone(), story, preview).await?,
+        None => {
+            let message = InputMessage::new()
+                .text(plain)
+                .fmt_entities(entities.clone())
+                .reply_to(tg.reply_in(chat, reply_to))
+                .link_preview(preview);
+            client.send_message(peer, message).await?
+        }
+    };
     // (Telegram's short answer to a send leaves out the entities it took as they were)
     if let tl::enums::Message::Message(raw) = &mut sent.raw
         && raw.entities.as_ref().is_none_or(Vec::is_empty)

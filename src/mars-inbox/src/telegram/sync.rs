@@ -182,6 +182,9 @@ fn action_line(message: &Message, action: &tl::enums::MessageAction, ours: bool)
 
 /// The message it answers, as one line, from what we hold of the chat.
 fn quoted(tg: &Tg, chat: &str, message: &Message) -> String {
+    if let Some(tl::enums::MessageReplyHeader::MessageReplyStoryHeader(story)) = message.reply_header() {
+        return super::stories::quoted(tg, PeerId::from(story.peer), story.story_id);
+    }
     if let Some(tl::enums::MessageReplyHeader::Header(header)) = message.reply_header() {
         if let Some(quote) = header.quote_text.filter(|q| !q.is_empty()) {
             return preview(&quote);
@@ -306,6 +309,8 @@ fn describe(tg: &Tg, dialog: &Dialog) -> Result<()> {
     tg.store.set_marked(&chat, group, raw.unread_mark)?;
     if raw.unread_mentions_count > 0 {
         tg.store.set_mentioned(&chat)?;
+    } else {
+        tg.store.set_mention(&chat, false)?;
     }
     Ok(())
 }

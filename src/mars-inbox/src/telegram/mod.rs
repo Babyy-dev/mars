@@ -18,6 +18,7 @@ mod polls;
 mod search;
 mod session;
 mod share;
+mod stories;
 mod sync;
 mod topics;
 mod usernames;
@@ -29,7 +30,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
-use grammers_client::message::{InputMessage, Message};
+use grammers_client::message::Message;
 use grammers_client::{Client, InvocationError, SenderPool};
 use grammers_mtsender::UpdatesConfiguration;
 use grammers_tl_types as tl;
@@ -39,7 +40,7 @@ use tokio::sync::oneshot;
 use crate::bus::{Backend, Bus, Reply, State};
 use crate::chat_notes;
 use crate::notify::{self, Notification};
-use crate::store::Store;
+use crate::store::{STATUS_CHAT, Store};
 use session::SqlSession;
 
 pub const APP: &str = "Telegram";
@@ -90,6 +91,7 @@ pub struct Tg {
     topic: Mutex<Option<(String, u32)>>,
     /// The voice message being recorded.
     recording: Mutex<Option<crate::voice::Recording>>,
+    stories: stories::Stories,
 }
 
 /// Whether someone is online, and when they last were (s; 0 unknown or hidden).
@@ -322,7 +324,7 @@ impl Backend for Tg {
             let uploaded = client.upload_file(path).await?;
             let lower = path.to_lowercase();
             let photo = [".jpg", ".jpeg", ".png", ".webp"].iter().any(|ext| lower.ends_with(ext));
-            let message = InputMessage::new().text(caption);
+            let message = format::input(caption).reply_to(self.reply_in(chat, ""));
             let message = if photo { message.photo(uploaded) } else { message.document(uploaded) };
             let sent = client.send_message(peer, message).await?;
             Ok(self.sent(&sent).await)
@@ -346,7 +348,44 @@ impl Backend for Tg {
     }
 
     fn media<'a>(&'a self, chat: &'a str, message: &'a str) -> Reply<'a, String> {
-        Box::pin(async move { media::fetch(self, chat, message).await })
+        Box::pin(async move {
+            if chat == STATUS_CHAT {
+                return stories::fetch(self, message).await;
+            }
+            media::fetch(self, chat, message).await
+        })
+    }
+
+    fn listed(&self, chat: &str) {
+        if chat == STATUS_CHAT
+            && let Ok(tg) = self.arc()
+        {
+            stories::list_if_old(&tg);
+        }
+    }
+
+    fn view_status<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { stories::view(self, id).await })
+    }
+
+    fn post_status<'a>(&'a self, _text: &'a str, _background: u32) -> Reply<'a, String> {
+        Box::pin(async { bail!("Telegram can't post text on a colour: a story is a photo or a video") })
+    }
+
+    fn post_status_file<'a>(&'a self, path: &'a str, caption: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { stories::post(self, path, caption).await })
+    }
+
+    fn delete_status<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { stories::delete(self, id).await })
+    }
+
+    fn mute_status<'a>(&'a self, sender: &'a str, muted: bool) -> Reply<'a, ()> {
+        Box::pin(async move { stories::mute(self, sender, muted).await })
+    }
+
+    fn muted_statuses<'a>(&'a self) -> Reply<'a, Vec<String>> {
+        Box::pin(async move { Ok(stories::muted(self)) })
     }
 
     fn viewing(&self, chat: &str) {
@@ -711,6 +750,7 @@ pub async fn run(account: crate::Account) -> Result<()> {
         typing: Mutex::default(),
         topic: Mutex::default(),
         recording: Mutex::new(None),
+        stories: stories::Stories::default(),
     });
     let _ = tg.me.set(Arc::downgrade(&tg));
     let bus = Bus::start(&account.service, tg.store.clone(), tg.clone()).await?;
@@ -764,6 +804,8 @@ pub async fn run(account: crate::Account) -> Result<()> {
     // The chat list first (the update stream needs its peers known to fill gaps).
     let chats = sync::dialogs(&tg, &client).await?;
     tg.set_state(State::Connected, "").await;
+    stories::sweep(tg.clone());
+    stories::list_if_old(&tg);
     if let Some(bus) = tg.bus.get() {
         bus.unread_changed().await;
         bus.history("").await;
@@ -795,6 +837,7 @@ pub async fn run(account: crate::Account) -> Result<()> {
         .await
         .map_err(|e| anyhow!("updates: {e}"))?;
     let mut saved = Instant::now();
+    let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     loop {
         tokio::select! {
             update = stream.next() => match update {
@@ -822,6 +865,7 @@ pub async fn run(account: crate::Account) -> Result<()> {
                 }
             },
             _ = tokio::signal::ctrl_c() => break,
+            _ = term.recv() => break,
         }
         if saved.elapsed() > Duration::from_secs(60) {
             let _ = stream.sync_update_state().await;

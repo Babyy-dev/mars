@@ -202,6 +202,8 @@ async fn on_raw(tg: &Arc<Tg>, update: tl::enums::Update) {
             }
         }
         U::MessagePoll(update) => super::polls::on_update(tg, update).await,
+        U::Story(update) => super::stories::on_story(tg, update.peer, update.story).await,
+        U::ReadStories(update) => super::stories::on_read(tg, update.peer, update.max_id).await,
         U::NotifySettings(update) => {
             if let tl::enums::NotifyPeer::Peer(peer) = update.peer {
                 let peer = PeerId::from(peer.peer);

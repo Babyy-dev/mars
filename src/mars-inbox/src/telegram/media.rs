@@ -15,7 +15,7 @@ use log::{info, warn};
 
 use super::Tg;
 use super::sync::{self, document_attributes};
-use crate::store::Shown;
+use crate::store::{STATUS_CHAT, Shown};
 
 /// A picture is fetched again after this long (people change theirs).
 const PICTURE_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
@@ -83,7 +83,16 @@ fn extension(kind: &str, mime: &str, name: &str) -> String {
 }
 
 fn file_path(tg: &Tg, chat: &str, message: &str, ext: &str) -> PathBuf {
+    let message = message.replace(':', "-");
     tg.media.join(format!("{chat}_{message}.{ext}"))
+}
+
+/// Drops what was fetched of a message whose photo or file was replaced.
+pub(super) fn forget(tg: &Tg, chat: &str, id: &str) {
+    let _ = std::fs::remove_file(file_path(tg, chat, id, "thumb.jpg"));
+    if let Err(e) = tg.store.set_media(chat, id, "") {
+        warn!("forgetting {chat}/{id}'s file: {e}");
+    }
 }
 
 /// The small preview that comes inside a photo or video message, as a file to show.
@@ -108,11 +117,22 @@ pub fn dress(tg: &Tg, chat: &str, shown: &mut Shown) {
     if !shown.media.is_empty() && !Path::new(&shown.media).exists() {
         shown.media.clear();
     }
+    if chat == STATUS_CHAT {
+        super::stories::dress(tg, shown);
+        return;
+    }
     let Some(raw) = tg.store.raw(chat, &shown.id).ok().flatten().and_then(|(raw, _)| raw) else { return };
     let Some(tl::enums::Message::Message(message)) = sync::decode(&raw) else { return };
     shown.buttons = super::buttons::rows(message.reply_markup.as_ref());
     shown.views = message.views.map_or(0, |views| views.max(0) as u32);
-    let Some(media) = message.media.clone().and_then(Media::from_raw) else { return };
+    if let Some(media) = &message.media {
+        dress_media(tg, chat, shown, media);
+    }
+}
+
+/// Fills in what a photo, file, place, contact, link or poll says beyond the line.
+pub(super) fn dress_media(tg: &Tg, chat: &str, shown: &mut Shown, raw: &tl::enums::MessageMedia) {
+    let Some(media) = Media::from_raw(raw.clone()) else { return };
     match media {
         Media::Photo(photo) => {
             shown.size = photo.size().unwrap_or(0) as u64;
@@ -161,8 +181,8 @@ pub fn dress(tg: &Tg, chat: &str, shown: &mut Shown) {
         Media::Venue(venue) => {
             shown.title = venue.title().to_string();
             shown.description = venue.address().to_string();
-            if let Some(tl::enums::MessageMedia::Venue(raw)) = &message.media
-                && let tl::enums::GeoPoint::Point(point) = &raw.geo
+            if let tl::enums::MessageMedia::Venue(venue) = raw
+                && let tl::enums::GeoPoint::Point(point) = &venue.geo
             {
                 (shown.latitude, shown.longitude) = (point.lat, point.long);
             }
@@ -186,11 +206,8 @@ pub fn dress(tg: &Tg, chat: &str, shown: &mut Shown) {
 
 /// Fetches a message's photo or file to the cache (once), and returns where it is.
 pub async fn fetch(tg: &Tg, chat: &str, id: &str) -> Result<String> {
-    if let Ok(Some(shown)) = tg.store.message(chat, id)
-        && !shown.media.is_empty()
-        && Path::new(&shown.media).exists()
-    {
-        return Ok(shown.media);
+    if let Some(held) = held_file(tg, chat, id) {
+        return Ok(held);
     }
     let client = tg.client()?;
     let peer = sync::peer_ref(tg, chat).await?;
@@ -198,14 +215,25 @@ pub async fn fetch(tg: &Tg, chat: &str, id: &str) -> Result<String> {
     let Some(Some(message)) = found.into_iter().next() else { bail!("the message is gone") };
     let media = message.media().ok_or_else(|| anyhow!("the message has nothing to fetch"))?;
     let (kind, _) = sync::summary(&message);
-    let (mime, name) = match &media {
+    save(tg, client, &media, kind, chat, id).await
+}
+
+/// The message's file, when it was fetched before and is still there.
+pub(super) fn held_file(tg: &Tg, chat: &str, id: &str) -> Option<String> {
+    let shown = tg.store.message(chat, id).ok().flatten()?;
+    (!shown.media.is_empty() && Path::new(&shown.media).exists()).then_some(shown.media)
+}
+
+/// Downloads a message's media to the cache, keeps where it is, and tells the shell.
+pub(super) async fn save(tg: &Tg, client: &Client, media: &Media, kind: &str, chat: &str, id: &str) -> Result<String> {
+    let (mime, name) = match media {
         Media::Document(d) => (d.mime_type().unwrap_or_default().to_string(), d.name().unwrap_or_default().to_string()),
         Media::Sticker(s) => (s.document.mime_type().unwrap_or_default().to_string(), String::new()),
         _ => (String::new(), String::new()),
     };
     let path = file_path(tg, chat, id, &extension(kind, &mime, &name));
     let part = path.with_extension("part");
-    let fetched = download(tg, client, &media, &part, chat, id).await;
+    let fetched = download(tg, client, media, &part, chat, id).await;
     if let Err(e) = fetched {
         let _ = std::fs::remove_file(&part);
         if let Some(bus) = tg.bus.get() {
