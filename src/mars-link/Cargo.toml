@@ -1,0 +1,60 @@
+[workspace]
+resolver = "3"
+members = ["proto", "daemon"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+snow = { version = "0.10", default-features = false, features = ["std", "default-resolver", "use-curve25519", "use-chacha20poly1305", "use-blake2", "use-getrandom"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+blake2 = { version = "0.10", default-features = false }
+hkdf = { version = "0.12", default-features = false }
+getrandom = { version = "0.3", default-features = false }
+thiserror = { version = "2", default-features = false }
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+mars-link-proto = { path = "proto" }
+anyhow = { version = "1", default-features = false, features = ["std"] }
+log = { version = "0.4", default-features = false }
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "net", "time", "sync", "signal", "io-util"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+rustix = { version = "1", default-features = false, features = ["std", "net"] }
+nix = { version = "0.31", default-features = false, features = ["net", "hostname"] }
+socket2 = { version = "0.6", default-features = false, features = ["all"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+doc_markdown = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+similar_names = "allow"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+string_add = "warn"
+let_underscore_must_use = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+rc_buffer = "warn"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

@@ -1,0 +1,17 @@
+[package]
+name = "mars-link-proto"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+snow.workspace = true
+chacha20poly1305.workspace = true
+blake2.workspace = true
+hkdf.workspace = true
+getrandom.workspace = true
+thiserror.workspace = true
+base64.workspace = true
+
+[lints]
+workspace = true
