@@ -10,6 +10,9 @@ shift
 aur_built=("$@")
 
 packages=$(grep -v -e '^[[:space:]]*#' -e '^aur:' -e '^gone:' packages.txt)
+# DKMS builds against the running kernel's headers, whichever kernel package that is
+kernel_package=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null) &&
+  packages+=" $kernel_package-headers"
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
 # packages.txt "gone:" lines: replaced, so removed where they're still installed ("name?":
@@ -93,6 +96,38 @@ shopt -s nullglob
 # ~/.local/share/mars/zen/startup.sys.mjs: theme, shared settings, mods, extensions. Both files are ours
 # alone, so a Zen update leaves them in place.
 zen=/opt/zen-browser-bin
+# The camera's drivers (src/mars-camera/kernel), on machines with an IPU7: one DKMS package
+# that rebuilds itself for each kernel it allows (BUILD_EXCLUSIVE_KERNEL in its dkms.conf),
+# copied to /usr/src again whenever its source changes here
+camera_src=src/mars-camera/kernel
+camera_version=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"/\1/p' $camera_src/dkms.conf)
+camera_kernels=$(sed -n 's/^BUILD_EXCLUSIVE_KERNEL="\(.*\)"/\1/p' $camera_src/dkms.conf)
+camera_dkms=/usr/src/mars-camera-$camera_version
+camera_kernel_pending() {
+  [ -d /sys/module/intel_ipu7 ] && [[ $(uname -r) =~ $camera_kernels ]] || return 1
+  ! diff -rq $camera_src $camera_dkms >/dev/null 2>&1 ||
+    ! dkms status -m mars-camera -v "$camera_version" -k "$(uname -r)" 2>/dev/null | grep -q installed
+}
+# What the Galaxy Book fixes project installed for the camera, which this replaces: its
+# copy of ipu-bridge (DKMS), and module files whose loopback options would win over ours
+old_camera_dkms() { dkms status -m ipu-bridge-fix 2>/dev/null | cut -d, -f1 | sort -u; }
+old_camera_files=(/etc/modprobe.d/99-camera-relay-loopback.conf /etc/modprobe.d/intel-ipu7-camera.conf
+  /etc/modules-load.d/intel-ipu7-camera.conf /etc/modules-load.d/v4l2loopback.conf)
+# and its own libcamera build over the package's (its gstreamer plugin stops pacman installing
+# gst-plugin-libcamera) and its camera relay, which mars-camera replaces. Only files no package
+# owns.
+old_camera_build() {
+  local f
+  for f in /usr/lib/gstreamer-1.0/libgstlibcamera.so /usr/lib/libcamera.so.0.7.0 \
+    /usr/lib/libcamera-base.so.0.7.0 /usr/libexec/libcamera/ipu3_ipa_proxy \
+    /usr/libexec/libcamera/soft_ipa_proxy /usr/libexec/libcamera/v4l2-compat.so \
+    /usr/bin/libcamera-bug-report /usr/local/bin/camera-relay /usr/local/bin/camera-relay-monitor \
+    /usr/local/bin/camera-relay-gst /usr/local/share/camera-relay/camera-relay-systray.py \
+    /usr/share/applications/camera-relay-systray.desktop; do
+    [ -e "$f" ] && ! pacman -Qqo "$f" >/dev/null 2>&1 && echo "$f"
+  done
+  return 0
+}
 
 if [ "$mode" = check ]; then
   pending=()
@@ -102,9 +137,15 @@ if [ "$mode" = check ]; then
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
-    root/etc/sysctl.d/*.conf; do
+    root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf; do
     changed "$f" && pending+=("${f#root}")
   done
+  camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
+  [ -n "$(old_camera_dkms)" ] && pending+=("remove $(old_camera_dkms | tr '\n' ' ')(the camera's drivers replace it)")
+  for f in "${old_camera_files[@]}"; do
+    [ -e "$f" ] && pending+=("remove $f (root/etc/mod*.d/mars-camera.conf replaces it)")
+  done
+  [ -n "$(old_camera_build)" ] && pending+=("remove the old camera relay and its libcamera build")
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
   systemctl is-enabled -q mars-galaxybook.service 2>/dev/null || pending+=("enable mars-galaxybook (after every sleep)")
   [ -e $old_sleep_hook ] && pending+=("remove $old_sleep_hook (systemd never ran it)")
@@ -169,6 +210,10 @@ done
 # Packages can fail for reasons outside this repo (a mirror mid-sync 404s): note it, apply
 # everything else anyway, and exit 1 at the end so setup.sh reports it.
 pkg_failed=0
+for f in $(old_camera_build); do
+  rm "$f"
+done
+rmdir /usr/libexec/libcamera /usr/local/share/camera-relay 2>/dev/null || true
 # setup.sh is a refresh, not an update (that's mars-update): it installs what's missing
 # against the package lists as they are, and leaves everything else at its version. Only
 # when that can't work does it sync and upgrade, the one way Arch supports (-Sy alone is a
@@ -233,12 +278,39 @@ for src in root/etc/udev/rules.d/*.rules; do
 done
 if [ $rules = 1 ]; then
   udevadm control --reload
+  udevadm trigger --action=add --subsystem-match=intel-ipu7-psys
   udevadm trigger --action=add --subsystem-match=cpu --subsystem-match=power_supply --subsystem-match=platform-profile --subsystem-match=powercap
   udevadm trigger --action=bind --subsystem-match=platform --property-match=DRIVER=samsung-galaxybook
   for dev in /sys/bus/usb/devices/*; do
     [ "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" = 05e3:0747 ] &&
       udevadm trigger --action=add --parent-match="$dev"
   done
+fi
+
+# The camera: its modules at boot (root/etc/modules-load.d, root/etc/modprobe.d, loaded now as
+# well), then its drivers. A new ipu-bridge takes over at the next boot; the processing
+# unit's driver loads right away.
+modules=0
+for f in "${old_camera_files[@]}"; do
+  [ -e "$f" ] && rm "$f" && modules=1
+done
+for src in root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && modules=1
+done
+[ $modules = 1 ] && { systemctl restart systemd-modules-load.service || pkg_failed=1; }
+for old in $(old_camera_dkms); do
+  dkms remove "$old" --all >/dev/null || pkg_failed=1
+  rm -rf "/usr/src/${old/\//-}"
+done
+if camera_kernel_pending; then
+  dkms remove "mars-camera/$camera_version" --all >/dev/null 2>&1 || true
+  rm -rf $camera_dkms
+  cp -r $camera_src $camera_dkms
+  if dkms install "mars-camera/$camera_version" -k "$(uname -r)"; then
+    modprobe intel-ipu7-psys || pkg_failed=1
+  else
+    pkg_failed=1
+  fi
 fi
 
 # hwdb: Fn+F5 as F21, so it gets through keyd (root/etc/udev/hwdb.d)

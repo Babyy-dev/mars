@@ -1,0 +1,17 @@
+--- a/bridge/ipu-bridge.c	2026-11-19 05:39:51.903062493 +0530
++++ b/bridge/ipu-bridge.c	2026-11-19 05:39:51.912722598 +0530
+@@ -185,6 +185,14 @@
+ 		.driver_data = "SONY471A",
+ 	},
+ 	{
++		/* Samsung Galaxy Book5 Pro */
++		.matches = {
++			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "SAMSUNG ELECTRONICS CO., LTD."),
++			DMI_EXACT_MATCH(DMI_PRODUCT_NAME, "940XHA"),
++		},
++		.driver_data = "OVTI02E1",
++	},
++	{
+ 		/* Samsung Galaxy Book5 Pro 360 */
+ 		.matches = {
+ 			DMI_EXACT_MATCH(DMI_SYS_VENDOR, "SAMSUNG ELECTRONICS CO., LTD."),

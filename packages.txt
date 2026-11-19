@@ -71,6 +71,10 @@ intel-compute-runtime ocl-icd wtype
 # a call's echo canceller is PipeWire's (pactl loads it); video calls: the camera through
 # PipeWire, H.264 by OpenH264 (gst-plugins-bad), decoded on the GPU in the shell
 rust alsa-lib ffmpeg libpulse gstreamer gst-plugin-pipewire gst-plugins-bad gst-plugin-va gst-plugins-base gst-plugins-good
+# the camera (src/mars-camera): its two drivers build with DKMS (root/apply.sh adds the
+# running kernel's headers), v4l2loopback is the camera apps open, jsoncpp builds Intel's
+# camera HAL (intel.sh), libcamera is the stream's fallback where Intel's driver can't load
+dkms v4l2loopback-dkms jsoncpp gst-plugin-libcamera
 # the shell (src/mars-shell): mars-core is Rust (above); mars-ui is Qt Quick (its CMake asks
 # for Qt 6.12), its bar and panels layer-shell-qt surfaces, theme icons SVG, stickers and
 # clipboard pictures WebP, and the Inbox's viewer plays video

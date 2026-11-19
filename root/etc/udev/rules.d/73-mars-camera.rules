@@ -1,0 +1,3 @@
+# The IPU7's processing unit (src/mars-camera/kernel): the logged-in user's camera stream
+# runs Intel's pipeline on it
+SUBSYSTEM=="intel-ipu7-psys", TAG+="uaccess"
