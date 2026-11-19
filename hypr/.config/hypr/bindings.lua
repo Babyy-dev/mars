@@ -9,7 +9,7 @@ mars_bind_group("Apps")
 hl.bind("SUPER + RETURN", hl.dsp.exec_cmd(terminal), { description = "Terminal", demo = "open-terminal" })
 hl.bind("SUPER + F", hl.dsp.exec_cmd(fileManager), { description = "File manager", demo = "open-files" })
 hl.bind("SUPER + B", hl.dsp.exec_cmd(browser), { description = "Web browser", demo = "open-browser" })
-hl.bind("SUPER + C", hl.dsp.exec_cmd("ferdium"), { description = "Ferdium", demo = "open-chat" })
+hl.bind("SUPER + C", hl.dsp.exec_cmd("mars-shell open messages"), { description = "Inbox", demo = "open-chat" })
 hl.bind("SUPER + X", hl.dsp.exec_cmd("bitwarden-desktop"), { description = "Bitwarden", demo = "open-vault" })
 
 -- hl.bind("SUPER + M", hl.dsp.exec_cmd(music), { description = "Music player" })

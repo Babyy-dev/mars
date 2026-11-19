@@ -69,9 +69,6 @@ hl.window_rule({
     move = { "monitor_w-window_w-40", "monitor_h*0.04" },
 })
 
--- Ferdium Steam
-hl.window_rule({ match = { class = "ferdium" }, float = true, center = true, size = { 1500, 1000 }, opacity = "1 1" })
-
 -- Float Steam
 hl.window_rule({ match = { class = "steam" }, float = true, opacity = "1 1" })
 hl.window_rule({ match = { class = "steam", title = "Steam" }, center = true, size = { 1100, 700 } })

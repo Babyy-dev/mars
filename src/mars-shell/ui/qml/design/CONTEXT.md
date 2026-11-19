@@ -182,7 +182,9 @@ so for the ~0.3 s of a resize it differs from the drawn card by the change.
 - AppWindow: Hyprland draws its corners, border, shadow and blur, and sizes it by title through
   window rules. Its ground is GlassFace at `glassAlpha` with no hairline (Hyprland's border is
   the edge). Inner parts of an app window paint no full-bleed ground of their own, or the glass
-  is lost. Closing it only hides it.
+  is lost. Closing it only hides it. `open` on one already open brings it forward, and Hyprland's
+  `focus_on_activate` takes the user to it across workspaces (seen 2026-11-19); SUPER+C is
+  `open messages` for that, never `toggle`.
 
 ## Memory (PanelSlot)
 

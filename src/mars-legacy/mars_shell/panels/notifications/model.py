@@ -21,7 +21,7 @@ LOW, NORMAL, CRITICAL = 0, 1, 2
 # a one-time code: 4-8 digits (or 3+3 split) near a word that says what it is
 CODE_WORDS = re.compile(r"\b(code|otp|passcode|password|verification|verify|2fa|pin|login|sign.?in|token)\b", re.I)
 CODE = re.compile(r"(?<![\d.,:/-])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,:/-])")
-# an app that's many apps in one (Ferdium: mars/.local/share/mars/data/ferdium-user.js) says
+# an app that's many apps in one says
 # which one sent it ahead of the summary: "WhatsApp" VIA "Eve". That name is the app
 VIA = "\u2063"  # INVISIBLE SEPARATOR
 

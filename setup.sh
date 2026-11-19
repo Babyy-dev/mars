@@ -460,13 +460,6 @@ fi
 stow -R vscode
 stow -R electron
 
-# Ferdium: each service's notifications say which service they're from (the script tags
-# them; mars-shell shows the name). It's read when a service loads, so a recipe added since
-# the last run gets it here; one Ferdium updated in place loses it until the next run.
-for recipe in ~/.config/Ferdium/recipes/*/package.json; do
-  [ -e "$recipe" ] && ln -sfn ~/.local/share/mars/data/ferdium-user.js "${recipe%/package.json}/user.js"
-done
-
 # Zen: background tabs unload when memory runs low (mars/.local/share/mars/data/zen-user.js),
 # linked into every profile; read when Zen starts. A user.js of your own is left alone.
 for prefs in ~/.zen/*/prefs.js ~/.config/zen/*/prefs.js; do
