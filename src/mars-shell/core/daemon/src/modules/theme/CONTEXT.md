@@ -17,9 +17,9 @@ the media panel's rule: the luminance of `bg` under 0.5.
 
 `$XDG_CONFIG_HOME/mars/settings.toml` is the machine's own choice (untracked). Core is its only
 writer: `[theme]` from `theme.set`, `[wallpaper]` from the wallpaper module, `[browser]` and
-`[browser.site]` from the apps module. mars-theme (Python,
-`mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme, accent`,
-`[wallpaper] file` and `[browser]` and renders every app's colours. Tables core doesn't know stay as they are,
+`[browser.site]` from the apps module, `[fonts.text]` and `[fonts.code]` from the fonts
+module. mars-theme (Python, `mars/.local/share/mars/bin/mars-theme`) only reads `[theme] scheme,
+accent`, `[wallpaper] file`, `[browser]` and `[fonts]` and renders every app's colours and fonts. Tables core doesn't know stay as they are,
 comments included (toml_edit, not a re-serialised map). A write takes an flock on the
 `~/.config/mars` folder (the file itself is replaced by rename, so its inode can't carry the
 lock), so the theme and wallpaper modules never lose each other's table. A file that doesn't

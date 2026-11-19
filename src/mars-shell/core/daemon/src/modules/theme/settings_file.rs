@@ -33,12 +33,20 @@ pub(in crate::modules) const PERFORMANCE_ON_BATTERY: &str = "performance_on_batt
 pub(in crate::modules) const UPSCALE: &str = "upscale";
 pub(in crate::modules) const RENDER_SCALE: &str = "render_scale";
 pub(in crate::modules) const OVERLAY: &str = "overlay";
+const FONTS: &str = "fonts";
+const TEXT_FONT: &str = "text";
+const CODE_FONT: &str = "code";
+pub(in crate::modules) const TEXT_FONT_TABLE: &str = "fonts.text";
+pub(in crate::modules) const CODE_FONT_TABLE: &str = "fonts.code";
+pub(in crate::modules) const FONT_ID: &str = "id";
+pub(in crate::modules) const FONT_FAMILY: &str = "family";
 pub(in crate::modules) const CAMERA: &str = "camera";
 pub(in crate::modules) const CAMERA_PRESETS: &str = "camera.presets";
 pub(in crate::modules) const CAMERA_PRESET: &str = "preset";
 pub(in crate::modules) const CAMERA_FPS: &str = "fps";
 pub(in crate::modules) const CAMERA_VALUES: &str = "values";
 pub(in crate::modules) const CAMERA_ORDER: &str = "order";
+pub(in crate::modules) const CAMERA_MIRROR: &str = "mirror";
 const CAMERA_OWN_PRESETS: &str = "presets";
 
 #[derive(Debug, Error)]
@@ -164,6 +172,18 @@ impl Default for GameModeSetting {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct FontChoice {
+    pub id: String,
+    pub family: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::modules) struct FontsSetting {
+    pub text: Option<FontChoice>,
+    pub code: Option<FontChoice>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in crate::modules) struct CameraSetting {
     pub preset: Option<String>,
@@ -171,6 +191,7 @@ pub(in crate::modules) struct CameraSetting {
     pub values: BTreeMap<String, i64>,
     pub presets: BTreeMap<String, BTreeMap<String, i64>>,
     pub order: Vec<String>,
+    pub mirror: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -180,6 +201,7 @@ pub(in crate::modules) struct Settings {
     pub sounds: SoundsSetting,
     pub browser: BrowserSetting,
     pub game_mode: GameModeSetting,
+    pub fonts: FontsSetting,
     pub camera: CameraSetting,
 }
 
@@ -312,6 +334,7 @@ fn settings_in(document: &DocumentMut) -> Settings {
             site: flags_under(browser, SITE),
         },
         game_mode: game_mode_in(game_mode),
+        fonts: fonts_in(document.get(FONTS).and_then(Item::as_table)),
         camera: camera_in(document.get(CAMERA).and_then(Item::as_table)),
     }
 }
@@ -354,6 +377,21 @@ fn camera_in(camera: Option<&Table>) -> CameraSetting {
         values: integers_in(subtable(CAMERA_VALUES)),
         presets,
         order,
+        mirror: flag_in(camera, CAMERA_MIRROR).unwrap_or(false),
+    }
+}
+
+fn fonts_in(fonts: Option<&Table>) -> FontsSetting {
+    let choice = |kind: &str| {
+        let table = fonts?.get(kind)?.as_table();
+        Some(FontChoice {
+            id: text_in(table, FONT_ID)?,
+            family: text_in(table, FONT_FAMILY)?,
+        })
+    };
+    FontsSetting {
+        text: choice(TEXT_FONT),
+        code: choice(CODE_FONT),
     }
 }
 
@@ -381,12 +419,12 @@ pub(in crate::modules) fn settings_or_default(path: &Path) -> Settings {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::modules) enum Entry {
-    Integer(i64),
-    Integers(Vec<(String, i64)>),
     Text(String),
     Flag(bool),
     Number(f64),
     Texts(Vec<String>),
+    Integer(i64),
+    Integers(Vec<(String, i64)>),
     Absent,
 }
 
@@ -685,6 +723,49 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("[browser.site]\nyoutube = false\n"), "{text}");
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_font_tables_round_trip_and_need_both_keys() {
+        let path = scratch("fonts");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "[theme]\nscheme = \"nord\" # mine\n\n[fonts.code]\nid = \"fira-code\"\n",
+        )
+        .unwrap();
+        assert_eq!(read_settings(&path).unwrap().fonts, FontsSetting::default());
+        let settings = update_table(
+            &path,
+            TEXT_FONT_TABLE,
+            &[
+                (FONT_ID, Entry::Text("file".into())),
+                (FONT_FAMILY, Entry::Text("My Font".into())),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            settings.fonts.text,
+            Some(FontChoice {
+                id: "file".into(),
+                family: "My Font".into()
+            })
+        );
+        assert_eq!(settings.fonts.code, None, "a family is needed too");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("[fonts.text]\nid = \"file\"\nfamily = \"My Font\"\n"),
+            "{text}"
+        );
+        assert!(text.contains("scheme = \"nord\" # mine"), "{text}");
+        let cleared = update_table(
+            &path,
+            TEXT_FONT_TABLE,
+            &[(FONT_ID, Entry::Absent), (FONT_FAMILY, Entry::Absent)],
+        )
+        .unwrap();
+        assert_eq!(cleared.fonts, FontsSetting::default());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

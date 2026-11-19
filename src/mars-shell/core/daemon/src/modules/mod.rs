@@ -10,6 +10,7 @@ mod core;
 mod dictate;
 mod display;
 mod emoji;
+mod fonts;
 mod gamemode;
 mod gesture;
 mod hypr;
@@ -71,6 +72,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(gamemode::GameMode),
         Arc::new(clicks::Clicks),
         Arc::new(sounds::Sounds),
+        Arc::new(fonts::Fonts),
         Arc::new(camera::Camera),
         Arc::new(apps::Apps),
         Arc::new(session::Session),

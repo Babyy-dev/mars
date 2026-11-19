@@ -56,6 +56,12 @@ in every app that follows them; nothing on screen follows reduced-motion.
 System sounds: the catalog, the choice, the applied theme folder for GTK, and playback for the
 other modules (`sounds.play`). It tells `clicks` which key and click cuts to use.
 
+## fonts (fonts/, its own CONTEXT.md, INTERFACE 3.1f)
+
+The text and coding font for every app: the catalog, the fonts in use in
+`~/.local/share/fonts/mars/`, and `[fonts.text]` / `[fonts.code]` in settings.toml, which
+mars-theme renders. It reaches the applier as the wallpaper module does, with `theme.apply`.
+
 ## camera (camera/, its own CONTEXT.md, INTERFACE 3.1g)
 
 The camera's picture choices (settings.toml `[camera]`, rendered into `camera.conf` for

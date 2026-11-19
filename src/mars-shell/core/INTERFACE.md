@@ -137,6 +137,21 @@ are marked where they are in the text.
 - 3.1e: `gamemode.steam`, `gamemode.launch_options {on}`, `gamemode.recount` (its "As built
   (2026-11-19, launch options)").
 
+### Changes after building (2026-11-19, fonts)
+
+- 3.1f: new module `fonts`: states `fonts.catalog` and `fonts`, commands `fonts.set` and
+  `fonts.choose`.
+
+### Changes after building (2026-11-19, arrangement)
+
+- 3.1h: new module `arrangement`: state `arrangement`, commands `arrangement.place`, `.main`,
+  `.use`, `.set`, `.profile`, `.profile.choose`, `.keep`, `.revert`, `.choose` (and
+  `.answered`, the new-screen note's answer); error codes `unknown_thing`, `last_screen`,
+  `trying` (2.4).
+- 3.4: `notify` also holds new notes while `arrangement` mirrors and its
+  `quiet_while_mirroring` is on (3.1h "Followers").
+- 3.1a: the settings module also tells `arrangement.revert` whenever it finds no Settings window.
+
 ### Changes after building (2026-11-19, camera)
 
 - 3.1g: new module `camera`: state `camera`, commands `camera.set`, `camera.preset`,
@@ -685,6 +700,41 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   block gets one. Off: `mars-game %command%` becomes `%command%`, and options that are then
   only `%command%` become empty. Each file is backed up once to `localconfig.vdf.mars-backup`
   and replaced atomically. gamemode/CONTEXT.md has the why.
+
+### 3.1f `fonts` (2026-11-19)
+- Two choices that reach every app: the text font and the coding font (`kind` `"text"` or
+  `"code"`). The catalog is the repo's `theme/fonts.toml` (found as the schemes are,
+  theme/CONTEXT.md; watched, so an edit shows at once; an edit that doesn't parse keeps the
+  catalog as it was). Fonts come from one pinned commit of `google/fonts` on
+  raw.githubusercontent.com; the first font of each kind is the default and is installed by
+  packages.txt, so it has no files.
+- State `fonts.catalog {text: [{id, family, preview: url|null}], code: [...]}`, in the file's
+  order, the default first. `preview` is the raw URL of the font's upright face (its first
+  file); null for a font with no files.
+- State `fonts {text: {id, family, file: path?}, code: {...}, busy: "text"|"code"?}`. `file` is
+  the applied upright face in `~/.local/share/fonts/mars/<kind>/`; missing for a font installed
+  system-wide (the default) or when the file isn't on disk. id `"file"` is a font picked from
+  disk. `busy` is the kind being installed, missing when idle. Nothing chosen (no table in
+  settings.toml) shows the catalog's default.
+- settings.toml: `[fonts.text]` and `[fonts.code]`, keys `id` and `family` (both, else the
+  default). Core writes them (and a tried choice's file too, while one is on); mars-theme reads
+  `family` and renders every app's font configuration.
+- Command `fonts.set {kind, id}` → `{}`, acting, timeout 5 min. Every file of the font is
+  fetched into a hidden `.NAME.incoming` beside its place and checked (an sfnt header and a
+  family from `fc-scan`), then settings.toml is written, then the files are moved in and every
+  other file in that kind's folder is deleted (the default: all of them, and its table's keys
+  removed), then `fc-cache --force` runs on `~/.local/share/fonts/mars`, then a theme apply runs
+  (theme/CONTEXT.md); the state changes, then the answer comes. A failed fetch or check, or a
+  settings.toml that can't be written, changes nothing. Changes run one at a time, in order.
+  Errors: `bad_request` `kind: "text" or "code"`, `id: a font id from fonts.catalog`;
+  `not_found` `no KIND font ID`; `unavailable` `Offline`; `failed` `Couldn't download FAMILY`,
+  `FAMILY: FILE isn't a font file`, a settings.toml error, or an fc-cache or theme apply
+  failure (after one of those last two the font is in place and the state shows it).
+- Command `fonts.choose {kind}` → `{family}` or `{cancelled: true}`, acting, no timeout (the
+  portal file chooser, `.ttf`/`.otf`, as `wallpaper.choose`). The picked file is copied in under
+  its own name (the source may move) and checked as above, then installed as `fonts.set` does
+  with id `"file"` and `fc-scan`'s family. Error: `failed` `NAME isn't a font file`.
+- A dev core answers `denied` to both commands. fonts/CONTEXT.md has the why.
 
 ### 3.1g `camera` (2026-11-19)
 - The Settings > Camera page's choices and the camera's live facts. The camera is
