@@ -46,7 +46,7 @@ Item {
                         anchors.centerIn: parent
                         text: tab.modelData.glyph
                         color: Theme.fg
-                        font.family: tab.face === "symbol" ? Tokens.fontMono : tab.face === "script" ? Tokens.fontScript : Tokens.fontEmoji
+                        font.family: tab.face === "symbol" ? Tokens.fontGlyph : tab.face === "script" ? Tokens.fontScript : Tokens.fontEmoji
                         font.pixelSize: tab.face === "symbol" ? tabs.symbolSize : tab.face === "script" ? tabs.scriptSize : Math.round(Tokens.glyph * Tokens.emojiScale)
                         font.weight: tab.face === "script" ? Font.DemiBold : Font.Normal
                         renderType: Text.NativeRendering

@@ -26,8 +26,15 @@ Item {
     implicitHeight: Tokens.barHeight
 
     FontMetrics {
-        id: metrics
+        id: monoMetrics
         font.family: Tokens.fontMono
+        font.pixelSize: Tokens.secondary
+        font.weight: Tokens.weight
+        onFontChanged: strip.frame++
+    }
+    FontMetrics {
+        id: glyphMetrics
+        font.family: Tokens.fontGlyph
         font.pixelSize: Tokens.secondary
         font.weight: Tokens.weight
     }
@@ -46,8 +53,12 @@ Item {
         return plainWidth(s) + Tokens.workspaceActiveExtra * wide
     }
 
+    function metricsOf(label: string): FontMetrics {
+        return Tokens.isGlyph(label) ? glyphMetrics : monoMetrics
+    }
+
     function plainWidth(s: var): real {
-        return Math.max(Tokens.workspaceMinSlot, Math.ceil(metrics.advanceWidth(s.label)) + 2 * Tokens.workspaceLabelPad)
+        return Math.max(Tokens.workspaceMinSlot, Math.ceil(metricsOf(s.label).advanceWidth(s.label)) + 2 * Tokens.workspaceLabelPad)
     }
 
     function layout(settled: bool): var {
@@ -220,7 +231,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             text: row.label
             color: row.empty && !row.active ? Theme.alpha(Theme.fg, Tokens.tertiaryAlpha) : Theme.fg
-            font: metrics.font
+            font: strip.metricsOf(row.label).font
             renderType: Text.NativeRendering
         }
     }
@@ -240,7 +251,7 @@ Item {
                 verticalAlignment: Text.AlignVCenter
                 text: row.label
                 color: "white"
-                font: metrics.font
+                font: strip.metricsOf(row.label).font
                 renderType: Text.NativeRendering
             }
         }

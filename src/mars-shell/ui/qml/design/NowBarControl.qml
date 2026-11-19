@@ -29,7 +29,7 @@ Item {
         scale: 1 + (control.cardScale - 1) * control.opened
         text: control.glyph
         color: "white"
-        font.family: Tokens.fontMono
+        font.family: Tokens.fontGlyph
         font.pixelSize: control.glyphSize
         renderType: Text.NativeRendering
     }

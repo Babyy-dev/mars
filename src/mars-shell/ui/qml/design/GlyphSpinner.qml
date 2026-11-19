@@ -28,7 +28,7 @@ Item {
         visible: spinner.spinning && spinner.frames.length > 0
         text: spinner.frames.length ? spinner.frames[spinner.index % spinner.frames.length] : ""
         color: spinner.color
-        font.family: Tokens.fontMono
+        font.family: Tokens.fontGlyph
         font.pixelSize: spinner.size
         renderType: Text.NativeRendering
         TextMetrics { id: ink; font: frameText.font; text: frameText.text }

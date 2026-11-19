@@ -5,6 +5,7 @@ Item {
     id: row
 
     property string title
+    property string face
     property string lead
     property string leadClass
     property string leadTint
@@ -201,6 +202,10 @@ Item {
                 maximumLineCount: row.titleLines
                 color: row.titleColor
                 role: row.titleStrong ? "strong" : ""
+                font.family: row.face !== "" ? row.face : Tokens.fontText
+                lineHeightMode: row.face !== "" ? Text.FixedHeight : Text.ProportionalHeight
+                lineHeight: row.face !== "" ? Math.round(font.pixelSize * Tokens.faceLineHeight) : 1
+                height: row.face !== "" ? lineCount * lineHeight : implicitHeight
             }
             Loader {
                 id: titleTrailSlot
@@ -223,6 +228,10 @@ Item {
                 text: row.sub
                 elide: Text.ElideRight
                 num: row.subNum
+                font.family: row.face !== "" ? row.face : Tokens.fontText
+                lineHeightMode: row.face !== "" ? Text.FixedHeight : Text.ProportionalHeight
+                lineHeight: row.face !== "" ? Math.round(font.pixelSize * Tokens.faceLineHeight) : 1
+                height: row.face !== "" ? lineCount * lineHeight : implicitHeight
                 size: Tokens.secondary
                 color: row.subError ? Theme.red : row.subTone === "attention" ? Theme.orange : row.subTone === "accent" ? Theme.accent : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
             }

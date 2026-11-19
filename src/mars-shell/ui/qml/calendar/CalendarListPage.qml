@@ -84,7 +84,7 @@ Page {
                 leadClass: "badge"
                 sub: "Secret address in iCal format"
                 clickable: true
-                trail: Component { Txt { role: "minor"; text: Tokens.glyphOutward } }
+                trail: Component { Txt { role: "minor"; font.family: Tokens.fontGlyph; text: Tokens.glyphOutward } }
                 onClicked: page.calendar.getLink()
             }
         }

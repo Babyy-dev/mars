@@ -99,7 +99,7 @@ Item {
                     }
                     DeskText {
                         anchors.centerIn: parent
-                        mono: true
+                        font.family: Tokens.fontGlyph
                         font.pixelSize: 22
                         color: activityIcon.index === 0 ? Theme.fgBright : Theme.alpha(Theme.fg, 0.45)
                         text: activityIcon.modelData

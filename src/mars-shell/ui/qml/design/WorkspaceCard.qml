@@ -125,7 +125,7 @@ Item {
             anchors.centerIn: parent
             text: "+"
             color: Theme.alpha(Theme.fg, card.newMark * card.zoom)
-            font.family: Tokens.fontMono
+            font.family: Tokens.fontGlyph
             font.pixelSize: card.newMarkSize
             renderType: Text.QtRendering
         }

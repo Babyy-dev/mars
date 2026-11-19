@@ -78,7 +78,7 @@ Popover {
                     width: Math.max(Tokens.powerGlyphColumn, implicitWidth)
                     horizontalAlignment: Text.AlignHCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: Tokens.fontMono
+                    font.family: Tokens.fontGlyph
                     size: Tokens.powerGlyphSize
                     text: power.batteryState.panel_glyph ?? ""
                 }
@@ -116,7 +116,7 @@ Popover {
                     id: chevronNudge
                     x: parent.width - width
                     y: Tokens.powerSmallGap
-                    Txt { role: "minor"; text: power.chevron }
+                    Txt { role: "minor"; font.family: Tokens.fontGlyph; text: power.chevron }
                 }
                 HoverHandler { id: expHover }
                 TapHandler {

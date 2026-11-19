@@ -47,7 +47,7 @@ Item {
         text: visible ? slot.lead.glyph : ""
         readonly property bool symbol: !!(slot.lead && slot.lead.symbol)
         color: symbol ? Theme.fg : Theme.alpha(Theme.fg, Tokens.glyphAlpha)
-        font.family: symbol ? Tokens.fontText : Tokens.fontMono
+        font.family: symbol ? Tokens.fontText : Tokens.fontGlyph
         font.pixelSize: symbol ? Tokens.display : Tokens.glyph
         font.weight: Tokens.weight
         renderType: Text.NativeRendering

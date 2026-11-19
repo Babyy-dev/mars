@@ -3,7 +3,7 @@ import QtQuick
 
 Text {
     color: Theme.alpha(Theme.fg, Tokens.glyphAlpha)
-    font.family: Tokens.fontMono
+    font.family: Tokens.fontGlyph
     font.pixelSize: Tokens.glyph
     font.weight: Tokens.weight
     renderType: Text.NativeRendering

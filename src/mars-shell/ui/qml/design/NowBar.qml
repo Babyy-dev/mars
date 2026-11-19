@@ -220,7 +220,7 @@ Item {
                 text: "\u{F1022}"
                 color: "white"
                 opacity: ["none", "missing"].includes(bar.lyrics.state ?? "") ? 0.3 : bar.lerp(0.7, 1, bar.flipped)
-                font.family: Tokens.fontMono
+                font.family: Tokens.fontGlyph
                 font.pixelSize: 30
                 renderType: Text.NativeRendering
             }

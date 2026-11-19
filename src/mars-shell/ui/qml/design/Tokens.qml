@@ -3,8 +3,18 @@ pragma Singleton
 import QtQuick
 
 QtObject {
-    readonly property string fontText: "Geist"
-    readonly property string fontMono: "GeistMono Nerd Font Propo"
+    id: tokens
+
+    readonly property var fonts: fontsTopic.data
+    readonly property string fontText: appliedFont(fonts.text, textFace, "Geist")
+    readonly property string fontMono: appliedFont(fonts.code, codeFace, "GeistMono Nerd Font Propo")
+    readonly property string fontGlyph: "GeistMono Nerd Font Propo"
+    readonly property int privateUseFirst: 0xE000
+    readonly property int privateUseLast: 0xF8FF
+    readonly property int privateUsePlanesFirst: 0xF0000
+    readonly property Topic fontsTopic: Topic { name: "fonts" }
+    readonly property FontLoader textFace: FontLoader { source: tokens.fileUrl(tokens.fonts.text?.file) }
+    readonly property FontLoader codeFace: FontLoader { source: tokens.fileUrl(tokens.fonts.code?.file) }
     readonly property int caption: 11
     readonly property int secondary: 12
     readonly property int body: 13
@@ -392,6 +402,7 @@ QtObject {
     readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphGame: "\u{F0297}"
     readonly property string glyphImage: "\u{F02E9}"
+    readonly property string glyphFont: "\u{F06D6}"
     readonly property int wheelNotch: 120
 
     readonly property int messageWords: 410
@@ -548,6 +559,8 @@ QtObject {
     readonly property int wallpaperGap: 8
     readonly property int wallpaperPage: 12
     readonly property int wallpaperSeenAhead: 240
+    readonly property int fontSeenAhead: 240
+    readonly property real faceLineHeight: 1.3
     readonly property int compareMaxHeight: 380
     readonly property int compareKnob: 28
     readonly property int compareLine: 2
@@ -608,6 +621,21 @@ QtObject {
     readonly property real noOvershoot: 1
 
     function unit(x: real): real { return Math.min(1, Math.max(0, x)) }
+
+    function isGlyph(label: string): bool {
+        const first = label.codePointAt(0) ?? 0
+        return (first >= privateUseFirst && first <= privateUseLast) || first >= privateUsePlanesFirst
+    }
+
+    function fileUrl(path: var): string {
+        return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : ""
+    }
+
+    function appliedFont(applied: var, face: FontLoader, installed: string): string {
+        if (!applied)
+            return installed
+        return face.status === FontLoader.Ready ? face.name : applied.family
+    }
 
     function keycapGlyph(cap: string): string {
         if (cap.endsWith(" fingers"))
