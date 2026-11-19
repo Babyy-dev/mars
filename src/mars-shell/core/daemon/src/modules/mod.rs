@@ -1,4 +1,5 @@
 mod apps;
+mod arrangement;
 mod audio;
 mod bluetooth;
 mod calendar;
@@ -62,6 +63,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(bluetooth::Bluetooth),
         Arc::new(audio::Audio),
         Arc::new(display::Display),
+        Arc::new(arrangement::Arrangement),
         Arc::new(osd::Osd),
         Arc::new(emoji::Emoji),
         Arc::new(clipboard::Clipboard),

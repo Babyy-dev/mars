@@ -166,6 +166,7 @@ fn put_back_if_trying(ctx: &Ctx, why: &str) {
         log::info!("{why} while a choice is tried: the saved one comes back");
         ctx.hub.tell("theme", "settings.revert", json!({}));
     }
+    ctx.hub.tell("arrangement", "arrangement.revert", json!({}));
 }
 
 fn focused(ctx: &Ctx) -> bool {

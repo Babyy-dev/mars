@@ -43,7 +43,7 @@ pub(super) struct Awake {
     hot_checks: u32,
 }
 
-pub(super) fn shell_runtime_dir(ctx: &Ctx) -> PathBuf {
+pub(in crate::modules) fn shell_runtime_dir(ctx: &Ctx) -> PathBuf {
     let base = match ctx.opts.profile {
         Profile::Live => mars_core_proto::paths::runtime_dir(),
         Profile::Dev | Profile::Test => ctx.opts.dir.clone(),

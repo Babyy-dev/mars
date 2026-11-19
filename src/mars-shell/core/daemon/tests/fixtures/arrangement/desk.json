@@ -1,0 +1,153 @@
+[
+    {
+        "id": 0,
+        "name": "eDP-1",
+        "description": "Samsung Display Corp. 0x4189",
+        "make": "Samsung Display Corp.",
+        "model": "0x4189",
+        "serial": "",
+        "width": 2880,
+        "height": 1800,
+        "physicalWidth": 300,
+        "physicalHeight": 190,
+        "refreshRate": 120.001,
+        "x": 6064,
+        "y": 3273,
+        "activeWorkspace": {
+            "address": "6",
+            "id": 6,
+            "type": "normal",
+            "name": "6"
+        },
+        "specialWorkspace": {
+            "address": "",
+            "type": "",
+            "name": ""
+        },
+        "reserved": [
+            0,
+            30,
+            0,
+            0
+        ],
+        "scale": 1.6,
+        "transform": 0,
+        "focused": true,
+        "dpmsStatus": true,
+        "vrr": false,
+        "solitary": "0",
+        "solitaryBlockedBy": [
+            "WINDOWED",
+            "CANDIDATE"
+        ],
+        "activelyTearing": false,
+        "tearingBlockedBy": [
+            "NOT_TORN",
+            "USER",
+            "CANDIDATE",
+            "HW_CURSOR"
+        ],
+        "directScanoutTo": "0",
+        "directScanoutBlockedBy": [
+            "USER",
+            "CANDIDATE"
+        ],
+        "disabled": false,
+        "currentFormat": "XRGB2101010",
+        "mirrorOf": "none",
+        "availableModes": [
+            "2880x1800@120.00Hz"
+        ],
+        "colorManagementPreset": "srgb",
+        "sdrBrightness": 1,
+        "sdrSaturation": 1,
+        "sdrMinLuminance": 0.2,
+        "sdrMaxLuminance": 80,
+        "hardwareCursorsInUse": true,
+        "hardwareDetails": {
+            "backend": "drm",
+            "hdr": true,
+            "chroma": true,
+            "bt2020": true,
+            "vrrCapable": true
+        }
+    },
+    {
+        "id": 1,
+        "name": "DP-1",
+        "description": "Dell Inc. DELL U2723QE 7XQ1234",
+        "make": "Dell Inc.",
+        "model": "DELL U2723QE",
+        "serial": "7XQ1234",
+        "width": 3840,
+        "height": 2160,
+        "physicalWidth": 597,
+        "physicalHeight": 336,
+        "refreshRate": 60.0,
+        "x": 1800,
+        "y": 0,
+        "activeWorkspace": {
+            "address": "6",
+            "id": 6,
+            "type": "normal",
+            "name": "6"
+        },
+        "specialWorkspace": {
+            "address": "",
+            "type": "",
+            "name": ""
+        },
+        "reserved": [
+            0,
+            0,
+            0,
+            0
+        ],
+        "scale": 1.5,
+        "transform": 0,
+        "focused": false,
+        "dpmsStatus": true,
+        "vrr": false,
+        "solitary": "0",
+        "solitaryBlockedBy": [
+            "WINDOWED",
+            "CANDIDATE"
+        ],
+        "activelyTearing": false,
+        "tearingBlockedBy": [
+            "NOT_TORN",
+            "USER",
+            "CANDIDATE",
+            "HW_CURSOR"
+        ],
+        "directScanoutTo": "0",
+        "directScanoutBlockedBy": [
+            "USER",
+            "CANDIDATE"
+        ],
+        "disabled": false,
+        "currentFormat": "XRGB8888",
+        "mirrorOf": "none",
+        "availableModes": [
+            "3840x2160@60.00Hz",
+            "3840x2160@59.94Hz",
+            "3840x2160@30.00Hz",
+            "2560x1440@59.95Hz",
+            "1920x1080@60.00Hz",
+            "1920x1080@50.00Hz"
+        ],
+        "colorManagementPreset": "srgb",
+        "sdrBrightness": 1,
+        "sdrSaturation": 1,
+        "sdrMinLuminance": 0.2,
+        "sdrMaxLuminance": 80,
+        "hardwareCursorsInUse": true,
+        "hardwareDetails": {
+            "backend": "drm",
+            "hdr": false,
+            "chroma": false,
+            "bt2020": false,
+            "vrrCapable": false
+        }
+    }
+]

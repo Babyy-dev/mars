@@ -386,6 +386,9 @@ subscriber leaves.
   observe mode), `unavailable` (backend not running: iwd, BlueZ, PipeWire), `timeout`, `canceled`,
   `failed` (the backend said no; `msg` is today's user-facing text), `internal`.
   **As built (camera):** `exists` (a name that is taken: `camera.save` with a built-in's name).
+  **As built (arrangement):** `unknown_thing` (no connected screen has that id),
+  `last_screen` (the change would leave no screen lit), `trying` (a risky change while another
+  waits to be kept).
   `disconnected` is made up by the client for commands lost when the socket dropped.
 - `msg` is the exact string today's panel shows for that error ("That password didn't work. Try
   again.", "Bluetooth is blocked (airplane mode?)"). The mapping lives in core, once.
@@ -783,6 +786,69 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     `order` goes too.
   - `camera.arrange {preset, before?}`: the preset's place among all; no `before`: last. An
     unknown preset or `before` is `not_found`.
+
+### 3.1h `arrangement` (2026-11-19)
+- Where the screens sit and how each is used: the core of Settings > Arrangement (replaces
+  nwg-displays). arrangement/CONTEXT.md has the why.
+- State `arrangement {things: [Thing], mirroring: b, trying: {left: i}?, choices: {lid:
+  "keep"|"sleep", new_screen: "ask"|"extend"|"mirror", remember: b, quiet_while_mirroring:
+  b}}`. `things`: every real connector with a screen on it, lit or off, always in the same
+  order (the built-in screen first, then by connector), so a page may key tiles by index. Thing `{id, connector, name, label, detail, internal, use:
+  "main"|"extend"|"mirror"|"off", x, y, width, height, sizes: [{scale, width, height}], size,
+  best, resolutions: [{key, width, height}], resolution, rates: [n], rate, rotation, smooth:
+  {capable, on, at_next_login}, colour: "vivid"|"true", depth: 8|10, hdr: {capable, on},
+  profile?, workspaces: "any"|"1-5"|"6-10", backlight}`. `x, y` are logical, the lit
+  unmirrored screens' top-left at 0,0; a mirror carries its main screen's `x, y`. `sizes`:
+  at most 5 whole-pixel scales around `best`, largest text first. `resolutions`: the preferred
+  first. `rates`: at the current resolution, highest first. `profile`: the ICC file's name.
+  `trying` counts down each second from 10; it stays at 0 while going back fails and is
+  tried again each second. `mirroring`: a screen is shown mirroring now (a mirror of the
+  built-in panel under a shut lid is shown on its own, so it is false then). Defaults: keep,
+  ask, true, true.
+- Commands, all acting (a dev core answers `denied`), each `{}` after the new state is
+  published:
+  - `arrangement.place {id, x, y}`: the dropped screen stays; the others are moved to their
+    nearest free place where they overlap or touch nothing; the origin moves. `bad_request`
+    for a mirror or a screen that is off.
+  - `arrangement.main {id}`: the old main becomes `extend`; a screen that was off or mirroring
+    is lit right of the others first.
+  - `arrangement.use {id, use}`: `mirror` mirrors the main screen; turning the main screen off
+    or making it a mirror hands `main` to an extended screen, else to a mirror, else
+    `last_screen` (so is `extend` on the only lit screen). Lighting puts the screen right of
+    the others, bottoms level. `mirror` and `off` are tried.
+  - `arrangement.set {id, size: i | resolution: s | rate: n | rotation: 0|90|180|270 | smooth:
+    b | colour: s | depth: 8|10 | hdr: b | workspaces: s}`, exactly one key besides `id`.
+    `resolution`, `rate`, `depth` and `hdr` are tried. A new resolution keeps the rate if
+    offered, else the highest, and the scale if it still gives whole pixels, else the best.
+    `hdr: true` needs `hdr.capable` and sets depth 10; depth 8 turns HDR off. A workspaces
+    range has one owner: claiming it sets the other screen's to `any`.
+  - `arrangement.profile {id, path?}`: an absolute path; none clears it.
+    `arrangement.profile.choose {id}` → `{path}` (null when cancelled; no timeout): the portal's
+    file chooser (`*.icc`, `*.icm`), then as `arrangement.profile`.
+  - `arrangement.keep {}`, `arrangement.revert {}` (no trial: nothing to do). A trial also goes
+    back at 0, when the settings module finds no Settings window, and at core start. Changes
+    made while a trial waits join it.
+  - `arrangement.choose {lid?, new_screen?, remember?, quiet_while_mirroring?}`, at least one.
+  - `arrangement.answered {id, key}` is `notify.post`'s `answer_to` for the new-screen note
+    (key `extend:ID` or `mirror:ID`).
+  - Errors: `bad_request`, `unknown_thing`, `last_screen` (also: no screen would show a
+    picture, the lid counted), `trying`, `failed` with Hyprland's answer to `eval` (8 s). After
+    a failed or timed-out `eval` the state shows what Hyprland shows; when that isn't the saved
+    layout, or the change was a tried one, a trial is on and goes back by itself.
+  - `place`: `x` and `y` within 100000 of the origin, else `bad_request`.
+- Files: `~/.config/mars/arrangement.toml` (one layout per set of connected screens, the
+  choices, rules waiting for a connector), `~/.config/hypr/monitors.lua` rewritten after every
+  saved change in nwg-displays' shape plus workspace rules, `<core dir>/arrangement-smooth`,
+  and `$XDG_RUNTIME_DIR/mars-shell/arrangement-trying` (empty, present while a trial waits;
+  for mars-clamshell). First run imports monitors.lua. A file that can't be read is never
+  overwritten (arrangement.toml is kept as `.broken`).
+- Applies through Hyprland's `eval` at start, after each command and when the connected
+  screens or their ports change (monitor events, 1 s settle), sending only rules Hyprland
+  doesn't already show. A known set gets its remembered layout; a new
+  screen follows `new_screen` (`ask` extends and posts a note with Extend and Mirror). Under a
+  shut lid the built-in panel is left to mars-clamshell.
+- Followers: `notify` holds new notes, as for game mode's `holds_notifications` (3.1e), while
+  `mirroring` and `choices.quiet_while_mirroring` are both true.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,

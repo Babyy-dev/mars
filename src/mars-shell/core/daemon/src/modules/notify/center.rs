@@ -73,7 +73,7 @@ pub(super) struct Center {
     pub history_newest_first: Vec<Note>,
     toasts: Toasts,
     pub dnd: bool,
-    held_for_game: bool,
+    holding_new_notes: bool,
     panel_open: bool,
     pub ids: NoteIds,
     waiting: Vec<Waiting>,
@@ -87,7 +87,7 @@ impl Center {
             history_newest_first: Vec::new(),
             toasts: Toasts::default(),
             dnd,
-            held_for_game: false,
+            holding_new_notes: false,
             panel_open: false,
             ids: NoteIds::default(),
             waiting: Vec::new(),
@@ -134,7 +134,7 @@ impl Center {
                 self.closed(gone.id, CloseReason::Dismissed, out);
             }
         }
-        let quiet = self.dnd || self.held_for_game;
+        let quiet = self.dnd || self.holding_new_notes;
         let toasted = !self.panel_open && (!quiet || note.urgency == CRITICAL);
         if toasted {
             if !replacing && note.sound != Sound::Silent {
@@ -315,8 +315,8 @@ impl Center {
         out
     }
 
-    pub(super) fn set_held_for_game(&mut self, held: bool) {
-        self.held_for_game = held;
+    pub(super) fn set_holding_new_notes(&mut self, held: bool) {
+        self.holding_new_notes = held;
     }
 
     pub(super) fn set_dnd(&mut self, on: bool) -> Vec<Out> {

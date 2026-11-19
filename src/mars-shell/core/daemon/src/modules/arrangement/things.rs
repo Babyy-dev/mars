@@ -1,0 +1,100 @@
+use serde_json::{Value, json};
+
+use super::identity::{self, Connected, ScreenId};
+use super::layout::Layout;
+use super::layout_file::Choices;
+use super::output::Output;
+use super::screen::{Screen, Use};
+use super::smooth_at_login::SmoothAtLogin;
+
+pub(super) const TOPIC: &str = "arrangement";
+
+pub(super) struct Shown<'a> {
+    pub layout: &'a Layout,
+    pub connected: &'a Connected,
+    pub choices: Choices,
+    pub mirroring: bool,
+    pub seconds_left: Option<u64>,
+    pub smooth: &'a SmoothAtLogin,
+}
+
+#[must_use]
+pub(super) fn state(shown: &Shown<'_>) -> Value {
+    let things: Vec<Value> = shown
+        .connected
+        .screens
+        .iter()
+        .filter_map(|(id, output)| {
+            let screen = shown.layout.screens.get(id)?;
+            Some(thing(shown, id, output, screen))
+        })
+        .collect();
+    json!({
+        "things": things,
+        "mirroring": shown.mirroring,
+        "trying": shown.seconds_left.map(|left| json!({"left": left})),
+        "choices": shown.choices.to_json(),
+    })
+}
+
+fn thing(shown: &Shown<'_>, id: &ScreenId, output: &Output, screen: &Screen) -> Value {
+    let sizes = screen.sizes(output);
+    let logical = screen.logical_size();
+    let at = match (screen.use_as, shown.layout.main()) {
+        (Use::Mirror, Some((_, main))) => main.at,
+        _ => screen.at,
+    };
+    let sizes_json: Vec<Value> = sizes
+        .scales
+        .iter()
+        .map(|scale| {
+            let mut sized = screen.clone();
+            sized.scale = *scale;
+            let size = sized.logical_size();
+            json!({"scale": scale, "width": size.width, "height": size.height})
+        })
+        .collect();
+    let resolutions: Vec<Value> = output
+        .resolutions()
+        .iter()
+        .map(|resolution| {
+            json!({"key": resolution.to_string(), "width": resolution.width,
+                   "height": resolution.height})
+        })
+        .collect();
+    let mut thing = json!({
+        "id": id.0,
+        "connector": output.name,
+        "name": identity::name_of(output),
+        "label": identity::label_of(output),
+        "detail": identity::detail_of(output),
+        "internal": output.internal(),
+        "use": screen.use_as.as_str(),
+        "x": at.x,
+        "y": at.y,
+        "width": logical.width,
+        "height": logical.height,
+        "sizes": sizes_json,
+        "size": sizes.current,
+        "best": sizes.best,
+        "resolutions": resolutions,
+        "resolution": screen.mode.resolution.to_string(),
+        "rates": output.rates_at(screen.mode.resolution),
+        "rate": screen.mode.rate,
+        "rotation": screen.rotation.degrees(),
+        "smooth": {
+            "capable": output.vrr_capable(),
+            "on": screen.smooth,
+            "at_next_login": shown.smooth.waits_for_login(id),
+        },
+        "colour": screen.colour.as_str(),
+        "depth": screen.depth.bits(),
+        "hdr": {"capable": output.hdr_capable(), "on": screen.hdr},
+        "workspaces": screen.workspaces.as_str(),
+        "backlight": output.internal(),
+    });
+    if let Some(name) = screen.profile.as_ref().and_then(|path| path.file_name()) {
+        thing["profile"] = json!(name.to_string_lossy());
+    }
+    thing
+}

@@ -1,5 +1,5 @@
 mod acts;
-mod awake;
+pub(super) mod awake;
 mod files;
 #[cfg(test)]
 mod goldens;

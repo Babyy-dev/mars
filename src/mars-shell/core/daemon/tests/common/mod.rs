@@ -1,6 +1,7 @@
 pub mod demo;
 pub mod game;
 pub mod mpris;
+pub mod screens;
 
 use std::env;
 use std::fs;

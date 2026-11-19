@@ -80,6 +80,12 @@ mars-theme renders. It reaches the applier as the wallpaper module does, with `t
 The camera's picture choices (settings.toml `[camera]`, rendered into `camera.conf` for
 `mars-camera-stream`) and what the camera is doing, from mars-camera's state file.
 
+## arrangement (arrangement/, its own CONTEXT.md, INTERFACE 3.1h)
+
+Where the screens sit and how each is used (Settings > Arrangement): arrangement.toml, the
+monitors.lua it keeps written for login and mars-clamshell, applying through Hyprland's
+`eval`, trials, hotplug. `notify` follows its `mirroring`.
+
 ## apps (apps.rs, INTERFACE 3.1d)
 
 Options for other programs' look that mars-theme renders (today the browser's `[browser]`

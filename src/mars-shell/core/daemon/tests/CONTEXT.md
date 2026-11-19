@@ -115,6 +115,21 @@ where nothing listens, so no test takes an idle inhibitor from the real logind. 
 window is known by its class (`steam_app_70`); the other way a game is known, its process's
 ancestry, is unit-tested over a made-up `/proc` (`MARS_SYSROOT`).
 
+## arrangement.rs, arrangement_failures.rs, arrangement_notify.rs (common/screens.rs)
+
+`Screens` is a fake Hyprland on a scratch dir of its own: the request socket answers
+`j/monitors all` from a fixture the test swaps (`tests/fixtures/arrangement`: `laptop.json` is
+this laptop's real answer, `desk.json` adds a made-up 27-inch 4K on DP-1), any other `j/` with
+`[]`, and records every request. An `eval` is applied to that answer line by line, as far as
+`hl.monitor` fields go (mode, position, scale, transform, disabled, mirror by name, bit depth
+as `currentFormat`, `cm` as `colorManagementPreset`), so a restarted core can find nothing to
+send; `refuse_lines_with` makes it answer an error at the first line holding those words,
+after applying the lines before it, as a batch that fails late does; `.socket2.sock` sends
+`monitoraddedv2` when the test connects other screens. `MARS_SYSROOT` has DRM nodes for eDP-1,
+DP-1 and HDMI-A-1 and a lid state file; `XDG_CONFIG_HOME` holds `mars/arrangement.toml` and
+`hypr/monitors.lua`. The trial test waits out the 10 s countdown. The notify test is on a
+private session bus, as gamemode_notify.rs.
+
 ## gamemode_launch_options.rs
 
 A `Desk` with a made-up Steam under `XDG_DATA_HOME/Steam` (two games, two accounts' localconfig

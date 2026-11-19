@@ -26,6 +26,7 @@ const CENTER_SURFACE: &str = "notifications";
 const PICTURES_DIR_MODE: u32 = 0o700;
 const DND_AS_SAVED: &str = "saved";
 const GAMEMODE_TOPIC: &str = "gamemode";
+const ARRANGEMENT_TOPIC: &str = "arrangement";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ServerState {
@@ -88,8 +89,8 @@ impl Runner {
 
     pub(super) async fn run(mut self) -> anyhow::Result<()> {
         let mut shown_rx = self.ctx.shown();
-        let mut gamemode = self.ctx.hub.follow(&[GAMEMODE_TOPIC]);
-        self.hold_for_game();
+        let mut holders = self.ctx.hub.follow(&[GAMEMODE_TOPIC, ARRANGEMENT_TOPIC]);
+        self.hold_new_notes();
         self.center_shown = shown_rx.borrow().contains(CENTER_SURFACE);
         self.center.set_panel_open(self.center_shown);
         let mut name_lost = zbus::fdo::DBusProxy::new(&self.bus.conn)
@@ -121,7 +122,7 @@ impl Runner {
                         time_words.reset();
                     }
                 }
-                _ = gamemode.changed_topics() => self.hold_for_game(),
+                _ = holders.changed_topics() => self.hold_new_notes(),
                 _ = time_words.tick(), if self.center_shown => {}
                 Some(signal) = name_lost.next() => self.name_lost(&signal),
             }
@@ -130,14 +131,23 @@ impl Runner {
         }
     }
 
-    fn hold_for_game(&mut self) {
-        let holds = self
+    fn hold_new_notes(&mut self) {
+        let for_a_game = self
             .ctx
             .hub
             .get(GAMEMODE_TOPIC)
             .and_then(|gamemode| gamemode.get("holds_notifications")?.as_bool())
             .unwrap_or(false);
-        self.center.set_held_for_game(holds);
+        let while_mirroring = self
+            .ctx
+            .hub
+            .get(ARRANGEMENT_TOPIC)
+            .is_some_and(|arrangement| {
+                arrangement["mirroring"] == true
+                    && arrangement["choices"]["quiet_while_mirroring"] == true
+            });
+        self.center
+            .set_holding_new_notes(for_a_game || while_mirroring);
     }
 
     fn name_lost(&mut self, signal: &zbus::fdo::NameLost) {

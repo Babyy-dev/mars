@@ -34,6 +34,10 @@ fn parse_answer(what: &str, bytes: &[u8]) -> io::Result<Value> {
 }
 
 async fn request(text: &str) -> io::Result<Vec<u8>> {
+    request_within(text, QUERY_TIMEOUT).await
+}
+
+async fn request_within(text: &str, limit: Duration) -> io::Result<Vec<u8>> {
     let socket = instance_dir()?.join(QUERY_SOCKET);
     let ask = async {
         let mut stream = UnixStream::connect(socket).await?;
@@ -42,7 +46,7 @@ async fn request(text: &str) -> io::Result<Vec<u8>> {
         stream.read_to_end(&mut answer).await?;
         Ok::<_, io::Error>(answer)
     };
-    tokio::time::timeout(QUERY_TIMEOUT, ask)
+    tokio::time::timeout(limit, ask)
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, format!("{text}: no answer")))?
 }
@@ -59,6 +63,11 @@ pub(super) async fn lua(verb: LuaVerb, code: &str) -> io::Result<String> {
 
 pub(crate) async fn dispatch(code: &str) -> io::Result<String> {
     lua(LuaVerb::Dispatch, code).await
+}
+
+pub(crate) async fn eval_within(code: &str, limit: Duration) -> io::Result<String> {
+    let answer = request_within(&format!("{} {code}", LuaVerb::Eval.as_str()), limit).await?;
+    Ok(String::from_utf8_lossy(&answer).trim().to_string())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

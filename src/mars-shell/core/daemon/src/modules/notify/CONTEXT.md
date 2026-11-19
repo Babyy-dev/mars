@@ -76,6 +76,8 @@ is what lets `tests.rs` drive the timing with made-up instants.
   the DND file and the OSD pill don't change, toasts already up stay, and when the flag drops
   nothing is replayed. The inbox follows `notify`'s `dnd` only, so it must not hear of the hold
   or it would ask about pausing Slack. Nothing reads the hold, so it is not published.
+- The same hold, from the `arrangement` topic: while `mirroring` and
+  `choices.quiet_while_mirroring` are both true (a screen shown to others).
 - The history keeps 50; the oldest is closed with reason 2.
 
 ## Inline reply (KDE's convention, not in the specification)
