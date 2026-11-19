@@ -32,8 +32,10 @@ const CONVERSATION_PAGES: usize = 5;
 /// Where the listed-elsewhere chats sort: pinned first, Threads above Activity.
 const THREADS_PINNED: i64 = 4_000_000_001;
 const ACTIVITY_PINNED: i64 = 4_000_000_000;
+const SCHEDULED_PINNED: i64 = 3_999_999_999;
 pub const THREADS: &str = "~threads";
 pub const ACTIVITY: &str = "~activity";
+pub const SCHEDULED: &str = "~scheduled";
 /// The kinds of chat Slack's are.
 pub const KINDS: [&str; 4] = ["channel", "private", "dm", "group-dm"];
 
@@ -250,6 +252,7 @@ pub fn read(message: &Value, me: &str, names: &dyn text::Names) -> Option<Incomi
 pub fn keep(sl: &Sl, chat: &str, message: &Value, live: bool) -> Result<Option<(Incoming, bool)>> {
     let me = sl.me_id();
     let Some(incoming) = read(message, &me, &sl.names()) else { return Ok(None) };
+    super::huddles::from_message(sl, chat, message, super::now());
     let is_group = sl.store.kind(chat) != "dm";
     let kept = Message {
         chat,
@@ -332,6 +335,10 @@ pub fn describe(sl: &Sl, conversation: &Value) -> Option<String> {
         if let Some(n) = conversation.get("num_members").and_then(Value::as_u64) {
             sl.store.set_details(&id, None, None, Some(n as u32))?;
         }
+        let ours = sl.store.meta("team").unwrap_or_default();
+        if let Some(team) = super::orgs::shared_with(conversation, &ours) {
+            sl.shared_with.lock().unwrap().insert(id.clone(), team);
+        }
         if is_im {
             sl.store.set_details(&id, Some(user), None, None)?;
             sl.dm_people.lock().unwrap().insert(id.clone(), user.to_string());
@@ -386,19 +393,25 @@ pub fn name_group_dm(sl: &Sl, chat: &str) {
     }
 }
 
-/// The listed-elsewhere chats: Threads and Activity, pinned first.
+/// The listed-elsewhere chats: Threads, Activity and Scheduled, pinned first. Scheduled is
+/// listed only while something is scheduled (its time is the soonest's, else 0).
 pub fn listed_elsewhere(sl: &Sl) -> Result<()> {
-    for (id, name, kind, pinned) in [(THREADS, "Threads", "threads", THREADS_PINNED), (ACTIVITY, "Activity", "activity", ACTIVITY_PINNED)] {
+    let chats = [
+        (THREADS, "Threads", "threads", THREADS_PINNED),
+        (ACTIVITY, "Activity", "activity", ACTIVITY_PINNED),
+        (SCHEDULED, "Scheduled", "scheduled", SCHEDULED_PINNED),
+    ];
+    for (id, name, kind, pinned) in chats {
         sl.store.describe_chat(id, true, Some(name), None, Some(0), Some(false))?;
         sl.store.set_kind(id, kind, true)?;
         sl.store.set_pinned(id, true, pinned)?;
-        if sl.store.chat(id)?.is_some_and(|chat| chat.ts == 0) {
+        if id != SCHEDULED && sl.store.chat(id)?.is_some_and(|chat| chat.ts == 0) {
             sl.store.set_last(id, 1, "")?;
         }
     }
-    // Threads counts what's unread in it; Activity never does (its chats count already)
     sl.store.set_loud(THREADS, true)?;
     sl.store.set_stranger(ACTIVITY, true)?;
+    sl.store.set_stranger(SCHEDULED, true)?;
     Ok(())
 }
 
@@ -466,6 +479,7 @@ fn take_chats(sl: &Sl, conversations: &[Value], open: &HashSet<String>) {
 pub async fn boot(sl: &Arc<Sl>) -> Result<()> {
     let api = sl.api()?;
     listed_elsewhere(sl)?;
+    super::orgs::load(sl);
     let booted = api
         .call(
             "client.userBoot",
@@ -511,6 +525,10 @@ pub async fn boot(sl: &Arc<Sl>) -> Result<()> {
     if let Err(e) = replies::followed(sl).await {
         info!("followed replies: {e:#}");
     }
+    if let Err(e) = super::scheduled::refresh(sl).await {
+        info!("scheduled messages: {e:#}");
+    }
+    super::pins::load_saved(sl).await;
     people::want(sl, wanted).await;
     super::me::load(sl, own_dnd.as_ref()).await;
     forget_old_activity(sl);
@@ -672,6 +690,9 @@ pub async fn catch_up(sl: &Arc<Sl>) -> Result<()> {
     }
     if let Err(e) = replies::followed(sl).await {
         info!("followed replies: {e:#}");
+    }
+    if let Err(e) = super::scheduled::refresh(sl).await {
+        info!("scheduled messages: {e:#}");
     }
     super::me::load(sl, None).await;
     if let Some(bus) = sl.bus.get() {

@@ -13,19 +13,27 @@ mod activity;
 mod api;
 mod availability;
 mod channels;
+mod clips;
 mod emoji;
 mod events;
 mod files;
+mod huddles;
 mod me;
 mod notes;
+mod orgs;
 mod people;
+mod pins;
 mod reactions;
 mod replies;
+mod rich;
+mod scheduled;
+mod search;
 mod session;
 mod snappy;
 mod socket;
 mod sync;
 mod text;
+mod unfurls;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -40,10 +48,10 @@ use tokio::sync::oneshot;
 
 use crate::bus::{Availability, Backend, Bus, Me, Reply, State};
 use crate::chat_notes;
-use crate::store::{Chat, Shown, Store};
+use crate::store::{Chat, ChatInfo, Shown, Store};
 use api::Api;
 use session::{Session, Team};
-use sync::{ACTIVITY, THREADS};
+use sync::{ACTIVITY, SCHEDULED, THREADS};
 
 pub const APP: &str = "Slack";
 const EXIT_LOGGED_OUT: i32 = 3;
@@ -53,6 +61,8 @@ const VIEWING_FOR: Duration = Duration::from_secs(50);
 const TYPING_EVERY: Duration = Duration::from_secs(3);
 /// Zen is read again at most this often while a workspace is being chosen.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
+/// The scheduled messages are read again on screen at most this often.
+const SCHEDULED_AGAIN: Duration = Duration::from_secs(30);
 /// The newest page fetched when a chat is opened with nothing of it held.
 const OPENED_PAGE: u32 = 30;
 const OLDER_PAGE: u32 = 50;
@@ -136,6 +146,17 @@ pub struct Sl {
     availability: Mutex<availability::Watched>,
     /// The compositor says you're using the laptop.
     at_laptop: AtomicBool,
+    browsed: Mutex<channels::Browsed>,
+    groups: Mutex<channels::Groups>,
+    huddles: Mutex<huddles::Rooms>,
+    /// Other workspaces' names (Slack Connect), and each shared channel's other workspace.
+    orgs: Mutex<orgs::Names>,
+    shared_with: Mutex<HashMap<String, String>>,
+    previews_asked: Mutex<HashSet<String>>,
+    recording: Mutex<Option<clips::Recorded>>,
+    /// Which wait for the soonest scheduled message is the latest; when they were last read.
+    scheduled_wake: AtomicU64,
+    scheduled_read: Mutex<Option<Instant>>,
 }
 
 /// Names as the text conversion asks for them.
@@ -207,6 +228,15 @@ impl Sl {
             choosing: Mutex::new(None),
             availability: Mutex::default(),
             at_laptop: AtomicBool::new(false),
+            browsed: Mutex::default(),
+            groups: Mutex::default(),
+            huddles: Mutex::default(),
+            orgs: Mutex::default(),
+            shared_with: Mutex::default(),
+            previews_asked: Mutex::default(),
+            recording: Mutex::new(None),
+            scheduled_wake: AtomicU64::new(0),
+            scheduled_read: Mutex::new(None),
         });
         let _ = sl.me.set(Arc::downgrade(&sl));
         sl
@@ -352,6 +382,16 @@ impl Sl {
     fn dress_in(&self, chat: &str, shown: &mut Shown) {
         let Ok(Some((Some(raw), _))) = self.store.raw(chat, &shown.id) else { return };
         let Ok(raw) = serde_json::from_slice::<Value>(&raw) else { return };
+        if chat == SCHEDULED {
+            let text = |key: &str| raw.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+            let origin = text("_origin");
+            self.dress_message(&origin, shown, &raw);
+            shown.scheduled = shown.ts;
+            shown.parent = text("_parent");
+            shown.origin_name = self.chat_title(&origin);
+            shown.origin = origin;
+            return;
+        }
         if chat == ACTIVITY {
             let text = |key: &str| raw.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
             let origin = text("_origin");
@@ -409,6 +449,10 @@ impl Sl {
         shown.reacted = seen.yours.first().cloned().unwrap_or_default();
         shown.yours = seen.yours;
         files::dress(raw, shown);
+        unfurls::dress(self, chat, raw, shown);
+        if !shown.me && shown.sender.starts_with(['U', 'W']) {
+            shown.org = orgs::of_person(self, &shown.sender);
+        }
         if shown.replies > 0
             && let Some(replies) = self.store.replies_of(chat, &shown.id)
         {
@@ -586,6 +630,40 @@ impl Sl {
         socket::run(self).await;
     }
 
+    /// Of a chat's followed replies, the unread ones: how many, and the newest as (its
+    /// time, "Name: text", its parent).
+    fn unread_replies(&self, chat: &str) -> (u32, i64, String, String) {
+        let (count, newest) = self.store.unread_replies_in(chat);
+        let Some((parent, id, ts)) = newest else { return (count, 0, String::new(), String::new()) };
+        let line = match self.store.message(chat, &id).ok().flatten() {
+            Some(mut reply) => {
+                self.dress_in(chat, &mut reply);
+                let who = if reply.me { "You".to_string() } else { self.person_name(&reply.sender) };
+                let first = who.split_whitespace().next().unwrap_or(&who).to_string();
+                format!("{first}: {}", crate::store::preview(&reply.text))
+            }
+            None => String::new(),
+        };
+        (count, ts, line, parent)
+    }
+
+    /// The scheduled messages read again (on screen), at most every half minute.
+    fn read_scheduled_again(&self) {
+        {
+            let mut read = self.scheduled_read.lock().unwrap();
+            if read.is_some_and(|at| at.elapsed() < SCHEDULED_AGAIN) {
+                return;
+            }
+            *read = Some(Instant::now());
+        }
+        let Ok(sl) = self.arc() else { return };
+        tokio::spawn(async move {
+            if let Err(e) = scheduled::refresh(&sl).await {
+                warn!("scheduled messages: {e:#}");
+            }
+        });
+    }
+
     /// The chat and parent a notification's key or a message names.
     fn reply_target(&self, chat: &str, reply_to: &str) -> (String, String) {
         let (chat, parent) = notes::split(chat);
@@ -634,7 +712,7 @@ impl Backend for Sl {
             if chat == THREADS {
                 return Ok(());
             }
-            if chat != ACTIVITY {
+            if !chat.starts_with('~') {
                 let latest = self.marks.lock().unwrap().get(chat).map(|(_, latest)| latest.clone()).unwrap_or_default();
                 let newest = self.store.newest(chat).map(|(id, _)| id).unwrap_or_default();
                 let ts = if sync::later(&latest, &newest) { latest } else { newest };
@@ -679,6 +757,9 @@ impl Backend for Sl {
 
     fn viewing(&self, chat: &str) {
         *self.viewing.lock().unwrap() = (chat.to_string(), Instant::now());
+        if chat == SCHEDULED {
+            self.read_scheduled_again();
+        }
         self.warm(chat);
     }
 
@@ -731,6 +812,9 @@ impl Backend for Sl {
 
     fn edit<'a>(&'a self, chat: &'a str, message: &'a str, text: &'a str) -> Reply<'a, ()> {
         Box::pin(async move {
+            if chat == SCHEDULED {
+                return scheduled::edit(&self.arc()?, message, text).await;
+            }
             let written = text::write(text, &self.channels());
             let answer = self
                 .api()?
@@ -756,6 +840,9 @@ impl Backend for Sl {
 
     fn delete<'a>(&'a self, chat: &'a str, message: &'a str, _everyone: bool) -> Reply<'a, ()> {
         Box::pin(async move {
+            if chat == SCHEDULED {
+                return scheduled::delete(&self.arc()?, message).await;
+            }
             self.api()?.call("chat.delete", &[("channel", chat), ("ts", message)]).await?;
             let has_replies = self.store.replies_of(chat, message).is_some_and(|r| r.count > 0);
             let gone = if has_replies { self.store.revoke_message(chat, message)? } else { self.store.delete_message(chat, message)? };
@@ -869,9 +956,19 @@ impl Backend for Sl {
     }
 
     fn dress_chat(&self, chat: &mut Chat) {
+        if !sync::KINDS.contains(&chat.kind.as_str()) {
+            return;
+        }
+        (chat.replies_unread, chat.replies_ts, chat.replies_line, chat.replies_parent) = self.unread_replies(&chat.id);
+        chat.huddle = self.huddles.lock().unwrap().contains_key(&chat.id);
+        let shared = self.shared_with.lock().unwrap().get(&chat.id).cloned();
+        if let Some(team) = shared {
+            chat.org = orgs::name(self, &team);
+        }
         if chat.kind != "dm" || chat.person.is_empty() {
             return;
         }
+        chat.org = orgs::of_person(self, &chat.person);
         let Availability { presence, paused, huddling, status_emoji, status_emoji_file, status_text, status_until } =
             availability::of(self, &chat.person, now());
         chat.presence = presence;
@@ -917,6 +1014,87 @@ impl Backend for Sl {
     fn custom_emoji(&self, name: &str) -> String {
         let name = name.trim().trim_matches(':');
         if self.is_custom(name) { self.emoji_file(name) } else { String::new() }
+    }
+
+    fn search<'a>(&'a self, chat: &'a str, query: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { search::search(&self.arc()?, chat, query).await.map(|_| ()) })
+    }
+
+    fn find_chats<'a>(&'a self, query: &'a str, limit: u32) -> Reply<'a, Option<Vec<Chat>>> {
+        Box::pin(async move { search::find_chats(&self.arc()?, query, limit).await.map(Some) })
+    }
+
+    fn star<'a>(&'a self, chat: &'a str, message: &'a str, starred: bool) -> Reply<'a, ()> {
+        Box::pin(async move { pins::star(&self.arc()?, chat, message, starred).await })
+    }
+
+    fn pin_message<'a>(&'a self, chat: &'a str, message: &'a str, seconds: u32) -> Reply<'a, ()> {
+        Box::pin(async move { pins::pin(&self.arc()?, chat, message, seconds).await })
+    }
+
+    fn pins<'a>(&'a self, chat: &'a str) -> Reply<'a, Vec<(String, String)>> {
+        Box::pin(async move { pins::pins(&self.arc()?, chat).await })
+    }
+
+    fn chat_info<'a>(&'a self, chat: &'a str) -> Reply<'a, ChatInfo> {
+        Box::pin(async move { channels::info(&self.arc()?, chat).await })
+    }
+
+    fn leave<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { channels::leave(&self.arc()?, chat).await })
+    }
+
+    fn change_member<'a>(&'a self, chat: &'a str, member: &'a str, what: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { channels::change_member(&self.arc()?, chat, member, what).await })
+    }
+
+    fn describe_group<'a>(&'a self, chat: &'a str, subject: &'a str, description: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { channels::describe(&self.arc()?, chat, subject, description).await })
+    }
+
+    fn browse<'a>(&'a self, query: &'a str, limit: u32) -> Reply<'a, Vec<Chat>> {
+        Box::pin(async move { channels::browse(&self.arc()?, query, limit).await })
+    }
+
+    fn join<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move { channels::join(&self.arc()?, chat).await })
+    }
+
+    fn create_channel<'a>(&'a self, name: &'a str, private: bool, about: &'a str) -> Reply<'a, String> {
+        Box::pin(async move { channels::create(&self.arc()?, name, private, about).await })
+    }
+
+    fn schedule_send<'a>(&'a self, chat: &'a str, parent: &'a str, text: &'a str, at: i64) -> Reply<'a, String> {
+        Box::pin(async move { scheduled::schedule(&self.arc()?, chat, parent, text, at).await })
+    }
+
+    fn reschedule<'a>(&'a self, id: &'a str, at: i64) -> Reply<'a, ()> {
+        Box::pin(async move { scheduled::reschedule(&self.arc()?, id, at).await })
+    }
+
+    fn huddle_link<'a>(&'a self, chat: &'a str) -> Reply<'a, String> {
+        Box::pin(async move {
+            let team = self.store.meta("team").ok_or_else(|| anyhow!("not signed in to Slack yet"))?;
+            if chat.is_empty() || chat.starts_with('~') {
+                bail!("a huddle is in a channel or a DM");
+            }
+            Ok(huddles::link(&team, chat))
+        })
+    }
+
+    fn record<'a>(&'a self, chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async move {
+            let (chat, parent) = notes::split(chat);
+            clips::start(self, chat, parent, false)
+        })
+    }
+
+    fn record_reply<'a>(&'a self, chat: &'a str, parent: &'a str, in_chat: bool) -> Reply<'a, ()> {
+        Box::pin(async move { clips::start(self, chat, parent, in_chat) })
+    }
+
+    fn stop_recording(&self, send: bool) -> Reply<'_, String> {
+        Box::pin(async move { clips::stop(&self.arc()?, send).await })
     }
 
     fn choose_workspace<'a>(&'a self, id: &'a str) -> Reply<'a, ()> {

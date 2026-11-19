@@ -81,6 +81,13 @@ pub struct Chat {
     pub huddle: bool,
     /// A mail in the thread came with attachments. The service fills it in.
     pub attached: bool,
+    /// Replies you follow in this chat that you haven't read (Slack's threads), the newest
+    /// one's time (s; 0 for none), it as one line ("Asha: on it"), and the message whose
+    /// replies it is among. The service fills these in.
+    pub replies_unread: u32,
+    pub replies_ts: i64,
+    pub replies_line: String,
+    pub replies_parent: String,
 }
 
 /// What the Inbox shows of a chat when asked (the service fills it in).
@@ -233,6 +240,14 @@ pub struct Shown {
     pub activity: String,
     /// The sender's custom status emoji: a character, or ":name:" (its picture in `emoji`).
     pub sender_emoji: String,
+    /// The sender's company, when it isn't yours (Slack Connect); "" otherwise.
+    pub org: String,
+    /// A scheduled message (listed in `~scheduled`): when it goes (s); 0 otherwise.
+    pub scheduled: i64,
+    /// An audio or video clip (its `seconds`, `media` as a voice message's), and the words
+    /// the service heard in it ("" for none).
+    pub clip: bool,
+    pub transcript: String,
 }
 
 /// What the store keeps of a message's replies: how many, the last one's time (s), who
@@ -2023,6 +2038,52 @@ impl Store {
         .unwrap_or((0, false))
     }
 
+    /// Of the replies you follow in a chat, how many you haven't read, and the message whose
+    /// unread replies came last (its parent's id, and the newest reply held: id and time).
+    pub fn unread_replies_in(&self, chat: &str) -> (u32, Option<(String, String, i64)>) {
+        let db = self.db.lock().unwrap();
+        let total: u32 = db
+            .query_row(
+                "SELECT COALESCE(SUM(unread), 0) FROM replies WHERE chat = ?1 AND following = 1 AND unread > 0",
+                params![chat],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
+        if total == 0 {
+            return (0, None);
+        }
+        let newest = db
+            .query_row(
+                "SELECT r.parent, m.id, m.ts FROM replies r JOIN messages m ON m.chat = r.chat AND m.parent = r.parent
+                 WHERE r.chat = ?1 AND r.following = 1 AND r.unread > 0 ORDER BY m.ts DESC, m.id DESC LIMIT 1",
+                params![chat],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        (total, newest)
+    }
+
+    /// Forgets the messages of `chat` but those in `keep` (a list the service gives whole);
+    /// the ones forgotten.
+    pub fn keep_only(&self, chat: &str, keep: &[String]) -> Result<Vec<String>> {
+        let db = self.db.lock().unwrap();
+        let mut query = db.prepare("SELECT id FROM messages WHERE chat = ?1")?;
+        let held: Vec<String> = query.query_map(params![chat], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let gone: Vec<String> = held.into_iter().filter(|id| !keep.contains(id)).collect();
+        for id in &gone {
+            db.execute("DELETE FROM messages WHERE chat = ?1 AND id = ?2", params![chat, id])?;
+        }
+        Ok(gone)
+    }
+
+    /// A message's text and kept form changed (a scheduled message rewritten), not as an edit.
+    pub fn rewrite(&self, chat: &str, id: &str, ts: i64, text: &str, raw: &[u8]) -> Result<bool> {
+        let db = self.db.lock().unwrap();
+        Ok(db.execute("UPDATE messages SET ts = ?3, text = ?4, raw = ?5 WHERE chat = ?1 AND id = ?2", params![chat, id, ts, text, raw])? > 0)
+    }
+
     /// The one person a one-to-one chat is with, a chat's company and how many are in it.
     /// `None` leaves one as it is.
     pub fn set_details(&self, chat: &str, person: Option<&str>, org: Option<&str>, members: Option<u32>) -> Result<()> {
@@ -2648,6 +2709,38 @@ mod tests {
         assert_eq!(store.unread_replies(), (0, false));
         store.delete_chat(c).unwrap();
         assert!(store.replies_of(c, "100.1").is_none());
+    }
+
+    #[test]
+    fn a_chats_unread_followed_replies_and_the_newest_of_them() {
+        let store = Store::in_memory().unwrap();
+        let c = "C1";
+        store.add_message(&message(c, "100.1", "U1", "Asha", false, 100, "lunch?"), true, false).unwrap();
+        store.add_message(&message(c, "200.1", "U1", "Asha", false, 200, "plans?"), true, false).unwrap();
+        assert_eq!(store.unread_replies_in(c), (0, None));
+        store.set_following(c, "100.1", true).unwrap();
+        store.set_following(c, "200.1", true).unwrap();
+        store.add_reply(&message(c, "150.1", "U2", "Ravi", false, 150, "yes"), "100.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "250.1", "U2", "Ravi", false, 250, "at 1"), "200.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "260.1", "U3", "Mei", false, 260, "me too"), "100.1", false, true, true).unwrap();
+        assert_eq!(store.unread_replies_in(c), (3, Some(("100.1".to_string(), "260.1".to_string(), 260))));
+        store.set_replies_read(c, "100.1", "260.1", 0).unwrap();
+        assert_eq!(store.unread_replies_in(c), (1, Some(("200.1".to_string(), "250.1".to_string(), 250))));
+        store.set_following(c, "200.1", false).unwrap();
+        assert_eq!(store.unread_replies_in(c), (0, None));
+    }
+
+    #[test]
+    fn a_list_given_whole_replaces_what_was_held() {
+        let store = Store::in_memory().unwrap();
+        for (id, ts) in [("Dr1", 10), ("Dr2", 20)] {
+            store.add_message(&message("~scheduled", id, "U_ME", "", true, ts, "later"), true, false).unwrap();
+        }
+        assert!(store.rewrite("~scheduled", "Dr2", 30, "much later", b"{}").unwrap());
+        let row = store.message("~scheduled", "Dr2").unwrap().unwrap();
+        assert_eq!((row.ts, row.text.as_str(), row.edited), (30, "much later", false));
+        assert_eq!(store.keep_only("~scheduled", &["Dr2".to_string()]).unwrap(), ["Dr1"]);
+        assert_eq!(store.messages("~scheduled", 0, 10).unwrap().len(), 1);
     }
 
     #[test]

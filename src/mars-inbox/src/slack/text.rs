@@ -416,7 +416,8 @@ fn slack_id(id: &str, first: &[char]) -> bool {
 }
 
 /// What the shell sends, as mrkdwn: `&`, `<`, `>` escaped; a mention as the shell writes it
-/// ("@" and the id: "@U…", "@!here", "@S…") and "@here", "@channel", "@everyone" as Slack's;
+/// ("@" and the id: "@U…", "@!here", "@S…") and "@here", "@channel", "@everyone" as Slack's,
+/// "@all" as "@channel";
 /// "#C…" and "#name" of the workspace's channels as links to them. Code is left as typed.
 pub fn write(text: &str, channels: &dyn Channels) -> String {
     let mut out = String::with_capacity(text.len() + 16);
@@ -459,6 +460,8 @@ pub fn write(text: &str, channels: &dyn Channels) -> String {
                 let special = word.strip_prefix('!').unwrap_or(word);
                 if ["here", "channel", "everyone"].contains(&special) {
                     out.push_str(&format!("<!{special}>"));
+                } else if special == "all" {
+                    out.push_str("<!channel>");
                 } else if slack_id(word, &['U', 'W']) {
                     out.push_str(&format!("<@{word}>"));
                 } else if slack_id(word, &['S']) {

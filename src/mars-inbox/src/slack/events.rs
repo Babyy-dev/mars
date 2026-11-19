@@ -11,19 +11,18 @@ use serde_json::{Value, json};
 
 use super::notes::{self, Naming};
 use super::sync::{self, ACTIVITY, Incoming};
-use super::{Sl, availability, people, reactions, replies, text};
+use super::{Sl, availability, huddles, people, pins, reactions, replies, text};
 use crate::store::{Message, status};
 
 /// How long someone shows as typing after Slack last said so.
 pub const TYPING_FOR: Duration = Duration::from_secs(6);
 
 /// Types seen and deliberately not acted on (what later work will read, and noise).
-const PASSED: [&str; 25] = [
-    "sh_room_join", "sh_room_leave", "sh_room_update", "huddle_invite", "huddle_invite_cancel", "desktop_notification",
-    "mobile_in_app_notification", "badge_counts_updated", "member_joined_channel", "member_left_channel", "file_shared",
-    "file_public", "file_created", "file_change", "file_deleted", "pin_added", "pin_removed", "star_added",
-    "star_removed", "commands_changed", "bot_added", "bot_changed", "channel_created", "channel_history_changed",
-    "subteam_updated",
+const PASSED: [&str; 18] = [
+    "huddle_invite", "huddle_invite_cancel", "desktop_notification", "mobile_in_app_notification", "badge_counts_updated",
+    "member_joined_channel", "member_left_channel", "file_shared", "file_public", "file_created", "file_change",
+    "file_deleted", "commands_changed", "bot_added", "bot_changed", "channel_created", "channel_history_changed",
+    "channel_updated",
 ];
 
 fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
@@ -40,6 +39,14 @@ pub async fn on_event(sl: &Arc<Sl>, event: &Value) {
         "thread_subscribed" => replies::on_subscription(sl, &event["subscription"], Some(true)).await,
         "thread_unsubscribed" => replies::on_subscription(sl, &event["subscription"], Some(false)).await,
         "user_typing" => on_typing(sl, event).await,
+        "sh_room_join" | "sh_room_leave" | "sh_room_update" => {
+            for chat in huddles::from_event(sl, event) {
+                sl.chat_changed(&chat).await;
+            }
+        }
+        "pin_added" | "pin_removed" => pins::on_pin(sl, event, kind == "pin_added"),
+        "star_added" | "star_removed" => on_star(sl, event, kind == "star_added").await,
+        "subteam_created" | "subteam_updated" | "subteam_members_changed" => sl.groups.lock().unwrap().forget(),
         "presence_change" => availability::on_presence(sl, event).await,
         "manual_presence_change" => availability::on_manual_presence(sl, event).await,
         "dnd_updated" | "dnd_updated_user" => availability::on_dnd(sl, event).await,
@@ -91,6 +98,9 @@ pub async fn on_event(sl: &Arc<Sl>, event: &Value) {
             if !chat.is_empty() && sl.store.delete_chat(chat).is_ok() {
                 sl.notes.forget(chat).await;
                 sl.chat_changed(chat).await;
+                if let Some(bus) = sl.bus.get() {
+                    bus.history("").await;
+                }
             }
         }
         "channel_rename" | "group_rename" => {
@@ -123,6 +133,15 @@ pub async fn on_event(sl: &Arc<Sl>, event: &Value) {
                 debug!("an event not read here: {kind}: {}", super::shortened(event));
             }
         }
+    }
+}
+
+/// A message saved for later elsewhere, the old way (`star_added`, `star_removed`).
+async fn on_star(sl: &Arc<Sl>, event: &Value, starred: bool) {
+    let item = &event["item"];
+    let (chat, ts) = (text_of(item, "channel"), item.pointer("/message/ts").and_then(Value::as_str).unwrap_or_default());
+    if !chat.is_empty() && !ts.is_empty() && sl.store.set_starred(chat, ts, starred).unwrap_or(false) {
+        sl.announce(chat, ts).await;
     }
 }
 
@@ -254,10 +273,12 @@ async fn incoming(sl: &Arc<Sl>, chat: &str, message: &Value) {
     }
     let kind = sl.store.kind(chat);
     let read = text::read_message(message, &sl.names());
-    let judged = {
+    let (judged, names_me) = {
         let prefs = sl.prefs.lock().unwrap().clone();
         let groups = sl.my_groups.lock().unwrap().clone();
-        notes::judge(&prefs, chat, &kind, &Naming { ids: &read.mention_ids, text: &read.text }, &sl.me_id(), &groups)
+        let me = sl.me_id();
+        let names_me = read.mention_ids.iter().any(|id| *id == me || groups.contains(id));
+        (notes::judge(&prefs, chat, &kind, &Naming { ids: &read.mention_ids, text: &read.text }, &me, &groups), names_me)
     };
     let fresh = super::now() - kept.ts < 120;
     if judged.for_you {
@@ -275,8 +296,12 @@ async fn incoming(sl: &Arc<Sl>, chat: &str, message: &Value) {
     if parent.is_empty() {
         return;
     }
-    let followed = sl.store.replies_of(chat, &parent).is_some_and(|r| r.following);
+    let was_followed = sl.store.replies_of(chat, &parent).is_some_and(|r| r.following);
     let theirs_to_mine = sl.store.message(chat, &parent).ok().flatten().is_some_and(|p| p.me);
+    let followed = was_followed || (judged.for_you && names_me);
+    if followed && !was_followed {
+        follow_for_mention(sl, chat, &parent);
+    }
     if judged.for_you {
         let _ = sl.store.set_replies_mentioned(chat, &parent);
     } else if theirs_to_mine {
@@ -286,11 +311,22 @@ async fn incoming(sl: &Arc<Sl>, chat: &str, message: &Value) {
         let line = format!("{}: {}", sl.chat_title(chat), crate::store::preview(&kept.text));
         let _ = sl.store.set_last(sync::THREADS, kept.ts, &line);
         sync::threads_changed(sl).await;
+        sl.chat_changed(chat).await;
     }
     let muted = sl.prefs.lock().unwrap().muted(chat);
-    let wanted = (followed && !muted) || (judged.for_you && judged.notifies);
+    let wanted = (was_followed && !muted) || (judged.for_you && judged.notifies);
     if wanted && fresh && !kept.in_chat && !sl.on_screen_replies(chat, &parent) {
         notify(sl, chat, &parent, &kind, &kept).await;
+    }
+}
+
+/// A reply naming you in replies you didn't follow: Slack follows them for you, so they
+/// count from this one on.
+fn follow_for_mention(sl: &Sl, chat: &str, parent: &str) {
+    let replies = sl.store.replies_of(chat, parent).unwrap_or_default();
+    let done = sl.store.set_following(chat, parent, true).and_then(|()| sl.store.set_replies_read(chat, parent, &replies.read_ts, replies.unread + 1));
+    if let Err(e) = done {
+        warn!("following replies in {chat}: {e}");
     }
 }
 
@@ -553,6 +589,54 @@ mod tests {
         assert_eq!(sl.store.chat(sync::THREADS).unwrap().unwrap().unread, 0);
         on_event(&sl, &json!({"type": "thread_unsubscribed", "subscription": {"channel": "C1", "thread_ts": "100.000001"}})).await;
         assert!(replies::threads_list(&sl, 0, 10).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_chat_carries_its_newest_unread_followed_reply() {
+        use crate::bus::Backend;
+        let sl = slack();
+        people::learn(&sl, "U1", people::Person { name: "Asha Rao".into(), ..Default::default() }).await;
+        on_event(&sl, &message("C1", "U2", "100.000001", "plans?")).await;
+        on_event(&sl, &message("C1", "U2", "200.000001", "lunch?")).await;
+        // a reply naming you in replies you didn't follow: followed, counted
+        on_event(&sl, &json!({"type": "message", "channel": "C1", "user": "U1", "text": "<@U_ME> thoughts?", "ts": "110.000001", "thread_ts": "100.000001"})).await;
+        let mut row = sl.store.chat("C1").unwrap().unwrap();
+        sl.dress_chat(&mut row);
+        assert_eq!((row.replies_unread, row.replies_ts, row.replies_parent.as_str()), (1, 110, "100.000001"));
+        assert_eq!(row.replies_line, "Asha: @U_ME thoughts?");
+        assert_eq!(row.unread, 2, "the chat's own count is apart");
+        // a reply among replies nobody follows changes nothing
+        on_event(&sl, &json!({"type": "message", "channel": "C1", "user": "U1", "text": "pizza", "ts": "210.000001", "thread_ts": "200.000001"})).await;
+        let mut row = sl.store.chat("C1").unwrap().unwrap();
+        sl.dress_chat(&mut row);
+        assert_eq!((row.replies_unread, row.replies_parent.as_str()), (1, "100.000001"));
+        // read in the browser
+        on_event(&sl, &json!({"type": "thread_marked", "subscription": {"type": "thread", "channel": "C1",
+            "thread_ts": "100.000001", "last_read": "110.000001", "unread_count": 0}})).await;
+        let mut row = sl.store.chat("C1").unwrap().unwrap();
+        sl.dress_chat(&mut row);
+        assert_eq!((row.replies_unread, row.replies_ts, row.replies_line.as_str()), (0, 0, ""));
+    }
+
+    #[tokio::test]
+    async fn huddles_pins_and_saved_from_the_socket() {
+        use crate::bus::Backend;
+        let sl = slack();
+        let room = |people: Value, ended: bool| json!({"id": "R1", "channels": ["C1"], "participants": people, "has_ended": ended});
+        on_event(&sl, &json!({"type": "sh_room_join", "user": "U1", "huddle": {"channel_id": "C1"}, "room": room(json!(["U1"]), false)})).await;
+        let mut row = sl.store.chat("C1").unwrap().unwrap();
+        sl.dress_chat(&mut row);
+        assert!(row.huddle);
+        on_event(&sl, &json!({"type": "sh_room_leave", "user": "U1", "huddle": {"channel_id": "C1"}, "room": room(json!([]), true)})).await;
+        let mut row = sl.store.chat("C1").unwrap().unwrap();
+        sl.dress_chat(&mut row);
+        assert!(!row.huddle);
+        assert!(!sl.unknown_events.lock().unwrap().contains("sh_room_join"));
+        on_event(&sl, &message("C1", "U1", "100.000001", "the plan")).await;
+        on_event(&sl, &json!({"type": "pin_added", "channel_id": "C1", "event_ts": "101.0", "item": {"type": "message", "channel": "C1", "message": {"ts": "100.000001"}}})).await;
+        assert_eq!(sl.store.pins("C1").unwrap(), [("100.000001".to_string(), "the plan".to_string())]);
+        on_event(&sl, &json!({"type": "star_added", "item": {"type": "message", "channel": "C1", "message": {"ts": "100.000001"}}})).await;
+        assert!(sl.store.message("C1", "100.000001").unwrap().unwrap().starred);
     }
 
     #[tokio::test]

@@ -100,6 +100,7 @@ pub async fn send(sl: &Arc<Sl>, chat: &str, parent: &str, text: &str, in_chat: b
         sl.store.set_following(chat, parent, true)?;
         sl.announce(chat, parent).await;
         sync::threads_changed(sl).await;
+        sl.chat_changed(chat).await;
     }
     sl.notes.forget(&notes::key(chat, parent)).await;
     Ok(ts)
@@ -115,6 +116,7 @@ pub async fn follow(sl: &Arc<Sl>, chat: &str, parent: &str, on: bool) -> Result<
     sl.store.set_following(chat, parent, on)?;
     sl.announce(chat, parent).await;
     sync::threads_changed(sl).await;
+    sl.chat_changed(chat).await;
     Ok(())
 }
 
@@ -134,6 +136,7 @@ pub async fn mark_read(sl: &Arc<Sl>, chat: &str, parent: &str) -> Result<()> {
     sl.notes.forget(&notes::key(chat, parent)).await;
     sl.announce(chat, parent).await;
     sync::threads_changed(sl).await;
+    sl.chat_changed(chat).await;
     Ok(())
 }
 
@@ -223,6 +226,7 @@ pub async fn on_subscription(sl: &Arc<Sl>, subscription: &Value, following: Opti
     }
     sl.announce(&chat, &parent).await;
     sync::threads_changed(sl).await;
+    sl.chat_changed(&chat).await;
 }
 
 /// The Threads row as a conversation: the messages whose replies you follow, the ones with

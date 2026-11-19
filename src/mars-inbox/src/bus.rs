@@ -43,6 +43,10 @@
 //!   SetPresence(away)   PauseNotifications(minutes) (0 resumes)   SetStatus(emoji, text, until)
 //!   StatusChoices() -> [(emoji, text, when it clears in words, seconds)]   EmojiFile(name) -> file
 //!   Me: your own name, picture and availability (`Me`), {} for a service without one
+//!   Browse(query, limit) -> [chat]: channels you could join   Join(chat)
+//!   CreateChannel(name, private, about) -> chat   HuddleLink(chat) -> address to open it at
+//!   ScheduleSend(chat, parent, text, at) -> id (a row of `~scheduled`)   Reschedule(id, at) (at <= now: now)
+//!   RecordReply(chat, parent, in_chat): a voice message among replies (StopRecording ends it)
 //!
 //!   Progress(chat, message, done, total): bytes of a message's media fetched so far
 //!     (0, 0: the fetch stopped, it failed); the message comes again once it is whole
@@ -647,6 +651,36 @@ pub trait Backend: Send + Sync + 'static {
     fn custom_emoji(&self, _name: &str) -> String {
         String::new()
     }
+
+    // Channels, scheduled messages, huddles.
+    /// Channels you aren't in and could join (their `about` the purpose), `query` in a name
+    /// or purpose; at most `limit`.
+    fn browse<'a>(&'a self, _query: &'a str, _limit: u32) -> Reply<'a, Vec<Chat>> {
+        Box::pin(async { bail!("this service has no channels to browse") })
+    }
+    fn join<'a>(&'a self, _chat: &'a str) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't join channels") })
+    }
+    /// Makes a channel (`about` its purpose, "" none); its chat's id.
+    fn create_channel<'a>(&'a self, _name: &'a str, _private: bool, _about: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service can't make channels") })
+    }
+    /// Sends `text` at `at` (s), in the chat or among `parent`'s replies; the scheduled one's id.
+    fn schedule_send<'a>(&'a self, _chat: &'a str, _parent: &'a str, _text: &'a str, _at: i64) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service can't schedule messages") })
+    }
+    /// A scheduled message goes at `at` (s) instead; at or before now, it goes now.
+    fn reschedule<'a>(&'a self, _id: &'a str, _at: i64) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service can't schedule messages") })
+    }
+    /// Where the chat's huddle opens in the browser.
+    fn huddle_link<'a>(&'a self, _chat: &'a str) -> Reply<'a, String> {
+        Box::pin(async { bail!("this service has no huddles") })
+    }
+    /// Starts recording a voice message among a message's replies (`in_chat`: to the chat too).
+    fn record_reply<'a>(&'a self, _chat: &'a str, _parent: &'a str, _in_chat: bool) -> Reply<'a, ()> {
+        Box::pin(async { bail!("this service has no voice messages among replies") })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1186,6 +1220,37 @@ impl Inbox {
 
     async fn emoji_file(&self, name: &str) -> String {
         self.backend.custom_emoji(name)
+    }
+
+    /// Channels you could join: [chat].
+    async fn browse(&self, query: &str, limit: u32) -> fdo::Result<Vec<Chat>> {
+        let mut chats = self.backend.browse(query, limit.min(200)).await.map_err(failed)?;
+        chats.truncate(limit as usize);
+        Ok(chats)
+    }
+
+    async fn join(&self, chat: &str) -> fdo::Result<()> {
+        self.backend.join(chat).await.map_err(failed)
+    }
+
+    async fn create_channel(&self, name: &str, private: bool, about: &str) -> fdo::Result<String> {
+        self.backend.create_channel(name, private, about).await.map_err(failed)
+    }
+
+    async fn schedule_send(&self, chat: &str, parent: &str, text: &str, at: i64) -> fdo::Result<String> {
+        self.backend.schedule_send(chat, parent, text, at).await.map_err(failed)
+    }
+
+    async fn reschedule(&self, id: &str, at: i64) -> fdo::Result<()> {
+        self.backend.reschedule(id, at).await.map_err(failed)
+    }
+
+    async fn huddle_link(&self, chat: &str) -> fdo::Result<String> {
+        self.backend.huddle_link(chat).await.map_err(failed)
+    }
+
+    async fn record_reply(&self, chat: &str, parent: &str, in_chat: bool) -> fdo::Result<()> {
+        self.backend.record_reply(chat, parent, in_chat).await.map_err(failed)
     }
 
     /// Your own availability; {} for a service without one.

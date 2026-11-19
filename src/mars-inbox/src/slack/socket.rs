@@ -115,15 +115,19 @@ pub async fn run(sl: &Arc<Sl>) {
         }
         match connect(&url, &api).await {
             Ok(socket) => {
-                match serve(sl, &api, socket, first, down_since).await {
-                    Ok(true) => {
-                        wait = FIRST_WAIT;
-                        first = false;
-                    }
-                    Ok(false) => {}
-                    Err(e) => warn!("Slack's socket: {e:#}"),
+                let mut hello = false;
+                let ended = serve(sl, &api, socket, first, down_since, &mut hello).await;
+                if hello {
+                    wait = FIRST_WAIT;
+                    first = false;
                 }
-                down_since = Some(Instant::now());
+                down_since = match ended {
+                    Ok(()) => Some(Instant::now()),
+                    Err(e) => {
+                        warn!("Slack's socket: {e:#}");
+                        None
+                    }
+                };
             }
             Err(e) => warn!("connecting to Slack's socket: {e:#}"),
         }
@@ -140,30 +144,29 @@ pub async fn run(sl: &Arc<Sl>) {
     }
 }
 
-/// One connection, until it ends: true if Slack said hello on it.
-async fn serve(sl: &Arc<Sl>, api: &Api, socket: Socket, first: bool, down_since: Option<Instant>) -> Result<bool> {
+/// One connection, until it ends; `hello` turns true once Slack says hello on it.
+async fn serve(sl: &Arc<Sl>, api: &Api, socket: Socket, first: bool, down_since: Option<Instant>, hello: &mut bool) -> Result<()> {
     let (tx, mut outgoing) = mpsc::unbounded_channel::<String>();
     *sl.outbox.lock().unwrap() = Some(tx);
     let (mut sink, mut stream) = socket.split();
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     let mut heard = Instant::now();
-    let mut hello = false;
     loop {
         tokio::select! {
             next = tokio::time::timeout_at((heard + DEAD_AFTER).into(), stream.next()) => {
                 let Ok(next) = next else { bail!("nothing from Slack for {} s", DEAD_AFTER.as_secs()) };
-                let Some(frame) = next else { return Ok(hello) };
+                let Some(frame) = next else { return Ok(()) };
                 let frame = frame?;
                 heard = Instant::now();
                 if frame.is_close() {
-                    return Ok(hello);
+                    return Ok(());
                 }
                 let Some(text) = frame.as_text() else { continue };
                 let Ok(event) = serde_json::from_str::<Value>(text) else { continue };
                 match event.get("type").and_then(Value::as_str).unwrap_or_default() {
                     "hello" => {
-                        hello = true;
+                        *hello = true;
                         info!("connected to Slack");
                         sl.set_state(State::Connected, "").await;
                         availability::connected(sl);
@@ -180,7 +183,7 @@ async fn serve(sl: &Arc<Sl>, api: &Api, socket: Socket, first: bool, down_since:
                     }
                     "goodbye" => {
                         info!("Slack said goodbye; connecting again");
-                        return Ok(hello);
+                        return Ok(());
                     }
                     "reconnect_url" => {
                         if let Some(url) = event.get("url").and_then(Value::as_str) {
@@ -193,11 +196,11 @@ async fn serve(sl: &Arc<Sl>, api: &Api, socket: Socket, first: bool, down_since:
                         if code == 1 {
                             // (the address for reconnecting ran out)
                             sl.reconnect_url.lock().unwrap().take();
-                            return Ok(hello);
+                            return Ok(());
                         }
                         if ["invalid_auth", "not_authed", "token_revoked", "account_inactive"].iter().any(|dead| said.contains(dead)) {
                             api.die(&said);
-                            return Ok(hello);
+                            return Ok(());
                         }
                         warn!("Slack's socket said: {code} {said}");
                     }
@@ -215,7 +218,7 @@ async fn serve(sl: &Arc<Sl>, api: &Api, socket: Socket, first: bool, down_since:
             Some(text) = outgoing.recv() => {
                 sink.send(Frame::text(text)).await?;
             }
-            () = api.died.notified() => return Ok(hello),
+            () = api.died.notified() => return Ok(()),
         }
     }
 }

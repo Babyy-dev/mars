@@ -16,6 +16,8 @@ use crate::store::Shown;
 const LARGEST: u64 = 1 << 30;
 /// Progress is told every this many bytes (and at the end).
 const STEP: u64 = 256 * 1024;
+/// What a clip is called as it is uploaded (Slack's own client names its WebM so).
+const CLIP_NAME: &str = "audio_message.m4a";
 
 /// A message's first file still there (not deleted, not hidden by the plan's limits).
 pub fn first_file(raw: &Value) -> Option<&Value> {
@@ -36,6 +38,64 @@ pub fn dress(raw: &Value, shown: &mut Shown) {
     shown.width = number("original_w") as u32;
     shown.height = number("original_h") as u32;
     shown.seconds = (number("duration_ms") / 1000) as u32;
+    shown.clip = matches!(text("subtype").as_str(), "slack_audio" | "slack_video");
+    shown.transcript = transcript(file);
+}
+
+/// The words Slack heard in a clip, where it has them.
+pub fn transcript(file: &Value) -> String {
+    let Some(heard) = file.get("transcription") else { return String::new() };
+    if let Some(words) = heard.as_str() {
+        return words.trim().to_string();
+    }
+    ["/preview/content", "/content", "/text"]
+        .iter()
+        .find_map(|path| heard.pointer(path).and_then(Value::as_str))
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// Sends a recording (Opus in Ogg) as a clip, the way Slack's own client uploads one: as
+/// WebM named `.m4a` with the `slack_audio` subtype (Slack makes it an m4a and draws it as a
+/// clip), then shared into the chat or among `parent`'s replies. The message's id.
+pub async fn send_clip(sl: &Arc<Sl>, chat: &str, parent: &str, in_chat: bool, recording: &Path) -> Result<String> {
+    let webm = recording.with_extension("webm");
+    let (from, to) = (recording.to_path_buf(), webm.clone());
+    let remuxed = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-i"])
+            .arg(&from)
+            .args(["-c:a", "copy", "-y"])
+            .arg(&to)
+            .stdin(std::process::Stdio::null())
+            .status()
+    })
+    .await?
+    .context("ffmpeg didn't start")?;
+    if !remuxed.success() {
+        let _ = std::fs::remove_file(&webm);
+        bail!("the recording couldn't be made ready for Slack");
+    }
+    let bytes = tokio::fs::read(&webm).await?;
+    let _ = std::fs::remove_file(&webm);
+    let api = sl.api()?;
+    let length = bytes.len().to_string();
+    let asked = api.call("files.getUploadURL", &[("filename", CLIP_NAME), ("length", &length), ("subtype", "slack_audio")]).await?;
+    let text_of = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let (url, id) = (text_of(&asked, "upload_url"), text_of(&asked, "file"));
+    if url.is_empty() || id.is_empty() {
+        bail!("Slack gave nowhere to upload to");
+    }
+    api.upload(&url, bytes).await?;
+    let files = json!([{"id": id, "title": CLIP_NAME}]).to_string();
+    api.call("files.completeUpload", &[("files", &files)]).await?;
+    let mut form = vec![("files", id.as_str()), ("channel", chat), ("broadcast", if in_chat { "true" } else { "false" })];
+    if !parent.is_empty() {
+        form.push(("thread_ts", parent));
+    }
+    let shared = api.call("files.share", &form).await?;
+    Ok(text_of(&shared, "file_msg_ts"))
 }
 
 /// Where a message's file is kept: `media/<chat>/<ts>-<its name>`.
@@ -147,7 +207,13 @@ mod tests {
         let clip = json!({"files": [{"id": "F2", "duration_ms": 12_500, "original_w": 640, "original_h": 480}]});
         let mut shown = Shown::default();
         dress(&clip, &mut shown);
-        assert_eq!((shown.seconds, shown.width, shown.height), (12, 640, 480));
+        assert_eq!((shown.seconds, shown.width, shown.height, shown.clip), (12, 640, 480, false));
+        let audio = json!({"files": [{"id": "F3", "name": "audio_message.m4a", "mimetype": "audio/mp4", "subtype": "slack_audio",
+            "duration_ms": 2007, "transcription": {"status": "complete", "locale": "en-US", "preview": {"content": " see you at ten ", "has_more": false}}}]});
+        let mut shown = Shown::default();
+        dress(&audio, &mut shown);
+        assert_eq!((shown.clip, shown.seconds, shown.transcript.as_str()), (true, 2, "see you at ten"));
+        assert_eq!(transcript(&json!({"transcription": {"status": "none"}})), "");
         let media = Path::new("/m");
         assert_eq!(file_for(media, "C1", "1.0", "a/b.png"), Path::new("/m/C1/1.0-a_b.png"));
         assert_eq!(file_for(media, "C1", "1.0", ".bashrc"), Path::new("/m/C1/1.0-file.bashrc"));
