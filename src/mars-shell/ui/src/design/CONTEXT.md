@@ -23,8 +23,10 @@ Python shell draws; the numbers in them are that source's, so check the source b
   GTK CSS's colour functions: `alpha()`, `shade()` (gtk_hsla_shade: HLS, lightness and
   saturation scaled and clamped), `mix()`. A value written `alpha(@fg, 0.08)` in the Python is
   `Theme.alpha(Theme.fg, Tokens.hoverBare)` here. An unknown role is white, as the Python's
-  Theme.color() gave. Before core's first snapshot the shipped theme/palette.toml stands in, so
-  the first frame is never black on black. `#rrggbbaa` is CSS order; QColor's own parser would
+  Theme.color() gave. Before core's first snapshot the process reads colors.css itself, so a
+  window that opens before core answers (Settings is its own process) starts in the current
+  scheme instead of blending over from the shipped palette, which stands in only when the file
+  is missing. `#rrggbbaa` is CSS order; QColor's own parser would
   read it as `#aarrggbb`, hence the hand parser.
 - `IconTheme` / `image://icon/NAME`: icons found as GTK finds them (Gtk.IconTheme): the theme
   named by `gtk-icon-theme-name` in gtk-4.0/settings.ini, Adwaita when unset, then hicolor.

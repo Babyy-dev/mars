@@ -79,10 +79,11 @@ private:
     void blendStep();
 
     QPointer<TopicData> m_topic;
-    QHash<QString, QColor> m_colors, m_blendFrom, m_blendTo;
+    QHash<QString, QColor> m_colors;
+    bool m_dark;
+    QHash<QString, QColor> m_blendFrom, m_blendTo;
     QTimer m_blendTimer;
     QElapsedTimer m_blendClock;
     double m_blendDone = 1, m_blendSpeed = 0;
-    bool m_dark = true;
     bool m_loaded = false;
 };

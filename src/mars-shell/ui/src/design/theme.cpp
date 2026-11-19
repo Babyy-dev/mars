@@ -1,7 +1,9 @@
 #include "theme.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QJSEngine>
+#include <QStandardPaths>
 #include <QRegularExpression>
 #include <optional>
 
@@ -63,6 +65,28 @@ std::optional<QColor> fromCssRgbFunction(const QString &css)
 }
 
 constexpr std::chrono::milliseconds kBlendFrame{8};
+constexpr double kDarkBelowLuminance = 0.5;
+
+QVariantMap renderedColors()
+{
+    QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+               + u"/mars/theme/colors.css"_s);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return {};
+    static const QRegularExpression definition(uR"(@define-color\s+(\S+)\s+([^;\n]+))"_s);
+    QVariantMap colors;
+    for (auto it = definition.globalMatch(QString::fromUtf8(file.readAll())); it.hasNext();) {
+        const auto match = it.next();
+        colors.insert(match.captured(1), match.captured(2).trimmed());
+    }
+    return colors;
+}
+
+bool isDarkBackground(const QColor &bg)
+{
+    const double luminance = 0.2126 * bg.redF() + 0.7152 * bg.greenF() + 0.0722 * bg.blueF();
+    return luminance < kDarkBelowLuminance;
+}
 
 }
 
@@ -78,7 +102,9 @@ Theme *Theme::create(QQmlEngine *, QJSEngine *)
     return instance();
 }
 
-Theme::Theme(QObject *parent) : QObject(parent), m_colors(shippedPalette())
+Theme::Theme(QObject *parent)
+    : QObject(parent), m_colors(paletteFrom(renderedColors())),
+      m_dark(isDarkBackground(m_colors.value(u"bg"_s)))
 {
     m_blendTimer.setTimerType(Qt::PreciseTimer);
     m_blendTimer.setInterval(kBlendFrame);
