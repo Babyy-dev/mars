@@ -184,7 +184,7 @@ pub async fn on_message(wa: &Arc<Wa>, ctx: MessageContext) {
             let text = super::info::timer_notice(&who, protocol.ephemeral_expiration.unwrap_or(0));
             keep(wa, &ctx.client, &ctx.info, &chat, &wa::Message::default(), "notice", text).await;
         }
-        return on_protocol(wa, &chat, protocol).await;
+        return on_protocol(wa, &chat, source, protocol).await;
     }
     if let Some(pin) = base.pin_in_chat_message.as_option() {
         use wa::message::pin_in_chat_message::Type;
@@ -373,7 +373,12 @@ async fn group_name(wa: &Wa, client: &Client, chat: &Jid) -> Option<String> {
 }
 
 /// A message about another message: it was deleted for everyone, or edited.
-async fn on_protocol(wa: &Wa, chat: &str, protocol: &wa::message::ProtocolMessage) {
+async fn on_protocol(
+    wa: &Wa,
+    chat: &str,
+    source: &whatsapp_rust::types::message::MessageSource,
+    protocol: &wa::message::ProtocolMessage,
+) {
     use wa::message::protocol_message::Type;
     if protocol.r#type == Some(Type::EPHEMERAL_SETTING) {
         let _ = wa.store.set_expiration(chat, is_group(chat), protocol.ephemeral_expiration.unwrap_or(0));
@@ -387,6 +392,10 @@ async fn on_protocol(wa: &Wa, chat: &str, protocol: &wa::message::ProtocolMessag
         Some(Type::REVOKE) => super::actions::revoked(wa, chat, target).await,
         Some(Type::MESSAGE_EDIT) => {
             let Some((_, text)) = protocol.edited_message.as_option().and_then(summary) else { return };
+            let Ok(Some(was)) = wa.store.message(chat, target) else { return };
+            if was.kind == "deleted" || !same_sender(&was, source) {
+                return;
+            }
             if wa.store.edit_message(chat, target, &text).unwrap_or(false)
                 && let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(chat, target))
             {
@@ -395,6 +404,14 @@ async fn on_protocol(wa: &Wa, chat: &str, protocol: &wa::message::ProtocolMessag
         }
         _ => {}
     }
+}
+
+fn same_sender(was: &crate::store::Shown, source: &whatsapp_rust::types::message::MessageSource) -> bool {
+    if was.me || source.is_from_me {
+        return was.me && source.is_from_me;
+    }
+    was.sender == source.sender.to_non_ad_string()
+        || source.sender_alt.as_ref().is_some_and(|alt| was.sender == alt.to_non_ad_string())
 }
 
 /// Mute end as WhatsApp gives it (seconds or ms, 0 or absent for none) -> ours (ms, -1 forever).
