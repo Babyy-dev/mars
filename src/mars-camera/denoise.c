@@ -20,6 +20,12 @@
 #define QUIETEST_NOISE 8
 #define NINTH 3641
 #define STRENGTH_ONE 256
+#define SEAM_LEAST (1 << (FRACTION_BITS - 1))
+#define SEAM_EVERY 8
+#define SEAM_ROW_STEP 8
+#define SEAM_REACH 12
+#define SEAM_MOST (4 << FRACTION_BITS)
+#define SEAM_CONTENT (6 << FRACTION_BITS)
 
 struct ramp {
 	int low;
@@ -50,6 +56,11 @@ struct denoiser {
 	int clip_y;
 	int clip_uv;
 	int strength;
+	int frames;
+	int16_t *seam_y;
+	int16_t *seam_uv;
+	int16_t *seam_rows;
+	int16_t *seam_sorted;
 };
 
 static inline int larger(int a, int b)
@@ -109,8 +120,14 @@ struct denoiser *denoiser_new(int width, int height)
 	d->still_y = malloc(pixels);
 	d->still_uv = malloc(pixels / 2);
 	d->smooth_uv = malloc(pixels / 2);
+	size_t seam_rows = (size_t)(height / SEAM_ROW_STEP + 1);
+	d->seam_y = calloc((size_t)width, sizeof(int16_t));
+	d->seam_uv = calloc((size_t)width, sizeof(int16_t));
+	d->seam_rows = malloc(seam_rows * width * sizeof(int16_t));
+	d->seam_sorted = malloc(seam_rows * sizeof(int16_t));
 	if (!d->history_y || !d->history_uv || !d->age || !d->distance || !d->difference || !d->row_sum ||
-	    !d->weight || !d->column || !d->across || !d->still_y || !d->still_uv || !d->smooth_uv) {
+	    !d->weight || !d->column || !d->across || !d->still_y || !d->still_uv || !d->smooth_uv ||
+	    !d->seam_y || !d->seam_uv || !d->seam_rows || !d->seam_sorted) {
 		denoiser_free(d);
 		return NULL;
 	}
@@ -135,6 +152,10 @@ void denoiser_free(struct denoiser *d)
 	free(d->still_y);
 	free(d->still_uv);
 	free(d->smooth_uv);
+	free(d->seam_y);
+	free(d->seam_uv);
+	free(d->seam_rows);
+	free(d->seam_sorted);
 	free(d);
 }
 
@@ -411,6 +432,49 @@ static void smooth_chroma(struct denoiser *d, const uint8_t *from, uint8_t *to, 
 	}
 }
 
+static int compare_shorts(const void *a, const void *b)
+{
+	return *(const int16_t *)a - *(const int16_t *)b;
+}
+
+static void measure_seam(struct denoiser *d, const int16_t *history, int rows, int step, int16_t *seam)
+{
+	int w = d->width, reach = SEAM_REACH * step, sampled = 0;
+	for (int y = SEAM_ROW_STEP / 2; y < rows; y += SEAM_ROW_STEP, sampled++) {
+		const int16_t *row = history + (size_t)y * w;
+		int16_t *high = d->seam_rows + (size_t)sampled * w;
+		for (int x = 0; x < w; x++) {
+			if (x < reach || x >= w - reach) {
+				high[x] = 0;
+				continue;
+			}
+			int sum = 0;
+			for (int k = -SEAM_REACH; k <= SEAM_REACH; k++)
+				sum += row[x + k * step];
+			high[x] = (int16_t)clamp_int(row[x] - sum / (2 * SEAM_REACH + 1), -32767, 32767);
+		}
+	}
+	for (int x = 0; x < w; x++) {
+		for (int r = 0; r < sampled; r++)
+			d->seam_sorted[r] = d->seam_rows[(size_t)r * w + x];
+		qsort(d->seam_sorted, (size_t)sampled, sizeof(int16_t), compare_shorts);
+		int median = sampled ? d->seam_sorted[sampled / 2] : 0;
+		if (abs(median) > SEAM_CONTENT || abs(median) < SEAM_LEAST)
+			median = 0;
+		median = clamp_int(median, -SEAM_MOST, SEAM_MOST);
+		seam[x] = (int16_t)(seam[x] + (median - seam[x]) / 4);
+	}
+}
+
+static void remove_seam(int w, int rows, uint8_t *plane, int stride, const int16_t *restrict seam)
+{
+	for (int y = 0; y < rows; y++) {
+		uint8_t *restrict out = plane + (size_t)y * stride;
+		for (int x = 0; x < w; x++)
+			out[x] = byte(out[x] - ((seam[x] + (1 << (FRACTION_BITS - 1))) >> FRACTION_BITS));
+	}
+}
+
 void denoiser_run(struct denoiser *d, struct nv12 *frame, double strength)
 {
 	if (frame->width != d->width || frame->height != d->height)
@@ -431,4 +495,10 @@ void denoiser_run(struct denoiser *d, struct nv12 *frame, double strength)
 	average_chroma(d, frame);
 	smooth_chroma(d, d->still_uv, d->smooth_uv, d->width, 1, false);
 	smooth_chroma(d, d->smooth_uv, frame->uv, frame->stride_uv, 2, true);
+	if (d->frames++ % SEAM_EVERY == 0) {
+		measure_seam(d, d->history_y, d->height, 1, d->seam_y);
+		measure_seam(d, d->history_uv, d->height / 2, 2, d->seam_uv);
+	}
+	remove_seam(d->width, d->height, frame->y, frame->stride_y, d->seam_y);
+	remove_seam(d->width, d->height / 2, frame->uv, frame->stride_uv, d->seam_uv);
 }

@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use super::knob::{DEFAULT_FPS, FPS_CHOICES, KNOB_COUNT, Knob};
 
 pub(super) const FPS_KEY: &str = "fps";
+pub(super) const MIRROR_KEY: &str = "mirror";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Picture {
@@ -93,11 +94,13 @@ impl Picture {
     }
 
     #[must_use]
-    pub(super) fn conf_text(&self) -> String {
+    pub(super) fn conf_text(&self, mirror: bool) -> String {
         let mut text = String::new();
         for (key, value) in self.values_with_fps() {
             writeln!(text, "{key} = {value}").expect("writing to a String never fails");
         }
+        writeln!(text, "{MIRROR_KEY} = {}", i64::from(mirror))
+            .expect("writing to a String never fails");
         text
     }
 }

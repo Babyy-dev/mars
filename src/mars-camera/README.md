@@ -89,6 +89,7 @@ Missing keys are neutral.
 | `exposure` | -3–3 | 0 | camera | icamerasrc `ev` (whole steps) |
 | `shadows` | -100–100 | 0 | camera | icamerasrc `wdr-level` 0–200 |
 | `warmth` | -100–100 | 0 | camera | 0: auto white balance; else `awb-mode=cct_range` around 4000 K + 15 K per step (Settings offers -100 cool, 50 warm, 100 extra warm) |
+| `mirror` | 0–1 | 0 | stream | flips left to right (the GPU turn the picture takes anyway), live |
 | `saturation` | 0–200 | 100 | look | |
 | `contrast` | 50–150 | 100 | look | |
 | `brightness` | -50–50 | 0 | look | |
@@ -112,6 +113,14 @@ work instead; chroma follows the luma's motion and gets two wider clipped passes
 low-light colour noise is blotchy. Thresholds follow a noise level measured every frame
 (the median |frame − history| over a 16x9 grid of blocks), so it follows the sensor gain.
 
+- The seam down the middle at high gain (columns ~955–964: the frame is read or processed in
+  two halves that differ by ~1.7 levels in the dark) is measured from the history every 8th
+  frame: per column, the median over rows of the column minus its ±12-column mean. Real
+  content varies from row to row and its median is ~0; the seam is the same in every row.
+  Offsets under half a level are left alone (else every column gets a little noise), over 6
+  are content; at most 4 are taken off. Measured: ±1.7 → mostly ±0.6.
+- Specks that remain are the filter's: noise that looks like motion restarts a pixel's mean
+  (a lone-pixel clamp on the input changed nothing, so they aren't hot pixels).
 - Measured on 60 frames of the dark room at full gain: frame-to-frame luma noise 8.6 → 1.0,
   chroma 4.4 → 1.1. A still scene; motion is the part to judge by eye.
 - About 6 ms a 1080p frame on one core, built `-O3 -march=native` (the loops are written so

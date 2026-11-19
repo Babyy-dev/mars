@@ -130,6 +130,8 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
 - Sliders send `camera.set` while dragging, one call in flight at a time: moves made meanwhile go
   out together when it answers. Until the last answer the rows show what was sent, so the knob
   doesn't jump back to the topic's older value on release. Values snap to the range's `step`.
+- Mirror is no preset's: core keeps it apart (`camera.set {mirror}`), so picking a preset never
+  flips the picture back. The stream turns it live, on both sides of the split.
 - Groups follow where a setting runs: Camera (Intel's processing and the stream's noise
   reduction, both sides of the split) and Look (the GPU's `vapostproc`, the right side only). Warmth is pills, not a slider: 0 is the
   camera's auto white balance and any other value a fixed colour temperature

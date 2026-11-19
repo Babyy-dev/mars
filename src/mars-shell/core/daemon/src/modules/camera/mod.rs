@@ -35,8 +35,10 @@ impl Module for Camera {
             .and_then(Value::as_object)
             .map(|values| values.keys().map(String::as_str).collect())
             .unwrap_or_default();
-        if args.get("fps").is_some() {
-            keys.push("fps");
+        for key in ["fps", "mirror"] {
+            if args.get(key).is_some() {
+                keys.push(key);
+            }
         }
         Some(format!("{verb} {}", keys.join(",")))
     }

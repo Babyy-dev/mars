@@ -143,7 +143,8 @@ fn choices_are_read_at_start_and_written_to_camera_conf_once() {
     assert_eq!(conf_value(&conf, "warmth").as_deref(), Some("35"));
     assert_eq!(conf_value(&conf, "exposure").as_deref(), Some("3"));
     assert_eq!(conf_value(&conf, "fps").as_deref(), Some("24"));
-    assert_eq!(conf.lines().count(), 10, "{conf}");
+    assert_eq!(conf_value(&conf, "mirror").as_deref(), Some("0"));
+    assert_eq!(conf.lines().count(), 11, "{conf}");
 }
 
 #[test]
@@ -176,8 +177,28 @@ fn values_are_set_clamped_and_saved_and_bad_ones_are_refused() {
         Some("100")
     );
 
+    ui.call("camera.set", json!({"mirror": true}))
+        .unwrap()
+        .unwrap();
+    let mirrored = state(&core);
+    assert_eq!(mirrored["mirror"], true);
+    assert_eq!(
+        mirrored["values"]["warmth"], 10,
+        "mirroring keeps the values"
+    );
+    assert!(room.file("settings.toml").contains("mirror = true\n"));
+    assert_eq!(
+        conf_value(&room.file("camera.conf"), "mirror").as_deref(),
+        Some("1")
+    );
+    ui.call("camera.preset", json!({"name": "Natural"}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(state(&core)["mirror"], true, "a preset doesn't unmirror");
+
     for wrong in [
         json!({}),
+        json!({"mirror": 1}),
         json!({"fps": 20}),
         json!({"values": {"glow": 1}}),
         json!({"values": {"warmth": "warm"}}),

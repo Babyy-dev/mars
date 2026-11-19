@@ -30,6 +30,7 @@ pub(super) struct Runner {
     ticks_per_second: u64,
     pub chosen: Option<String>,
     pub picture: Picture,
+    pub mirror: bool,
     pub presets: Presets,
     stream: StreamState,
     apps: Vec<String>,
@@ -62,6 +63,7 @@ impl Runner {
             ticks_per_second: rustix::param::clock_ticks_per_second(),
             chosen: None,
             picture: Picture::default(),
+            mirror: false,
             presets: Presets::default(),
             stream: StreamState::default(),
             apps: Vec::new(),
@@ -78,7 +80,7 @@ impl Runner {
 
     async fn conf_written_at_start(&self) -> anyhow::Result<()> {
         let conf = self.conf.clone();
-        let text = self.picture.conf_text();
+        let text = self.picture.conf_text(self.mirror);
         let written = task::spawn_blocking(move || conf_file::written_if_changed(&conf, &text));
         if let Err(error) = written.await? {
             log::warn!("camera: {}: {error}", self.conf.display());
@@ -89,6 +91,7 @@ impl Runner {
     pub(super) fn take_setting(&mut self, setting: &CameraSetting) {
         self.chosen.clone_from(&setting.preset);
         self.picture = Picture::from_numbers(&setting.values, setting.fps);
+        self.mirror = setting.mirror;
         self.presets = Presets::from_setting(setting);
     }
 
@@ -199,6 +202,7 @@ impl Runner {
                 "edited": edited,
                 "values": self.picture.values_json(),
                 "fps": self.picture.fps,
+                "mirror": self.mirror,
                 "presets": presets,
                 "ranges": knob::ranges_json(),
                 "fps_choices": FPS_CHOICES,

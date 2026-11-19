@@ -11,8 +11,8 @@ use super::presets::built_in_named;
 use super::runner::Runner;
 use crate::mailbox::{Cmd, CmdError};
 use crate::modules::theme::settings_file::{
-    CAMERA, CAMERA_FPS, CAMERA_ORDER, CAMERA_PRESET, CAMERA_PRESETS, CAMERA_VALUES, CameraSetting,
-    Entry,
+    CAMERA, CAMERA_FPS, CAMERA_MIRROR, CAMERA_ORDER, CAMERA_PRESET, CAMERA_PRESETS, CAMERA_VALUES,
+    CameraSetting, Entry,
 };
 use crate::modules::theme::trial::{Mode, SettingsFiles};
 
@@ -133,8 +133,22 @@ impl Runner {
     fn set(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {
         let values = args.get("values");
         let fps = args.get("fps");
+        let mirror = args.get("mirror");
+        if values.is_none() && fps.is_none() && mirror.is_none() {
+            return Err(CmdError::bad_request("values, fps or mirror".into()));
+        }
+        let mut writes = Vec::new();
+        if let Some(mirror) = mirror {
+            let mirror = mirror
+                .as_bool()
+                .ok_or_else(|| CmdError::bad_request("mirror: true or false".into()))?;
+            writes.push(TableWrite {
+                table: CAMERA,
+                entries: vec![(CAMERA_MIRROR.to_string(), Entry::Flag(mirror))],
+            });
+        }
         if values.is_none() && fps.is_none() {
-            return Err(CmdError::bad_request("values or fps".into()));
+            return Ok(writes);
         }
         let mut picture = self.picture;
         if let Some(values) = values {
@@ -146,7 +160,8 @@ impl Runner {
         if let Some(fps) = fps {
             changed_fps(&mut picture, fps)?;
         }
-        Ok(vec![picture_write(&picture, None)])
+        writes.push(picture_write(&picture, None));
+        Ok(writes)
     }
 
     fn preset(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {
@@ -240,7 +255,7 @@ fn files_written(
     }
     let setting = settings.expect("every command writes a table").camera;
     let picture = Picture::from_numbers(&setting.values, setting.fps);
-    conf_file::written_if_changed(conf, &picture.conf_text())
+    conf_file::written_if_changed(conf, &picture.conf_text(setting.mirror))
         .map_err(|error| failed(&format!("{}: {error}", conf.display())))?;
     Ok(setting)
 }

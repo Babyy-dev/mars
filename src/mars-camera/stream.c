@@ -46,6 +46,7 @@ static const struct {
 struct choices {
 	double value[KEY_COUNT];
 	int fps;
+	bool mirror;
 };
 
 struct stream {
@@ -53,6 +54,8 @@ struct stream {
 	GstElement *pipeline;
 	GstElement *hal;
 	GstElement *post;
+	GstElement *turn;
+	bool upside_down;
 	GstElement *plain_gate;
 	GstElement *look_gate;
 	struct denoiser *denoiser;
@@ -103,9 +106,18 @@ static double sharpen_for(double sharpness)
 	return SHARPEN_OFF + room * sharpness / 100;
 }
 
+static const char *direction(bool upside_down, bool mirror)
+{
+	if (upside_down)
+		return mirror ? "vert" : "180";
+	return mirror ? "horiz" : "identity";
+}
+
 static void apply_choices(struct stream *s)
 {
 	const double *v = s->choices.value;
+	if (s->turn)
+		gst_util_set_object_arg(G_OBJECT(s->turn), "video-direction", direction(s->upside_down, s->choices.mirror));
 	set_number(s->hal, "ev", v[EXPOSURE]);
 	set_number(s->hal, "wdr-level", WDR_NEUTRAL + v[SHADOWS]);
 	apply_warmth(s->hal, v[WARMTH]);
@@ -133,6 +145,8 @@ static struct choices read_choices(const char *path)
 			continue;
 		if (strcmp(name, "fps") == 0)
 			choices.fps = CLAMP((int)value, FPS_LOWEST, FPS_DEFAULT);
+		if (strcmp(name, "mirror") == 0)
+			choices.mirror = value != 0;
 		for (int k = 0; k < KEY_COUNT; k++)
 			if (strcmp(name, keys[k].name) == 0)
 				choices.value[k] = value;
@@ -197,7 +211,7 @@ static bool hal_available(void)
 	return true;
 }
 
-static char *pipeline_description(bool hal, int fps, const char *preview_socket)
+static char *pipeline_description(bool hal, int fps, bool upside_down, bool mirror, const char *preview_socket)
 {
 	char *source = hal ? g_strdup_printf("icamerasrc name=hal buffer-count=%d blc-area-mode=on ae-region=\"%d,%d,%d,%d,1;\" ! "
 					     "video/x-raw,format=NV12,width=%d,height=%d,framerate=%d/1",
@@ -206,12 +220,12 @@ static char *pipeline_description(bool hal, int fps, const char *preview_socket)
 					     CAMERA_HEIGHT / 2 + METERED_HALF_SIZE, CAMERA_WIDTH, CAMERA_HEIGHT, fps)
 			   : g_strdup_printf("libcamerasrc ! video/x-raw,width=%d,height=%d,framerate=%d/1", CAMERA_WIDTH,
 					     CAMERA_HEIGHT, fps);
-	const char *turn = hal && sensor_rotation() == 180 ? "180" : "identity";
+	const char *turn = direction(upside_down, mirror);
 	const char *branch = "queue max-size-buffers=2";
 	char *picture = g_strdup_printf("video/x-raw(memory:VAMemory),format=NV12,width=%d,height=%d", PREVIEW_WIDTH,
 					PREVIEW_HEIGHT);
 	char *description = g_strdup_printf(
-		"%s ! identity name=clean ! vapostproc video-direction=%s ! video/x-raw(memory:VAMemory),format=NV12,width=%d,height=%d ! tee name=camera "
+		"%s ! identity name=clean ! vapostproc name=turn video-direction=%s ! video/x-raw(memory:VAMemory),format=NV12,width=%d,height=%d ! tee name=camera "
 		"camera. ! %s ! vapostproc name=post ! video/x-raw(memory:VAMemory),format=NV12 ! tee name=looked "
 		"looked. ! %s ! vapostproc ! video/x-raw,format=YUY2,width=%d,height=%d ! fdsink fd=%d sync=false "
 		"camera. ! %s ! valve name=plain_gate drop=true ! vapostproc ! %s ! stack.sink_0 "
@@ -379,7 +393,8 @@ int main(int argc, char **argv)
 	char *preview_socket = g_build_filename(runtime, CAMERA_PREVIEW_SOCKET, NULL);
 	unlink(preview_socket);
 
-	char *description = pipeline_description(hal, s.choices.fps, preview_socket);
+	s.upside_down = hal && sensor_rotation() == 180;
+	char *description = pipeline_description(hal, s.choices.fps, s.upside_down, s.choices.mirror, preview_socket);
 	GError *error = NULL;
 	s.pipeline = gst_parse_launch(description, &error);
 	if (error) {
@@ -390,6 +405,7 @@ int main(int argc, char **argv)
 	g_free(description);
 	s.hal = named(s.pipeline, "hal");
 	s.post = named(s.pipeline, "post");
+	s.turn = named(s.pipeline, "turn");
 	s.plain_gate = named(s.pipeline, "plain_gate");
 	s.look_gate = named(s.pipeline, "look_gate");
 	apply_choices(&s);

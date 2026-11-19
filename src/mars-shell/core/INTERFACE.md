@@ -755,7 +755,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   core). `mars-camera-stream` reads it live.
 - State `camera {on: b, source: "intel"|"libcamera"|null, apps: [s], preview: b, preset: s|null,
   edited: b, values: {exposure, shadows, warmth, saturation, contrast, brightness, skin, denoise,
-  sharpness: i}, fps: i, presets: [{name, own: b, values: {...}, fps: i}], ranges: {KEY: {min,
+  sharpness: i}, fps: i, mirror: b, presets: [{name, own: b, values: {...}, fps: i}], ranges: {KEY: {min,
   max, neutral, step}}, fps_choices: [30, 24, 15], usage: {cpu: f, memory_mb: f, watts: f|null}|null}`.
   - `on`, `source`, `preview` from `$XDG_RUNTIME_DIR/mars-camera/state` (the monitor's; no file
     is off). `source` is null while off.
@@ -774,8 +774,10 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     and until two samples of the same stream pid exist.
 - Commands, each acting (a dev core answers `denied`), each `{}` once settings.toml and
   camera.conf are written and the state shows it:
-  - `camera.set {values?: {KEY: n}, fps?: i}`: numbers rounded and clamped to `ranges`; neither
-    key, an unknown key, a non-number or an fps not in `fps_choices` is `bad_request`. The chosen
+  - `camera.set {values?: {KEY: n}, fps?: i, mirror?: b}`: numbers rounded and clamped to
+    `ranges`; none of the keys, an unknown key, a non-number, a non-boolean mirror or an fps not
+    in `fps_choices` is `bad_request`. `mirror` (settings.toml `camera.mirror`, camera.conf
+    `mirror = 0|1`) is no preset's: presets neither set nor compare it. The chosen
     preset stays (so `edited` turns true). Fire-and-forget calls are latest-wins per set of keys.
   - `camera.preset {name}`: values and fps become the preset's, and it is the chosen one;
     `not_found`.

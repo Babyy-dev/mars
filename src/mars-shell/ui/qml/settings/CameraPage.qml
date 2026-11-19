@@ -223,6 +223,17 @@ Item {
                 x: page.inset
                 width: page.contentWidth
                 SettingsRow {
+                    title: "Mirror"
+                    sub: "Flips the picture left to right, for every app"
+                    trail: Component {
+                        Switch {
+                            id: mirrorSwitch
+                            checked: !!page.camera.mirror
+                            onToggled: on => page.call("camera.set", { mirror: on }, () => mirrorSwitch.checked = Qt.binding(() => !!page.camera.mirror))
+                        }
+                    }
+                }
+                SettingsRow {
                     title: "Warmth"
                     sub: "Auto follows the room's light. The others settle in a second or two."
                     below: Component {
