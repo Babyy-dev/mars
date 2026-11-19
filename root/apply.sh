@@ -67,6 +67,21 @@ docker_at_boot() { systemctl is-enabled -q docker.service 2>/dev/null && [ ! -e 
 # (drop-ins for the installer's .network files, only where those files are). Networks saved
 # before this keep seeing the real address: /etc/mars/wifi-address keep-saved pins them
 # once, noted in $address_kept, and main.conf goes in only after that.
+# mars-link: paired phones and tablets reach the laptop on ports 41000-41255 (beacons over
+# UDP, the link over TCP), and only from private addresses (home Wi-Fi, the hotspot, the VPN).
+# Only where ufw is installed: without it nothing is blocked.
+link_ports=41000:41255
+link_sources="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
+link_rule_missing() {
+  command -v ufw >/dev/null || return 1
+  local source proto
+  for source in $link_sources; do
+    for proto in udp tcp; do
+      grep -q "^### tuple ### allow $proto $link_ports 0.0.0.0/0 any $source in" /etc/ufw/user.rules 2>/dev/null || return 0
+    done
+  done
+  return 1
+}
 address_kept=/var/lib/mars/wifi-address-kept
 network_dropins() {
   local f base
@@ -185,6 +200,7 @@ if [ "$mode" = check ]; then
     changed "$f" && pending+=("${f#root} (the hostname stays off the network)")
   done
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/vscode-patch check)
+  link_rule_missing && pending+=("firewall: phones and tablets reach mars-link on $link_ports")
   if [ -d $zen ]; then
     for f in root$zen/mars.cfg root$zen/defaults/pref/mars.js; do
       changed "$f" && pending+=("${f#root} (Zen follows the theme)")
@@ -451,5 +467,12 @@ systemctl restart mars-memory.service || pkg_failed=1
 src=root/etc/systemd/zram-generator.conf
 [ -e $swapfile ] && changed $src && install -Dm644 $src "/${src#root/}"
 stub_resolv || ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+if link_rule_missing; then
+  for source in $link_sources; do
+    for proto in udp tcp; do
+      ufw allow proto $proto from $source to any port $link_ports comment mars-link >/dev/null || pkg_failed=1
+    done
+  done
+fi
 /etc/mars/vpn-helper index
 exit $pkg_failed
