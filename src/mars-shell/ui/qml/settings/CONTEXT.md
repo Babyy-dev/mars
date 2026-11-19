@@ -40,6 +40,8 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   outlives core's restarts, which fail every call in flight: a failed thumbnail is asked for
   again when its tile is next seen, a catalog lost to `disconnected` is not shown as an error,
   and on reconnect the catalogs are fetched and the tiles in view without a thumbnail ask again.
+  Core deletes a thumbnail unused for 10 minutes while Settings keeps its path, so a tile whose
+  file fails to load asks core again (once until it loads, so a broken file can't loop).
 - Favourites are kept by core per scheme as picture URLs only. A toggle shows at once and is
   undone if core refuses; core publishes the list before it replies, so the reply ends the
   override either way. A favourite from another collection is recoloured like any picture not

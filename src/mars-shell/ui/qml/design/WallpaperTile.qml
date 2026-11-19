@@ -17,6 +17,7 @@ Nudge {
     signal favourited(bool on)
 
     readonly property bool ready: picture.status === Image.Ready
+    readonly property bool lost: picture.status === Image.Error
     readonly property real labelAbove: 14
     readonly property real labelPad: 8
     readonly property real labelBelow: 5
@@ -88,17 +89,8 @@ Nudge {
             spinning: waiting.shown
         }
     }
-    Rectangle {
-        readonly property real reach: Tokens.chosenRing + Tokens.chosenRingGap
-        x: -reach
-        y: -reach
-        width: tile.width + 2 * reach
-        height: tile.height + 2 * reach
-        radius: Tokens.control + reach
-        color: "transparent"
-        border.width: Tokens.chosenRing
-        border.color: tile.chosen ? Theme.accent : Theme.alpha(Theme.accent, 0)
-        Behavior on border.color { ColorAnimation { duration: Tokens.stateMs } }
+    ChosenRing {
+        chosen: tile.chosen
     }
 
     Item {
@@ -114,9 +106,9 @@ Nudge {
             radius: width / 2
             color: Qt.rgba(0, 0, 0, Tokens.pictureLabelAlpha)
         }
-        Glyph {
-            anchors.centerIn: parent
-            font.pixelSize: Tokens.body
+        InkGlyph {
+            anchors.fill: parent
+            size: Tokens.body
             color: tile.favourite ? Theme.red : "white"
             text: tile.favourite ? Tokens.glyphHeart : Tokens.glyphHeartOutline
             scale: beat.value

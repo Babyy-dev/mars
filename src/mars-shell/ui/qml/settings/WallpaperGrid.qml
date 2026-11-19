@@ -16,6 +16,8 @@ Grid {
     required property real viewBottom
     required property var originOf
     signal seen(string url)
+    signal lost(string url)
+    signal loaded(string url)
     signal picked(var picture)
     signal favourited(var picture, bool on)
     signal seeAgain()
@@ -59,6 +61,8 @@ Grid {
             readonly property bool inView: y < grid.viewBottom + Tokens.wallpaperSeenAhead && y + height > grid.viewTop - Tokens.wallpaperSeenAhead
             required property string thumb
             onInViewChanged: if (inView) grid.seen(pictureUrl)
+            onLostChanged: if (lost) grid.lost(pictureUrl)
+            onReadyChanged: if (ready) grid.loaded(pictureUrl)
             Component.onCompleted: if (inView) grid.seen(pictureUrl)
             Connections {
                 target: grid

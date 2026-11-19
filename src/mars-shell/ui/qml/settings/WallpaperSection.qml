@@ -32,6 +32,7 @@ SettingsGroup {
     property var asked: ({})
     property var thumbs: ({})
     property var thumbAsked: ({})
+    property var thumbRemade: ({})
     property int shownCount: Tokens.wallpaperPage
     property string editing
     readonly property bool coreConnected: Core.connected
@@ -67,6 +68,15 @@ SettingsGroup {
             section.thumbs[url] = reply.path
             grid.showThumb(url, reply.path)
         })
+    }
+    function thumbGone(url: string): void {
+        if (thumbRemade[url])
+            return
+        thumbRemade[url] = true
+        delete thumbs[url]
+        delete thumbAsked[url]
+        grid.showThumb(url, "")
+        thumbFor(url)
     }
     function nearEnd(): void {
         if (tab !== "mine" && shownCount < pictures.length)
@@ -142,6 +152,8 @@ SettingsGroup {
         viewBottom: section.viewBottom - y
         originOf: section.originOf
         onSeen: url => section.thumbFor(url)
+        onLost: url => section.thumbGone(url)
+        onLoaded: url => delete section.thumbRemade[url]
         onPicked: picture => section.choose(picture)
         onFavourited: (picture, on) => section.favour(picture, on)
     }

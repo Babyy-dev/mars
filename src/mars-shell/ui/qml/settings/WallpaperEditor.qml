@@ -31,7 +31,7 @@ FocusScope {
         RecolourCompare {
             width: parent.width
             height: implicitHeight
-            source: editor.path === "" ? "" : "file://" + editor.path.split("/").map(encodeURIComponent).join("/")
+            source: Tokens.fileUrl(editor.path)
             colours: editor.colours
             strength: editor.strength
             before: "Original"

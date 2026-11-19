@@ -49,17 +49,11 @@ Nudge {
             color: Theme.bg
         }
     }
-    Rectangle {
-        readonly property real reach: Tokens.chosenRing + Tokens.chosenRingGap
-        x: -reach
-        y: -reach
-        width: swatch.width + 2 * reach
-        height: swatch.height + 2 * reach
-        radius: height / 2
-        color: "transparent"
-        border.width: Tokens.chosenRing
-        border.color: swatch.chosen ? swatch.ringColour : hover.hovered ? Theme.alpha(Theme.fg, Tokens.quietAlpha) : Theme.alpha(Theme.fg, 0)
-        Behavior on border.color { ColorAnimation { duration: Tokens.stateMs } }
+    ChosenRing {
+        corner: swatch.height / 2
+        chosen: swatch.chosen
+        hovered: hover.hovered
+        tint: swatch.ringColour
     }
     FocusRing {
         visible: swatch.activeFocus && !swatch.chosen
