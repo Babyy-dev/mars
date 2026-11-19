@@ -289,13 +289,13 @@ killall -SIGUSR2 ghostty
 stow -R btop
 pkill -SIGUSR2 btop
 
-# monitors.lua is per machine (nwg-displays writes it; untracked). A machine set up before
+# monitors.lua is per machine (mars-core writes it from Settings > Arrangement; untracked). A machine set up before
 # Hyprland 0.57 has its monitor= lines in monitors.conf instead: carry them over. Otherwise
 # start on a plain default.
 if [ ! -e hypr/.config/hypr/monitors.lua ]; then
   python3 - hypr/.config/hypr/monitors.conf >hypr/.config/hypr/monitors.lua <<'EOF'
 import sys
-print("-- Per machine, not in git. nwg-displays overwrites this.")
+print("-- Per machine, not in git. mars-core rewrites this from Settings > Arrangement.")
 rules = []
 try:
     for line in open(sys.argv[1]):

@@ -137,6 +137,36 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   under it is measured (2026-11-19: no look 26%, the user's 31%, everything maxed 27% of a core;
   noise reduction adds ~6 ms a frame, 43% in all at the sensor's ~41 fps).
 
+## Arrangement
+
+- Everything follows core's `arrangement` topic (core/INTERFACE.md). Core publishes before it
+  replies, so the page keeps no copy of its own; a switch springs back to the topic on the reply,
+  as Game mode's do. The one exception is a dropped screen: it keeps the place it was dropped on
+  until `arrangement.place` answers, then follows the topic like the rest.
+- The picture is `ScreenStage` (qml/design) on a `Group`; the page passes `things` and hears
+  `placed` and `madeMain`. Its scale fits the group of lit, unmirrored screens plus
+  `arrangementAir` of the widest and tallest one, so a landing slot on any side is at least half in
+  view; capped (`arrangementFitMost`) so a lone laptop is not drawn huge. A mirroring screen sits
+  behind the main one, `mirrorOffset` down and right, dimmed, and moves with it.
+- Tiles are keyed by the thing's id (a ListModel synced on each publish, as the wallpaper rows
+  are), so a publish never remakes them and a newly plugged screen arrives on its own. A carry, a
+  bar carry or an aim whose screen is gone is let go.
+- Where a dragged screen lands is `Snap` (src/arrangement): the prototype's rule, held to core's
+  copy by `tests/snapcheck` over core's `snap.json`. The slot shows that landing while held; let
+  go, the screen springs there on `ARRIVE` with the pointer's speed (as a `Reorder` drop does).
+  There is no projection of the fling: the slot is what the user was shown, so it is where it goes.
+- A tile is laid out at its place and drawn moved and scaled toward it (a `Scale` and a
+  `Translate` on springs), so nothing is laid out per frame; a window resize jumps them.
+- The bar strip is the top `barStripGrab` px of the main screen. Let go over an extended screen it
+  sends `arrangement.main` and flies to that screen's top; a miss flies back to the main's.
+- "Keep these settings?" is `ConfirmDialog`, opened when `trying` appears, its words following
+  `left`; core ending the trial (Keep, the countdown) `withdraw()`s it, and once answered it stays
+  shut until `trying` is gone (a countdown publish can still be on its way). Go back, Escape and a
+  press outside send `arrangement.revert`. Advanced is a `WindowDialog` behind the cog.
+- Brightness is the `display` topic's backlight, shown only for a thing with `backlight: true`.
+- The picked screen is kept by id; gone or turned off, the first lit external screen is picked,
+  else the main one. One screen alone shows no ring and no hint.
+
 ## Its parts in qml/design
 
 `FlowTile` (`flow.frag` on a render-thread UniformAnimator, only while its window is active),

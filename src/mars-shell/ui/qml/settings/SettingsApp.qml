@@ -18,6 +18,7 @@ AppWindow {
         { key: "fonts", name: "Fonts", glyph: Tokens.glyphFont, heading: "Look & Feel", page: fontsPage },
         { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
+        { key: "arrangement", name: "Arrangement", glyph: Tokens.glyphArrangement, heading: "Devices", page: arrangementPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "game", name: "Game mode", glyph: Tokens.glyphGame, heading: "Play", page: gamePage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
@@ -66,6 +67,11 @@ AppWindow {
     Component {
         id: cameraPage
         CameraPage {}
+    }
+
+    Component {
+        id: arrangementPage
+        ArrangementPage {}
     }
 
     Component {
