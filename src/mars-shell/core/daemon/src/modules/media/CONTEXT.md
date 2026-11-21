@@ -100,8 +100,10 @@ file as it is on disk then (the Python shell may write it too).
   (a seek, a play or pause, a correction); otherwise the previous `position`/`position_ts`
   are sent unchanged, so readers don't jitter.
 - `media.players`: the tabs. Two tabs of one app are told apart by what's on, clipped.
-- `media.lyrics`: looked up while the panel (`media`) or the lock screen (`lock`) shows, as
-  the Python's panel and lock canvas look them up. Line and word times are already in the
+- `media.lyrics`: looked up at once while the panel (`media`) or the lock screen (`lock`)
+  shows, and otherwise once a track has played for `PREFETCH_AFTER` (the Python looked up only
+  while shown, so the panel opened on a wait). The wait skips tracks skipped through; a paused
+  track isn't looked up until it plays or a surface shows. Line and word times are already in the
   player's clock (the shift and the non-music sections applied), so a reader compares them
   with the position plus `lead` alone.
 - While the panel or the lock screen shows and something plays, the position is published each
@@ -121,7 +123,15 @@ lyrics and their saved shift are read on the lyrics' blocking task.
 
 Caches: `$XDG_CACHE_HOME/mars-media` (the scratch dir in dev and test): `lyrics/`,
 `nonmusic/`, `autosync/` and the covers (named by the SHA-1 of their URL; a cover found is
-touched so the pruning keeps it). Each lookup folder keeps the newest `LOOKUPS_KEEP` files.
+touched so the pruning keeps it).
+
+`lyrics/` and `nonmusic/` are kept by plays (shelf.rs, `plays.json`): each lookup counts a
+play of its files, at most once per track length. Two tiers that never share a file: the
+songs played at least twice, most played first (`FREQUENT_KEEP`), then the most recently
+played of the rest (`RECENT_KEEP`); everything else is deleted. A file found without a record
+(written before, or by the Python) counts one play at its mtime. The tiers are on disk, not in
+memory: a hit costs a millisecond either way, and a disk cache survives a restart. Next tracks
+aren't fetched ahead: Zen's MPRIS has no TrackList, so the next track isn't known.
 
 ## MPRIS (mpris.rs)
 

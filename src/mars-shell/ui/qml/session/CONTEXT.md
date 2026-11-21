@@ -12,5 +12,5 @@
 
 `session.lock`, `session.sleep`, `session.logout`, `session.reboot`, `session.poweroff` (no
 arguments) are not built: a dev core answers `denied`, any other `unavailable`. What they run
-today: `loginctl lock-session`, `mars-sleep`, `uwsm stop`, `systemctl reboot`,
+today: `mars-screen-lock`, `mars-sleep`, `uwsm stop`, `systemctl reboot`,
 `systemctl poweroff`, detached.

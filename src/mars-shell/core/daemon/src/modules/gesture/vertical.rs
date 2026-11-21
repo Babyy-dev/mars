@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::libinput::RawMove;
 
-const FINGERS: i32 = 4;
+const FINGERS: [i32; 2] = [3, 4];
 const MM_PER_INCH: f64 = 25.4;
 const UNITS_PER_INCH: f64 = 1000.0;
 const LIBINPUT_TOUCHPAD_UNACCELERATED_SCALE: f64 = 0.9 * 0.2968;
@@ -35,6 +35,7 @@ struct Sample {
 
 #[derive(Debug, Default)]
 pub(super) struct Vertical {
+    pub(super) fingers: i32,
     phase: Phase,
     sideways_mm: f64,
     up_mm: f64,
@@ -44,12 +45,13 @@ pub(super) struct Vertical {
 impl Vertical {
     #[must_use]
     pub(super) fn new(fingers: i32, touchpad_off: bool) -> Vertical {
-        let phase = if fingers == FINGERS && !touchpad_off {
+        let phase = if FINGERS.contains(&fingers) && !touchpad_off {
             Phase::PickingAxis
         } else {
             Phase::Rejected
         };
         Vertical {
+            fingers,
             phase,
             ..Vertical::default()
         }
@@ -161,13 +163,23 @@ mod tests {
     }
 
     #[test]
-    fn sideways_three_fingers_or_a_switched_off_touchpad_are_not_ours() {
+    fn three_fingers_down_are_followed_too() {
+        let mut fall = Vertical::new(3, false);
+        assert!(matches!(
+            fall.update(step(0.0, -4.0, 0)),
+            Some(Rise::Begin { travel_mm }) if (travel_mm + 4.0).abs() < 1e-9
+        ));
+        assert!(matches!(fall.end(), Some(Rise::End { .. })));
+    }
+
+    #[test]
+    fn sideways_two_fingers_or_a_switched_off_touchpad_are_not_ours() {
         let mut sideways = Vertical::new(4, false);
         assert_eq!(sideways.update(step(4.0, 1.0, 0)), None);
         assert_eq!(sideways.update(step(0.0, 9.0, 10)), None);
         assert_eq!(sideways.end(), None);
-        let mut three = Vertical::new(3, false);
-        assert_eq!(three.update(step(0.0, 9.0, 0)), None);
+        let mut two = Vertical::new(2, false);
+        assert_eq!(two.update(step(0.0, 9.0, 0)), None);
         let mut off = Vertical::new(4, true);
         assert_eq!(off.update(step(0.0, 9.0, 0)), None);
     }

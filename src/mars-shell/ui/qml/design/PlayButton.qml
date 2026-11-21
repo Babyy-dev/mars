@@ -29,6 +29,8 @@ Nudge {
         }
     }
 
+    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
+
     Rectangle {
         id: disc
         visible: button.shown

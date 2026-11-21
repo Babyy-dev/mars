@@ -9,6 +9,7 @@ use super::ago;
 use super::calc;
 use super::calc::Phrasing;
 use super::extras;
+use super::lookup;
 use super::places::Page;
 use super::places::PageKind;
 use super::row::Row;
@@ -52,7 +53,7 @@ pub(super) fn wanted(text: &str, words: &[String]) -> bool {
     let letters: usize = words.iter().map(|word| word.chars().count()).sum();
     letters >= MIN_LETTERS
         && !extras::prefixed(text)
-        && !extras::lookup_prefixed(text)
+        && !lookup::prefixed(text)
         && calc::phrasing(text) == Phrasing::Other
 }
 

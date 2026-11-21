@@ -38,6 +38,7 @@ Nudge {
 
     readonly property bool isIcon: kind === "icon"
     readonly property bool isPrimary: kind === "primary"
+    readonly property bool isLink: kind === "link"
     readonly property real primaryPadX: 14
     readonly property real plainPadX: 8
     readonly property real plainPadY: 4
@@ -74,7 +75,7 @@ Nudge {
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
                 font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
-                color: button.isPrimary ? Theme.bg : Theme.fg
+                color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : Theme.fg
             }
         }
 

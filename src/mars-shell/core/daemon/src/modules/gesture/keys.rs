@@ -1,0 +1,58 @@
+use std::fs;
+use std::fs::File;
+use std::path::PathBuf;
+
+use rustix::ioctl;
+
+const KEY_LEFTMETA: usize = 125;
+const KEY_RIGHTMETA: usize = 126;
+const KEY_BYTES: usize = 96;
+const EVIOCGKEY: ioctl::Opcode = ioctl::opcode::read::<[u8; KEY_BYTES]>(b'E', 0x18);
+
+fn held(keys: &[u8; KEY_BYTES], key: usize) -> bool {
+    keys[key / 8] & (1 << (key % 8)) != 0
+}
+
+fn device_paths() -> Vec<PathBuf> {
+    let root = std::env::var_os("MARS_SYSROOT")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| PathBuf::from("/"), PathBuf::from);
+    fs::read_dir(root.join("dev/input"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("event"))
+        })
+        .collect()
+}
+
+fn pressed_on(path: &PathBuf) -> Option<[u8; KEY_BYTES]> {
+    let device = File::open(path).ok()?;
+    // SAFETY: EVIOCGKEY fills a KEY_MAX-bit array of the device's held keys, KEY_BYTES long.
+    unsafe { ioctl::ioctl(&device, ioctl::Getter::<EVIOCGKEY, [u8; KEY_BYTES]>::new()) }.ok()
+}
+
+#[must_use]
+pub(super) fn super_held() -> bool {
+    device_paths()
+        .iter()
+        .filter_map(pressed_on)
+        .any(|keys| held(&keys, KEY_LEFTMETA) || held(&keys, KEY_RIGHTMETA))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_held_when_its_bit_is_set() {
+        let mut keys = [0u8; KEY_BYTES];
+        keys[KEY_LEFTMETA / 8] |= 1 << (KEY_LEFTMETA % 8);
+        assert!(held(&keys, KEY_LEFTMETA));
+        assert!(!held(&keys, KEY_RIGHTMETA));
+        assert!(!held(&keys, KEY_LEFTMETA - 1));
+    }
+}

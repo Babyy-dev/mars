@@ -68,7 +68,7 @@ Hyprland's events anyway.
 - Only a horizontal axis is ours: Hyprland picks the axis, and a vertical swipe is another
   gesture.
 
-## Four fingers up and down (`vertical.rs`, `gesture.rise`)
+## Three and four fingers up and down (`vertical.rs`, `gesture.rise`)
 
 mars-overview's touch.py, on the same libinput reader: libinput's four-finger swipe stands for
 its centroid, read unaccelerated (touch.py read the mm from evdev itself). libinput normalises a
@@ -78,8 +78,11 @@ the pointer speed: a unit is 0.0254 / 0.26712 = 0.0951 mm (libinput 1.32 carries
 folded constant). Taking a unit as 0.0254 mm read every distance and speed 3.7 times short: four
 fingers down missed the 10 mm screenshot and a slow swipe up barely opened the overview. The
 axis is picked once
-the fingers moved 3 mm; sideways is someone else's gesture (Hyprland's). Then
-`{phase: "begin"|"update", travel}` (mm moved up since the fingers landed, down negative) and,
-when a finger lifts or a fifth lands, `{phase: "end", travel, speed}`: mm/s over the last 80 ms
-of moves. Not while `mars-touchpad-off` exists. What a rise does (open, close, screenshot) is
+the fingers moved 3 mm; sideways is someone else's gesture (Hyprland's). Three fingers are
+followed the same way (the overview takes its screenshot on three down). Then
+`{phase: "begin"|"update", fingers, travel}` (mm moved up since the fingers landed, down negative) and,
+when a finger lifts or a fifth lands, `{phase: "end", fingers, travel, speed}`: mm/s over the last 80 ms
+of moves. Not while `mars-touchpad-off` exists. Every message of a rise carries `super`: whether SUPER was held
+on any keyboard when it began (EVIOCGKEY on each `/dev/input/event*`, read only; the same
+`input` group). SUPER + four down is the lock's (ui `qml/lock`). What a rise does (open, close, screenshot) is
 the overview's, which knows how far its zoom got.

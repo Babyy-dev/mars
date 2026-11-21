@@ -41,10 +41,6 @@ static RGB: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^rgba?\(\s*([0-9]{1,3})\s*,?\s*([0-9]{1,3})\s*,?\s*([0-9]{1,3})")
         .expect("the rgb() pattern is a valid regex")
 });
-static TRANSLATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^:(?:([a-z]{2,3}(?:-[A-Za-z]{2,4})?)>)?([a-z]{2,3}(?:-[A-Za-z]{2,4})?)\s+(.+)$")
-        .expect("the translation pattern is a valid regex")
-});
 
 struct Symbol {
     glyph: char,
@@ -79,14 +75,6 @@ struct Hls {
 #[must_use]
 pub(super) fn prefixed(text: &str) -> bool {
     text.starts_with(WEB_PREFIX) || text.starts_with(&format!("{SHELL_PREFIX} "))
-}
-
-#[must_use]
-pub(super) fn lookup_prefixed(text: &str) -> bool {
-    text.starts_with(":def ")
-        || TRANSLATE
-            .captures(text)
-            .is_some_and(|m| !matches!(&m[2], "sh" | "def"))
 }
 
 #[must_use]

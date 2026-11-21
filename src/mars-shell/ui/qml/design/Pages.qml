@@ -76,7 +76,7 @@ Item {
         id: holder
         width: pages.width
         height: Math.max(pages.height, pages.extentOf(pages.leavingPage))
-        clip: true
+        clip: pages._from !== ""
     }
 
     Instantiator {

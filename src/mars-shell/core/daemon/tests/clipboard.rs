@@ -212,3 +212,65 @@ fn delete_drops_the_item_and_text_is_copied_as_given() {
     drop(core);
     fs::remove_dir_all(&bin).ok();
 }
+
+const LISTING_CLIPHIST: &str = "case \"$1\" in
+  -preview-width) cat \"$(dirname \"$0\")/listing\" ;;
+  decode) printf 'PNG' ;;
+esac
+";
+
+#[test]
+fn a_copy_from_elsewhere_shows_while_open() {
+    let bin = scratch("live");
+    let users_cache = scratch("live-cache");
+    let history = users_cache.join("cliphist");
+    fs::create_dir_all(&history).unwrap();
+    fs::write(
+        bin.join("listing"),
+        "2\t[[ binary data 1 KiB png 10x10 ]]\n1\thello\n",
+    )
+    .unwrap();
+    logging_script(&bin, "cliphist", LISTING_CLIPHIST);
+    logging_script(&bin, "ffmpeg", FAKE_FFMPEG);
+    let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
+    let cache = users_cache.to_string_lossy().into_owned();
+    let core = Core::start_with(
+        &["--modules", "clipboard", "--observe"],
+        &[("PATH", &path), ("XDG_CACHE_HOME", &cache)],
+    );
+    let mut ui = core.client(Role::Ui);
+    set_shown(&mut ui, &["clipboard"]);
+    first_thumbnail_arrives(&core);
+    assert_eq!(snap(&core.socket(), "clipboard")["total"], 2);
+
+    fs::write(
+        bin.join("listing"),
+        "3\t[[ binary data 2 KiB png 20x20 ]]\n2\t[[ binary data 1 KiB png 10x10 ]]\n1\thello\n",
+    )
+    .unwrap();
+    fs::write(history.join("db"), "stored").unwrap();
+    eventually(Duration::from_secs(3), || {
+        let rows = snap(&core.socket(), "clipboard.items");
+        rows[0]["id"] == "3" && rows[0]["thumb"].is_string() && rows[1]["thumb"].is_string()
+    });
+    assert_eq!(snap(&core.socket(), "clipboard")["state"], "ready");
+    let calls = fs::read_to_string(bin.join("calls")).unwrap();
+    assert_eq!(calls.matches("cliphist decode 2").count(), 1, "{calls}");
+    assert_eq!(calls.matches("cliphist decode 3").count(), 1, "{calls}");
+
+    set_shown(&mut ui, &[]);
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "clipboard")["state"] == "off"
+    });
+    let lists = |calls: &str| calls.matches("cliphist -preview-width 400 list").count();
+    let before = lists(&fs::read_to_string(bin.join("calls")).unwrap());
+    fs::write(history.join("db"), "stored again").unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        lists(&fs::read_to_string(bin.join("calls")).unwrap()),
+        before
+    );
+    drop(core);
+    fs::remove_dir_all(&bin).ok();
+    fs::remove_dir_all(&users_cache).ok();
+}

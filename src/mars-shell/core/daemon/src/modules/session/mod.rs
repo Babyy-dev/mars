@@ -31,7 +31,7 @@ const FOLLOW_AGAIN_AFTER: Duration = Duration::from_secs(5);
 const ASK_NOTIFIER_AGAIN_AFTER: Duration = Duration::from_mins(5);
 const QUEUED_SIGNALS: usize = 16;
 const ACTIONS: [(&str, &str, &[&str]); 6] = [
-    ("session.lock", "loginctl", &["lock-session"]),
+    ("session.lock", "mars-screen-lock", &[]),
     ("session.sleep", "mars-sleep", &[]),
     ("session.logout", "uwsm", &["stop"]),
     ("session.reboot", "systemctl", &["reboot"]),
@@ -92,6 +92,7 @@ impl SessionState {
         let mut state = json!({
             "ready": true,
             "locked": self.compositor_locked || locker_shows_lock,
+            "compositor_locked": self.compositor_locked,
             "sleeping": self.sleeping,
             "compositor": self.lock_source.as_str(),
         });

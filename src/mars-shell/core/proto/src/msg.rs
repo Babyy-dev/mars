@@ -130,6 +130,7 @@ pub enum FromCore<'a> {
         data: Cow<'a, Value>,
     },
     Ev {
+        channel: Cow<'a, str>,
         ev: Cow<'a, str>,
         #[serde(default)]
         data: Cow<'a, Value>,

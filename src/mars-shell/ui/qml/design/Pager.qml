@@ -199,6 +199,7 @@ Item {
             onTranslationChanged: if (active) pager.follow(pager.dragFrom + translation.x)
         }
         TapHandler {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: eventPoint => pager.tapped(eventPoint.position)
         }
     }

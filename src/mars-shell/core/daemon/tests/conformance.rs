@@ -512,13 +512,13 @@ fn the_front_door_routes_words() {
     ui.sub(&["ui"]).unwrap().unwrap();
     let m = next(&mut ui, SHORT_WAIT);
     assert!(
-        matches!(&m, FromCore::Ev { ev, data } if ev == "ui.toggle" && data.as_ref() == &json!({"panel": "claude", "args": []})),
+        matches!(&m, FromCore::Ev { channel, ev, data } if channel == "ui" && ev == "ui.toggle" && data.as_ref() == &json!({"panel": "claude", "args": []})),
         "{m:?}"
     );
     send(&["send", "bar", "hide"]);
     let m = next(&mut ui, SHORT_WAIT);
     assert!(
-        matches!(&m, FromCore::Ev { ev, data } if ev == "ui.send" && data["args"] == json!(["hide"])),
+        matches!(&m, FromCore::Ev { ev, data, .. } if ev == "ui.send" && data["args"] == json!(["hide"])),
         "{m:?}"
     );
     for i in 0..20 {

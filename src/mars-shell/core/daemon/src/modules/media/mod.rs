@@ -10,6 +10,9 @@ mod lyrics;
 pub(crate) mod mpris;
 mod players;
 mod prefs;
+mod shelf;
+#[cfg(test)]
+mod shelf_tests;
 mod sponsor;
 mod streams;
 mod text;
@@ -44,6 +47,7 @@ use view::LyricsState;
 use wave::Wave;
 
 const TICK: Duration = Duration::from_secs(1);
+const PREFETCH_AFTER: Duration = Duration::from_secs(2);
 const POSITION_DRIFT_SECS: f64 = 0.3;
 const CHOICE_FILE_NAME: &str = "mars-media-player";
 const OFFSET_FILE_NAME: &str = "mars-media-offset.json";
@@ -160,6 +164,11 @@ struct LyricsLookup {
     caption_seq: u64,
 }
 
+struct Prefetch {
+    key: String,
+    at: Instant,
+}
+
 struct LyricsAnswer {
     job: u64,
     found: FoundLyrics,
@@ -178,6 +187,7 @@ struct Watcher {
     sent: Option<SentPosition>,
     surfaces: Surfaces,
     lyrics: LyricsLookup,
+    prefetch: Option<Prefetch>,
     answers_tx: mpsc::UnboundedSender<LyricsAnswer>,
     answers_rx: mpsc::UnboundedReceiver<LyricsAnswer>,
     last_skip: Option<Instant>,
@@ -216,6 +226,7 @@ impl Watcher {
             sent: None,
             surfaces: Surfaces::default(),
             lyrics: LyricsLookup::default(),
+            prefetch: None,
             answers_tx,
             answers_rx,
             last_skip: None,
@@ -270,11 +281,8 @@ impl Watcher {
                     tick_at = None;
                     self.publish().await;
                 }
-                Some(answer) = self.answers_rx.recv() => {
-                    if answer.job == self.lyrics.job {
-                        self.lyrics_found(answer.found, answer.saved_shift);
-                    }
-                }
+                () = sleep_until(self.prefetch.as_ref().map(|p| p.at)) => self.publish().await,
+                Some(answer) = self.answers_rx.recv() => self.lyrics_answered(answer),
                 changed = shown_rx.changed() => {
                     changed?;
                     let surfaces = Surfaces::of(&shown_rx.borrow());
@@ -425,7 +433,7 @@ impl Watcher {
             self.player_now(&player).await
         } else {
             self.sent = None;
-            self.lyrics_for(None);
+            self.lyrics_for(None, false);
             view::now(None, None, 0)
         };
         let now = match &peeked {
@@ -468,7 +476,7 @@ impl Watcher {
             whole_ms(sent.at),
         );
         self.sent = Some(sent);
-        self.lyrics_for(Some(&track));
+        self.lyrics_for(Some(&track), player.status == Status::Playing);
         now
     }
 
@@ -507,9 +515,10 @@ impl Watcher {
             .state("media.lyrics", view::lyrics_topic(key, state, 0.0));
     }
 
-    fn lyrics_for(&mut self, track: Option<&Track>) {
-        let Some(track) = track.filter(|_| self.surfaces.following()) else {
-            if track.is_none() && !self.lyrics.key.is_empty() {
+    fn lyrics_for(&mut self, track: Option<&Track>, playing: bool) {
+        let Some(track) = track else {
+            self.prefetch = None;
+            if !self.lyrics.key.is_empty() {
                 self.lyrics = LyricsLookup {
                     job: self.lyrics.job + 1,
                     ..LyricsLookup::default()
@@ -520,14 +529,34 @@ impl Watcher {
         };
         let key = lyrics::lyrics_key(&track.title, &track.url, track.length);
         if key == self.lyrics.key {
+            self.prefetch = None;
             return;
         }
+        if !self.surfaces.following() && !self.prefetch_due(&key, playing) {
+            return;
+        }
+        self.prefetch = None;
         self.lyrics.key.clone_from(&key);
         self.lyrics.found = None;
         self.lyrics.offset = 0.0;
         self.lyrics.job += 1;
         self.publish_lyrics_state(&key, LyricsState::Loading);
         self.look_up_lyrics(track.clone());
+    }
+
+    fn prefetch_due(&mut self, key: &str, playing: bool) -> bool {
+        if !playing {
+            self.prefetch = None;
+            return false;
+        }
+        if let Some(prefetch) = self.prefetch.as_ref().filter(|p| p.key == key) {
+            return Instant::now() >= prefetch.at;
+        }
+        self.prefetch = Some(Prefetch {
+            key: key.to_string(),
+            at: Instant::now() + PREFETCH_AFTER,
+        });
+        false
     }
 
     async fn retry_missing_lyrics(&mut self) {
@@ -568,6 +597,12 @@ impl Watcher {
                 log::debug!("media: lyrics found after the module stopped");
             }
         });
+    }
+
+    fn lyrics_answered(&mut self, answer: LyricsAnswer) {
+        if answer.job == self.lyrics.job {
+            self.lyrics_found(answer.found, answer.saved_shift);
+        }
     }
 
     fn lyrics_found(&mut self, found: FoundLyrics, saved_shift: Option<f64>) {

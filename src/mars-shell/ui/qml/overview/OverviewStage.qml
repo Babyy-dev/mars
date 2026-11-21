@@ -7,6 +7,7 @@ Item {
     required property Overview overview
     required property LiveCapture capture
     required property real zoom
+    required property real grip
     readonly property var model: overview.model
     readonly property var spaces: model ? model.workspaces : []
     readonly property size monitor: model ? Qt.size(model.width, model.height) : Qt.size(1, 1)
@@ -16,7 +17,9 @@ Item {
     readonly property rect target: zoomIndex >= 0 && zoomIndex < rects.length ? rects[zoomIndex] : Qt.rect(0, 0, width, height)
     readonly property real lens: (width + (target.width - width) * zoom) / Math.max(1, target.width)
     readonly property real shiftX: target.x * zoom - target.x * lens
-    readonly property real shiftY: target.y * zoom - target.y * lens
+    readonly property real slotDrop: target.y + target.height / 2 - height / 2
+    readonly property real heldAbove: Math.max(0, slotDrop) * Tokens.overviewHeldBack * zoom * grip
+    readonly property real shiftY: target.y * zoom - target.y * lens - heldAbove
     property var press: null
     property var drag: null
     property point pointer

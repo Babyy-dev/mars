@@ -28,7 +28,8 @@ impl NoteIds {
         self.next = id;
     }
 
-    fn live_with_key(&self, key: &str) -> Option<u32> {
+    #[must_use]
+    pub(super) fn live_with_key(&self, key: &str) -> Option<u32> {
         self.sync_keys
             .get(key)
             .copied()

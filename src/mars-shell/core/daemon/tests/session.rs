@@ -198,6 +198,7 @@ fn each_verb_runs_its_program_and_nothing_else() {
     fresh_dir(&bin);
     for program in [
         "loginctl",
+        "mars-screen-lock",
         "mars-sleep",
         "uwsm",
         "systemctl",
@@ -212,7 +213,7 @@ fn each_verb_runs_its_program_and_nothing_else() {
     );
     let mut ui = core.client(Role::Ui);
     let verbs = [
-        ("session.lock", "loginctl lock-session"),
+        ("session.lock", "mars-screen-lock "),
         ("session.sleep", "mars-sleep "),
         ("session.logout", "uwsm stop"),
         ("session.reboot", "systemctl reboot"),

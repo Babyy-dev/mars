@@ -22,6 +22,8 @@ use serde_json::json;
 
 use mars_core_proto::client::Client;
 
+use super::Bus;
+use super::BusKind;
 use super::Core;
 use super::eventually;
 use super::remove_dir_if_present;
@@ -98,6 +100,7 @@ type Shared<T> = Arc<Mutex<T>>;
 
 pub struct Screens {
     pub root: PathBuf,
+    pub bus: Bus,
     monitors: Shared<Value>,
     refused: Shared<Option<String>>,
     requests: Shared<Vec<String>>,
@@ -239,6 +242,7 @@ impl Screens {
             events: events_served(&hypr.join(".socket2.sock"), &listening),
             listening,
             root,
+            bus: Bus::start(BusKind::Session),
         };
         screens.set_lid("open");
         screens.serve_requests(&hypr.join(".socket.sock"));
@@ -280,6 +284,7 @@ impl Screens {
             ("XDG_CONFIG_HOME", config.to_str().unwrap()),
             ("HYPRLAND_INSTANCE_SIGNATURE", SIGNATURE),
             ("MARS_SYSROOT", sysroot.to_str().unwrap()),
+            ("DBUS_SESSION_BUS_ADDRESS", self.bus.address.as_str()),
         ];
         variables.extend_from_slice(more);
         Core::start_with(&args, &variables)

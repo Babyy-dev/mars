@@ -13,6 +13,7 @@ QtObject {
     readonly property int privateUseLast: 0xF8FF
     readonly property int privateUsePlanesFirst: 0xF0000
     readonly property Topic fontsTopic: Topic { name: "fonts" }
+    readonly property Topic windowsTopic: Topic { name: "windows" }
     readonly property FontLoader textFace: FontLoader { source: tokens.fileUrl(tokens.fonts.text?.file) }
     readonly property FontLoader codeFace: FontLoader { source: tokens.fileUrl(tokens.fonts.code?.file) }
     readonly property int caption: 11
@@ -131,6 +132,7 @@ QtObject {
 
     readonly property int barHeight: 30
     readonly property int barModuleHeight: 22
+    readonly property int barClockInset: 6
     readonly property int barSide: 15
     readonly property int gap: 8
     readonly property int lift: -8
@@ -165,6 +167,7 @@ QtObject {
     readonly property int savedListMax: 450
     readonly property int hotspotPageMax: 820
     readonly property int qrPad: 14
+    readonly property int qrQuietModules: 4
     readonly property int qrBig: 3
     readonly property int qrCaptionGap: 8
     readonly property int qrAbove: 12
@@ -295,6 +298,14 @@ QtObject {
     readonly property int roundControlCompact: 36
     readonly property int roundControlGlyph: 20
     readonly property int roundControlCaptionGap: 4
+    readonly property int shutter: 60
+    readonly property int shutterRing: 3
+    readonly property int shutterGap: 4
+    readonly property int shutterStop: 24
+    readonly property int shutterSideGap: 24
+    readonly property real shutterStopFrom: 0.5
+    readonly property real viewfinderFlashAlpha: 0.8
+    readonly property real viewfinderAspect: 16 / 9
     readonly property int resizeGrip: 18
     readonly property int backdropPhotoPx: 12
     readonly property string glyphClose: "\u{F0156}"
@@ -334,8 +345,8 @@ QtObject {
     readonly property int inboxPaneX: 18
     readonly property int inboxPaneTop: 14
     readonly property int inboxPaneBottom: 16
-    readonly property int callFace: 28
-    readonly property int callFaces: 8
+    readonly property int callFace: 48
+    readonly property int callFaceGap: 12
     readonly property int callAvatar: 72
     readonly property int callPicked: 40
     readonly property int callInset: 6
@@ -349,6 +360,7 @@ QtObject {
     readonly property int callVideoWidth: 400
     readonly property int callTallWidth: 330
     readonly property int callCompactWidth: 232
+    readonly property int callBarWords: 104
     readonly property int callMinWidth: 320
     readonly property real callRoomShare: 0.55
     readonly property real callWideAspect: 4 / 3
@@ -374,6 +386,7 @@ QtObject {
     readonly property int askStepNumber: 20
     readonly property int askStepsIndent: 22
     readonly property int qrScanTarget: 240
+    readonly property int qrPairTarget: 320
     readonly property int statusFace: 46
     readonly property int statusFaceGap: 2
     readonly property int statusFacePadX: 3
@@ -408,6 +421,7 @@ QtObject {
     readonly property string glyphCopied: "\u{F012C}"
     readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphGame: "\u{F0297}"
+    readonly property string glyphWindows: "\u{F05B2}"
     readonly property string glyphImage: "\u{F02E9}"
     readonly property string glyphFont: "\u{F06D6}"
     readonly property int wheelNotch: 120
@@ -543,6 +557,25 @@ QtObject {
     readonly property real overviewShotMm: 10
     readonly property real overviewStretch: 0.25
     readonly property real overviewStretchMost: 1.12
+    readonly property real overviewHeldBack: 0.85
+    readonly property real lockTravelMm: 36
+    readonly property real lockFlickMmS: 100
+    readonly property real lockCommitAt: 0.5
+    readonly property real lockStretch: 0.06
+    readonly property real lockDateFrom: 0.6
+    readonly property real lockLineFrom: 0.68
+    readonly property real lockMusicFrom: 0.76
+    readonly property real lockClockShare: 0.293
+    readonly property real lockClockMiddle: 0.418
+    readonly property real lockDateTop: 0.238
+    readonly property real lockDateShare: 0.0196
+    readonly property real lockLineTop: 0.6
+    readonly property real lockLineShare: 0.0142
+    readonly property real lockFieldMiddle: 0.668
+    readonly property real lockDotShare: 0.0116
+    readonly property real lockFailureTop: 0.7
+    readonly property real lockFailureShare: 0.0169
+    readonly property real lockRiseShare: 0.0124
 
     readonly property int settingsWidth: 1180
     readonly property int settingsHeight: 860
@@ -601,8 +634,9 @@ QtObject {
     readonly property real previewShare: 0.4
     readonly property int choiceListMin: 120
     readonly property point wallpaperFeel: Feels.glide
-    readonly property int hyprGapsIn: 3
-    readonly property int hyprGapsOut: 8
+    readonly property var hyprGaps: windowsTopic.data.spacing ?? ({})
+    readonly property int hyprGapsIn: hyprGaps.inner ?? 3
+    readonly property int hyprGapsOut: hyprGaps.outer ?? 8
     readonly property int hyprBorder: 2
     readonly property int hyprRounding: 5
     readonly property real deskSplit: 0.55
@@ -641,6 +675,14 @@ QtObject {
     readonly property string glyphArrangement: "\u{F0FB0}"
     readonly property string glyphCog: "\u{F08BB}"
     readonly property string glyphChoices: "\u{F054F}"
+    readonly property string glyphPhones: "\u{F09A7}"
+    readonly property string glyphPhone: "\u{F011C}"
+    readonly property string glyphCheck: "\u{F012C}"
+    readonly property string glyphExclamation: "\u{F0205}"
+    readonly property int pairStage: 208
+    readonly property int pairCopyGap: 6
+    readonly property int pairedHoldMs: 1200
+    readonly property int countdownTickMs: 1000
     readonly property int arrangementPicture: 300
     readonly property int arrangementSide: 24
     readonly property int arrangementPad: 16
@@ -649,10 +691,17 @@ QtObject {
     readonly property real arrangementFitMost: 0.165
     readonly property real arrangementAir: 0.9
     readonly property int mirrorOffset: 8
+    readonly property int arrangementTileGap: 8
     readonly property int tileNameLeast: 92
     readonly property int tilePicture: 320
     readonly property real tileLift: 0.035
     readonly property real tileDim: 0.4
+    readonly property real deviceCornerShare: 0.1
+    readonly property int deviceEdge: 1
+    readonly property int deviceHoleLeast: 3
+    readonly property real deviceHoleAlpha: 0.85
+    readonly property real foldBentAlpha: 0.32
+    readonly property int deviceLabelPad: 6
     readonly property real barStripAlpha: 0.78
     readonly property int barStripLeast: 3
     readonly property int barStripGrab: 14

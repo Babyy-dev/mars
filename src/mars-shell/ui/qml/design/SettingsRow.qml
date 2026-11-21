@@ -43,6 +43,8 @@ Item {
     property bool subNum: false
     property bool subError: false
     property string subTone: ""
+    property string subDot: ""
+    property bool detailChevron: true
     property int titleLines: 1
     property string tip
     property bool faded: false
@@ -57,6 +59,7 @@ Item {
     readonly property int wrappedTitleRoom: 12
     readonly property int belowGap: 12
     readonly property int belowDrop: 2
+    readonly property int subDotGap: 7
     readonly property int leadWidth: 28
     readonly property real evenRowNudge: 0.5
     readonly property real fadedOpacity: 0.5
@@ -230,6 +233,13 @@ Item {
                 active: row.subLead !== null
                 anchors.verticalCenter: parent.verticalCenter
             }
+            Item {
+                visible: row.subDot !== ""
+                width: subDotMark.width + row.subDotGap
+                height: subDotMark.height
+                anchors.verticalCenter: parent.verticalCenter
+                StateDot { id: subDotMark; tone: row.subDot }
+            }
             Txt {
                 width: parent.width - x
                 text: row.sub
@@ -299,7 +309,7 @@ Item {
             x: Tokens.pad
         }
         Item {
-            visible: row.detail !== null
+            visible: row.detail !== null && row.detailChevron
             width: Tokens.chevronWidth + Tokens.chevronGap
             height: parent.height
             Glyph {

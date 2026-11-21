@@ -6,6 +6,7 @@
 pub mod common;
 
 use std::env;
+use std::fmt::Write;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -23,6 +24,8 @@ use mars_core_proto::client::Client;
 use mars_core_proto::mirror::Mirror;
 use serde_json::Value;
 use serde_json::json;
+use sha1::Digest;
+use sha1::Sha1;
 
 const SLOW_AFTER_TYPING_STOPS: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(50);
@@ -54,6 +57,7 @@ fn world(name: &str, qalc_delay_secs: &str) -> (PathBuf, Vec<(String, String)>) 
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
     fake_qalc(&bin, qalc_delay_secs);
+    record_definition(&dir.join("http"));
     let path_in = |sub: &str| dir.join(sub).display().to_string();
     let variables = vec![
         ("XDG_DATA_HOME".to_string(), path_in("data")),
@@ -64,8 +68,22 @@ fn world(name: &str, qalc_delay_secs: &str) -> (PathBuf, Vec<(String, String)>) 
             "none".to_string(),
         ),
         ("PATH".to_string(), format!("{}:/usr/bin", bin.display())),
+        ("MARS_CORE_HTTP_REPLAY".to_string(), path_in("http")),
     ];
     (dir, variables)
+}
+
+fn record_definition(http: &Path) {
+    fs::create_dir_all(http).unwrap();
+    let url = "https://api.dictionaryapi.dev/api/v2/entries/en/word";
+    let mut name = String::new();
+    for byte in Sha1::digest(url.as_bytes()) {
+        write!(name, "{byte:02x}").expect("writing to a String can't fail");
+    }
+    name.push_str(".json");
+    let body = json!([{"meanings": [{"partOfSpeech": "noun", "definitions": [{"definition": "A unit of language."}]}]}]);
+    let recorded = json!({"status": 200, "body": body.to_string()});
+    fs::write(http.join(name), recorded.to_string()).unwrap();
 }
 
 fn start_core(modules: &str, variables: &[(String, String)], extra: &[&str]) -> Core {
@@ -305,7 +323,7 @@ fn a_burst_of_keystrokes_ends_on_the_last() {
 }
 
 #[test]
-fn lookups_are_not_built_yet_and_observing_refuses_enter() {
+fn a_lookup_answers_once_typing_stops_and_observing_refuses_enter() {
     let (core, dir) = start("refused", "0", &[]);
     let mut results = Results::follow(&core);
     let mut ui = core.client(Role::Ui);
@@ -320,10 +338,8 @@ fn lookups_are_not_built_yet_and_observing_refuses_enter() {
         (Some(true), 0)
     );
     let shown = results.until(3, |shown| shown["gen"] == 4 && shown["pending"] == false);
-    assert!(
-        shown["rows"].as_array().unwrap().is_empty(),
-        "the dictionary isn't asked (not built)"
-    );
+    assert_eq!(shown["rows"][0]["title"], "A unit of language.");
+    assert_eq!(shown["rows"][0]["caption"], "Noun");
     let code = refused_code(&mut ui, json!({"gen": 4, "row": "app:firefox.desktop"}));
     assert_eq!(code, "not_found", "not a row of gen 4's");
     let (observing, observing_dir) = start("observe", "0", &["--observe"]);

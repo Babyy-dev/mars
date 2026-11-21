@@ -194,6 +194,12 @@ impl World for Machine {
             self.sound(event);
         }
     }
+    fn withdraw(&mut self, tag: &str) {
+        match self.acting() {
+            Some(hub) => drop(hub.tell("notify", "notify.withdraw", json!({"key": tag}))),
+            None => log::info!("power (observing): would withdraw {tag}"),
+        }
+    }
     fn sound(&mut self, event: &str) {
         match self.acting() {
             Some(hub) => drop(hub.tell("sounds", "sounds.play", json!({"event": event}))),

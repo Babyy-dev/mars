@@ -274,6 +274,14 @@ impl Center {
         out
     }
 
+    pub(super) fn withdraw(&mut self, key: &str, now: Instant) -> Vec<Out> {
+        let sync_key = format!("{POST_SYNC_HINT}:{key}");
+        match self.ids.live_with_key(&sync_key) {
+            Some(id) => self.close_by_app(id, now),
+            None => Vec::new(),
+        }
+    }
+
     pub(super) fn dismiss(&mut self, id: u32) -> Vec<Out> {
         let mut out = Vec::new();
         self.forget(id);

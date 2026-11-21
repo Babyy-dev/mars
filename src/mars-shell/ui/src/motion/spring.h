@@ -187,6 +187,8 @@ private:
     MARS_FEEL(stretch, "STRETCH")
     MARS_FEEL(track, "TRACK")
     MARS_FEEL(page, "PAGE")
+    MARS_FEEL(cover, "COVER")
+    MARS_FEEL(melt, "MELT")
     MARS_FEEL(lead, "LEAD")
     MARS_FEEL(trail, "TRAIL")
 #undef MARS_FEEL

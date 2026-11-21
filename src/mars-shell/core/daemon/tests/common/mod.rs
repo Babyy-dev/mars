@@ -1,5 +1,6 @@
 pub mod demo;
 pub mod game;
+pub mod link;
 pub mod mpris;
 pub mod screens;
 

@@ -57,6 +57,9 @@ is what lets `tests.rs` drive the timing with made-up instants.
   `notify-send -h string:x-canonical-private-synchronous:KEY` and a post replace each other.
 - Ids run 1, 2, ... and wrap after u32::MAX back to 1, never 0.
 - `notify.post` with `transient` is `notify-send -e`: closed when its toast goes, never kept.
+- `notify.withdraw {key}` closes the live note under a post's key as its app would (reason 3):
+  for a module whose warning stopped being true. A critical note stays until dismissed, so
+  without it "Battery critical" was still up long after the charger went in.
 - `notify.post` with `actions` ([[key, label]]) and, from a module only (a caller without a
   role), `answer_to` (a verb): invoking one of its actions also tells that verb `{id, key}`, so
   the module hears the answer without a bus round trip to our own server.

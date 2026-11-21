@@ -22,10 +22,13 @@ Nudge {
     readonly property real deepShade: 0.8
     readonly property color filled: kind === "stop" ? Theme.red : kind === "go" ? Theme.shade(Theme.green, deepShade) : "white"
 
+    readonly property real captionHeight: label.implicitHeight
+
     pressed: tap.pressed
     opacity: enabled ? 1 : Tokens.disabledAlpha
     implicitWidth: side
     implicitHeight: side + (captioned ? Tokens.roundControlCaptionGap + label.implicitHeight : 0)
+    onTipChanged: if (hover.hovered) Tip.hover(control, tip)
 
     Rectangle {
         id: disc
@@ -59,9 +62,11 @@ Nudge {
         id: label
         anchors.horizontalCenter: parent.horizontalCenter
         y: control.side + Tokens.roundControlCaptionGap
-        visible: control.captioned
+        opacity: captionShown.value
+        visible: opacity > 0.001
         role: "caption"
         quiet: true
         text: control.caption
     }
+    Spring { id: captionShown; feel: Feels.fade; target: control.captioned ? 1 : 0 }
 }

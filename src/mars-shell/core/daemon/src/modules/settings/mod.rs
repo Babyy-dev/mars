@@ -36,14 +36,14 @@ impl Module for Settings {
         Box::pin(async move {
             let mut window = Window::default();
             if !window.running(&ctx) {
-                put_back_if_trying(&ctx, "no settings window is open");
+                end_what_the_window_held(&ctx, "no settings window is open");
             }
             loop {
                 tokio::select! {
                     ended = window.ended(), if window.watched.is_some() => {
                         window.watched = None;
                         log::info!("settings ended: {ended}");
-                        put_back_if_trying(&ctx, "settings closed without saving");
+                        end_what_the_window_held(&ctx, "settings closed without saving");
                     }
                     cmd = ctx.cmd() => window.handle(&ctx, cmd),
                 }
@@ -100,7 +100,7 @@ impl Window {
         };
         let running = self.running(ctx);
         if !running {
-            put_back_if_trying(ctx, "no settings window is open");
+            end_what_the_window_held(ctx, "no settings window is open");
         }
         let answer = match (wanted, running) {
             (Wanted::Close, false) => Ok(()),
@@ -161,12 +161,13 @@ fn lock_path(ctx: &Ctx) -> PathBuf {
     folder.join(LOCK_FILE)
 }
 
-fn put_back_if_trying(ctx: &Ctx, why: &str) {
+fn end_what_the_window_held(ctx: &Ctx, why: &str) {
     if SettingsFiles::of(&ctx.opts.dir).trying() {
         log::info!("{why} while a choice is tried: the saved one comes back");
         ctx.hub.tell("theme", "settings.revert", json!({}));
     }
     ctx.hub.tell("arrangement", "arrangement.revert", json!({}));
+    ctx.hub.tell("link", "link.cancel", json!({}));
 }
 
 fn focused(ctx: &Ctx) -> bool {

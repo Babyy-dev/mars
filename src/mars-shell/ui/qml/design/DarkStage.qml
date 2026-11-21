@@ -2,6 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 Rectangle {
+    id: stage
+
+    property bool takesPresses: true
     readonly property color ink: Qt.rgba(1, 1, 1, inkAlpha)
     readonly property color subInk: Qt.rgba(1, 1, 1, subAlpha)
     readonly property color field: Qt.rgba(1, 1, 1, fieldAlpha)
@@ -15,5 +18,6 @@ Rectangle {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
+        enabled: stage.takesPresses
     }
 }

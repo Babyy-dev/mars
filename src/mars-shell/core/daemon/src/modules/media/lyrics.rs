@@ -1,13 +1,14 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 
+use super::shelf;
 use super::sponsor::{self, Cut, music_length, to_video};
 use super::text::{self, Names};
 use super::unicode;
@@ -17,7 +18,6 @@ use crate::util::py;
 const LRCLIB: &str = "https://lrclib.net/api/";
 const NETEASE: &str = "https://music.163.com/api/";
 pub(super) const LYRICS_LEAD_SECS: f64 = 0.25;
-pub(super) const LOOKUPS_KEEP: usize = 500;
 const LENGTH_SLACK_SECS: f64 = 4.0;
 const MISS_RETRY_SECS: f64 = 24.0 * 3600.0;
 const CACHE_VERSION: i64 = 5;
@@ -774,7 +774,8 @@ fn read_cache(file: &Path, now: f64) -> Option<CacheHit> {
     Some(CacheHit((!lyrics.is_null()).then_some(lyrics)))
 }
 
-fn write_cache(dir: &Path, file: &Path, lyrics: Option<&Value>, now: f64) {
+fn write_cache(file: &Path, lyrics: Option<&Value>, now: f64) {
+    let dir = file.parent().expect("a cache file sits in its folder");
     let written = fs::create_dir_all(dir)
         .and_then(|()| fs::write(file, json!({"lyrics": lyrics, "at": now}).to_string()));
     if let Err(e) = written {
@@ -784,26 +785,31 @@ fn write_cache(dir: &Path, file: &Path, lyrics: Option<&Value>, now: f64) {
 
 struct Lookup<'a> {
     http: &'a dyn Http,
-    cache: &'a Path,
     now: f64,
+    music: Option<f64>,
+    cuts: &'a [Cut],
 }
 
-fn fetch_lyrics(lookup: &Lookup, track: &Track, music: Option<f64>, cuts: &[Cut]) -> Option<Value> {
-    let text::SongQuery { artist, title } = text::lyrics_query(&track.names);
-    if title.is_empty() {
-        return None;
-    }
-    let dir = lookup.cache.join("lyrics");
-    let cached = dir.join(format!(
+fn lyrics_file(cache: &Path, query: &text::SongQuery, length: f64, music: Option<f64>) -> PathBuf {
+    cache.join("lyrics").join(format!(
         "{}.json",
-        cache_key(&artist, &title, track.length, music)
-    ));
-    if let Some(CacheHit(lyrics)) = read_cache(&cached, lookup.now) {
+        cache_key(&query.artist, &query.title, length, music)
+    ))
+}
+
+fn fetch_lyrics(
+    lookup: &Lookup,
+    track: &Track,
+    query: text::SongQuery,
+    cached: &Path,
+) -> Option<Value> {
+    if let Some(CacheHit(lyrics)) = read_cache(cached, lookup.now) {
         return lyrics;
     }
+    let text::SongQuery { artist, title } = query;
     let wanted = Wanted {
         said: format!("{} {}", track.names.title, track.names.artist).to_lowercase(),
-        targets: [Some(track.length), music]
+        targets: [Some(track.length), lookup.music]
             .into_iter()
             .flatten()
             .filter(|t| *t != 0.0)
@@ -824,15 +830,14 @@ fn fetch_lyrics(lookup: &Lookup, track: &Track, music: Option<f64>, cuts: &[Cut]
         wanted: &wanted,
         lines_by_song: HashMap::new(),
     };
-    let lyrics = match netease.better_lyrics(lyrics.as_ref(), cuts) {
+    let lyrics = match netease.better_lyrics(lyrics.as_ref(), lookup.cuts) {
         Ok(better) => better,
         Err(Fail(e)) => {
             log::info!("word timings lookup failed: {e}");
             return lyrics;
         }
     };
-    write_cache(&dir, &cached, lyrics.as_ref(), lookup.now);
-    sponsor::prune(&dir, LOOKUPS_KEEP);
+    write_cache(cached, lyrics.as_ref(), lookup.now);
     lyrics
 }
 
@@ -877,8 +882,22 @@ fn sung_inside_a_cut(sung: &[f64], cuts: &[Cut]) -> bool {
 pub(super) fn find_lyrics(http: &dyn Http, cache: &Path, track: &Track, now: f64) -> FoundLyrics {
     let mut cuts = sponsor::non_music(http, cache, track.names.url, now);
     let music = (!cuts.is_empty()).then(|| music_length(track.length, &cuts));
-    let lookup = Lookup { http, cache, now };
-    let lyrics = fetch_lyrics(&lookup, track, music, &cuts);
+    let query = text::lyrics_query(&track.names);
+    let cached = (!query.title.is_empty()).then(|| lyrics_file(cache, &query, track.length, music));
+    let lookup = Lookup {
+        http,
+        now,
+        music,
+        cuts: &cuts,
+    };
+    let lyrics = cached
+        .as_deref()
+        .and_then(|file| fetch_lyrics(&lookup, track, query, file));
+    let played: Vec<PathBuf> = cached
+        .into_iter()
+        .chain(sponsor::cache_file(cache, track.names.url))
+        .collect();
+    shelf::played(cache, &played, track.length, now);
     let timed_to_this_video = lyrics
         .as_ref()
         .is_none_or(|l| l.get("synced").is_none() || timed_to_video(l, track.length, &cuts));

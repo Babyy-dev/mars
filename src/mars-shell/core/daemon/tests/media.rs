@@ -399,6 +399,26 @@ fn missing_lyrics_are_asked_again_on_retry() {
     fs::remove_dir_all(&offline).ok();
 }
 
+#[test]
+fn a_playing_tracks_lyrics_are_ready_before_the_panel_opens() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let player = rt.block_on(Fake::start(
+        &bus.address,
+        "fakeplayer.instance1",
+        "Mozilla zen",
+        despacito_playing(),
+    ));
+    let bin = FakeBin::new();
+    let core = media_core(&bus, &bin);
+    eventually(Duration::from_secs(10), || {
+        snap(&core.socket(), "media.lyrics")["state"] == "synced"
+    });
+    drop(core);
+    drop(player);
+    drop(rt);
+}
+
 fn playing(meta: HashMap<String, OwnedValue>) -> State {
     State {
         status: "Playing".into(),

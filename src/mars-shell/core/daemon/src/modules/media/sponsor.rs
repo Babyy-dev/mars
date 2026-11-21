@@ -1,12 +1,9 @@
-use std::cmp::Reverse;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::lyrics::LOOKUPS_KEEP;
 use super::text::youtube_id;
 use crate::util::http::{Http, HttpErr, Quoting, hex, quote};
 
@@ -38,7 +35,14 @@ fn read_cached(file: &Path, now: f64) -> Option<Vec<Cut>> {
     (now - at < NON_MUSIC_TTL_SECS).then(|| segments.iter().map(Cut::from_pair).collect())
 }
 
-fn write_cache(dir: &Path, file: &Path, cuts: &[Cut], now: f64) {
+#[must_use]
+pub(super) fn cache_file(cache: &Path, url: &str) -> Option<PathBuf> {
+    let video = youtube_id(url);
+    (!video.is_empty()).then(|| cache.join("nonmusic").join(format!("{video}.json")))
+}
+
+fn write_cache(file: &Path, cuts: &[Cut], now: f64) {
+    let dir = file.parent().expect("a cache file sits in its folder");
     let segments: Vec<Value> = cuts.iter().map(|c| json!([c.start, c.end])).collect();
     let written = fs::create_dir_all(dir)
         .and_then(|()| fs::write(file, json!({"at": now, "segments": segments}).to_string()));
@@ -113,12 +117,10 @@ fn merged_cuts(segments: &[&Value]) -> Vec<Cut> {
 }
 
 pub(super) fn non_music(http: &dyn Http, cache: &Path, url: &str, now: f64) -> Vec<Cut> {
-    let video = youtube_id(url);
-    if video.is_empty() {
+    let Some(cached) = cache_file(cache, url) else {
         return Vec::new();
-    }
-    let dir = cache.join("nonmusic");
-    let cached = dir.join(format!("{video}.json"));
+    };
+    let video = youtube_id(url);
     if let Some(cuts) = read_cached(&cached, now) {
         return cuts;
     }
@@ -137,8 +139,7 @@ pub(super) fn non_music(http: &dyn Http, cache: &Path, url: &str, now: f64) -> V
         }
     };
     let cuts = merged_cuts(&segments_of(&videos, &video));
-    write_cache(&dir, &cached, &cuts, now);
-    prune(&dir, LOOKUPS_KEEP);
+    write_cache(&cached, &cuts, now);
     cuts
 }
 
@@ -173,21 +174,4 @@ pub(super) fn to_video(t: f64, cuts: &[Cut]) -> f64 {
         }
     }
     t
-}
-
-pub(super) fn prune(folder: &Path, keep: usize) {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    let mut files: Vec<(SystemTime, PathBuf)> = entries
-        .flatten()
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
-        .collect();
-    files.sort_by_key(|(modified, _)| Reverse(*modified));
-    for (_, old) in files.into_iter().skip(keep) {
-        if let Err(e) = fs::remove_file(&old) {
-            log::debug!("media: pruning {}: {e}", old.display());
-        }
-    }
 }

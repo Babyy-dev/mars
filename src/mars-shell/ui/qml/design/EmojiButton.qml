@@ -23,6 +23,8 @@ Nudge {
         }
     }
 
+    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
+
     Tint {
         id: ground
         anchors.fill: parent

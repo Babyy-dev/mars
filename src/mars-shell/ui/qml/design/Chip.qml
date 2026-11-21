@@ -21,6 +21,8 @@ Rectangle {
     implicitHeight: Tokens.chipHeight
     radius: height / 2
     color: error ? Theme.alpha(Theme.red, errorGroundAlpha) : Theme.alpha(Theme.fg, groundAlpha)
+    onTipChanged: if (tipHover.hovered) Tip.hover(chip, tip)
+
     AccountPicture {
         id: pictured
         x: chip.padX
@@ -49,6 +51,7 @@ Rectangle {
         color: chip.error ? Theme.red : Theme.alpha(Theme.fg, chip.textAlpha)
     }
     HoverHandler {
+        id: tipHover
         enabled: chip.tip !== ""
         onHoveredChanged: hovered ? Tip.hover(chip, chip.tip) : Tip.leave(chip)
     }

@@ -6,11 +6,15 @@ Item {
 
     property var choices: []
     property string chosen
+    property bool onStage: false
     signal picked(string key)
 
     readonly property real inset: 2
     readonly property real padX: 11
     readonly property real padY: 5
+    readonly property real stageTrackAlpha: 0.12
+    readonly property real stageThumbAlpha: 0.24
+    readonly property real stageQuietAlpha: 0.6
     readonly property int chosenIndex: choices.findIndex(choice => choice.key === chosen)
     readonly property Item chosenItem: chosenIndex >= 0 && buttons.count > chosenIndex ? buttons.itemAt(chosenIndex) : null
     readonly property real chosenLeft: chosenItem ? row.x + chosenItem.x : 0
@@ -67,7 +71,7 @@ Item {
             width: strip.contentWidth
             height: strip.height
             radius: Tokens.control
-            color: Theme.alpha(Theme.fg, Tokens.fill)
+            color: segmented.onStage ? Qt.rgba(1, 1, 1, segmented.stageTrackAlpha) : Theme.alpha(Theme.fg, Tokens.fill)
         }
         Rectangle {
             id: thumb
@@ -77,7 +81,7 @@ Item {
             width: rightEdge.value - leftEdge.value
             height: row.height
             radius: Tokens.control - segmented.inset
-            color: Theme.surface
+            color: segmented.onStage ? Qt.rgba(1, 1, 1, segmented.stageThumbAlpha) : Theme.surface
             Shadow {
                 card: thumb
                 radius: thumb.radius
@@ -106,7 +110,8 @@ Item {
                         anchors.centerIn: parent
                         text: button.modelData.name
                         font.weight: Font.Medium
-                        color: button.on || hover.hovered ? Theme.fgBright : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+                        color: segmented.onStage ? Qt.rgba(1, 1, 1, button.on || hover.hovered ? 1 : segmented.stageQuietAlpha)
+                             : button.on || hover.hovered ? Theme.fgBright : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
                         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
                     }
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }

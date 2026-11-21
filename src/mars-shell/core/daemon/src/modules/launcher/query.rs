@@ -8,6 +8,7 @@ use super::apps::Apps;
 use super::calc;
 use super::calc::Phrasing;
 use super::extras;
+use super::lookup;
 use super::pages;
 use super::places::Page;
 use super::projects::Projects;
@@ -59,7 +60,7 @@ pub(super) fn ranked(
 ) -> Vec<Row> {
     let lowered = lower(text);
     let words: Vec<String> = split(&lowered).into_iter().map(String::from).collect();
-    let mut found = if extras::lookup_prefixed(text) {
+    let mut found = if lookup::prefixed(text) {
         Vec::new()
     } else if extras::prefixed(text) {
         extras::rows(text, &words, 0)
@@ -144,5 +145,5 @@ pub(super) fn calc_row(answer: &calc::Answer, text: &str) -> Row {
 #[must_use]
 pub(super) fn wants_slow(text: &str) -> bool {
     !text.trim_matches(py::space).is_empty()
-        && (extras::lookup_prefixed(text) || calc::phrasing(text) == Phrasing::Conversion)
+        && (lookup::prefixed(text) || calc::phrasing(text) == Phrasing::Conversion)
 }

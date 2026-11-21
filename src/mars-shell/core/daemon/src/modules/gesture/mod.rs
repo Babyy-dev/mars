@@ -1,3 +1,4 @@
+mod keys;
 mod libinput;
 mod touchpad;
 mod track;
@@ -38,12 +39,13 @@ impl Module for Gesture {
                 .name("gesture".into())
                 .spawn(move || touchpad::follow_swipes(&swipes_tx))?;
             let mut moving = false;
+            let mut super_held = false;
             let mut reader_alive = true;
             loop {
                 tokio::select! {
                     swipe = swipes.recv(), if reader_alive => match swipe {
                         Some(Fingers::Swipe(swipe)) => publish(&ctx, swipe, &mut moving),
-                        Some(Fingers::Rise(rise)) => publish_rise(&ctx, rise),
+                        Some(Fingers::Rise { fingers, rise }) => publish_rise(&ctx, fingers, rise, &mut super_held),
                         None => reader_alive = false,
                     },
                     cmd = ctx.cmd() => {
@@ -71,14 +73,24 @@ fn publish(ctx: &Ctx, swipe: Swipe, moving: &mut bool) {
     ctx.val("gesture.swipe", message);
 }
 
-fn publish_rise(ctx: &Ctx, rise: Rise) {
+fn publish_rise(ctx: &Ctx, fingers: i32, rise: Rise, super_held: &mut bool) {
+    if matches!(rise, Rise::Begin { .. }) {
+        *super_held = keys::super_held();
+    }
+    let with_super = *super_held;
     let message = match rise {
-        Rise::Begin { travel_mm } => json!({"phase": "begin", "travel": travel_mm, "speed": null}),
-        Rise::Move { travel_mm } => json!({"phase": "update", "travel": travel_mm, "speed": null}),
+        Rise::Begin { travel_mm } => {
+            json!({"phase": "begin", "fingers": fingers, "travel": travel_mm, "speed": null, "super": with_super})
+        }
+        Rise::Move { travel_mm } => {
+            json!({"phase": "update", "fingers": fingers, "travel": travel_mm, "speed": null, "super": with_super})
+        }
         Rise::End {
             travel_mm,
             speed_mm_s,
-        } => json!({"phase": "end", "travel": travel_mm, "speed": speed_mm_s}),
+        } => {
+            json!({"phase": "end", "fingers": fingers, "travel": travel_mm, "speed": speed_mm_s, "super": with_super})
+        }
     };
     ctx.val("gesture.rise", message);
 }

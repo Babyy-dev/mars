@@ -11,7 +11,7 @@ Item {
 
     implicitWidth: holder.childrenRect.width
     implicitHeight: Math.max(0, Math.round(h.value))
-    clip: true
+    clip: !open || h.running
 
     onNaturalChanged: mapped ? h.target = natural : h.jump(natural)
     Component.onCompleted: h.jump(natural)

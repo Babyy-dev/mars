@@ -157,6 +157,65 @@ are marked where they are in the text.
 - 3.1g: new module `camera`: state `camera`, commands `camera.set`, `camera.preset`,
   `camera.save`, `camera.forget`, `camera.arrange`; error code `exists` (2.4).
 
+### Changes after building (2026-11-20, the lock screen's unlock)
+
+- The locker is mars-ui itself (ext-session-lock), not its own process; the `locker` role stays
+  unused. New module `lock` (its CONTEXT.md): state `lock {checking, fingerprint}`, command
+  `lock.check {secret}` (PAM service `mars-lock`; refusal `msg` is PAM's own words), events on
+  `lock.events`: `lock.matched`, `lock.missed {message}`. The fingerprint reader runs while the ui
+  shows `unlock`.
+- 3.3: every `gesture.rise` message carries `super: b` (SUPER held on any keyboard when the
+  swipe began). SUPER + four fingers down draws the lock over the desktop.
+- 3.16: `session` also carries `compositor_locked: b` (the compositor's lock alone, whoever
+  holds it): a ui starting while it is on takes the lock over at once.
+
+### Changes after building (2026-11-20, windows)
+
+- 3.1i: new module `windows`: state `windows`, command `windows.set` (spacing, focus follows
+  the pointer, the mars-press dent).
+
+### Changes after building (2026-11-20, phones and tablets)
+
+- 3.1j: new module `link`: state `link`, commands `link.pair`, `link.answer`, `link.cancel`,
+  `link.forget`, `link.ping`.
+- 3.1a: the settings module also tells `link.cancel` whenever it finds no Settings window.
+
+### Changes after building (2026-11-20, devices in the arrangement)
+
+- 3.1h: `arrangement` has `devices` (linked phones and tablets beside the screens, from
+  mars-link's `Pointers`), `arrangement.place` also takes a device's id, new command
+  `arrangement.device {id, pointer}`; core tells mars-link where they sit (`PlacePointers`).
+
+### Changes after building (2026-11-21, a device as a display)
+
+- 3.1h: each `arrangement` device has `display {able: b, state: "off"|"starting"|"on"|"paused",
+  detail: s}` from mars-link's `Displays` (`able` false and state "off" when it has no row or
+  is older); new command `arrangement.display {id, on: b}` → `{}` once mars-link took
+  `SetDisplay`. `unknown_thing` when the id is no shown device; mars-link's refusal is
+  `failed` with its words. Acting; nothing is saved.
+
+### Changes after building (2026-11-21, the pointer without a route)
+
+- 3.1h: each `arrangement` device has `bluetooth: "off"|"unpaired"|"paired"|"reachable"` (from
+  mars-link's `Pointers`, whose row gained a last string), `pointer_able: b` (a cable or
+  Bluetooth route exists), `pointer_note: s` (why not, "" when able), `can_pair: b` and
+  `pair_asked: b`; `pointer` still holds the saved choice. New command
+  `arrangement.pair_bluetooth {id}` → `{}` once mars-link took `PairBluetooth`; `unknown_thing`
+  for an id that is no shown device, `unavailable` when mars-link answers false, `failed` on a
+  call error. Acting; nothing is saved.
+
+### Changes after building (2026-11-20, installing the app from the laptop)
+
+- 3.1j: `link.pair` answers at once and the code's `rows` are redrawn when the service sends a
+  new code; new `setup` in the state, commands `link.setup` and `link.setup_stop`;
+  `link.cancel` also closes a setup network this core opened.
+
+### Changes after building (2026-11-21, camera capture)
+
+- 3.1g: commands `camera.snap` (a photo, answers `{path}`) and `camera.record {on, keep?}` (a
+  clip with sound, `{path}` when kept) for the Inbox's camera; `recording: b` in the `camera`
+  state.
+
 ### Changes after building (2026-11-18, Gmail in the inbox)
 
 - 3.24: Gmail (its "As built (Gmail)"): `ask: "sign_in"` on account rows, `inbox.account_sign_in`,
@@ -398,9 +457,12 @@ subscriber leaves.
 
 ### 2.5 Events
 
-`{"t":"ev","ev":"osd.show","data":{…}}`. An event is self-contained (it carries what it needs, it
-does not point into state). Events are for moments that mean nothing after a reconnect: an OSD
-pop-up, "toggle this panel". Everything else is state, so a ui that reconnects loses nothing.
+`{"t":"ev","channel":"osd","ev":"osd.show","data":{…}}`. An event is self-contained (it carries
+what it needs, it does not point into state). `channel` is the one it was sent on: a client hands
+the event to that channel's subscribers, and a channel's name need not be its events' first word
+(`settings.events` carries `settings.raise`). Events are for moments that mean nothing after a
+reconnect: an OSD pop-up, "toggle this panel". Everything else is state, so a ui that reconnects
+loses nothing.
 Event channels are subscribed like topics (kind `events`): `osd`, `ui` (only to the active ui),
 `session.events` (**As built:** was `session`; topics and channels share one name space, and
 `session` is the state topic), `inbox` (**As built, P2c:** `inbox.signal {service, name, args}`, every
@@ -613,7 +675,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 
 ### 3.1a `wallpaper` and `settings` (Settings app, 2026-11-17)
 - State `wallpaper {origin, name, recolour, follow, busy, bytes}`. Commands `wallpaper.catalog
-  {repo}` → `{pictures: [{name, url, bytes}]}` (GitHub, cached 7 days), `wallpaper.set
+  {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes}]}` (GitHub, cached 7 days), `wallpaper.set
   {url|path, recolour}`, `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
   `wallpaper.thumb {url}` → `{path}` (a small JPEG, cached 10 minutes), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
   Recolouring runs in the child `mars-recolour`. Exact shapes: SETTINGS.plan.md "Wire names"
@@ -753,12 +815,13 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - `~/.config/mars/camera.conf`: `key = value` per line, every key of `values` then `fps`,
   written atomically after each command and at start when its text differs (never by a dev
   core). `mars-camera-stream` reads it live.
-- State `camera {on: b, source: "intel"|"libcamera"|null, apps: [s], preview: b, preset: s|null,
+- State `camera {on: b, source: "intel"|"libcamera"|null, apps: [s], preview: b, switched_off: b, recording: b, preset: s|null,
   edited: b, values: {exposure, shadows, warmth, saturation, contrast, brightness, skin, denoise,
   sharpness: i}, fps: i, mirror: b, presets: [{name, own: b, values: {...}, fps: i}], ranges: {KEY: {min,
   max, neutral, step}}, fps_choices: [30, 24, 15], usage: {cpu: f, memory_mb: f, watts: f|null}|null}`.
-  - `on`, `source`, `preview` from `$XDG_RUNTIME_DIR/mars-camera/state` (the monitor's; no file
-    is off). `source` is null while off.
+  - `on`, `source`, `preview`, `switched_off` from `$XDG_RUNTIME_DIR/mars-camera/state` (the
+    monitor's; no file is off). `source` is null while off. `switched_off`: the camera key
+    (Fn+F11, `mars-toggle-camera`) has it off for every app, and `on` stays false.
   - `preset`: the chosen one while it exists, `edited` when the values or fps differ from it;
     else the first preset (arranged order) with exactly these values and fps (`edited` false);
     else null (`edited` true).
@@ -788,6 +851,27 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     `order` goes too.
   - `camera.arrange {preset, before?}`: the preset's place among all; no `before`: last. An
     unknown preset or `before` is `not_found`.
+- Capture (2026-11-21), for the Inbox's camera: the ui holds the camera on (the monitor's
+  `want` socket, so `preview`) while its viewfinder shows and attaches the answered `path`
+  (`inbox.send_file`). Both read the loopback (1920x1080, look and mirror applied), each acting
+  (`denied` in a dev core). Files are in `$XDG_CACHE_HOME/mars/camera/`, named "Photo
+  YYYY-MM-DD HH.MM.SS.jpg" / "Video ….mp4" (" 2", " 3" on a clash); files there older than a
+  day are deleted before each capture.
+  - `camera.snap {}` → `{path}`: the current frame as a JPEG.
+  - `camera.record {on: true}` → `{}` once `recording` is true: a 720p H.264 + AAC MP4 (about
+    20 MB a minute) with sound from the default microphone. While one runs: `busy`
+    "a clip is already recording". Needs `preview` too: else `unavailable` "the viewfinder
+    isn't open".
+  - `camera.record {on: false, keep: true}` → `{path}` once finished; `{on: false, keep: false}`
+    → `{}`, the file deleted. None running: `not_found` "no clip is recording". `on` or `keep`
+    missing or not a boolean: `bad_request`.
+  - A photo or a clip while `switched_off`: `unavailable` "the camera is switched off
+    (Fn+F11)"; while not `on`: `unavailable` "the camera isn't on". The program failing:
+    `failed` with gst's own words (its first element error, else its last stderr line); a photo
+    with no frame in 5 s, or a clip not finished 10 s after the stop: `failed`.
+  - A clip is dropped (stopped, file deleted, `recording` false) when the monitor's state stops
+    saying `on` and `preview`, when it stops by itself, and when the module restarts. The
+    running clip is not in `apps`.
 
 ### 3.1h `arrangement` (2026-11-19)
 - Where the screens sit and how each is used: the core of Settings > Arrangement (replaces
@@ -851,6 +935,112 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   shut lid the built-in panel is left to mars-clamshell.
 - Followers: `notify` holds new notes, as for game mode's `holds_notifications` (3.1e), while
   `mirroring` and `choices.quiet_while_mirroring` are both true.
+- Devices (2026-11-20): `devices: [Device]` beside `things`, every device mars-link (3.1j's
+  service) has linked and that told it its display, with or without a way for input to reach
+  it, sorted by id. Device `{id, name, label, detail, route: "cable"|"bluetooth"|"", link:
+  "cable"|"wifi_direct"|"wifi", x, y,
+  width, height, rotation: 0|90|180|270, beside, pointer: b, shape: {width_mm: n?, height_mm:
+  n?, corners: [n, n, n, n]?, cutouts: [{x, y, w, h}], folds: [{x, y, w, h, line:
+  "vertical"|"horizontal", state: "flat"|"half_opened"}]}}`: `id` is the device key (as
+  `link`'s ids); `link` how the link itself runs now; `detail` its name ("Cable", "Wi-Fi
+  Direct", "Wi-Fi"), with " · Pointer over Bluetooth" added while the pointer goes that way; `width, height` its
+  physical size at the px per mm of the screen it sits beside (else its own logical size), as
+  it is turned now; `x, y` in the things' space (may be negative); `beside` the id of the lit
+  screen it touches; `pointer` the "Share pointer and keyboard" switch (default on). In
+  `shape`, mm are null when unknown; corners (top-left, top-right, bottom-right, bottom-left)
+  are fractions of the shorter side, null when unknown; cutouts and folds are fractions of
+  the width and height. A device
+  always touches a lit screen with at least a fifth of the shorter edge shared and never
+  overlaps a screen or another device; screens never move for it. It keeps its place (screen,
+  side, offset along it) when screens move or it turns; when that would overlap it sits at the
+  nearest free spot meanwhile. A new device goes right of the rightmost free edge, bottoms
+  level.
+  - `arrangement.place {id, x, y}` with a device's id: where it was dropped; it lands at the
+    nearest spot beside a lit screen that is free of screens and devices. Not tried.
+  - `arrangement.device {id, pointer: b}`. `unknown_thing` when the id is no shown device.
+  - `arrangement.display {id, on: b}`: the device becomes (or stops being) an extra screen,
+    by mars-link. `unknown_thing` when the id is no shown device; mars-link's refusal comes back
+    as `failed` with its words. Not remembered. While `display.state` is not "off", mars-link
+    ignores `pointer` for that device.
+  - Saved in arrangement.toml as `[devices."KEY"] {name, beside, side, along, pointer}`, for
+    every set of screens. Core sends mars-link `PlacePointers` with every shown device whose
+    `pointer` is on, after each change and to each new owner of `org.mars.Link`; a dev core
+    never does.
+
+### 3.1i `windows` (2026-11-20)
+- How windows behave, kept in settings.toml's `[windows]`: `spacing` ("none", "compact" or
+  "roomy"; absent or anything else is "compact"), `focus_follows_pointer` and `press` (both true
+  when absent). `press` is the mars-press Hyprland plugin's dent where a window is clicked or
+  tapped (src/mars-press).
+- State `windows {press: {on: b, installed: b}, focus_follows_pointer: b, spacing: {choice: s,
+  inner: n?, outer: n?}}`. `installed`: Hyprland has the plugin's `plugin:mars_press:enabled`
+  option; `inner`/`outer`: Hyprland's `general:gaps_in`/`gaps_out` in px (null when it can't be
+  asked). Both are asked each time the state is published.
+- Command `windows.set {press?: b, focus_follows_pointer?: b, spacing?: s}` → `{}` once
+  settings.toml has them and Hyprland has run `hypr/.config/hypr/window-choices.lua` again
+  (`eval dofile`). At least one key; anything else is `bad_request`. A refused `eval` is
+  `failed` with Hyprland's answer, the file already written. Acting. The pixel sizes of each
+  spacing live only in that Lua file, which also runs at every config load, so a reload or
+  login keeps the choices.
+
+### 3.1j `link` (2026-11-20)
+- Phones and tablets paired with mars-link (`src/mars-link`, session bus `org.mars.Link`): the
+  core of Settings > Phones & Tablets. link/CONTEXT.md has the service's facts.
+- State `link {present: b, devices: [{id, name, via: ""|"network"|"cable", state}], pairing:
+  {rows: [s], closes_at, asking: {name, model, width?, height?, shape?, answered: b}?, ended:
+  ""|"paired"|"declined"|"expired"|"failed"}?, setup: {state, closed, detail, ssid, password,
+  rows: [s], phones, sent, total, downloads, closes_at}?}`. `present`: the service has an owner
+  on the bus; while false `devices` is empty and `pairing` and `setup` null. `id` is the device's key (never
+  shown); `name` is "Unnamed device" when the device gave none; `state` is "Connected by
+  cable", "Connected over Wi-Fi" or "Not nearby". Devices come newest pair first (the
+  service lists them in the order they were paired). `pairing` is null unless
+  this core opened one: `rows` is the QR code's modules (`#` dark, one string per row, no
+  margin), empty while the service is still making the code; `closes_at` is when the code
+  stops working (unix seconds, from the service; 0 when it can't say or once ended);
+  `asking` is the device that scanned it and waits for an answer: `model` as the device
+  gave it ("" from an app that predates it), `width, height` its logical size as held now and
+  `shape` in 3.1h's form (all null when the device told none: draw a rounded rectangle),
+  `answered` once Pair was pressed (until the service answers). `ended` says why a pairing
+  this core opened is over; it stays shown (rows and asking kept) until `link.cancel` or
+  `link.pair`: "paired"; "declined" (`link.answer` false); "expired" (the window ran out with
+  nobody asking); "failed" (the device left before an answer, or was gone by the time Pair
+  was pressed). Re-read on `DevicesChanged` and whenever the service (re)appears.
+- `setup` is the service's setup network (a phone without the app joins it and installs the app
+  from the page that opens; null until first read). `state` "off", "starting" (the network is
+  coming up; `detail` has the helper's words, such as "Waiting for Wi-Fi to connect") or "on";
+  `closed` is why the last one ended: "" (none yet), "paired", "timeout" (10 minutes), "stopped"
+  or "failed" (`detail` says why). `ssid` and `password` are the network's, fresh each time;
+  `rows` is its Wi-Fi QR code (the same form as the pairing's, empty while off or being made).
+  `phones`: devices on it now; `sent`/`total`: bytes of the latest app download and the app's
+  size; `downloads`: finished downloads; `closes_at`: unix seconds it closes by itself (0 when
+  off). Shown whoever started it; follows the service's `SetupChanged` (at most 4 a second).
+- Commands; all but `link.cancel` and `link.setup_stop` are acting (a dev core answers
+  `denied`), and answer `unavailable` while `present` is false. Each `{}` after the state shows the result.
+  - `link.pair {}`: opens pairing (the service's `StartPairing`, at once) and answers once
+    `rows` are in the state; `{}` at once when a pairing is already open. `failed` with the
+    service's words, or "Couldn't make the QR code" (the pairing is closed again). The rows are
+    redrawn when the service's code changes (its Wi-Fi group came up a few seconds later, so the
+    code now carries the group's address).
+  - `link.answer {accept: b}`: the service's `AnswerPairing`; `not_found` when no device waits
+    unanswered. `{}` once `pairing.ended` shows the outcome.
+  - `link.cancel {}`: closes the pairing this core opened (`pairing` null), also one whose code
+    is still being made or one that ended, and the setup network this core opened; nothing
+    when none is open. `link.pair` on an ended pairing opens a new code.
+  - `link.setup {}`: opens the setup network (the service's `StartSetup`) and, unless one is
+    open already, a pairing beside it: the page on the phone links to that pairing's code, and
+    the device that pairs from it shows up as `pairing.asking` like any other. Answers once
+    `pairing.rows` are in the state; `setup` follows as the network comes up. `failed` with
+    the service's words: "the app isn't available on this laptop" (no APK in
+    `~/.local/share/mars/link`), "the hotspot is on; turn it off to set up a phone",
+    "setting up a phone needs this laptop's Wi-Fi". The service keeps the pairing open while
+    setup runs (a new code arrives as a redraw, not an end) and closes setup once a new device
+    is paired.
+  - `link.setup_stop {}`: closes the setup network, whoever opened it; not acting (like
+    `link.cancel`). The pairing stays open.
+  - `link.forget {id}`: unpairs; the reply follows the re-read list. `not_found` for an id not
+    in `devices`.
+  - `link.ping {id}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
+    connected" when it can't be reached.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
@@ -936,6 +1126,9 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - **As built (2026-11-18):** `notify.post {app, summary, body, icon, urgency, key, transient,
   suppress_sound, actions: [[key, label]], answer_to}`: `answer_to` (a verb, from a module
   only) is told `{id, key}` when one of the note's actions is invoked.
+- **As built (2026-11-21):** `notify.withdraw {key}` closes the live note posted under that
+  key, as its app would; nothing under the key is not an error. `power` withdraws its
+  low-battery warning when the charger goes in.
 
 ### 3.5 `polkit`
 - Owns: `org.freedesktop.PolicyKit1.AuthenticationAgent` at `/dev/marsian/Shell/PolkitAgent` on its
@@ -1257,7 +1450,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 
 ### 3.16 `session`
 - Owns: logind on the system bus (`PrepareForSleep`; `LockedHint` if useful), the session actions
-  (`loginctl lock-session`, `mars-sleep`, `uwsm stop`, `systemctl reboot|poweroff|hibernate`,
+  (`mars-screen-lock`, `mars-sleep`, `uwsm stop`, `systemctl reboot|poweroff|hibernate`,
   detached), the locker's presence.
 - State `session {locked: b, sleeping: b, resumed: ts?}`. Events `session.resumed` (the bar clock
   resyncs; today the bar's own `PrepareForSleep` subscription).
@@ -1533,7 +1726,8 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     `thumb`, `poster` are the daemon's file paths (photos fetched by themselves by a core that may act).
   - list `inbox.status` (WhatsApp's Status strip, loaded while `messages` is shown): `{id:
     "SERVICE/SENDER", service, sender, me, name, picture, muted, unseen, latest, first_unseen, short,
-    tooltip, posts}`.
+    tooltip, posts}`; a post is its message with `ago` and `unseen` (someone else's, not yet looked
+    at: what `inbox.view_status` takes).
   - events `inbox`: `inbox.signal {service, name, args}` for every signal; Open also as `ui.open
     {panel: "inbox", args: [service, chat]}`.
   - commands: `inbox.more {service, chat}` → `{asked}` (the page before; the ui sends it near the

@@ -9,6 +9,7 @@ mod extras;
 #[cfg(test)]
 mod goldens;
 mod live;
+mod lookup;
 mod page_search;
 mod pages;
 mod places;
@@ -36,6 +37,7 @@ use std::env;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::tz::TimeZone;
@@ -46,6 +48,7 @@ use tokio::process::Command;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::task;
 use tokio::time;
 use tokio::time::Instant;
 
@@ -58,6 +61,8 @@ use crate::module::Module;
 use crate::modules::hypr;
 use crate::util;
 use crate::util::desktop;
+use crate::util::http;
+use crate::util::http::Http;
 use crate::util::send_if_listening;
 use crate::util::steam::installed;
 use page_search::PageAnswer;
@@ -76,6 +81,7 @@ use zen_tabs::TabsArrived;
 const SLOW_AFTER_TYPING_STOPS: Duration = Duration::from_millis(250);
 const QALC_TIMEOUT: Duration = Duration::from_secs(2);
 const QALC_ANSWERS_KEPT: usize = 64;
+const LOOKUPS_KEPT: usize = 64;
 
 pub(super) struct Launcher;
 
@@ -119,6 +125,12 @@ struct QalcAnswer {
 struct SlowAnswer {
     asked: SlowQuery,
     qalc: Option<QalcAnswer>,
+    looked_up: Vec<Row>,
+}
+
+struct LookedUp {
+    text: String,
+    rows: Vec<Row>,
 }
 
 struct Collected {
@@ -140,6 +152,8 @@ struct Runner {
     slow_at: Option<Instant>,
     qalc: Option<PathBuf>,
     qalc_answers: VecDeque<QalcAnswer>,
+    http: Arc<dyn Http>,
+    looked_up: VecDeque<LookedUp>,
     slow_busy: bool,
     slow_next: Option<SlowQuery>,
     answers_sender: UnboundedSender<SlowAnswer>,
@@ -190,6 +204,8 @@ impl Runner {
             slow_at: None,
             qalc,
             qalc_answers: VecDeque::new(),
+            http: Arc::from(http::from_env()),
+            looked_up: VecDeque::new(),
             slow_busy: false,
             slow_next: None,
             answers_sender,
@@ -351,9 +367,13 @@ impl Runner {
             self.slow_next = Some(asked);
             return;
         }
+        if lookup::prefixed(&asked.text) {
+            self.look_up(asked);
+            return;
+        }
         let qalc_query = self.qalc_query_for(&asked.text);
         let (Some(qalc), Some(query)) = (self.qalc.clone(), qalc_query) else {
-            send_if_listening(&self.answers_sender, SlowAnswer { asked, qalc: None });
+            self.answer_now(asked, None, vec![]);
             return;
         };
         if let Some(known) = self.qalc_answers.iter().find(|known| known.query == query) {
@@ -361,7 +381,7 @@ impl Runner {
                 query,
                 line: known.line.clone(),
             });
-            send_if_listening(&self.answers_sender, SlowAnswer { asked, qalc });
+            self.answer_now(asked, qalc, vec![]);
             return;
         }
         self.slow_busy = true;
@@ -370,27 +390,79 @@ impl Runner {
             let qalc = last_qalc_line(&qalc, &query)
                 .await
                 .map(|line| QalcAnswer { query, line });
-            send_if_listening(&answers, SlowAnswer { asked, qalc });
+            send_if_listening(
+                &answers,
+                SlowAnswer {
+                    asked,
+                    qalc,
+                    looked_up: vec![],
+                },
+            );
+        });
+    }
+
+    fn answer_now(&self, asked: SlowQuery, qalc: Option<QalcAnswer>, looked_up: Vec<Row>) {
+        let answer = SlowAnswer {
+            asked,
+            qalc,
+            looked_up,
+        };
+        send_if_listening(&self.answers_sender, answer);
+    }
+
+    fn look_up(&mut self, asked: SlowQuery) {
+        if let Some(known) = self.looked_up.iter().find(|known| known.text == asked.text) {
+            let rows = known.rows.clone();
+            self.answer_now(asked, None, rows);
+            return;
+        }
+        self.slow_busy = true;
+        let answers = self.answers_sender.clone();
+        let http = Arc::clone(&self.http);
+        let text = asked.text.clone();
+        self.ctx.spawn(async move {
+            let looked_up = task::spawn_blocking(move || lookup::rows(http.as_ref(), &text))
+                .await
+                .unwrap_or_default();
+            send_if_listening(
+                &answers,
+                SlowAnswer {
+                    asked,
+                    qalc: None,
+                    looked_up,
+                },
+            );
         });
     }
 
     fn qalc_query_for(&self, text: &str) -> Option<String> {
-        let wanted = !extras::lookup_prefixed(text) && calc::wants_qalc(text);
+        let wanted = !lookup::prefixed(text) && calc::wants_qalc(text);
         if !wanted || self.qalc.is_none() {
             return None;
         }
         calc::qalc_query(text)
     }
 
-    fn got_slow(&mut self, SlowAnswer { asked, qalc }: SlowAnswer) {
+    fn got_slow(
+        &mut self,
+        SlowAnswer {
+            asked,
+            qalc,
+            looked_up,
+        }: SlowAnswer,
+    ) {
         self.slow_busy = false;
-        let found: Vec<Row> = qalc
+        let mut found: Vec<Row> = qalc
             .as_ref()
             .and_then(|answer| calc::qalc_answer(&asked.text, &answer.line))
             .map(|answer| vec![query::calc_row(&answer, &asked.text)])
             .unwrap_or_default();
         if let Some(answer) = qalc {
             self.remember(answer);
+        }
+        if !looked_up.is_empty() {
+            self.remember_lookup(&asked.text, &looked_up);
+            found = looked_up;
         }
         if let Some(next) = self.slow_next.take()
             && next.generation == self.generation
@@ -400,7 +472,7 @@ impl Runner {
         if asked.generation != self.generation {
             return;
         }
-        let selection = if !found.is_empty() && !extras::lookup_prefixed(&asked.text) {
+        let selection = if !found.is_empty() && !lookup::prefixed(&asked.text) {
             Selection::Keep
         } else {
             Selection::Reset
@@ -427,6 +499,20 @@ impl Runner {
         self.qalc_answers.push_back(answer);
         if self.qalc_answers.len() > QALC_ANSWERS_KEPT {
             self.qalc_answers.pop_front();
+        }
+    }
+
+    fn remember_lookup(&mut self, text: &str, rows: &[Row]) {
+        let failed = rows.iter().any(Row::is_note);
+        if failed || self.looked_up.iter().any(|known| known.text == text) {
+            return;
+        }
+        self.looked_up.push_back(LookedUp {
+            text: text.to_string(),
+            rows: rows.to_vec(),
+        });
+        if self.looked_up.len() > LOOKUPS_KEPT {
+            self.looked_up.pop_front();
         }
     }
 
@@ -486,7 +572,7 @@ impl Runner {
         self.ctx.spawn(async move {
             let now = util::now_s();
             let recorded =
-                tokio::task::spawn_blocking(move || apps::record_use(&file, &app_id, now)).await;
+                task::spawn_blocking(move || apps::record_use(&file, &app_id, now)).await;
             match recorded {
                 Ok(Ok(())) => {}
                 Ok(Err(error)) => log::warn!("launcher: remembering a use: {error}"),
@@ -587,7 +673,7 @@ async fn collect(ctx: &Ctx) -> Collected {
     let binds = hypr::query("binds").await.unwrap_or(Value::Null);
     let topics = live::Topics::from_hub(&ctx.hub);
     let zen_homes = page_search::zen_homes(ctx.opts.profile);
-    let built = tokio::task::spawn_blocking(move || {
+    let built = task::spawn_blocking(move || {
         let state = xdg_dir("XDG_STATE_HOME", ".local/state");
         let now = util::now_s();
         let tz = TimeZone::system();

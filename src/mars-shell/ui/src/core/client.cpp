@@ -430,7 +430,7 @@ void CoreClient::deliverEvent(const QVariantMap &message)
 {
     const QString name = message.value(u"ev"_s).toString();
     const QVariant data = message.value(u"data"_s);
-    if (TopicData *channel = m_topics.value(name.section(u'.', 0, 0)))
+    if (TopicData *channel = m_topics.value(message.value(u"channel"_s).toString()))
         Q_EMIT channel->event(name, data);
     Q_EMIT event(name, data);
 }

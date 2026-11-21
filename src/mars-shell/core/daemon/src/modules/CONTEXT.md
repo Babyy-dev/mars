@@ -25,7 +25,8 @@ saving"). core.service is `KillMode=process`, so a Settings window survives a co
 is no longer core's child: the new core finds it by `settings.pid` (held with flock, the pid
 inside) and watches it through a pidfd, reverting when it exits. Every place that finds no
 Settings process (start, open, toggle, close; a dead child or adopted pid counts as none)
-reverts a trial first. The live miss this covers: `make install` restarted core while Settings
+reverts a trial first, and tells `arrangement.revert` and `link.cancel` (a pairing code
+open in Settings > Phones & Tablets). The live miss this covers: `make install` restarted core while Settings
 was open; the window closed unwatched and its trial stayed in effect.
 
 `settings.commands` lists the terminal commands worth learning (the Learn > Commands page). A
@@ -85,6 +86,12 @@ The camera's picture choices (settings.toml `[camera]`, rendered into `camera.co
 Where the screens sit and how each is used (Settings > Arrangement): arrangement.toml, the
 monitors.lua it keeps written for login and mars-clamshell, applying through Hyprland's
 `eval`, trials, hotplug. `notify` follows its `mirroring`.
+
+## link (link/, its own CONTEXT.md, INTERFACE 3.1j)
+
+Phones and tablets paired with mars-link (Settings > Phones & Tablets): the list, pairing by QR
+code with a confirm, forgetting and pinging one, and the sound state of linked devices
+(`link.sound`, `link.together`). A client of `org.mars.Link` on the session bus.
 
 ## apps (apps.rs, INTERFACE 3.1d)
 
@@ -174,6 +181,16 @@ not when it ends.
 
 Circle to search: the screen frozen, read, translated and searched; INTERFACE.md has no section,
 lens/CONTEXT.md is its interface.
+
+## windows (windows.rs, INTERFACE 3.1i)
+
+Settings > Windows: spacing, focus follows the pointer, the mars-press dent. The choices live in
+settings.toml because Hyprland's Lua reads them there at each config load
+(hypr/.config/hypr/window-choices.lua, through mars-settings.lua's line reader). To apply a
+change core runs that same file again with `eval dofile`, so the Lua is the only place that knows
+a spacing's pixels or an option's name; core knows the choice names, and reads the gaps back
+from Hyprland for the state. Not part of `hypr`: that module reads Hyprland, this one keeps
+saved choices.
 
 ## clicks (clicks/, its own CONTEXT.md)
 

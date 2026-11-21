@@ -357,6 +357,14 @@ A monitor writes a `u` argument as `uint32 N`, an `x` as `int64 N`, and an empty
 The dev core in it shares the first core's map cache, to show a dev core reads cached tiles and
 downloads nothing.
 
+## lock.rs
+
+Real libpam with `MARS_PAM_DIR` pointing at a folder of the test's own: a `mars-lock` service of
+`pam_exec.so expose_authtok` running a script that compares stdin with "right" and logs each run
+(so a test sees whether PAM ran at all), or `pam_echo` + `pam_deny` for a refusal with words. A
+fake fprintd on a private system bus answers each `VerifyStart` with the next scripted status,
+50 ms later, `done` true.
+
 ## polkit.rs
 
 The agent over a private system bus: the test serves a fake polkitd (it records who registered
@@ -365,6 +373,15 @@ GetSessionByPID fails, so the session comes from the user's `Display` (`7`). The
 shell script given as `MARS_POLKIT_HELPER`: it logs how it was started, the cookie and each
 answer, says a fingerprint-style info line (first run only: PAM's info would clear the wrong-password error), asks once and says SUCCESS only for "right". The
 real helper, its socket and PAM are never reached. The no-ui test waits out core's 10 s.
+
+## link.rs (common/link.rs)
+
+A stand-in `org.mars.Link` on a private session bus, never the real mars-link. It logs every
+acting call. `AnswerPairing(false)` ends the pairing itself (`PairingEnded`), as the real one
+does; `AnswerPairing(true)` doesn't: the test ends it with `end_pairing`, standing for the phone
+finishing. `Ping` reaches only a device whose `via` isn't empty. `StartSetup` is refused with
+the real words unless `State.app`; `Setup()` is always off, and the test sends progress with
+`report_setup` and a new code with `change_code`. Needs `qrencode` on PATH.
 
 ## Shared bus
 

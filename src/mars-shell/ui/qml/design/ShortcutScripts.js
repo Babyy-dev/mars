@@ -194,7 +194,7 @@ const scripts = {
     "swipe-fullscreen": gestured(scene(two), [swipe(3, [0.5, 0.75], [0.5, 0.25], also(at(0, { tile: "fullscreen" }), { cover: true }))]),
     "pinch-zoom": gestured(scene(two, { pointer: [0.3, 0.3] }), [swipe(2, [0.5, 0.5, 0.08], [0.5, 0.5, 0.3], { zoom: 2 }), swipe(2, [0.5, 0.5, 0.3], [0.5, 0.5, 0.08], { zoom: 1 })]),
     "swipe-overview": gestured(scene(spread), [swipe(4, [0.5, 0.75], [0.5, 0.25], { overview: true }), swipe(4, [0.5, 0.25], [0.5, 0.75], { overview: false })]),
-    "swipe-screenshot": gestured(scene(two), [swipe(4, [0.5, 0.25], [0.5, 0.75], { flash: true }), [{ wait: beat.tap, set: { flash: false, thumb: "picture" } }]])
+    "swipe-screenshot": gestured(scene(two), [swipe(3, [0.5, 0.25], [0.5, 0.75], { flash: true }), [{ wait: beat.tap, set: { flash: false, thumb: "picture" } }]])
 }
 
 const plain = { scene: scene(two), taps: [[null, {}]] }

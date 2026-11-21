@@ -218,12 +218,17 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   a timer, unless a timer word was used or the label has two or more words.
 - "timers" with none set shows a note row (key `note`: Enter does nothing).
 
-## Smaller sources (`extras.rs`, `text.rs`, from extras.py, lookup.py, results.py)
+## Smaller sources (`extras.rs`, `lookup.rs`, `text.rs`, from extras.py, lookup.py, results.py)
 
 - The web rows answer `?query`. A single web row is also the fallback when no other source
   finds anything. `:sh CMD` is a shell row.
-- The look-ups (lookup.py, not built) own `:def word`, `:de text` and `:en>fr text`. While one
-  of those is typed, the slow side doesn't run qalc.
+- The look-ups (`lookup.rs`, from lookup.py) own `:def word`, `:de text` and `:en>fr text`. While
+  one of those is typed, the slow side asks the network in place of qalc, on a blocking
+  thread through `util/http` (curl). Definitions come from dictionaryapi.dev, which answers about
+  one request in three with a 5xx and then a 200, so a server error is asked again up to three
+  times. Translations come from Google's free `gtx` client; when it says 429 the same service is
+  asked through the `dict-chrome-ex` client, which is rate-limited apart. Answers are kept for
+  the last 64 queries; a failure (a note row) is not kept, so it is asked again.
 - Symbols come from Python's unicodedata (`goldens/make_symbols.py` writes `symbols.tsv`). Each
   name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
   first.

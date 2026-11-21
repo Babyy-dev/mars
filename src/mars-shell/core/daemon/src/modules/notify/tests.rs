@@ -547,6 +547,27 @@ fn post_and_notify_send_with_the_same_key_replace_each_other() {
 }
 
 #[test]
+fn a_withdrawn_post_is_closed_by_its_key_once() {
+    let t0 = Instant::now();
+    let mut c = Center::new(false);
+    let posted = c.post(&vpn_post("Reconnecting"), 0.0);
+    let posted_id = posted.id;
+    c.notify(posted, Asking::First, Verdict::NotShown, t0);
+    assert_eq!(
+        c.withdraw("vpn", t0),
+        [Out::Closed {
+            id: posted_id,
+            reason: CloseReason::ClosedByApp
+        }]
+    );
+    assert!(c.toasts().next().is_none() && c.notes().next().is_none());
+    assert!(
+        c.withdraw("vpn", t0).is_empty(),
+        "nothing left under the key"
+    );
+}
+
+#[test]
 fn a_modules_post_tells_it_which_action_was_taken() {
     let t0 = Instant::now();
     let mut c = Center::new(true);

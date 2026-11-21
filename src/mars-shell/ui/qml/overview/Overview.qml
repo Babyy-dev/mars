@@ -15,7 +15,7 @@ LayerSurface {
     property int selected: -1
     property string swipe: ""
     property string arrival: ""
-    readonly property bool interactive: shown && !closing && camera.value >= 0.999 && !camera.moving
+    readonly property bool interactive: shown && !closing && camera.value >= 0.999 && !camera.moving && !hold.running
     readonly property real progress: camera.value
     signal gone()
 
@@ -35,6 +35,7 @@ LayerSurface {
             return
         isOpen = true
         tracking = followFingers
+        hold.jump(followFingers ? 1 : 0)
         closing = false
         composed = false
         hover = -1
@@ -89,10 +90,9 @@ LayerSurface {
     }
 
     function settle(): void {
-        if (!shown) {
-            tracking = false
+        tracking = false
+        if (!shown)
             return
-        }
         arrival = ""
         camera.ease(1, Math.max(Tokens.overviewShortestMs, Tokens.overviewOpenMs * Math.min(1, Math.abs(1 - progress) * Tokens.overviewPace)), Zoom.EaseOut)
     }
@@ -101,6 +101,7 @@ LayerSurface {
         if (closing)
             return
         closing = true
+        tracking = false
         stage.forget()
         zoomWs = num
         arrival = "closed"
@@ -148,7 +149,7 @@ LayerSurface {
     }
 
     onFirstFrame: {
-        if (!tracking) {
+        if (!tracking && !closing) {
             arrival = ""
             camera.ease(1, Tokens.overviewOpenMs, Zoom.EaseOut)
         }
@@ -171,12 +172,19 @@ LayerSurface {
             }
         }
 
+        Spring {
+            id: hold
+            feel: Feels.page
+            target: panel.tracking ? 1 : 0
+        }
+
         OverviewStage {
             id: stage
             anchors.fill: parent
             overview: panel
             capture: panel.capture
             zoom: camera.value
+            grip: hold.value
         }
     }
 

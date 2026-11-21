@@ -112,6 +112,7 @@ impl Hub {
             return unknown_topic(channel);
         };
         let msg = line(&FromCore::Ev {
+            channel: channel.into(),
             ev: ev.into(),
             data: Cow::Owned(data),
         });

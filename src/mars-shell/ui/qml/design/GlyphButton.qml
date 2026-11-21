@@ -25,6 +25,8 @@ Nudge {
     function pop(): void { mark.pop(popFrom) }
     function settleGlyph(): void { mark.settle() }
 
+    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
+
     Rectangle {
         id: body
         width: button.width

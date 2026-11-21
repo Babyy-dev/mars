@@ -42,3 +42,70 @@ fn the_shells_own_sounds_are_not_listed_as_apps() {
     let labels: Vec<&str> = apps.iter().map(|app| app.label.as_str()).collect();
     assert_eq!(labels, ["Zen", "PipeWire ALSA [mars-inbox]"]);
 }
+
+fn node(class: &str, props: &[(&str, &str)]) -> Dict {
+    let mut node: Dict = props
+        .iter()
+        .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+        .collect();
+    node.insert("media.class".into(), class.into());
+    node
+}
+
+fn listed(kind: Kind, nodes: &[&Dict]) -> Vec<String> {
+    let nodes: Vec<NodeIn> = nodes
+        .iter()
+        .zip(60..)
+        .map(|(props, id)| NodeIn {
+            id,
+            props,
+            state: RUNNING,
+        })
+        .collect();
+    endpoints::endpoints(kind, &nodes, &BTreeMap::new(), None, &|_| Level::default())
+        .into_iter()
+        .map(|e| e.label)
+        .collect()
+}
+
+#[test]
+fn linked_devices_are_outputs_and_inputs_but_the_streams_that_feed_them_are_not_apps() {
+    let speaker = node(
+        "Audio/Sink",
+        &[
+            ("node.name", "mars-link.speaker.ABCD1234"),
+            ("node.description", "Tab Speaker"),
+            ("application.process.binary", "mars-link"),
+        ],
+    );
+    let together = node(
+        "Audio/Sink",
+        &[
+            ("node.name", "mars-link.together"),
+            ("node.description", "Speakers + Tab"),
+            ("node.link-group", "combine-sink-4242-10"),
+        ],
+    );
+    let microphone = node(
+        "Audio/Source",
+        &[
+            ("node.name", "mars-link.microphone.ABCD1234"),
+            ("node.description", "Tab Microphone"),
+            ("application.process.binary", "mars-link"),
+        ],
+    );
+    let member = node(
+        "Stream/Output/Audio",
+        &[
+            ("application.name", "mars-link"),
+            ("application.process.binary", "mars-link"),
+        ],
+    );
+    let player = node("Stream/Output/Audio", &[("application.name", "Zen")]);
+    assert_eq!(
+        listed(Kind::Sink, &[&speaker, &together]),
+        ["Tab Speaker", "Speakers + Tab"]
+    );
+    assert_eq!(listed(Kind::Source, &[&microphone]), ["Tab Microphone"]);
+    assert_eq!(listed(Kind::Stream, &[&member, &player]), ["Zen"]);
+}

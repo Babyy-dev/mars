@@ -12,6 +12,7 @@ FocusScope {
     property int at: -1
     property int count: 0
     property bool fingersTurn: true
+    property bool keptOpen: false
     property var actions: []
     property Item strip: null
     property rect media
@@ -39,7 +40,7 @@ FocusScope {
     }
     function tappedInRoom(at: point): void {
         const onMedia = at.x >= media.x && at.x <= media.x + media.width && at.y >= media.y && at.y <= media.y + media.height
-        if (!onMedia)
+        if (!onMedia && !keptOpen)
             dismissed()
     }
     function onCaption(y: real): bool {
@@ -68,6 +69,7 @@ FocusScope {
     readonly property real saidPadY: 10
     readonly property real saidAlpha: 0.5
     readonly property real saidSize: 15
+    readonly property real saidCorner: 20
     readonly property color ink: Qt.rgba(1, 1, 1, inkAlpha)
 
     Presence {
@@ -92,7 +94,7 @@ FocusScope {
     MouseArea {
         anchors.fill: parent
         onClicked: mouse => {
-            if (!stage.onCaption(mouse.y))
+            if (!stage.onCaption(mouse.y) && !stage.keptOpen)
                 stage.dismissed()
         }
     }
@@ -123,6 +125,7 @@ FocusScope {
                     delegate: Button {
                         id: action
                         required property var modelData
+                        objectName: modelData.name ?? ""
                         kind: "icon"
                         glyph: modelData.glyph
                         glyphColor: stage.ink
@@ -178,11 +181,20 @@ FocusScope {
         Rectangle {
             visible: stage.said !== ""
             anchors.centerIn: room
-            width: saidWords.implicitWidth + 2 * stage.saidPadX
-            height: saidWords.implicitHeight + 2 * stage.saidPadY
-            radius: height / 2
+            width: saidWords.width + 2 * stage.saidPadX
+            height: saidWords.height + 2 * stage.saidPadY
+            radius: Math.min(height / 2, stage.saidCorner)
             color: Qt.rgba(0, 0, 0, stage.saidAlpha)
-            Txt { id: saidWords; anchors.centerIn: parent; text: stage.said; color: "white"; size: stage.saidSize }
+            Txt {
+                id: saidWords
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, room.width - 2 * (stage.gutter + stage.saidPadX))
+                text: stage.said
+                color: "white"
+                size: stage.saidSize
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+            }
         }
         Item {
             id: captionLine

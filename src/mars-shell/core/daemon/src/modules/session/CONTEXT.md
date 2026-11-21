@@ -7,13 +7,10 @@ hypridle or logind's state.
 
 - The compositor: Hyprland's `hyprland_lock_notifier_v1` (the protocol hypridle follows), spoken
   over a Wayland connection of our own with the wire format written out in `lock_notifier.rs`
-  (a handful of messages, so no libwayland). It follows any ext-session-lock locker: hyprlock
-  today, ours later.
+  (a handful of messages, so no libwayland). It follows any ext-session-lock locker: mars-ui's,
+  or hyprlock when the ui isn't there. `compositor_locked` is this one alone: a ui that starts
+  while it is on (a crash, a deploy while locked) takes the lock over.
 - Or a locker connected to core shows its `lock` surface (`ui.shown`).
-
-Today's Python knew it from hyprlock connecting to the bar's lock canvas socket. The ui serves
-that socket too (ui/src/shell LockCanvas) and shows `lock` while hyprlock is connected, so both
-sources agree while hyprlock is the locker.
 
 The conversation: `wl_display.get_registry` + `sync`; when the sync's callback is done, bind the
 notifier (version 1) and ask for a notification object; then its `locked` (0) and `unlocked` (1)
@@ -35,7 +32,7 @@ not `session` as INTERFACE 2.5 had it).
 
 `session.lock|sleep|logout|reboot|poweroff|hibernate` run the program the Python's session panel
 ran, detached (own session, stdio on /dev/null, reaped by core) and answer `{}` once it started:
-`loginctl lock-session` (hypridle's lock command starts the locker), `mars-sleep`, `uwsm stop`,
+`mars-screen-lock` (the Python ran `loginctl lock-session`, whose lock had no motion), `mars-sleep`, `uwsm stop`,
 `systemctl reboot`, `systemctl poweroff`, `systemctl hibernate` (no panel button). No
 confirmation step: the menu is the confirmation, and the ui sends after its 160 ms fade.
 `denied` in observe mode; `--allow session` lets them act.

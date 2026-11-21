@@ -57,7 +57,8 @@ comment check.
   gets an exclusive `gesturePolicy` (`ReleaseWithinBounds`), since Qt's default
   `DragThreshold` grabs only passively and the same click also reaches what is underneath.
   A surface laid over others (a menu card, a stage) has a `MouseArea` under its content that
-  accepts every button and hover. Whatever closes an overlay on a press closes it after the
+  accepts every button and hover. A stage on a `Movable` card leaves its presses to the card
+  (`takesPresses: false`): the mover under it is that area. Whatever closes an overlay on a press closes it after the
   press (`Qt.callLater`): an item hidden mid-press drops its grab and the press goes on.
 - Loaders and `PanelSlot` decide what stays in memory; a panel doesn't keep its own caches of
   delegates or models.

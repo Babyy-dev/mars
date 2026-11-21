@@ -19,6 +19,7 @@ use super::apps::windows_of;
 use super::calc;
 use super::calc::Phrasing;
 use super::extras;
+use super::lookup;
 use super::projects::Projects;
 use super::query::Index;
 use super::query::Joined;
@@ -489,7 +490,7 @@ impl Checker {
                 let rows = extras::rows(&typed, &words_of(&typed), others);
                 same_rows(&rows, want, TieOrder::AsGiven)
             }
-            "lookup" => json!(extras::lookup_prefixed(&string(input))) == *want,
+            "lookup" => json!(lookup::prefixed(&string(input))) == *want,
             "things" => {
                 let things = &self.things_by_state[&string(&input[0])];
                 let rows = things::matches(things, &things::parse(&words_of(&string(&input[1]))));

@@ -89,3 +89,10 @@ the oldest kept one expires, so a cache is swept only while it has files.
 
 `time_asleep` is `CLOCK_BOOTTIME − CLOCK_MONOTONIC`: how long the machine was suspended since
 boot. It grows only across a sleep, so a jump between two looks means the machine slept.
+
+## QR codes (qr.rs)
+
+`qrencode` (packages.txt) at error correction M with no margin, one character per module (its
+ASCII output draws each module two characters wide). The quiet zone is the ui's: `QrTile` pads
+the code by at least four modules. The hotspot's share code, the inbox's link codes and
+mars-link's pairing code all come from here.

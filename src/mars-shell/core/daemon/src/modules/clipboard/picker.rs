@@ -1,5 +1,7 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::env;
+use std::path::PathBuf;
 
 use serde_json::Value;
 use serde_json::json;
@@ -13,12 +15,18 @@ use super::thumbnail;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
+use crate::options;
+use crate::util::inotify::Inotify;
+use crate::util::inotify::Watch;
 
 const SHOWN_SURFACE: &str = "clipboard";
+const HISTORY_FILE: &str = "db";
 
 enum Step {
     Loaded(Result<Vec<Item>, LoadError>),
     Thumbnail { id: String, path: String },
+    ReadDone,
+    HistoryChanged,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,6 +54,8 @@ pub(super) struct Picker {
     items: Vec<Item>,
     thumbnails: HashMap<String, String>,
     reading: Option<JoinHandle<()>>,
+    reread_wanted: bool,
+    watching: Option<JoinHandle<()>>,
     steps_tx: mpsc::UnboundedSender<Step>,
     steps_rx: mpsc::UnboundedReceiver<Step>,
 }
@@ -58,11 +68,49 @@ fn send_if_open(steps: &mpsc::UnboundedSender<Step>, step: Step) {
     steps.send(step).ok();
 }
 
-async fn read_history(steps: mpsc::UnboundedSender<Step>) {
+fn history_dir() -> PathBuf {
+    options::user_dir("XDG_CACHE_HOME")
+        .map_or_else(|| PathBuf::from(home()).join(".cache"), PathBuf::from)
+        .join("cliphist")
+}
+
+async fn watch_history(steps: mpsc::UnboundedSender<Step>) {
+    let dir = history_dir();
+    let watcher = match Inotify::new() {
+        Ok(watcher) => watcher,
+        Err(error) => {
+            log::warn!("clipboard: no live history, inotify failed: {error}");
+            return;
+        }
+    };
+    if let Err(error) = watcher.add(&dir, Watch::CLOSE_WRITE | Watch::MOVED_TO) {
+        log::warn!(
+            "clipboard: no live history, can't watch {}: {error}",
+            dir.display()
+        );
+        return;
+    }
+    while let Ok(events) = watcher.events().await {
+        if events
+            .iter()
+            .any(|e| e.name.as_deref() == Some(HISTORY_FILE))
+        {
+            steps.send(Step::HistoryChanged).ok();
+        }
+    }
+}
+
+async fn read_history(steps: mpsc::UnboundedSender<Step>, drawn: HashSet<String>) {
     let loaded = history::load().await;
     let visual: Vec<Item> = loaded
         .as_ref()
-        .map(|items| items.iter().filter(|i| i.has_visual()).cloned().collect())
+        .map(|items| {
+            items
+                .iter()
+                .filter(|i| i.has_visual() && !drawn.contains(&i.id))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default();
     send_if_open(&steps, Step::Loaded(loaded));
     let mut made_any = false;
@@ -79,6 +127,7 @@ async fn read_history(steps: mpsc::UnboundedSender<Step>) {
             .await
             .ok();
     }
+    send_if_open(&steps, Step::ReadDone);
 }
 
 impl Picker {
@@ -90,6 +139,8 @@ impl Picker {
             items: Vec::new(),
             thumbnails: HashMap::new(),
             reading: None,
+            reread_wanted: false,
+            watching: None,
             steps_tx,
             steps_rx,
         }
@@ -142,6 +193,10 @@ impl Picker {
         if let Some(reading) = self.reading.take() {
             reading.abort();
         }
+        if let Some(watching) = self.watching.take() {
+            watching.abort();
+        }
+        self.reread_wanted = false;
         while self.steps_rx.try_recv().is_ok() {}
         self.thumbnails.clear();
         self.ctx.list("clipboard.items", Vec::new());
@@ -151,8 +206,14 @@ impl Picker {
         }
         self.items.clear();
         self.publish_state(HistoryState::Loading, None);
+        self.watching = Some(self.ctx.spawn(watch_history(self.steps_tx.clone())));
+        self.start_read();
+    }
+
+    fn start_read(&mut self) {
+        let drawn = self.thumbnails.keys().cloned().collect();
         let steps = self.steps_tx.clone();
-        self.reading = Some(self.ctx.spawn(read_history(steps)));
+        self.reading = Some(self.ctx.spawn(read_history(steps, drawn)));
     }
 
     fn take_step(&mut self, step: Step) {
@@ -162,6 +223,8 @@ impl Picker {
         match step {
             Step::Loaded(Ok(items)) => {
                 self.items = items;
+                let kept: HashSet<&str> = self.items.iter().map(|i| i.id.as_str()).collect();
+                self.thumbnails.retain(|id, _| kept.contains(id.as_str()));
                 self.publish_items();
                 self.publish_state(HistoryState::Ready, None);
             }
@@ -172,6 +235,14 @@ impl Picker {
                 self.thumbnails.insert(id, path);
                 self.publish_items();
             }
+            Step::ReadDone => {
+                self.reading = None;
+                if std::mem::take(&mut self.reread_wanted) {
+                    self.start_read();
+                }
+            }
+            Step::HistoryChanged if self.reading.is_some() => self.reread_wanted = true,
+            Step::HistoryChanged => self.start_read(),
         }
     }
 

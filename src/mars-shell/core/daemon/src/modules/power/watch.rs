@@ -82,6 +82,7 @@ pub(super) trait World {
     fn append_health(&mut self, entry: Value);
     fn trim_history(&mut self);
     fn notify(&mut self, notice: &Notice);
+    fn withdraw(&mut self, tag: &str);
     fn osd(&mut self, profile: &str);
     fn sound(&mut self, event: &str);
     fn run(&mut self, argv: &[&str]) -> String;
@@ -415,6 +416,9 @@ impl Daemon {
                 at: w.mono(),
                 ..PluggedIn::default()
             };
+            if self.warned.saver || self.warned.critical {
+                w.withdraw(TAG);
+            }
             self.warned = Warned::default();
             w.save_state(one("saver", Value::Null));
         } else {
@@ -846,6 +850,7 @@ mod goldens {
                 notice.tag
             ]));
         }
+        fn withdraw(&mut self, _tag: &str) {}
         fn osd(&mut self, profile: &str) {
             self.effects.push(json!(["osd", profile]));
         }

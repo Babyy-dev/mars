@@ -10,6 +10,13 @@ Read fresh from `cliphist -preview-width 400 list` each time the picker opens (`
 `ui.shown`) and dropped when it closes, as clipboard.py does. A failure is shown with the
 Python's own error text. Contents are never logged.
 
+While the picker is open it stays live: an inotify watch on cliphist's folder wakes on
+`CLOSE_WRITE` of `db`, which a store or delete fires once and a `list` or `decode` never
+does (they close it `NOWRITE`), so the picker's own reads can't loop. A change that lands
+during a read is remembered and read once that read is done, so a burst costs one more
+`list`. A re-read keeps the rows on screen (no `loading`), keeps thumbnails whose ids
+survive and draws only new ones. The watch and any read are dropped when the picker closes.
+
 Children start as the Python starts them: without LD_PRELOAD (its CHILD_ENV). cliphist keeps
 its history in XDG_CACHE_HOME, so a dev or test core gives it the user's
 (`options::user_dir`), not its own scratch one.

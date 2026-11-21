@@ -65,3 +65,9 @@ overview's backdrop was only the shrunk screen stretched back (text lines showed
   are left alone, which is the before/after compare. `radius` rounds the corners in the same pass.
 - `flow.frag`: the Settings hero tile: two sine fields mixing bg, accent and green, and a white
   glow orbiting once per `time` cycle of 6 s; every term is periodic in it, so time can run on.
+- `glassdigits.frag`: the lock clock's glass (`GlassClock`): `mask` is the digits' stencil,
+  `wall` the backdrop's blurred texture and `wallRect` where the clock sits on it. `melt`
+  thresholds the stencil's alpha (0.36-0.52) while two digits blur into each other; `solid`
+  blends to one flat colour for the start of the flight out of the bar.
+- `vignette.frag`: CSS `radial-gradient(120% 95% at 50% 46%, transparent 48%, black 42%)` over
+  a top and bottom linear shade, the lock's vignette.

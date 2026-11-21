@@ -25,7 +25,7 @@ const STOP_CHECK_EVERY: Duration = Duration::from_millis(500);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Fingers {
     Swipe(Swipe),
-    Rise(Rise),
+    Rise { fingers: i32, rise: Rise },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,8 +106,14 @@ pub(super) fn follow_swipes(swipes: &UnboundedSender<Fingers>) {
             if let Some(swipe) = track_event(&mut track, event) {
                 send_if_listening(swipes, Fingers::Swipe(swipe));
             }
-            if let Some(moved) = rise_event(&mut rise, event) {
-                send_if_listening(swipes, Fingers::Rise(moved));
+            if let Some((fingers, moved)) = rise_event(&mut rise, event) {
+                send_if_listening(
+                    swipes,
+                    Fingers::Rise {
+                        fingers,
+                        rise: moved,
+                    },
+                );
             }
         }
     }
@@ -172,13 +178,21 @@ fn track_event(track: &mut Option<Track>, event: SwipeEvent) -> Option<Swipe> {
     }
 }
 
-fn rise_event(rise: &mut Option<Vertical>, event: SwipeEvent) -> Option<Rise> {
+fn rise_event(rise: &mut Option<Vertical>, event: SwipeEvent) -> Option<(i32, Rise)> {
     match event {
         SwipeEvent::Begin { fingers } => {
             *rise = Some(Vertical::new(fingers, LiveHyprland.touchpad_off()));
             None
         }
-        SwipeEvent::Update { raw, .. } => rise.as_mut()?.update(raw),
-        SwipeEvent::End => rise.take()?.end(),
+        SwipeEvent::Update { raw, .. } => {
+            let following = rise.as_mut()?;
+            following
+                .update(raw)
+                .map(|moved| (following.fingers, moved))
+        }
+        SwipeEvent::End => {
+            let ended = rise.take()?;
+            ended.end().map(|moved| (ended.fingers, moved))
+        }
     }
 }

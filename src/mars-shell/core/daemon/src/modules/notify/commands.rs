@@ -72,6 +72,7 @@ impl Runner {
             "notify.reply" => self.reply(args).await,
             "notify.copy_code" => self.copy_code(args).await,
             "notify.post" => self.post(args, cmd.from.role.is_none()).await,
+            "notify.withdraw" => self.withdraw(args).await,
             other => Err(CmdError::unknown(format!("no command {other}"))),
         };
         cmd.reply.send(answer);
@@ -152,6 +153,14 @@ impl Runner {
         let id = note.id;
         self.notify(note, Asking::First, Instant::now()).await;
         Ok(json!({ "id": id }))
+    }
+
+    async fn withdraw(&mut self, args: &Value) -> Answer {
+        let key = str_arg(args, "key")
+            .ok_or_else(|| CmdError::bad_request("key: the key it was posted with".into()))?
+            .to_string();
+        self.change(|center| center.withdraw(&key, Instant::now()))
+            .await
     }
 
     async fn front(&mut self, args: &Value) {

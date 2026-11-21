@@ -17,9 +17,11 @@ AppWindow {
         { key: "theme", name: "Theme", glyph: Tokens.glyphPalette, heading: "Look & Feel", page: themePage },
         { key: "fonts", name: "Fonts", glyph: Tokens.glyphFont, heading: "Look & Feel", page: fontsPage },
         { key: "sounds", name: "Sounds", glyph: Tokens.glyphSound, heading: "Look & Feel", page: soundsPage },
+        { key: "windows", name: "Windows", glyph: Tokens.glyphWindows, heading: "Look & Feel", page: windowsPage },
         { key: "apps", name: "Apps", glyph: Tokens.glyphApps, heading: "Look & Feel", page: appsPage },
         { key: "arrangement", name: "Arrangement", glyph: Tokens.glyphArrangement, heading: "Devices", page: arrangementPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
+        { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
         { key: "game", name: "Game mode", glyph: Tokens.glyphGame, heading: "Play", page: gamePage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
@@ -60,6 +62,11 @@ AppWindow {
     }
 
     Component {
+        id: windowsPage
+        WindowsPage {}
+    }
+
+    Component {
         id: appsPage
         AppsPage {}
     }
@@ -72,6 +79,11 @@ AppWindow {
     Component {
         id: arrangementPage
         ArrangementPage {}
+    }
+
+    Component {
+        id: phonesPage
+        PhonesPage {}
     }
 
     Component {

@@ -7,6 +7,8 @@ use super::pod::Pod;
 use super::pw::{self, Dict, Model};
 use crate::modules::sounds::SYSTEM_SOUND_PROPERTY;
 
+const LINK_DAEMON_BINARY: &str = "mars-link";
+const LINK_TOGETHER: &str = "mars-link.together";
 const ROUTE_UNAVAILABLE: i64 = 1;
 const NODE_RUNNING: i32 = 3;
 const PROP_MUTE: u32 = 0x1_0004;
@@ -396,8 +398,11 @@ fn endpoint(kind: Kind, id: u32, p: &Dict, dev: Option<&DeviceIn>) -> Endpoint {
         .to_string();
         e.pid = p.get("application.process.id").and_then(|s| s.parse().ok());
     }
+    let linking_devices =
+        kind.is_app() && prop(p, "application.process.binary") == LINK_DAEMON_BINARY;
     e.offered = available(p, routes)
-        && prop(p, "node.link-group").is_empty()
+        && !linking_devices
+        && (prop(p, "node.link-group").is_empty() || prop(p, "node.name") == LINK_TOGETHER)
         && prop(p, "stream.capture.sink") != "true"
         && prop(p, SYSTEM_SOUND_PROPERTY) != "true";
     e

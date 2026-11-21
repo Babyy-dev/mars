@@ -130,7 +130,9 @@ blocking pool, in the module's own loop: a power_supply uevent, the profile's PO
 daemon's own due time each turn it, as the Python's poll loop did. Its effects act in a core
 that may act for power, and are only logged in one that observes (no writes, no
 notifications, no OSD, no boost). Notifications go to `notify.post` with the Python's tags as
-keys ("mars-power", "mars-power-sleep"); the mode's OSD goes to `osd.show` unless `ui.shown`
+keys ("mars-power", "mars-power-sleep"), and plugging in after a low-battery warning takes
+the "mars-power" note back with `notify.withdraw` (not in the Python, so the goldens' world
+ignores it); the mode's OSD goes to `osd.show` unless `ui.shown`
 has `power` (the Python read the panel's `power.open` mark). The module's loop is `biased` with
 the `ui.shown` change first: a panel opened just before a mode change is heard before it, else
 the pick between two ready branches was random and the OSD showed over the open panel. Its battery reads keep their own

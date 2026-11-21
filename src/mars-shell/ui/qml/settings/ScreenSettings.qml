@@ -108,7 +108,7 @@ Column {
             visible: screen.showsBrightness
             position: screen.backlight ? screen.backlight.level : 0
             value: `${Math.round(brightness.shownPosition * 100)}%`
-            onSlid: level => screen.act("display.brightness", { set: level }, null)
+            onSlid: level => Core.send("display.brightness", { set: level })
         }
     }
     Gap { visible: screen.showsResolution || screen.showsRate || screen.showsRotation || screen.showsSmooth }

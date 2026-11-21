@@ -32,7 +32,8 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   not fading), grabs the preview as an image, and only then sends the try, so the "Saved" side
   is the saved desktop and the "Now" side follows the tried one.
 - The desk's windows tile as Hyprland would: gaps and border from `hyprGapsIn`, `hyprGapsOut`,
-  `hyprBorder`, `hyprRounding` (looknfeel.lua's values; core publishes no Hyprland options).
+  `hyprBorder`, `hyprRounding`. The gaps follow the `windows` topic's `spacing` (Hyprland's own
+  values, so Settings > Windows reaches the preview); the other two are looknfeel.lua's values.
 - Layout: the preview sits flush with the column's left edge with the title and the View and
   Panel lists beside it; when the window is too narrow for two lists beside it, the title, the
   switches and then the preview stack, still on the column's left edge.
@@ -65,6 +66,12 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   site. A site row keeps its own switch while Websites is off, so turning Websites back on
   restores each site as it was. The rows are made by index, so a topic update during a toggle
   doesn't remake the switch.
+
+## Windows
+
+- Every choice saves and applies at once (`windows.set`), as Apps' do. Press in on click is
+  disabled, its sub text saying so, while the topic's `press.installed` is false (the plugin
+  failed to build or load). Spacing's pills name no pixels: the sizes are window-choices.lua's.
 
 ## Game mode
 
@@ -166,8 +173,56 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   shut until `trying` is gone (a countdown publish can still be on its way). Go back, Escape and a
   press outside send `arrangement.revert`. Advanced is a `WindowDialog` behind the cog.
 - Brightness is the `display` topic's backlight, shown only for a thing with `backlight: true`.
+  Its slider sends `display.brightness` with `Core.send` (no reply), as the OSD does: core keeps
+  only the newest unanswered-for value. Sent through the page's `call`, every step of a drag
+  queued behind a backlight write, the level played the drag back after it ended, and the 65th
+  step failed with `busy`.
 - The picked screen is kept by id; gone or turned off, the first lit external screen is picked,
   else the main one. One screen alone shows no ring and no hint.
+- Phones and tablets are core's `devices` (every linked one nearby, with or without a pointer
+  route), drawn in the same `ScreenStage` as tiles of their own kind (`ScreenTile.device` wears
+  `DeviceOutline`: no wallpaper, the device's own corners, camera holes and folds from core's
+  `shape`), with the same drag, slot and springs. Their `Snap` attaches to the lit screens only and keeps clear of
+  the other devices (`avoiding`); a screen's drag ignores devices, as core does. A tile is sized
+  from the device's logical size, so a turned tablet re-shapes on GLIDE as a resized screen does.
+  The bar strip can't land on a device. Devices count in the fit, so they stay in view; with
+  one screen and a device the hint line shows and the device has a ring when picked.
+- A picked device shows its name, `detail`, "Use as display" when it can be one, and "Share
+  pointer and keyboard" (`arrangement.device`). That switch is greyed (the shared disabled
+  state of the row and `Switch`) while core says `pointer_able` is false, keeps showing the saved
+  `pointer`, and `pointer_note` is its sub line. A "Bluetooth" row with the pair button shows
+  when `can_pair` (`arrangement.pair_bluetooth`; the button reads "Ask again" while
+  `pair_asked`). All wording comes from core.
+
+## Phones & Tablets
+
+- Everything follows core's `link` topic (core/INTERFACE.md 3.1j; mars-link is the service).
+  Core publishes before it replies, so the page keeps no copy of its own. A refused call (a dev
+  core's `denied`, mars-link not running) shows in the line under the title.
+- Pairing is a card that grows open under "Pair a Phone or Tablet…" (the row's `detail`, no
+  chevron), once core's code is in; it stays made while it folds, drawing the last pairing it
+  showed. Left a stage (`pairStage`) with three faces that blur into each other (`BlurFade`):
+  the pairing code, the setup network's Wi-Fi code, and the asking device (`DevicePortrait`:
+  `DeviceOutline` from core's `asking` size and shape, a rounded rectangle when the device told
+  none, with a spinner, a check or a red mark). Right its words and buttons. Codes are `QrTile`
+  on `paper` (black on white in both themes: phone cameras read light-on-dark codes badly) at
+  `qrScanTarget`; a stale code is covered by `QrTile.over` ("Expired", "A phone joined").
+  `QrTile` pads every code by at least `qrQuietModules` (4) modules.
+- What the card says is worked out from core alone: `pairing.ended`, `asking` (and `answered`),
+  and `setup` (a network up with no finished download is step 1, "A phone joined" once one is
+  on it, with the download's progress; after a download the pairing code is step 2). Only the
+  moment between pressing "The phone doesn't have mars-link yet" and core's answer is the
+  page's own (`askedForSetup`). The countdown counts to `closes_at` once a second while shown.
+- A device that scanned the code is named with Decline and Pair; nothing takes focus then, so a
+  key pressed by habit never pairs a stranger. Paired holds `pairedHoldMs`, then the page sends
+  `link.cancel` and the card folds; the device is already at the top of the list (core lists
+  the newest first). The row doesn't arrive with motion yet: `Arrive` around a `SettingsRow`
+  breaks its group corners and dividers (they read the Column's `Positioner`).
+- The row spins only after `pendingShownAfterMs`: making the code can take ~10 s (mars-link
+  raises a Wi-Fi Direct group first), often it is quick.
+- Leaving the page (another section) sends `link.cancel`; closing Settings needs nothing: core's
+  settings module calls it off when the window goes.
+- Remove… asks in a Menu heading, as Camera's presets do. A row's dot is on while linked.
 
 ## Its parts in qml/design
 

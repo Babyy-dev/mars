@@ -98,7 +98,7 @@ Reveal {
                         width: scroller.width
                         topPadding: Tokens.lyricsFade
                         bottomPadding: Math.round(Tokens.lyricsHeight * Tokens.lyricsRoomBelow)
-                        onImplicitHeightChanged: if (!glide.running) view.place(false)
+                        onPositioningComplete: if (!glide.running) view.place(false)
 
                         Repeater {
                             id: rows

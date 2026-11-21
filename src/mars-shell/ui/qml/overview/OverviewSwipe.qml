@@ -22,14 +22,18 @@ QtObject {
         }
         if (!following) {
             following = true
-            began(fingers.travel)
+            began(fingers.fingers, fingers.travel, fingers.super === true)
         }
         follow(fingers.travel)
     }
 
-    function began(travel: real): void {
-        if (!overview.isOpen) {
-            kind = travel > 0 ? "open" : "shot"
+    function began(count: int, travel: real, withSuper: bool): void {
+        if (SessionLock.held || withSuper && travel < 0) {
+            kind = ""
+        } else if (count === 3) {
+            kind = travel < 0 && !overview.isOpen ? "shot" : ""
+        } else if (!overview.isOpen) {
+            kind = travel > 0 ? "open" : ""
             if (kind === "open")
                 overview.begin(true)
         } else {
