@@ -11,6 +11,7 @@ mod core;
 mod dictate;
 mod display;
 mod emoji;
+mod focus;
 mod fonts;
 mod gamemode;
 mod gesture;
@@ -46,6 +47,12 @@ use crate::module::Module;
 use crate::options::{Options, Profile};
 pub(super) use notify::Quieters;
 
+pub(super) async fn put_back_before_exit(opts: &Options) {
+    if opts.wants("focus") && opts.may_act("focus") {
+        focus::put_back_before_exit().await;
+    }
+}
+
 pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>> {
     let mut all: Vec<Arc<dyn Module>> = vec![
         Arc::new(theme::Theme),
@@ -75,6 +82,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(inbox::Inbox),
         Arc::new(gesture::Gesture),
         Arc::new(gamemode::GameMode),
+        Arc::new(focus::Focus),
         Arc::new(clicks::Clicks),
         Arc::new(sounds::Sounds),
         Arc::new(fonts::Fonts),

@@ -120,6 +120,7 @@ async fn run(opts: Options, systemd: Systemd) -> anyhow::Result<()> {
 
     wait_for_signal().await;
     log::info!("stopping");
+    modules::put_back_before_exit(&opts).await;
     listen::cleanup(&opts.socket, core_activated);
     front::cleanup(&opts, front_activated);
     drop(pidfile);

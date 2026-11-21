@@ -111,6 +111,12 @@ restart of either side lands right.
 It also puts `mars-game` into every Steam game's launch options when asked, closing and
 restarting Steam around the edit.
 
+## focus (focus/, its own CONTEXT.md)
+
+A bigger CPU share (systemd `CPUWeight`) for the focused window's app, kept 10 s after it
+loses focus; programs of another executable that the app started are moved out to scopes of
+their own. It follows `hypr.active`; no topics, no commands.
+
 ## record (record.rs, INTERFACE 3.17)
 
 Whether mars-toggle-screen-record is recording and for how long, as the bar's Recording source
