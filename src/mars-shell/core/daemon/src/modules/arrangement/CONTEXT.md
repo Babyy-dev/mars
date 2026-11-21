@@ -122,3 +122,55 @@ farthest from `best`.
 `new_screen = "ask"` extends at once and posts a note (`notify.post` with actions `Extend` and
 `Mirror` and `answer_to: "arrangement.answered"`); Mirror switches it without a trial, and a
 note left alone leaves it extended.
+
+## Phones and tablets beside the screens
+
+- mars-link (`org.mars.Link`, object `/org/mars/Link`, interface `org.mars.Link1`) lists the
+  linked devices that told the laptop their display: `Pointers()` rows `(key, name, route,
+  width, height, rotation, width_mm, height_mm, corners, cutouts, folds, bluetooth)`, sizes as the device
+  is turned now (logical px; mm 0 when it reported no density), and `PointersChanged()` on any
+  change, every rotation included. `PlacePointers(a(siiii))` hands it where each device sits in
+  Hyprland's layout, for the pointer barrier; it keeps that in memory only, so core sends the
+  whole set at start, on every change and again for each new owner of the name. The service
+  may be missing or older (`UnknownMethod`): then there are no devices. Calls carry
+  NO_AUTO_START. This is followed here, not in the `link` module, so the placements and the
+  layout they hang on have one owner; signals count only from the name's current owner. A dev
+  core reads but never calls `PlacePointers` (the real core owns the barriers).
+- Displays: `Displays()` rows `(key, able, state, detail)`, state `off`, `starting`, `on` or
+  `paused`, and `DisplaysChanged()`, followed like `Pointers` (same owner rule, NO_AUTO_START;
+  `UnknownMethod` means no device is able). Each device's `display` is its row, or `able`
+  false and `off` without one. `arrangement.display {id, on}` calls `SetDisplay(id, on)` from a
+  spawned call so the loop isn't held; its refusal words become the `failed` error. Never
+  saved; a dev core refuses it like every acting command.
+- `bluetooth` is `off` (the laptop's Bluetooth pointer isn't running), `unpaired` (no bond has
+  claimed for the device), `paired` (bonded, not reachable now) or `reachable`; an unknown word
+  reads as `off`. A device with no route can't take the pointer: `pointer_able` false and
+  `pointer_note` says why (cable for `off`; not paired yet; not connected). `can_pair` is true
+  for `unpaired` and `paired` without a route. `arrangement.pair_bluetooth {id}` calls
+  `PairBluetooth(id)` inline (it answers at once) and remembers, in memory, that the device was
+  asked at that `bluetooth` state: `pair_asked` is true, and the note turns to "Accept the
+  request on NAME" (`unpaired`) or "Waiting for NAME to connect" (`paired`), until the state
+  or the route changes or the device goes. A false answer is `unavailable`. The saved
+  `pointer` choice is never touched by a missing route; mars-link simply has no way to arm it.
+- Every row is shown, with or without a route (user, 2026-11-21: a linked device nearby belongs
+  in the picture; it leaves when mars-link drops it). `devices` never join `things`: a device is
+  no screen to Hyprland.
+- Size: its millimetres at the logical px per mm of the screen its anchor names (that screen's
+  logical diagonal over its EDID diagonal), so a tablet is drawn as big as it is beside the
+  laptop; its own logical size when either is unknown. mars-link maps the pointer through
+  whatever rect it is sent, so the size only has to be the one shown. The shape (corners,
+  camera cutouts, folds) is published as fractions of the device's size, so any drawing size
+  works.
+- A place is an anchor, not a point: the screen it sits against, the side, and `along` (the
+  offset of its leading edge from the screen's), saved under `[devices."KEY"]` (with the name,
+  for a person reading the file, and `pointer`), not per set of screens. The rect is worked out
+  from the anchor and the current size on every publish, so a screen moving, the origin moving
+  or a turned tablet keep it attached. Only a drop or a first sighting writes an anchor; a
+  device that would overlap something (after a turn, a layout change, another device) sits at
+  its nearest free spot beside a lit screen (`snap`, also avoiding the other devices) for as
+  long as that lasts, and its anchor beside a screen that is off is used beside the main one,
+  both without rewriting the file. Screens never make room for devices.
+- Devices claim spots in file order and a drop moves its device first, so the one placed last
+  keeps the spot it was dropped on and an overlapped one moves.
+- New device: right of the rightmost lit screen with nothing on its right, bottoms level, else
+  the nearest free spot.

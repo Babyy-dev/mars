@@ -3,10 +3,14 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
+use super::anchoring;
 use super::arranging::{Arranging, MIRROR_ANSWER, NotApplied, failed};
 use super::change::{Change, ChangeError, What};
+use super::device_places::{DeviceKey, DevicePlace};
+use super::geometry::{Point, Rect};
 use super::identity::ScreenId;
 use super::layout::LayoutError;
+use super::pointers;
 use super::screen::Use;
 use super::trial::Tick;
 use crate::mailbox::{Cmd, CmdError};
@@ -16,6 +20,9 @@ use crate::util::send_if_listening;
 const PROFILE_TITLE: &str = "Colour profile";
 const PROFILE_FILTER: &str = "ICC profiles";
 const PROFILE_GLOBS: [&str; 4] = ["*.icc", "*.icm", "*.ICC", "*.ICM"];
+const NO_SUCH_DEVICE: &str = "That device isn't connected";
+const CANNOT_PAIR: &str = "Bluetooth can't pair with it right now";
+const NOTHING_LIT: &str = "No screen is lit to sit beside";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asked {
@@ -43,6 +50,10 @@ fn layout_error(error: LayoutError) -> CmdError {
     }
 }
 
+fn no_such_device() -> CmdError {
+    CmdError::new("unknown_thing", NO_SUCH_DEVICE.into())
+}
+
 fn change_error(error: ChangeError) -> CmdError {
     match error {
         ChangeError::BadRequest(text) => CmdError::bad_request(text),
@@ -61,12 +72,21 @@ impl Arranging {
             | "arrangement.use"
             | "arrangement.set"
             | "arrangement.profile" => match Change::asked(&cmd.verb, &cmd.args) {
+                Ok(Change {
+                    id,
+                    what: What::Place(at),
+                }) if self.pointer(&DeviceKey(id.0.clone())).is_some() => {
+                    self.device_placed(DeviceKey(id.0), at).await
+                }
                 Ok(change) => self.changed(&change, Asked::OnThePage).await,
                 Err(error) => Err(change_error(error)),
             },
             "arrangement.keep" => self.kept().await,
             "arrangement.revert" => self.reverted().await,
             "arrangement.choose" => self.choices_changed(&cmd.args).await,
+            "arrangement.device" => self.device_switched(&cmd.args).await,
+            "arrangement.display" => return self.display_switched(cmd),
+            "arrangement.pair_bluetooth" => self.bluetooth_paired(&cmd.args).await,
             "arrangement.answered" => self.answered(&cmd.args).await,
             "arrangement.profile.choose" => return self.choose_profile(cmd, chooser),
             verb => Err(CmdError::unknown(format!("no command {verb}"))),
@@ -106,6 +126,114 @@ impl Arranging {
         }
         self.publish();
         Ok(())
+    }
+
+    async fn device_placed(&mut self, key: DeviceKey, dropped_at: Point) -> Result<(), CmdError> {
+        let placed = self.placed_devices();
+        let size = placed
+            .iter()
+            .find(|device| device.key == key)
+            .map(|device| device.rect.size)
+            .ok_or_else(no_such_device)?;
+        let taken: Vec<Rect> = placed
+            .into_iter()
+            .filter(|device| device.key != key)
+            .map(|device| device.rect)
+            .collect();
+        let name = self
+            .pointer(&key)
+            .map(|pointer| pointer.name.clone())
+            .ok_or_else(no_such_device)?;
+        let anchor = anchoring::dropped_anchor(self.in_effect(), size, dropped_at, &taken)
+            .ok_or_else(|| CmdError::unavailable(NOTHING_LIT.into()))?;
+        let Some(remembered) = self.remembered.as_mut() else {
+            return Err(CmdError::unavailable(NOTHING_LIT.into()));
+        };
+        let pointer = remembered
+            .devices
+            .get(&key)
+            .is_none_or(|place| place.pointer);
+        remembered.devices.put_first(
+            key,
+            DevicePlace {
+                name,
+                anchor,
+                pointer,
+            },
+        );
+        let written = self.written().await;
+        self.publish();
+        written
+    }
+
+    async fn device_switched(&mut self, args: &Value) -> Result<(), CmdError> {
+        let key = args
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| DeviceKey(id.into()))
+            .ok_or_else(|| CmdError::bad_request("id: a device's id".into()))?;
+        let on = args
+            .get("pointer")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| CmdError::bad_request("pointer: true or false".into()))?;
+        let shown = self.placed_devices().iter().any(|device| device.key == key);
+        let place = self
+            .remembered
+            .as_mut()
+            .and_then(|remembered| remembered.devices.get_mut(&key))
+            .filter(|_| shown)
+            .ok_or_else(no_such_device)?;
+        place.pointer = on;
+        let written = self.written().await;
+        self.publish();
+        written
+    }
+
+    async fn bluetooth_paired(&mut self, args: &Value) -> Result<(), CmdError> {
+        let key = args
+            .get("id")
+            .and_then(Value::as_str)
+            .map(|id| DeviceKey(id.into()))
+            .ok_or_else(|| CmdError::bad_request("id: a device's id".into()))?;
+        let bluetooth = self
+            .pointer(&key)
+            .map(|pointer| pointer.bluetooth)
+            .ok_or_else(no_such_device)?;
+        let asked = pointers::pair_bluetooth(&key.0)
+            .await
+            .map_err(|error| CmdError::new("failed", error.to_string()))?;
+        if !asked {
+            return Err(CmdError::unavailable(CANNOT_PAIR.into()));
+        }
+        self.pair_asked.retain(|(asked, _)| *asked != key);
+        self.pair_asked.push((key, bluetooth));
+        self.publish();
+        Ok(())
+    }
+
+    fn display_switched(&self, cmd: Cmd) {
+        let key = cmd.args.get("id").and_then(Value::as_str);
+        let on = cmd.args.get("on").and_then(Value::as_bool);
+        let (Some(key), Some(on)) = (key, on) else {
+            return cmd.reply.err(CmdError::bad_request(
+                "id: a device's id, on: true or false".into(),
+            ));
+        };
+        let key = key.to_string();
+        if !self
+            .placed_devices()
+            .iter()
+            .any(|device| device.key.0 == key)
+        {
+            return cmd.reply.err(no_such_device());
+        }
+        self.ctx.spawn(async move {
+            let answer = pointers::set_display(&key, on)
+                .await
+                .map(|()| json!({}))
+                .map_err(|error| CmdError::new("failed", error.to_string()));
+            cmd.reply.send(answer);
+        });
     }
 
     async fn kept(&mut self) -> Result<(), CmdError> {

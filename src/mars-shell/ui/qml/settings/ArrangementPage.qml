@@ -8,6 +8,8 @@ Item {
     readonly property real inset: Math.round((width - contentWidth) / 2)
     readonly property var arrangement: arrangementTopic.data
     readonly property var things: arrangement.things ?? []
+    readonly property var devices: arrangement.devices ?? []
+    readonly property var device: devices.find(entry => entry.id === picked) ?? null
     readonly property var choices: arrangement.choices ?? ({})
     readonly property var trying: arrangement.trying ?? null
     readonly property var backlight: displayTopic.data.backlight ?? null
@@ -72,8 +74,9 @@ Item {
         height: Tokens.arrangementPicture
         visible: page.things.length > 0
         things: page.things
+        devices: page.devices
         wallpaper: wallpaperTopic.data
-        picked: page.thing ? page.thing.id : ""
+        picked: page.device ? page.device.id : page.thing ? page.thing.id : ""
         menu: rowMenu
         onChose: id => page.picked = id
         onPlaced: (id, at, settled) => page.call("arrangement.place", { id: id, x: at.x, y: at.y }, settled)
@@ -108,7 +111,15 @@ Item {
             visible: page.thing !== null
 
             Gap {}
+            DeviceSettings {
+                x: page.inset
+                width: page.contentWidth
+                visible: page.device !== null
+                thing: page.device ?? ({})
+                act: page.call
+            }
             ScreenSettings {
+                visible: page.device === null
                 x: page.inset
                 width: page.contentWidth
                 thing: page.thing ?? ({})

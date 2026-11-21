@@ -87,7 +87,7 @@ fn assert_display_followed(core: &Core, root: &Path, run: &Path) {
 
 fn next_osd(ui: &mut Client) -> (String, Value) {
     match next(ui, SHORT_WAIT) {
-        FromCore::Ev { ev, data } => (ev.into_owned(), data.into_owned()),
+        FromCore::Ev { ev, data, .. } => (ev.into_owned(), data.into_owned()),
         other => panic!("{other:?}"),
     }
 }

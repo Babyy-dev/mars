@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item, Table, TomlError, value};
 
+use super::device_places::{self, DeviceKey, Places};
 use super::geometry::Point;
 use super::identity::{ScreenId, SetKey};
 use super::layout::Layout;
@@ -13,6 +14,7 @@ const LATEST: &str = "latest";
 const CHOICES: &str = "choices";
 const LAYOUTS: &str = "layouts";
 const WAITING: &str = "waiting";
+const DEVICES: &str = "devices";
 const LID: &str = "lid";
 const NEW_SCREEN: &str = "new_screen";
 const REMEMBER: &str = "remember";
@@ -126,6 +128,7 @@ pub(super) struct Remembered {
     pub latest: Option<SetKey>,
     pub layouts: BTreeMap<SetKey, Layout>,
     pub waiting: BTreeMap<String, Screen>,
+    pub devices: Places,
 }
 
 impl Remembered {
@@ -177,6 +180,13 @@ pub(super) fn text_of(remembered: &Remembered) -> String {
             waiting.insert(connector, Item::Table(screen_table(screen)));
         }
         document.insert(WAITING, Item::Table(waiting));
+    }
+    if !remembered.devices.is_empty() {
+        let mut devices = implicit_table();
+        for (key, place) in remembered.devices.iter() {
+            devices.insert(&key.0, Item::Table(device_places::table_of(place)));
+        }
+        document.insert(DEVICES, Item::Table(devices));
     }
     document.to_string()
 }
@@ -247,6 +257,10 @@ pub(super) fn parsed(text: &str) -> Result<Remembered, TomlError> {
         .into_iter()
         .filter_map(|(connector, table)| Some((connector, screen_in(table)?)))
         .collect();
+    let devices = tables_in(DEVICES)
+        .into_iter()
+        .filter_map(|(key, table)| Some((DeviceKey(key), device_places::place_in(table)?)))
+        .collect();
     Ok(Remembered {
         choices,
         latest: document
@@ -255,6 +269,7 @@ pub(super) fn parsed(text: &str) -> Result<Remembered, TomlError> {
             .map(|set| SetKey(set.into())),
         layouts,
         waiting,
+        devices,
     })
 }
 
@@ -300,6 +315,7 @@ fn screen_in(table: &Table) -> Option<Screen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modules::arrangement::device_places::{Anchor, DevicePlace, Side};
     use crate::modules::arrangement::output::{Mode, Resolution};
 
     fn panel() -> Screen {
@@ -340,6 +356,18 @@ mod tests {
         monitor.profile = Some(PathBuf::from("/home/someone/dell.icc"));
         remembered.keep(&set, &layout);
         remembered.waiting.insert("DP-1".into(), monitor);
+        for (key, side) in [("tablet-key", Side::Right), ("phone-key", Side::Left)] {
+            let place = DevicePlace {
+                name: "A tablet".into(),
+                anchor: Anchor {
+                    beside: ScreenId("Samsung Display Corp. 0x4189".into()),
+                    side,
+                    along: -275,
+                },
+                pointer: side == Side::Right,
+            };
+            remembered.devices.put_last(DeviceKey(key.into()), place);
+        }
         let text = text_of(&remembered);
         assert_eq!(parsed(&text).unwrap(), remembered, "{text}");
         assert!(
@@ -347,6 +375,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("\n[choices]\nlid = \"sleep\"\n"), "{text}");
+        assert!(
+            text.contains("[devices.tablet-key]\nname = \"A tablet\"\nbeside = \"Samsung Display Corp. 0x4189\"\nside = \"right\"\nalong = -275\npointer = true\n\n[devices.phone-key]"),
+            "{text}"
+        );
         assert!(
             text.contains("[layouts.\"Samsung Display Corp. 0x4189\".\"Samsung Display Corp. 0x4189\"]\nconnector = \"eDP-1\"\nuse = \"main\"\n"),
             "{text}"

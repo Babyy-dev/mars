@@ -32,10 +32,11 @@ bool overlaps(const Box &a, const Box &b)
            && a.y < b.y + b.height - kOverlapSlack && b.y < a.y + a.height - kOverlapSlack;
 }
 
-bool vacant(const Box &place, const std::vector<Box> &others)
+bool vacant(const Box &place, const std::vector<Box> &others, const std::vector<Box> &avoiding)
 {
-    return std::none_of(others.begin(), others.end(),
-                        [&place](const Box &other) { return overlaps(place, other); });
+    const auto overlapsPlace = [&place](const Box &other) { return overlaps(place, other); };
+    return std::none_of(others.begin(), others.end(), overlapsPlace)
+           && std::none_of(avoiding.begin(), avoiding.end(), overlapsPlace);
 }
 
 Spot beside(const std::vector<Box> &others)
@@ -47,7 +48,8 @@ Spot beside(const std::vector<Box> &others)
     return {rightmost->x + rightmost->width, rightmost->y};
 }
 
-Spot nearestFree(double width, double height, Spot held, const std::vector<Box> &others)
+Spot nearestFree(double width, double height, Spot held, const std::vector<Box> &others,
+                 const std::vector<Box> &avoiding)
 {
     std::optional<Spot> best;
     double bestDistance = 0;
@@ -58,7 +60,7 @@ Spot nearestFree(double width, double height, Spot held, const std::vector<Box> 
                                            Spot{x, other.y + other.height},
                                            Spot{x, other.y - height}};
         for (const Spot &side : sides) {
-            if (!vacant({side.x, side.y, width, height}, others))
+            if (!vacant({side.x, side.y, width, height}, others, avoiding))
                 continue;
             const double distance = std::hypot(side.x - held.x, side.y - held.y);
             if (!best || distance < bestDistance) {
@@ -77,11 +79,12 @@ double whole(double v)
 
 }
 
-Spot landing(double width, double height, Spot held, const std::vector<Box> &others)
+Spot landing(double width, double height, Spot held, const std::vector<Box> &others,
+             const std::vector<Box> &avoiding)
 {
     if (others.empty())
         return {0, 0};
-    const Spot spot = nearestFree(width, height, held, others);
+    const Spot spot = nearestFree(width, height, held, others, avoiding);
     return {whole(spot.x), whole(spot.y)};
 }
 

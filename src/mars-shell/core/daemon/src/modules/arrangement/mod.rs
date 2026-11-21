@@ -1,3 +1,6 @@
+mod anchoring;
+#[cfg(test)]
+mod anchoring_tests;
 mod arranging;
 mod arrival;
 #[cfg(test)]
@@ -5,6 +8,9 @@ mod arrival_tests;
 mod change;
 mod commands;
 mod density;
+mod device_places;
+pub(in crate::modules) mod device_screen;
+mod devices;
 mod files;
 mod geometry;
 mod identity;
@@ -16,6 +22,7 @@ mod machine;
 mod monitors_lua;
 mod observed;
 mod output;
+mod pointers;
 mod rules;
 mod screen;
 mod smooth_at_login;
@@ -61,7 +68,8 @@ impl Module for Arrangement {
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
-            let mut arranging = Arranging::start(ctx.clone()).await?;
+            let (mut seen, place_rows) = pointers::follow(&ctx);
+            let mut arranging = Arranging::start(ctx.clone(), place_rows).await?;
             let (chooser, mut chosen) = mpsc::unbounded_channel();
             let mut events: Option<Events> = None;
             let mut line = Vec::new();
@@ -83,6 +91,7 @@ impl Module for Arrangement {
                     () = util::sleep_until(arranging.settle_at) => arranging.look().await,
                     () = util::sleep_until(trial_tick) => arranging.tick().await,
                     Some(answer) = chosen.recv() => arranging.profile_chosen(answer).await,
+                    Some(seen) = seen.recv() => arranging.seen(seen).await,
                     cmd = ctx.cmd() => arranging.command(cmd, &chooser).await,
                 }
             }

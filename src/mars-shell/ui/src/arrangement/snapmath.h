@@ -12,6 +12,7 @@ struct Box {
     double x, y, width, height;
 };
 
-Spot landing(double width, double height, Spot held, const std::vector<Box> &others);
+Spot landing(double width, double height, Spot held, const std::vector<Box> &others,
+             const std::vector<Box> &avoiding);
 
 }

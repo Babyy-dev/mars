@@ -11,6 +11,7 @@ use tokio::task;
 use tokio::time::Instant;
 
 use super::arrival;
+use super::device_places::DeviceKey;
 use super::files;
 use super::identity::{self, Connected, ScreenId};
 use super::layout::Layout;
@@ -19,6 +20,7 @@ use super::machine;
 use super::monitors_lua;
 use super::observed::observed;
 use super::output::{self, Output};
+use super::pointers::{Bluetooth, Display, PlaceRows, Pointer};
 use super::rules::{Lid, Purpose, WorkspaceOwners, rules_for};
 use super::smooth_at_login::SmoothAtLogin;
 use super::things::{self, Shown};
@@ -78,6 +80,10 @@ pub(super) struct Arranging {
     workspaces_in_effect: Option<WorkspaceOwners>,
     pub settle_at: Option<Instant>,
     pub reconnect_at: Option<Instant>,
+    pub pointers: Vec<Pointer>,
+    pub displays: Vec<Display>,
+    pub pair_asked: Vec<(DeviceKey, Bluetooth)>,
+    pub place_rows: PlaceRows,
 }
 
 pub(super) fn failed(error: &dyn std::fmt::Display) -> CmdError {
@@ -133,7 +139,7 @@ fn removed_if_present(path: &Path) -> io::Result<()> {
 }
 
 impl Arranging {
-    pub(super) async fn start(ctx: Ctx) -> anyhow::Result<Arranging> {
+    pub(super) async fn start(ctx: Ctx, place_rows: PlaceRows) -> anyhow::Result<Arranging> {
         let acting = ctx.acting().is_ok();
         let smooth_file = ctx.opts.dir.join(SMOOTH_FILE);
         let trying_marker = shell_runtime_dir(&ctx).join(TRYING_MARKER);
@@ -164,6 +170,10 @@ impl Arranging {
             workspaces_in_effect: None,
             settle_at: Some(Instant::now()),
             reconnect_at: Some(Instant::now()),
+            pointers: Vec::new(),
+            displays: Vec::new(),
+            pair_asked: Vec::new(),
+            place_rows,
         })
     }
 
@@ -174,11 +184,12 @@ impl Arranging {
             .map_or(&self.saved, |trial| &trial.tried)
     }
 
-    fn acting(&self) -> bool {
+    pub(super) fn acting(&self) -> bool {
         self.ctx.acting().is_ok()
     }
 
     pub(super) fn publish(&self) {
+        let placed = self.placed_devices();
         let choices = self
             .remembered
             .as_ref()
@@ -191,8 +202,10 @@ impl Arranging {
             mirroring: rules_for(self.in_effect(), Purpose::Now(self.lid)).mirroring(),
             seconds_left: self.trial.as_ref().map(|trial| trial.seconds_left),
             smooth: &self.smooth,
+            devices: self.devices_json(&placed),
         };
         self.ctx.state(things::TOPIC, things::state(&shown));
+        self.send_places(&placed);
     }
 
     pub(super) async fn followed(&mut self) -> Option<Events> {
@@ -258,6 +271,7 @@ impl Arranging {
         self.connected = connected;
         if arrived {
             self.arrived().await;
+            self.devices_seen().await;
         }
         self.publish();
     }

@@ -161,11 +161,16 @@ fn port_of(connector: &str) -> Option<&'static str> {
     reason = "a rounded diagonal under 2.5 m in inches"
 )]
 fn inches(output: &Output) -> Option<u32> {
+    believable_diagonal_mm(output).map(|diagonal_mm| (diagonal_mm / MM_PER_INCH).round() as u32)
+}
+
+#[must_use]
+pub(super) fn believable_diagonal_mm(output: &Output) -> Option<f64> {
     let diagonal_mm = f64::from(output.physical_width).hypot(f64::from(output.physical_height));
     let believable = output.physical_width > 0
         && output.physical_height > 0
         && diagonal_mm < BELIEVABLE_DIAGONAL_MM;
-    believable.then(|| (diagonal_mm / MM_PER_INCH).round() as u32)
+    believable.then_some(diagonal_mm)
 }
 
 #[must_use]

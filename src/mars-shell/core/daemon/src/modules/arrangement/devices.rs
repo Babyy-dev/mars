@@ -1,0 +1,183 @@
+use serde_json::Value;
+
+use super::anchoring::{self, Density, Placed, ShownDevice};
+use super::arranging::Arranging;
+use super::device_places::{DeviceKey, DevicePlace};
+use super::geometry::Rect;
+use super::identity;
+use super::pointers::{Display, PlaceRow, Pointer, Route, Seen};
+use super::things;
+
+fn shown_device(pointer: &Pointer) -> ShownDevice {
+    ShownDevice {
+        key: pointer.key.clone(),
+        logical: pointer.size,
+        physical: pointer.shape.physical,
+    }
+}
+
+impl Arranging {
+    fn place_of(&self, key: &DeviceKey) -> Option<&DevicePlace> {
+        self.remembered.as_ref()?.devices.get(key)
+    }
+
+    #[must_use]
+    pub(super) fn pointer(&self, key: &DeviceKey) -> Option<&Pointer> {
+        self.pointers.iter().find(|pointer| pointer.key == *key)
+    }
+
+    #[must_use]
+    pub(super) fn placed_devices(&self) -> Vec<Placed> {
+        let Some(remembered) = &self.remembered else {
+            return Vec::new();
+        };
+        let shown: Vec<ShownDevice> = self.pointers.iter().map(shown_device).collect();
+        anchoring::placed(
+            self.in_effect(),
+            &shown,
+            &remembered.devices,
+            &self.densities(),
+        )
+    }
+
+    fn densities(&self) -> Vec<Density> {
+        self.connected
+            .screens
+            .iter()
+            .filter_map(|(id, output)| {
+                let screen = self.in_effect().screens.get(id)?;
+                let size = screen.logical_size();
+                let diagonal_px = f64::from(size.width).hypot(f64::from(size.height));
+                Some(Density {
+                    screen: id.clone(),
+                    px_per_mm: diagonal_px / identity::believable_diagonal_mm(output)?,
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn devices_json(&self, placed: &[Placed]) -> Vec<Value> {
+        let mut by_key: Vec<&Placed> = placed.iter().collect();
+        by_key.sort_by(|a, b| a.key.cmp(&b.key));
+        by_key
+            .into_iter()
+            .filter_map(|device| {
+                let pointer = self.pointer(&device.key)?;
+                let place = self.place_of(&device.key)?;
+                let asked = self.pair_asked.iter().any(|(key, _)| *key == device.key);
+                Some(things::device(
+                    pointer,
+                    device,
+                    place,
+                    self.display(&device.key),
+                    asked,
+                ))
+            })
+            .collect()
+    }
+
+    #[must_use]
+    pub(super) fn display(&self, key: &DeviceKey) -> Option<&Display> {
+        self.displays.iter().find(|display| display.key == *key)
+    }
+
+    pub(super) async fn seen(&mut self, seen: Seen) {
+        match seen {
+            Seen::Pointers(pointers) => self.pointers_seen(pointers).await,
+            Seen::Displays(displays) => {
+                self.displays = displays;
+                self.publish();
+            }
+        }
+    }
+
+    async fn pointers_seen(&mut self, pointers: Vec<Pointer>) {
+        self.pointers = pointers;
+        let pointers = &self.pointers;
+        self.pair_asked.retain(|(key, bluetooth)| {
+            pointers.iter().any(|pointer| {
+                pointer.key == *key
+                    && pointer.bluetooth == *bluetooth
+                    && pointer.route == Route::NoInput
+            })
+        });
+        self.devices_seen().await;
+        self.publish();
+    }
+
+    pub(super) async fn devices_seen(&mut self) {
+        let shown: Vec<(ShownDevice, String)> = self
+            .pointers
+            .iter()
+            .map(|pointer| (shown_device(pointer), pointer.name.clone()))
+            .collect();
+        let mut changed = false;
+        for (device, name) in shown {
+            let key = device.key.clone();
+            let known = self
+                .remembered
+                .as_mut()
+                .and_then(|remembered| remembered.devices.get_mut(&key));
+            if let Some(place) = known {
+                if place.name != name {
+                    place.name = name;
+                    changed = true;
+                }
+                continue;
+            }
+            let taken: Vec<Rect> = self
+                .placed_devices()
+                .iter()
+                .map(|device| device.rect)
+                .collect();
+            let densities = self.densities();
+            let first = anchoring::first_anchor(self.in_effect(), &device, &taken, &densities);
+            let Some(anchor) = first else {
+                continue;
+            };
+            let Some(remembered) = self.remembered.as_mut() else {
+                return;
+            };
+            let place = DevicePlace {
+                name,
+                anchor,
+                pointer: true,
+            };
+            remembered.devices.put_last(key, place);
+            changed = true;
+        }
+        if changed
+            && self.acting()
+            && let Err(error) = self.written().await
+        {
+            log::warn!("arrangement: saving where the devices sit: {}", error.msg);
+        }
+    }
+
+    pub(super) fn send_places(&self, placed: &[Placed]) {
+        let rows: Vec<PlaceRow> = placed
+            .iter()
+            .filter(|device| {
+                self.place_of(&device.key)
+                    .is_some_and(|place| place.pointer)
+            })
+            .map(|device| {
+                let rect = device.rect;
+                (
+                    device.key.0.clone(),
+                    rect.at.x,
+                    rect.at.y,
+                    rect.size.width,
+                    rect.size.height,
+                )
+            })
+            .collect();
+        self.place_rows.send_if_modified(|sent| {
+            let modified = sent.as_ref() != Some(&rows);
+            if modified {
+                *sent = Some(rows);
+            }
+            modified
+        });
+    }
+}
