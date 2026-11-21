@@ -32,7 +32,9 @@ Memory (measured: speech to text ~1.0–1.3 GB, cleanup 2.3 GB; the GPU uses sys
   talks: recording starts at once).
 - Cleanup loads once a correction or a list word is heard (session.py), while the user
   talks, and goes after CLEANUP_IDLE without a dictation (it reloads in ~2 s). Only those
-  need it, and nothing is typed before its cleanup is back.
+  need it. A unit waits for a load under way only until key up: then whatever isn't
+  cleaned goes in with the rules alone ("not loaded" in the log), and the load goes on
+  for the next dictation. None starts below LOW.
 - Nothing asks for memory back (a game just fills RAM and the kernel starts compressing
   idle memory into swap, ours included), so the daemon watches how much is free and gets
   out of the way early: cleanup goes below LOW, everything below CRITICAL. Speech to text
@@ -119,8 +121,8 @@ class Models:
 
     def want_cleaner(self):
         """Start loading the cleanup model if it isn't loaded or loading (and the user wants
-        it). Doesn't wait."""
-        if not settings.get("cleanup"):
+        it, and there's room: not below LOW). Doesn't wait."""
+        if not settings.get("cleanup") or available() < LOW:
             return
         with self.lock:
             if self.cleaner_ready.is_set() or (self.cleaner_loading and self.cleaner_loading.is_alive()):
@@ -141,14 +143,19 @@ class Models:
         self.cleaner_ready.set()
         log(f"cleanup ready in {time.monotonic() - started:.1f} s")
 
-    def get_cleaner(self, timeout=60):
-        """The cleanup model, waiting for it to load if need be; None if it can't (or it's
-        turned off: the rules alone)."""
+    def get_cleaner(self, until=None):
+        """The cleanup model, or None (the rules alone): it's turned off, or not loaded.
+        Not loaded, it starts loading for next time (want_cleaner), and a load under way is
+        waited for only until `until` (an Event: key up) is set. Never waits without one."""
         if not settings.get("cleanup"):
             return None
         self.want_cleaner()
-        self.cleaner_ready.wait(timeout)
-        return self.cleaner
+        while until is not None and not until.is_set() and not self.cleaner_ready.is_set():
+            loading = self.cleaner_loading
+            if not (loading and loading.is_alive()):
+                break
+            self.cleaner_ready.wait(0.05)
+        return self.cleaner if self.cleaner_ready.is_set() else None
 
     def drop_cleaner(self, why):
         with self.lock:

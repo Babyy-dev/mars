@@ -20,7 +20,7 @@ import numpy as np
 
 from .asr import RATE
 from .cleanup import CORRECTION, clean, needs_model, strip_fillers
-from . import commands, snippets, words
+from . import commands, settings, snippets, words
 
 PASS_S = 0.7  # how often the audio is looked at while recording
 FRAME = RATE // 50  # 20 ms: the level is measured per frame
@@ -75,6 +75,7 @@ class Session:
         self.lock = threading.Lock()
         self.cleanups = queue.Queue()
         self.recording = True
+        self.ended = threading.Event()  # key up (or cancel): nothing waits for the cleanup model after
         self.passes = 0
         self.slowest = 0.0  # the longest pass, seconds: the live text lags by about this
         self.loop = threading.Thread(target=self._listen, daemon=True)
@@ -207,7 +208,9 @@ class Session:
             if snippet is not None:
                 text, how = snippet, "snippet"
             else:
-                text, how = clean(raw, self.models.get_cleaner)
+                text, how = clean(raw, lambda: self.models.get_cleaner(until=self.ended))
+                if how == "rules: no cleanup model" and settings.get("cleanup"):
+                    how = "not loaded"
                 text = words.apply(text)  # in case the cleanup respelled one
             with self.lock:
                 if unit.version == version:  # not joined with a later one meanwhile
@@ -254,6 +257,7 @@ class Session:
 
     def cancel(self):
         self.recording = False
+        self.ended.set()
         self.loop.join()
         self.rec.stop()
         self.cleanups.put(None)
@@ -263,6 +267,7 @@ class Session:
         """Stop recording and finish every unit; returns a line for the log. What's left
         to type is untyped() then."""
         self.recording = False
+        self.ended.set()
         self.loop.join()
         self.rec.stop()
         if not self.models.ready.wait(timeout=180):

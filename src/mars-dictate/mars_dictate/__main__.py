@@ -45,7 +45,7 @@ def files(paths, speed=3.0):
     from .session import Session
 
     asr, cleaner = load()
-    models = SimpleNamespace(asr=asr, get_cleaner=lambda: cleaner, ready=threading.Event(), error=None)
+    models = SimpleNamespace(asr=asr, get_cleaner=lambda until=None: cleaner, ready=threading.Event(), error=None)
     models.ready.set()
     for path in paths:
         audio = read_wav(path)
