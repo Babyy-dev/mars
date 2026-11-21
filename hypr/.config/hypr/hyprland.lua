@@ -31,6 +31,8 @@ source("autostart")
 
 -- experimental: windows dent where you click (src/mars-press)
 source("mars-press")
+-- tells the shell when a drag starts and ends, for the Devices shelf (src/mars-drag)
+source("mars-drag")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/mars-caret)

@@ -183,6 +183,8 @@ build() { # build "FAILURE MESSAGE" CMD...
 }
 # mars-press Hyprland plugin (experimental); must exist before the reload below
 build "mars-press failed to build" make -s -C src/mars-press install
+# mars-drag Hyprland plugin: drag and drop start/end on socket2; must exist before the reload below
+build "mars-drag failed to build" make -s -C src/mars-drag install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 build "mars-caret failed to build" make -s -C src/mars-caret install
 # mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share

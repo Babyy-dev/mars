@@ -16,6 +16,10 @@ gtk/.config/gtk-4.0/gtk.css
 src/mars-press/mars-press.so
 mars/.local/share/mars/plugins/mars-press.so
 
+# built by src/mars-drag/Makefile
+src/mars-drag/mars-drag.so
+mars/.local/share/mars/plugins/mars-drag.so
+
 # built by setup.sh (make -C src/mars-overview/capture)
 src/mars-overview/capture/build/
 

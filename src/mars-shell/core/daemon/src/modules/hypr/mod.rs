@@ -1,5 +1,6 @@
 mod bindings;
 mod commands;
+mod drag;
 mod gesture;
 #[cfg(test)]
 mod goldens;
@@ -23,6 +24,7 @@ use crate::module::Ctx;
 use crate::module::Module;
 use crate::util::lines::read_line;
 
+use drag::{Drag, DragEvent};
 pub(super) use key_combo::KeyCombo;
 pub(super) use socket::query;
 
@@ -79,6 +81,7 @@ impl Module for Hypr {
             ("hypr.monitors".into(), Kind::List),
             ("hypr.active".into(), Kind::State),
             ("hypr.bar/*".into(), Kind::List),
+            (drag::TOPIC.into(), Kind::State),
         ]
     }
 
@@ -122,12 +125,18 @@ impl Module for Hypr {
 struct Changed {
     layout: bool,
     active_window: bool,
+    drag_started: Option<DragEvent>,
+    drag_moved: Option<DragEvent>,
+    drag_ended: bool,
 }
 
 impl Changed {
     const EVERYTHING: Changed = Changed {
         layout: true,
         active_window: true,
+        drag_started: None,
+        drag_moved: None,
+        drag_ended: true,
     };
 
     fn add_event(&mut self, line: &[u8]) {
@@ -135,6 +144,15 @@ impl Changed {
         let name = str::from_utf8(name).unwrap_or("");
         self.layout |= LAYOUT_EVENTS.contains(&name);
         self.active_window |= ACTIVE_WINDOW_EVENTS.contains(&name);
+        match DragEvent::heard(line) {
+            Some(DragEvent::Ended) => self.drag_ended = true,
+            Some(moved @ DragEvent::Moved(_)) => self.drag_moved = Some(moved),
+            Some(started) => {
+                (self.drag_started, self.drag_moved, self.drag_ended) =
+                    (Some(started), None, false);
+            }
+            None => {}
+        }
     }
 }
 
@@ -143,6 +161,7 @@ struct Layout {
     workspaces: Value,
     monitors: Value,
     bars: BTreeSet<String>,
+    drag: Drag,
 }
 
 impl Layout {
@@ -196,6 +215,19 @@ impl Layout {
     }
 
     async fn refresh(&mut self, ctx: &Ctx, changed: Changed) {
+        let drag_before = self.drag;
+        for event in [changed.drag_started, changed.drag_moved]
+            .into_iter()
+            .flatten()
+        {
+            self.drag.follow(event);
+        }
+        if changed.drag_ended {
+            self.drag.follow(DragEvent::Ended);
+        }
+        if self.drag != drag_before || changed.drag_ended {
+            ctx.state(drag::TOPIC, self.drag.json());
+        }
         if changed.layout {
             match tokio::join!(query("workspaces"), query("monitors")) {
                 (Ok(workspaces), Ok(monitors)) => {

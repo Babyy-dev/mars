@@ -64,6 +64,15 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
 - Queries (`j/workspaces`, `j/monitors`, `j/activewindow`) go on `.socket.sock`, one connection
   per request, as hyprctl does. Events are the lines of `.socket2.sock`. Several readers are
   allowed, so a dev core reads beside the live shell.
+- `drag` (drag.rs) comes from the `mars-drag` plugin (`src/mars-drag`): `marsdrag>>start,<mimes>`,
+  `marsdrag>>move,<x>,<y>` (layout logical px, ~60 Hz, only during a drag; the shelf measures
+  proximity from it instead of an input zone that swallowed drops) and
+  `marsdrag>>end,dropped|cancelled` on `.socket2.sock`. The plugin sends only the offered
+  mime types, never the data, so "files" means a `text/uri-list` without `text/x-moz-url` (file
+  managers), "url" means `text/x-moz-url` (browsers' links and pictures); `link.send` still
+  checks each URL's scheme. The end keeps what the start offered (`image` is read by `link.send`
+  when the drop arrives, which may be after the end), and a start and end in the same batch of
+  lines are both applied.
 - A blocking query exists for threads of their own: the touchpad reader asks Hyprland's options
   and workspaces as a swipe begins, as the Python's reader thread does. Other modules use the
   async one (the launcher's windows and bindings).
