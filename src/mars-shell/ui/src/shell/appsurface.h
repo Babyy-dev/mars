@@ -1,20 +1,18 @@
 #pragma once
 
 #include <QObject>
-#include <QQmlListProperty>
 #include <QQmlParserStatus>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqmlregistration.h>
 
-class AppSurface : public QObject, public QQmlParserStatus
+#include "surfaceitems.h"
+
+class AppSurface : public SurfaceItems, public QQmlParserStatus
 {
     Q_OBJECT
     QML_ELEMENT
     Q_INTERFACES(QQmlParserStatus)
-    Q_CLASSINFO("DefaultProperty", "data")
-    Q_PROPERTY(QQmlListProperty<QObject> data READ data)
-    Q_PROPERTY(QQuickItem *contentItem READ contentItem CONSTANT)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
     Q_PROPERTY(QString title READ title WRITE setTitle NOTIFY titleChanged)
     Q_PROPERTY(int implicitWidth READ implicitWidth WRITE setImplicitWidth NOTIFY sizeChanged)
@@ -28,8 +26,6 @@ public:
     explicit AppSurface(QObject *parent = nullptr);
     ~AppSurface() override;
 
-    QQmlListProperty<QObject> data();
-    QQuickItem *contentItem() const { return m_content; }
     QString name() const { return m_name; }
     void setName(const QString &n);
     QString title() const { return m_title; }
@@ -63,16 +59,10 @@ protected:
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
-    static void dataAppend(QQmlListProperty<QObject> *, QObject *);
-    static qsizetype dataCount(QQmlListProperty<QObject> *);
-    static QObject *dataAt(QQmlListProperty<QObject> *, qsizetype);
-    static void dataClear(QQmlListProperty<QObject> *);
     void sync();
     void createWindow();
     void destroyWindow();
 
-    QQuickItem *m_content;
-    QList<QObject *> m_data;
     QString m_name, m_title;
     QSize m_size{800, 600};
     QSize m_last;

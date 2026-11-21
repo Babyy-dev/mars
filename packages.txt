@@ -63,7 +63,7 @@ bluez
 wireguard-tools nftables systemd-resolvconf
 # Copilot key -> F24, dictation's hold-to-talk key (root/etc/keyd)
 keyd
-# building src/* (mars-press, mars-caret, mars-overview capture; mars-lockcanvas builds hyprlock)
+# building src/* (mars-press, mars-caret, mars-overview capture)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with; SQLite, to read Zen's history and bookmarks

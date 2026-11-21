@@ -1,9 +1,0 @@
-[Unit]
-Description=Rebuild the canvas hyprlock when pacman updates hyprlock
-
-[Path]
-PathChanged=/usr/bin/hyprlock
-Unit=mars-lockcanvas.service
-
-[Install]
-WantedBy=default.target

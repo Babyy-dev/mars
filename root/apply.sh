@@ -152,7 +152,8 @@ if [ "$mode" = check ]; then
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
-    root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf; do
+    root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf \
+    root/etc/pam.d/*; do
     changed "$f" && pending+=("${f#root}")
   done
   camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
@@ -416,6 +417,10 @@ if [ -e $address_kept ]; then
   done
   [ $iwd = 1 ] && systemctl try-restart iwd
 fi
+# the lock screen's PAM service: read at each unlock, nothing to reload
+for src in root/etc/pam.d/*; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
 # hibernation: sleep.conf.d is read at each sleep, nothing to reload
 for src in root/etc/systemd/sleep.conf.d/*.conf; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}"

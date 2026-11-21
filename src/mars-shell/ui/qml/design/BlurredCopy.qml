@@ -8,6 +8,7 @@ Item {
     property real sigma: 15
     property real shrink: 0.25
     property bool hidesSource: true
+    readonly property alias texture: blurred
     readonly property size small: Qt.size(Math.max(1, Math.round(width * shrink)),
                                           Math.max(1, Math.round(height * shrink)))
 
@@ -40,6 +41,7 @@ Item {
     }
     Pass { id: down; source: acrossTexture; texelStep: Qt.size(0, 1 / copy.small.height) }
     ShaderEffectSource {
+        id: blurred
         anchors.fill: parent
         sourceItem: down
         hideSource: true

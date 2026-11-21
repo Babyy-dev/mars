@@ -100,6 +100,22 @@ QStringList Shell::outputs() const
     return names;
 }
 
+QString Shell::focusedOutput() const
+{
+    for (QScreen *screen : QGuiApplication::screens())
+        if (screen->name() == m_focusedOutput)
+            return m_focusedOutput;
+    return {};
+}
+
+void Shell::setFocusedOutput(const QString &output)
+{
+    if (output == m_focusedOutput)
+        return;
+    m_focusedOutput = output;
+    Q_EMIT focusedOutputChanged();
+}
+
 void Shell::screensChanged()
 {
     for (LayerSurface *surface : std::as_const(m_surfaces))

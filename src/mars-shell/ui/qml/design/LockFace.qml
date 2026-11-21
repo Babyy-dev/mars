@@ -1,0 +1,274 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: face
+
+    required property var wallpaper
+    property rect barTime
+    property real startAt: 0
+    property string busyText
+    property string failure
+    property bool checking: false
+    property bool takesTyping: false
+    property bool leaving: false
+    property bool music: false
+    default property alias musicSlot: musicHolder.data
+    readonly property alias coverValue: cover.value
+    readonly property alias coverTarget: cover.target
+    readonly property real amount: Math.min(1, Math.max(0, cover.value))
+    readonly property real opaqueAt: 0.6
+    readonly property real shown: Math.min(1, amount / opaqueAt)
+    readonly property real zoomMost: 0.04
+    readonly property real solidFade: 1.35
+    readonly property real copyFade: 0.05
+    readonly property real clockFadeFrom: 0.03
+    readonly property real clockFade: 0.1
+    readonly property real settledAt: 0.99
+    readonly property real shakeShare: 40
+    readonly property real dateAlpha: 0.72
+    readonly property real lineAlpha: 0.62
+    readonly property real liftDepth: 0.32
+    readonly property real failureAlpha: 0.86
+    readonly property real markGap: 0.5
+    readonly property size vignetteReach: Qt.size(1.2, 0.95)
+    readonly property point vignetteCenter: Qt.point(0.5, 0.46)
+    readonly property real vignetteClear: 0.36
+    readonly property real vignetteEdge: 0.62
+    readonly property real vignetteUpper: 0.26
+    readonly property real vignetteLower: 0.42
+    readonly property real riseFrom: height * Tokens.lockRiseShare
+    readonly property real dot: height * Tokens.lockDotShare
+    readonly property real shakeSpeed: dot * shakeShare
+    readonly property bool fromBar: barTime.width > 0
+    readonly property real barScale: fromBar ? barZero.tightBoundingRect.height / Math.max(1, clock.digitHeight) : 0.9
+    readonly property real flight: fromBar ? cover.value : 1
+    readonly property real clockScale: barScale + (1 - barScale) * flight
+    readonly property point clockHome: Qt.point((width - clock.implicitWidth) / 2,
+                                                height * Tokens.lockClockMiddle - clock.implicitHeight / 2)
+    readonly property point clockStart: fromBar
+        ? Qt.point(barTime.x + barTime.width / 2 - (clock.pad + (clock.implicitWidth - 2 * clock.pad) / 2) * barScale,
+                   barDigitTop - clock.pad * barScale)
+        : Qt.point(clockHome.x + clock.implicitWidth * (1 - barScale) / 2, clockHome.y + clock.implicitHeight * (1 - barScale) / 2)
+    readonly property real barDigitTop: barTime.y + (barTime.height - barMetrics.height) / 2 + barMetrics.ascent
+                                        - barZero.tightBoundingRect.height
+    readonly property point clockAt: Qt.point(clockStart.x + (clockHome.x - clockStart.x) * flight,
+                                              clockStart.y + (clockHome.y - clockStart.y) * flight)
+    readonly property real zoom: 1 + zoomMost * amount
+
+    signal entered(string secret)
+    signal covered()
+    signal uncovered()
+
+    function clear(): void { field.clear() }
+    function follow(progress: real): void { cover.jump(progress) }
+    function release(target: real, speed: real): void {
+        if (cover.value === target && speed === 0 && !cover.running) {
+            cover.jump(target)
+            arrived()
+            return
+        }
+        cover.target = target
+        cover.speed = speed
+    }
+    function arrived(): void {
+        if (cover.target >= 1)
+            covered()
+        else if (cover.target <= 0)
+            uncovered()
+    }
+    function shake(): void {
+        wobble.jump(0)
+        wobble.speed = shakeSpeed
+    }
+
+    Spring {
+        id: cover
+        feel: Feels.cover
+        value: face.startAt
+        target: face.startAt
+        onSettled: face.arrived()
+    }
+    Spring { id: wobble; feel: Feels.wobble }
+
+    FontMetrics { id: barMetrics; font: barCopy.font }
+    TextMetrics { id: barZero; font: barCopy.font; text: "0" }
+
+    LockBackdrop {
+        id: backdrop
+        anchors.fill: parent
+        wallpaper: face.wallpaper
+        zoom: face.zoom
+        opacity: face.shown
+    }
+
+    ShaderEffect {
+        anchors.fill: parent
+        opacity: face.shown
+        property size reach: face.vignetteReach
+        property point center: face.vignetteCenter
+        property real clear: face.vignetteClear
+        property real edge: face.vignetteEdge
+        property real upper: face.vignetteUpper
+        property real lower: face.vignetteLower
+        fragmentShader: "qrc:/shaders/vignette.frag.qsb"
+    }
+
+    component Extra: Item {
+        id: extra
+
+        required property real from
+        property bool wanted: true
+        readonly property bool present: wanted && face.coverTarget >= from && face.coverValue >= from
+
+        opacity: fade.value
+        transform: Translate { y: (1 - rise.value) * face.riseFrom }
+
+        Spring {
+            id: fade
+            feel: Feels.fade
+            value: extra.wanted && face.startAt >= extra.from ? 1 : 0
+            target: extra.present ? 1 : 0
+        }
+        Spring {
+            id: rise
+            feel: extra.present ? Feels.enter : Feels.leave
+            value: extra.wanted && face.startAt >= extra.from ? 1 : 0
+            target: extra.present ? 1 : 0
+        }
+    }
+
+    Extra {
+        from: Tokens.lockDateFrom
+        x: (face.width - width) / 2
+        y: face.height * Tokens.lockDateTop
+        width: date.implicitWidth
+        height: date.implicitHeight
+
+        Lift {
+            anchors.fill: parent
+            depth: face.liftDepth
+            Txt {
+                id: date
+                text: Clock.format("%A %-d %B", Clock.minute)
+                color: Theme.alpha("white", face.dateAlpha)
+                size: face.height * Tokens.lockDateShare
+            }
+        }
+    }
+
+    Txt {
+        id: barCopy
+        visible: face.fromBar && opacity > 0
+        x: face.clockAt.x + (face.barTime.x - face.clockStart.x) * face.clockScale / face.barScale
+        y: face.clockAt.y + (face.barTime.y - face.clockStart.y) * face.clockScale / face.barScale
+        height: face.barTime.height
+        transformOrigin: Item.TopLeft
+        scale: face.clockScale / face.barScale
+        opacity: Math.max(0, 1 - face.amount / face.copyFade)
+        size: Tokens.secondary
+        num: true
+        text: Clock.format("%H:%M", Clock.minute)
+    }
+
+    GlassClock {
+        id: clock
+        x: face.clockAt.x
+        y: face.clockAt.y
+        transformOrigin: Item.TopLeft
+        scale: face.clockScale
+        opacity: face.fromBar ? Math.min(1, Math.max(0, face.amount - face.clockFadeFrom) / face.clockFade) : face.shown
+        size: face.height * Tokens.lockClockShare
+        wall: backdrop.texture
+        morphs: face.coverValue > face.settledAt && face.coverTarget >= 1
+        solid: Math.max(0, 1 - face.amount * face.solidFade)
+        wallRect: Qt.rect(((x - face.width / 2) / face.zoom + face.width / 2) / face.width,
+                          ((y - face.height / 2) / face.zoom + face.height / 2) / face.height,
+                          implicitWidth * scale / face.zoom / face.width,
+                          implicitHeight * scale / face.zoom / face.height)
+    }
+
+    Extra {
+        from: Tokens.lockLineFrom
+        wanted: face.busyText !== ""
+        x: (face.width - width) / 2
+        y: face.height * Tokens.lockLineTop
+        width: line.implicitWidth
+        height: line.implicitHeight
+
+        Lift {
+            anchors.fill: parent
+            depth: face.liftDepth
+            Row {
+                id: line
+                opacity: face.lineAlpha
+                spacing: busy.font.pixelSize * face.markGap
+                Clawd {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: Math.round(busy.font.pixelSize)
+                    mode: "working"
+                    color: Tokens.clawdColour
+                }
+                Txt {
+                    id: busy
+                    text: face.busyText
+                    color: "white"
+                    size: face.height * Tokens.lockLineShare
+                }
+            }
+        }
+    }
+
+    Extra {
+        id: fieldSlot
+        from: Tokens.lockLineFrom
+        wanted: face.takesTyping && !face.leaving && (field.text !== "" || face.checking)
+        x: wobble.value
+        y: face.height * Tokens.lockFieldMiddle - height / 2
+        width: face.width
+        height: field.implicitHeight
+
+        LockField {
+            id: field
+            objectName: "lockField"
+            anchors.fill: parent
+            dot: face.dot
+            checking: face.checking
+            enabled: face.takesTyping
+            focus: face.takesTyping
+            onEntered: secret => face.entered(secret)
+        }
+    }
+
+    Extra {
+        from: Tokens.lockLineFrom
+        wanted: face.takesTyping && !face.leaving && face.failure !== ""
+        x: (face.width - width) / 2
+        y: face.height * Tokens.lockFailureTop
+        width: failureText.implicitWidth
+        height: failureText.implicitHeight
+
+        Lift {
+            anchors.fill: parent
+            Txt {
+                id: failureText
+                text: face.failure
+                color: Theme.alpha("white", face.failureAlpha)
+                size: face.height * Tokens.lockFailureShare
+                font.weight: Font.Medium
+            }
+        }
+    }
+
+    Extra {
+        from: Tokens.lockMusicFrom
+        wanted: face.music
+        width: face.width
+        height: face.height
+
+        Item {
+            id: musicHolder
+            anchors.fill: parent
+        }
+    }
+}

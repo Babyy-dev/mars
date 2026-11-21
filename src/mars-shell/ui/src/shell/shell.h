@@ -23,6 +23,7 @@ class Shell : public QObject
     Q_PROPERTY(QString pinnedOutput READ pinnedOutput CONSTANT)
     Q_PROPERTY(QString barOf READ barOf CONSTANT)
     Q_PROPERTY(QStringList outputs READ outputs NOTIFY outputsChanged)
+    Q_PROPERTY(QString focusedOutput READ focusedOutput WRITE setFocusedOutput NOTIFY focusedOutputChanged)
     Q_PROPERTY(QStringList shown READ shownList NOTIFY shownChanged)
     Q_PROPERTY(bool gallery READ gallery CONSTANT)
     Q_PROPERTY(bool trace READ trace CONSTANT)
@@ -49,6 +50,8 @@ public:
     Q_INVOKABLE int envInt(const QString &name, int fallback) const;
     Q_INVOKABLE double now() const;
     QStringList outputs() const;
+    QString focusedOutput() const;
+    void setFocusedOutput(const QString &output);
     QStringList shownList() const;
 
     Q_INVOKABLE void setShown(const QString &surface, bool on);
@@ -76,6 +79,7 @@ public:
 
 Q_SIGNALS:
     void outputsChanged();
+    void focusedOutputChanged();
     void shownChanged();
     void barVisibleChanged();
     void requested(const QString &verb, const QString &panel, const QStringList &args);
@@ -85,6 +89,7 @@ private:
     void screensChanged();
 
     Options m_options;
+    QString m_focusedOutput;
     QSet<QString> m_shown;
     QSet<LayerSurface *> m_surfaces;
     QHash<QString, QHash<QString, QPointer<QQuickItem>>> m_iconsByOutput;

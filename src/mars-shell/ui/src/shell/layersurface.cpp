@@ -67,10 +67,8 @@ void destroyEffect(ext_background_effect_surface_v1 *effect)
 }
 
 LayerSurface::LayerSurface(QObject *parent)
-    : QObject(parent)
-    , m_content(new QQuickItem)
+    : SurfaceItems(parent)
 {
-    m_content->setParent(this);
     Shell::instance()->addSurface(this);
 }
 
@@ -78,43 +76,12 @@ LayerSurface::~LayerSurface()
 {
     Shell::instance()->removeSurface(this);
     destroyWindow();
-    delete m_content;
-}
-
-QQmlListProperty<QObject> LayerSurface::data()
-{
-    return {this, nullptr, &LayerSurface::dataAppend, &LayerSurface::dataCount,
-            &LayerSurface::dataAt, &LayerSurface::dataClear};
-}
-
-void LayerSurface::dataAppend(QQmlListProperty<QObject> *list, QObject *object)
-{
-    auto *self = static_cast<LayerSurface *>(list->object);
-    self->m_data.append(object);
-    if (auto *item = qobject_cast<QQuickItem *>(object))
-        item->setParentItem(self->m_content);
-    object->setParent(self->m_content);
-}
-
-qsizetype LayerSurface::dataCount(QQmlListProperty<QObject> *list)
-{
-    return static_cast<LayerSurface *>(list->object)->m_data.size();
-}
-
-QObject *LayerSurface::dataAt(QQmlListProperty<QObject> *list, qsizetype i)
-{
-    return static_cast<LayerSurface *>(list->object)->m_data.value(i);
-}
-
-void LayerSurface::dataClear(QQmlListProperty<QObject> *list)
-{
-    static_cast<LayerSurface *>(list->object)->m_data.clear();
 }
 
 void LayerSurface::componentComplete()
 {
     m_complete = true;
-    m_content->setSize(QSizeF(width(), height()));
+    contentItem()->setSize(QSizeF(width(), height()));
     sync();
 }
 
@@ -191,7 +158,7 @@ void LayerSurface::setImplicitWidth(int w)
     if (m_window)
         m_window->resize(std::max(1, w), m_window->height());
     else
-        m_content->setWidth(width());
+        contentItem()->setWidth(width());
     Q_EMIT implicitSizeChanged();
     Q_EMIT sizeChanged();
 }
@@ -204,7 +171,7 @@ void LayerSurface::setImplicitHeight(int h)
     if (m_window)
         m_window->resize(m_window->width(), std::max(1, h));
     else
-        m_content->setHeight(height());
+        contentItem()->setHeight(height());
     Q_EMIT implicitSizeChanged();
     Q_EMIT sizeChanged();
 }
@@ -227,7 +194,10 @@ void LayerSurface::followOutput()
 
 QString LayerSurface::targetName() const
 {
-    return m_output.isEmpty() ? Shell::instance()->pinnedOutput() : m_output;
+    if (!m_output.isEmpty())
+        return m_output;
+    const QString pinned = Shell::instance()->pinnedOutput();
+    return pinned.isEmpty() ? Shell::instance()->focusedOutput() : pinned;
 }
 
 void LayerSurface::setShown(bool s)
@@ -370,19 +340,20 @@ void LayerSurface::createWindow()
                        | (m_inputTransparent ? Qt::WindowTransparentForInput : Qt::Widget));
     if (screen)
         m_window->setScreen(screen);
+    m_target = screen;
     m_screen = screen ? screen : QGuiApplication::primaryScreen();
     m_window->resize(std::max(1, m_size.width()), std::max(1, m_size.height()));
     m_layerWin = LayerShellQt::Window::get(m_window);
     configure();
 
-    m_content->setParentItem(m_window->contentItem());
-    m_content->setSize(m_window->size());
+    contentItem()->setParentItem(m_window->contentItem());
+    contentItem()->setSize(m_window->size());
     connect(m_window, &QWindow::widthChanged, this, [this](int w) {
-        m_content->setWidth(w);
+        contentItem()->setWidth(w);
         Q_EMIT sizeChanged();
     });
     connect(m_window, &QWindow::heightChanged, this, [this](int h) {
-        m_content->setHeight(h);
+        contentItem()->setHeight(h);
         Q_EMIT sizeChanged();
     });
     m_swapped = false;
@@ -422,13 +393,14 @@ void LayerSurface::destroyWindow()
         return;
     m_window->setVisible(false);
     surfaceDestroyed();
-    m_content->setParentItem(nullptr);
+    contentItem()->setParentItem(nullptr);
     QQuickWindow *window = std::exchange(m_window, nullptr);
     m_layerWin = nullptr;
     m_takingKeyboard = false;
     m_screen = nullptr;
+    m_target = nullptr;
     delete window;
-    m_content->setSize(QSizeF(width(), height()));
+    contentItem()->setSize(QSizeF(width(), height()));
     Shell::instance()->scheduleTrim();
     Q_EMIT windowChanged();
     Q_EMIT sizeChanged();
@@ -448,8 +420,8 @@ void LayerSurface::configure()
     m_layerWin->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivity(keyboard));
     m_layerWin->setActivateOnShow(false);
     m_layerWin->setCloseOnDismissed(false);
-    if (QScreen *screen = targetScreen())
-        m_layerWin->setScreen(screen);
+    if (m_target)
+        m_layerWin->setScreen(m_target);
     else
         m_layerWin->setWantsToBeOnActiveScreen(true);
 }

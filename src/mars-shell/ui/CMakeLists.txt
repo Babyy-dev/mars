@@ -13,7 +13,7 @@ if(CCACHE)
 endif()
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick ShaderTools WaylandClient)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Network Qml Quick ShaderTools WaylandClient WaylandClientPrivate)
 find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
@@ -62,14 +62,15 @@ qt_add_qml_module(mars-ui
         src/shell/instancelock.h src/shell/instancelock.cpp
         src/shell/hands.h src/shell/hands.cpp
         src/shell/measurementswitches.h src/shell/measurementswitches.cpp
+        src/shell/surfaceitems.h src/shell/surfaceitems.cpp
         src/shell/layersurface.h src/shell/layersurface.cpp
         src/shell/blurarea.h src/shell/blurarea.cpp
         src/shell/wayland.cpp
         src/shell/appsurface.h src/shell/appsurface.cpp
         src/shell/frametiming.h src/shell/frametiming.cpp
         src/shell/framepacer.h src/shell/framepacer.cpp
-        src/shell/offscreenscene.h src/shell/offscreenscene.cpp
-        src/shell/lockcanvas.h src/shell/lockcanvas.cpp
+        src/shell/sessionlock.h src/shell/sessionlock.cpp
+        src/shell/locksurface.h src/shell/locksurface.cpp
         src/motion/spring.h src/motion/spring.cpp src/motion/springmath.cpp
         src/design/theme.h src/design/theme.cpp
         src/design/wallclock.h src/design/wallclock.cpp
@@ -102,6 +103,7 @@ qt_add_qml_module(mars-ui
 )
 
 qt_add_resources(mars-ui "feels" PREFIX "/" FILES feels.json)
+qt_add_resources(mars-ui "fonts" PREFIX "/" FILES fonts/NunitoBlack-Digits.ttf)
 
 qt_add_shaders(mars-ui "shaders"
     PREFIX "/"
@@ -121,6 +123,8 @@ qt_add_shaders(mars-ui "shaders"
         shaders/wipe.frag
         shaders/coverwash.frag
         shaders/glass.frag
+        shaders/glassdigits.frag
+        shaders/vignette.frag
         shaders/spotlight.frag
         shaders/cornermarks.frag
         shaders/wash.frag
@@ -136,6 +140,7 @@ qt_generate_wayland_protocol_client_sources(mars-ui
     FILES
         ${WL_PROTOCOLS}/staging/ext-background-effect/ext-background-effect-v1.xml
         ${WL_PROTOCOLS}/stable/presentation-time/presentation-time.xml
+        ${WL_PROTOCOLS}/staging/ext-session-lock/ext-session-lock-v1.xml
 )
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
@@ -156,6 +161,6 @@ endforeach()
 target_include_directories(mars-ui PRIVATE src src/core src/shell src/motion src/design src/overview src/video src/arrangement)
 target_compile_definitions(mars-ui PRIVATE QT_NO_KEYWORDS MARS_UI_BUILD="${MARS_UI_BUILD}")
 target_link_libraries(mars-ui PRIVATE
-    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient
+    Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::WaylandClient Qt6::WaylandClientPrivate
     LayerShellQt::Interface PkgConfig::WAYLAND PkgConfig::CAPTURE PkgConfig::VIDEO)
 target_link_options(mars-ui PRIVATE -Wl,--export-dynamic-symbol=wl_proxy_get_listener)

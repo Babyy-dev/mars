@@ -1,0 +1,2 @@
+# the shell's own lock screen (mars-ui), as hyprlock's: password and faillock through login
+auth        include     login

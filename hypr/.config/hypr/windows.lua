@@ -32,6 +32,8 @@ hl.config({ layers = { allow_new_top_layers_over_existing_fullscreen = false } }
 hl.layer_rule({ match = { namespace = "mars-emoji-catcher" }, no_anim = true, order = 1 })
 hl.layer_rule({ match = { namespace = "mars-lens" }, no_anim = true })
 hl.layer_rule({ match = { namespace = "mars-overview" }, no_anim = true })
+-- the lock's veil must be whole on its first frame: unlocking shows it straight away
+hl.layer_rule({ match = { namespace = "mars-lockveil" }, no_anim = true })
 -- the shell's wallpaper crossfades on its own spring
 hl.layer_rule({ match = { namespace = "mars-wallpaper" }, no_anim = true })
 -- mars-shell's layers (its panels, the toasts, the lightbox, the frost under a sheet):

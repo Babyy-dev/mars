@@ -5,12 +5,13 @@
 #include <QMargins>
 #include <QObject>
 #include <QPointer>
-#include <QQmlListProperty>
 #include <QQmlParserStatus>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegion>
 #include <QtQml/qqmlregistration.h>
+
+#include "surfaceitems.h"
 
 class QQuickWindow;
 class QScreen;
@@ -19,14 +20,11 @@ namespace LayerShellQt { class Window; }
 struct ext_background_effect_surface_v1;
 struct wl_surface;
 
-class LayerSurface : public QObject, public QQmlParserStatus
+class LayerSurface : public SurfaceItems, public QQmlParserStatus
 {
     Q_OBJECT
     QML_ELEMENT
     Q_INTERFACES(QQmlParserStatus)
-    Q_CLASSINFO("DefaultProperty", "data")
-    Q_PROPERTY(QQmlListProperty<QObject> data READ data)
-    Q_PROPERTY(QQuickItem *contentItem READ contentItem CONSTANT)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY configChanged)
     Q_PROPERTY(Layer layer READ layer WRITE setLayer NOTIFY configChanged)
     Q_PROPERTY(int anchors READ anchors WRITE setAnchors NOTIFY configChanged)
@@ -59,8 +57,6 @@ public:
     explicit LayerSurface(QObject *parent = nullptr);
     ~LayerSurface() override;
 
-    QQmlListProperty<QObject> data();
-    QQuickItem *contentItem() const { return m_content; }
     QString name() const { return m_name; }
     void setName(const QString &n);
     Layer layer() const { return m_layer; }
@@ -119,10 +115,6 @@ Q_SIGNALS:
     void firstFrame();
 
 private:
-    static void dataAppend(QQmlListProperty<QObject> *, QObject *);
-    static qsizetype dataCount(QQmlListProperty<QObject> *);
-    static QObject *dataAt(QQmlListProperty<QObject> *, qsizetype);
-    static void dataClear(QQmlListProperty<QObject> *);
 
     QScreen *targetScreen() const;
     QString targetName() const;
@@ -142,8 +134,6 @@ private:
     void collectBlur();
     void keyboardArrived();
 
-    QQuickItem *m_content;
-    QList<QObject *> m_data;
     QString m_name, m_output;
     Layer m_layer = Overlay;
     int m_anchors = 0;
@@ -159,6 +149,7 @@ private:
     QQuickWindow *m_window = nullptr;
     LayerShellQt::Window *m_layerWin = nullptr;
     QPointer<QScreen> m_screen;
+    QPointer<QScreen> m_target;
     ext_background_effect_surface_v1 *m_effect = nullptr;
     QRegion m_blur;
     bool m_blurSent = false;

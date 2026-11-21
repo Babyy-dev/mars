@@ -5,7 +5,7 @@ Item {
     id: clock
 
     property bool iconShown: true
-    readonly property real inset: 6
+    readonly property real inset: Tokens.barClockInset
 
     width: clockRow.implicitWidth + 2 * inset
     height: Tokens.barModuleHeight
@@ -30,6 +30,7 @@ Item {
             size: Tokens.secondary
             num: true
             text: Clock.format("%H:%M", Clock.minute)
+            opacity: Shell.shown.indexOf("lockveil") >= 0 ? 0 : 1
         }
     }
     MouseArea {

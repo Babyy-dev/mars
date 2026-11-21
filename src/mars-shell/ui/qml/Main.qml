@@ -117,6 +117,10 @@ QtObject {
                     setupSlot.close()
             }
         },
+        Topic {
+            name: "hypr.monitors"
+            onListChanged: Shell.focusedOutput = list.find(monitor => monitor.focused)?.id ?? ""
+        },
         LockScreen {},
         Topic {
             name: "prompts"

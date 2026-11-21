@@ -7,51 +7,19 @@
 #include "shell.h"
 #include "spring.h"
 
-AppSurface::AppSurface(QObject *parent) : QObject(parent), m_content(new QQuickItem)
+AppSurface::AppSurface(QObject *parent) : SurfaceItems(parent)
 {
-    m_content->setParent(this);
 }
 
 AppSurface::~AppSurface()
 {
     destroyWindow();
-    delete m_content;
-}
-
-QQmlListProperty<QObject> AppSurface::data()
-{
-    return {this, nullptr, &AppSurface::dataAppend, &AppSurface::dataCount, &AppSurface::dataAt,
-            &AppSurface::dataClear};
-}
-
-void AppSurface::dataAppend(QQmlListProperty<QObject> *p, QObject *o)
-{
-    auto *self = static_cast<AppSurface *>(p->object);
-    self->m_data.append(o);
-    if (auto *item = qobject_cast<QQuickItem *>(o))
-        item->setParentItem(self->m_content);
-    o->setParent(self->m_content);
-}
-
-qsizetype AppSurface::dataCount(QQmlListProperty<QObject> *p)
-{
-    return static_cast<AppSurface *>(p->object)->m_data.size();
-}
-
-QObject *AppSurface::dataAt(QQmlListProperty<QObject> *p, qsizetype i)
-{
-    return static_cast<AppSurface *>(p->object)->m_data.value(i);
-}
-
-void AppSurface::dataClear(QQmlListProperty<QObject> *p)
-{
-    static_cast<AppSurface *>(p->object)->m_data.clear();
 }
 
 void AppSurface::componentComplete()
 {
     m_complete = true;
-    m_content->setSize(QSizeF(width(), height()));
+    contentItem()->setSize(QSizeF(width(), height()));
     sync();
 }
 
@@ -81,7 +49,7 @@ void AppSurface::setImplicitWidth(int w)
         return;
     m_size.setWidth(w);
     if (!m_window)
-        m_content->setWidth(width());
+        contentItem()->setWidth(width());
     Q_EMIT sizeChanged();
 }
 
@@ -91,7 +59,7 @@ void AppSurface::setImplicitHeight(int h)
         return;
     m_size.setHeight(h);
     if (!m_window)
-        m_content->setHeight(height());
+        contentItem()->setHeight(height());
     Q_EMIT sizeChanged();
 }
 
@@ -155,14 +123,14 @@ void AppSurface::createWindow()
     m_window->setColor(Qt::transparent);
     m_window->resize(m_last.isValid() ? m_last : m_size);
     m_window->installEventFilter(this);
-    m_content->setParentItem(m_window->contentItem());
-    m_content->setSize(m_window->size());
+    contentItem()->setParentItem(m_window->contentItem());
+    contentItem()->setSize(m_window->size());
     connect(m_window, &QWindow::widthChanged, this, [this](int w) {
-        m_content->setWidth(w);
+        contentItem()->setWidth(w);
         Q_EMIT sizeChanged();
     });
     connect(m_window, &QWindow::heightChanged, this, [this](int h) {
-        m_content->setHeight(h);
+        contentItem()->setHeight(h);
         Q_EMIT sizeChanged();
     });
     connect(m_window, &QWindow::activeChanged, this, &AppSurface::activeChanged);
@@ -179,10 +147,10 @@ void AppSurface::destroyWindow()
     m_last = m_window->size();
     m_window->removeEventFilter(this);
     m_window->setVisible(false);
-    m_content->setParentItem(nullptr);
+    contentItem()->setParentItem(nullptr);
     QQuickWindow *w = std::exchange(m_window, nullptr);
     delete w;
-    m_content->setSize(QSizeF(width(), height()));
+    contentItem()->setSize(QSizeF(width(), height()));
     Shell::instance()->scheduleTrim();
     Q_EMIT windowChanged();
     Q_EMIT sizeChanged();

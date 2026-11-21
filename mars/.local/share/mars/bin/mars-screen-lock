@@ -1,13 +1,26 @@
 #!/bin/sh
+# mars-screen-lock [now]: lock the screen. mars-ui draws the lock: the bar's clock grows into
+# it, or with "now" it is there at once (hypridle's idle and sleep locks: nobody watches, and
+# sleep waits for the lock). hyprlock when the ui isn't running or hasn't locked in time.
 XDG_CONFIG_HOME="$HOME/.config"
+here=$(dirname "$(readlink -f "$0")")
+ctl=$HOME/.local/bin/mars-core-ctl
 pidof hyprlock >/dev/null && exit 0
-# hyprlock's output, for when a lock doesn't happen: callers like mars-fn-keys discard it
-log=${XDG_RUNTIME_DIR:-/tmp}/mars-screen-lock.log
-# hyprlock with the canvas widget (src/mars-lockcanvas) if it's built and starts;
-# otherwise the system's (it skips the canvas blocks in hyprlock.conf, nothing else)
-own=$HOME/.local/share/mars/plugins/hyprlock/hyprlock
-if [ -x "$own" ] && "$own" --version >/dev/null 2>&1; then
-    "$own" >"$log" 2>&1 &
-else
-    hyprlock >"$log" 2>&1 &
+
+locked() { "$ctl" snap session 2>/dev/null | grep -q '"compositor_locked":true'; }
+
+hyprlock_now() {
+    # hyprlock's output, for when a lock doesn't happen: callers like mars-fn-keys discard it
+    hyprlock >"${XDG_RUNTIME_DIR:-/tmp}/mars-screen-lock.log" 2>&1 &
+}
+
+locked && exit 0
+if "$here/mars-shell-switch" is new && systemctl --user -q is-active mars-ui.service \
+    && "$HOME/.local/bin/mars-shell-send" open lock ${1:+"$1"} 2>/dev/null; then
+    # the drawn-in lock takes about a second, the one at once a few frames
+    for _ in $(seq 30); do
+        locked && exit 0
+        sleep 0.1
+    done
 fi
+hyprlock_now

@@ -143,26 +143,27 @@ the component cache after 150 ms and builds a fresh Main; when that fails the er
 close, the bar is rebuilt). A new .qml file needs a restart (the mirror is built at start). C++ singletons and Tokens/Tip keep their instance until a restart.
 Each reload logs `qml: reloaded after <file>`.
 
-## The lock screen's canvas (LockCanvas, OffscreenScene)
+## Our own lock (SessionLock, LockSurface)
 
-- hyprlock is still the locker. Our build of it (src/mars-lockcanvas) has a `canvas` widget that
-  shows frames another program draws; hyprlock.conf points it at `~/.cache/mars-media/lock.sock`
-  (hyprlock.conf can't say `$XDG_RUNTIME_DIR`). The protocol, a line each way: hyprlock says
-  `hello W H`, `done OFFSET` (a frame shown, its half of the buffer free again) and
-  `down|move|up X Y`; we say `buffer PATH` once, then `frame OFFSET W H STRIDE`. Frames are cairo
-  ARGB32 (premultiplied, BGRA in memory), two of them in a file in `$XDG_RUNTIME_DIR`.
-- hyprlock connects only while locked, so `connected` is "locked" for the Now Bar, and the ui
-  marks `lock` shown for that time (core then looks lyrics up, samples the position, runs cava).
-- hyprlock makes a canvas per output, headless ones too: the first connection keeps the Now Bar
-  and later ones are turned away until it hangs up (MSG_PEEK finds a hang-up not yet handled).
-  Taking the newest instead made them knock each other off in a loop (millions a minute in the
-  Python, 2026-11-11); hyprlock waits a second before asking again.
-- The Now Bar's item is drawn by a QQuickRenderControl window of its own (OffscreenScene) into
-  an RHI texture and read back each frame: no surface, no output, on the gui thread. The window
-  exists only while hyprlock is connected; the item is kept, hidden, between locks. Springs and
-  animations tick on its afterAnimating as on any window. Frames are drawn only when the scene
-  changed, and wait for a free half of the buffer, as lock.py did. They are paced as lock.py's:
-  60 a second while a `Spring` moves or a finger is down, else 20 (the wave's envelopes and
-  ticker, the playhead's animation). At 60 the open, playing card cost about 9.5% CPU.
-- The dev profile serves a canvas only when `MARS_MEDIA_LOCK_SOCKET` names a socket (the live
-  shell owns the real one); a fake hyprlock is a few lines of Python over that socket.
+- ext-session-lock-v1 through QtWaylandClient's private shell-integration API: a
+  `QWaylandShellIntegrationTemplate` for the manager, a `QWaylandShellSurface` that asks
+  `get_lock_surface(surface, output)`, acks each configure, sizes the window from it
+  (`resizeFromApplyConfigure`) and reports itself exposed only after the first one. The window
+  is created, given the integration (`QWaylandWindow::setShellIntegration`), then shown: the
+  shell surface is made at show. `commitSurfaceRole` is false: the compositor configures a lock
+  surface without a commit.
+- One `LockSurface` per output, each its own QQuickWindow, made when the lock is asked for and
+  deleted after unlock. A lock surface can be added while locked (a plugged-in screen). The
+  window takes the screen's whole geometry, not only its size: at (0,0) Qt files it under the
+  screen holding that point whatever `setScreen` said, and the lock surface is then asked for
+  on that output (seen: a plugged-in screen showed the "lock surface missing" picture).
+- Hyprland 0.57 (measured in a nested Hyprland, 2026-11-20): until our surfaces have drawn on
+  every output it keeps drawing the desktop and its layers, then sends `locked` and draws only
+  the lock (black under it). So whatever was on screen stays until our first frame: no black
+  frame. A lock that draws nothing for `misc:lockdead_screen_delay` (1 s) gets the red "lock
+  died" screen at the next redraw. After `unlock_and_destroy` the next frame is the desktop with
+  every layer that has a buffer, an overlay mapped while locked included.
+- If the ui dies while locked the session stays locked (the lock-died screen). A new lock is
+  refused unless `misc:allow_session_lock_restore` is on (hypr's looknfeel.lua); with it, the
+  next locker takes over, even from one still alive. A ui that starts while the compositor is
+  locked (`session.compositor_locked`) locks at once (qml/lock).

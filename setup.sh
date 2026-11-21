@@ -192,11 +192,8 @@ build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
 build "mars-nightlight failed to build" make -s -C src/mars-nightlight install
 # mars-camera: the camera every app sees, on only while one reads it
 build "mars-camera failed to build" make -s -C src/mars-camera install
-# hyprlock with a canvas widget, for the lock screen's animated Now Bar; mars-lockcanvas.path
-# rebuilds it whenever pacman updates hyprlock (it falls back to the stock one meanwhile).
-# A whole hyprlock build when the version changed, and nothing waits for it: detached, and
-# it reports its own failures.
-setsid -f src/mars-lockcanvas/build.sh >/dev/null 2>&1 </dev/null
+# the canvas hyprlock build, gone now that mars-ui draws the lock (stock hyprlock is the fallback)
+rm -rf ~/.local/share/mars/plugins/hyprlock "${XDG_CACHE_HOME:-$HOME/.cache}/mars-lockcanvas"
 # Dictation: its venv and ~5 GB of models the first time (minutes), then one GPU compile;
 # a second when nothing changed. Detached; it reports its own failures and says when it's
 # ready, then starts mars-dictate.service.
@@ -354,7 +351,7 @@ systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.serv
 # (mars-dictate.service waits for its install.sh to finish: it starts it then; the power
 # and VPN daemons run only with the legacy shell, as mars-core does their work)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-fn-keys.service mars-lockcanvas.path mars-vpn-daemon.service mars-core.service \
+  mars-fn-keys.service mars-vpn-daemon.service mars-core.service \
   mars-ui.service mars-legacy.service mars-swaybg.service mars-dictate.service
 # the night light reads its schedule again on SIGHUP
 changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight

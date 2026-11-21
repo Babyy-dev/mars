@@ -1,0 +1,48 @@
+# lock: our own lock screen
+
+`LockScreen` holds the ext-session-lock (`SessionLock`, `src/shell/CONTEXT.md`) and the core
+checks the password and finger (`core/daemon/src/modules/lock/CONTEXT.md`). The look is
+`LockFace` (`qml/design/CONTEXT.md`).
+
+## Veils: the motion around the lock
+
+A lock surface hides the desktop from its first frame (Hyprland draws black under it), so the
+way in and out can't be drawn on it. Both go on veils: one `lockveil` overlay layer per output,
+input-transparent, with the same `LockFace` and no field. The faces live all the time (the
+wallpaper decoded, as the lock surfaces' are) and only their windows come and go: a fresh face
+draws its first frames without the wallpaper. Where the bar's time is gets read each time a
+veil shows (the bar registers its icons after the faces are made). Hyprland must not animate the layer
+(`no_anim` in hypr's windows.lua): unlocking shows the veil on its first frame.
+
+- In: a veil starts at `cover` 0 (the bar's time where it is) and goes to 1, on a spring
+  (`open lock`, started once every veil has drawn a frame, or it would jump) or under four
+  fingers. Only once it has settled at 1, identical to a lock surface
+  at rest, does `SessionLock.lock()` run; Hyprland keeps drawing the veil until our lock surfaces
+  have drawn, then the lock. At `Locked` the veils go. A refused lock takes the veil back off.
+- Out: an accepted password or finger maps veils at 1 behind the lock and waits for each to swap
+  a frame, then unlocks: the next frame Hyprland draws is the veil, and it springs to 0, the
+  clock landing on the bar's time, which stays hidden while any veil is up (`Shell.shown` has
+  `lockveil`).
+- The veil's springs only start after the unlock: a window under the lock gets no frames, and a
+  spring on a window that doesn't present jumps to its end.
+- The gap between "looks locked" and "is locked" is the settle of the spring (~0.3 s after the
+  backdrop is opaque). Sleep and idle locks must not wait for it (not built yet).
+
+## SUPER + four fingers down
+
+`gesture.rise` with `super` (core reads the keyboards' held keys when a swipe begins) and four
+fingers going down. The first move seen stands for the begin (the stream keeps only the latest).
+`cover` follows 1:1 over `lockTravelMm` (36 mm), stretching past 1 (`Elastic`'s formula); a
+veil already moving is caught where it is. Let go: a flick down past `lockFlickMmS` locks, a
+flick up cancels, otherwise past half locks; the finger's speed goes on into `COVER`. The
+overview ignores SUPER swipes down.
+While the session is locked the overview takes no swipes (the core reads the touchpad and
+doesn't know about the lock). Hyprland's own gestures still run under the lock, unseen.
+
+## Locking at once
+
+`open lock now` (`mars-screen-lock now`: hypridle's idle and sleep locks) skips the veils:
+nobody is watching, and sleep waits for `locked`. When the compositor turns locked while we
+don't hold the lock (a ui started after a crash or a deploy while locked, or hyprlock taking
+over a ui that didn't answer), we lock at once and take it over (`allow_session_lock_restore`).
+Only the change to locked counts: right after our unlock the topic still says locked.
