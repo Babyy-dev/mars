@@ -44,6 +44,7 @@ struct monitor {
 	bool stopping;
 	struct timespec started;
 	bool app_wanted;
+	bool switched_off;
 	bool streaming_frames;
 	enum timer_purpose timer_purpose;
 	char source[SOURCE_NAME_SIZE];
@@ -55,7 +56,7 @@ struct monitor {
 
 static bool wanted(const struct monitor *m)
 {
-	return m->app_wanted || m->holder_count > 0;
+	return !m->switched_off && (m->app_wanted || m->holder_count > 0);
 }
 
 static void runtime_path(const struct monitor *m, const char *name, char *path, size_t size)
@@ -72,8 +73,9 @@ static void write_state(const struct monitor *m)
 	if (!file)
 		return;
 	bool on = m->stream > 0;
-	fprintf(file, "on = %d\nstream = %d\nsource = %s\npreview = %d\n", on, on ? m->stream : 0,
-		on && m->source[0] ? m->source : "none", m->holder_count > 0);
+	fprintf(file, "on = %d\nstream = %d\nsource = %s\npreview = %d\nswitched_off = %d\n", on,
+		on ? m->stream : 0, on && m->source[0] ? m->source : "none", m->holder_count > 0,
+		m->switched_off);
 	if (fclose(file) == 0)
 		rename(temporary, path);
 }
@@ -246,6 +248,19 @@ static void close_ready(struct monitor *m)
 	}
 }
 
+static void feed_black_while_switched_off(struct monitor *m)
+{
+	if (m->stream > 0)
+		return;
+	bool feeding = m->switched_off && m->app_wanted;
+	if (feeding && m->timer_purpose != TIMER_BLACK) {
+		write_black(m);
+		arm_timer(m, TIMER_BLACK, BLACK_INTERVAL_MS, BLACK_INTERVAL_MS);
+	} else if (!feeding && m->timer_purpose == TIMER_BLACK) {
+		disarm_timer(m);
+	}
+}
+
 static void follow_wanted(struct monitor *m)
 {
 	if (wanted(m)) {
@@ -253,9 +268,29 @@ static void follow_wanted(struct monitor *m)
 			disarm_timer(m);
 		if (m->stream <= 0 && m->timer_purpose != TIMER_RESTART)
 			start_stream(m);
+	} else if (m->stream > 0 && m->switched_off) {
+		if (!m->stopping)
+			stop_stream(m);
 	} else if (m->stream > 0 && m->timer_purpose != TIMER_STOP) {
 		arm_timer(m, TIMER_STOP, STOP_GRACE_MS, 0);
 	}
+	feed_black_while_switched_off(m);
+}
+
+static void read_switch(struct monitor *m)
+{
+	char path[4200];
+	runtime_path(m, CAMERA_SWITCHED_OFF_FILE, path, sizeof(path));
+	bool switched_off = access(path, F_OK) == 0;
+	if (switched_off == m->switched_off)
+		return;
+	m->switched_off = switched_off;
+	if (!switched_off && m->timer_purpose == TIMER_RESTART)
+		disarm_timer(m);
+	printf("mars-camera: switched %s\n", switched_off ? "off" : "back on");
+	fflush(stdout);
+	write_state(m);
+	follow_wanted(m);
 }
 
 static void on_usage(struct monitor *m)
@@ -345,6 +380,10 @@ static bool on_signal(struct monitor *m)
 	struct signalfd_siginfo info;
 	if (read(m->signals, &info, sizeof(info)) != sizeof(info))
 		return true;
+	if (info.ssi_signo == SIGUSR1) {
+		read_switch(m);
+		return true;
+	}
 	if (info.ssi_signo != SIGCHLD)
 		return false;
 	int status;
@@ -355,14 +394,17 @@ static bool on_signal(struct monitor *m)
 		bool stopped = m->stopping;
 		m->stream = 0;
 		m->stopping = false;
+		m->streaming_frames = false;
 		close_ready(m);
 		if (m->timer_purpose == TIMER_BLACK || m->timer_purpose == TIMER_STOP)
 			disarm_timer(m);
 		write_state(m);
 		printf("mars-camera: camera off\n");
 		fflush(stdout);
-		if (!wanted(m))
+		if (!wanted(m)) {
+			feed_black_while_switched_off(m);
 			continue;
+		}
 		write_black(m);
 		bool now = stopped || (WIFEXITED(status) && WEXITSTATUS(status) == EXIT_RESTART_NOW);
 		if (now)
@@ -428,6 +470,7 @@ int main(void)
 	sigaddset(&mask, SIGCHLD);
 	sigaddset(&mask, SIGTERM);
 	sigaddset(&mask, SIGINT);
+	sigaddset(&mask, SIGUSR1);
 	sigprocmask(SIG_BLOCK, &mask, NULL);
 	m.signals = signalfd(-1, &mask, SFD_CLOEXEC);
 	m.timer = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
@@ -438,6 +481,7 @@ int main(void)
 	write_state(&m);
 	printf("mars-camera: watching %s\n", device_path);
 	fflush(stdout);
+	read_switch(&m);
 
 	for (;;) {
 		struct pollfd fds[POLL_HOLDERS + MOST_HOLDERS] = {

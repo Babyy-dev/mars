@@ -23,6 +23,8 @@ enum Verb {
     Save,
     Forget,
     Arrange,
+    Snap,
+    Record,
 }
 
 impl Verb {
@@ -33,6 +35,8 @@ impl Verb {
             "camera.save" => Verb::Save,
             "camera.forget" => Verb::Forget,
             "camera.arrange" => Verb::Arrange,
+            "camera.snap" => Verb::Snap,
+            "camera.record" => Verb::Record,
             _ => return None,
         })
     }
@@ -109,25 +113,26 @@ fn changed_fps(picture: &mut Picture, fps: &Value) -> Result<(), CmdError> {
 
 impl Runner {
     pub(super) async fn command(&mut self, cmd: Cmd) {
-        let answer = match self.writes(&cmd) {
-            Ok(writes) => self.written(writes).await,
-            Err(error) => Err(error),
-        };
-        cmd.reply.send(answer.map(|()| json!({})));
+        let answer = self.answer(&cmd).await;
+        cmd.reply.send(answer);
     }
 
-    fn writes(&self, cmd: &Cmd) -> Result<Vec<TableWrite>, CmdError> {
+    async fn answer(&mut self, cmd: &Cmd) -> Result<Value, CmdError> {
         let verb = Verb::named(&cmd.verb)
             .ok_or_else(|| CmdError::unknown(format!("no command {}", cmd.verb)))?;
         self.ctx.acting()?;
         let args = &cmd.args;
-        match verb {
+        let writes = match verb {
+            Verb::Snap => return self.snapped().await,
+            Verb::Record => return self.recorded(args).await,
             Verb::Set => self.set(args),
             Verb::Preset => self.preset(args),
             Verb::Save => self.save(args),
             Verb::Forget => self.forget(args),
             Verb::Arrange => self.arrange(args),
-        }
+        }?;
+        self.written(writes).await?;
+        Ok(json!({}))
     }
 
     fn set(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {

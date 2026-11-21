@@ -21,7 +21,8 @@ fn device_number(name: &str) -> Option<u32> {
     name.strip_prefix(VIDEO_PREFIX)?.parse().ok()
 }
 
-fn loopback_device(root: &Path) -> Option<PathBuf> {
+#[must_use]
+pub(super) fn loopback_device(root: &Path) -> Option<PathBuf> {
     let first = fs::read_dir(root.join(VIDEO_DEVICES))
         .ok()?
         .flatten()
@@ -63,7 +64,7 @@ fn holds(process: &Path, device: &Path) -> bool {
 }
 
 #[must_use]
-pub(super) fn holders(root: &Path) -> Vec<Holder> {
+pub(super) fn holders(root: &Path, own_capture: Option<u32>) -> Vec<Holder> {
     let Some(device) = loopback_device(root) else {
         return Vec::new();
     };
@@ -76,6 +77,9 @@ pub(super) fn holders(root: &Path) -> Vec<Holder> {
         let Ok(pid) = process.file_name().to_string_lossy().parse::<u32>() else {
             continue;
         };
+        if Some(pid) == own_capture {
+            continue;
+        }
         let folder = process.path();
         let Ok(program) = fs::read_to_string(folder.join("comm")) else {
             continue;
@@ -167,7 +171,8 @@ mod tests {
         add_process(&root, 601, 600, "mars-camera-str", Some("/dev/video3"));
         add_process(&root, 700, 1, "ffmpeg", Some("/dev/video3"));
         add_process(&root, 800, 1, "obs", Some("/dev/video12"));
-        let mut found = holders(&root);
+        add_process(&root, 900, 1, "gst-launch-1.0", Some("/dev/video3"));
+        let mut found = holders(&root, Some(900));
         found.sort_by_key(|holder| holder.lineage[0]);
         let windows = [json!({"pid": 500, "class": "no-such-app-anywhere"})];
         assert_eq!(

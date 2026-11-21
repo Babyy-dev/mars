@@ -367,8 +367,13 @@ fi
 systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
     mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
     mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
-# the camera (src/mars-camera) replaces the Galaxy Book fixes project's camera-relay
-systemctl --user disable --now camera-relay.service 2>/dev/null
+# the camera (src/mars-camera) replaces the Galaxy Book fixes project's camera-relay, whose
+# unit outlived its program: started, it fails over and over
+if [ -e ~/.config/systemd/user/camera-relay.service ]; then
+  systemctl --user disable --now camera-relay.service 2>/dev/null
+  rm -f ~/.config/systemd/user/camera-relay.service
+  systemctl --user daemon-reload
+fi
 systemctl --user enable --now mars-camera.service
 # WirePlumber reads its rules at start: which cameras apps are offered (50-mars-camera.conf)
 changed wireplumber-conf ~/.config/wireplumber && systemctl --user restart wireplumber.service

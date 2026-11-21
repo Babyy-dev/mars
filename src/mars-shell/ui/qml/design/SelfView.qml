@@ -10,9 +10,12 @@ Item {
     property string tip
     readonly property real edgeAlpha: 0.22
 
+    onTipChanged: if (tipHover.hovered) Tip.hover(self, tip)
+
     DarkStage {
         anchors.fill: parent
         radius: Tokens.control
+        takesPresses: false
         Column {
             anchors.centerIn: parent
             visible: !feed.showing
@@ -47,6 +50,7 @@ Item {
         border.color: Qt.rgba(1, 1, 1, self.edgeAlpha)
     }
     HoverHandler {
+        id: tipHover
         onHoveredChanged: if (self.tip !== "") hovered ? Tip.hover(self, self.tip) : Tip.leave(self)
     }
 }

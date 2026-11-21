@@ -23,8 +23,16 @@ where it can and libcamera where it can't.
   ending when a user came back starts again at once.
   - Settings' preview is a user too: it holds a connection to the unix socket
     `$XDG_RUNTIME_DIR/mars-camera/want` while it shows. Nothing is sent either way.
-  - `$XDG_RUNTIME_DIR/mars-camera/state` (`on`, `stream` pid, `source`, `preview`) is
-    rewritten (by rename) on every change; mars-core's camera module watches it.
+  - `$XDG_RUNTIME_DIR/mars-camera/state` (`on`, `stream` pid, `source`, `preview`,
+    `switched_off`) is rewritten (by rename) on every change; mars-core's camera module
+    watches it.
+  - The camera key (Fn+F11, `mars-toggle-camera`) is a file,
+    `$XDG_RUNTIME_DIR/mars-camera/switched-off`, and a SIGUSR1 to the monitor to look for
+    it (it also looks at start). While it's there no stream runs, whoever asks: one running
+    is ended at once, and apps still reading get black frames, ten a second, so a call
+    carries on with a black picture instead of a frozen one. Being in the runtime
+    directory, the switch is back on after a reboot. mars-inbox reads the same file to say
+    "camera switched off" in a call and to stop sending its picture.
 - `stream.c` → `mars-camera-stream`: the GStreamer pipeline. Intel's `icamerasrc` where
   `/dev/ipu7-psys0` is usable and the plugin loads, `libcamerasrc` otherwise. Noise
   reduction (`denoise.c`, below) works on each frame in place while it is still in ordinary

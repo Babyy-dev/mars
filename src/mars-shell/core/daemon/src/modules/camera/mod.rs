@@ -1,3 +1,7 @@
+mod capture;
+mod capture_folder;
+mod capturing;
+mod clip;
 mod commands;
 mod conf_file;
 mod knob;

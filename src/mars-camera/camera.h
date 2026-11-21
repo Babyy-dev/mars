@@ -13,5 +13,6 @@
 #define CAMERA_PREVIEW_SOCKET "preview"
 #define CAMERA_WANT_SOCKET "want"
 #define CAMERA_STATE_FILE "state"
+#define CAMERA_SWITCHED_OFF_FILE "switched-off"
 
 #endif

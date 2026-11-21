@@ -84,6 +84,8 @@ Item {
         return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
     }
     function status(): string {
+        if (camera.switched_off)
+            return "The camera is switched off. Fn+F11 switches it back on."
         const others = camera.apps ?? []
         if (others.length > 0)
             return `${listed(others)} ${others.length === 1 ? "is" : "are"} also using the camera`

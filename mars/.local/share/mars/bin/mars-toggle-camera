@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
-# Turn the camera off and back on (Fn+F11, via mars-fn-keys).
+# Switch the camera off and back on (Fn+F11, via mars-fn-keys).
 #
-# Apps reach the IPU7 camera through camera-relay, which feeds /dev/video0
-# ("Camera Relay") on demand. Stopping that service cuts the feed, mid-call
-# included; starting it brings the camera back. Like mic mute, it's back on
-# after a reboot (the service is enabled).
-#
-# Stopping/starting the relay takes about a second, so show the OSD first and
-# queue the job with --no-block. A press while a job is still running goes by
-# where the service is heading (activating = on, deactivating = off), so quick
-# presses still alternate.
+# The switch is a file mars-camera (src/mars-camera) looks for: while it's there the
+# sensor stays off and apps that read the camera get black, mid-call included. It lives
+# in the runtime directory, so like mic mute the camera is back on after a reboot.
 
-SERVICE=camera-relay.service
+dir=${XDG_RUNTIME_DIR:-/run/user/$UID}/mars-camera
+switch=$dir/switched-off
 
-state=$(systemctl --user is-active "$SERVICE")
-if [[ $state == active || $state == activating || $state == reloading ]]; then
-  action=stop icon=camera-disabled-symbolic msg="Camera off"
+mkdir -p "$dir"
+if [[ -e $switch ]]; then
+  rm -f "$switch"
+  icon=camera-photo-symbolic msg="Camera on"
 else
-  action=start icon=camera-photo-symbolic msg="Camera on"
+  : >"$switch"
+  icon=camera-disabled-symbolic msg="Camera off"
 fi
 
 mars-osd show "$icon" "$msg" &
 
-systemctl --user --no-block "$action" "$SERVICE"
+systemctl --user kill --kill-whom=main --signal=USR1 mars-camera.service 2>/dev/null
 wait

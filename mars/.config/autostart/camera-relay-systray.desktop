@@ -1,3 +1,3 @@
 [Desktop Entry]
-# Disabled: Gtk.StatusIcon needs a tray and the bar has none; mars-toggle-camera toggles the relay.
+# Disabled: the relay it shows is gone (src/mars-camera is the camera now).
 Hidden=true

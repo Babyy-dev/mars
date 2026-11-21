@@ -26,6 +26,7 @@ pub(super) struct StreamState {
     pub stream: Option<u32>,
     pub source: Option<Source>,
     pub preview: bool,
+    pub switched_off: bool,
 }
 
 #[must_use]
@@ -60,6 +61,7 @@ impl StreamState {
                     };
                 }
                 "preview" => state.preview = value == "1",
+                "switched_off" => state.switched_off = value == "1",
                 _ => {}
             }
         }
@@ -85,13 +87,17 @@ mod tests {
                 stream: Some(12345),
                 source: Some(Source::Intel),
                 preview: true,
+                switched_off: false,
             }
         );
-        let off = StreamState::parse("on = 0\nstream = 0\nsource = none\npreview = 1\n");
+        let off = StreamState::parse(
+            "on = 0\nstream = 0\nsource = none\npreview = 1\nswitched_off = 1\n",
+        );
         assert_eq!(
             off,
             StreamState {
                 preview: true,
+                switched_off: true,
                 ..StreamState::default()
             }
         );

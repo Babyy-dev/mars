@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 use tokio::task;
 use tokio::time::Instant;
 
+use super::capture_folder::CaptureFolder;
+use super::capturing;
+use super::clip::Clip;
 use super::conf_file;
 use super::knob::{self, FPS_CHOICES};
 use super::loopback_users::{self, Holder};
@@ -26,13 +29,15 @@ pub(super) struct Runner {
     pub ctx: Ctx,
     pub files: SettingsFiles,
     pub conf: PathBuf,
-    root: PathBuf,
+    pub root: PathBuf,
     ticks_per_second: u64,
     pub chosen: Option<String>,
     pub picture: Picture,
     pub mirror: bool,
     pub presets: Presets,
-    stream: StreamState,
+    pub stream: StreamState,
+    pub captures: CaptureFolder,
+    pub clip: Option<Clip>,
     apps: Vec<String>,
     usage: Option<Usage>,
     last_sample: Option<Sample>,
@@ -66,6 +71,8 @@ impl Runner {
             mirror: false,
             presets: Presets::default(),
             stream: StreamState::default(),
+            captures: CaptureFolder::of_user(),
+            clip: None,
             apps: Vec::new(),
             usage: None,
             last_sample: None,
@@ -74,8 +81,17 @@ impl Runner {
         runner.take_setting(&setting);
         if runner.ctx.acting().is_ok() {
             runner.conf_written_at_start().await?;
+            runner.unfinished_clips_removed().await?;
         }
         Ok(runner)
+    }
+
+    async fn unfinished_clips_removed(&self) -> anyhow::Result<()> {
+        let captures = self.captures.clone();
+        if let Err(error) = task::spawn_blocking(move || captures.unfinished_removed()).await? {
+            log::warn!("camera: {error}");
+        }
+        Ok(())
     }
 
     async fn conf_written_at_start(&self) -> anyhow::Result<()> {
@@ -106,6 +122,7 @@ impl Runner {
                     self.stream_changed(watch.folder()).await?;
                 }
                 () = util::sleep_until(self.next_sample_at) => self.sampled().await?,
+                exit = capturing::clip_exit(self.clip.as_mut()) => self.clip_ended_itself(exit).await,
             }
         }
     }
@@ -113,6 +130,7 @@ impl Runner {
     async fn stream_changed(&mut self, folder: &Path) -> anyhow::Result<()> {
         let folder = folder.to_path_buf();
         self.stream = task::spawn_blocking(move || StreamState::read(&folder)).await?;
+        self.clip_dropped_unless_watched().await;
         let running = self.stream.stream.filter(|_| self.stream.on);
         let same_stream = self.last_sample.map(|sample| sample.pid()) == running;
         let look = self.looked(running).await?;
@@ -147,9 +165,10 @@ impl Runner {
 
     async fn looked(&self, stream: Option<u32>) -> anyhow::Result<Look> {
         let root = self.root.clone();
+        let capturing = self.clip.as_ref().and_then(Clip::pid);
         let look = task::spawn_blocking(move || Look {
             sample: stream.and_then(|pid| Sample::of_stream(&root, pid)),
-            holders: loopback_users::holders(&root),
+            holders: loopback_users::holders(&root, capturing),
         });
         Ok(look.await?)
     }
@@ -198,6 +217,8 @@ impl Runner {
                 "source": self.stream.source.map(Source::as_str),
                 "apps": self.apps,
                 "preview": self.stream.preview,
+                "switched_off": self.stream.switched_off,
+                "recording": self.clip.is_some(),
                 "preset": preset,
                 "edited": edited,
                 "values": self.picture.values_json(),
