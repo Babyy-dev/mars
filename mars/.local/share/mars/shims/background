@@ -1,0 +1,14 @@
+#!/bin/bash
+tool=${0##*/}
+here=$(cd "${0%/*}" && pwd -P)
+IFS=: read -ra dirs <<<"$PATH"
+PATH=
+for dir in "${dirs[@]}"; do
+  [[ -n $dir && $(cd "$dir" 2>/dev/null && pwd -P) == "$here" ]] && continue
+  PATH+=${PATH:+:}$dir
+done
+export PATH
+if [[ $(</proc/self/cgroup) != *background.slice* && -S ${XDG_RUNTIME_DIR:-/run/user/$UID}/bus ]]; then
+  exec systemd-run --user --scope --quiet --collect --slice=background.slice -- "$tool" "$@"
+fi
+exec "$tool" "$@"

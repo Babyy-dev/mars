@@ -175,3 +175,7 @@ fi
 # cre
 export CRE_INSTALL="$HOME/.cre"
 export PATH="$CRE_INSTALL/bin:$PATH"
+
+# Builds (cargo, make, ninja, makepkg) run in background.slice so the desktop stays smooth
+# while they work: last, so it is ahead of ~/.cargo/bin
+export PATH="$HOME/.local/share/mars/shims:$PATH"
