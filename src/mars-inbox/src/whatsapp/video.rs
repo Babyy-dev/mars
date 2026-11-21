@@ -3,7 +3,7 @@
 //! shell as they travel, through two pipes it plays (in the account's runtime folder): it
 //! decodes and draws them; nothing is decoded here.
 //!
-//! The camera is PipeWire's (its libcamera node: the laptop's own camera, not the relay),
+//! The camera is PipeWire's (the one every app is offered: mars-camera's, on this laptop),
 //! or whatever GStreamer source MARS_INBOX_CAMERA names (`videotestsrc is-live=true` to
 //! try it without one). Asked for while the camera key has it switched off, it waits for
 //! the key, the call going on without our picture; switched off mid-call, our picture
@@ -25,9 +25,6 @@ use log::{info, warn};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::Notify;
-use zbus::Connection;
-use zbus::proxy::CacheProperties;
-use zbus::zvariant::OwnedObjectPath;
 
 use crate::screen::Screen;
 use whatsapp_rust::voip::{VideoFrame, VideoSink, VideoSource};
@@ -158,7 +155,7 @@ pub struct Video {
     /// Which pipeline is the newest (an older one's end says nothing about this one).
     generation: AtomicU32,
     /// The camera is asked for: on, or to come on as soon as it can (the camera key switched
-    /// back on, its device back after PipeWire's session manager restarted).
+    /// back on, its device back after PipeWire restarted).
     wanted: AtomicBool,
     /// The camera is asked for, and the camera key has it switched off.
     blocked: AtomicBool,
@@ -195,7 +192,7 @@ impl Video {
         on_flow: Arc<dyn Fn() + Send + Sync>,
         on_group: OnGroup,
     ) -> Arc<Video> {
-        Self::with_keys(dir, on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Systemd)
+        Self::with_keys(dir, on_theirs_opened, on_turned, on_note, on_flow, on_group, Keys::Switch)
     }
 
     fn with_keys(
@@ -410,8 +407,8 @@ impl Video {
     }
 
     /// The pipeline of `generation` ended by itself. A camera's is started again by
-    /// `follow` while the camera is still wanted (PipeWire's session manager restarting
-    /// takes the camera away a moment: the camera key's relay does that as it comes on).
+    /// `follow` while the camera is still wanted (PipeWire restarting takes the camera away
+    /// a moment).
     fn ended(&self, generation: u32, sharing: bool, pictured: bool) {
         let mut slot = self.sending.lock().unwrap();
         if slot.as_ref().is_none_or(|now| now.generation != generation) {
@@ -511,10 +508,8 @@ const RETRY_AT_MOST: Duration = Duration::from_secs(10);
 /// While the camera is wanted: the camera key followed (switched off, our picture stops at
 /// once; back on, it starts again), and a camera pipeline that ended started again.
 async fn follow(video: Weak<Video>) {
-    let mut bus: Option<Connection> = None;
     let mut retry = RETRY_FIRST;
     let mut next_try = Instant::now();
-    let mut said_missing = false;
     loop {
         let Some(this) = video.upgrade() else { return };
         if this.closed.load(Ordering::Relaxed) || !this.wanted.load(Ordering::Relaxed) {
@@ -527,8 +522,7 @@ async fn follow(video: Weak<Video>) {
                 return;
             }
         }
-        let key = this.keys.read(&mut bus).await;
-        if key == Key::Off {
+        if this.keys.read() == Key::Off {
             if this.stop_camera() {
                 info!("the camera key switched the camera off: our picture stopped");
             }
@@ -549,19 +543,9 @@ async fn follow(video: Weak<Video>) {
             }
             let running = this.sending.lock().unwrap().is_some();
             if !running && Instant::now() >= next_try {
-                match camera_source(key) {
-                    Some(source) => {
-                        said_missing = false;
-                        this.launch(None, source);
-                        next_try = Instant::now() + retry;
-                        retry = (retry * 2).min(RETRY_AT_MOST);
-                    }
-                    None if !said_missing => {
-                        said_missing = true;
-                        info!("waiting for the camera to be in PipeWire's graph");
-                    }
-                    None => {}
-                }
+                this.launch(None, camera_source());
+                next_try = Instant::now() + retry;
+                retry = (retry * 2).min(RETRY_AT_MOST);
             }
         }
         tokio::select! {
@@ -571,40 +555,31 @@ async fn follow(video: Weak<Video>) {
     }
 }
 
-/// The camera key's switch on this laptop: the camera's relay service, which
-/// mars-toggle-camera stops to switch the camera off. A laptop without it has no camera key.
-const CAMERA_KEY_UNIT: &str = "camera-relay.service";
+/// The camera key's switch: a file in mars-camera's runtime folder (src/mars-camera), there
+/// while the camera is switched off. mars-toggle-camera makes and removes it; mars-camera
+/// gives every app black meanwhile. A laptop without the key never has the file.
+const CAMERA_KEY_SWITCH: &str = "mars-camera/switched-off";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Key {
-    /// There is no camera key (no such service): the camera is never switched off.
-    Missing,
     On,
     Off,
 }
 
 /// Where the camera key is read.
 enum Keys {
-    Systemd,
+    Switch,
     #[cfg(test)]
     Fake(Arc<Mutex<Key>>),
 }
 
 impl Keys {
-    async fn read(&self, bus: &mut Option<Connection>) -> Key {
+    fn read(&self) -> Key {
         match self {
-            Keys::Systemd => {
-                if bus.is_none() {
-                    *bus = Connection::session().await.ok();
-                }
-                let Some(connection) = bus.as_ref() else { return Key::Missing };
-                match relay_state(connection).await {
-                    Ok(key) => key,
-                    Err(e) => {
-                        warn!("reading the camera key: {e}");
-                        Key::Missing
-                    }
-                }
+            Keys::Switch => {
+                let switched_off = std::env::var_os("XDG_RUNTIME_DIR")
+                    .is_some_and(|runtime| Path::new(&runtime).join(CAMERA_KEY_SWITCH).exists());
+                if switched_off { Key::Off } else { Key::On }
             }
             #[cfg(test)]
             Keys::Fake(key) => *key.lock().unwrap(),
@@ -612,54 +587,29 @@ impl Keys {
     }
 }
 
-/// The relay service's state, from systemd (the user's): on only once it's all the way up
-/// (its start restarts PipeWire's session manager, which takes the camera away a moment).
-async fn relay_state(bus: &Connection) -> zbus::Result<Key> {
-    let manager = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(bus)
-        .destination("org.freedesktop.systemd1")?
-        .path("/org/freedesktop/systemd1")?
-        .interface("org.freedesktop.systemd1.Manager")?
-        .cache_properties(CacheProperties::No)
-        .build()
-        .await?;
-    let path: OwnedObjectPath = manager.call("LoadUnit", &(CAMERA_KEY_UNIT,)).await?;
-    let unit = zbus::proxy::Builder::<zbus::Proxy<'_>>::new(bus)
-        .destination("org.freedesktop.systemd1")?
-        .path(path)?
-        .interface("org.freedesktop.systemd1.Unit")?
-        .cache_properties(CacheProperties::No)
-        .build()
-        .await?;
-    if unit.get_property::<String>("LoadState").await? == "not-found" {
-        return Ok(Key::Missing);
-    }
-    Ok(if unit.get_property::<String>("ActiveState").await? == "active" { Key::On } else { Key::Off })
-}
+/// mars-camera's loopback device (root/etc/modprobe.d/mars-camera.conf names it).
+const CAMERA_LABEL: &str = "Built-in Camera";
 
-/// The GStreamer source the camera is read from; None: the camera isn't there yet.
-fn camera_source(key: Key) -> Option<String> {
+/// The GStreamer source the camera is read from: mars-camera's device read directly where
+/// there is one (PipeWire's node for it offers a format the loopback then refuses, -22),
+/// PipeWire's default camera otherwise.
+fn camera_source() -> String {
     if let Ok(chosen) = std::env::var("MARS_INBOX_CAMERA")
         && !chosen.trim().is_empty()
     {
-        return Some(chosen);
+        return chosen;
     }
-    // the libcamera node (the relay PipeWire also lists is a stand-in that may give nothing)
-    let dump = std::process::Command::new("pw-dump").stdin(Stdio::null()).output().ok();
-    let found = dump.and_then(|out| {
-        let all: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-        all.as_array()?.iter().find_map(|o| {
-            let props = o.get("info")?.get("props")?;
-            (props.get("media.class")?.as_str()? == "Video/Source" && props.get("device.api")?.as_str()? == "libcamera")
-                .then(|| props.get("node.name")?.as_str().map(str::to_string))
-                .flatten()
-        })
-    });
-    match found {
-        Some(node) => Some(format!("pipewiresrc target-object={node} do-timestamp=true")),
-        // (with a relay, its libcamera node is the camera: none yet, it is still coming)
-        None if key == Key::Missing => Some("pipewiresrc do-timestamp=true".to_string()),
-        None => None,
+    match loopback_camera() {
+        Some(device) => format!("v4l2src device={} do-timestamp=true", device.display()),
+        None => "pipewiresrc do-timestamp=true".to_string(),
     }
+}
+
+fn loopback_camera() -> Option<PathBuf> {
+    std::fs::read_dir("/sys/class/video4linux").ok()?.flatten().find_map(|entry| {
+        let name = std::fs::read_to_string(entry.path().join("name")).ok()?;
+        (name.trim() == CAMERA_LABEL).then(|| Path::new("/dev").join(entry.file_name()))
+    })
 }
 
 /// What the call reads our video from.

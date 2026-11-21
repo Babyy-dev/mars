@@ -273,7 +273,7 @@ class CallCard:
             self.crowd.remove(child)
         people = list(call.get("people") or [])
         self.crowd.set_visible(bool(call.get("group")) and bool(people))
-        for person_id, name, state, hand in people[:FACES]:
+        for person_id, name, state, hand, *_picture in people[:FACES]:
             face = Avatar(FACE)
             face.set(name, "")
             spot = Gtk.Overlay(child=face, tooltip_text=f"{name} · {'in the call' if state == 'connected' else state or 'invited'}"

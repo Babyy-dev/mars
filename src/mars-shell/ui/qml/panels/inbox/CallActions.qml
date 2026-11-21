@@ -1,21 +1,37 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Row {
+SlideRow {
     id: actions
     required property CallCard card
     readonly property var call: card.call
     readonly property bool full: card.active && !card.collapsed
+    readonly property real fullHeight: Tokens.roundControl + Tokens.roundControlCaptionGap + mic.captionHeight
     signal trayAsked(string which)
 
     spacing: card.collapsed ? Tokens.controlGap : Tokens.callControlGap
 
-    component CallControl: RoundControl {
-        compact: actions.card.collapsed
-        captioned: !actions.card.collapsed
+    component CallControl: SlideItem {
+        id: slot
+        property alias glyph: control.glyph
+        property alias on: control.on
+        property alias caption: control.caption
+        property alias tip: control.tip
+        property alias kind: control.kind
+        property alias usable: control.enabled
+        readonly property real captionHeight: control.captionHeight
+        signal clicked()
+        wide: actions.card.collapsed ? Tokens.roundControlCompact : Tokens.roundControl
+        RoundControl {
+            id: control
+            compact: actions.card.collapsed && !slot.moving
+            captioned: !actions.card.collapsed
+            onClicked: slot.clicked()
+        }
     }
     CallControl {
-        visible: !actions.card.ringing
+        id: mic
+        present: !actions.card.ringing
         glyph: actions.call.muted ? Tokens.glyphMicOff : Tokens.glyphMic
         on: !!actions.call.muted
         caption: actions.call.muted ? "Muted" : "Mic"
@@ -23,7 +39,7 @@ Row {
         onClicked: actions.card.act("inbox.call_mute", { on: !actions.call.muted }, false)
     }
     CallControl {
-        visible: actions.card.active
+        present: actions.card.active && !actions.card.bar
         glyph: actions.call.camera ? Tokens.glyphVideoCall : Tokens.glyphVideoOff
         on: !actions.call.camera && !!actions.call.video
         caption: !actions.call.camera && !!actions.call.video ? "Camera off" : "Camera"
@@ -33,7 +49,7 @@ Row {
         onClicked: actions.card.act("inbox.call_camera", { on: !actions.call.camera }, false)
     }
     CallControl {
-        visible: actions.full
+        present: actions.full
         glyph: Tokens.glyphShareScreen
         on: !!actions.call.sharing
         caption: actions.call.sharing ? "Sharing" : "Share"
@@ -41,7 +57,7 @@ Row {
         onClicked: actions.card.act("inbox.call_share", { on: !actions.call.sharing }, false)
     }
     CallControl {
-        visible: actions.full && !!actions.call.group
+        present: actions.full && !!actions.call.group
         glyph: Tokens.glyphHand
         on: !!actions.call.hand
         caption: actions.call.hand ? "Hand up" : "Hand"
@@ -49,14 +65,14 @@ Row {
         onClicked: actions.card.act("inbox.call_hand", { on: !actions.call.hand }, false)
     }
     CallControl {
-        visible: actions.full && !!actions.call.group
+        present: actions.full && !!actions.call.group
         glyph: Tokens.glyphReact
         caption: "React"
         tip: "React for everyone to see"
         onClicked: actions.trayAsked("reacting")
     }
     CallControl {
-        visible: actions.full
+        present: actions.full
         glyph: Tokens.glyphAddPerson
         caption: "Add"
         tip: "Add someone to the call"
@@ -64,8 +80,8 @@ Row {
     }
     CallControl {
         objectName: "inbox.call.decline"
-        visible: actions.card.ringing
-        enabled: !actions.card.holding
+        present: actions.card.ringing
+        usable: !actions.card.holding
         kind: "stop"
         glyph: Tokens.glyphHangUp
         caption: "Decline"
@@ -73,8 +89,8 @@ Row {
     }
     CallControl {
         objectName: "inbox.call.answer"
-        visible: actions.card.ringing
-        enabled: !actions.card.holding
+        present: actions.card.ringing
+        usable: !actions.card.holding
         kind: "go"
         glyph: actions.call.video ? Tokens.glyphVideoCall : Tokens.glyphVoiceCall
         caption: "Answer"
@@ -82,8 +98,8 @@ Row {
     }
     CallControl {
         objectName: "inbox.call.hang_up"
-        visible: !actions.card.ringing
-        enabled: !actions.card.holding
+        present: !actions.card.ringing
+        usable: !actions.card.holding
         kind: "stop"
         glyph: Tokens.glyphHangUp
         caption: actions.card.active ? "End" : "Cancel"

@@ -192,6 +192,7 @@ pub async fn send(wa: &Wa, chat: &str, question: &str, options: &[String], selec
         kind: "poll",
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

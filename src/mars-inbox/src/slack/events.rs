@@ -373,6 +373,7 @@ async fn add_activity(sl: &Sl, chat: &str, kept: &Incoming, what: &str, emoji: &
         kind: kept.kind,
         text: &kept.text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

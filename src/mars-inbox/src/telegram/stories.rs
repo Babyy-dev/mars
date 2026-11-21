@@ -148,6 +148,7 @@ fn keep(tg: &Tg, story: &Story, item: &tl::enums::StoryItem, name: &str) -> Resu
             kind: story.kind,
             text: &story.text,
             quoted: "",
+            quoted_id: "",
             status: story.status(),
             raw: Some(&raw),
         },

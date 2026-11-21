@@ -11,6 +11,7 @@ QtObject {
     readonly property string kind: group ? (call.video ? "Group video call" : "Group voice call") : (call.video ? "Video call" : "Voice call")
     readonly property string cameraNote: call.camera_note === "off" ? "camera switched off (Fn+F11)"
                                        : call.camera_note === "silent" ? "your camera isn't giving a picture" : ""
+    readonly property string brief: call.state === "active" ? clock(now - (call.since ?? now)) : stateWords()
     readonly property string text: [stateWords(), call.state === "active" && call.muted ? "muted" : "", cameraNote].filter(part => part !== "").join(" · ")
 
     function clock(seconds: real): string {

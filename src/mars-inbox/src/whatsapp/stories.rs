@@ -85,6 +85,7 @@ fn keep(wa: &Wa, id: &str, sender: &str, push_name: &str, from_me: bool, ts: i64
         kind,
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

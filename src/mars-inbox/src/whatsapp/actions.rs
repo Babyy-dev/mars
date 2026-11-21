@@ -164,6 +164,7 @@ pub async fn forward(wa: &Wa, chat: &str, message: &str, to: &str) -> Result<Str
         kind,
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

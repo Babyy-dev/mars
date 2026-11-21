@@ -36,13 +36,14 @@ Grow {
     Column {
         width: tray.width
         topPadding: Tokens.pad
+        bottomPadding: Tokens.pad - Tokens.callInset
         Fade {
             current: tray.which === "reacting"
             width: parent.width
             height: current ? reactions.height : 0
             ReactionRow {
                 id: reactions
-                anchors.right: parent.right
+                anchors.horizontalCenter: parent.horizontalCenter
                 more: false
                 onPicked: emoji => {
                     tray.card.act("inbox.call_react", { emoji: emoji }, false)

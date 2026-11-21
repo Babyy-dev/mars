@@ -152,24 +152,40 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 - One stage for every call (CallStage): a voice call (and any call while it rings) shows their
   face over their blurred photo, the line and the controls under it; a video call shows their
   picture (a group's in tiles), yourself in the corner, the name and line over the top and the
-  controls over the foot. With no picture of theirs, the face shows on the video stage too.
+  controls over the foot. With no picture of theirs, the face shows on the video stage too,
+  centred over the controls, or higher when its words would run under your own picture.
+- A group's face is everyone in it (CallCrowd): one face each with their name, as many as fit
+  beside the size button, then "+N". The daemon sends each person's picture and, for a call
+  that began between two, a name made of everyone's; the one big face is only for a call with
+  nobody listed yet (a group's call still ringing).
 - The line (CallLine) is made here, as call.py `say()` made it: the state, then on a call the kind,
   how many are in a group's, the time from `since` (ticking each second only while on), muted,
   the camera note. Core sends no `line`.
 - The card's layer covers the screen (input only on the card) so the card can be moved anywhere
   (`Movable`); its place and a video call's size last until the call ends.
-- A video call can be made small (`collapsed`: their picture, mic, camera and hang up) and back,
-  and resized by its corners (`chosenWidth`), within `callRoomShare` of the screen and never
-  narrower than its controls. The size button and the click on their picture of call.py are
-  gone: these replace them.
+- A call can be made small (`collapsed`) and back, except while it rings. A video call keeps
+  their picture, mic, camera and hang up; a voice call becomes a bar (`bar`: a small face, the
+  name over the time, mic and hang up). A video call is resized by its corners (`chosenWidth`),
+  within `callRoomShare` of the screen and never narrower than its controls. The size button
+  and the click on their picture of call.py are gone: these replace them.
+- Going small and back is one motion on FIT: the card's size, `toBar` (a voice call's face, name
+  and controls moving between the middle and the bar) and `toSmall` (the controls' height) start
+  together. The face is one avatar (`Morph`), the name one label; the two lines and the camera
+  button fade while the rest slide (the controls are a `SlideRow`).
 - Status posts last 5 s, a line 45 ms longer per character past 80; a press held over 220 ms
-  pauses instead of stepping. Leaving the last post goes on to the next person with something
+  pauses instead of stepping. A video or voice post is fetched as it shows (`inbox.fetch` on
+  `status@broadcast`; the viewer's copy of the post keeps no media, so the answer's path is
+  played) and lasts as long as it plays; one that can't be fetched or played shows its preview
+  for its length. Leaving the last post goes on to the next person with something
   unseen and the same muting.
+- A post of someone else's counts as seen the moment it shows (`inbox.view_status`: the poster
+  learns of it as their app would tell them). The viewer keeps the people as they were when it
+  opened, so the order holds under it while the strip behind moves whoever was seen back; it
+  remembers which posts it reported (`lookedAt`), since its own copy still says unseen.
 
 ## Not built
 
 - The call's reactions tray has no "+" (any emoji): the emoji panel can't answer back to a
   caller yet (reactions.py `pick_emoji`).
-- Status: the composer's photo or video comes from `inbox.pick_file`; videos and voice notes
-  aren't played (status.py's players), their posts show for their length.
+- Status: the composer's photo or video comes from `inbox.pick_file`.
 - Initials of names in scripts without case (CJK) show "#": QML's regex has no `\p{L}`.

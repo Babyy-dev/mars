@@ -797,6 +797,7 @@ pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result
         kind,
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };
@@ -903,6 +904,7 @@ mod tests {
             kind,
             text: "",
             quoted: "",
+            quoted_id: "",
             status: status::DELIVERED,
             raw: Some(&raw),
         };

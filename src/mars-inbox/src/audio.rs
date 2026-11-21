@@ -37,9 +37,8 @@ fn pw_cat(tool: &str, target: Option<&str>, latency_ms: u32) -> Command {
 }
 
 /// A stream that ended while its channel lives is opened again after this, doubling up to
-/// REOPEN_AT_MOST while it keeps ending: PipeWire's session manager restarting (the camera
-/// key's relay restarts it as the camera comes on) ends pw-record and pw-play, and the call
-/// would go on deaf and mute.
+/// REOPEN_AT_MOST while it keeps ending: PipeWire's session manager restarting ends
+/// pw-record and pw-play, and the call would go on deaf and mute.
 const REOPEN_FIRST: Duration = Duration::from_millis(200);
 const REOPEN_AT_MOST: Duration = Duration::from_secs(2);
 /// A stream that lasted this long had settled: its next end starts from REOPEN_FIRST.
@@ -193,7 +192,27 @@ fn ring_frames() -> Vec<Vec<i16>> {
     samples.chunks(FRAME).map(<[i16]>::to_vec).collect()
 }
 
-/// Rings on the speakers until the returned guard is dropped.
+/// One period of the ringback the caller hears while the other side rings, as frames: two
+/// short buzzes of 400 and 450 Hz together, then quiet.
+fn ringback_frames() -> Vec<Vec<i16>> {
+    const PERIOD_S: f32 = 3.0;
+    const BUZZES: [(f32, f32); 2] = [(0.0, 0.4), (0.6, 0.4)]; // (start, length)
+    const EDGE_S: f32 = 0.01;
+    let total = (PERIOD_S * RATE as f32) as usize / FRAME * FRAME;
+    let mut samples = vec![0i16; total];
+    for (start, length) in BUZZES {
+        let (first, count) = ((start * RATE as f32) as usize, (length * RATE as f32) as usize);
+        for i in 0..count {
+            let t = i as f32 / RATE as f32;
+            let envelope = (t / EDGE_S).min((length - t) / EDGE_S).clamp(0.0, 1.0);
+            let tone = 0.5 * ((TAU * 400.0 * t).sin() + (TAU * 450.0 * t).sin());
+            samples[first + i] = (tone * envelope * 3500.0) as i16;
+        }
+    }
+    samples.chunks(FRAME).map(<[i16]>::to_vec).collect()
+}
+
+/// Plays over and over until the returned guard is dropped.
 pub struct Ring(Arc<AtomicBool>);
 
 impl Drop for Ring {
@@ -202,12 +221,21 @@ impl Drop for Ring {
     }
 }
 
+/// An incoming call's ring, on the speakers.
 pub fn ring() -> Result<Ring> {
-    let out = speaker(None)?;
+    looped(ring_frames(), None)
+}
+
+/// An outgoing call's ringback, on `target` (the call's own speaker).
+pub fn ringback(target: Option<&str>) -> Result<Ring> {
+    looped(ringback_frames(), target)
+}
+
+fn looped(frames: Vec<Vec<i16>>, target: Option<&str>) -> Result<Ring> {
+    let out = speaker(target)?;
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
     tokio::spawn(async move {
-        let frames = ring_frames();
         let mut every = tokio::time::interval(Duration::from_millis(60));
         'ringing: loop {
             for frame in &frames {
@@ -301,6 +329,19 @@ mod tests {
         assert!(peak > 2000 && peak < 9000, "peak {peak}");
         // it ends in quiet
         assert!(frames.last().unwrap().iter().all(|&s| s == 0));
+    }
+
+    #[test]
+    fn the_ringback_is_two_buzzes_then_quiet() {
+        let frames = ringback_frames();
+        assert_eq!(frames.len(), 50);
+        assert!(frames.iter().all(|frame| frame.len() == FRAME));
+        let peak = frames.iter().flatten().map(|s| s.unsigned_abs()).max().unwrap();
+        assert!(peak > 2000 && peak < 5000, "peak {peak}");
+        let sounding: Vec<bool> = frames.iter().map(|frame| frame.iter().any(|&s| s != 0)).collect();
+        let starts = sounding.windows(2).filter(|pair| !pair[0] && pair[1]).count() + usize::from(sounding[0]);
+        assert_eq!(starts, 2);
+        assert!(!sounding.last().unwrap());
     }
 
     fn sh(script: &str, stdin: Stdio, stdout: Stdio) -> std::io::Result<Child> {

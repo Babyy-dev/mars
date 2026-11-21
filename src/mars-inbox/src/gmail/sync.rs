@@ -6,6 +6,7 @@
 //! inbox is found by comparing the inbox with how it was at the last look instead.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::Ordering;
 
 use anyhow::{Result, bail};
 use log::info;
@@ -22,6 +23,9 @@ const INBOX_TAIL: usize = 1000;
 /// The first look tells the shell to list again after this many threads.
 const SHOWN_EVERY: usize = 10;
 const MODSEQ: &str = "modseq";
+/// All Mail's newest UID at the last look: a mail above it is new, one below it only
+/// changed (an old thread starred, labelled or moved back to the inbox elsewhere).
+const NEWEST_UID: &str = "newest uid";
 const VALIDITY: &str = "validity";
 /// How the kept mails were read (mail::SHAPE once they all are as mails are read now).
 const READ_AS: &str = "shape";
@@ -43,6 +47,11 @@ pub async fn look(gm: &Gm, arrival: Arrival) -> Result<()> {
         imap::noop(session).await?;
         let since = gm.store.meta(MODSEQ).and_then(|modseq| modseq.parse::<u64>().ok());
         let same_folder = gm.store.meta(VALIDITY).is_some_and(|validity| validity == folders.validity.to_string());
+        let newest = match gm.store.meta(NEWEST_UID).and_then(|uid| uid.parse::<u32>().ok()) {
+            Some(uid) if same_folder => uid,
+            _ => newest_uid(session).await?,
+        };
+        gm.arrived_after.store(newest, Ordering::Relaxed);
         match since {
             Some(since) if same_folder => changed_threads(gm, session, since, arrival).await?,
             _ => first_look(gm, session, folders).await?,
@@ -109,7 +118,12 @@ async fn first_look(gm: &Gm, session: &mut Session, folders: &Folders) -> Result
     }
     gm.store.set_meta(VALIDITY, &folders.validity.to_string())?;
     gm.store.set_meta(MODSEQ, &folders.modseq.to_string())?;
+    gm.store.set_meta(NEWEST_UID, &newest_uid(session).await?.to_string())?;
     Ok(())
+}
+
+async fn newest_uid(session: &mut Session) -> Result<u32> {
+    Ok(imap::fetch(session, "*", THREADS, "").await?.iter().map(|row| row.uid).max().unwrap_or(0))
 }
 
 async fn changed_threads(gm: &Gm, session: &mut Session, since: u64, arrival: Arrival) -> Result<()> {
@@ -144,6 +158,9 @@ async fn changed_threads(gm: &Gm, session: &mut Session, since: u64, arrival: Ar
     }
     let newest = rows.iter().map(|row| row.modseq).max().unwrap_or(since).max(since);
     gm.store.set_meta(MODSEQ, &newest.to_string())?;
+    let arrived_after = gm.arrived_after.load(Ordering::Relaxed);
+    let newest_uid = rows.iter().map(|row| row.uid).max().unwrap_or(arrived_after).max(arrived_after);
+    gm.store.set_meta(NEWEST_UID, &newest_uid.to_string())?;
     Ok(())
 }
 
@@ -210,7 +227,8 @@ pub(super) async fn look_at_thread(gm: &Gm, session: &mut Session, thread: u64, 
         if arrival == Arrival::Live {
             gm.announce(&chat, &mail.id).await;
         }
-        if arrival == Arrival::Live && !mine && !whole.seen && primary && in_inbox && !gm.on_screen(&chat) {
+        let arrived = whole.uid > gm.arrived_after.load(Ordering::Relaxed);
+        if arrival == Arrival::Live && arrived && !mine && !whole.seen && primary && in_inbox && !gm.on_screen(&chat) {
             notes::show(gm, &chat, &mail).await;
         }
     }
@@ -261,6 +279,7 @@ pub(super) fn keep(gm: &Gm, chat: &str, mail: &Mail, mine: bool) -> Result<bool>
             kind: "mail",
             text: &mail.text,
             quoted: "",
+            quoted_id: "",
             status: status::SENT,
             raw: Some(&raw),
         },

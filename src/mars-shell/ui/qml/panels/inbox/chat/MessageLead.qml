@@ -40,6 +40,8 @@ Item {
             visible: lead.quoted !== ""
             width: parent.width
             text: lead.quoted.split(/\s+/).join(" ").trim()
+            pickable: (lead.message.quoted_id ?? "") !== ""
+            onPicked: lead.chatView.seek(lead.message.quoted_id, 0)
         }
     }
 }

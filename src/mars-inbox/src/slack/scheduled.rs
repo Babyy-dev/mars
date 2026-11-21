@@ -117,6 +117,7 @@ fn keep(sl: &Sl, draft: &Value) -> Result<bool> {
         kind: "text",
         text: &words,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

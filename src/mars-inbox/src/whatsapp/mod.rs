@@ -278,6 +278,7 @@ impl Backend for Wa {
             let to: Jid = chat.parse().map_err(|e| anyhow!("bad chat id {chat}: {e}"))?;
             let client = self.client()?;
             let mut quoted = String::new();
+            let mut quoted_id = "";
             let mut kept: Option<Vec<u8>> = None;
             let message = match self.store.message(chat, reply_to)? {
                 Some(original) if !reply_to.is_empty() => {
@@ -292,6 +293,7 @@ impl Backend for Wa {
                         original.sender.clone()
                     };
                     quoted = crate::store::preview(&original.text);
+                    quoted_id = reply_to;
                     let answer = wa::Message::text_with_context(text, build_quote_context(reply_to, sender, &content));
                     // Kept as sent, so a later change to it stays an answer.
                     kept = Some(codec::message_to_vec(&answer));
@@ -339,6 +341,7 @@ impl Backend for Wa {
                 kind: "text",
                 text,
                 quoted: &quoted,
+                quoted_id,
                 status: status::SENT,
                 raw: kept.as_deref(),
             };

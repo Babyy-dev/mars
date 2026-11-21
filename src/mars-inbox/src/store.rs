@@ -131,8 +131,12 @@ pub struct Shown {
     pub ts: i64,
     pub kind: String,
     pub text: String,
-    /// The message this one answers, as one line; empty for none.
+    /// The message this one answers, as one line, kept with it (it stays when that one is
+    /// deleted or isn't here); empty for none.
     pub quoted: String,
+    /// That message's id in this chat, so the shell can go to it; empty when it is
+    /// elsewhere (a Status) or unknown.
+    pub quoted_id: String,
     /// Photos and videos sent together share this (the service's id for the batch); the
     /// shell draws a run of them from one sender as one grid. Empty for none.
     pub album: String,
@@ -296,6 +300,7 @@ pub struct Message<'a> {
     pub kind: &'a str,
     pub text: &'a str,
     pub quoted: &'a str,
+    pub quoted_id: &'a str,
     pub status: u32,
     /// The service's own encoding of the message, kept for media that can be fetched later.
     pub raw: Option<&'a [u8]>,
@@ -308,7 +313,7 @@ pub struct Store {
     quiet_groups: AtomicBool,
 }
 
-const VERSION: i32 = 14;
+const VERSION: i32 = 15;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS chats (
@@ -350,6 +355,7 @@ CREATE TABLE IF NOT EXISTS messages (
     kind        TEXT NOT NULL,
     text        TEXT NOT NULL,
     quoted      TEXT NOT NULL DEFAULT '',
+    quoted_id   TEXT NOT NULL DEFAULT '',
     status      INTEGER NOT NULL DEFAULT 1,
     raw         BLOB,
     media       TEXT NOT NULL DEFAULT '',
@@ -692,6 +698,16 @@ impl Store {
                 }
             }
         }
+        if has_chats && version < 15 {
+            let has: bool = db.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'quoted_id'",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has {
+                db.execute_batch("ALTER TABLE messages ADD COLUMN quoted_id TEXT NOT NULL DEFAULT ''")?;
+            }
+        }
         db.execute_batch("CREATE INDEX IF NOT EXISTS messages_by_parent ON messages (chat, parent, ts)")?;
         if version != VERSION {
             db.pragma_update(None, "user_version", VERSION)?;
@@ -741,9 +757,9 @@ impl Store {
         let db = self.db.lock().unwrap();
         Self::chat_exists(&db, m.chat, is_group)?;
         let added = db.execute(
-            "INSERT INTO messages (chat, id, sender, sender_name, from_me, ts, kind, text, quoted, status, raw)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) ON CONFLICT DO NOTHING",
-            params![m.chat, m.id, m.sender, m.sender_name, m.from_me, m.ts, m.kind, m.text, m.quoted, m.status, m.raw],
+            "INSERT INTO messages (chat, id, sender, sender_name, from_me, ts, kind, text, quoted, quoted_id, status, raw)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT DO NOTHING",
+            params![m.chat, m.id, m.sender, m.sender_name, m.from_me, m.ts, m.kind, m.text, m.quoted, m.quoted_id, m.status, m.raw],
         )? > 0;
         if !added {
             return Ok(false);
@@ -1009,7 +1025,7 @@ impl Store {
     pub fn revoke_message(&self, chat: &str, id: &str) -> Result<bool> {
         let db = self.db.lock().unwrap();
         let gone = db.execute(
-            "UPDATE messages SET kind = 'deleted', quoted = '', raw = NULL, media = '', edited = 0,
+            "UPDATE messages SET kind = 'deleted', quoted = '', quoted_id = '', raw = NULL, media = '', edited = 0,
                 text = CASE WHEN from_me THEN 'You deleted this message' ELSE 'This message was deleted' END
              WHERE chat = ?1 AND id = ?2 AND kind != 'deleted'",
             params![chat, id],
@@ -1255,6 +1271,7 @@ impl Store {
             kind: &kind,
             text: &text,
             quoted: "",
+            quoted_id: "",
             status: status::SENT,
             raw: None,
         };
@@ -1786,6 +1803,7 @@ impl Store {
             repliers: row.get::<_, String>(21)?.lines().map(|id| (id.to_string(), String::new())).collect(),
             following: row.get(22)?,
             unread_replies: row.get(23)?,
+            quoted_id: row.get(24)?,
             ..Shown::default()
         })
     }
@@ -1817,7 +1835,7 @@ impl Store {
         ", m.starred,
             COALESCE((SELECT emoji FROM reactions r WHERE r.chat = m.chat AND r.message = m.id AND r.sender = ''), ''),
             m.parent, m.in_chat, COALESCE(rp.count, 0), COALESCE(rp.last_ts, 0), COALESCE(rp.repliers, ''),
-            COALESCE(rp.following, 0), COALESCE(rp.unread, 0)
+            COALESCE(rp.following, 0), COALESCE(rp.unread, 0), m.quoted_id
             FROM messages m LEFT JOIN replies rp ON rp.chat = m.chat AND rp.parent = m.id"
     );
 
@@ -1882,9 +1900,9 @@ impl Store {
         let db = self.db.lock().unwrap();
         Self::chat_exists(&db, m.chat, is_group)?;
         let added = db.execute(
-            "INSERT INTO messages (chat, id, sender, sender_name, from_me, ts, kind, text, quoted, status, raw, parent, in_chat)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO NOTHING",
-            params![m.chat, m.id, m.sender, m.sender_name, m.from_me, m.ts, m.kind, m.text, m.quoted, m.status, m.raw, parent, in_chat],
+            "INSERT INTO messages (chat, id, sender, sender_name, from_me, ts, kind, text, quoted, quoted_id, status, raw, parent, in_chat)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) ON CONFLICT DO NOTHING",
+            params![m.chat, m.id, m.sender, m.sender_name, m.from_me, m.ts, m.kind, m.text, m.quoted, m.quoted_id, m.status, m.raw, parent, in_chat],
         )? > 0;
         if !added {
             return Ok(false);
@@ -2245,6 +2263,7 @@ mod tests {
             kind: "text",
             text,
             quoted: "",
+            quoted_id: "",
             status: status::SENT,
             raw: None,
         }
@@ -2556,6 +2575,23 @@ mod tests {
         // deleted for us alone: gone
         assert!(store.delete_message(a, "m1").unwrap());
         assert!(store.raw(a, "m1").unwrap().is_none());
+    }
+
+    #[test]
+    fn an_answer_keeps_what_it_quotes_and_where_it_is() {
+        let store = Store::in_memory().unwrap();
+        let a = "1@lid";
+        store.add_message(&message(a, "m1", a, "", false, 10, "uth gaye?"), false, true).unwrap();
+        let mut answer = message(a, "m2", "", "", true, 11, "haan");
+        answer.quoted = "uth gaye?";
+        answer.quoted_id = "m1";
+        store.add_message(&answer, false, true).unwrap();
+        assert!(store.revoke_message(a, "m1").unwrap());
+        let shown = store.message(a, "m2").unwrap().unwrap();
+        assert_eq!((shown.quoted.as_str(), shown.quoted_id.as_str()), ("uth gaye?", "m1"));
+        assert!(store.revoke_message(a, "m2").unwrap());
+        let shown = store.message(a, "m2").unwrap().unwrap();
+        assert_eq!((shown.quoted.as_str(), shown.quoted_id.as_str()), ("", ""));
     }
 
     #[test]

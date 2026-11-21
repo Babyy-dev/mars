@@ -180,22 +180,26 @@ fn action_line(message: &Message, action: &tl::enums::MessageAction, ours: bool)
     ("notice", line)
 }
 
-/// The message it answers, as one line, from what we hold of the chat.
-fn quoted(tg: &Tg, chat: &str, message: &Message) -> String {
+/// The message it answers: its id when it is in this chat, and it as one line (the part
+/// quoted, else what we hold of it).
+fn quoted(tg: &Tg, chat: &str, message: &Message) -> (String, String) {
     if let Some(tl::enums::MessageReplyHeader::MessageReplyStoryHeader(story)) = message.reply_header() {
-        return super::stories::quoted(tg, PeerId::from(story.peer), story.story_id);
+        return (String::new(), super::stories::quoted(tg, PeerId::from(story.peer), story.story_id));
     }
-    if let Some(tl::enums::MessageReplyHeader::Header(header)) = message.reply_header() {
-        if let Some(quote) = header.quote_text.filter(|q| !q.is_empty()) {
-            return preview(&quote);
-        }
-        if let Some(id) = header.reply_to_msg_id
-            && let Ok(Some(shown)) = tg.store.message(chat, &id.to_string())
-        {
-            return preview(&shown.text);
-        }
+    let Some(tl::enums::MessageReplyHeader::Header(header)) = message.reply_header() else { return Default::default() };
+    // (a forum topic's message that answers nothing points at the topic's first message)
+    if header.forum_topic && header.reply_to_top_id.is_none() && header.quote_text.is_none() {
+        return Default::default();
     }
-    String::new()
+    let Some(id) = header.reply_to_msg_id.filter(|_| header.reply_to_peer_id.is_none()) else {
+        return (String::new(), header.quote_text.map(|q| preview(&q)).unwrap_or_default());
+    };
+    let id = id.to_string();
+    let text = match header.quote_text.filter(|q| !q.is_empty()) {
+        Some(quote) => preview(&quote),
+        None => tg.store.message(chat, &id).ok().flatten().map(|shown| preview(&shown.text)).unwrap_or_default(),
+    };
+    (id, text)
 }
 
 fn sender(tg: &Tg, message: &Message) -> (String, String) {
@@ -234,6 +238,7 @@ pub fn keep(tg: &Tg, message: &Message, live: bool) -> Result<bool> {
         store::status::SENT
     };
     let raw = message.raw.to_bytes();
+    let quoted = quoted(tg, &chat, message);
     let added = tg.store.add_message(
         &store::Message {
             chat: &chat,
@@ -244,7 +249,8 @@ pub fn keep(tg: &Tg, message: &Message, live: bool) -> Result<bool> {
             ts: message.date().as_second(),
             kind,
             text: &text,
-            quoted: &quoted(tg, &chat, message),
+            quoted: &quoted.1,
+            quoted_id: &quoted.0,
             status,
             raw: Some(&raw),
         },

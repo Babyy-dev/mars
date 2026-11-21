@@ -36,8 +36,7 @@ Item {
     }
     Rectangle {
         anchors.fill: parent
-        anchors.margins: -bubble.ringWidth
-        radius: Tokens.inner + bubble.ringWidth
+        radius: Tokens.inner
         color: "transparent"
         border.width: bubble.ringWidth
         border.color: Theme.alpha(Theme.accent, bubble.ringAlpha)

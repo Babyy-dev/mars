@@ -14,6 +14,7 @@ LayerSurface {
     readonly property bool ringing: call.state === "ringing"
     readonly property bool active: call.state === "active"
     readonly property bool moving: !!call.video && ["active", "connecting", "calling"].indexOf(call.state) >= 0
+    readonly property bool bar: collapsed && !moving
     property bool holding: false
     property bool collapsed: false
     property real chosenWidth: 0
@@ -46,7 +47,6 @@ LayerSurface {
 
     onCallChanged: holding = false
     onWidthChanged: if (up && !movable.moved) hang()
-    onMovingChanged: if (!moving) collapsed = false
     onUpChanged: {
         if (up) {
             collapsed = false
@@ -117,6 +117,7 @@ LayerSurface {
                 CallStage {
                     id: stage
                     card: callCard
+                    takesPresses: false
                     onTrayAsked: which => tray.toggle(which)
                 }
                 CallTray {

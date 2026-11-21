@@ -78,6 +78,7 @@ async fn send_voice(wa: &Wa, chat: &str, file: &Path, lasted: Duration) -> Resul
         kind: "voice",
         text: "Voice message",
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

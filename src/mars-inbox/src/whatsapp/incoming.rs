@@ -109,13 +109,14 @@ pub fn summary(message: &wa::Message) -> Option<(&'static str, String)> {
     None
 }
 
-/// The message this one answers, as one line.
-fn quoted(message: &wa::Message) -> String {
-    let Some(context) = message.get_base_message().context_info() else { return String::new() };
-    match context.quoted_message.as_option().and_then(summary) {
-        Some((_, text)) => preview(&text),
-        None => String::new(),
-    }
+/// The message this one answers: its id when it is in this chat (not a Status), and the
+/// copy of it the answer carries, as one line.
+fn quoted(chat: &str, message: &wa::Message) -> (String, String) {
+    let Some(context) = message.get_base_message().context_info() else { return Default::default() };
+    let text = context.quoted_message.as_option().and_then(summary).map(|(_, text)| preview(&text)).unwrap_or_default();
+    let elsewhere = context.remote_jid.as_deref().is_some_and(|jid| !jid.is_empty() && jid != chat);
+    let id = if elsewhere { String::new() } else { context.stanza_id.clone().unwrap_or_default() };
+    (id, text)
 }
 
 fn has_media(kind: &str) -> bool {
@@ -287,6 +288,7 @@ async fn keep(
     let fresh = now_secs() - info.timestamp.timestamp() <= STALE.as_secs() as i64;
     let id = info.id.to_string();
     let raw = keeps(kind, content).then(|| codec::message_to_vec(content));
+    let quoted = quoted(chat, content);
     let message = Message {
         chat,
         id: &id,
@@ -296,7 +298,8 @@ async fn keep(
         ts: info.timestamp.timestamp(),
         kind,
         text: &text,
-        quoted: &quoted(content),
+        quoted: &quoted.1,
+        quoted_id: &quoted.0,
         status: status::SENT,
         raw: raw.as_deref(),
     };
@@ -517,6 +520,7 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
             } else {
                 keeps(kind, message).then(|| codec::message_to_vec(message))
             };
+            let quoted = quoted(chat, message);
             let message = Message {
                 chat,
                 id,
@@ -526,7 +530,8 @@ async fn on_history(wa: &Wa, client: &Client, history: &wa::HistorySync) -> anyh
                 ts: info.message_timestamp.unwrap_or(0) as i64,
                 kind,
                 text: &text,
-                quoted: &quoted(message),
+                quoted: &quoted.1,
+                quoted_id: &quoted.0,
                 status: if from_me { history_status(info) } else { status::SENT },
                 raw: raw.as_deref(),
             };

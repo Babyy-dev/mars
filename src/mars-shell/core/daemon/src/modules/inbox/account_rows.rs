@@ -3,13 +3,12 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use tokio::process::Command;
 
 use super::accounts::{KNOWN, KnownApp, free_unit, known_app, unit_id};
 use super::chats::{self, CONNECTED};
 use super::view::Service;
 use super::{Ev, Reader, look, markup, workspaces};
-use crate::util::send_if_listening;
+use crate::util::{qr, send_if_listening};
 
 pub(super) const ADD_TIMEOUT: Duration = Duration::from_secs(30);
 const PAIRING: &str = "pairing";
@@ -63,26 +62,6 @@ fn binary() -> PathBuf {
     home.join(".local/bin/mars-inbox")
 }
 
-async fn qr_rows(text: &str) -> Vec<String> {
-    let out = Command::new("qrencode")
-        .args(["-t", "ASCII", "-m", "0", "-l", "M", "-o", "-", text])
-        .output()
-        .await
-        .ok()
-        .filter(|out| out.status.success());
-    let Some(out) = out else {
-        return Vec::new();
-    };
-    let ascii = String::from_utf8_lossy(&out.stdout);
-    let rows: Vec<String> = ascii
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| line.chars().step_by(2).collect())
-        .collect();
-    let square = !rows.is_empty() && rows.iter().all(|r| r.chars().count() == rows.len());
-    if square { rows } else { Vec::new() }
-}
-
 impl Reader {
     pub(super) fn follow_accounts(&mut self) {
         let names: BTreeSet<String> = self.daemons.keys().cloned().collect();
@@ -106,7 +85,7 @@ impl Reader {
         for (name, code) in wanted {
             let tx = self.tx.clone();
             self.ctx.spawn(async move {
-                let rows = qr_rows(&code).await;
+                let rows = qr::rows(&code).await.unwrap_or_default();
                 send_if_listening(&tx, Ev::Qr { name, code, rows });
             });
         }

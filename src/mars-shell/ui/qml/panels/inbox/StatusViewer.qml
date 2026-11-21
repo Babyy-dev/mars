@@ -18,12 +18,14 @@ DarkStage {
                                 : Tokens.statusShowMs
     property real progress: 0
     property real pressedAt: 0
+    property var lookedAt: ({})
     signal addAsked()
 
     visible: false
 
     function show(everyone: var, chosen: var): void {
         people = everyone
+        lookedAt = ({})
         const at = everyone.findIndex(candidate => candidate.id === chosen.id)
         go(Math.max(0, at), chosen.first_unseen ?? 0)
         visible = true
@@ -31,6 +33,7 @@ DarkStage {
     }
     function close(): void {
         clock.stop()
+        stage.end()
         visible = false
     }
     function go(at: int, postIndex: int): void {
@@ -38,7 +41,16 @@ DarkStage {
         index = Math.max(0, Math.min(postIndex, posts.length - 1))
         said = ""
         paused = false
-        clock.restart()
+        stage.begin()
+        stage.films ? clock.stop() : clock.restart()
+        look()
+    }
+    function look(): void {
+        const key = `${person.service}/${post.id}`
+        if (!post.unseen || lookedAt[key])
+            return
+        lookedAt[key] = true
+        Core.call("inbox.view_status", { service: person.service, id: post.id }, Core.logged("inbox: view status"))
     }
     function next(): void {
         if (index + 1 < posts.length) {
@@ -59,6 +71,10 @@ DarkStage {
         else
             go(personAt, 0)
     }
+    function captionOf(label: string): string {
+        const after = label.indexOf(": ")
+        return after < 0 ? "" : label.slice(after + 2)
+    }
     function setPaused(on: bool): void {
         paused = on
         on ? clock.pause() : clock.resume()
@@ -71,6 +87,14 @@ DarkStage {
         Core.call("inbox.send", { service: person.service, chat: person.sender, text: text, reply_to: post.id }, (ok, answer) => {
             postViewer.said = ok ? `Sent to ${postViewer.firstName}` : (answer.msg ?? answer.code ?? "")
         })
+    }
+
+    Binding {
+        target: postViewer
+        property: "progress"
+        value: stage.share
+        when: stage.films
+        restoreMode: Binding.RestoreNone
     }
 
     NumberAnimation {
@@ -114,7 +138,15 @@ DarkStage {
             width: parent.width - 2 * x
             height: caption.y - y - Tokens.statusStageY
             post: postViewer.post
+            service: postViewer.person.service ?? ""
             subInk: postViewer.subInk
+            paused: postViewer.paused
+            onEnded: postViewer.next()
+            onFailed: {
+                clock.restart()
+                if (postViewer.paused)
+                    clock.pause()
+            }
             TapHandler {
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onPressedChanged: {
@@ -143,7 +175,7 @@ DarkStage {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             color: postViewer.ink
-            text: postViewer.post.kind === "voice" || postViewer.post.kind === "audio" ? "" : (postViewer.post.kind !== "text" ? (postViewer.post.text ?? "") : "")
+            text: ["text", "voice", "audio"].indexOf(postViewer.post.kind) >= 0 ? "" : postViewer.captionOf(postViewer.post.text ?? "")
         }
 
         Column {

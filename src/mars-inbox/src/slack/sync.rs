@@ -264,6 +264,7 @@ pub fn keep(sl: &Sl, chat: &str, message: &Value, live: bool) -> Result<Option<(
         kind: incoming.kind,
         text: &incoming.text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&incoming.raw),
     };

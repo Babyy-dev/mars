@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use mail_parser::{Address, HeaderValue, MessageParser, MimeHeaders};
 use serde::{Deserialize, Serialize};
 
-use super::quote;
+use super::{layout, quote};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Person {
@@ -41,8 +41,8 @@ impl Person {
 }
 
 /// How mails are read now: a mail kept from an older reading (before the quote was cut
-/// off) is read again.
-pub const SHAPE: u32 = 1;
+/// off, before layout tables were read as blocks) is read again.
+pub const SHAPE: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -192,8 +192,9 @@ pub fn original(raw: &[u8]) -> Option<String> {
     Some(format!("{guard}<pre style=\"white-space: pre-wrap\">{}</pre>", crate::notify::escape(&text)))
 }
 
-/// What Qt's rich text draws of HTML, and nothing that reaches out: no images, no styles,
-/// no scripts, links only to the web and to mail.
+/// What Qt's rich text draws of HTML, and nothing that reaches out: no images, no styles
+/// (but whether something is hidden, for `layout`), no scripts, links only to the web and
+/// to mail.
 static CLEANER: LazyLock<ammonia::Builder<'static>> = LazyLock::new(|| {
     let mut cleaner = ammonia::Builder::empty();
     cleaner
@@ -203,12 +204,14 @@ static CLEANER: LazyLock<ammonia::Builder<'static>> = LazyLock::new(|| {
         ]))
         .clean_content_tags(HashSet::from(["script", "style", "title"]))
         .url_schemes(HashSet::from(["http", "https", "mailto"]))
+        .add_generic_attributes(["style"])
+        .filter_style_properties(HashSet::from(["display"]))
         .link_rel(None);
     cleaner
 });
 
 pub fn clean_html(html: &str) -> String {
-    CLEANER.clean(html).to_string()
+    layout::untable(&CLEANER.clean(html).to_string())
 }
 
 /// A thread's name: its subject without the answers' marks, "(no subject)" for none.
@@ -285,7 +288,11 @@ JVBERi0xLjQK\r\n\
     fn html_keeps_only_what_draws_and_nothing_that_reaches_out() {
         let mail = read(MAIL.as_bytes(), 7, 0).unwrap();
         assert_eq!(mail.html, "<p>Friday <b>works</b>.</p><a>x</a><a href=\"https://example.com/menu\">menu</a>");
-        assert_eq!(clean_html("<table><tr><td colspan=\"2\">a</td></tr></table>"), "<table><tbody><tr><td colspan=\"2\">a</td></tr></tbody></table>");
+        assert_eq!(
+            clean_html("<table><tr><td colspan=\"2\">a</td><td>b</td></tr></table>"),
+            "<table><tbody><tr><td colspan=\"2\">a</td><td>b</td></tr></tbody></table>"
+        );
+        assert_eq!(clean_html("<div style=\"color: red; display:none\">preview</div><p style=\"color:red\">hi</p>"), "<p>hi</p>");
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod files;
 mod find;
 mod imap;
 mod labels;
+mod layout;
 mod login;
 mod mail;
 mod notes;
@@ -19,6 +20,7 @@ mod sync;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -74,6 +76,8 @@ pub struct Gm {
     /// Kept mails seen read as now and whole, by thread: a look doesn't parse them again.
     fresh: Mutex<HashMap<String, HashSet<String>>>,
     want: Notify,
+    /// All Mail's newest UID before this look: only a mail above it arrived just now.
+    arrived_after: AtomicU32,
     /// The account's drafts, as last counted.
     drafts: Mutex<u32>,
     /// When the account's labels were last listed.
@@ -472,6 +476,7 @@ pub async fn run(account: crate::Account) -> Result<()> {
         looked: Mutex::default(),
         fresh: Mutex::default(),
         want: Notify::new(),
+        arrived_after: AtomicU32::new(u32::MAX),
         drafts: Mutex::new(0),
         labels_listed: Mutex::new(None),
     });

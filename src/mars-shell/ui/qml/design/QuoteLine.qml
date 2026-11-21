@@ -5,8 +5,11 @@ Item {
     id: quote
 
     property string text
+    property bool pickable: false
+    signal picked()
     readonly property real barWidth: 2
     readonly property real barAlpha: 0.3
+    readonly property real barHoverAlpha: 0.6
     readonly property real padY: 3
     readonly property real padX: 8
     readonly property real above: 1
@@ -20,7 +23,7 @@ Item {
         width: quote.barWidth
         height: quote.height - quote.above - quote.below
         radius: quote.barWidth
-        color: Theme.alpha(Theme.fg, quote.barAlpha)
+        color: Theme.alpha(Theme.fg, hover.hovered ? quote.barHoverAlpha : quote.barAlpha)
     }
     Txt {
         id: words
@@ -31,5 +34,11 @@ Item {
         text: quote.text
         elide: Text.ElideRight
         maximumLineCount: 1
+    }
+    HoverHandler { id: hover; enabled: quote.pickable; cursorShape: Qt.PointingHandCursor }
+    TapHandler {
+        enabled: quote.pickable
+        gesturePolicy: TapHandler.ReleaseWithinBounds
+        onTapped: quote.picked()
     }
 }

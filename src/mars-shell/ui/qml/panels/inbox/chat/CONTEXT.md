@@ -67,6 +67,8 @@ An empty `chatId` shows nothing and follows no topic.
 - A poll's choice shows at once (thread.py PollView.choose) and is sent; core's next row puts the
   counts back if it failed.
 - Drafts live here (`Composer.drafts`), as thread.py's dict did, for as long as the view lives.
+- A message's quote (`quoted`) goes to the message it answers when clicked, if the row has its
+  `quoted_id`: `seek(quoted_id, 0)`, older pages loaded on the way, the found one flashed.
 - Up and Down on the first or last line walk back through what was sent: this session's sends first (any chat), then your own messages in this thread. Kept only for the view's life.
 - Voice notes and the viewer's videos play here (QtMultimedia), as INTERFACE 3.24 says. A GIF
   (`kind` video with `gif`: an MP4) plays through `VideoFeed` instead, silent and looping, in its
@@ -123,6 +125,23 @@ key; a chip shows the name and has the address as its tip; one that isn't `x@y.z
 and stops Send). Saved like the reply box, through the window's `MailDraft`, whose first answer
 is the thread later saves and Send pass. A failed send says why under the fields and keeps all.
 Discard asks first when anything is written or a draft exists.
+
+## The camera (ComposeCamera)
+
+- "Camera…" is the paperclip menu's second entry; mail and the replies pane attach files only,
+  so they have no menu and no camera. It opens design `Viewfinder` over `viewerHost ??` the view,
+  laid and blurred exactly as the viewer is, and follows `camera` only while open.
+- The picture is mars-camera's preview (`VideoFeed { source: "camera" }`, which holds the camera
+  on while it plays): the half with the look, the one `camera.snap` and `camera.record` capture.
+  It is not mirrored here: the stream applies Settings > Camera's Mirror to both, so what shows is
+  what is sent.
+- Photo: `camera.snap {}` -> `{path}`. Video: `camera.record {on: true}`, then `{on: false, keep:
+  true}` -> `{path}`; `recording` comes from the topic. The path goes to `Composer.attach`, as a
+  chosen file does. Closing while recording sends `{on: false, keep: false}`; core also drops a
+  clip once the preview isn't wanted, so a UI that dies can't leave one running.
+- A failure's words (`msg`) stay in the stage's middle until the next press; an answer that
+  comes after the viewfinder closed is dropped. While recording, a click beside the picture
+  doesn't close it (`MediaStage.keptOpen`): a stray click would lose the clip.
 
 ## Missing from core
 

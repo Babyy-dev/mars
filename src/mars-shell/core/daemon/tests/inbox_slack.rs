@@ -349,7 +349,7 @@ fn a_clicked_reply_opens_its_replies(ui: &mut Follow, setup: &Setup, launch: &st
     let opened = until(
         &mut ui.client,
         Duration::from_secs(5),
-        |m| matches!(m, FromCore::Ev { ev, data } if ev == "ui.open" && data["args"].as_array().is_some_and(|a| a.len() == 4)),
+        |m| matches!(m, FromCore::Ev { ev, data, .. } if ev == "ui.open" && data["args"].as_array().is_some_and(|a| a.len() == 4)),
     );
     let FromCore::Ev { data, .. } = opened else {
         unreachable!("until gave what it matched")

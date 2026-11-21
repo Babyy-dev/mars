@@ -110,10 +110,10 @@ pub struct Call {
     /// A screen (or a window) of yours is shared, in your camera's place.
     pub sharing: bool,
     /// A group call: who's in it (but you) as (id, name, state: "connected", "ringing"…,
-    /// hand raised), your own hand raised, and the pictures of those whose camera is on as
+    /// hand raised, their picture's file or ""), your own hand raised, and the pictures of those whose camera is on as
     /// (id, pipe, quarter turns): each its own pipe of H.264 (video_in is a two-person call's).
     pub group: bool,
-    pub people: Vec<(String, String, String, bool)>,
+    pub people: Vec<(String, String, String, bool, String)>,
     pub hand: bool,
     pub pictures: Vec<(String, String, u8)>,
 }

@@ -414,7 +414,6 @@ fn words(text: &str, mentions: &Names, marks: Marks, first: bool) -> String {
                 write!(out, "<a href=\"{address}\">{words}</a>")
                     .expect("writing to a String can't fail");
             }
-            Named::Link { words, .. } => out.push_str(words),
             Named::Emoji { picture } => {
                 write!(
                     out,
@@ -423,7 +422,7 @@ fn words(text: &str, mentions: &Names, marks: Marks, first: bool) -> String {
                 .expect("writing to a String can't fail");
             }
             Named::Words(words) if marks == Marks::Kept => out.push_str(&marked(words)),
-            Named::Words(words) => out.push_str(words),
+            Named::Link { words, .. } | Named::Words(words) => out.push_str(words),
         }
     }
     out

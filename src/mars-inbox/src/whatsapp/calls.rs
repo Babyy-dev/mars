@@ -80,6 +80,10 @@ impl Calls {
         match live.as_mut() {
             Some(live) if live.info.id == id && live.info.state != state => {
                 live.info.state = state.to_string();
+                // picked up (a group call connects before anyone's in it: it rings on till then)
+                if state == "active" || (state == "connecting" && !live.info.group) {
+                    live.ring = None;
+                }
                 if state == "active" && live.connected == 0 {
                     live.connected = now_secs();
                     live.info.since = live.connected;
@@ -167,6 +171,7 @@ async fn finish(wa: &Wa, id: &str, end: End) {
         kind: "call",
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: None,
     };
@@ -268,6 +273,7 @@ fn watch(wa: Arc<Wa>, handle: CallHandle) {
                         log_roster(&id, &handle);
                         if people(&wa, &handle) {
                             changed(&wa).await;
+                            fetch_faces(&wa, &handle);
                         }
                         if handle.phase() == Some(CallPhase::Active) || (relay_up && others_in(&wa, &handle)) {
                             moved_to(&wa, &handle, "active").await;
@@ -598,8 +604,11 @@ pub async fn start(wa: &Arc<Wa>, chat: &str, with_video: bool) -> Result<()> {
         ..Call::default()
     };
     info!("call {}: calling", info.id);
+    let ring = audio::ringback(echo.as_ref().map(|echo| echo.speaker.as_str()))
+        .map_err(|e| warn!("can't play the ringback: {e}"))
+        .ok();
     *wa.calls.live.lock().unwrap() =
-        Some(Live { info, offer: None, handle: Some(handle.clone()), ring: None, note: 0, connected: 0, echo, video: None, camera_before_share: false });
+        Some(Live { info, offer: None, handle: Some(handle.clone()), ring, note: 0, connected: 0, echo, video: None, camera_before_share: false });
     if let Some(pictures) = pictures
         && let Some(live) = wa.calls.live.lock().unwrap().as_mut()
     {
@@ -1007,8 +1016,41 @@ fn log_roster(id: &str, handle: &CallHandle) {
     info!("call {id}: roster {}", people.join(" | "));
 }
 
+/// A call's name from who is in it: "Asha & Bo", "Asha, Bo & Dev", "Asha, Bo & 2 others".
+fn names_of(people: &[(String, String, String, bool, String)]) -> String {
+    let names: Vec<&str> = people.iter().map(|person| person.1.as_str()).collect();
+    match names.as_slice() {
+        [] => String::new(),
+        [one] => one.to_string(),
+        [first, second] => format!("{first} & {second}"),
+        [first, second, third] => format!("{first}, {second} & {third}"),
+        [first, second, rest @ ..] => format!("{first}, {second} & {} others", rest.len()),
+    }
+}
+
+/// The pictures of the people in a group call that we don't hold yet, fetched; the call
+/// told again once any has come.
+fn fetch_faces(wa: &Arc<Wa>, handle: &CallHandle) {
+    let faceless: Vec<Jid> = match wa.calls.live.lock().unwrap().as_ref() {
+        Some(live) => live.info.people.iter().filter(|p| p.4.is_empty()).filter_map(|p| p.0.parse().ok()).collect(),
+        None => return,
+    };
+    let Ok(client) = wa.client().cloned() else { return };
+    let (wa, handle) = (wa.clone(), handle.clone());
+    tokio::spawn(async move {
+        let mut came = false;
+        for jid in &faceless {
+            came |= media::picture(&wa, &client, jid).await.is_some();
+        }
+        if came && people(&wa, &handle) {
+            changed(&wa).await;
+        }
+    });
+}
+
 /// Who's in a group call now (you aside), and whose hand is up, from the library's roster.
-/// True if it changed.
+/// A call that began between two is named after everyone in it from then on. True if it
+/// changed.
 fn people(wa: &Wa, handle: &CallHandle) -> bool {
     let Some(state) = handle.group_state() else { return false };
     let me = me(wa);
@@ -1024,12 +1066,16 @@ fn people(wa: &Wa, handle: &CallHandle) -> bool {
                 continue;
             }
             let name = wa.store.name_of(&id, "", true);
-            people.push((id, name, person.state.clone().unwrap_or_default(), up));
+            let picture = media::cached_picture(&wa.pictures, &id);
+            people.push((id, name, person.state.clone().unwrap_or_default(), up, picture));
         }
     }
     let mut slot = wa.calls.live.lock().unwrap();
     let Some(live) = slot.as_mut() else { return false };
     let moved = live.info.people != people || live.info.hand != hand || !live.info.group;
+    if !super::is_group(&live.info.chat) && !people.is_empty() {
+        live.info.name = names_of(&people);
+    }
     live.info.people = people;
     live.info.hand = hand;
     live.info.group = true;
@@ -1074,5 +1120,6 @@ pub async fn add_person(wa: &Arc<Wa>, person: &str) -> Result<()> {
     }
     people(wa, &handle);
     changed(wa).await;
+    fetch_faces(wa, &handle);
     Ok(())
 }

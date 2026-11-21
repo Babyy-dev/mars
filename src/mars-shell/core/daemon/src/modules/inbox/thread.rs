@@ -917,7 +917,10 @@ impl Thread {
         }
         self.sent_count += 1;
         let id = format!("sending-{}", self.sent_count);
-        let quoted = self.bubbles.get(reply).map_or("", |b| text(&b.msg, "text"));
+        let (quoted, quoted_id) = self
+            .bubbles
+            .get(reply)
+            .map_or(("", ""), |b| (text(&b.msg, "text"), reply));
         let mut mine: Msg = [
             ("id", Value::from(id.as_str())),
             ("sender", "".into()),
@@ -929,6 +932,7 @@ impl Thread {
             ("mentions", json!(words.mentions)),
             ("status", SENDING.into()),
             ("quoted", quoted.into()),
+            ("quoted_id", quoted_id.into()),
             ("as_sent", words.as_sent.as_str().into()),
             ("reply", reply.into()),
         ]

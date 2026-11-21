@@ -142,7 +142,10 @@ impl Reader {
     }
 
     pub(super) fn pause_for_dnd(&mut self, service: &str) {
-        if self.paused_until(service).is_some_and(|until| until > now_s()) {
+        if self
+            .paused_until(service)
+            .is_some_and(|until| until > now_s())
+        {
             return;
         }
         self.tell_pause(service, PAUSED_FOR_MINUTES);

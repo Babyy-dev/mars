@@ -134,7 +134,11 @@ impl Reader {
                 .unwrap_or_default()
         });
         let mut chat = chat;
-        if chat.get("name").and_then(Value::as_str).is_none_or(|name| name.trim().is_empty()) {
+        if chat
+            .get("name")
+            .and_then(Value::as_str)
+            .is_none_or(|name| name.trim().is_empty())
+        {
             let readable = key.chat.split('@').next().unwrap_or(key.chat.as_str());
             chat.insert("name".into(), readable.into());
         }

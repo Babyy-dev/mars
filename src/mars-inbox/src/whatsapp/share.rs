@@ -65,6 +65,7 @@ async fn sent(wa: &Wa, chat: &str, message: wa::Message, kind: &str, text: &str)
         kind,
         text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: Some(&raw),
     };

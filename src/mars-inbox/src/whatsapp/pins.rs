@@ -23,6 +23,7 @@ pub async fn tell(wa: &Wa, chat: &str, id: &str, ts: i64, text: &str) {
         kind: "notice",
         text,
         quoted: "",
+        quoted_id: "",
         status: status::SENT,
         raw: None,
     };

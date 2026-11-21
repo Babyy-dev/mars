@@ -193,6 +193,7 @@ pub async fn set_expiration(wa: &Wa, chat: &str, seconds: u32) -> Result<()> {
         kind: "notice",
         text: &text,
         quoted: "",
+        quoted_id: "",
         status: crate::store::status::SENT,
         raw: None,
     };

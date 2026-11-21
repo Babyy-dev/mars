@@ -38,7 +38,7 @@ FocusScope {
     readonly property real wordsWidth: compact ? Tokens.messageWordsNarrow : Tokens.messageWords
     readonly property real pictureWidth: compact ? Tokens.messagePictureNarrow : Tokens.messagePicture
     readonly property bool attended: visible && Window.active
-    readonly property bool moving: attended && !viewer.shown
+    readonly property bool moving: attended && !viewer.shown && !camera.shown
     readonly property rect sight: Qt.rect(0, threadList.view.contentY, threadList.view.width, threadList.view.height)
     readonly property bool arrivalsShown: threadList.landed && threadList.stuck && attended
     readonly property alias messageMenu: messageMenu
@@ -51,6 +51,8 @@ FocusScope {
     function followEnd(): void { threadList.follow() }
     function openFind(): void { if (key !== "" && !inReplies) find.open() }
     function stepBack(): bool {
+        if (camera.close())
+            return true
         if (details.shown)
             return details.close()
         if (replies.shown)
@@ -66,6 +68,7 @@ FocusScope {
             closed()
     }
     function closeReplies(): bool { return replies.close() }
+    function openCamera(): void { camera.open() }
     function seek(messageId: string, ts: real): void { seeker.start(messageId, ts) }
     function toggleDetails(): void {
         if (details.shown) {
@@ -209,6 +212,7 @@ FocusScope {
         details.close()
         replies.close()
         forward.close()
+        camera.close()
         voice.stop()
     }
     onAttendedChanged: tellAttended()
@@ -356,5 +360,11 @@ FocusScope {
         covered: conversation.viewerHost ?? conversation
         chatView: conversation
         rowsTopic: rowsSource
+    }
+    ComposeCamera {
+        id: camera
+        covered: conversation.viewerHost ?? conversation
+        chatView: conversation
+        onTaken: path => composer.attach(path)
     }
 }
