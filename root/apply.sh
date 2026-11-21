@@ -165,9 +165,12 @@ if [ "$mode" = check ]; then
   systemctl is-enabled -q mars-galaxybook.service 2>/dev/null || pending+=("enable mars-galaxybook (after every sleep)")
   [ -e $old_sleep_hook ] && pending+=("remove $old_sleep_hook (systemd never ran it)")
   [ "$(readlink $sleep_hook)" = /etc/mars/sleep-hook ] || pending+=("link $sleep_hook (sleep log; Bluetooth, card reader off while asleep)")
+  for f in root/etc/mkinitcpio.conf.d/*.conf; do
+    changed "$f" && pending+=("${f#root} (boot image; rebuilds it)")
+  done
   if grub_here; then
     for f in root/etc/default/grub.d/*.cfg; do
-      changed "$f" && pending+=("${f#root} (boot menu; rewrites /boot/grub/grub.cfg)")
+      changed "$f" && pending+=("${f#root} (boot menu, kernel options; rewrites /boot/grub/grub.cfg)")
     done
   fi
   docker_at_boot && pending+=("Docker starts on first use, not at every boot")
@@ -423,8 +426,16 @@ rm -f $old_sleep_hook
 systemctl is-enabled -q mars-galaxybook.service || systemctl enable mars-galaxybook.service
 /etc/mars/galaxybook fix || pkg_failed=1
 ln -sfn /etc/mars/sleep-hook $sleep_hook
-# the boot menu stays hidden (root/etc/default/grub.d/mars.cfg); grub-mkconfig checks the
-# new config before it replaces the old one
+# the boot image leaves out the graphics driver (root/etc/mkinitcpio.conf.d/mars.conf);
+# before GRUB below, whose config looks at the image's hooks
+initcpio=0
+for src in root/etc/mkinitcpio.conf.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && initcpio=1
+done
+[ $initcpio = 1 ] && { mkinitcpio -P || pkg_failed=1; }
+# the boot menu stays hidden, the kernel waits less on a mute USB device
+# (root/etc/default/grub.d/mars.cfg); grub-mkconfig checks the new config before it
+# replaces the old one
 if grub_here; then
   grub=0
   for src in root/etc/default/grub.d/*.cfg; do
