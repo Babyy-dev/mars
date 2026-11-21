@@ -1,9 +1,12 @@
 # mars-camera: the laptop camera for every app, through a v4l2loopback device.
-#   mars-camera          holds the loopback device; starts the stream when an app reads it,
-#                        stops it 1.5 s after the last one stops (mars-camera.service)
+#   mars-camera          holds the loopback device; starts the chosen source's stream when an
+#                        app reads it, hands over between streams (one writer at a time, the
+#                        last frame held), stops them 1.5 s after the last app stops, and
+#                        serves the feed socket for mars-link's devices (mars-camera.service)
 #   mars-camera-stream   the camera pipeline: Intel's HAL (intel.sh builds it) where the IPU7
-#                        driver is loaded, libcamera otherwise; the picture settings in
-#                        ~/.config/mars/camera.conf apply live
+#                        driver is loaded, libcamera otherwise; `--remote` decodes a device's
+#                        H.264 instead; the picture settings in ~/.config/mars/camera.conf
+#                        apply live
 # setup.sh runs `make install`; install -C keeps unchanged binaries in place.
 CC     ?= cc
 CFLAGS ?= -O2

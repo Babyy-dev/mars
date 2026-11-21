@@ -16,16 +16,21 @@ where it can and libcamera where it can't.
 
 - `monitor.c` → `mars-camera` (mars-camera.service): finds the loopback device, keeps it
   open for writing with a black frame, and waits for v4l2loopback's client-usage event
-  (an app started or stopped streaming). On a start it runs `mars-camera-stream` with the
-  device as fd 3 and writes black frames until the stream says its first frame is through
-  (fd 4, with the source it runs on); 1.5 s after the last user stops it ends the stream. A
-  stream that fails is started again after 2 s while someone still wants it; one that was
-  ending when a user came back starts again at once.
+  (an app started or stopped streaming). On a start it runs `mars-camera-stream` for the
+  chosen source (below) and hands its frames over to apps through the gated handover;
+  1.5 s after the last user stops it ends every stream. A stream that fails is started
+  again after 2 s while someone still wants it; one that was ending when a user came back,
+  or that left to restart (a new `fps`), starts again at once.
   - Settings' preview is a user too: it holds a connection to the unix socket
     `$XDG_RUNTIME_DIR/mars-camera/want` while it shows. Nothing is sent either way.
-  - `$XDG_RUNTIME_DIR/mars-camera/state` (`on`, `stream` pid, `source`, `preview`,
-    `switched_off`) is rewritten (by rename) on every change; mars-core's camera module
-    watches it.
+  - `$XDG_RUNTIME_DIR/mars-camera/state` is rewritten (by rename) on every change;
+    mars-core's camera module watches it. `on`, `stream` (the pid of the stream on screen,
+    else of one starting), `engine` (what that stream runs on: `intel`, `libcamera`,
+    `remote`, `none`), `source` (the chosen device key; empty is the laptop camera),
+    `showing` (the key whose picture apps get; empty is the laptop camera or nothing),
+    `offers` (offered device keys, comma-separated), `preview`, `switched_off`. The monitor
+    reads `source` back when it starts, so the choice outlives a restart of the service
+    (not a reboot).
   - The camera key (Fn+F11, `mars-toggle-camera`) is a file,
     `$XDG_RUNTIME_DIR/mars-camera/switched-off`, and a SIGUSR1 to the monitor to look for
     it (it also looks at start). While it's there no stream runs, whoever asks: one running
@@ -33,14 +38,15 @@ where it can and libcamera where it can't.
     carries on with a black picture instead of a frozen one. Being in the runtime
     directory, the switch is back on after a reboot. mars-inbox reads the same file to say
     "camera switched off" in a call and to stop sending its picture.
-- `stream.c` → `mars-camera-stream`: the GStreamer pipeline. Intel's `icamerasrc` where
+- `stream.c` → `mars-camera-stream`: the GStreamer pipeline, run only by the monitor (it
+  needs the fds below). Intel's `icamerasrc` where
   `/dev/ipu7-psys0` is usable and the plugin loads, `libcamerasrc` otherwise. Noise
   reduction (`denoise.c`, below) works on each frame in place while it is still in ordinary
   memory; then it is copied onto the GPU (`vapostproc`, which also turns it): icamerasrc recycles its
   buffers without regard for a second holder, so its frames can't go to a `tee` directly
   ("unexpected item dequeued", then a data-flow error). From there:
-  - the look (`vapostproc name=post`, the Look settings below), then YUY2 1920×1080 into
-    the loopback device for apps;
+  - the look (`vapostproc name=post`, the Look settings below), then YUY2 1920×1080 to the
+    gate, and through it into the loopback device for apps;
   - the preview, `shmsink` at `$XDG_RUNTIME_DIR/mars-camera/preview`: NV12 960×1080, the
     camera alone (top) over the camera with the look (bottom), stacked by `vacompositor`.
     Its two branches stay shut (valves) until a reader connects. The shmsink is
@@ -58,6 +64,12 @@ where it can and libcamera where it can't.
   - The sensor is mounted upside down, and libcamera leaves its flip bits set, which
     reorders the Bayer pattern under the HAL (the picture goes magenta): the stream clears
     them and turns the picture on the GPU instead.
+- `mars-camera-stream --remote`: the same pipeline from the look on, fed H.264 by the
+  monitor instead of a camera: `appsrc` → `h264parse` → `vah264dec` → `vapostproc name=turn`
+  (the device's rotation and Mirror, then letterboxed into 1920×1080 with `add-borders`).
+  No noise reduction (the device's own processing runs first). Settings' preview works on it
+  as on the camera.
+
 - `intel.sh`: builds Intel's userspace from pinned commits into
   `~/.local/opt/mars-camera` (ipu7-camera-bins, ipu7-camera-hal, icamerasrc). No root.
   The HAL keeps what its 3A learned about the room (`*.aiqd`) in
@@ -85,10 +97,61 @@ Also: `root/etc/modules-load.d/mars-camera.conf` and `root/etc/modprobe.d/mars-c
 `mars/.config/wireplumber/wireplumber.conf.d/50-mars-camera.conf` (PipeWire offers the
 loopback camera only, not libcamera's view of the sensor or the IPU7's raw nodes).
 
+## Sources and the handover
+
+Apps see one camera that never closes, never changes format, and never goes black once it
+has shown a picture: sources change behind it.
+
+- The source is the laptop camera or a linked device (mars-link offers its phones and
+  tablets over the feed socket, below). The choice is kept even while that device isn't
+  offered; meanwhile, the laptop camera stands in.
+- One writer at a time. Each stream gets the loopback device as fd 3, but writes to it only
+  through its gate: a mutex-guarded flag around the write in the output's `fakesink`
+  handoff, so once the gate is shut no frame of that stream reaches apps, not even one in
+  flight. A new stream starts shut and says `ready <engine>` on fd 4 for each frame that
+  waits at the shut gate. The monitor then shuts the old one's gate (`c` on fd 5, or
+  SIGTERM when it should end too) and waits for its `held` (or `shut`, or its exit), then
+  opens the new one (`o` on fd 5), which writes the waiting frame at once. Measured in the
+  test rig: 6-30 ms from the old letting go to the new one's first frame at the sink, no
+  black frames, largest inter-frame gap at the sink under 100 ms across all switches.
+- The last frame is kept: a stream whose gate shuts copies the frame it last wrote into a
+  memfd (fd 6) and says `held`. While no gate is open (a stream restarting, one that died)
+  the monitor rewrites that frame 30 times a second; black only before the first frame of
+  a session (when the last app stops, the copy is dropped, so a new call never opens on an
+  old picture), and while the camera key has it switched off. While a stream's own input
+  stalls (a device's frames stop), the stream rewrites its last frame itself every 50 ms.
+- `fps` changes restart the laptop stream through the same path: it shuts its gate (held),
+  exits 75, and the next one starts at once; apps see the held frame for the ~1-2 s the
+  camera takes to start, not black. (Before, they got black, and a call once dropped.)
+- A device source: `want` goes on when an app reads the camera and that device is chosen and
+  offered; the remote stream starts gated and the monitor asks for a keyframe, dropping
+  units until one comes. If no picture is ready within 3 s, or a live device sends nothing
+  for 2 s, the laptop camera takes over through the handover (the remote stream stays,
+  shut, waiting); when units come again (keyframe asked for) and decode, the device takes
+  back over. Switching from a device to the laptop camera keeps `want` on until the laptop
+  camera's first frame has landed, so the device's picture stays live until then.
+- The monitor gives the remote stream units over a pipe (fd 7): u32 LE length, then the
+  feed's frame payload as is (flags, rotation, capture time, access unit). Its end is
+  non-blocking; a unit that doesn't fit is dropped and the next keyframe waited for.
+
+### The feed socket
+
+`$XDG_RUNTIME_DIR/mars-camera/feed`, AF_UNIX stream; the monitor listens, the mars-link
+daemon connects (one at a time: a new connection replaces the old). Each message is a u32
+LE length (type byte + payload), a type byte, the payload. Daemon → monitor: 1 `offer`
+(`key\tname\tlenses`), 2 `gone` (key), 3 `use` (key, empty = the laptop camera),
+4 `frame` (u8 flags, bit0 keyframe; u16 LE rotation clockwise to upright; u64 LE capture µs;
+one Annex-B access unit). Monitor → daemon: 5 `want` (u8 on/off + key), 6 `keyframe` (key,
+at most once a second), 7 `state` (`source\tshowing`, on every change and on connect).
+When the daemon goes, its offers go with it. With nobody reading the camera the socket is
+just a sleeping fd: measured 0 wakeups and 0 CPU over 10 s with the daemon connected and a
+device chosen.
+
 ## Picture settings
 
 `~/.config/mars/camera.conf`, `key = value` per line; Settings > Camera writes it (through
-mars-core), and a running stream applies changes at once, except `fps`, which restarts it.
+mars-core), and a running stream applies changes at once, except `fps`, which restarts the
+laptop stream through the handover (apps see the last frame meanwhile).
 Missing keys are neutral.
 
 | key | range | neutral | runs on | |
