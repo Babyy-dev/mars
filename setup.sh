@@ -273,11 +273,13 @@ d=~/.config/systemd/user/app-com.mitchellh.ghostty.service.d
 [ -L "$d" ] && rm "$d"
 mkdir -p "$d"
 stow -R ghostty
-# The screen-sharing portal gives up after 5 quick failures, as when Hyprland restarts under
-# it; its drop-in keeps it retrying.
-d=~/.config/systemd/user/xdg-desktop-portal-hyprland.service.d
-[ -L "$d" ] && rm "$d"
-mkdir -p "$d"
+# Same for every drop-in dir mars has: the screen-sharing portal's (it gives up after 5 quick
+# failures, as when Hyprland restarts under it) and the shell's CPU and memory shares.
+for src in mars/.config/systemd/user/*.d; do
+  d=~/.config/systemd/user/${src##*/}
+  [ -L "$d" ] && rm "$d"
+  mkdir -p "$d"
+done
 # mars-core's key and click stream keeps the volume core gives it (mars-core.conf there), and
 # other programs may add their own PipeWire client files, so the folder stays real.
 mkdir -p ~/.config/pipewire/client.conf.d

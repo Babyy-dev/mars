@@ -150,7 +150,7 @@ if [ "$mode" = check ]; then
   [ -n "${gone// }" ] && pending+=("remove: $gone")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
-    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
+    root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
     root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf \
     root/etc/tmpfiles.d/*.conf root/etc/pam.d/*; do
@@ -390,7 +390,8 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
 units=0
-for src in root/etc/systemd/system/*; do
+for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
+  [ -d "$src" ] && continue
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
