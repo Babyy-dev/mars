@@ -6,6 +6,66 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub(crate) const PING: &str = "kdeconnect.ping";
+pub(crate) const CABLE_PLUGGED: &str = "mars.cable.plugged";
+pub(crate) const CAPABILITIES: &str = "mars.capabilities";
+pub(crate) const MPRIS: &str = "kdeconnect.mpris";
+pub(crate) const MPRIS_REQUEST: &str = "kdeconnect.mpris.request";
+pub(crate) const CLIPBOARD: &str = "kdeconnect.clipboard";
+pub(crate) const CLIPBOARD_CONNECT: &str = "kdeconnect.clipboard.connect";
+pub(crate) const DISPLAY: &str = "mars.display";
+const FILE_OFFER: &str = mars_link_files::OFFER;
+const FILE_ANSWER: &str = mars_link_files::ANSWER;
+const FILE_ACK: &str = mars_link_files::ACK;
+const FILE_CANCEL: &str = mars_link_files::CANCEL;
+const BLUETOOTH_STATE: &str = mars_link_bluetooth::STATE;
+const BLUETOOTH_PAIR: &str = mars_link_bluetooth::PAIR;
+const BLUETOOTH_HELLO: &str = mars_link_bluetooth::HELLO;
+const POINTER_HERE: &str = mars_link_bluetooth::HERE;
+const DISPLAY_READY: &str = mars_link_display::packets::READY;
+const DISPLAY_ACK: &str = mars_link_display::packets::ACK;
+const DISPLAY_ENDED: &str = mars_link_display::packets::ENDED;
+const DISPLAY_INPUT: &str = mars_link_display::packets::INPUT;
+const DISPLAY_START: &str = mars_link_display::packets::START;
+const DISPLAY_STOP: &str = mars_link_display::packets::STOP;
+const AUDIO_SPEAKER: &str = mars_link_audio::packets::SPEAKER;
+const AUDIO_MICROPHONE: &str = mars_link_audio::packets::MICROPHONE;
+const AUDIO_STATE: &str = mars_link_audio::packets::STATE;
+
+pub(crate) const RECEIVED: &[&str] = &[
+    PING,
+    CABLE_PLUGGED,
+    MPRIS_REQUEST,
+    CLIPBOARD,
+    CLIPBOARD_CONNECT,
+    DISPLAY,
+    DISPLAY_READY,
+    DISPLAY_ACK,
+    DISPLAY_ENDED,
+    DISPLAY_INPUT,
+    AUDIO_STATE,
+    BLUETOOTH_STATE,
+    BLUETOOTH_PAIR,
+    FILE_OFFER,
+    FILE_ANSWER,
+    FILE_ACK,
+    FILE_CANCEL,
+];
+pub(crate) const SENT: &[&str] = &[
+    PING,
+    BLUETOOTH_HELLO,
+    POINTER_HERE,
+    DISPLAY_START,
+    DISPLAY_STOP,
+    AUDIO_SPEAKER,
+    AUDIO_MICROPHONE,
+    MPRIS,
+    CLIPBOARD,
+    CLIPBOARD_CONNECT,
+    FILE_OFFER,
+    FILE_ANSWER,
+    FILE_ACK,
+    FILE_CANCEL,
+];
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Packet {

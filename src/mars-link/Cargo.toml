@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "daemon"]
+members = ["proto", "core", "files", "pointer", "bluetooth", "display", "audio", "daemon", "android"]
 
 [workspace.package]
 edition = "2024"
@@ -15,6 +15,12 @@ getrandom = { version = "0.3", default-features = false }
 thiserror = { version = "2", default-features = false }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 mars-link-proto = { path = "proto" }
+mars-link-core = { path = "core" }
+mars-link-files = { path = "files" }
+mars-link-pointer = { path = "pointer" }
+mars-link-bluetooth = { path = "bluetooth" }
+mars-link-display = { path = "display", default-features = false }
+mars-link-audio = { path = "audio", default-features = false }
 anyhow = { version = "1", default-features = false, features = ["std"] }
 log = { version = "0.4", default-features = false }
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
@@ -23,8 +29,13 @@ serde_json = { version = "1", default-features = false, features = ["std"] }
 tokio = { version = "1", default-features = false, features = ["rt", "macros", "net", "time", "sync", "signal", "io-util"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 rustix = { version = "1", default-features = false, features = ["std", "net"] }
-nix = { version = "0.31", default-features = false, features = ["net", "hostname"] }
+nix = { version = "0.31", default-features = false, features = ["net", "hostname", "user"] }
 socket2 = { version = "0.6", default-features = false, features = ["all"] }
+nusb = { version = "0.2", default-features = false, features = ["tokio"] }
+futures-lite = { version = "2", default-features = false, features = ["std"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "input_capture"] }
+reis = { version = "0.7", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -58,3 +69,24 @@ rc_buffer = "warn"
 opt-level = "s"
 lto = "thin"
 strip = true
+
+[profile.release.package.chacha20]
+opt-level = 3
+
+[profile.release.package.poly1305]
+opt-level = 3
+
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+
+[profile.release.package.snow]
+opt-level = 3
+
+[profile.release.package.mars-link-proto]
+opt-level = 3
+
+[profile.release.package.cipher]
+opt-level = 3
+
+[profile.release.package.universal-hash]
+opt-level = 3

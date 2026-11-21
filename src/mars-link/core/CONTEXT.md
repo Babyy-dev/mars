@@ -1,0 +1,181 @@
+# mars-link-core
+
+The running side of the link, shared by both ends: the laptop daemon (`../daemon`) and the
+Android app (through `../android`). It owns the sockets, the clock and the state folder, and
+drives `mars-link-proto` (see `../proto/CONTEXT.md` for the wire formats and handshakes).
+Nothing in it knows about D-Bus, JNI or a UI: callers talk to it through `NodeHandle` and
+hear back through `Notice`s.
+
+## Shape
+
+- `Node::start(NodeConfig { state_dir, name, direct_group })` (inside a tokio runtime) opens the
+  store, binds the link listener and the beacon sender, and returns the node, a cloneable
+  `NodeHandle` and the `Notices` receiver (`recv().await`). `Node::run` is the hub loop; dropping it stops
+  everything. `direct_group` is the laptop's Wi-Fi Direct group (name, passphrase), put into
+  every pairing code; devices pass `None`.
+- `hub/` owns all state (pairs, links, the pairing window, the beacon schedule) in one task.
+  Everything else is a small task that reports to it over one channel (`HubEvent`): the TCP
+  listener, each dial, each link, each beacon socket, a join attempt, and the handle's
+  commands. Handshake crypto runs inside the hub (a few Curve25519 operations); socket waits
+  never do.
+- `carrier.rs`: a link runs over any byte stream (`Carrier`, a boxed `AsyncRead + AsyncWrite`):
+  TCP, or a USB cable the caller opened. `Via` is which kind (`Network` or `Cable`).
+- `link_task.rs` carries one link: a reader and a writer around the session's opener and sealer,
+  run side by side (a writer stuck on a full socket never stops the reading, so two transfers
+  in opposite directions can't deadlock), flushing after each message (a USB writer only sends
+  on flush). The writer has three queues, taken in this order: the live one (16 messages, audio
+  records: `../audio`), the normal one (`send`, 64 messages, never waits) and the bulk one (4
+  messages). A message already being written is never cut, so live audio waits at most for one
+  file chunk (64 KiB) or display frame plus what the kernel holds (`TCP_NOTSENT_LOWAT`).
+- `NodeHandle::lane(key)` hands out the best link's bulk queue (`Lane`, `reserve`/`send` wait for
+  room: that is the backpressure; `try_send` never waits and says `Full` or `Closed`, for
+  display frames, which are dropped rather than queued). `NodeHandle::live_lane(key)` hands out
+  the live queue the same way, used only with `try_send`: late audio is dropped, not queued.
+  A lane belongs to one link; when that link ends it is closed,
+  and the caller asks again (`../files` does, every 250 ms, so it follows the cable). Network
+  sockets have `TCP_NOTSENT_LOWAT` 128 KiB, so a small message never waits behind megabytes the
+  kernel queued.
+- The crypto crates (chacha20, poly1305, snow and friends) and proto build at opt-level 3 in the
+  otherwise size-optimised release profile: at "s" one core sealed and opened 130 MB/s, at 3
+  about 500.
+- Links are kept per device and per `Via`: at most one network link and one cable link, both
+  up at once. `send` goes over the best (cable first); when the cable goes the network link is
+  already there, so the device never shows as unlinked. A new handshake over the same `Via`
+  replaces the old link. Messages from the two links are not ordered against each other.
+- Notices: `DevicesChanged`, `PairingRequest { name, device, description }`, `PairingEnded`,
+  `PairingCodeChanged { code }`, `Message { peer, message }`. Messages are opaque bytes here; the packet format above them
+  belongs to the callers.
+- The notice queue is bounded without losing anything that matters (`notices.rs`). Messages
+  (file chunks, display input, audio) are never dropped: at most 256 wait for the caller, and a
+  link's reader takes a place before passing one to the hub and waits when there is none, so a
+  slow caller slows the sender through TCP instead of filling memory. The hub itself never
+  waits on the caller, and once the caller drops `Notices` everything is let go as before. `DevicesChanged` right after a waiting `DevicesChanged` is folded into
+  it (the caller reads the state when it handles one), and a `PairingCodeChanged` right after a
+  waiting one replaces its code; nothing else folds, and order is kept.
+- That back-pressure only holds for short stalls. A caller stuck for more than 20 s leaves the
+  peer facing a zero window, and the peer's `TCP_USER_TIMEOUT` (`connections.rs`) aborts the
+  link; the message a reader held and its unread bytes go with it. "Never dropped" is about the
+  queue, not about a stalled daemon.
+- Callers must never await a link's writer (`Lane::send`/`reserve`) inside the `Notices` loop:
+  with readers parked on a full queue, two opposite transfers would then deadlock across the two
+  machines. Use `node.send` (`try_send`) there and reserve lane room in a task of its own, as
+  `files` does.
+- `DeviceView` (serde, camelCase): `key`, `name`, `via` (none when unlinked), `address`,
+  `presence` (the device's Bluetooth marker, see below), `directGroup` (on a device: its
+  laptop's group, from the pairing code).
+- State lives in the folder the caller gives, mode 0700: `identity` (the 32-byte private key)
+  and `pairs.json` (each device's key, name, pair secret, last accepted handshake time, last
+  address, and on a device the laptop's direct group). Both are written with
+  `write_private_atomic` (exported for the daemon too): 0600 into `NAME.new`, fsync, rename.
+  `lock(&mutex)` (exported) takes a std mutex and uses a poisoned one as is.
+
+## Finding each other
+
+- Networks: every up, non-loopback interface with a private IPv4 address. The broadcast address
+  is computed from the netmask: the hotspot's `ap0` reports its own address as broadcast. The
+  core never watches for changes itself: callers call `networks_changed` (the daemon from
+  rtnetlink, the app from Android's network callbacks, since apps can't bind netlink).
+- Joining a network restarts announcing: a beacon per pair without a network link to each
+  network's broadcast address and the pair's last address, at that pair's beacon port, every 2 s
+  doubling to 5 min, stopping once every pair has one (a cabled device still gets a network link,
+  so pulling the cable loses nothing). A lost link restarts it too.
+- A dead network link is noticed three ways. The stream ends or fails (the other side closed it,
+  or its interface went away). A local network disappearing ends every network link to a peer
+  inside it at once: the laptop's direct group restarting takes `ap0`'s address away, and
+  nothing else would tell that socket. TCP keepalive (30 s idle, 3 probes 10 s apart) and a
+  20 s limit on unacknowledged data catch the rest; without the limit, a send into a dead link
+  waits out Linux's retransmits (about 15 minutes) and the link looks alive all along.
+- Receiving: one UDP socket per beacon port in use (each pair's ports for yesterday, today and
+  tomorrow, so a midnight or a clock a little off never misses), redone at each UTC midnight.
+- On a valid beacon the side with the smaller public key dials the address it came from at the
+  port inside it; the other side answers an announce with a unicast answer beacon and waits.
+  A beacon from a device that is already linked still leads to a dial: it means the device lost
+  the link, and the new handshake replaces the stale one.
+- The dialer redials every hour (rekey); a failed redial is retried a minute later.
+- Everything listens inside `LINK_PORTS`, which `root/apply.sh` opens in the laptop's ufw to
+  private addresses only.
+
+## Cables
+
+The caller finds and opens the cable; the core only runs the handshake and the link over it.
+The device speaks first (it knows which laptop it is plugged into: the laptop's key arrives
+with the cable), so `NodeHandle::open_cable(carrier, laptop)` on the device dials and
+`NodeHandle::accept_cable(carrier)` on the laptop answers. Both return the other side's key once
+linked, or `LinkFailed` (`NotPaired`, `Refused`, `Io`). Cable links are never rekeyed (one
+stream per plug); they end when the cable does.
+
+Before the handshake each side greets: an empty record. Android's accessory can only be read
+with a blocking read that nothing cancels, and either side can open it again while the other's
+old link still reads it (the app restarted, the daemon restarted). So:
+- The laptop greets when it opens the cable and answers every greeting while it waits for the
+  first message, with no time limit (on a first plug the person is still answering Android's
+  dialog; unplugging ends the wait with an error).
+- The device greets and waits, with no time limit, for a greeting back before it sends its
+  first message, so that message always reaches a side that is listening: a message sent into
+  the old link would be lost and leave the device's read hanging, which keeps Android from
+  opening the accessory again.
+- A greeting on a running link means the other side opened the cable afresh: the link ends.
+  Greetings are skipped while waiting for the handshake reply.
+
+## Presence
+
+`PublicKey::presence_id()` (proto) derives a random-looking UUID from a key. The laptop
+advertises its own over Bluetooth LE; a device scans for its laptop's (`DeviceView::presence`)
+and joins the laptop's direct group when it sees it. Derived, so it costs nothing to share.
+
+## Pairing
+
+Two halves, one per role; both end in the same `add_pair` (store, beacon ports, announce).
+
+- **Laptop** (`hub/pairing.rs`): `start_pairing` opens a TCP listener for 5 minutes and returns
+  the pairing code text (the QR code's content): this machine's key, a one-time secret, every
+  local address with that port, and the direct group (so a device on a network that can't reach
+  the laptop joins the group first and pairs over it). The first message sealed with the secret raises
+  `PairingRequest`; strangers and wrong secrets are dropped silently and the window stays open.
+  `answer_pairing(true)` stores the pair, with the address it came from as the first place to
+  beacon. The name sent back is the one given to `Node::start` (the daemon passes the hostname).
+  The request's `description` is the device's bytes as given (proto CONTEXT.md, empty from an
+  old app). While a request waits, its connection is watched: the device closing it (the person
+  backed out, the app died) ends the window (`PairingEnded`), so a later Pair can't store a
+  pair the device never got. A wake-up with nothing to read is not a close: tokio's
+  `readable()` can wake spuriously, and taking that for a close ended waiting requests at
+  random (the device then saw `Refused`). `pairing_closes_at` is the window's end (5 minutes after it opened).
+- **Device** (`hub/joining.rs`): `join_described(code, description)` (`join` sends none) tries the code's addresses, those on one of this
+  device's networks first, 5 s each to connect. The first that answers gets the pairing message,
+  and the device waits up to the 5-minute window for the person at the laptop to confirm. A
+  closed stream means declined, expired, or a wrong code (the laptop never says which).
+  `JoinFailed::Unreachable` when no address answered.
+- The code's addresses are the networks at the moment. While a window is open, every network
+  change makes the code again with the same secret and port, and a different text goes out as
+  `PairingCodeChanged`: the laptop's group comes up seconds after the code was shown, and the QR
+  code is redrawn with its address instead of the code waiting for it.
+
+## The laptop's group, told over the link
+
+A message whose first byte is 1 is the core's own (0 is a file chunk, 2 a display frame, 3 an
+audio record, `{` a caller's packet) and
+never reaches the caller: JSON after the byte, today only `{"directGroup": {name, passphrase}}`.
+A node with a group of its own (a laptop) sends it on every link it opens, as its first message;
+a node without one (a device) stores it on that pair, so a device paired while the code carried
+no group (or an older group) learns it on the next link and `DeviceView.directGroup` follows
+(`DevicesChanged`). The group is fixed for a node's life (the daemon reads it at start), so a
+changed group reaches every device with the links made after the restart. An app from before
+gets the message as a packet it can't parse and drops it.
+
+## Tests
+
+`link_task.rs` unit tests: live messages go before small and bulk ones queued earlier, a full
+live lane refuses at once, and the writer ends with the link after what was queued live.
+`notices.rs`: repeats in a row fold and nothing else does, a full queue holds a reader until the
+caller takes one, nothing waits once the caller is gone, a waiting caller hears a later notice. `pairing_window.rs`: the watch stays
+quiet while the device waits and fires when it closes. `private_file.rs`: whole, 0600, nothing
+left beside it.
+
+`tests/two_nodes.rs` runs two nodes in one process: one opens pairing, the other joins from the
+code (and keeps the laptop's group and presence), both see the link come up, and messages go
+both ways (one of 200 KB, spanning records). A second test plugs a cable (two in-memory pipes
+with a task between them), sees both sides move to it, then pulls it and sees both fall back to
+the network link that stayed up. A third: a cable to an unknown laptop is refused. The nodes
+share the machine's beacon ports (SO_REUSEADDR), so it needs a private network up. A fourth
+pairs with a laptop that has no group, starts the laptop again with one, and sees the device
+learn it on the new link.

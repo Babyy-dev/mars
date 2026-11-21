@@ -1,0 +1,703 @@
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::devices::{self, Device};
+use super::pairing::{Asking, Ending, Pairing};
+use super::service::{Heard, Said, Service};
+use super::setup::{Setup, SetupStatus};
+use super::sound::{self, Sound};
+use crate::mailbox::{Cmd, CmdError, Reply};
+use crate::module::Ctx;
+use crate::util::bus_call::CallError;
+use crate::util::{qr, send_if_listening};
+
+pub(super) const TOPIC: &str = "link";
+pub(super) const SOUND_TOPIC: &str = "link.sound";
+const NOT_RUNNING: &str = "mars-link isn't running";
+const NO_ANSWER: &str = "mars-link didn't answer";
+const NO_QR: &str = "Couldn't make the QR code";
+const NOTHING_WAITS: &str = "No device is waiting to pair";
+const UNKNOWN_DEVICE: &str = "No paired device has that id";
+
+pub(super) enum Came {
+    Devices {
+        asked: u64,
+        rows: Result<Vec<devices::Row>, CallError>,
+    },
+    Opened {
+        generation: u64,
+        code: Result<ShownCode, CmdError>,
+        reply: Reply,
+    },
+    Answered {
+        accept: bool,
+        answer: Result<bool, CallError>,
+        reply: Reply,
+    },
+    Forgotten {
+        answer: Result<Vec<devices::Row>, CmdError>,
+        reply: Reply,
+    },
+    Recoded {
+        generation: u64,
+        code: Option<ShownCode>,
+    },
+    SetupOpened {
+        generation: u64,
+        code: Result<ShownCode, CmdError>,
+        reply: Reply,
+    },
+    SetupRead(Result<SetupStatus, CallError>),
+    Sound {
+        asked: u64,
+        sound: Result<Sound, CallError>,
+    },
+    Together {
+        answer: Result<Sound, CmdError>,
+        reply: Reply,
+    },
+    SetupQr {
+        text: String,
+        rows: Option<Vec<String>>,
+    },
+}
+
+pub(super) struct ShownCode {
+    rows: Vec<String>,
+    closes_at: u64,
+}
+
+pub(super) struct Linking {
+    ctx: Ctx,
+    service: Service,
+    came: UnboundedSender<Came>,
+    owner: Option<String>,
+    devices: Vec<Device>,
+    pairing: Pairing,
+    setup: Option<Setup>,
+    setup_owned: bool,
+    generation: u64,
+    devices_asked: u64,
+    devices_shown: u64,
+    sound: Sound,
+    sound_asked: u64,
+    sound_shown: u64,
+}
+
+impl Linking {
+    pub(super) fn new(
+        ctx: Ctx,
+        service: Service,
+        came: UnboundedSender<Came>,
+        owner: Option<String>,
+    ) -> Linking {
+        let mut linking = Linking {
+            ctx,
+            service,
+            came,
+            owner: None,
+            devices: Vec::new(),
+            pairing: Pairing::Closed,
+            setup: None,
+            setup_owned: false,
+            generation: 0,
+            devices_asked: 0,
+            devices_shown: 0,
+            sound: Sound::default(),
+            sound_asked: 0,
+            sound_shown: 0,
+        };
+        linking.owner_changed(owner);
+        linking
+    }
+
+    fn publish(&self) {
+        let devices: Vec<Value> = self.devices.iter().map(Device::json).collect();
+        self.ctx.state(
+            TOPIC,
+            json!({
+                "present": self.owner.is_some(),
+                "devices": devices,
+                "pairing": self.pairing.json(),
+                "setup": self.setup.as_ref().map(Setup::json),
+            }),
+        );
+    }
+
+    fn publish_sound(&self) {
+        let mut shown = self.sound.json();
+        shown["present"] = Value::Bool(self.owner.is_some());
+        self.ctx.state(SOUND_TOPIC, shown);
+    }
+
+    fn ask_sound(&mut self) {
+        self.sound_asked += 1;
+        let (service, came, asked) = (self.service.clone(), self.came.clone(), self.sound_asked);
+        self.ctx.spawn(async move {
+            let sound = sound::read(&service).await;
+            send_if_listening(&came, Came::Sound { asked, sound });
+        });
+    }
+
+    fn ask_devices(&mut self) {
+        self.devices_asked += 1;
+        let (service, came, asked) = (self.service.clone(), self.came.clone(), self.devices_asked);
+        self.ctx.spawn(async move {
+            let rows = service.devices().await;
+            send_if_listening(&came, Came::Devices { asked, rows });
+        });
+    }
+
+    fn close_pairing(&mut self) {
+        self.generation += 1;
+        self.pairing = Pairing::Closed;
+    }
+
+    fn owner_changed(&mut self, owner: Option<String>) {
+        self.close_pairing();
+        self.devices.clear();
+        self.sound = Sound::default();
+        self.sound_shown = self.sound_asked;
+        self.setup = None;
+        self.setup_owned = false;
+        self.owner = owner;
+        if self.owner.is_some() {
+            self.ask_devices();
+            self.ask_setup();
+            self.ask_sound();
+        }
+        self.publish();
+        self.publish_sound();
+    }
+
+    pub(super) fn heard(&mut self, heard: Heard) {
+        let said = match heard {
+            Heard::Owner(owner) => return self.owner_changed(owner),
+            Heard::Said { sender, said } if self.owner.as_ref() == Some(&sender) => said,
+            Heard::Said { .. } => return,
+        };
+        match said {
+            Said::DevicesChanged => self.ask_devices(),
+            Said::SoundChanged => self.ask_sound(),
+            Said::PairingRequest {
+                name,
+                model,
+                screen,
+            } => {
+                if let Pairing::Open { asking, .. } = &mut self.pairing {
+                    *asking = Some(Asking::new(name, model, screen));
+                    self.publish();
+                }
+            }
+            Said::PairingEnded => self.service_ended_pairing(),
+            Said::PairingCodeChanged { code } => self.recode(code),
+            Said::SetupChanged(status) => self.setup_changed(status),
+            Said::Other => {}
+        }
+    }
+
+    pub(super) fn command(&mut self, cmd: Cmd) {
+        if cmd.verb == "link.cancel" {
+            self.stop_owned_setup();
+            return self.cancel(cmd.reply);
+        }
+        if cmd.verb == "link.setup_stop" {
+            return self.stop_setup(cmd.reply);
+        }
+        if let Err(denied) = self.ctx.acting() {
+            return cmd.reply.err(denied);
+        }
+        if self.owner.is_none() {
+            return cmd.reply.err(CmdError::unavailable(NOT_RUNNING.into()));
+        }
+        match cmd.verb.as_str() {
+            "link.pair" => self.pair(cmd.reply),
+            "link.setup" => self.start_setup(cmd.reply),
+            "link.answer" => match cmd.args.get("accept").and_then(Value::as_bool) {
+                Some(_) if !self.someone_asks() => {
+                    cmd.reply.err(CmdError::not_found(NOTHING_WAITS.into()));
+                }
+                Some(accept) => self.answer(accept, cmd.reply),
+                None => cmd
+                    .reply
+                    .err(CmdError::bad_request("accept: true or false".into())),
+            },
+            "link.together" => match sound::picked(&cmd.args) {
+                Ok((sinks, description)) => self.set_together(sinks, description, cmd.reply),
+                Err(error) => cmd.reply.err(error),
+            },
+            "link.forget" => match self.device_named_in(&cmd.args) {
+                Ok(device) => self.forget(device.id, cmd.reply),
+                Err(error) => cmd.reply.err(error),
+            },
+            "link.ping" => match self.device_named_in(&cmd.args) {
+                Ok(device) => self.ping(device, cmd.reply),
+                Err(error) => cmd.reply.err(error),
+            },
+            verb => cmd
+                .reply
+                .err(CmdError::unknown(format!("no command {verb}"))),
+        }
+    }
+
+    fn device_named_in(&self, args: &Value) -> Result<Device, CmdError> {
+        let Some(id) = args.get("id").and_then(Value::as_str) else {
+            return Err(CmdError::bad_request("id: a device's id".into()));
+        };
+        self.devices
+            .iter()
+            .find(|device| device.id == id)
+            .cloned()
+            .ok_or_else(|| CmdError::not_found(UNKNOWN_DEVICE.into()))
+    }
+
+    fn someone_asks(&self) -> bool {
+        matches!(&self.pairing, Pairing::Open { asking: Some(asking), .. } if asking.answer.is_none())
+    }
+
+    fn service_ended_pairing(&mut self) {
+        let Pairing::Open { asking, .. } = &self.pairing else {
+            return;
+        };
+        let why = match asking {
+            None => Ending::Expired,
+            Some(asking) if asking.answer.is_none() => Ending::Failed,
+            Some(_) => return,
+        };
+        self.pairing.end(why);
+        self.publish();
+    }
+
+    fn pair(&mut self, reply: Reply) {
+        if !self.pairing.is_closed_or_ended() {
+            return reply.send(Ok(json!({})));
+        }
+        self.generation += 1;
+        let generation = self.generation;
+        self.pairing = Pairing::Opening { generation };
+        self.publish();
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let code = opened(&service).await;
+            send_if_listening(
+                &came,
+                Came::Opened {
+                    generation,
+                    code,
+                    reply,
+                },
+            );
+        });
+    }
+
+    fn cancel(&mut self, reply: Reply) {
+        let service_may_hold_it =
+            matches!(self.pairing, Pairing::Open { .. } | Pairing::Ended { .. });
+        if matches!(self.pairing, Pairing::Closed) {
+            return reply.send(Ok(json!({})));
+        }
+        self.close_pairing();
+        self.publish();
+        if !service_may_hold_it {
+            return reply.send(Ok(json!({})));
+        }
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            reply.send(
+                service
+                    .cancel_pairing()
+                    .await
+                    .map(|()| json!({}))
+                    .map_err(|e| refused(&e)),
+            );
+        });
+    }
+
+    fn answer(&mut self, accept: bool, reply: Reply) {
+        if let Pairing::Open {
+            asking: Some(asking),
+            ..
+        } = &mut self.pairing
+        {
+            asking.answer = Some(accept);
+        }
+        self.publish();
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let answer = service.answer_pairing(accept).await;
+            send_if_listening(
+                &came,
+                Came::Answered {
+                    accept,
+                    answer,
+                    reply,
+                },
+            );
+        });
+    }
+
+    fn forget(&self, id: String, reply: Reply) {
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let answer = forgotten(&service, &id).await;
+            send_if_listening(&came, Came::Forgotten { answer, reply });
+        });
+    }
+
+    fn set_together(&self, sinks: Vec<String>, description: String, reply: Reply) {
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let answer = sound::set_together(&service, &sinks, &description)
+                .await
+                .map_err(|e| refused(&e));
+            send_if_listening(&came, Came::Together { answer, reply });
+        });
+    }
+
+    fn ping(&self, device: Device, reply: Reply) {
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            let answer = match service.ping(&device.id).await {
+                Ok(true) => Ok(json!({})),
+                Ok(false) => Err(CmdError::new(
+                    "failed",
+                    format!("{} isn't connected", device.name),
+                )),
+                Err(error) => Err(refused(&error)),
+            };
+            reply.send(answer);
+        });
+    }
+
+    pub(super) fn came(&mut self, came: Came) {
+        match came {
+            Came::Devices { asked, rows } => self.devices_came(asked, rows),
+            Came::Opened {
+                generation,
+                code,
+                reply,
+            } => self.pairing_opened(generation, code, reply),
+            Came::Answered {
+                accept,
+                answer,
+                reply,
+            } => self.answered(accept, answer, reply),
+            Came::Recoded { generation, code } => self.recoded(generation, code),
+            Came::SetupOpened {
+                generation,
+                code,
+                reply,
+            } => self.setup_opened(generation, code, reply),
+            Came::SetupRead(status) => match status {
+                Ok(status) => self.setup_changed(status),
+                Err(error) => log::info!("link: reading the setup network: {error}"),
+            },
+            Came::SetupQr { text, rows } => {
+                if let (Some(setup), Some(rows)) = (&mut self.setup, rows) {
+                    setup.qr_made(&text, rows);
+                    self.publish();
+                }
+            }
+            Came::Sound { asked, sound } => self.sound_came(asked, sound),
+            Came::Together { answer, reply } => match answer {
+                Ok(sound) => {
+                    self.sound_asked += 1;
+                    self.sound_shown = self.sound_asked;
+                    self.sound = sound;
+                    self.publish_sound();
+                    reply.send(Ok(json!({})));
+                }
+                Err(error) => reply.err(error),
+            },
+            Came::Forgotten { answer, reply } => match answer {
+                Ok(rows) => {
+                    self.show_devices(rows);
+                    reply.send(Ok(json!({})));
+                }
+                Err(error) => reply.err(error),
+            },
+        }
+    }
+
+    fn devices_came(&mut self, asked: u64, rows: Result<Vec<devices::Row>, CallError>) {
+        if asked <= self.devices_shown || self.owner.is_none() {
+            return;
+        }
+        match rows {
+            Ok(rows) => {
+                self.devices_shown = asked;
+                self.show_devices(rows);
+            }
+            Err(error) => log::info!("link: reading the paired devices: {error}"),
+        }
+    }
+
+    fn sound_came(&mut self, asked: u64, sound: Result<Sound, CallError>) {
+        if asked <= self.sound_shown || self.owner.is_none() {
+            return;
+        }
+        match sound {
+            Ok(sound) => {
+                self.sound_shown = asked;
+                self.sound = sound;
+                self.publish_sound();
+            }
+            Err(error) => log::info!("link: reading the sound outputs: {error}"),
+        }
+    }
+
+    fn show_devices(&mut self, rows: Vec<devices::Row>) {
+        self.devices = devices::listed(rows);
+        self.publish();
+    }
+
+    fn pairing_opened(&mut self, generation: u64, code: Result<ShownCode, CmdError>, reply: Reply) {
+        let still_wanted =
+            matches!(self.pairing, Pairing::Opening { generation: wanted } if wanted == generation);
+        if !still_wanted {
+            if code.is_ok() {
+                self.cancel_late_pairing();
+            }
+            return reply.send(Ok(json!({})));
+        }
+        match code {
+            Ok(ShownCode { rows, closes_at }) => {
+                self.pairing = Pairing::Open {
+                    rows,
+                    closes_at,
+                    asking: None,
+                };
+                self.publish();
+                reply.send(Ok(json!({})));
+            }
+            Err(error) => {
+                self.close_pairing();
+                self.publish();
+                reply.err(error);
+            }
+        }
+    }
+
+    fn cancel_late_pairing(&self) {
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            if let Err(error) = service.cancel_pairing().await {
+                log::info!("link: closing a pairing opened after it was called off: {error}");
+            }
+        });
+    }
+
+    fn answered(&mut self, accept: bool, answer: Result<bool, CallError>, reply: Reply) {
+        if !matches!(self.pairing, Pairing::Open { .. }) {
+            return reply.send(answer.map(|_| json!({})).map_err(|e| refused(&e)));
+        }
+        let why = match (accept, &answer) {
+            (false, _) => Ending::Declined,
+            (true, Ok(true)) => Ending::Paired,
+            (true, _) => Ending::Failed,
+        };
+        self.pairing.end(why);
+        self.publish();
+        reply.send(answer.map(|_| json!({})).map_err(|e| refused(&e)));
+    }
+
+    fn ask_setup(&self) {
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            send_if_listening(&came, Came::SetupRead(service.setup().await));
+        });
+    }
+
+    fn setup_changed(&mut self, status: SetupStatus) {
+        if status.is_off() {
+            self.setup_owned = false;
+        }
+        if let Some(text) = self.setup.get_or_insert_default().update(status) {
+            let came = self.came.clone();
+            self.ctx.spawn(async move {
+                let rows = qr::rows(&text).await;
+                send_if_listening(&came, Came::SetupQr { text, rows });
+            });
+        }
+        self.publish();
+    }
+
+    fn recode(&self, code: String) {
+        if !matches!(self.pairing, Pairing::Open { .. }) {
+            return;
+        }
+        let (service, came, generation) =
+            (self.service.clone(), self.came.clone(), self.generation);
+        self.ctx.spawn(async move {
+            let code = shown_code(&service, &code).await;
+            send_if_listening(&came, Came::Recoded { generation, code });
+        });
+    }
+
+    fn recoded(&mut self, generation: u64, code: Option<ShownCode>) {
+        let Pairing::Open {
+            rows: shown,
+            closes_at: shown_closes_at,
+            ..
+        } = &mut self.pairing
+        else {
+            return;
+        };
+        if let Some(code) = code.filter(|_| generation == self.generation) {
+            *shown = code.rows;
+            *shown_closes_at = code.closes_at;
+            self.publish();
+        }
+    }
+
+    fn start_setup(&mut self, reply: Reply) {
+        self.setup_owned = true;
+        if self.pairing.is_closed_or_ended() {
+            self.generation += 1;
+            self.pairing = Pairing::Opening {
+                generation: self.generation,
+            };
+            self.publish();
+        }
+        let (service, came, generation) =
+            (self.service.clone(), self.came.clone(), self.generation);
+        self.ctx.spawn(async move {
+            let code = set_up(&service).await;
+            send_if_listening(
+                &came,
+                Came::SetupOpened {
+                    generation,
+                    code,
+                    reply,
+                },
+            );
+        });
+    }
+
+    fn setup_opened(&mut self, generation: u64, code: Result<ShownCode, CmdError>, reply: Reply) {
+        let current = generation == self.generation;
+        match (code, &mut self.pairing) {
+            (Err(error), _) => {
+                self.setup_owned = false;
+                if current && matches!(self.pairing, Pairing::Opening { .. }) {
+                    self.close_pairing();
+                    self.publish();
+                }
+                reply.err(error);
+            }
+            (Ok(ShownCode { rows, closes_at }), Pairing::Opening { .. }) if current => {
+                self.pairing = Pairing::Open {
+                    rows,
+                    closes_at,
+                    asking: None,
+                };
+                self.publish();
+                reply.send(Ok(json!({})));
+            }
+            (
+                Ok(code),
+                Pairing::Open {
+                    rows: shown,
+                    closes_at,
+                    ..
+                },
+            ) if current => {
+                *shown = code.rows;
+                *closes_at = code.closes_at;
+                self.publish();
+                reply.send(Ok(json!({})));
+            }
+            (Ok(_), _) => {
+                self.stop_late_setup();
+                reply.send(Ok(json!({})));
+            }
+        }
+    }
+
+    fn stop_late_setup(&self) {
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            let stopped = service.stop_setup().await;
+            let cancelled = service.cancel_pairing().await;
+            if let Err(error) = stopped.and(cancelled) {
+                log::info!("link: closing a setup network opened after it was called off: {error}");
+            }
+        });
+    }
+
+    fn stop_owned_setup(&mut self) {
+        if !std::mem::take(&mut self.setup_owned) {
+            return;
+        }
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            if let Err(error) = service.stop_setup().await {
+                log::info!("link: closing the setup network: {error}");
+            }
+        });
+    }
+
+    fn stop_setup(&mut self, reply: Reply) {
+        self.setup_owned = false;
+        if self.owner.is_none() {
+            return reply.send(Ok(json!({})));
+        }
+        let service = self.service.clone();
+        self.ctx.spawn(async move {
+            reply.send(
+                service
+                    .stop_setup()
+                    .await
+                    .map(|()| json!({}))
+                    .map_err(|e| refused(&e)),
+            );
+        });
+    }
+}
+
+async fn shown_code(service: &Service, code: &str) -> Option<ShownCode> {
+    let rows = qr::rows(code).await?;
+    let closes_at = service.pairing_closes_at().await;
+    Some(ShownCode { rows, closes_at })
+}
+
+async fn set_up(service: &Service) -> Result<ShownCode, CmdError> {
+    let code = service.start_setup().await.map_err(|e| refused(&e))?;
+    if let Some(shown) = shown_code(service, &code).await {
+        return Ok(shown);
+    }
+    if let Err(error) = service.stop_setup().await {
+        log::info!("link: closing a setup network with no QR code: {error}");
+    }
+    Err(CmdError::new("failed", NO_QR.into()))
+}
+
+async fn opened(service: &Service) -> Result<ShownCode, CmdError> {
+    let code = service.start_pairing().await.map_err(|e| refused(&e))?;
+    if let Some(shown) = shown_code(service, &code).await {
+        return Ok(shown);
+    }
+    if let Err(error) = service.cancel_pairing().await {
+        log::info!("link: closing a pairing with no QR code: {error}");
+    }
+    Err(CmdError::new("failed", NO_QR.into()))
+}
+
+async fn forgotten(service: &Service, id: &str) -> Result<Vec<devices::Row>, CmdError> {
+    if !service.forget(id).await.map_err(|e| refused(&e))? {
+        return Err(CmdError::not_found(UNKNOWN_DEVICE.into()));
+    }
+    service.devices().await.map_err(|e| refused(&e))
+}
+
+fn refused(error: &CallError) -> CmdError {
+    match error {
+        CallError::Remote { .. }
+            if ["ServiceUnknown", "NameHasNoOwner"].contains(&error.short_name()) =>
+        {
+            CmdError::unavailable(NOT_RUNNING.into())
+        }
+        CallError::TimedOut(_) => CmdError::new("failed", NO_ANSWER.into()),
+        CallError::Remote { .. } | CallError::Bus(_) => CmdError::new("failed", error.to_string()),
+    }
+}

@@ -206,6 +206,10 @@ setsid -f src/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
 # daemons onto the new binary. No unit is enabled here: adding an account in the Inbox
 # window enables that service's (mars-inbox@.service), so one nobody uses never runs.
 setsid -f src/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
+# The phones-and-tablets link (src/mars-link, Rust): a few minutes the first time, nothing
+# when its source didn't change. Detached; it reports its own failures, then runs the daemon
+# (mars-link.service) on what it built.
+setsid -f src/mars-link/install.sh >/dev/null 2>&1 </dev/null
 # Intel's camera stack, where there's an IPU7 (a few minutes the first time). Detached; it
 # reports its own failures and restarts mars-camera onto it. Until it's there, the camera
 # runs on libcamera.

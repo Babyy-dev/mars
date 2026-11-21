@@ -1,0 +1,434 @@
+use std::time::Duration;
+use std::time::Instant;
+
+use std::path::PathBuf;
+
+use mars_link_pointer::Rect;
+use serde::Deserialize;
+use tokio::io::AsyncBufReadExt;
+
+use crate::mode::OUTPUT_PREFIX;
+use crate::session::ScreenError;
+use crate::session::ScreenPlan;
+use crate::session::Screens;
+
+const HYPRCTL: &str = "hyprctl";
+const QUERY_LIMIT: Duration = Duration::from_secs(2);
+const EVAL_LIMIT: Duration = Duration::from_secs(8);
+const APPEAR_WAIT: Duration = Duration::from_secs(3);
+const APPEAR_RETRY: Duration = Duration::from_millis(100);
+const HANDLES: &str = "mars_link_displays";
+const OK: &str = "ok";
+const BIT_DEPTH: u32 = 8;
+const ROTATED_TRANSFORMS: [u32; 4] = [1, 3, 5, 7];
+const EVENT_SOCKET: &str = ".socket2.sock";
+const RELOADED: &str = "configreloaded>>";
+
+pub trait Run: Send + Sync {
+    fn run(
+        &self,
+        arguments: &[&str],
+        limit: Duration,
+    ) -> impl Future<Output = Result<String, ScreenError>> + Send;
+}
+
+pub struct Hyprctl;
+
+impl Run for Hyprctl {
+    async fn run(&self, arguments: &[&str], limit: Duration) -> Result<String, ScreenError> {
+        let mut command = tokio::process::Command::new(HYPRCTL);
+        command.args(arguments).kill_on_drop(true);
+        let output = tokio::time::timeout(limit, command.output())
+            .await
+            .map_err(|_| ScreenError::new(format!("hyprctl {} took too long", arguments[0])))?
+            .map_err(|error| ScreenError::new(format!("hyprctl: {error}")))?;
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if !output.status.success() {
+            return Err(ScreenError::new(format!(
+                "hyprctl {}: {text}",
+                arguments[0]
+            )));
+        }
+        Ok(text)
+    }
+}
+
+pub struct Hyprland<R: Run> {
+    runner: R,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Monitor {
+    name: String,
+    width: i32,
+    height: i32,
+    x: i32,
+    y: i32,
+    scale: f64,
+    transform: u32,
+    #[serde(default)]
+    disabled: bool,
+}
+
+impl Monitor {
+    fn logical(&self) -> Rect {
+        let scale = if self.scale > 0.0 { self.scale } else { 1.0 };
+        let (width, height) = if ROTATED_TRANSFORMS.contains(&self.transform) {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        };
+        Rect {
+            x: self.x,
+            y: self.y,
+            width: logical(width, scale),
+            height: logical(height, scale),
+        }
+    }
+}
+
+fn logical(px: i32, scale: f64) -> i32 {
+    let scaled = (f64::from(px) / scale).round();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a screen side in logical px fits an i32"
+    )]
+    let whole = scaled as i32;
+    whole
+}
+
+fn quoted(text: &str) -> String {
+    format!("{text:?}")
+}
+
+#[must_use]
+pub fn workspace_lua(plan: &ScreenPlan) -> String {
+    let name = quoted(&plan.name);
+    let workspace = quoted(&plan.workspace.to_string());
+    format!(
+        "{HANDLES} = {HANDLES} or {{}}\n\
+         local old = {HANDLES}[{name}]\n\
+         if old then pcall(old.set_enabled, old, false) end\n\
+         {HANDLES}[{name}] = hl.workspace_rule({{ workspace = {workspace}, monitor = {name}, default = true }})"
+    )
+}
+
+#[must_use]
+pub fn monitor_lua(plan: &ScreenPlan) -> String {
+    let (x, y) = plan.position;
+    format!(
+        "hl.monitor({{ output = {}, mode = {}, position = {}, scale = {}, transform = 0, bitdepth = {BIT_DEPTH} }})",
+        quoted(&plan.name),
+        quoted(&plan.mode.mode_text()),
+        quoted(&format!("{x}x{y}")),
+        plan.mode.scale(),
+    )
+}
+
+#[must_use]
+pub fn forget_workspace_lua(name: &str) -> String {
+    let name = quoted(name);
+    format!(
+        "local old = ({HANDLES} or {{}})[{name}]\n\
+         if old then pcall(old.set_enabled, old, false); {HANDLES}[{name}] = nil end"
+    )
+}
+
+impl<R: Run> Hyprland<R> {
+    pub fn new(runner: R) -> Self {
+        Hyprland { runner }
+    }
+
+    async fn eval(&self, code: &str) -> Result<(), ScreenError> {
+        let answer = self.runner.run(&["eval", code], EVAL_LIMIT).await?;
+        if answer != OK {
+            return Err(ScreenError::new(format!(
+                "Hyprland refused the rule: {answer}"
+            )));
+        }
+        Ok(())
+    }
+
+    async fn monitors(&self) -> Result<Vec<Monitor>, ScreenError> {
+        let text = self
+            .runner
+            .run(&["-j", "monitors", "all"], QUERY_LIMIT)
+            .await?;
+        serde_json::from_str(&text)
+            .map_err(|error| ScreenError::new(format!("Hyprland's monitor list: {error}")))
+    }
+
+    async fn exists(&self, name: &str) -> Result<bool, ScreenError> {
+        Ok(self
+            .monitors()
+            .await?
+            .iter()
+            .any(|monitor| monitor.name == name))
+    }
+
+    async fn wait_until_shown(&self, name: &str) -> Result<(), ScreenError> {
+        let started = Instant::now();
+        while !self.exists(name).await? {
+            if started.elapsed() >= APPEAR_WAIT {
+                return Err(ScreenError::new(format!(
+                    "{name} never appeared in Hyprland"
+                )));
+            }
+            tokio::time::sleep(APPEAR_RETRY).await;
+        }
+        Ok(())
+    }
+}
+
+impl<R: Run> Hyprland<R> {
+    pub async fn screens(&self) -> Result<Vec<Rect>, ScreenError> {
+        Ok(self
+            .monitors()
+            .await?
+            .iter()
+            .filter(|monitor| !monitor.disabled)
+            .map(Monitor::logical)
+            .collect())
+    }
+
+    pub async fn cursor_to(&self, x: f64, y: f64) -> Result<(), ScreenError> {
+        let dispatch = format!("hl.dsp.cursor.move({{ x = {x:.0}, y = {y:.0} }})");
+        self.runner
+            .run(&["dispatch", &dispatch], QUERY_LIMIT)
+            .await
+            .map(drop)
+    }
+
+    pub async fn sweep(&self) {
+        let Ok(monitors) = self.monitors().await else {
+            return;
+        };
+        for monitor in monitors
+            .iter()
+            .filter(|monitor| monitor.name.starts_with(OUTPUT_PREFIX))
+        {
+            log::info!("removing {}, left over from an earlier run", monitor.name);
+            if let Err(error) = self.hide(&monitor.name).await {
+                log::warn!("{} stays: {error}", monitor.name);
+            }
+        }
+    }
+}
+
+pub async fn watch_reloads(reloaded: impl Fn() + Send) {
+    let Some(path) = event_socket() else {
+        log::info!("not inside Hyprland: its reloads aren't followed");
+        return;
+    };
+    let stream = match tokio::net::UnixStream::connect(&path).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            log::warn!("Hyprland's events: {error}");
+            return;
+        }
+    };
+    let mut lines = tokio::io::BufReader::new(stream).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if line.starts_with(RELOADED) {
+            reloaded();
+        }
+    }
+}
+
+fn event_socket() -> Option<PathBuf> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+    let instance = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
+    Some(
+        PathBuf::from(runtime)
+            .join("hypr")
+            .join(instance)
+            .join(EVENT_SOCKET),
+    )
+}
+
+impl<R: Run> Screens for Hyprland<R> {
+    async fn show(&self, plan: &ScreenPlan) -> Result<(), ScreenError> {
+        self.eval(&workspace_lua(plan)).await?;
+        self.eval(&monitor_lua(plan)).await?;
+        if !self.exists(&plan.name).await? {
+            self.runner
+                .run(&["output", "create", "headless", &plan.name], QUERY_LIMIT)
+                .await?;
+            self.wait_until_shown(&plan.name).await?;
+        }
+        self.eval(&monitor_lua(plan)).await
+    }
+
+    async fn change(&self, plan: &ScreenPlan) -> Result<(), ScreenError> {
+        self.eval(&monitor_lua(plan)).await
+    }
+
+    async fn hide(&self, name: &str) -> Result<(), ScreenError> {
+        let removed = if self.exists(name).await? {
+            self.runner
+                .run(&["output", "remove", name], QUERY_LIMIT)
+                .await
+                .map(drop)
+        } else {
+            Ok(())
+        };
+        self.eval(&forget_workspace_lua(name)).await?;
+        removed
+    }
+
+    async fn others(&self, name: &str) -> Result<Vec<Rect>, ScreenError> {
+        Ok(self
+            .monitors()
+            .await?
+            .iter()
+            .filter(|monitor| monitor.name != name && !monitor.disabled)
+            .map(Monitor::logical)
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use mars_link_pointer::Display;
+
+    use super::*;
+    use crate::mode::OutputMode;
+
+    #[derive(Default)]
+    struct FakeHyprctl {
+        calls: Mutex<Vec<String>>,
+        outputs: Mutex<Vec<String>>,
+    }
+
+    impl Run for FakeHyprctl {
+        async fn run(&self, arguments: &[&str], _: Duration) -> Result<String, ScreenError> {
+            let call = match arguments {
+                ["eval", code] => format!("eval {}", code.lines().last().unwrap_or_default()),
+                other => other.join(" "),
+            };
+            self.calls.lock().expect("calls").push(call);
+            let mut outputs = self.outputs.lock().expect("outputs");
+            match arguments {
+                ["output", "create", "headless", name] => outputs.push((*name).to_owned()),
+                ["output", "remove", name] => outputs.retain(|output| output != name),
+                ["-j", "monitors", "all"] => {
+                    let monitors: Vec<String> = std::iter::once("eDP-1".to_owned())
+                        .chain(outputs.iter().cloned())
+                        .map(|name| {
+                            format!(
+                                r#"{{"name": "{name}", "width": 2880, "height": 1800, "x": 0, "y": 0, "scale": 1.6, "transform": 0, "disabled": false}}"#
+                            )
+                        })
+                        .collect();
+                    return Ok(format!("[{}]", monitors.join(",")));
+                }
+                _ => {}
+            }
+            Ok(OK.to_owned())
+        }
+    }
+
+    fn plan() -> ScreenPlan {
+        ScreenPlan {
+            name: "MARSLINK-abc".to_owned(),
+            workspace: 95,
+            mode: OutputMode::for_display(&Display::new(2800, 1752, 0, 320).expect("valid")),
+            position: (1800, 0),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_workspace_rule_comes_before_the_screen_and_the_screen_goes_cleanly() {
+        let hyprland = Hyprland::new(FakeHyprctl::default());
+        hyprland.show(&plan()).await.expect("shown");
+        let others = hyprland.others("MARSLINK-abc").await.expect("listed");
+        assert_eq!(
+            others,
+            vec![Rect {
+                x: 0,
+                y: 0,
+                width: 1800,
+                height: 1125
+            }]
+        );
+        hyprland.hide("MARSLINK-abc").await.expect("hidden");
+        hyprland
+            .hide("MARSLINK-abc")
+            .await
+            .expect("hiding twice is fine");
+        let calls = hyprland.runner.calls.lock().expect("calls").clone();
+        let first_create = calls
+            .iter()
+            .position(|call| call.starts_with("output create"))
+            .expect("created");
+        let rule = calls
+            .iter()
+            .position(|call| call.contains("hl.workspace_rule"))
+            .expect("a workspace rule");
+        assert!(rule < first_create, "{calls:#?}");
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|call| call.starts_with("output remove"))
+                .count(),
+            1,
+            "{calls:#?}"
+        );
+        assert!(
+            calls
+                .last()
+                .is_some_and(|call| call.contains("set_enabled")),
+            "{calls:#?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn screens_are_every_enabled_monitor_and_the_cursor_moves_by_dispatch() {
+        let hyprland = Hyprland::new(FakeHyprctl::default());
+        hyprland.show(&plan()).await.expect("shown");
+        assert_eq!(hyprland.screens().await.expect("listed").len(), 2);
+        hyprland.cursor_to(1775.4, 600.6).await.expect("moved");
+        let calls = hyprland.runner.calls.lock().expect("calls").clone();
+        assert_eq!(
+            calls.last().map(String::as_str),
+            Some("dispatch hl.dsp.cursor.move({ x = 1775, y = 601 })")
+        );
+    }
+
+    #[test]
+    fn rules_name_the_output_its_mode_place_and_scale() {
+        assert_eq!(
+            monitor_lua(&plan()),
+            r#"hl.monitor({ output = "MARSLINK-abc", mode = "2800x1752@60", position = "1800x0", scale = 2, transform = 0, bitdepth = 8 })"#
+        );
+        assert!(workspace_lua(&plan()).contains(
+            r#"hl.workspace_rule({ workspace = "95", monitor = "MARSLINK-abc", default = true })"#
+        ));
+    }
+
+    #[test]
+    fn a_turned_monitor_swaps_its_logical_sides() {
+        let monitor = Monitor {
+            name: "DP-1".to_owned(),
+            width: 3840,
+            height: 2160,
+            x: 10,
+            y: 20,
+            scale: 2.0,
+            transform: 1,
+            disabled: false,
+        };
+        assert_eq!(
+            monitor.logical(),
+            Rect {
+                x: 10,
+                y: 20,
+                width: 1080,
+                height: 1920
+            }
+        );
+    }
+}

@@ -9,6 +9,8 @@ Popover {
 
     readonly property var audioState: audio.data
     readonly property var effectsState: effectsTopic.data ?? ({})
+    readonly property var linkNodes: linkSound.data.nodes ?? ({})
+    readonly property var together: linkSound.data.together ?? null
     readonly property bool missing: !!audioState.missing
     readonly property var systemSounds: soundsTopic.data
     readonly property bool systemSoundsShown: systemSounds.volumes !== undefined
@@ -17,8 +19,14 @@ Popover {
     property var trail: ["main"]
     property string tuned: ""
     property int stageIndex: -1
+    property var severalPicked: []
+    property bool severalWanted: false
+    readonly property string togetherNode: "mars-link.together"
+    readonly property var togetherRow: sinkRows.list.find(row => row.name === togetherNode) ?? null
     property int appNode: -1
     property bool appRecording: false
+
+    onTogetherRowChanged: playSeveralIfReady()
 
     readonly property bool tunedIsMic: sourceRows.list.some(row => row.name === tuned)
     readonly property var tuning: tuningOf(tuned)
@@ -27,6 +35,32 @@ Popover {
 
     function tuningOf(device: string): var {
         return effectsState.devices ? (effectsState.devices[device] ?? null) : null
+    }
+    function linkNote(node: string): var {
+        const note = linkNodes[node]
+        return note && note.note !== "" ? note : null
+    }
+    function sinkTitle(row: var): string {
+        const linked = linkNodes[row.name]
+        return linked ? linked.name : row.label
+    }
+    function playTogether(sinks: var, description: string): void {
+        severalWanted = sinks.length >= 2
+        Core.call("link.together", { sinks: sinks, description: description }, Core.logged("sound: play on several"))
+        playSeveralIfReady()
+    }
+    function playSeveralIfReady(): void {
+        if (!severalWanted || !togetherRow)
+            return
+        severalWanted = false
+        if (!togetherRow["default"])
+            pick("sink", togetherNode)
+    }
+    function clickSeveral(): void {
+        if (togetherRow && !togetherRow["default"])
+            pick("sink", togetherNode)
+        else
+            openSeveral()
     }
     function deviceLabel(device: string): string {
         const row = sinkRows.list.concat(sourceRows.list).find(r => r.name === device)
@@ -74,6 +108,10 @@ Popover {
         tuned = device
         go("tuning")
     }
+    function openSeveral(): void {
+        severalPicked = together ? together.sinks : []
+        go("several")
+    }
     function openStage(index: int): void {
         stageIndex = index
         go("effect")
@@ -90,6 +128,7 @@ Popover {
         case "tuning": return tunedIsMic ? "Voice Effects" : "Tuning"
         case "effect": return stage ? (soundNames.kinds[stage.kind] ?? "") : ""
         case "add": return "Add Effect"
+        case "several": return "Play on Several"
         }
         return ""
     }
@@ -118,6 +157,7 @@ Popover {
     Topic { id: streamRows; name: sound.inUse ? "audio.streams" : "" }
     Topic { id: recordingRows; name: sound.inUse ? "audio.recording" : "" }
     Topic { id: effectsTopic; name: sound.inUse ? "audio.effects" : "" }
+    Topic { id: linkSound; name: sound.inUse ? "link.sound" : "" }
     Topic { id: soundsTopic; name: sound.inUse ? "sounds" : "" }
 
     SoundNames { id: soundNames }
@@ -137,6 +177,7 @@ Popover {
             SoundTuningPage { panel: sound; names: soundNames; menu: sharedMenu }
             SoundEffectPage { panel: sound; names: soundNames; menu: sharedMenu }
             SoundAddPage { panel: sound; names: soundNames }
+            SoundSeveralPage { panel: sound; sinks: sinkRows }
             SoundAppPage { panel: sound; names: soundNames; sinks: sinkRows; sources: sourceRows; streams: streamRows; recordings: recordingRows }
         }
     }

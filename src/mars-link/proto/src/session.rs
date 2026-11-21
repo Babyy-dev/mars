@@ -4,7 +4,6 @@ use std::sync::Arc;
 use snow::StatelessTransportState;
 
 use crate::records::MAX_RECORD_LEN;
-use crate::records::frame_record;
 
 const TAG_LEN: usize = 16;
 const MAX_PLAINTEXT_LEN: usize = MAX_RECORD_LEN - TAG_LEN;
@@ -50,7 +49,9 @@ pub struct Sealer {
 impl Sealer {
     #[must_use]
     pub fn seal(&mut self, message: &[u8]) -> Vec<u8> {
-        let mut framed = Vec::with_capacity(message.len() + TAG_LEN + 3);
+        let records = message.len() / MAX_CHUNK_LEN + 1;
+        let mut framed = Vec::with_capacity(message.len() + records * (TAG_LEN + 3));
+        let mut plaintext = Vec::with_capacity(message.len().min(MAX_CHUNK_LEN) + 1);
         let mut rest = message;
         loop {
             let (chunk, after) = rest.split_at(rest.len().min(MAX_CHUNK_LEN));
@@ -59,7 +60,10 @@ impl Sealer {
             } else {
                 MORE_FOLLOWS
             };
-            framed.extend(frame_record(&self.seal_chunk(marker, chunk)));
+            plaintext.clear();
+            plaintext.push(marker);
+            plaintext.extend_from_slice(chunk);
+            self.seal_chunk_into(&plaintext, &mut framed);
             if after.is_empty() {
                 return framed;
             }
@@ -67,16 +71,16 @@ impl Sealer {
         }
     }
 
-    fn seal_chunk(&mut self, marker: u8, chunk: &[u8]) -> Vec<u8> {
-        let mut plaintext = Vec::with_capacity(chunk.len() + 1);
-        plaintext.push(marker);
-        plaintext.extend_from_slice(chunk);
-        let mut record = vec![0; plaintext.len() + TAG_LEN];
+    fn seal_chunk_into(&mut self, plaintext: &[u8], framed: &mut Vec<u8>) {
+        let record_len = plaintext.len() + TAG_LEN;
+        let length = u16::try_from(record_len).expect("a chunk plus its marker and tag fits");
+        framed.extend_from_slice(&length.to_be_bytes());
+        let start = framed.len();
+        framed.resize(start + record_len, 0);
         self.transport
-            .write_message(self.next_nonce, &plaintext, &mut record)
+            .write_message(self.next_nonce, plaintext, &mut framed[start..])
             .expect("a chunk plus its marker and tag fits in one record");
         self.next_nonce += 1;
-        record
     }
 }
 
@@ -94,10 +98,15 @@ impl Opener {
             .read_message(self.next_nonce, record, &mut plaintext)
             .map_err(|_| SessionError::Forged)?;
         self.next_nonce += 1;
-        let Some((&marker, chunk)) = plaintext[..length].split_first() else {
+        plaintext.truncate(length);
+        let Some(&marker) = plaintext.first() else {
             return Err(SessionError::Malformed);
         };
-        self.partial.extend_from_slice(chunk);
+        if marker == LAST_CHUNK && self.partial.is_empty() {
+            plaintext.remove(0);
+            return Ok(Some(plaintext));
+        }
+        self.partial.extend_from_slice(&plaintext[1..]);
         match marker {
             LAST_CHUNK => Ok(Some(mem::take(&mut self.partial))),
             MORE_FOLLOWS => Ok(None),

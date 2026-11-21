@@ -1,0 +1,21 @@
+[Unit]
+Description=mars-link: the short-lived Wi-Fi network that installs the app on %i's new phone or tablet
+Documentation=file:///etc/mars/hotspot
+After=network.target iwd.service nftables.service
+# one access point slot on the card: setup takes it from the direct group (mars-link brings the
+# group back once setup ends) and from the hotspot, and starts once they have cleaned up ap0
+Conflicts=mars-link-group@%i.service mars-hotspot@%i.service
+After=mars-link-group@%i.service mars-hotspot@%i.service
+
+[Service]
+Type=simple
+ExecStart=/etc/mars/hotspot setup %i
+ExecStopPost=/etc/mars/hotspot clean setup
+KillMode=mixed
+TimeoutStopSec=10
+# the helper stops itself after 630 s; this is for a helper that hangs
+RuntimeMaxSec=11min
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=read-only
+PrivateTmp=yes

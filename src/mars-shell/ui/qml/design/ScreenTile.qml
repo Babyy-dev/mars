@@ -13,6 +13,9 @@ Item {
     property bool lifted: false
     property bool dimmed: false
     property bool shown: true
+    property bool device: false
+    property var shape: null
+    readonly property real corner: device ? outline.corner : Tokens.small
     readonly property real pictureWidth: Tokens.tilePicture
     readonly property real pictureHeight: Math.round(Tokens.tilePicture / aspect)
     readonly property real nameAbove: 14
@@ -41,28 +44,37 @@ Item {
 
             Shadow {
                 card: body
-                radius: Tokens.small
+                radius: tile.corner
                 layers: Tokens.shadowPacked
                 room: Tokens.shadowLiftedRoom
                 opacity: 1 - lift.value
             }
             Shadow {
                 card: body
-                radius: Tokens.small
+                radius: tile.corner
                 layers: Tokens.shadowLifted
                 room: Tokens.shadowLiftedRoom
                 opacity: lift.value
             }
             Rectangle {
                 anchors.fill: parent
-                radius: Tokens.small
+                visible: !tile.device
+                radius: tile.corner
                 color: Theme.bgAlt
             }
+            DeviceOutline {
+                id: outline
+                anchors.fill: parent
+                visible: tile.device
+                shape: tile.shape
+                label: tile.name
+            }
             WallpaperPicture {
+                visible: !tile.device
                 width: tile.pictureWidth
                 height: tile.pictureHeight
                 wallpaper: tile.wallpaper
-                radius: Tokens.small * tile.pictureWidth / Math.max(body.width, 1)
+                radius: tile.corner * tile.pictureWidth / Math.max(body.width, 1)
                 transform: Scale {
                     xScale: body.width / tile.pictureWidth
                     yScale: body.height / tile.pictureHeight
@@ -72,25 +84,25 @@ Item {
                 visible: tile.barShare > 0
                 width: body.width
                 height: Math.max(Tokens.barStripLeast, Math.round(body.height * tile.barShare))
-                topLeftRadius: Tokens.small
-                topRightRadius: Tokens.small
+                topLeftRadius: tile.corner
+                topRightRadius: tile.corner
             }
             Rectangle {
                 anchors.fill: parent
                 visible: tile.dimmed
-                radius: Tokens.small
+                radius: tile.corner
                 color: Theme.alpha(Theme.bg, Tokens.tileDim)
             }
             Scrim {
-                visible: tile.name !== "" && body.width >= Tokens.tileNameLeast
+                visible: !tile.device && tile.name !== "" && body.width >= Tokens.tileNameLeast
                 width: body.width
                 height: label.implicitHeight + tile.nameAbove + tile.nameBelow
                 anchors.bottom: parent.bottom
                 fromBottom: true
                 strength: Tokens.pictureLabelAlpha
                 radius: 0
-                bottomLeftRadius: Tokens.small
-                bottomRightRadius: Tokens.small
+                bottomLeftRadius: tile.corner
+                bottomRightRadius: tile.corner
                 StageLabel {
                     id: label
                     x: tile.namePad
@@ -105,11 +117,12 @@ Item {
             }
             RingEdge {
                 anchors.fill: parent
-                radius: Tokens.small
+                visible: !tile.device
+                radius: tile.corner
                 color: Theme.alpha(Theme.fg, Tokens.divider)
             }
             ChosenRing {
-                corner: Tokens.small
+                corner: tile.corner
                 chosen: tile.chosen
                 aimed: tile.aimed
             }

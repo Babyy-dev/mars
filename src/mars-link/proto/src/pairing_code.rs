@@ -15,6 +15,7 @@ use crate::keys::PublicKey;
 const PREFIX: &str = "mars-link:1:";
 const IPV4_TAG: u8 = 4;
 const IPV6_TAG: u8 = 6;
+const GROUP_TAG: u8 = b'g';
 
 #[derive(Debug, thiserror::Error)]
 pub enum PairingCodeError {
@@ -22,14 +23,23 @@ pub enum PairingCodeError {
     NotACode,
     #[error("the pairing code is cut short")]
     Truncated,
-    #[error("an address of unknown kind {0}")]
-    UnknownAddressKind(u8),
+    #[error("an entry of unknown kind {0}")]
+    UnknownEntry(u8),
+    #[error("the direct group's name or passphrase is not text")]
+    NotText,
 }
 
 pub struct PairingCode {
     pub laptop: PublicKey,
     pub secret: OneTimeSecret,
     pub addresses: Vec<SocketAddr>,
+    pub group: Option<DirectGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirectGroup {
+    pub name: String,
+    pub passphrase: String,
 }
 
 impl fmt::Display for PairingCode {
@@ -49,6 +59,14 @@ impl fmt::Display for PairingCode {
             }
             bytes.extend_from_slice(&address.port().to_be_bytes());
         }
+        if let Some(group) = &self.group {
+            bytes.push(GROUP_TAG);
+            for text in [&group.name, &group.passphrase] {
+                let length = u8::try_from(text.len()).expect("a group name or passphrase is short");
+                bytes.push(length);
+                bytes.extend_from_slice(text.as_bytes());
+            }
+        }
         write!(formatter, "{PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
     }
 }
@@ -67,11 +85,19 @@ impl FromStr for PairingCode {
         let laptop = PublicKey::from_bytes(reader.take()?);
         let secret = OneTimeSecret::from_bytes(reader.take::<KEY_LEN>()?);
         let mut addresses = Vec::new();
+        let mut group = None;
         while let Some(tag) = reader.next_byte() {
             let ip = match tag {
                 IPV4_TAG => IpAddr::V4(Ipv4Addr::from(reader.take::<4>()?)),
                 IPV6_TAG => IpAddr::V6(Ipv6Addr::from(reader.take::<16>()?)),
-                unknown => return Err(PairingCodeError::UnknownAddressKind(unknown)),
+                GROUP_TAG => {
+                    group = Some(DirectGroup {
+                        name: reader.text()?,
+                        passphrase: reader.text()?,
+                    });
+                    continue;
+                }
+                unknown => return Err(PairingCodeError::UnknownEntry(unknown)),
             };
             let port = u16::from_be_bytes(reader.take()?);
             addresses.push(SocketAddr::new(ip, port));
@@ -80,6 +106,7 @@ impl FromStr for PairingCode {
             laptop,
             secret,
             addresses,
+            group,
         })
     }
 }
@@ -93,6 +120,16 @@ impl ByteReader<'_> {
         let (&first, rest) = self.rest.split_first()?;
         self.rest = rest;
         Some(first)
+    }
+
+    fn text(&mut self) -> Result<String, PairingCodeError> {
+        let length = usize::from(self.next_byte().ok_or(PairingCodeError::Truncated)?);
+        let (text, rest) = self
+            .rest
+            .split_at_checked(length)
+            .ok_or(PairingCodeError::Truncated)?;
+        self.rest = rest;
+        String::from_utf8(text.to_vec()).map_err(|_| PairingCodeError::NotText)
     }
 
     fn take<const N: usize>(&mut self) -> Result<[u8; N], PairingCodeError> {

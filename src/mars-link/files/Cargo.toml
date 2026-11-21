@@ -1,0 +1,23 @@
+[package]
+name = "mars-link-files"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mars-link-core.workspace = true
+mars-link-proto.workspace = true
+getrandom.workspace = true
+log.workspace = true
+memchr = { version = "2", default-features = false, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+blake2.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }

@@ -3,7 +3,9 @@
 
   hotspot run USER [SECONDS]   run it until stopped (mars-hotspot@USER.service); SECONDS stops
                                it by itself, for a test run outside the unit
-  hotspot clean                undo whatever a run left behind (the unit's ExecStopPost)
+  hotspot link USER [SECONDS]  mars-link's direct group instead (mars-link-group@USER.service)
+  hotspot setup USER [SECONDS] mars-link's setup network instead (mars-link-setup@USER.service)
+  hotspot clean [link|setup]   undo whatever a run left behind (the units' ExecStopPost)
 
 The card can run an access point (on a second interface, ap0) while it stays connected, but
 only on the channel its connection is on: so the hotspot follows that channel, and gets out
@@ -38,6 +40,27 @@ further than the laptop; STATE's "pending" lists those connected, for the panel 
 bar's notification to ask about.
 
 State for the panel is STATE (world-readable), clients' names are dnsmasq's LEASES.
+
+link: the same access point for mars-link's paired phones and tablets, which join it through
+Android's Wi-Fi Direct API (with the name and passphrase their pairing code gave them) and keep
+their own Wi-Fi beside it. Settings are the user's ~/.local/state/mars-link/group.json
+({"name": "DIRECT-..", "passphrase"}, the daemon writes it). The beacons carry a Wi-Fi Direct
+element (group owner, this AP's address as its device ID): without one Android won't join. No
+NAT, no router or DNS handed out, and nothing forwarded either way: the devices reach the laptop
+and nothing else. Its own run folder and nft table, so the Wi-Fi panel never sees it; the card
+has one AP slot, so the two units conflict.
+
+setup: a short-lived network a new phone joins (by the Wi-Fi QR code mars-link shows) to get
+the app: the "Sign in to network" sheet opens the page the daemon serves, with the APK on it.
+Settings are ~/.local/state/mars-link/setup.json ({"name", "passphrase", "port"}, fresh for
+each run, the daemon writes it). WPA2, no Wi-Fi Direct element, nothing forwarded. dnsmasq
+hands out 10.42.0.1 as router and DNS and answers every name with PORTAL (192.0.2.1, a
+documentation address), which the nft table takes to the laptop: port 80 to the daemon's page
+at 10.42.0.1:port, 443 refused at once. PORTAL, not 10.42.0.1: Android 17 counts a check name
+that resolves to a private address as "no internet" and never sends the probe, so the sheet
+never appears. STATE's "stations" counts the devices joined (no addresses: the daemon only
+reports that a phone joined). It stops by itself after SETUP_S, a little after the daemon's
+own limit, in case the daemon is gone.
 """
 
 import json
@@ -71,6 +94,20 @@ COUNTRY = "IN"                  # fallback when the kernel's regdomain can't be 
 START_S = 12                    # for hostapd to bring the AP up before that attempt counts as failed
 MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 STA = re.compile(r"AP-STA-(CONNECTED|DISCONNECTED) ([0-9a-fA-F:]{17})(?:.*\bkeyid=(\S+))?")
+LINK_RUN = Path("/run/mars-link-group")
+LINK_TABLE = "mars_link_group"
+# vendor element: Wi-Fi Direct (50:6f:9a:09); P2P Capability, group owner; P2P Device ID, then
+# the AP's address
+P2P_ELEMENT = "dd12506f9a090202000001030600"
+SETUP_RUN = Path("/run/mars-link-setup")
+SETUP_TABLE = "mars_link_setup"
+SETUP_S = 630                   # the daemon closes it at 600; this is for a daemon that's gone
+PORTAL = "192.0.2.1"
+LINK_PORTS = range(41000, 41256)  # the daemon's page listens in mars-link's ports (ufw opens them)
+SETTINGS = {"run": ".config/mars/hotspot.json", "link": ".local/state/mars-link/group.json",
+            "setup": ".local/state/mars-link/setup.json"}
+NO_SETTINGS = {"run": "No hotspot settings yet", "link": "mars-link has made no group yet",
+               "setup": "mars-link has made no setup network"}
 os.environ["PATH"] = "/usr/bin"
 
 
@@ -147,18 +184,20 @@ def country() -> str:
 
 # ── settings ──
 
-def settings(user: str) -> tuple[dict | None, str]:
-    """The user's settings, validated: (settings, "") or (None, why not). Read as root out of
-    a home the user controls, so: no symlink, theirs, a plain small file."""
+def settings_path(user: str, kind: str) -> str:
+    return os.path.join(pwd.getpwnam(user).pw_dir, SETTINGS[kind])
+
+
+def read_users_json(user: str, kind: str) -> tuple[dict | None, str]:
+    """Read as root out of a home the user controls, so: no symlink, theirs, a plain small file."""
     try:
         pw = pwd.getpwnam(user)
     except KeyError:
         return None, f"no user {user}"
-    path = os.path.join(pw.pw_dir, ".config/mars/hotspot.json")
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(settings_path(user, kind), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
-        return None, "No hotspot settings yet"
+        return None, NO_SETTINGS[kind]
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != pw.pw_uid or st.st_size > 65536:
@@ -168,11 +207,52 @@ def settings(user: str) -> tuple[dict | None, str]:
         return None, "The settings file doesn't parse"
     finally:
         os.close(fd)
-    name, password = data.get("name"), data.get("password")
+    return (data, "") if isinstance(data, dict) else (None, "The settings file doesn't parse")
+
+
+def name_and_password(name, password) -> str:
+    """Why they can't be used, or "" when they can."""
     if not isinstance(name, str) or not 1 <= len(name.encode()) <= 32 or any(ord(c) < 32 for c in name):
-        return None, "The hotspot's name must be 1-32 bytes"
+        return "The hotspot's name must be 1-32 bytes"
     if not isinstance(password, str) or not re.fullmatch(r"[\x20-\x7e]{8,63}", password):
-        return None, "The password must be 8-63 plain characters"
+        return "The password must be 8-63 plain characters"
+    return ""
+
+
+def link_settings(user: str) -> tuple[dict | None, str]:
+    """mars-link's group, in the hotspot's settings' shape: nothing blocked, no gate, no passes."""
+    data, why = read_users_json(user, "link")
+    if data is None:
+        return None, why
+    name, password = data.get("name"), data.get("passphrase")
+    if why := name_and_password(name, password):
+        return None, why
+    return {"name": name, "password": password, "blocked": [], "vpn": True, "approve": False,
+            "allowed": [], "passes": [], "link": True}, ""
+
+
+def setup_settings(user: str) -> tuple[dict | None, str]:
+    """mars-link's setup network, in the same shape, with the port its page listens on."""
+    data, why = read_users_json(user, "setup")
+    if data is None:
+        return None, why
+    name, password, port = data.get("name"), data.get("passphrase"), data.get("port")
+    if why := name_and_password(name, password):
+        return None, why
+    if not isinstance(port, int) or isinstance(port, bool) or port not in LINK_PORTS:
+        return None, "The setup page's port isn't one of mars-link's"
+    return {"name": name, "password": password, "blocked": [], "vpn": True, "approve": False,
+            "allowed": [], "passes": [], "port": port}, ""
+
+
+def settings(user: str) -> tuple[dict | None, str]:
+    """The user's settings, validated: (settings, "") or (None, why not)."""
+    data, why = read_users_json(user, "run")
+    if data is None:
+        return None, why
+    name, password = data.get("name"), data.get("password")
+    if why := name_and_password(name, password):
+        return None, why
     macs = lambda key: sorted({m.lower() for m in data.get(key, [])  # noqa: E731
                                if isinstance(m, str) and MAC.fullmatch(m.lower())})
     passes = []
@@ -243,6 +323,9 @@ def hostapd_conf(s: dict, where: dict, a: dict) -> str:
         "macaddr_acl=0", f"deny_mac_file={DENY}",
         "wpa=2", "rsn_pairwise=CCMP", f"wpa_passphrase={s['password']}", f"wpa_psk_file={PSKS}",
     ]
+    if s.get("link"):
+        address = Path(f"/sys/class/net/{AP}/address").read_text().strip().replace(":", "")
+        lines.append(f"vendor_elements={P2P_ELEMENT}{address}")
     if a["sae"]:  # WPA3 for whoever has it, WPA2 for the rest
         lines += ["wpa_key_mgmt=WPA-PSK SAE", "ieee80211w=1", "sae_require_mfp=1", "sae_pwe=2"]
     else:
@@ -307,6 +390,54 @@ table inet {TABLE} {{
     subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
 
 
+def firewall_link() -> None:
+    """The group's table: nothing forwarded from or to its devices; they reach the laptop alone."""
+    rules = f"""
+table inet {TABLE}
+delete table inet {TABLE}
+table inet {TABLE} {{
+  chain forward {{
+    type filter hook forward priority filter - 5; policy accept;
+    iifname "{AP}" drop
+    oifname "{AP}" drop
+  }}
+}}
+"""
+    subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
+
+
+def setup_rules(port: int) -> str:
+    """The setup network's table: nothing forwarded; the web (PORTAL, or the laptop by its
+    address) on port 80 goes to the daemon's page, and 443 is refused at once, so Android's
+    HTTPS check fails fast instead of waiting out a timeout."""
+    return f"""
+table inet {TABLE}
+delete table inet {TABLE}
+table inet {TABLE} {{
+  chain prerouting {{
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "{AP}" ip daddr {{ {PORTAL}, {ADDR} }} tcp dport 80 dnat ip to {ADDR}:{port}
+    iifname "{AP}" ip daddr {PORTAL} tcp dport 443 dnat ip to {ADDR}
+  }}
+  chain input {{
+    type filter hook input priority filter - 10; policy accept;
+    iifname "{AP}" tcp dport 443 reject with tcp reset
+  }}
+  chain forward {{
+    type filter hook forward priority filter - 5; policy accept;
+    iifname "{AP}" drop
+    oifname "{AP}" drop
+  }}
+}}
+"""
+
+
+def setup_dhcp() -> list[str]:
+    """dnsmasq's options for the setup network: the laptop as router and DNS, every name PORTAL."""
+    return [f"--dhcp-option=option:router,{ADDR}", f"--dhcp-option=option:dns-server,{ADDR}",
+            "--no-resolv", "--no-hosts", f"--address=/#/{PORTAL}"]
+
+
 def route(direct: bool) -> None:
     """Clients by the main table (around a VPN's tunnel), first of all the rules; or, not
     direct, by whatever the laptop uses. Does nothing when the rules are already so."""
@@ -342,10 +473,11 @@ def docker() -> None:
             sh("iptables", "-I", "DOCKER-USER", *tagged)
 
 
-def clean() -> None:
+def clean(kind: str = "run") -> None:
     sh("nft", "delete", "table", "inet", TABLE)
-    route(False)
-    if sh("iptables", "-n", "-L", "DOCKER-USER").returncode == 0:
+    if kind == "run":
+        route(False)
+    if kind == "run" and sh("iptables", "-n", "-L", "DOCKER-USER").returncode == 0:
         for rule in DOCKER:
             tagged = rule[:-2] + ["-m", "comment", "--comment", "mars-hotspot"] + rule[-2:]
             while sh("iptables", "-D", "DOCKER-USER", *tagged).returncode == 0:
@@ -364,8 +496,12 @@ def clean() -> None:
 # ── running ──
 
 class Hotspot:
-    def __init__(self, user: str, seconds: float | None):
+    def __init__(self, user: str, seconds: float | None, kind: str = "run"):
         self.user = user
+        self.kind = kind
+        self.link = kind != "run"   # mars-link's own: no NAT, no route rules, no Docker hole
+        if kind == "setup":
+            seconds = min(seconds or SETUP_S, SETUP_S)
         self.until = time.monotonic() + seconds if seconds else None
         self.sel = selectors.DefaultSelector()
         self.stop = False
@@ -396,6 +532,8 @@ class Hotspot:
             allowed, names = self.allowed(), leases()
             new["pending"] = [{"mac": m, "name": names.get(m, "")} for m in sorted(self.stations)
                               if m not in allowed]
+        if self.kind == "setup":
+            new["stations"] = len(self.stations) if state == "on" else 0
         if self.where and state in ("starting", "on"):
             new.update(freq=self.where["freq"], channel=self.where["chan"])
             if self.attempt:
@@ -504,7 +642,7 @@ class Hotspot:
 
     def read_settings(self) -> bool:
         """Re-read the settings if the file changed; True if they did."""
-        path = os.path.join(pwd.getpwnam(self.user).pw_dir, ".config/mars/hotspot.json")
+        path = settings_path(self.user, self.kind)
         try:
             st = os.lstat(path)
             key = (st.st_mtime_ns, st.st_size, st.st_ino)
@@ -513,7 +651,7 @@ class Hotspot:
         if key == self.settings_key:
             return False
         self.settings_key = key
-        new, why = settings(self.user)
+        new, why = {"run": settings, "link": link_settings, "setup": setup_settings}[self.kind](self.user)
         # what hostapd only reads as it starts; the rest apply_live() and apply_net() put on it
         ap = lambda s: s and (s["name"], s["password"], bool(s["passes"]))  # noqa: E731
         changed = ap(new) != ap(self.settings)
@@ -534,7 +672,8 @@ class Hotspot:
         try:
             make_ap(self.phy)
             self.apply_net()
-            forwarding_on()
+            if not self.link:
+                forwarding_on()
         except (subprocess.CalledProcessError, OSError) as e:
             self.publish("error", f"Couldn't set up {AP}: {e}")
             return 1
@@ -542,9 +681,10 @@ class Hotspot:
         self.events = subprocess.Popen(["iw", "event"], stdout=subprocess.PIPE)
         self.sel.register(self.events.stdout, selectors.EVENT_READ,
                           Lines(self.events, self.on_event, lambda: self.sel.unregister(self.events.stdout)))
-        self.rules = subprocess.Popen(["ip", "-4", "monitor", "rule"], stdout=subprocess.PIPE)
-        self.sel.register(self.rules.stdout, selectors.EVENT_READ,
-                          Lines(self.rules, self.on_rule, lambda: self.sel.unregister(self.rules.stdout)))
+        if not self.link:
+            self.rules = subprocess.Popen(["ip", "-4", "monitor", "rule"], stdout=subprocess.PIPE)
+            self.sel.register(self.rules.stdout, selectors.EVENT_READ,
+                              Lines(self.rules, self.on_rule, lambda: self.sel.unregister(self.rules.stdout)))
         for sig in (signal.SIGTERM, signal.SIGINT):
             signal.signal(sig, lambda *_: setattr(self, "stop", True))
         try:
@@ -566,6 +706,17 @@ class Hotspot:
         return 0
 
     def apply_net(self) -> None:
+        if self.kind == "setup":
+            port = self.settings["port"] if self.settings else None
+            if port and self.fw != (port,):
+                subprocess.run(["nft", "-f", "-"], input=setup_rules(port), text=True, check=True)
+                self.fw = (port,)
+            return
+        if self.link:
+            if self.fw is None:
+                firewall_link()
+                self.fw = ()
+            return
         s = self.settings
         direct = bool(s) and not s["vpn"]
         fw = (direct, bool(s) and s["approve"], tuple(sorted(self.allowed())))
@@ -586,19 +737,25 @@ class Hotspot:
                 log(f"couldn't put the clients' rule back in front: {e}")
 
     def start_dhcp(self) -> None:
+        if self.kind == "setup":
+            served = setup_dhcp()
+        elif self.link:  # addresses only: no router, no DNS, so nothing goes out this way
+            served = ["--port=0", "--dhcp-option=option:router", "--dhcp-option=option:dns-server"]
+        else:
+            served = [f"--dhcp-option=option:router,{ADDR}", f"--dhcp-option=option:dns-server,{ADDR}",
+                      "--no-resolv", "--no-hosts", "--server=127.0.0.53",
+                      f"--host-record={os.uname().nodename},{ADDR}"]
         self.dhcp = subprocess.Popen([
             "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--pid-file=", "--user=dnsmasq",
             f"--interface={AP}", "--bind-dynamic", "--except-interface=lo",
             "--dhcp-range=10.42.0.10,10.42.0.250,255.255.255.0,12h", "--dhcp-authoritative",
-            f"--dhcp-option=option:router,{ADDR}", f"--dhcp-option=option:dns-server,{ADDR}",
-            f"--dhcp-leasefile={LEASES}", "--no-resolv", "--no-hosts", "--server=127.0.0.53",
-            f"--host-record={os.uname().nodename},{ADDR}", "--log-facility=-", "--quiet-dhcp6",
+            f"--dhcp-leasefile={LEASES}", "--log-facility=-", "--quiet-dhcp6", *served,
         ])
 
     def tick(self) -> None:
         """Every second, and after each event: put the AP where it should be."""
         now = time.monotonic()
-        if now >= self.next_docker:
+        if not self.link and now >= self.next_docker:
             self.next_docker = now + 5
             docker()
         if self.dhcp.poll() is not None:
@@ -633,7 +790,7 @@ class Hotspot:
             return
         self.where = where
         good = self.good.get(where["freq"])
-        sae = not self.settings["passes"]
+        sae = not self.settings["passes"] and self.kind != "setup"
         if good and good["sae"] != sae:  # what worked was for the other security
             good = None
         self.tries = ([good] if good else []) + [a for a in attempts(where, sae) if a != good]
@@ -708,21 +865,38 @@ class Hotspot:
             self.tick()
 
 
+def own_paths(kind: str) -> None:
+    """The group's or the setup network's own run folder and table, so nothing of the
+    hotspot's is touched or shown."""
+    global RUN, STATE, LEASES, FORWARD, CONF, DENY, PSKS, CTRL, TABLE
+    RUN, TABLE = {"link": (LINK_RUN, LINK_TABLE), "setup": (SETUP_RUN, SETUP_TABLE)}[kind]
+    STATE, LEASES, FORWARD = RUN / "state.json", RUN / "leases", RUN / "ip_forward"
+    CONF, DENY, PSKS, CTRL = RUN / "hostapd.conf", RUN / "deny", RUN / "psk", RUN / "hostapd"
+
+
 def main(args: list[str]) -> int:
     if os.geteuid() != 0:
         print("hotspot: runs as root (mars-hotspot@USER.service)", file=sys.stderr)
         return 1
-    if args == ["clean"]:
-        clean()
+    if args[:1] == ["clean"] and len(args) <= 2:
+        kind = args[1] if len(args) == 2 else "run"
+    elif len(args) in (2, 3):
+        kind = args[0]
+    else:
+        kind = None
+    if kind in ("link", "setup"):
+        own_paths(kind)
+    if args[:1] == ["clean"] and kind in SETTINGS:
+        clean(kind)
         return 0
-    if len(args) in (2, 3) and args[0] == "run" and re.fullmatch(r"[a-z_][a-z0-9_-]*\$?", args[1]):
+    if kind in SETTINGS and re.fullmatch(r"[a-z_][a-z0-9_-]*\$?", args[1]):
         seconds = float(args[2]) if len(args) == 3 else None
-        hotspot = Hotspot(args[1], seconds)
+        hotspot = Hotspot(args[1], seconds, kind)
         try:
             return hotspot.run()
         finally:
             if seconds:  # a test run outside the unit cleans up after itself
-                clean()
+                clean(kind)
     print(__doc__.split("\n\n")[1], file=sys.stderr)
     return 2
 

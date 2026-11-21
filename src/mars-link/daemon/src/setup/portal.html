@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Link this phone to {{laptop}}</title>
+<style>
+  :root { --bg: #f2f2f5; --ink: #19181f; --soft: #5e5b69; --faint: #8d8a98; --tonal: #e8e3f8; --on-tonal: #35277e; --accent: #5b43c2; --on-accent: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --ink: #eceaf3; --soft: #b0adbb; --faint: #85828f; --tonal: #2b2740; --on-tonal: #e3dbff; --accent: #cdbdff; --on-accent: #2a1d63; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); }
+  body { font: 15px/1.45 system-ui, Roboto, sans-serif; padding: 32px 24px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; min-height: 100vh; max-width: 480px; margin: 0 auto; }
+  .mark { width: 52px; height: 52px; border-radius: 16px; background: var(--tonal); color: var(--on-tonal); display: grid; place-items: center; }
+  .mark svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  h1 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; }
+  p { margin: 0; color: var(--soft); }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: step; }
+  li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; counter-increment: step; }
+  li::before { content: counter(step); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--tonal); color: var(--on-tonal); }
+  .note { font-size: 13.5px; }
+  .push { flex: 1; }
+  a.button { display: block; text-align: center; text-decoration: none; padding: 15px; border-radius: 26px; font-weight: 600; }
+  .install { background: var(--accent); color: var(--on-accent); }
+  .open { background: var(--tonal); color: var(--on-tonal); }
+  .meta { font-size: 12.5px; color: var(--faint); text-align: center; }
+</style>
+<span class="mark"><svg viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2 19h20"/></svg></span>
+<h1>Link this phone to {{laptop}}</h1>
+<p>This page comes from {{laptop}}, the laptop next to you. Install mars-link to send files and the clipboard both ways and control its music from here.</p>
+<ol>
+  <li>Install mars-link</li>
+  <li>Open it and scan the code on {{laptop}}'s screen</li>
+</ol>
+<p class="note">Your phone will ask before installing an app from outside the Play Store. That is expected: tap Settings, turn on Allow from this source, come back and tap Install.</p>
+<div class="push"></div>
+<a class="button install" href="{{app}}">Install mars-link</a>
+<p class="meta">{{app_size}}</p>
+<a class="button open" href="{{pairing_link}}">Open mars-link</a>
+<p class="meta">This network closes once you've paired, and your phone goes back to your usual Wi-Fi.</p>

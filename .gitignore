@@ -26,6 +26,10 @@ src/mars-shell-send/mars-shell-send
 # are a stray cargo or cmake run's)
 src/mars-shell/**/target/
 src/mars-shell/**/build/
+src/mars-link/target/
+
+# installed by src/mars-link/install.sh from src/mars-link/app
+mars/.local/share/mars/link/
 
 # built by src/mars-nightlight/Makefile
 src/mars-nightlight/mars-nightlight

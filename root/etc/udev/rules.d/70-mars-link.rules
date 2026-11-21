@@ -1,0 +1,5 @@
+# mars-link (src/mars-link/daemon): the logged-in user's daemon carries the link to a paired
+# phone or tablet over USB once the phone is in Android's accessory mode (Google's accessory
+# IDs). The switch itself goes to the phone's normal-mode device, which the user can already
+# open through its MTP interface (70-uaccess.rules).
+SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", ATTR{idProduct}=="2d0[0-5]", TAG+="uaccess"

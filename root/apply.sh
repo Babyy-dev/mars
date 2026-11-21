@@ -289,8 +289,9 @@ if [ -d $zen ]; then
 fi
 
 # udev: power/charge-limit permissions for mars-power, Wi-Fi power save on battery, the card
-# reader's sleep (root/etc/udev/rules.d; the power_supply trigger below also sets the Wi-Fi's
-# state now, and the last one replays "add" for the card reader and what hangs off it)
+# reader's sleep, mars-link's USB accessories (root/etc/udev/rules.d; the power_supply trigger
+# below also sets the Wi-Fi's state now, and the last one replays "add" for the card reader
+# and what hangs off it)
 rules=0
 for src in root/etc/udev/rules.d/*.rules; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && rules=1

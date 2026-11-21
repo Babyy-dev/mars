@@ -1,0 +1,284 @@
+use std::fs::File;
+use std::io;
+use std::os::fd::FromRawFd;
+use std::os::fd::OwnedFd;
+use std::os::fd::RawFd;
+
+use mars_link_core::Group;
+use mars_link_core::JoinFailed;
+use mars_link_core::LinkFailed;
+use mars_link_core::NodeHandle;
+use mars_link_core::Notice;
+use mars_link_core::Stopped;
+use mars_link_files::FileInfo;
+use mars_link_files::Outcome;
+use mars_link_files::ReadyFiles;
+use mars_link_files::Refusal;
+use mars_link_files::TransferEvent;
+use mars_link_files::TransferId;
+use mars_link_files::Transfers;
+use mars_link_proto::PairingCode;
+use mars_link_proto::PairingCodeError;
+use mars_link_proto::PublicKey;
+use serde::Deserialize;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::accessory_stream::AccessoryStream;
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum Request {
+    PublicKey,
+    Devices,
+    ReadCode {
+        code: String,
+    },
+    Join {
+        code: String,
+        #[serde(default)]
+        description: Option<Value>,
+    },
+    OpenCable {
+        fd: RawFd,
+        laptop: String,
+    },
+    Send {
+        device: String,
+        message: String,
+    },
+    Forget {
+        device: String,
+    },
+    NetworksChanged,
+    SendFiles {
+        device: String,
+        files: Vec<OfferedFile>,
+    },
+    AcceptFiles {
+        transfer: TransferId,
+        fds: Vec<RawFd>,
+    },
+    RefuseFiles {
+        transfer: TransferId,
+        free: Option<u64>,
+    },
+    CancelTransfer {
+        transfer: TransferId,
+    },
+}
+
+#[derive(Deserialize)]
+struct OfferedFile {
+    name: String,
+    size: u64,
+    #[serde(default)]
+    mime: String,
+    fd: RawFd,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum Failed {
+    #[error("not a request: {0}")]
+    BadRequest(#[from] serde_json::Error),
+    #[error("not a device key: {0}")]
+    BadKey(String),
+    #[error("not a pairing code: {0}")]
+    BadCode(#[from] PairingCodeError),
+    #[error(transparent)]
+    Stopped(#[from] Stopped),
+    #[error(transparent)]
+    Join(#[from] JoinFailed),
+    #[error(transparent)]
+    Link(#[from] LinkFailed),
+    #[error("the accessory: {0}")]
+    Accessory(#[from] io::Error),
+    #[error("not a file descriptor: {0}")]
+    BadFd(RawFd),
+    #[error("{0} isn't linked")]
+    NotLinked(String),
+}
+
+pub(crate) async fn answer(node: &NodeHandle, files: &Transfers, request: &str) -> Value {
+    match answer_request(node, files, request).await {
+        Ok(value) => json!({ "ok": value }),
+        Err(error) => failure(&error.to_string()),
+    }
+}
+
+pub(crate) fn failure(reason: &str) -> Value {
+    json!({ "error": reason })
+}
+
+async fn answer_request(
+    node: &NodeHandle,
+    files: &Transfers,
+    request: &str,
+) -> Result<Value, Failed> {
+    Ok(match serde_json::from_str(request)? {
+        Request::PublicKey => json!(node.public_key().to_string()),
+        Request::Devices => json!(node.devices().await?),
+        Request::ReadCode { code } => {
+            let code: PairingCode = code.trim().parse()?;
+            json!({
+                "laptop": code.laptop.to_string(),
+                "presence": code.laptop.presence_id().to_string(),
+                "directGroup": code.group.map(Group::from),
+            })
+        }
+        Request::OpenCable { fd, laptop } => {
+            if fd < 0 {
+                return Err(Failed::Accessory(io::ErrorKind::InvalidInput.into()));
+            }
+            // SAFETY: the app detached this descriptor for this call alone; nothing else owns it.
+            let accessory = unsafe { OwnedFd::from_raw_fd(fd) };
+            let laptop = device_key(&laptop)?;
+            let carrier = AccessoryStream::carrier(accessory)?;
+            json!(node.open_cable(carrier, laptop).await??.to_string())
+        }
+        Request::Join { code, description } => {
+            let code: PairingCode = code.trim().parse()?;
+            let description = description.map(|about| about.to_string().into_bytes());
+            json!(
+                node.join_described(code, description.unwrap_or_default())
+                    .await??
+            )
+        }
+        Request::Send { device, message } => {
+            json!(
+                node.send(device_key(&device)?, message.into_bytes())
+                    .await?
+            )
+        }
+        Request::Forget { device } => json!(node.forget(device_key(&device)?).await?),
+        Request::NetworksChanged => {
+            node.networks_changed().await?;
+            Value::Null
+        }
+        Request::SendFiles {
+            device,
+            files: offered,
+        } => {
+            json!(send_files(node, files, &device, offered).await?.0)
+        }
+        Request::AcceptFiles { transfer, fds } => {
+            let opened = owned_files(&fds)?;
+            json!(files.accept(transfer, Box::new(ReadyFiles::new(opened))))
+        }
+        Request::RefuseFiles { transfer, free } => {
+            let refusal = free.map_or(Refusal::Declined, |free| Refusal::NoSpace { free });
+            json!(files.refuse(transfer, refusal))
+        }
+        Request::CancelTransfer { transfer } => json!(files.cancel(transfer)),
+    })
+}
+
+async fn send_files(
+    node: &NodeHandle,
+    files: &Transfers,
+    device: &str,
+    offered: Vec<OfferedFile>,
+) -> Result<TransferId, Failed> {
+    let fds: Vec<RawFd> = offered.iter().map(|file| file.fd).collect();
+    let opened = owned_files(&fds)?;
+    let peer = device_key(device)?;
+    let linked = node
+        .devices()
+        .await?
+        .into_iter()
+        .any(|view| view.key == device && view.via.is_some());
+    if !linked {
+        return Err(Failed::NotLinked(device.to_owned()));
+    }
+    let described = offered
+        .into_iter()
+        .map(|file| FileInfo {
+            name: file.name,
+            size: file.size,
+            mime: file.mime,
+        })
+        .collect();
+    Ok(files.send(peer, described, Box::new(ReadyFiles::new(opened))))
+}
+
+fn owned_files(fds: &[RawFd]) -> Result<Vec<File>, Failed> {
+    if let Some(&bad) = fds.iter().find(|&&fd| fd < 0) {
+        return Err(Failed::BadFd(bad));
+    }
+    Ok(fds
+        .iter()
+        .map(|&fd| {
+            // SAFETY: the app detached each descriptor for this call alone; nothing else owns it.
+            File::from(unsafe { OwnedFd::from_raw_fd(fd) })
+        })
+        .collect())
+}
+
+pub(crate) fn transfer_json(event: TransferEvent) -> Value {
+    match event {
+        TransferEvent::Offered {
+            transfer,
+            peer,
+            files,
+            app,
+        } => json!({
+            "kind": "fileOffer",
+            "transfer": transfer,
+            "device": peer.to_string(),
+            "files": files,
+            "app": app,
+        }),
+        TransferEvent::Progress {
+            transfer,
+            done,
+            total,
+        } => {
+            json!({ "kind": "transferProgress", "transfer": transfer, "done": done, "total": total })
+        }
+        TransferEvent::Saved {
+            transfer, index, ..
+        } => json!({ "kind": "fileSaved", "transfer": transfer, "index": index }),
+        TransferEvent::Ended { transfer, outcome } => {
+            let mut ended = json!({ "kind": "transferEnded", "transfer": transfer });
+            let fields = match outcome {
+                Outcome::Done => json!({ "outcome": "done" }),
+                Outcome::Canceled { here } => json!({ "outcome": "canceled", "here": here }),
+                Outcome::Refused(Refusal::NoSpace { free }) => {
+                    json!({ "outcome": "refused", "free": free })
+                }
+                Outcome::Refused(Refusal::Declined) => json!({ "outcome": "refused" }),
+                Outcome::Failed(failure) => {
+                    json!({ "outcome": "failed", "reason": failure.to_string() })
+                }
+            };
+            if let (Some(ended), Value::Object(fields)) = (ended.as_object_mut(), fields) {
+                ended.extend(fields);
+            }
+            ended
+        }
+    }
+}
+
+fn device_key(device: &str) -> Result<PublicKey, Failed> {
+    device
+        .parse()
+        .map_err(|_| Failed::BadKey(device.to_owned()))
+}
+
+pub(crate) fn notice_json(notice: Notice) -> Value {
+    match notice {
+        Notice::DevicesChanged => json!({ "kind": "devicesChanged" }),
+        Notice::PairingRequest { name, device, .. } => {
+            json!({ "kind": "pairingRequest", "name": name, "device": device.to_string() })
+        }
+        Notice::PairingEnded => json!({ "kind": "pairingEnded" }),
+        Notice::PairingCodeChanged { code } => {
+            json!({ "kind": "pairingCodeChanged", "code": code })
+        }
+        Notice::Message { peer, message } => json!({
+            "kind": "message",
+            "device": peer.to_string(),
+            "message": String::from_utf8_lossy(&message),
+        }),
+    }
+}

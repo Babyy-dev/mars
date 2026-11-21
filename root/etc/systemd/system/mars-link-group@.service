@@ -1,0 +1,19 @@
+[Unit]
+Description=mars-link: the direct Wi-Fi group %i's paired phones and tablets join
+Documentation=file:///etc/mars/hotspot
+After=network.target iwd.service nftables.service
+# one access point slot on the card: the hotspot and the group never run together, and a
+# hotspot starting waits until the group has cleaned up ap0
+Conflicts=mars-hotspot@%i.service
+Before=mars-hotspot@%i.service
+
+[Service]
+Type=simple
+ExecStart=/etc/mars/hotspot link %i
+ExecStopPost=/etc/mars/hotspot clean link
+KillMode=mixed
+TimeoutStopSec=10
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=read-only
+PrivateTmp=yes

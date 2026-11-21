@@ -1,99 +1,281 @@
-mod beacon_sockets;
+mod accessory;
+mod bluetooth;
 mod bus;
-mod connections;
-mod hub;
-mod link_task;
-mod networks;
+mod cable;
+mod clipboard;
+mod desktop_notice;
+mod direct_group;
+mod displays;
+mod features;
+mod files;
+mod group_unit;
+mod marker;
+mod media;
+mod network_events;
 mod packet;
-mod pairing_window;
-mod ports;
+mod pairing_request;
+mod pointers;
+mod reach;
 mod readable_fd;
-mod records_io;
-mod store;
+mod send_command;
+mod setup;
+mod single_instance;
+mod sound;
+mod state_files;
+mod systemd;
+mod universal;
 
 use std::env;
+use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::Context;
+use mars_link_core::Node;
+use mars_link_core::NodeConfig;
+use mars_link_core::NodeHandle;
+use mars_link_proto::DirectGroup;
+use tokio::signal::unix::SignalKind;
+use tokio::signal::unix::signal;
 use tokio::sync::mpsc;
 
-use crate::beacon_sockets::BeaconSockets;
 use crate::bus::BUS_NAME;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
-use crate::hub::Hub;
-use crate::hub::HubEvent;
-use crate::hub::HubParts;
-use crate::networks::AddressEvents;
-use crate::store::Store;
+use crate::clipboard::Clipboard;
+use crate::displays::Displays;
+use crate::features::FeatureParts;
+use crate::features::Features;
+use crate::files::FileTransfers;
+use crate::group_unit::GroupUnit;
+use crate::marker::Marker;
+use crate::media::Media;
+use crate::network_events::NetworkEvents;
+use crate::pointers::Pointers;
+use crate::reach::Reach;
+use crate::setup::Setup;
+use crate::setup::SetupParts;
+use crate::sound::Sound;
+use crate::systemd::Systemd;
 
-const EVENT_QUEUE: usize = 256;
+const FALLBACK_LAPTOP_NAME: &str = "Laptop";
+const PLUGGED_QUEUE: usize = 4;
+const STATE_DIR: &str = ".local/state/mars-link";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Radios {
+    On,
+    Off,
+}
+
+impl Radios {
+    pub(crate) fn on(self) -> bool {
+        self == Self::On
+    }
+}
+
+struct Options {
+    state_dir: PathBuf,
+    radios: Radios,
+}
+
+struct Following {
+    woken: mpsc::Receiver<()>,
+    marker: Option<Marker>,
+}
+
+impl Following {
+    fn spawn(self, reach: Reach, node: NodeHandle) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(reach::follow(reach, node, self.marker, self.woken))
+    }
+}
 
 fn main() -> anyhow::Result<()> {
+    if env::args().nth(1).as_deref() == Some(send_command::COMMAND) {
+        send_command::run(env::args().skip(2).collect());
+    }
+    if env::args().nth(1).as_deref() == Some(mars_link_audio::node::COMMAND) {
+        std::process::exit(mars_link_audio::node::run(env::args().skip(1)));
+    }
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let state_dir = state_dir()?;
+    let options = options()?;
+    let _only = single_instance::claim(&options.state_dir)?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(run(state_dir))
+        .block_on(run(options))
 }
 
-fn state_dir() -> anyhow::Result<PathBuf> {
+fn options() -> anyhow::Result<Options> {
     let mut arguments = env::args().skip(1);
     if let Some(flag) = arguments.next() {
         anyhow::ensure!(flag == "--state", "usage: mars-link [--state DIR]");
-        return arguments
+        let state_dir = arguments
             .next()
             .map(PathBuf::from)
-            .context("--state needs a folder");
-    }
-    if let Some(state_home) = env::var_os("XDG_STATE_HOME") {
-        return Ok(PathBuf::from(state_home).join("mars-link"));
+            .context("--state needs a folder")?;
+        return Ok(Options {
+            state_dir,
+            radios: Radios::Off,
+        });
     }
     let home = env::var_os("HOME").context("HOME is not set")?;
-    Ok(PathBuf::from(home).join(".local/state/mars-link"))
+    Ok(Options {
+        state_dir: PathBuf::from(home).join(STATE_DIR),
+        radios: Radios::On,
+    })
 }
 
-async fn run(state_dir: PathBuf) -> anyhow::Result<()> {
-    let store = Store::open(state_dir)?;
-    let identity = store.identity()?;
-    let pairs = store.pairs()?;
-    let (events, queue) = mpsc::channel(EVENT_QUEUE);
-    let bus = zbus::connection::Builder::session()?
+#[expect(
+    clippy::too_many_lines,
+    reason = "the start-up wiring reads best in one place, in the order things start"
+)]
+async fn run(options: Options) -> anyhow::Result<()> {
+    let Options { state_dir, radios } = options;
+    let name = laptop_name();
+    let (node, handle, notices) = Node::start(NodeConfig {
+        state_dir: state_dir.clone(),
+        name: name.clone(),
+        direct_group: own_direct_group(radios, &state_dir, &name),
+    })?;
+    let system = system_bus(radios).await;
+    let (reach, setup, following) =
+        reach_and_setup(system.clone(), &handle, name, &state_dir).await;
+    let universal = radios.on().then(|| universal::start(&state_dir)).flatten();
+    let shared = universal.as_ref().map(|running| running.universal.clone());
+    let bluetooth = bluetooth::start(shared.is_some(), system.as_ref(), &handle, &state_dir).await;
+    let pointers = Pointers::new(shared.clone()).with_bluetooth(bluetooth.clone());
+    let (files, file_events) = FileTransfers::new(handle.clone());
+    let (displays, displaying) = Displays::start(handle.clone(), pointers.clone(), radios);
+    let (sound, sounding) = Sound::start(handle.clone(), radios, &state_dir);
+    let bus = claim_bus(LinkService {
+        node: handle.clone(),
+        reach: reach.clone(),
+        setup: setup.clone(),
+        pointers: pointers.clone(),
+        files: files.clone(),
+        displays: displays.clone(),
+        sound: sound.clone(),
+    })
+    .await?;
+    let _displays = displaying.run(bus.clone());
+    let _sound = sounding.run(bus.clone());
+    let _file_transfers = tokio::spawn(files.clone().follow(bus.clone(), file_events));
+    let _setup_signalling = tokio::spawn(bus::signal_setup(bus.clone(), setup.status_changes()));
+    universal::signal_moves(shared.as_ref(), &bus);
+    bluetooth::follow(bluetooth.as_ref(), &bus, shared.clone());
+    let media = Media::spawn(bus.clone(), handle.clone());
+    let clipboard = watched_clipboard(radios, &handle);
+    let (plugged, on_plugged) = mpsc::channel(PLUGGED_QUEUE);
+    let features = Features::new(FeatureParts {
+        node: handle.clone(),
+        plugged,
+        media,
+        clipboard,
+        pointers,
+        files,
+        displays: displays.clone(),
+        sound: sound.clone(),
+    });
+    let _signalling = tokio::spawn(bus::signal_notices(
+        bus,
+        notices,
+        features,
+        reach.clone(),
+        setup.clone(),
+    ));
+    let _radios = following.map(|following| following.spawn(reach.clone(), handle.clone()));
+    let cables = cable::watch(handle.clone(), state_dir, on_plugged, shared);
+    let _cables = radios.on().then(|| tokio::spawn(cables));
+    let _watching = tokio::spawn(forward_network_changes(handle));
+    run_until_stopped(node).await?;
+    tokio::join!(displays.shut_down(), sound.shut_down());
+    universal::stop(universal).await;
+    setup.shut_down().await;
+    reach.shut_down().await;
+    Ok(())
+}
+
+fn own_direct_group(radios: Radios, state_dir: &Path, name: &str) -> Option<DirectGroup> {
+    if !radios.on() {
+        return None;
+    }
+    direct_group::load_or_create(state_dir, name)
+        .inspect_err(|error| log::error!("no direct Wi-Fi group: {error}"))
+        .ok()
+}
+
+async fn run_until_stopped(node: Node) -> anyhow::Result<()> {
+    let mut terminate = signal(SignalKind::terminate())?;
+    tokio::select! {
+        () = node.run() => {}
+        stopped = tokio::signal::ctrl_c() => stopped?,
+        _ = terminate.recv() => {}
+    }
+    Ok(())
+}
+
+async fn reach_and_setup(
+    system: Option<zbus::Connection>,
+    node: &NodeHandle,
+    laptop: String,
+    state_dir: &Path,
+) -> (Reach, Setup, Option<Following>) {
+    let user = user_name();
+    let group = system.clone().map(|system| GroupUnit::new(system, &user));
+    let (reach, woken) = Reach::new(group);
+    let following = match &system {
+        Some(system) => Some(Following {
+            woken,
+            marker: marker(system.clone(), node).await,
+        }),
+        None => None,
+    };
+    let setup = Setup::new(SetupParts {
+        node: node.clone(),
+        reach: reach.clone(),
+        systemd: system.map(Systemd::new),
+        user: &user,
+        laptop,
+        state_dir,
+    })
+    .await;
+    (reach, setup, following)
+}
+
+async fn marker(system: zbus::Connection, node: &NodeHandle) -> Option<Marker> {
+    Marker::new(system, node.presence_id().to_string())
+        .await
+        .inspect_err(|error| log::warn!("no Bluetooth marker: {error}"))
+        .ok()
+}
+
+fn watched_clipboard(radios: Radios, node: &NodeHandle) -> Option<Clipboard> {
+    let clipboard = radios.on().then(|| Clipboard::new(node.clone()))?;
+    tokio::spawn(clipboard.clone().watch());
+    Some(clipboard)
+}
+
+async fn claim_bus(service: LinkService) -> anyhow::Result<zbus::Connection> {
+    zbus::connection::Builder::session()?
         .name(BUS_NAME)?
-        .serve_at(
-            OBJECT_PATH,
-            LinkService {
-                events: events.clone(),
-            },
-        )?
+        .serve_at(OBJECT_PATH, service)?
         .build()
         .await
-        .context("claiming org.mars.Link on the session bus (is mars-link already running?)")?;
-    let listener = ports::listen_in_link_ports()
-        .await
-        .context("no free TCP port in the link range")?;
-    let link_port = listener.local_addr()?.port();
-    log::info!("{} listening on TCP {link_port}", identity.public());
-    let _listening = connections::spawn_listener(listener, events.clone());
-    let _watching = tokio::spawn(forward_network_changes(events.clone()));
-    let hub = Hub::new(HubParts {
-        identity,
-        store,
-        pairs,
-        link_port,
-        beacon_sockets: BeaconSockets::open(events.clone())?,
-        bus,
-        events,
-    });
-    tokio::select! {
-        () = hub.run(queue) => Ok(()),
-        stopped = tokio::signal::ctrl_c() => Ok(stopped?),
-    }
+        .context("claiming org.mars.Link on the session bus (is mars-link already running?)")
 }
 
-async fn forward_network_changes(events: mpsc::Sender<HubEvent>) {
-    let watch = match AddressEvents::open() {
+async fn system_bus(radios: Radios) -> Option<zbus::Connection> {
+    if !radios.on() {
+        return None;
+    }
+    zbus::Connection::system()
+        .await
+        .inspect_err(|error| log::error!("no system bus, so no direct group or marker: {error}"))
+        .ok()
+}
+
+async fn forward_network_changes(node: NodeHandle) {
+    let watch = match NetworkEvents::open() {
         Ok(watch) => watch,
         Err(error) => {
             log::error!("can't watch network addresses: {error}");
@@ -101,8 +283,22 @@ async fn forward_network_changes(events: mpsc::Sender<HubEvent>) {
         }
     };
     while watch.changed().await.is_ok() {
-        if events.send(HubEvent::NetworksChanged).await.is_err() {
+        if node.networks_changed().await.is_err() {
             return;
         }
     }
+}
+
+fn user_name() -> String {
+    nix::unistd::User::from_uid(nix::unistd::getuid())
+        .ok()
+        .flatten()
+        .map_or_else(|| "nobody".to_owned(), |user| user.name)
+}
+
+fn laptop_name() -> String {
+    nix::unistd::gethostname()
+        .ok()
+        .and_then(|name| name.into_string().ok())
+        .unwrap_or_else(|| FALLBACK_LAPTOP_NAME.to_owned())
 }

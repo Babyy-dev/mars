@@ -6,6 +6,16 @@
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
 hyprland>=0.57 uwsm hyprlock hypridle swaybg
+# the pointer and keyboard moving onto a phone or tablet past a screen edge (mars-link):
+# Hyprland's InputCapture portal; libei comes with Hyprland
+xdg-desktop-portal-hyprland
+# a phone or tablet as one more screen (mars-link's extended display): the picture is
+# encoded on the GPU (VA-API through GStreamer's va plugin, below with the inbox's), so
+# Intel's VA driver; GPU buffers come from mesa's gbm
+intel-media-driver mesa
+# a phone or tablet's speaker and microphone as sound devices (mars-link's sound): its PipeWire
+# nodes are C built into the daemon against libpipewire and Opus; combine-stream plays on several
+libpipewire opus
 # the cursor theme (hypr/.config/hypr/envs.lua names it); without one Hyprland has only an arrow,
 # so clickable things never show the hand
 adwaita-cursors

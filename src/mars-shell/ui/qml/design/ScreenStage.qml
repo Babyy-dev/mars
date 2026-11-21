@@ -7,6 +7,7 @@ Item {
     required property var things
     required property var wallpaper
     required property string picked
+    property var devices: []
     property string hint
     signal chose(string id)
     signal placed(string id, point at, var settled)
@@ -14,14 +15,16 @@ Item {
 
     readonly property var arranged: things.filter(thing => thing.use === "main" || thing.use === "extend")
     readonly property var main: things.find(thing => thing.use === "main") ?? null
-    readonly property int lit: things.filter(thing => thing.use !== "off").length
-    readonly property bool several: arranged.length > 1
-    readonly property real leftmost: arranged.reduce((least, thing) => Math.min(least, thing.x), Infinity)
-    readonly property real topmost: arranged.reduce((least, thing) => Math.min(least, thing.y), Infinity)
-    readonly property real spanX: arranged.reduce((most, thing) => Math.max(most, thing.x + thing.width), -Infinity) - leftmost
-    readonly property real spanY: arranged.reduce((most, thing) => Math.max(most, thing.y + thing.height), -Infinity) - topmost
-    readonly property real widest: arranged.reduce((most, thing) => Math.max(most, thing.width), 0)
-    readonly property real tallest: arranged.reduce((most, thing) => Math.max(most, thing.height), 0)
+    readonly property var inPicture: arranged.concat(devices)
+    readonly property int lit: things.filter(thing => thing.use !== "off").length + devices.length
+    readonly property bool screensSeveral: arranged.length > 1
+    readonly property bool several: inPicture.length > 1
+    readonly property real leftmost: inPicture.reduce((least, thing) => Math.min(least, thing.x), Infinity)
+    readonly property real topmost: inPicture.reduce((least, thing) => Math.min(least, thing.y), Infinity)
+    readonly property real spanX: inPicture.reduce((most, thing) => Math.max(most, thing.x + thing.width), -Infinity) - leftmost
+    readonly property real spanY: inPicture.reduce((most, thing) => Math.max(most, thing.y + thing.height), -Infinity) - topmost
+    readonly property real widest: inPicture.reduce((most, thing) => Math.max(most, thing.width), 0)
+    readonly property real tallest: inPicture.reduce((most, thing) => Math.max(most, thing.height), 0)
     readonly property real roomBelow: several ? hintLine.height + Tokens.arrangementHintBelow + Tokens.arrangementPad : Tokens.arrangementPad
     readonly property real roomWidth: width - 2 * Tokens.arrangementSide
     readonly property real roomHeight: height - Tokens.arrangementPad - roomBelow
@@ -38,13 +41,19 @@ Item {
     property var mainSpot: null
     property var spotsById: ({})
     property bool ready: false
-    readonly property var carriedThing: things.find(thing => thing.id === carriedId) ?? null
+    readonly property var carriedThing: things.find(thing => thing.id === carriedId) ?? devices.find(device => device.id === carriedId) ?? null
+    readonly property bool carryingDevice: devices.some(device => device.id === carriedId)
 
     function has(id: string): bool {
-        return things.some(thing => thing.id === id)
+        return things.some(thing => thing.id === id) || devices.some(device => device.id === id)
+    }
+    function box(thing: var): rect {
+        return Qt.rect(thing.x, thing.y, thing.width, thing.height)
     }
     function drawn(x: real, y: real, thing: var): rect {
-        return Qt.rect(Math.round(originX + x * fit), Math.round(originY + y * fit), Math.round(thing.width * fit), Math.round(thing.height * fit))
+        const half = Tokens.arrangementTileGap / 2
+        return Qt.rect(Math.round(originX + x * fit) + half, Math.round(originY + y * fit) + half,
+                       Math.round(thing.width * fit) - 2 * half, Math.round(thing.height * fit) - 2 * half)
     }
     function shown(thing: var): rect {
         if (thing.use !== "mirror" || main === null)
@@ -53,7 +62,8 @@ Item {
         return Qt.rect(under.x + Tokens.mirrorOffset, under.y + Tokens.mirrorOffset, under.width, under.height)
     }
     function logical(at: point): point {
-        return Qt.point((at.x - originX) / fit, (at.y - originY) / fit)
+        const half = Tokens.arrangementTileGap / 2
+        return Qt.point((at.x - half - originX) / fit, (at.y - half - originY) / fit)
     }
     function extendedAt(at: point): string {
         const under = things.find(thing => {
@@ -66,7 +76,7 @@ Item {
         for (let i = order.count - 1; i >= 0; --i)
             if (!has(order.get(i).thingId))
                 order.remove(i)
-        things.forEach((thing, i) => {
+        things.concat(devices).forEach((thing, i) => {
             let at = -1
             for (let j = i; j < order.count && at < 0; ++j)
                 if (order.get(j).thingId === thing.id)
@@ -86,6 +96,7 @@ Item {
             aimed = ""
         ready = ready || things.length > 0
     }
+    onDevicesChanged: sync()
     function jumpAll(): void {
         if (carry.carrying)
             return
@@ -113,8 +124,8 @@ Item {
     Snap {
         id: snap
         size: stage.carriedThing ? Qt.size(stage.carriedThing.width, stage.carriedThing.height) : Qt.size(0, 0)
-        others: stage.carriedThing ? stage.arranged.filter(thing => thing.id !== stage.carriedId)
-                                                   .map(thing => Qt.rect(thing.x, thing.y, thing.width, thing.height)) : []
+        others: stage.carriedThing ? stage.arranged.filter(thing => thing.id !== stage.carriedId).map(thing => stage.box(thing)) : []
+        avoiding: stage.carryingDevice ? stage.devices.filter(device => device.id !== stage.carriedId).map(device => stage.box(device)) : []
     }
 
     Item {
@@ -135,13 +146,14 @@ Item {
 
         LandingSlot {
             id: slot
+            readonly property rect place: stage.carriedThing ? stage.drawn(snap.landing.x, snap.landing.y, stage.carriedThing) : Qt.rect(0, 0, 0, 0)
             x: slotX.value
             y: slotY.value
-            width: stage.carriedThing ? Math.round(stage.carriedThing.width * stage.fit) : 0
-            height: stage.carriedThing ? Math.round(stage.carriedThing.height * stage.fit) : 0
+            width: place.width
+            height: place.height
             shown: carry.carrying
-            Spring { id: slotX; feel: Feels.track; target: stage.originX + snap.landing.x * stage.fit }
-            Spring { id: slotY; feel: Feels.track; target: stage.originY + snap.landing.y * stage.fit }
+            Spring { id: slotX; feel: Feels.track; target: slot.place.x }
+            Spring { id: slotY; feel: Feels.track; target: slot.place.y }
         }
 
         Repeater {
@@ -151,12 +163,14 @@ Item {
                 id: spot
 
                 required property string thingId
-                readonly property var thing: stage.things.find(entry => entry.id === thingId) ?? ({ use: "off", x: 0, y: 0, width: 1, height: 1, label: "" })
-                readonly property bool isLit: thing.use !== "off"
-                readonly property bool isMain: thing.use === "main"
-                readonly property bool movable: stage.several && (isMain || thing.use === "extend")
+                readonly property var device: stage.devices.find(entry => entry.id === thingId) ?? null
+                readonly property bool isDevice: device !== null
+                readonly property var thing: device ?? stage.things.find(entry => entry.id === thingId) ?? ({ use: "off", x: 0, y: 0, width: 1, height: 1, label: "" })
+                readonly property bool isLit: isDevice || thing.use !== "off"
+                readonly property bool isMain: !isDevice && thing.use === "main"
+                readonly property bool movable: isDevice || (stage.screensSeveral && (isMain || thing.use === "extend"))
                 readonly property bool held: stage.carriedId === thingId && carry.carrying
-                readonly property bool follows: thing.use === "mirror" && stage.mainSpot !== null && stage.mainSpot !== spot
+                readonly property bool follows: !isDevice && thing.use === "mirror" && stage.mainSpot !== null && stage.mainSpot !== spot
                 property bool landed: false
                 property point landing
                 property bool thrown: false
@@ -263,6 +277,8 @@ Item {
                     lifted: spot.held
                     dimmed: spot.thing.use === "mirror"
                     shown: spot.isLit
+                    device: spot.isDevice
+                    shape: spot.isDevice ? spot.thing.shape ?? null : null
                 }
 
                 MouseArea {
@@ -297,7 +313,7 @@ Item {
                 MouseArea {
                     width: parent.width
                     height: Tokens.barStripGrab
-                    enabled: spot.isMain && stage.several
+                    enabled: spot.isMain && stage.screensSeveral
                     preventStealing: true
                     cursorShape: Qt.PointingHandCursor
                     onPressed: mouse => {

@@ -8,7 +8,11 @@ use snow::resolvers::CryptoResolver;
 use snow::resolvers::DefaultResolver;
 
 use crate::kdf::KEY_LEN;
+use crate::kdf::derive_key;
 use crate::random::random_bytes;
+
+const PRESENCE_LABEL: &[u8] = b"mars-link presence";
+const PRESENCE_ID_LEN: usize = 16;
 
 #[derive(Debug, thiserror::Error)]
 pub enum KeyError {
@@ -30,6 +34,39 @@ impl PublicKey {
     #[must_use]
     pub fn as_bytes(&self) -> &[u8; KEY_LEN] {
         &self.0
+    }
+
+    #[must_use]
+    pub fn presence_id(&self) -> PresenceId {
+        let derived = derive_key(&self.0, None, &[PRESENCE_LABEL]);
+        let mut id: [u8; PRESENCE_ID_LEN] = derived[..PRESENCE_ID_LEN]
+            .try_into()
+            .expect("a derived key is longer than an id");
+        id[6] = (id[6] & 0x0f) | 0x40;
+        id[8] = (id[8] & 0x3f) | 0x80;
+        PresenceId(id)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PresenceId([u8; PRESENCE_ID_LEN]);
+
+impl PresenceId {
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8; PRESENCE_ID_LEN] {
+        &self.0
+    }
+}
+
+impl fmt::Display for PresenceId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (index, byte) in self.0.iter().enumerate() {
+            if matches!(index, 4 | 6 | 8 | 10) {
+                formatter.write_str("-")?;
+            }
+            write!(formatter, "{byte:02x}")?;
+        }
+        Ok(())
     }
 }
 

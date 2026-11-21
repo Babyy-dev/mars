@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use super::view::{band, duration};
 use super::{HOTSPOT_INTERFACE, Watcher, hotspot_settings_path, hotspot_state_path};
 use crate::mailbox::{Cmd, CmdError, Reply};
-use crate::util::{now_s, py, random_hex};
+use crate::util::{now_s, py, qr, random_hex};
 
 pub(super) const START_WAIT: Duration = Duration::from_secs(8);
 const PASS_LASTS_SECONDS: f64 = 24.0 * 3600.0;
@@ -539,23 +539,6 @@ async fn systemctl(power: Power) -> Result<(), String> {
         .map_or_else(|| format!("systemctl {verb} failed"), String::from))
 }
 
-async fn qr_rows(text: &str) -> Option<Vec<String>> {
-    let out = tokio::process::Command::new("qrencode")
-        .args(["-t", "ASCII", "-m", "0", "-l", "M", "-o", "-", text])
-        .output()
-        .await
-        .ok()
-        .filter(|out| out.status.success())?;
-    let ascii = String::from_utf8_lossy(&out.stdout);
-    let rows: Vec<String> = ascii
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(|line| line.chars().step_by(2).collect())
-        .collect();
-    let square = !rows.is_empty() && rows.iter().all(|r| r.chars().count() == rows.len());
-    square.then_some(rows)
-}
-
 impl Watcher {
     pub(super) async fn hotspot_act(&mut self, cmd: Cmd) {
         let answer = match cmd.verb.as_str() {
@@ -580,7 +563,7 @@ impl Watcher {
             },
             "hotspot.random_password" => Ok(json!({"password": new_password()})),
             "hotspot.qr" => match text_arg(&cmd, "text") {
-                Ok(text) => match qr_rows(&text).await {
+                Ok(text) => match qr::rows(&text).await {
                     Some(rows) => Ok(json!({"rows": rows})),
                     None => Err(CmdError::new("failed", "Couldn't make the QR code".into())),
                 },

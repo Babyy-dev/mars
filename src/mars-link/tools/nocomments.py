@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHECKED_TREES = ["proto", "daemon", "tools"]
+CHECKED_TREES = ["proto", "core", "files", "pointer", "bluetooth", "daemon", "android", "tools"]
 SKIPPED_DIRS = {"target", "build", "node_modules", "__pycache__", "spikes"}
 SLASH_LANGUAGES = {".rs", ".cpp", ".h", ".qml", ".js", ".frag", ".vert", ".glsl"}
 HASH_LANGUAGES = {".py", ".sh", ".toml", ".cmake"}

@@ -1,10 +1,9 @@
 # mars-link-proto
 
 The private link between the laptop and the user's phones and tablets, written once and used on
-both ends: by the laptop daemon directly and by the Android app through JNI (built with
-`cargo ndk -t arm64-v8a --platform 30`). It does no I/O: callers own the sockets and the clock
-and pass bytes and `SystemTime` in. Keep it that way, so the app's threads and the daemon's tokio
-tasks drive the same code.
+both ends through `mars-link-core` (`../core`), which the laptop daemon and the Android app
+(`../android`, JNI) both run. It does no I/O: callers own the sockets and the clock and pass
+bytes and `SystemTime` in. Keep it that way: the wire formats stay testable without sockets.
 
 ## Wire formats
 
@@ -24,7 +23,13 @@ no answer.
   It changes at UTC midnight; a receiver listens on today's port and, near midnight, the
   neighbouring day's. Two pairs may share a port; the receiver tries every key anyway. The link
   and pairing listeners take any free TCP port in the range.
-- **Stream** (TCP): records of a 2-byte big-endian length and up to 65535 bytes. The first record
+- **Pairing code** (the QR code's text): `mars-link:1:` then base64url of the laptop's key (32),
+  the one-time secret (32), then entries: an address (tag 4 or 6, the IP, a 2-byte port) or the
+  direct group (tag `g`, then name and passphrase, each a length byte and UTF-8).
+- **Presence id**: HKDF(public key, info "mars-link presence"), 16 bytes with UUID version 4
+  bits, shown as a UUID. The laptop advertises it over Bluetooth LE; nothing else about it is
+  sent, and only paired devices know which key it came from.
+- **Stream** (TCP or a USB cable): records of a 2-byte big-endian length and up to 65535 bytes. The first record
   each way is a handshake message, the rest are Noise transport messages. A record's plaintext
   starts with a marker (1 = last chunk, 0 = more follow), so a message of any size spans records.
 
@@ -42,13 +47,19 @@ no answer.
   wrong secret until after it has answered, so anyone holding the laptop's key could make it show
   a confirm prompt; with psk1 message 1 already proves the secret.
 - **Pair secret**: each side puts 32 random bytes in its pairing message (with its name, at most
-  64 bytes, cut on a character boundary). The secret is HKDF(device bytes + laptop bytes, salt =
+  64 bytes, cut on a character boundary and at any NUL). The secret is HKDF(device bytes + laptop bytes, salt =
   handshake hash, info "mars-link pair secret"). Not the handshake hash alone: anyone who records
   the handshake can compute that hash.
+- **Description**: the device's pairing message may carry, after its name, a NUL and up to 2048
+  bytes the caller chose (the app: its model and screen as JSON). It rides inside the sealed
+  payload, so the crypto is the same; a name never holds a NUL, so a message without one (an
+  app from before) reads as no description. A longer one is left out, never cut. The laptop's
+  reply carries none. Buffers are 4096 bytes, far under Noise's 65535.
 
 ## Sessions
 
 `Session` splits into a `Sealer` and an `Opener` around one `StatelessTransportState`, each with
-its own nonce counter, so a reader and a writer can run on different threads or tasks. TCP keeps
-order, so the counters stay in step; a forged or reordered record fails to open and the caller
-drops the link. Rekeying is a new handshake (the daemon redials every hour).
+its own nonce counter, so a reader and a writer can run on different threads or tasks. The stream
+keeps order, so the counters stay in step; a forged or reordered record fails to open and the
+caller drops the link. Rekeying is a new handshake (the dialer redials every hour over the
+network; a cable link lasts as long as the plug).

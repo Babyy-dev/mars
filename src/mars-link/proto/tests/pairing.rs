@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 
+use mars_link_proto::DirectGroup;
 use mars_link_proto::Identity;
 use mars_link_proto::JoinRequest;
 use mars_link_proto::Joining;
@@ -17,6 +18,10 @@ fn code(laptop: &Identity, secret: &OneTimeSecret) -> PairingCode {
             "10.42.0.1:51234".parse().unwrap(),
             "[fd00::1]:51234".parse().unwrap(),
         ],
+        group: Some(DirectGroup {
+            name: "DIRECT-ml-laptop".to_owned(),
+            passphrase: "a passphrase".to_owned(),
+        }),
     }
 }
 
@@ -82,6 +87,46 @@ fn long_names_are_cut_on_a_character_boundary() {
 }
 
 #[test]
+fn a_description_rides_in_the_sealed_hello_and_an_old_hello_has_none() {
+    let laptop = Identity::generate();
+    let device = Identity::generate();
+    let secret = OneTimeSecret::generate();
+    let description = br#"{"model":"SM-S938B","screen":{"width":1440,"height":3120}}"#;
+
+    let (joining, hello) =
+        Joining::start_described(&device, &code(&laptop, &secret), "Phone", description);
+    assert!(
+        !hello
+            .windows(description.len())
+            .any(|bytes| bytes == description)
+    );
+    let request = JoinRequest::read(&laptop, &secret, &hello).unwrap();
+    assert_eq!(request.device_name(), "Phone");
+    assert_eq!(request.device_description(), description);
+    let (reply, _) = request.accept("laptop");
+    assert_eq!(joining.finish(&reply).unwrap().peer_name, "laptop");
+
+    let (_, old_hello) = Joining::start(&device, &code(&laptop, &secret), "Old phone");
+    let old = JoinRequest::read(&laptop, &secret, &old_hello).unwrap();
+    assert_eq!(old.device_name(), "Old phone");
+    assert!(old.device_description().is_empty());
+}
+
+#[test]
+fn an_oversized_description_is_left_out_and_a_name_stops_at_a_nul() {
+    let laptop = Identity::generate();
+    let device = Identity::generate();
+    let secret = OneTimeSecret::generate();
+    let oversized = vec![b'x'; 3000];
+
+    let (_, hello) =
+        Joining::start_described(&device, &code(&laptop, &secret), "Tab\0{}", &oversized);
+    let request = JoinRequest::read(&laptop, &secret, &hello).unwrap();
+    assert_eq!(request.device_name(), "Tab");
+    assert!(request.device_description().is_empty());
+}
+
+#[test]
 fn a_pairing_code_survives_text() {
     let laptop = Identity::generate();
     let secret = OneTimeSecret::generate();
@@ -93,6 +138,17 @@ fn a_pairing_code_survives_text() {
     assert!(parsed.secret == secret);
     let expected: Vec<SocketAddr> = code(&laptop, &secret).addresses;
     assert_eq!(parsed.addresses, expected);
+    assert_eq!(parsed.group, code(&laptop, &secret).group);
+}
+
+#[test]
+fn a_pairing_code_without_a_group_has_none() {
+    let laptop = Identity::generate();
+    let mut without = code(&laptop, &OneTimeSecret::generate());
+    without.group = None;
+    let parsed: PairingCode = without.to_string().parse().unwrap();
+    assert_eq!(parsed.group, None);
+    assert_eq!(parsed.addresses.len(), 2);
 }
 
 #[test]

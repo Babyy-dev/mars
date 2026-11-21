@@ -1,196 +1,44 @@
 #![expect(clippy::unwrap_used, reason = "tests stop at the first surprise")]
 
-use std::io::BufRead;
-use std::io::BufReader;
-use std::net::Ipv4Addr;
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Child;
-use std::process::Command;
-use std::process::Stdio;
-use std::time::Duration;
 use std::time::SystemTime;
 
 use futures_util::StreamExt;
-use mars_link_proto::Beacon;
-use mars_link_proto::BeaconKey;
-use mars_link_proto::BeaconKind;
 use mars_link_proto::Identity;
 use mars_link_proto::Joining;
-use mars_link_proto::KnownPeer;
-use mars_link_proto::Paired;
 use mars_link_proto::PairingCode;
-use mars_link_proto::RecordReader;
 use mars_link_proto::Session;
-use mars_link_proto::answer;
-use mars_link_proto::beacon_port;
 use mars_link_proto::frame_record;
-use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
-use tokio::net::TcpListener;
 use tokio::net::TcpStream;
-use tokio::net::UdpSocket;
 use tokio::time;
-use zbus::Connection;
-use zbus::Proxy;
 
-const WAIT: Duration = Duration::from_secs(10);
+#[expect(
+    dead_code,
+    reason = "the shared rig has more helpers than this test needs"
+)]
+mod common;
 
-struct Running {
-    bus: Child,
-    daemon: Child,
-    state: PathBuf,
-}
+use common::Running;
+use common::WAIT;
+use common::announce_and_be_dialled;
+use common::identity_dialled_by;
+use common::link_proxy;
+use common::pair;
+use common::read_record;
+use common::wait_until_linked;
 
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.daemon.kill().ok();
-        self.bus.kill().ok();
-        self.daemon.wait().ok();
-        self.bus.wait().ok();
-        std::fs::remove_dir_all(&self.state).ok();
-    }
-}
-
-fn start() -> (Running, String) {
-    let mut bus = Command::new("dbus-daemon")
-        .args(["--session", "--nofork", "--print-address=1"])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut address = String::new();
-    BufReader::new(bus.stdout.take().unwrap())
-        .read_line(&mut address)
-        .unwrap();
-    let address = address.trim().to_owned();
-    let state = std::env::temp_dir().join(format!("mars-link-test-{}", std::process::id()));
-    let daemon = Command::new(env!("CARGO_BIN_EXE_mars-link"))
-        .arg("--state")
-        .arg(&state)
-        .env("DBUS_SESSION_BUS_ADDRESS", &address)
-        .spawn()
-        .unwrap();
-    (Running { bus, daemon, state }, address)
-}
-
-async fn link_proxy(address: &str) -> Proxy<'static> {
-    let connection = zbus::connection::Builder::address(address)
-        .unwrap()
-        .build()
-        .await
-        .unwrap();
-    for _ in 0..100 {
-        let proxy = proxy_on(&connection).await;
-        if proxy.call_method("Devices", &()).await.is_ok() {
-            return proxy;
-        }
-        time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("mars-link never answered on the bus");
-}
-
-async fn proxy_on(connection: &Connection) -> Proxy<'static> {
-    Proxy::new(
-        connection,
-        "org.mars.Link",
-        "/org/mars/Link",
-        "org.mars.Link1",
+fn start(test: &str) -> (Running, String) {
+    common::spawn(
+        &format!("mars-link-test-{test}-{}", std::process::id()),
+        |daemon, state| {
+            daemon.arg("--state").arg(state);
+        },
     )
-    .await
-    .unwrap()
-}
-
-async fn pair(proxy: &Proxy<'_>, device: &Identity) -> (PairingCode, Paired) {
-    let code: String = proxy.call("StartPairing", &()).await.unwrap();
-    let code: PairingCode = code.parse().unwrap();
-    let (joining, hello) = Joining::start(device, &code, "Test tablet");
-    let mut stream = TcpStream::connect(code.addresses[0]).await.unwrap();
-    stream.write_all(&frame_record(&hello)).await.unwrap();
-    let mut requests = proxy.receive_signal("PairingRequest").await.unwrap();
-    time::timeout(WAIT, requests.next()).await.unwrap().unwrap();
-    let accepted: bool = proxy.call("AnswerPairing", &(true,)).await.unwrap();
-    assert!(accepted);
-    let reply = read_record(&mut stream, &mut RecordReader::default()).await;
-    (code, joining.finish(&reply).unwrap())
-}
-
-async fn read_record(stream: &mut TcpStream, records: &mut RecordReader) -> Vec<u8> {
-    let mut buffer = [0; 4096];
-    loop {
-        if let Some(record) = records.next_record() {
-            return record;
-        }
-        let read = time::timeout(WAIT, stream.read(&mut buffer))
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(read > 0, "the laptop closed the stream");
-        records.push(&buffer[..read]);
-    }
-}
-
-fn identity_dialled_by(laptop: &mars_link_proto::PublicKey) -> Identity {
-    loop {
-        let device = Identity::generate();
-        if device.public() > *laptop {
-            return device;
-        }
-    }
-}
-
-async fn announce_and_be_dialled(
-    device: &Identity,
-    code: &PairingCode,
-    paired: &Paired,
-) -> (TcpStream, RecordReader, Session) {
-    let link_listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
-    let beacon = Beacon {
-        sent_at: SystemTime::now(),
-        link_port: link_listener.local_addr().unwrap().port(),
-        kind: BeaconKind::Announce,
-    };
-    let datagram = BeaconKey::for_sender(&paired.secret, &device.public()).seal(beacon);
-    let port = beacon_port(&paired.secret, SystemTime::now());
-    let sender = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
-    sender
-        .send_to(&datagram, SocketAddr::new(code.addresses[0].ip(), port))
-        .await
-        .unwrap();
-
-    let (mut stream, _) = time::timeout(WAIT, link_listener.accept())
-        .await
-        .unwrap()
-        .unwrap();
-    let mut records = RecordReader::default();
-    let initiation = read_record(&mut stream, &mut records).await;
-    let known = [KnownPeer {
-        key: paired.peer,
-        secret: &paired.secret,
-        last_accepted: None,
-    }];
-    let answered = answer(device, &known, &initiation).unwrap();
-    stream
-        .write_all(&frame_record(&answered.reply))
-        .await
-        .unwrap();
-    (stream, records, answered.session)
-}
-
-async fn wait_until_linked(proxy: &Proxy<'_>) {
-    for _ in 0..100 {
-        let devices: Vec<(String, String, bool, String)> =
-            proxy.call("Devices", &()).await.unwrap();
-        if devices[0].2 {
-            return;
-        }
-        time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("the device never showed as linked");
 }
 
 #[tokio::test(flavor = "current_thread")]
 async fn a_paired_device_is_dialled_after_its_beacon_and_pings_both_ways() {
-    let (_running, address) = start();
+    let (_running, address) = start("ping");
     let proxy = link_proxy(&address).await;
     let code: String = proxy.call("StartPairing", &()).await.unwrap();
     let laptop = code.parse::<PairingCode>().unwrap().laptop;
@@ -199,9 +47,9 @@ async fn a_paired_device_is_dialled_after_its_beacon_and_pings_both_ways() {
 
     let (code, paired) = pair(&proxy, &device).await;
     assert_eq!(paired.peer, laptop);
-    let devices: Vec<(String, String, bool, String)> = proxy.call("Devices", &()).await.unwrap();
+    let devices: Vec<(String, String, String, String)> = proxy.call("Devices", &()).await.unwrap();
     assert_eq!(devices[0].1, "Test tablet");
-    assert!(!devices[0].2);
+    assert_eq!(devices[0].2, "");
 
     let (mut stream, mut records, session) = announce_and_be_dialled(&device, &code, &paired).await;
     let Session {
@@ -230,4 +78,57 @@ async fn a_paired_device_is_dialled_after_its_beacon_and_pings_both_ways() {
     let signal = time::timeout(WAIT, pinged.next()).await.unwrap().unwrap();
     let from: String = signal.body().deserialize().unwrap();
     assert_eq!(from, device.public().to_string());
+}
+
+type ScreenRow = (
+    u32,
+    u32,
+    u32,
+    f64,
+    f64,
+    Vec<u32>,
+    Vec<(i32, i32, i32, i32)>,
+    Vec<(String, i32, i32, i32, i32, String)>,
+);
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_request_carries_the_model_and_screen_and_a_device_that_leaves_ends_it() {
+    let (_running, address) = start("request");
+    let proxy = link_proxy(&address).await;
+    let code: String = proxy.call("StartPairing", &()).await.unwrap();
+    let code: PairingCode = code.parse().unwrap();
+    let closes_at: u64 = proxy.call("PairingClosesAt", &()).await.unwrap();
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    assert!((now + 295..=now + 300).contains(&closes_at), "{closes_at}");
+
+    let mut requests = proxy.receive_signal("PairingRequest").await.unwrap();
+    let mut ended = proxy.receive_signal("PairingEnded").await.unwrap();
+    let description = serde_json::json!({
+        "model": "SM-F741B",
+        "screen": {"width": 1080, "height": 2640, "rotation": 0, "density": 480,
+                   "folds": [{"orientation": "HORIZONTAL", "left": 0, "top": 1320,
+                              "right": 1080, "bottom": 1320, "state": "FLAT"}]},
+    });
+    let device = Identity::generate();
+    let (_, hello) =
+        Joining::start_described(&device, &code, "Flip", description.to_string().as_bytes());
+    let mut stream = TcpStream::connect(code.addresses[0]).await.unwrap();
+    stream.write_all(&frame_record(&hello)).await.unwrap();
+    let request = time::timeout(WAIT, requests.next()).await.unwrap().unwrap();
+    let (name, key, model, screen): (String, String, String, ScreenRow) =
+        request.body().deserialize().unwrap();
+    assert_eq!((name.as_str(), model.as_str()), ("Flip", "SM-F741B"));
+    assert_eq!(key, device.public().to_string());
+    assert_eq!((screen.0, screen.1), (360, 880));
+    assert_eq!(screen.7[0].0, "horizontal");
+
+    drop(stream);
+    time::timeout(WAIT, ended.next()).await.unwrap().unwrap();
+    let accepted: bool = proxy.call("AnswerPairing", &(true,)).await.unwrap();
+    assert!(!accepted);
+    let closes_at: u64 = proxy.call("PairingClosesAt", &()).await.unwrap();
+    assert_eq!(closes_at, 0);
 }

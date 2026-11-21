@@ -13,22 +13,25 @@ pub fn frame_record(record: &[u8]) -> Vec<u8> {
 #[derive(Default)]
 pub struct RecordReader {
     buffered: Vec<u8>,
+    start: usize,
 }
 
 impl RecordReader {
     pub fn push(&mut self, bytes: &[u8]) {
+        if self.start > 0 {
+            self.buffered.drain(..self.start);
+            self.start = 0;
+        }
         self.buffered.extend_from_slice(bytes);
     }
 
     pub fn next_record(&mut self) -> Option<Vec<u8>> {
-        let prefix = self.buffered.get(..LENGTH_PREFIX_LEN)?;
+        let unread = &self.buffered[self.start..];
+        let prefix = unread.get(..LENGTH_PREFIX_LEN)?;
         let length = usize::from(u16::from_be_bytes([prefix[0], prefix[1]]));
         let end = LENGTH_PREFIX_LEN + length;
-        if self.buffered.len() < end {
-            return None;
-        }
-        let record = self.buffered[LENGTH_PREFIX_LEN..end].to_vec();
-        self.buffered.drain(..end);
+        let record = unread.get(LENGTH_PREFIX_LEN..end)?.to_vec();
+        self.start += end;
         Some(record)
     }
 }

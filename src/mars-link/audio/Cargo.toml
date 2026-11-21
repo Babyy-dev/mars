@@ -1,0 +1,26 @@
+[package]
+name = "mars-link-audio"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["laptop"]
+laptop = ["dep:log", "dep:rustix", "dep:serde_json", "dep:thiserror", "dep:tokio"]
+
+[dependencies]
+log = { workspace = true, optional = true }
+rustix = { workspace = true, optional = true, features = ["net", "process", "time"] }
+serde_json = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["process", "fs"] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

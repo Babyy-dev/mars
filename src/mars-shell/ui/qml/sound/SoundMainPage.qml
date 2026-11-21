@@ -12,6 +12,7 @@ Page {
     name: "main"
 
     readonly property int appsMax: 260
+    readonly property int severalMin: 2
     readonly property bool output: panel.side === "output"
     readonly property int nStreams: streams.rows ? streams.rows.count : 0
     readonly property int nRecordings: recordings.rows ? recordings.rows.count : 0
@@ -65,8 +66,11 @@ Page {
             required property var row
             required property int index
             objectName: "sound." + devices.kind + "." + index
+            visible: row.name !== page.panel.togetherNode
             title: row.label
-            sub: page.tuningLine(row.name, devices.kind === "source")
+            readonly property var linkNote: page.panel.linkNote(row.name)
+            sub: linkNote ? linkNote.note : page.tuningLine(row.name, devices.kind === "source")
+            subError: !!linkNote && linkNote.trouble
             lead: row.glyph
             check: row["default"]
             clickable: true
@@ -128,6 +132,25 @@ Page {
                 objectPrefix: "sound.sink"
             }
             Devices { kind: "sink"; model: page.sinks.rows }
+            SettingsRow {
+                objectName: "sound.several"
+                visible: page.sinks.rows !== null && page.sinks.rows.count >= page.severalMin
+                title: "Play on Several…"
+                sub: page.panel.together ? page.panel.together.description : ""
+                lead: Tokens.glyphSound
+                check: !!page.panel.togetherRow && page.panel.togetherRow["default"]
+                indent: true
+                clickable: true
+                onClicked: page.panel.clickSeveral()
+                trail: Component {
+                    RowButton {
+                        objectName: "sound.several.open"
+                        glyph: Tokens.glyphNext
+                        tip: "Choose Outputs"
+                        onClicked: page.panel.openSeveral()
+                    }
+                }
+            }
         }
         Header { text: "System sounds"; visible: page.output && page.panel.systemSoundsShown }
         Group {
