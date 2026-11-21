@@ -141,8 +141,9 @@ fn scheme_at(path: &Path) -> Result<Scheme, SchemeError> {
         .get("name")
         .and_then(Item::as_str)
         .ok_or_else(|| wrong("name: a string".into()))?;
-    let wallpapers = texts(document.get("wallpapers"))
-        .ok_or_else(|| wrong("wallpapers: a list of \"owner/repo\"".into()))?;
+    let wallpapers = texts(document.get("wallpapers")).ok_or_else(|| {
+        wrong("wallpapers: a list of \"owner/repo\" or \"owner/repo/folder\"".into())
+    })?;
     let tags = texts(document.get("tags")).ok_or_else(|| wrong("tags: a list of words".into()))?;
     let syntax = syntax_of(document.get("syntax")).map_err(wrong)?;
     let table = document
@@ -222,7 +223,7 @@ fn base_at(source: &Path) -> Result<Base, SchemeError> {
     let document = document_at(&path)?;
     let recolour = texts(document.get("recolour")).ok_or_else(|| SchemeError::Wrong {
         path: path.clone(),
-        what: "recolour: a list of \"owner/repo\"".into(),
+        what: "recolour: a list of \"owner/repo\" or \"owner/repo/folder\"".into(),
     })?;
     Ok(Base {
         default: document

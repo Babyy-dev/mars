@@ -38,7 +38,7 @@ SettingsGroup {
     readonly property bool coreConnected: Core.connected
     readonly property bool loading: collections.some(repo => catalogs[repo] === undefined && failed[repo] === undefined)
     readonly property var pictures: tab === "fav" ? favourites.map(url => savedFavouriteRows.find(row => row.url === url) ?? pictureAt(url))
-        : collections.reduce((all, repo) => all.concat((catalogs[repo] ?? []).map(picture => Object.assign({ repo: repo }, picture))), [])
+        : collections.reduce((all, repo) => all.concat(catalogs[repo] ?? []), [])
     readonly property string fetchError: collections.map(repo => failed[repo] ?? "").filter(error => error !== "")[0] ?? ""
 
     function fetch(): void {
@@ -83,11 +83,11 @@ SettingsGroup {
             shownCount += Tokens.wallpaperPage
     }
     function pictureAt(url: string): var {
-        const repoPath = url.split("/HEAD/")[0].split("/").slice(-2).join("/")
-        return { url: url, repo: repoPath, name: decodeURIComponent(url.split("/").pop()).replace(/\.[^.]+$/, "").replace(/[-_]/g, " ") }
+        return { url: url, name: decodeURIComponent(url.split("/").pop()).replace(/\.[^.]+$/, "").replace(/[-_]/g, " ") }
     }
     function recolours(picture: var): bool {
-        return schemeCollections.indexOf(picture.repo ?? "") < 0 || (wallpaper.follow !== false && !ownAccent)
+        const origin = originOf(picture)
+        return !schemeCollections.some(collection => origin.startsWith(`${collection}/`)) || (wallpaper.follow !== false && !ownAccent)
     }
     function choose(picture: var): void {
         chosen({ target: { url: picture.url }, recolour: recolours(picture) }, strength)
@@ -100,7 +100,8 @@ SettingsGroup {
                   () => section.favouriteOverrides = Object.assign({}, section.favouriteOverrides, { [scheme]: undefined }))
     }
     function originOf(picture: var): string {
-        return `${picture.repo ?? ""}/${picture.url.split("/HEAD/")[1] ?? ""}`
+        const [repoUrl, path] = picture.url.split("/HEAD/")
+        return `${repoUrl.split("/").slice(-2).join("/")}/${decodeURIComponent(path ?? "")}`
     }
 
     onSchemeChanged: if (pickedTab !== "mine") pickedTab = ""

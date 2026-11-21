@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::names::{picture_name, picture_url};
+use super::names::{is_inside, picture_name, picture_url};
 use crate::mailbox::{Cmd, CmdError};
 use crate::util::http::{self, Http, HttpErr};
 use crate::util::xdg;
@@ -41,14 +41,21 @@ fn is_name_part(part: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-fn repo_of(args: &Value) -> Result<String, CmdError> {
-    let wrong = || CmdError::bad_request("repo: \"owner/repo\"".into());
-    let repo = args.get("repo").and_then(Value::as_str).ok_or_else(wrong)?;
-    let (owner, name) = repo.split_once('/').ok_or_else(wrong)?;
-    if is_name_part(owner) && is_name_part(name) {
-        Ok(repo.to_string())
+fn collection_of(args: &Value) -> Result<String, CmdError> {
+    let wrong = || CmdError::bad_request("repo: \"owner/repo\" or \"owner/repo/folder\"".into());
+    let collection = args.get("repo").and_then(Value::as_str).ok_or_else(wrong)?;
+    let parts: Vec<&str> = collection.split('/').collect();
+    if parts.len() >= 2 && parts.iter().all(|part| is_name_part(part)) {
+        Ok(collection.to_string())
     } else {
         Err(wrong())
+    }
+}
+
+fn repo_and_folder(collection: &str) -> (&str, Option<&str>) {
+    match collection.match_indices('/').nth(1) {
+        Some((slash, _)) => (&collection[..slash], Some(&collection[slash + 1..])),
+        None => (collection, None),
     }
 }
 
@@ -60,12 +67,14 @@ fn is_picture(path: &str) -> bool {
     })
 }
 
-fn pictures(repo: &str, trees_answer: &[u8]) -> Result<Value, serde_json::Error> {
+fn pictures(collection: &str, trees_answer: &[u8]) -> Result<Value, serde_json::Error> {
+    let (repo, folder) = repo_and_folder(collection);
     let tree: Tree = serde_json::from_slice(trees_answer)?;
     let pictures: Vec<Value> = tree
         .tree
         .iter()
         .filter(|entry| entry.kind == BLOB && is_picture(&entry.path))
+        .filter(|entry| folder.is_none_or(|folder| is_inside(&entry.path, folder)))
         .map(|entry| {
             let lfs_pointer = entry.size.is_some_and(|size| size < LFS_POINTER_BELOW);
             json!({
@@ -78,10 +87,10 @@ fn pictures(repo: &str, trees_answer: &[u8]) -> Result<Value, serde_json::Error>
     Ok(json!({"pictures": pictures}))
 }
 
-fn cache_file(repo: &str) -> PathBuf {
+fn cache_file(collection: &str) -> PathBuf {
     xdg::dir("XDG_CACHE_HOME", ".cache")
         .join("mars/wallpapers")
-        .join(format!("{}.json", repo.replace('/', "__")))
+        .join(format!("{}.json", collection.replace('/', "__")))
 }
 
 fn fresh_cached(file: &Path) -> Option<Value> {
@@ -110,48 +119,51 @@ fn kept(file: &Path, listing: &Value) {
     }
 }
 
-fn fetched(repo: &str, http: &dyn Http) -> Result<Value, CmdError> {
+fn fetched(collection: &str, http: &dyn Http) -> Result<Value, CmdError> {
+    let (repo, _) = repo_and_folder(collection);
     let url = format!("{API}/{repo}/git/trees/HEAD?recursive=1");
     let answer = http.get(&url).map_err(|error| match error {
         HttpErr::Status(code) if REFUSED.contains(&code) => {
             CmdError::new("failed", "GitHub is busy. Try again later.".into())
         }
-        HttpErr::Status(MISSING) => CmdError::not_found(format!("No collection {repo}")),
+        HttpErr::Status(MISSING) => CmdError::not_found(format!("No collection {collection}")),
         HttpErr::Status(code) => CmdError::new("failed", format!("GitHub answered {code}")),
         HttpErr::Offline(why) => {
             log::info!("{url}: {why}");
             CmdError::unavailable("Offline".into())
         }
     })?;
-    pictures(repo, &answer)
+    pictures(collection, &answer)
         .map_err(|error| CmdError::new("failed", format!("GitHub's answer: {error}")))
 }
 
-fn listing(repo: &str, http: &dyn Http) -> Result<Value, CmdError> {
-    let file = cache_file(repo);
+fn listing(collection: &str, http: &dyn Http) -> Result<Value, CmdError> {
+    let file = cache_file(collection);
     if let Some(cached) = fresh_cached(&file) {
         return Ok(cached);
     }
-    let listing = fetched(repo, http)?;
+    let listing = fetched(collection, http)?;
     kept(&file, &listing);
     Ok(listing)
 }
 
-pub(super) async fn first_picture(repo: String) -> Result<Option<String>, CmdError> {
-    let listed = tokio::task::spawn_blocking(move || listing(&repo, http::from_env().as_ref()))
-        .await
-        .map_err(|error| CmdError::new("internal", error.to_string()))??;
+pub(super) async fn first_picture(collection: String) -> Result<Option<String>, CmdError> {
+    let listed =
+        tokio::task::spawn_blocking(move || listing(&collection, http::from_env().as_ref()))
+            .await
+            .map_err(|error| CmdError::new("internal", error.to_string()))??;
     Ok(listed["pictures"][0]["url"].as_str().map(String::from))
 }
 
 pub(super) async fn answer(cmd: Cmd) {
-    let repo = match repo_of(&cmd.args) {
-        Ok(repo) => repo,
+    let collection = match collection_of(&cmd.args) {
+        Ok(collection) => collection,
         Err(error) => return cmd.reply.err(error),
     };
-    let listed = tokio::task::spawn_blocking(move || listing(&repo, http::from_env().as_ref()))
-        .await
-        .unwrap_or_else(|error| Err(CmdError::new("internal", error.to_string())));
+    let listed =
+        tokio::task::spawn_blocking(move || listing(&collection, http::from_env().as_ref()))
+            .await
+            .unwrap_or_else(|error| Err(CmdError::new("internal", error.to_string())));
     cmd.reply.send(listed);
 }
 
@@ -190,20 +202,43 @@ mod tests {
         assert_eq!(pictures[3]["bytes"], Value::Null);
     }
 
+    fn listed_in(collection: &str) -> Vec<Value> {
+        pictures(collection, RECORDED.as_bytes()).unwrap()["pictures"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
     #[test]
-    fn only_owner_slash_repo_is_asked_for() {
+    fn a_folder_collection_lists_only_that_folder() {
+        let lake = listed_in("dharmx/walls/lfs");
+        assert_eq!(lake.len(), 1);
+        assert_eq!(
+            lake[0]["url"],
+            "https://media.githubusercontent.com/media/dharmx/walls/HEAD/lfs/a_lake%20at%20dusk.jpg"
+        );
+        assert!(listed_in("dharmx/walls/lf").is_empty());
+    }
+
+    #[test]
+    fn only_owner_slash_repo_or_a_folder_in_it_is_asked_for() {
         for bad in [
             json!({}),
             json!({"repo": "walls"}),
             json!({"repo": "../x"}),
-            json!({"repo": "a/b/c"}),
             json!({"repo": "a/.."}),
+            json!({"repo": "a/b/../c"}),
+            json!({"repo": "a/b/"}),
+            json!({"repo": "a/b/c d"}),
         ] {
-            assert!(repo_of(&bad).is_err(), "{bad}");
+            assert!(collection_of(&bad).is_err(), "{bad}");
         }
-        assert_eq!(
-            repo_of(&json!({"repo": "dharmx/walls"})).unwrap(),
-            "dharmx/walls"
-        );
+        for good in [
+            "dharmx/walls",
+            "krishna4a6av/Wallpapers/Oxocarbon",
+            "a/b/c/d",
+        ] {
+            assert_eq!(collection_of(&json!({"repo": good})).unwrap(), good);
+        }
     }
 }

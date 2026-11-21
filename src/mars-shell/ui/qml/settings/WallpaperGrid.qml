@@ -32,7 +32,7 @@ Grid {
     function fill(): void {
         const end = Math.min(shownCount, pictures.length)
         for (let i = shown.count; i < end; ++i)
-            shown.append({ pictureUrl: pictures[i].url, pictureName: pictures[i].name ?? "", pictureRepo: pictures[i].repo ?? "",
+            shown.append({ pictureUrl: pictures[i].url, pictureName: pictures[i].name ?? "",
                            thumb: thumbs[pictures[i].url] ?? "" })
     }
     function showThumb(url: string, path: string): void {
@@ -56,8 +56,7 @@ Grid {
             id: tile
             required property string pictureUrl
             required property string pictureName
-            required property string pictureRepo
-            readonly property var picture: ({ url: pictureUrl, name: pictureName, repo: pictureRepo })
+            readonly property var picture: ({ url: pictureUrl, name: pictureName })
             readonly property bool inView: y < grid.viewBottom + Tokens.wallpaperSeenAhead && y + height > grid.viewTop - Tokens.wallpaperSeenAhead
             required property string thumb
             onInViewChanged: if (inView) grid.seen(pictureUrl)

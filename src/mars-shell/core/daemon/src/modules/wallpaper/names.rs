@@ -55,10 +55,9 @@ pub(super) fn origin_of_url(url: &str) -> String {
 }
 
 #[must_use]
-pub(super) fn repo_of_url(url: &str) -> Option<String> {
-    let in_repo = url.strip_prefix(RAW).or_else(|| url.strip_prefix(LFS))?;
-    let mut parts = in_repo.splitn(3, '/');
-    Some(format!("{}/{}", parts.next()?, parts.next()?))
+pub(super) fn is_inside(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[cfg(test)]
@@ -77,8 +76,10 @@ mod tests {
             "https://media.githubusercontent.com/media/dharmx/walls/HEAD/lfs/a%20lake.jpg"
         );
         assert_eq!(origin_of_url(&url), "dharmx/walls/lfs/a lake.jpg");
-        assert_eq!(repo_of_url(&url).as_deref(), Some("dharmx/walls"));
-        assert_eq!(repo_of_url("https://example.org/x.png"), None);
+        assert!(is_inside("dharmx/walls/lfs/a lake.jpg", "dharmx/walls/lfs"));
+        assert!(is_inside("dharmx/walls/lfs/a lake.jpg", "dharmx/walls"));
+        assert!(!is_inside("dharmx/walls/lfs/a lake.jpg", "dharmx/walls/l"));
+        assert!(!is_inside("dharmx/wallsx/a.jpg", "dharmx/walls"));
         assert_eq!(
             origin_of_url("https://example.org/x.png"),
             "https://example.org/x.png"

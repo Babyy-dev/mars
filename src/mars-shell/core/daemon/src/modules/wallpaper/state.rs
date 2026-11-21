@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::names::{origin_of_url, picture_name, repo_of_url};
+use super::names::{origin_of_url, picture_name};
 use crate::module::Ctx;
 use crate::modules::theme::settings_file::WallpaperSetting;
 use crate::modules::theme::theme_dir;
@@ -77,7 +77,6 @@ fn favourites_of(setting: &WallpaperSetting) -> Value {
                     json!({
                         "url": url,
                         "name": picture_name(&origin_of_url(url)),
-                        "repo": repo_of_url(url),
                     })
                 })
                 .collect();

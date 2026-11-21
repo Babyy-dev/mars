@@ -2,12 +2,16 @@
 
 ## GitHub
 
-- Collections are GitHub repos, listed with the git trees API
-  (`/repos/OWNER/REPO/git/trees/HEAD?recursive=1`, one request for the whole repo). Without a
-  token GitHub allows 60 requests an hour per address, shared with everything else on the
-  machine, and answers 403 (or 429) past it; so each listing is kept in
-  `$XDG_CACHE_HOME/mars/wallpapers/OWNER__REPO.json` for 7 days and read from there, loaded
-  only for the reply. Pictures themselves come from `raw.githubusercontent.com`, which has no
+- Collections are GitHub repos (`OWNER/REPO`) or a folder in one (`OWNER/REPO/FOLDER`, for
+  the big mixed collections that keep one folder per palette), listed with the git trees API
+  (`/repos/OWNER/REPO/git/trees/HEAD?recursive=1`, one request for the whole repo; a folder
+  keeps only the pictures under it). Without a token GitHub allows 60 requests an hour per
+  address, shared with everything else on the machine, and answers 403 (or 429) past it; so
+  each listing is kept in `$XDG_CACHE_HOME/mars/wallpapers/OWNER__REPO[__FOLDER].json` for 7
+  days and read from there, loaded only for the reply.
+- A picture belongs to a collection when its origin (`OWNER/REPO/path`) lies inside the
+  collection's path: that is how a favourite counts as made for its scheme (no recolour), in
+  core and in Settings alike. Pictures themselves come from `raw.githubusercontent.com`, which has no
   such limit.
 - A blob under 1 KiB in a picture repo is a Git LFS pointer (a text file naming the real
   object): raw.githubusercontent.com serves the pointer, `media.githubusercontent.com/media/`

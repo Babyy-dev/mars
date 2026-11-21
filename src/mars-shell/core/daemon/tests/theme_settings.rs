@@ -351,8 +351,8 @@ fn favourites_keep_references_newest_first() {
     assert_eq!(
         favourites,
         json!({"nord": [
-            {"url": PICTURE_URL, "name": "a face in blue", "repo": "dharmx/walls"},
-            {"url": second, "name": "a lake at dusk", "repo": "dharmx/walls"},
+            {"url": PICTURE_URL, "name": "a face in blue"},
+            {"url": second, "name": "a lake at dusk"},
         ]})
     );
     let settings = home.settings();
@@ -1098,7 +1098,7 @@ fn subscribed(core: &Core) -> Client {
 fn next_event(events: &mut Client) -> String {
     let msg = until(events, LONG_WAIT, |msg| matches!(msg, FromCore::Ev { .. }));
     match msg {
-        FromCore::Ev { ev, .. } => ev.to_string(),
+        FromCore::Ev { channel, ev, .. } if channel == "settings.events" => ev.to_string(),
         other => panic!("{other:?}"),
     }
 }

@@ -1,0 +1,40 @@
+name = "Oxocarbon"
+tags = ["cool", "vivid"]
+wallpapers = ["krishna4a6av/Wallpapers/Oxocarbon"]
+
+[colors]
+bg         = "#161616"
+bg_alt     = "#262626"
+surface    = "#393939"
+overlay    = "#525252"
+fg         = "#DDE1E6"
+fg_alt     = "#F2F4F8"
+fg_bright  = "#FFFFFF"
+teal       = "#3DDBD9"
+accent     = "#78A9FF"
+accent_alt = "#33B1FF"
+accent_dim = "#33B1FF"
+comment    = "#6F6F6F"
+red        = "#EE5396"
+orange     = "#FF832B"
+yellow     = "#F1C21B"
+green      = "#42BE65"
+purple     = "#BE95FF"
+
+[terminal]
+color8  = "#6F6F6F"
+color9  = "#F172A9"
+color10 = "#64CA81"
+color11 = "#F4CD44"
+color12 = "#58BFFF"
+color13 = "#CAA8FF"
+color14 = "#60E1E0"
+
+[syntax]
+keyword   = "#78A9FF"
+function  = "#FF7EB6"
+string    = "#BE95FF"
+number    = "#82CFFF"
+type      = "#08BDBA"
+operator  = "#3DDBD9"
+parameter = "#33B1FF"

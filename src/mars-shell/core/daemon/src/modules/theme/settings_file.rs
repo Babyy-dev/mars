@@ -48,6 +48,10 @@ pub(in crate::modules) const CAMERA_VALUES: &str = "values";
 pub(in crate::modules) const CAMERA_ORDER: &str = "order";
 pub(in crate::modules) const CAMERA_MIRROR: &str = "mirror";
 const CAMERA_OWN_PRESETS: &str = "presets";
+pub(in crate::modules) const WINDOWS: &str = "windows";
+pub(in crate::modules) const PRESS: &str = "press";
+pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointer";
+pub(in crate::modules) const SPACING: &str = "spacing";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -194,6 +198,23 @@ pub(in crate::modules) struct CameraSetting {
     pub mirror: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct WindowsSetting {
+    pub press: bool,
+    pub focus_follows_pointer: bool,
+    pub spacing: Option<String>,
+}
+
+impl Default for WindowsSetting {
+    fn default() -> WindowsSetting {
+        WindowsSetting {
+            press: true,
+            focus_follows_pointer: true,
+            spacing: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -203,6 +224,7 @@ pub(in crate::modules) struct Settings {
     pub game_mode: GameModeSetting,
     pub fonts: FontsSetting,
     pub camera: CameraSetting,
+    pub windows: WindowsSetting,
 }
 
 #[must_use]
@@ -336,6 +358,7 @@ fn settings_in(document: &DocumentMut) -> Settings {
         game_mode: game_mode_in(game_mode),
         fonts: fonts_in(document.get(FONTS).and_then(Item::as_table)),
         camera: camera_in(document.get(CAMERA).and_then(Item::as_table)),
+        windows: windows_in(document.get(WINDOWS).and_then(Item::as_table)),
     }
 }
 
@@ -392,6 +415,16 @@ fn fonts_in(fonts: Option<&Table>) -> FontsSetting {
     FontsSetting {
         text: choice(TEXT_FONT),
         code: choice(CODE_FONT),
+    }
+}
+
+fn windows_in(table: Option<&Table>) -> WindowsSetting {
+    let defaults = WindowsSetting::default();
+    WindowsSetting {
+        press: flag_in(table, PRESS).unwrap_or(defaults.press),
+        focus_follows_pointer: flag_in(table, FOCUS_FOLLOWS_POINTER)
+            .unwrap_or(defaults.focus_follows_pointer),
+        spacing: text_in(table, SPACING),
     }
 }
 

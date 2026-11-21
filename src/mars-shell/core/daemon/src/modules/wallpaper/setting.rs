@@ -6,7 +6,7 @@ use tokio::io::AsyncReadExt;
 use super::catalog;
 use super::download::{self, MAX_PICTURE_BYTES};
 use super::following;
-use super::names::{origin_of_url, repo_of_url};
+use super::names::{is_inside, origin_of_url};
 use super::recolouring::{self, Recipe};
 use super::state::{self, file_origin, wallpaper_dir};
 use crate::mailbox::CmdError;
@@ -229,7 +229,10 @@ impl Change<'_> {
                 .map_err(|error| CmdError::not_found(error.to_string()))?;
         let favourite = current.favourites.get(scheme).and_then(|urls| urls.first());
         let (url, made_for_scheme) = if let Some(favourite) = favourite {
-            let made = repo_of_url(favourite).is_some_and(|repo| collections.contains(&repo));
+            let origin = origin_of_url(favourite);
+            let made = collections
+                .iter()
+                .any(|collection| is_inside(&origin, collection));
             (favourite.clone(), made)
         } else if let Some(collection) = collections.first() {
             match catalog::first_picture(collection.clone()).await? {
