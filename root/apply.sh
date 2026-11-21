@@ -153,7 +153,8 @@ if [ "$mode" = check ]; then
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
     root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf \
-    root/etc/pam.d/*; do
+    root/etc/tmpfiles.d/*.conf root/etc/pam.d/*; do
+    [ -d "$f" ] && continue
     changed "$f" && pending+=("${f#root}")
   done
   camera_kernel_pending && pending+=("the camera's drivers (DKMS, for $(uname -r))")
@@ -393,6 +394,11 @@ for src in root/etc/systemd/system/*; do
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
+# /tmp on the disk (root/etc/tmpfiles.d/tmp.conf, the empty tmp.mount above): both take effect
+# at the next boot, since the RAM disk can't come off while programs are using it.
+for src in root/etc/tmpfiles.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}"
+done
 # networkd only reads networkd.conf at start; the restart re-asks DHCP (a second's blip)
 networkd=0
 for src in root/etc/systemd/networkd.conf.d/*.conf; do
