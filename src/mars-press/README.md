@@ -32,6 +32,13 @@ The compositor can't tell a button from empty space, so every left/right click o
 window does it. Clicks while SUPER is held (moving or resizing windows) and clicks on
 fullscreen windows (games, videos) are skipped; set `skip_fullscreen = false` to dent those too.
 
+## Turning it off
+
+Settings > Windows > Press in on click. It saves `press = false` under `[windows]` in
+`~/.config/mars/settings.toml` (per machine) and applies at once;
+`hypr/.config/hypr/window-choices.lua` sets the plugin's `enabled` from that key at every
+config load.
+
 ## Tuning
 
 Edit `hypr/.config/hypr/mars-press.lua`, or try values live:
@@ -76,6 +83,15 @@ Lines added to existing files:
 - `packages.txt`: mars-press is named in the comment over the build tools (the tools stay:
   mars-caret and the overview's capture helper need them too)
 - `.gitignore`: `# built by src/mars-press/Makefile` and the two `mars-press.so` lines under it
+
+The Settings switch lives in Settings > Windows, which has other choices too, so remove only
+the press parts (or it shows as "isn't loaded"):
+- `hypr/.config/hypr/window-choices.lua`: the `if hl.plugin.mars_press` block at the end
+- `src/mars-shell/core/daemon/src/modules/windows.rs`: `PRESS` in `SWITCHES`, `PRESS_OPTION`
+  and the `press` part of the state; `PRESS` and `press` in `WindowsSetting`
+  (`modules/theme/settings_file.rs`); the `press` lines of `windows` in `core/INTERFACE.md`
+- `src/mars-shell/ui/qml/settings/WindowsPage.qml`: the "Press in on click" row and its
+  `press*` properties; the press line of "Windows" in `ui/qml/settings/CONTEXT.md`
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland
 unloads the plugin) and `rm ~/.config/hypr/mars-press.lua` if the symlink remains.

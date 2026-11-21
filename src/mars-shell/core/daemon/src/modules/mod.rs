@@ -18,6 +18,8 @@ mod hypr;
 mod inbox;
 pub(super) mod launcher;
 mod lens;
+mod link;
+mod lock;
 pub(super) mod media;
 mod notify;
 mod osd;
@@ -35,6 +37,7 @@ pub(super) mod theme;
 mod vpn;
 pub(super) mod wallpaper;
 mod wifi;
+mod windows;
 
 use std::sync::Arc;
 
@@ -76,8 +79,11 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(sounds::Sounds),
         Arc::new(fonts::Fonts),
         Arc::new(camera::Camera),
+        Arc::new(link::Link),
         Arc::new(apps::Apps),
+        Arc::new(windows::Windows),
         Arc::new(session::Session),
+        Arc::new(lock::Lock),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
     ];

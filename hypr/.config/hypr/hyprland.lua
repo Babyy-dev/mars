@@ -31,6 +31,8 @@ source("autostart")
 
 -- experimental: windows dent where you click (src/mars-press)
 source("mars-press")
+-- Settings > Windows (spacing, focus, the dent): last, so its choices win
+source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/mars-caret)
 source("mars-caret")
 

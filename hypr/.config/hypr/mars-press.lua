@@ -16,7 +16,6 @@ end
 hl.config({
     plugin = {
         mars_press = {
-            enabled = true,
             right_click = true,
             touch = true, -- touchscreen taps dent too
             skip_fullscreen = true, -- leave fullscreen windows (games, videos) alone
