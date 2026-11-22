@@ -8,7 +8,6 @@ use serde_json::{Value, json};
 use tokio::task;
 use tokio::time::Instant;
 
-use super::apps::AppLooks;
 use super::settings::SettingError;
 use super::store::is_one_plain_line;
 use super::{history, settings, snippets, view, words};
@@ -16,6 +15,7 @@ use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
 use crate::util::clipboard;
+use crate::util::desktop;
 use crate::util::inotify::{self, Event, Inotify};
 use crate::util::now_s;
 
@@ -51,7 +51,6 @@ pub(super) struct Window {
     watch: Option<Watch>,
     changed: Vec<Topic>,
     settle_at: Option<Instant>,
-    apps: Option<AppLooks>,
 }
 
 fn failed(what: &str, error: impl Display) -> CmdError {
@@ -75,7 +74,6 @@ impl Window {
             watch,
             changed: Vec::new(),
             settle_at: None,
-            apps: None,
         }
     }
 
@@ -114,9 +112,9 @@ impl Window {
     fn publish_history(&mut self) {
         let now = Zoned::now();
         let dictations = history::recent(&self.dir, now_s());
-        let apps = self.apps.get_or_insert_with(AppLooks::load);
+        let apps = desktop::installed_apps();
         self.ctx
-            .list("dictate.history", view::rows(&dictations, apps, &now));
+            .list("dictate.history", view::rows(&dictations, &apps, &now));
     }
 
     pub(super) async fn events(&self) -> io::Result<Vec<Event>> {

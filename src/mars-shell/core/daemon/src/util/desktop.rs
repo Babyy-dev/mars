@@ -4,6 +4,8 @@ use std::fmt::Write;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 pub(crate) const VSCODE_DESKTOP_IDS: [&str; 4] = [
     "com.microsoft.VSCode.desktop",
@@ -15,11 +17,132 @@ pub(crate) const VSCODE_DESKTOP_IDS: [&str; 4] = [
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
 const MOST_DASHES_TRIED: usize = 4;
 const ANY_EXECUTE_BIT: u32 = 0o111;
+const BINARY_PACKAGE_SUFFIX: &str = "-bin";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct App {
+    pub name: String,
     pub display_name: String,
     pub icon: Option<String>,
+}
+
+impl App {
+    fn of(entry: &Entry) -> App {
+        App {
+            name: entry.name.clone(),
+            display_name: entry.display_name.clone(),
+            icon: entry.icon.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct AppIndex {
+    ids: HashMap<String, App>,
+    window_classes: HashMap<String, App>,
+    short_names: HashMap<String, App>,
+}
+
+impl AppIndex {
+    #[must_use]
+    pub(crate) fn of(entries: &[Entry]) -> AppIndex {
+        let desktops = current_desktops();
+        let (shown, hidden): (Vec<&Entry>, Vec<&Entry>) = entries
+            .iter()
+            .partition(|entry| entry.should_show(&desktops));
+        let mut index = AppIndex::default();
+        for entry in shown.into_iter().chain(hidden) {
+            let id = identity_key(&entry.id);
+            index
+                .short_names
+                .entry(last_dotted_part(&id).to_string())
+                .or_insert_with(|| App::of(entry));
+            if let Some(wm_class) = &entry.wm_class {
+                index
+                    .window_classes
+                    .entry(wm_class.to_lowercase())
+                    .or_insert_with(|| App::of(entry));
+            }
+            index.ids.entry(id).or_insert_with(|| App::of(entry));
+        }
+        index
+    }
+
+    #[must_use]
+    pub(crate) fn read(dirs: &[PathBuf], langs: &[String], path: &[PathBuf]) -> AppIndex {
+        AppIndex::of(&all(dirs, langs, path))
+    }
+
+    #[must_use]
+    pub(crate) fn app_for(&self, identifier: &str) -> Option<App> {
+        let key = identity_key(identifier);
+        if key.is_empty() {
+            return None;
+        }
+        let without_bin = key.strip_suffix(BINARY_PACKAGE_SUFFIX).unwrap_or(&key);
+        [key.as_str(), without_bin]
+            .into_iter()
+            .find_map(|name| self.named(name))
+            .cloned()
+    }
+
+    fn named(&self, name: &str) -> Option<&App> {
+        self.ids
+            .get(name)
+            .or_else(|| self.window_classes.get(name))
+            .or_else(|| self.short_names.get(name))
+            .or_else(|| self.ids.get(last_dotted_part(name)))
+    }
+}
+
+fn identity_key(identifier: &str) -> String {
+    let trimmed = identifier.trim();
+    trimmed
+        .strip_suffix(".desktop")
+        .unwrap_or(trimmed)
+        .to_lowercase()
+}
+
+fn last_dotted_part(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+struct IndexRead {
+    folders_changed_at: Vec<Option<SystemTime>>,
+    index: Arc<AppIndex>,
+}
+
+static INSTALLED_APPS: Mutex<Option<IndexRead>> = Mutex::new(None);
+
+#[must_use]
+pub(crate) fn installed_apps() -> Arc<AppIndex> {
+    let dirs = data_dirs();
+    let folders_changed_at = application_folders_changed_at(&dirs);
+    let mut last_read = INSTALLED_APPS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(read) = last_read
+        .as_ref()
+        .filter(|read| read.folders_changed_at == folders_changed_at)
+    {
+        return Arc::clone(&read.index);
+    }
+    let index = Arc::new(AppIndex::read(&dirs, &languages(), &path_dirs()));
+    *last_read = Some(IndexRead {
+        folders_changed_at,
+        index: Arc::clone(&index),
+    });
+    index
+}
+
+fn application_folders_changed_at(dirs: &[PathBuf]) -> Vec<Option<SystemTime>> {
+    dirs.iter()
+        .map(|dir| {
+            fs::metadata(dir.join("applications"))
+                .and_then(|metadata| metadata.modified())
+                .ok()
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -322,11 +445,7 @@ fn candidates(id: &str) -> Vec<String> {
 }
 
 fn load(text: &str, langs: &[String], path: &[PathBuf]) -> Option<App> {
-    let found = entry("", text, langs, path)?;
-    Some(App {
-        display_name: found.display_name,
-        icon: found.icon,
-    })
+    entry("", text, langs, path).map(|found| App::of(&found))
 }
 
 fn group(text: &str, name: &str) -> HashMap<String, String> {
@@ -452,5 +571,53 @@ mod tests {
             ["de_DE.UTF-8", "de_DE", "de.UTF-8", "de"]
         );
         assert_eq!(variants("C"), ["C"]);
+    }
+
+    fn listed(id: &str, name: &str, wm_class: Option<&str>) -> Entry {
+        Entry {
+            id: id.into(),
+            name: name.into(),
+            display_name: name.into(),
+            icon: Some(id.trim_end_matches(".desktop").into()),
+            wm_class: wm_class.map(String::from),
+            ..Entry::default()
+        }
+    }
+
+    fn name_for(index: &AppIndex, identifier: &str) -> Option<String> {
+        index.app_for(identifier).map(|app| app.name)
+    }
+
+    #[test]
+    fn an_app_is_found_by_any_of_the_names_it_goes_by() {
+        let index = AppIndex::of(&[
+            listed("org.mozilla.firefox.desktop", "Firefox", None),
+            listed("com.mitchellh.ghostty.desktop", "Ghostty", None),
+            listed("code.desktop", "Code", Some("Code")),
+            listed("spotify.desktop", "Spotify", None),
+        ]);
+        assert_eq!(
+            name_for(&index, "org.mozilla.firefox.desktop").as_deref(),
+            Some("Firefox")
+        );
+        assert_eq!(
+            name_for(&index, "org.mozilla.firefox").as_deref(),
+            Some("Firefox")
+        );
+        assert_eq!(name_for(&index, "firefox").as_deref(), Some("Firefox"));
+        assert_eq!(name_for(&index, "Ghostty").as_deref(), Some("Ghostty"));
+        assert_eq!(name_for(&index, "code").as_deref(), Some("Code"));
+        assert_eq!(name_for(&index, "spotify-bin").as_deref(), Some("Spotify"));
+        assert_eq!(name_for(&index, "com.spotify.Client").as_deref(), None);
+        assert_eq!(name_for(&index, "").as_deref(), None);
+    }
+
+    #[test]
+    fn a_window_class_names_its_app_before_another_apps_short_name() {
+        let index = AppIndex::of(&[
+            listed("org.gnome.Terminal.desktop", "Terminal", None),
+            listed("kitty.desktop", "kitty", Some("terminal")),
+        ]);
+        assert_eq!(name_for(&index, "terminal").as_deref(), Some("kitty"));
     }
 }

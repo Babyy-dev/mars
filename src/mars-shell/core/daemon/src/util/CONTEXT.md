@@ -38,6 +38,21 @@ Exec doesn't parse as `g_shell_parse_argv` would).
   (`de_DE.UTF-8` → `de_DE.UTF-8`, `de_DE`, `de.UTF-8`, `de`), then `C`.
 - The icon is `GIcon.to_string()`: a path as is, a theme name without `.png`/`.xpm`/`.svg`.
 - `executable` is `get_executable()`: Exec's first space-separated word.
+
+### App identity (`installed_apps`, `AppIndex`)
+
+The one answer to "which app is this?" for a window class, app id, desktop id, notification
+`desktop-entry` or stream name. Lowercased, `.desktop` dropped, then tried as is and without a
+`-bin` suffix (Zen's binary is `zen-bin`); each try asks, in order: a desktop id, a
+`StartupWMClass`, an id's last dotted part (`com.mitchellh.ghostty` answers `ghostty`), and the
+identifier's own last dotted part as an id (`org.mozilla.firefox` finds `firefox.desktop`). An
+entry shown in this desktop wins a shared class or short name over a `NoDisplay` one.
+`installed_apps()` keeps one index for the whole core and reads it again only when an
+`applications` folder's mtime changes (no watch, so it costs nothing while nobody asks; an edit
+inside a subfolder waits for the next top-level change). `App` has both `name` (short, for
+labels) and `display_name` (`X-GNOME-FullName`, as notifications and the camera notice show).
+`find` is the older lookup by exact desktop ids (with dash-as-folder variants); only claude still
+uses it.
 - `should_show` is GLib's: not NoDisplay, and shown in `XDG_CURRENT_DESKTOP`.
 
 ## Steam's files (steam/)

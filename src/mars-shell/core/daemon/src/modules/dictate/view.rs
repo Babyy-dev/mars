@@ -4,8 +4,8 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use super::apps::AppLooks;
 use super::history::Dictation;
+use crate::util::desktop::AppIndex;
 
 const ROWS_SHOWN: usize = 400;
 
@@ -32,7 +32,7 @@ fn day_name(then: &Zoned, today: Date) -> String {
     }
 }
 
-fn row(entry: &Dictation, id: &str, apps: &AppLooks, today: Date) -> Value {
+fn row(entry: &Dictation, id: &str, apps: &AppIndex, today: Date) -> Value {
     let then = zoned_at(entry.t);
     let clock = then
         .as_ref()
@@ -45,10 +45,10 @@ fn row(entry: &Dictation, id: &str, apps: &AppLooks, today: Date) -> Value {
     let (sub, icons) = if entry.app.is_empty() {
         (clock, Vec::new())
     } else {
-        match apps.of_class(&entry.app) {
-            Some(look) => (
-                format!("{clock} · {}", look.name),
-                look.icon.iter().cloned().collect(),
+        match apps.app_for(&entry.app) {
+            Some(app) => (
+                format!("{clock} · {}", app.name),
+                app.icon.into_iter().collect(),
             ),
             None => (format!("{clock} · {}", entry.app), Vec::new()),
         }
@@ -57,7 +57,7 @@ fn row(entry: &Dictation, id: &str, apps: &AppLooks, today: Date) -> Value {
            "day": day, "sub": sub})
 }
 
-pub(super) fn rows(newest_first: &[Dictation], apps: &AppLooks, now: &Zoned) -> Vec<Value> {
+pub(super) fn rows(newest_first: &[Dictation], apps: &AppIndex, now: &Zoned) -> Vec<Value> {
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for entry in newest_first.iter().take(ROWS_SHOWN) {

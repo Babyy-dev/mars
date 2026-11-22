@@ -1,13 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use thiserror::Error;
 
 use super::code;
 use crate::modules::sounds;
-use crate::util::desktop;
+use crate::util::desktop::{self, AppIndex};
 use crate::util::file_uri;
 use crate::util::py;
 
@@ -162,36 +161,6 @@ impl Hint {
     }
 }
 
-pub(super) struct Apps {
-    pub dirs: Vec<PathBuf>,
-    pub langs: Vec<String>,
-}
-
-impl Apps {
-    #[must_use]
-    pub(super) fn from_env() -> Apps {
-        Apps {
-            dirs: desktop::data_dirs(),
-            langs: desktop::languages(),
-        }
-    }
-
-    fn find(&self, entry: &str) -> Option<desktop::App> {
-        let ids: Vec<String> = [entry.to_string(), entry.to_lowercase()]
-            .into_iter()
-            .filter(|name| !name.is_empty())
-            .map(|name| {
-                if name.ends_with(".desktop") {
-                    name
-                } else {
-                    format!("{name}.desktop")
-                }
-            })
-            .collect();
-        desktop::find(&ids, &self.dirs, &self.langs)
-    }
-}
-
 struct Names {
     app: String,
     app_id: String,
@@ -201,7 +170,7 @@ struct Names {
 pub(super) fn parse(
     id: u32,
     mut call: Call,
-    apps: &Apps,
+    apps: &AppIndex,
     arrived_epoch_s: f64,
 ) -> Result<Parsed, NoteError> {
     let picture = picture(&mut call.hints, &call.app_icon);
@@ -210,7 +179,7 @@ pub(super) fn parse(
         .get("desktop-entry")
         .and_then(Hint::as_str)
         .unwrap_or("");
-    let app_info = apps.find(entry).or_else(|| apps.find(&call.app_name));
+    let app_info = apps.app_for(entry).or_else(|| apps.app_for(&call.app_name));
     let urgency = urgency(hints)?;
     let names = names(&call, entry, app_info.as_ref());
     let actions = action_pairs(&call.actions);

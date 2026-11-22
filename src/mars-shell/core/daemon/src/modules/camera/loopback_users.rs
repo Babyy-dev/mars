@@ -107,11 +107,7 @@ fn app_name(window: &Value) -> Option<String> {
         .get("class")
         .and_then(Value::as_str)
         .filter(|class| !class.is_empty())?;
-    let ids = [
-        format!("{class}.desktop"),
-        format!("{}.desktop", class.to_lowercase()),
-    ];
-    let named = desktop::find(&ids, &desktop::data_dirs(), &desktop::languages());
+    let named = desktop::installed_apps().app_for(class);
     Some(named.map_or_else(|| class.to_string(), |app| app.display_name))
 }
 

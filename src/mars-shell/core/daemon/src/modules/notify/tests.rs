@@ -9,12 +9,12 @@ use serde_json::{Value, json};
 
 use super::center::{Asking, Center, CloseReason, HISTORY_MAX, Out, Post};
 use super::note::{
-    self, Apps, CRITICAL, Call, Hint, Image, LOW, NORMAL, Note, NoteError, Parsed, Picture, Reply,
-    Sound,
+    self, CRITICAL, Call, Hint, Image, LOW, NORMAL, Note, NoteError, Parsed, Picture, Reply, Sound,
 };
 use super::quiet::Verdict;
 use super::row::row;
 use super::{code, markup};
+use crate::util::desktop::{self, AppIndex};
 
 const GOLDENS: &str = include_str!("../../../../goldens/notify.jsonl");
 const GOLDEN_LANGUAGES: [&str; 5] = ["de_DE.UTF-8", "de_DE", "de.UTF-8", "de", "C"];
@@ -54,17 +54,18 @@ fn hints_of(described: &Value) -> HashMap<String, Hint> {
         .collect()
 }
 
-fn golden_apps(dir: &Path, first_line: &str) -> Apps {
+fn golden_apps(dir: &Path, first_line: &str) -> AppIndex {
     let desktop_files: Value = serde_json::from_str(first_line).unwrap();
     for (name, text) in desktop_files["in"].as_object().unwrap() {
         let file = dir.join("applications").join(name);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text.as_str().unwrap()).unwrap();
     }
-    Apps {
-        dirs: vec![dir.to_path_buf()],
-        langs: GOLDEN_LANGUAGES.map(String::from).to_vec(),
-    }
+    AppIndex::read(
+        &[dir.to_path_buf()],
+        &GOLDEN_LANGUAGES.map(String::from),
+        &desktop::path_dirs(),
+    )
 }
 
 fn call_of(described: &Value) -> Call {
@@ -109,7 +110,7 @@ fn parsed_as_python_shows_it(parsed: Result<Parsed, NoteError>) -> Value {
     })
 }
 
-fn golden_answer(function: &str, input: &Value, apps: &Apps) -> Value {
+fn golden_answer(function: &str, input: &Value, apps: &AppIndex) -> Value {
     match function {
         "parse" => parsed_as_python_shows_it(note::parse(7, call_of(input), apps, 0.0)),
         "sync" => json!(note::sync_key(&hints_of(input))),
@@ -795,10 +796,7 @@ fn an_error_hint_with_no_reply_sent_is_ignored() {
 
 #[test]
 fn the_reply_hint_and_action_are_read_from_the_call() {
-    let apps = Apps {
-        dirs: vec![],
-        langs: vec![],
-    };
+    let apps = AppIndex::default();
     let call = Call {
         app_name: "Chat".into(),
         actions: ["default", "Open", "inline-reply", "Reply"]
@@ -922,10 +920,7 @@ fn sound_of_hints(hints: &[(&str, Hint)], urgency: i64) -> Sound {
         call.hints.insert((*name).to_string(), hint.clone());
     }
     call.hints.insert("urgency".into(), Hint::Int(urgency));
-    let apps = Apps {
-        dirs: vec![],
-        langs: vec!["C".into()],
-    };
+    let apps = AppIndex::default();
     note::parse(1, call, &apps, 0.0).unwrap().note.sound
 }
 

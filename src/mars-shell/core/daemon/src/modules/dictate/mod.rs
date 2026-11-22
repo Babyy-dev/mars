@@ -1,4 +1,3 @@
-mod apps;
 #[cfg(test)]
 mod goldens;
 mod history;

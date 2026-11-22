@@ -12,13 +12,14 @@ use tokio::time::Instant as TokioInstant;
 use super::bus::{self, Bus, Request, Serving};
 use super::center::{Asking, Center, Out};
 use super::dnd_file;
-use super::note::{self, Apps, Call, Note, NoteError, Parsed, Picture, Sound};
+use super::note::{self, Call, Note, NoteError, Parsed, Picture, Sound};
 use super::picture;
 use super::row::row;
 use crate::module::Ctx;
 use crate::options::Profile;
 use crate::util;
 use crate::util::clipboard;
+use crate::util::desktop;
 
 const CENTER_SURFACE: &str = "notifications";
 const PICTURES_DIR_MODE: u32 = 0o700;
@@ -48,7 +49,6 @@ pub(super) struct Runner {
     bus: Bus,
     server: ServerState,
     pub(super) center: Center,
-    apps: Apps,
     pictures_dir: PathBuf,
     pictures_written: HashSet<PathBuf>,
     pictures_serial: u64,
@@ -74,7 +74,6 @@ impl Runner {
                 ServerState::Lost
             },
             center: Center::new(dnd),
-            apps: Apps::from_env(),
             bus,
             pictures_dir,
             pictures_written: HashSet::new(),
@@ -157,7 +156,7 @@ impl Runner {
     async fn arrived(&mut self, call: Call, reply: oneshot::Sender<Result<u32, NoteError>>) {
         let key = note::sync_key(&call.hints);
         let id = self.center.ids.assign(call.replaces_id, key.as_deref());
-        let parsed = note::parse(id, call, &self.apps, util::now_s());
+        let parsed = note::parse(id, call, &desktop::installed_apps(), util::now_s());
         let Parsed { mut note, picture } = match parsed {
             Ok(parsed) => parsed,
             Err(malformed) => {

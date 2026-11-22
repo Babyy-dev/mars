@@ -59,8 +59,7 @@ counts from the next dictation; core never messages it. All in `$XDG_DATA_HOME/m
   flock on `history.lock` that mars-dictate takes too, in `spawn_blocking`, mode 0600. A file
   that isn't UTF-8 is never rewritten. Listed: last 7 days, newest first, at most 400. Ids are
   `t` to the millisecond (`-2`, `-3` for the same t). `app` is the window class; its name and
-  icon come from the desktop entries (id stem, last dot part, StartupWMClass), loaded at the
-  first history publish and kept until core restarts.
+  icon come from `desktop::installed_apps()` (util/CONTEXT.md, "App identity").
 - `day` and `sub` are not in the INTERFACE row; the ui's Dictation.qml reads them, so core
   computes them in the local time zone, as `window.py` did.
 - Tests use the test profile with `XDG_DATA_HOME` in a temp dir and a fake `wl-copy` on PATH

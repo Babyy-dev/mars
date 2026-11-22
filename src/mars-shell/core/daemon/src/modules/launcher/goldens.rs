@@ -48,7 +48,7 @@ use super::things::Thing;
 use super::timers;
 use super::timers::Pending;
 use super::when;
-use crate::util::desktop;
+use crate::util::desktop::{self, AppIndex};
 
 const GOLDENS: &str = include_str!("../../../../goldens/launcher.jsonl");
 
@@ -361,16 +361,12 @@ fn world(world: &Value, states: &Value) -> World {
     let dirs = [tmp.join("data"), tmp.join("data2")];
     let languages = ["C".to_string()];
     let entries = desktop::all(&dirs, &languages, &[bin, PathBuf::from("/usr/bin")]);
+    let vscode = AppIndex::of(&entries).app_for("com.microsoft.VSCode.desktop");
     let mut apps = Apps::load(entries, &["Hyprland".to_string()], Uses::load(&frecency));
     let windows = windows_of(&world["clients"]);
     apps.set_windows(&windows);
     let storage = tmp.join("storage");
     write_vscode_storage(world, &storage, now);
-    let vscode = desktop::find(
-        &["com.microsoft.VSCode.desktop".to_string()],
-        &dirs,
-        &languages,
-    );
     let projects = Projects::load(&storage, "/usr", &windows, vscode.and_then(|app| app.icon));
     let pending_path = tmp.join("timers.json");
     fs::write(&pending_path, world["pending"].to_string()).unwrap();

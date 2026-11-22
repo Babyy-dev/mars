@@ -713,11 +713,10 @@ fn load_apps_and_games(state: &Path, windows: &[Value]) -> (apps::Apps, steam::L
 }
 
 fn load_projects(windows: &[Value]) -> projects::Projects {
-    let vscode = desktop::find(
-        &desktop::VSCODE_DESKTOP_IDS.map(String::from),
-        &desktop::data_dirs(),
-        &desktop::languages(),
-    );
+    let apps = desktop::installed_apps();
+    let vscode = desktop::VSCODE_DESKTOP_IDS
+        .iter()
+        .find_map(|id| apps.app_for(id));
     let home = xdg::home().to_string_lossy().into_owned();
     let config = xdg::config();
     projects::Projects::load(
