@@ -67,6 +67,7 @@ qt_add_qml_module(mars-ui
         src/shell/surfaceitems.h src/shell/surfaceitems.cpp
         src/shell/layersurface.h src/shell/layersurface.cpp
         src/shell/blurarea.h src/shell/blurarea.cpp
+        src/shell/backgroundeffect.h src/shell/backgroundeffect.cpp
         src/shell/wayland.cpp
         src/shell/appsurface.h src/shell/appsurface.cpp
         src/shell/frametiming.h src/shell/frametiming.cpp

@@ -39,7 +39,10 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   clear colour, so Qt sets no opaque region and Hyprland blurs behind the whole window, as it
   does for a terminal drawing its own translucent ground; AppWindow paints the glass on top. It
   asks for no background-effect object: Hyprland's own window blur already follows its rounded
-  corners, and an empty region would turn the blur off. A user's close only hides
+  corners, and an empty region would turn the blur off. With `blurAreasOnly` (AppWindow
+  `cardOnly`) it asks for the object with its first buffer, and Hyprland then blurs only the
+  BlurArea region (without the object, the whole box). Min and max size reach xdg_toplevel
+  only before mapping: Hyprland clamps a floating window to new hints and re-centres it. A user's close only hides
   it (it reopens as it was, its last size kept). Its app id is the host's,
   `dev.marsian.shell` (dev: `dev.marsian.shell.next-dev`), so Hyprland's window rules for
   today's Inbox and Dictation apply. Mapping it moves Hyprland's monitor focus (Qt asks
@@ -56,7 +59,7 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
 - Without the object Hyprland blurs behind any window it can see through (what AppSurface relies
   on); a GTK 4.24 window without backdrop-filter sends an empty region to stop that.
   The manager global may arrive after a surface: a layer asks for its object on its first frame
-  with a BlurArea.
+  with a BlurArea. `BackgroundEffect` is the one place for this, used by both surfaces.
 
 ## Frame pacing (FramePacer, P3b2)
 

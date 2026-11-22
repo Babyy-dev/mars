@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCoreApplication>
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -7,9 +8,11 @@
 #include <QRectF>
 #include <QSet>
 #include <QTimer>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 class LayerSurface;
+class QScreen;
 class QJSEngine;
 class QQmlEngine;
 
@@ -29,6 +32,7 @@ class Shell : public QObject
     Q_PROPERTY(bool trace READ trace CONSTANT)
     Q_PROPERTY(bool timing READ timing CONSTANT)
     Q_PROPERTY(bool barVisible READ barVisible WRITE setBarVisible NOTIFY barVisibleChanged)
+    Q_PROPERTY(qint64 pid READ pid CONSTANT)
 public:
     static Shell *instance();
     static Shell *create(QQmlEngine *, QJSEngine *);
@@ -44,6 +48,7 @@ public:
     QString pinnedOutput() const { return m_options.output; }
     QString barOf() const { return m_options.barOf; }
     bool gallery() const { return m_options.gallery; }
+    qint64 pid() const { return QCoreApplication::applicationPid(); }
     bool trace() const;
     bool timing() const;
     Q_INVOKABLE void mark(QQuickItem *item, const QString &tag) const;
@@ -52,6 +57,7 @@ public:
     QStringList outputs() const;
     QString focusedOutput() const;
     void setFocusedOutput(const QString &output);
+    static QScreen *screenNamed(const QString &name);
     QStringList shownList() const;
 
     Q_INVOKABLE void setShown(const QString &surface, bool on);
@@ -59,6 +65,8 @@ public:
     Q_INVOKABLE void log(const QString &message) const;
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE bool copyFile(const QString &path) const;
+    Q_INVOKABLE QUrl fileUrl(const QString &path) const;
+    Q_INVOKABLE QString localPath(const QUrl &url) const;
     Q_INVOKABLE double devicePixelRatio(QQuickItem *item) const;
 
     Q_INVOKABLE void registerIcon(const QString &output, const QString &panel, QQuickItem *item);

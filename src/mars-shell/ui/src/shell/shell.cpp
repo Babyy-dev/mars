@@ -102,10 +102,17 @@ QStringList Shell::outputs() const
 
 QString Shell::focusedOutput() const
 {
+    return screenNamed(m_focusedOutput) ? m_focusedOutput : QString();
+}
+
+QScreen *Shell::screenNamed(const QString &name)
+{
+    if (name.isEmpty())
+        return nullptr;
     for (QScreen *screen : QGuiApplication::screens())
-        if (screen->name() == m_focusedOutput)
-            return m_focusedOutput;
-    return {};
+        if (screen->name() == name)
+            return screen;
+    return nullptr;
 }
 
 void Shell::setFocusedOutput(const QString &output)
@@ -249,6 +256,21 @@ void Shell::forwardKey(QQuickItem *target, QObject *event)
 QString Shell::clipboardText() const
 {
     return QGuiApplication::clipboard()->text();
+}
+
+QUrl Shell::fileUrl(const QString &path) const
+{
+    return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+}
+
+QString Shell::localPath(const QUrl &url) const
+{
+    if (!url.isLocalFile())
+        return {};
+    QUrl local = url;
+    if (local.host() == u"localhost")
+        local.setHost({});
+    return local.toLocalFile();
 }
 
 bool Shell::copyFile(const QString &path) const

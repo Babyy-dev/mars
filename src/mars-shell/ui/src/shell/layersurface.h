@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 
 #include <QMargins>
@@ -13,11 +14,11 @@
 
 #include "surfaceitems.h"
 
+class BackgroundEffect;
 class QQuickWindow;
 class QScreen;
 class QWindow;
 namespace LayerShellQt { class Window; }
-struct ext_background_effect_surface_v1;
 struct wl_surface;
 
 class LayerSurface : public SurfaceItems, public QQmlParserStatus
@@ -97,7 +98,6 @@ public:
 
     Q_INVOKABLE void setInputItems(const QList<QQuickItem *> &items);
     Q_INVOKABLE void takeKeyboard();
-    void setBlurRegion(const QRegion &r);
 
     void classBegin() override {}
     void componentComplete() override;
@@ -129,9 +129,6 @@ private:
     void applyInput();
     void followInput();
     std::optional<QRegion> inputRegion() const;
-    void surfaceCreated();
-    void surfaceDestroyed();
-    void collectBlur();
     void keyboardArrived();
 
     QString m_name, m_output;
@@ -150,7 +147,5 @@ private:
     LayerShellQt::Window *m_layerWin = nullptr;
     QPointer<QScreen> m_screen;
     QPointer<QScreen> m_target;
-    ext_background_effect_surface_v1 *m_effect = nullptr;
-    QRegion m_blur;
-    bool m_blurSent = false;
+    std::unique_ptr<BackgroundEffect> m_background;
 };

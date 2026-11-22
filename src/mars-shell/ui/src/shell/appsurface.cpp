@@ -1,9 +1,12 @@
 #include "appsurface.h"
 
 #include <QEvent>
+#include <QGuiApplication>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSurfaceFormat>
 
+#include "backgroundeffect.h"
 #include "shell.h"
 #include "spring.h"
 
@@ -63,6 +66,42 @@ void AppSurface::setImplicitHeight(int h)
     Q_EMIT sizeChanged();
 }
 
+void AppSurface::setLimit(int &member, int value)
+{
+    if (value == member)
+        return;
+    member = value;
+    Q_EMIT limitsChanged();
+}
+
+void AppSurface::setBlurAreasOnly(bool only)
+{
+    if (only == m_blurAreasOnly)
+        return;
+    m_blurAreasOnly = only;
+    Q_EMIT blurAreasOnlyChanged();
+}
+
+void AppSurface::setMinimumWidth(int w)
+{
+    setLimit(m_minimum.rwidth(), w);
+}
+
+void AppSurface::setMinimumHeight(int h)
+{
+    setLimit(m_minimum.rheight(), h);
+}
+
+void AppSurface::setMaximumWidth(int w)
+{
+    setLimit(m_maximum.rwidth(), w);
+}
+
+void AppSurface::setMaximumHeight(int h)
+{
+    setLimit(m_maximum.rheight(), h);
+}
+
 int AppSurface::width() const
 {
     return m_window ? m_window->width() : (m_last.isValid() ? m_last : m_size).width();
@@ -102,6 +141,23 @@ void AppSurface::raise()
     }
 }
 
+void AppSurface::fitToFocusedOutput(QSize wanted, QSize least, double mostShare, QSize room)
+{
+    QScreen *screen = Shell::screenNamed(Shell::instance()->focusedOutput());
+    if (!screen)
+        screen = QGuiApplication::primaryScreen();
+    const QSize output = screen ? screen->geometry().size() : least;
+    const QSize most = QSize(int(output.width() * mostShare), int(output.height() * mostShare))
+                           .expandedTo(least);
+    const QSize fitted = wanted.expandedTo(least).boundedTo(most);
+    setLimit(m_minimum.rwidth(), least.width() + room.width());
+    setLimit(m_minimum.rheight(), least.height() + room.height());
+    setLimit(m_maximum.rwidth(), most.width() + room.width());
+    setLimit(m_maximum.rheight(), most.height() + room.height());
+    setImplicitWidth(fitted.width() + room.width());
+    setImplicitHeight(fitted.height() + room.height());
+}
+
 void AppSurface::sync()
 {
     if (!m_complete)
@@ -121,6 +177,8 @@ void AppSurface::createWindow()
     m_window->setObjectName(m_name);
     m_window->setTitle(m_title);
     m_window->setColor(Qt::transparent);
+    m_window->setMinimumSize(m_minimum);
+    m_window->setMaximumSize(m_maximum);
     m_window->resize(m_last.isValid() ? m_last : m_size);
     m_window->installEventFilter(this);
     contentItem()->setParentItem(m_window->contentItem());
@@ -135,6 +193,9 @@ void AppSurface::createWindow()
     });
     connect(m_window, &QWindow::activeChanged, this, &AppSurface::activeChanged);
     FrameClock::attach(m_window);
+    m_window->create();
+    if (m_blurAreasOnly)
+        m_background = std::make_unique<BackgroundEffect>(m_window);
     m_window->setVisible(true);
     Q_EMIT windowChanged();
     Q_EMIT sizeChanged();
@@ -147,6 +208,7 @@ void AppSurface::destroyWindow()
     m_last = m_window->size();
     m_window->removeEventFilter(this);
     m_window->setVisible(false);
+    m_background.reset();
     contentItem()->setParentItem(nullptr);
     QQuickWindow *w = std::exchange(m_window, nullptr);
     delete w;

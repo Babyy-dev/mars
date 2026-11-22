@@ -4,67 +4,12 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QtGui/qpa/qplatformwindow_p.h>
-#include <QtWaylandClient/QWaylandClientExtensionTemplate>
-#include <wayland-client.h>
 
-#include "blurarea.h"
+#include "backgroundeffect.h"
 #include "framepacer.h"
 #include "frametiming.h"
-#include "qwayland-ext-background-effect-v1.h"
 #include "shell.h"
 #include "spring.h"
-
-using QWaylandWindowIf = QNativeInterface::Private::QWaylandWindow;
-
-namespace {
-
-class BlurManager : public QWaylandClientExtensionTemplate<BlurManager>,
-                    public QtWayland::ext_background_effect_manager_v1
-{
-public:
-    BlurManager() : QWaylandClientExtensionTemplate(1) { initialize(); }
-    static BlurManager *get()
-    {
-        static BlurManager *manager = new BlurManager;
-        return manager;
-    }
-    bool canBlur() const { return isActive() && (m_capabilities & capability_blur); }
-
-protected:
-    void ext_background_effect_manager_v1_capabilities(uint32_t flags) override
-    {
-        m_capabilities = flags;
-    }
-
-private:
-    uint32_t m_capabilities = 0;
-};
-
-wl_compositor *compositor()
-{
-    auto *app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    return app ? app->compositor() : nullptr;
-}
-
-ext_background_effect_surface_v1 *effectFor(QWindow *window)
-{
-    if (!window || !BlurManager::get()->canBlur())
-        return nullptr;
-    auto *wayland = window->nativeInterface<QWaylandWindowIf>();
-    if (!wayland || !wayland->surface())
-        return nullptr;
-    return static_cast<ext_background_effect_surface_v1 *>(BlurManager::get()->get_background_effect(
-        static_cast<wl_surface *>(wayland->surface())));
-}
-
-void destroyEffect(ext_background_effect_surface_v1 *effect)
-{
-    if (effect)
-        ext_background_effect_surface_v1_destroy(effect);
-}
-
-}
 
 LayerSurface::LayerSurface(QObject *parent)
     : SurfaceItems(parent)
@@ -244,7 +189,7 @@ void LayerSurface::setLowLatency(bool l)
 void LayerSurface::hideWindow()
 {
     m_window->setVisible(false);
-    surfaceDestroyed();
+    m_background->release();
     Shell::instance()->scheduleTrim();
 }
 
@@ -278,13 +223,7 @@ int LayerSurface::height() const
 
 QScreen *LayerSurface::targetScreen() const
 {
-    const QString name = targetName();
-    if (name.isEmpty())
-        return nullptr;
-    for (QScreen *screen : QGuiApplication::screens())
-        if (screen->name() == name)
-            return screen;
-    return nullptr;
+    return Shell::screenNamed(targetName());
 }
 
 QSize LayerSurface::screenSize() const
@@ -366,7 +305,6 @@ void LayerSurface::createWindow()
             QMetaObject::invokeMethod(this, &LayerSurface::firstFrame, Qt::QueuedConnection);
         },
         Qt::DirectConnection);
-    connect(m_window, &QQuickWindow::afterAnimating, this, &LayerSurface::collectBlur);
     connect(m_window, &QQuickWindow::frameSwapped, this, &LayerSurface::followInput,
             Qt::QueuedConnection);
     connect(m_window, &QWindow::activeChanged, this, &LayerSurface::keyboardArrived);
@@ -376,11 +314,7 @@ void LayerSurface::createWindow()
                          m_lowLatency ? FramePacer::Latency::Low : FramePacer::Latency::Usual);
 
     m_window->create();
-    if (auto *wayland = m_window->nativeInterface<QWaylandWindowIf>()) {
-        connect(wayland, &QWaylandWindowIf::surfaceCreated, this, &LayerSurface::surfaceCreated);
-        connect(wayland, &QWaylandWindowIf::surfaceDestroyed, this,
-                &LayerSurface::surfaceDestroyed);
-    }
+    m_background = std::make_unique<BackgroundEffect>(m_window);
     m_window->setVisible(true);
     applyInput();
     Q_EMIT windowChanged();
@@ -392,7 +326,7 @@ void LayerSurface::destroyWindow()
     if (!m_window)
         return;
     m_window->setVisible(false);
-    surfaceDestroyed();
+    m_background.reset();
     contentItem()->setParentItem(nullptr);
     QQuickWindow *window = std::exchange(m_window, nullptr);
     m_layerWin = nullptr;
@@ -464,51 +398,4 @@ void LayerSurface::followInput()
     const QRegion want = inputRegion().value_or(QRegion());
     if (want != m_window->mask())
         m_window->setMask(want);
-}
-
-void LayerSurface::surfaceCreated()
-{
-    m_blurSent = false;
-    if (m_window)
-        m_effect = effectFor(m_window);
-}
-
-void LayerSurface::surfaceDestroyed()
-{
-    destroyEffect(std::exchange(m_effect, nullptr));
-    m_blurSent = false;
-}
-
-void LayerSurface::collectBlur()
-{
-    if (!m_window)
-        return;
-    if (!m_effect && BlurManager::get()->canBlur() && !BlurArea::in(m_window).isEmpty())
-        surfaceCreated();
-    if (!m_effect)
-        return;
-    QRegion region;
-    for (BlurArea *area : BlurArea::in(m_window))
-        area->addTo(region);
-    setBlurRegion(region);
-}
-
-void LayerSurface::setBlurRegion(const QRegion &r)
-{
-    if (!m_effect || (m_blurSent && r == m_blur))
-        return;
-    m_blur = r;
-    m_blurSent = true;
-    wl_compositor *wlCompositor = compositor();
-    if (!wlCompositor)
-        return;
-    if (r.isEmpty()) {
-        ext_background_effect_surface_v1_set_blur_region(m_effect, nullptr);
-        return;
-    }
-    wl_region *region = wl_compositor_create_region(wlCompositor);
-    for (const QRect &rect : r)
-        wl_region_add(region, rect.x(), rect.y(), rect.width(), rect.height());
-    ext_background_effect_surface_v1_set_blur_region(m_effect, region);
-    wl_region_destroy(region);
 }
