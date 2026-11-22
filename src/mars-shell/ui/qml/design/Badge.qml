@@ -41,7 +41,7 @@ Rectangle {
         text: badge.label
         role: "strong"
         size: Tokens.secondary
-        color: badge.tone === "on" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
+        color: badge.tone !== "" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
     }
     TipHover {
         id: hover
