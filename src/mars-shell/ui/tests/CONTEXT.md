@@ -23,6 +23,13 @@ Checks and measurements.
   `c++ -O2 -std=c++20 -Isrc tests/snapcheck.cpp src/arrangement/snapmath.cpp -o SN && python3
   -I tests/snapcheck.py SN`. Never edit the fixture to make it pass.
 
+## Columns view widths
+
+- `columncheck.cpp`: `ColumnFit`'s maths (src/design/columnmath.cpp, no Qt): a fit is the
+  longest name plus the row's room, a dragged width rounds to a pixel, both clamped between
+  least and most:
+  `c++ -O2 -std=c++20 -Isrc tests/columncheck.cpp src/design/columnmath.cpp -o CC && ./CC`.
+
 ## Measurements (rerun when the host, PanelSlot or a panel's model changes)
 
 - `panelmem.py`: smaps_rollup PSS and private (clean + dirty) at 1 s (bar only, before the warm

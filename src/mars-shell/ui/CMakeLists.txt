@@ -87,6 +87,9 @@ qt_add_qml_module(mars-ui
         src/design/tipwindow.h src/design/tipwindow.cpp
         src/design/softstrip.h src/design/softstrip.cpp
         src/design/inkstroke.h src/design/inkstroke.cpp
+        src/design/columnfit.h src/design/columnfit.cpp
+        src/design/columnmath.h src/design/columnmath.cpp
+        src/design/rowchoice.h src/design/rowchoice.cpp
         src/motion/zoom.h src/motion/zoom.cpp
         src/overview/dmabufplanes.h
         src/overview/capturesession.h src/overview/capturesession.cpp
