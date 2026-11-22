@@ -91,6 +91,8 @@ dkms v4l2loopback-dkms jsoncpp gst-plugin-libcamera
 # clipboard pictures WebP, and the Inbox's viewer plays video
 qt6-base>=6.12 qt6-declarative>=6.12 qt6-wayland qt6-shadertools qt6-svg qt6-imageformats
 qt6-multimedia qt6-multimedia-ffmpeg layer-shell-qt
+# the file picker's PDF previews: the first page drawn by pdftoppm
+poppler
 # gone: what this setup used to install and has replaced, removed where it's still there
 # (root/apply.sh; without its dependencies, which something else may use). A name ending in
 # "?" goes only while it's an orphaned dependency, installed for something else and needed

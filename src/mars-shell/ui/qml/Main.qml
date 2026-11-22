@@ -103,6 +103,7 @@ QtObject {
         PanelSlot { name: "session"; Session {} },
         PanelSlot { id: setupSlot; name: "setup"; Setup {} },
         PanelSlot { id: polkitSlot; name: "polkit"; Polkit {} },
+        PanelSlot { id: pickerSlot; name: "picker"; releaseMs: 0; onReleased: prompts.pickNext(); Picker {} },
         Topic {
             name: "setup"
             property bool wasUp: false
@@ -123,8 +124,18 @@ QtObject {
         },
         LockScreen {},
         Topic {
+            id: prompts
             name: "prompts"
-            onListChanged: if (list.some(p => p.kind === "auth")) polkitSlot.open([])
+            function pickNext(): void {
+                const pick = list.find(p => p.kind === "files.pick")
+                if (pick && !pickerSlot.made)
+                    pickerSlot.open([pick])
+            }
+            onListChanged: {
+                if (list.some(p => p.kind === "auth"))
+                    polkitSlot.open([])
+                pickNext()
+            }
         },
         Instantiator {
             model: Shell.dev ? 1 : 0
