@@ -75,9 +75,7 @@ Row {
             running: header.moving
             font.pixelSize: Tokens.title
             font.weight: Font.DemiBold
-            HoverHandler {
-                onHoveredChanged: if (header.tooltip !== "") hovered ? Tip.hover(parent, header.tooltip) : Tip.leave(parent)
-            }
+            TipHover { text: header.tooltip }
         }
         Marquee {
             visible: header.subtitle !== ""

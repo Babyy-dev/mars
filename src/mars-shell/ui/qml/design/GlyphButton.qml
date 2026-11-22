@@ -25,8 +25,6 @@ Nudge {
     function pop(): void { mark.pop(popFrom) }
     function settleGlyph(): void { mark.settle() }
 
-    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
-
     Rectangle {
         id: body
         width: button.width
@@ -49,10 +47,10 @@ Nudge {
             }
         }
 
-        HoverHandler {
+        TipHover {
             id: hover
+            text: button.tip
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: if (button.tip !== "") hovered ? Tip.hover(button, button.tip) : Tip.leave(button)
         }
         TapHandler {
             id: tap

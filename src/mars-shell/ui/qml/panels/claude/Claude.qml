@@ -78,7 +78,7 @@ Popover {
                     kind: "plain"
                     text: "Clear"
                     onClicked: claude.markSeen(claude.sessionList.filter(s => s.unseen).map(s => s.id))
-                    HoverHandler { onHoveredChanged: hovered ? Tip.hover(clear, "Mark the finished ones as seen") : Tip.leave(clear) }
+                    TipHover { text: "Mark the finished ones as seen" }
                 }
             }
         }
@@ -120,7 +120,7 @@ Popover {
                                 Badge {
                                     attention: true
                                     glyph: row.modelData.badge
-                                    HoverHandler { onHoveredChanged: hovered ? Tip.hover(parent, row.modelData.badge_tip ?? "") : Tip.leave(parent) }
+                                    TipHover { text: row.modelData.badge_tip ?? "" }
                                 }
                             }
                             TapHandler {

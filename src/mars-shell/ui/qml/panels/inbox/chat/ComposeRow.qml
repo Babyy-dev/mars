@@ -37,10 +37,9 @@ Row {
                                                                  ["Camera…", () => row.composer.chatView.openCamera()], ["Poll…", () => row.pollAsked()],
                                                                  ["Contact…", () => row.composer.chatView.shareContact()],
                                                                  ["Place…", () => row.placeAsked()]], "")
-        HoverHandler {
-            onHoveredChanged: hovered ? Tip.hover(attach, row.composer.mail || row.composer.chatView.inReplies ? "Attach a file (or drop it here)"
-                                                                            : "Send a photo or a file (or drop it here), one from the camera, a poll, a contact or a place")
-                                      : Tip.leave(attach)
+        TipHover {
+            text: row.composer.mail || row.composer.chatView.inReplies ? "Attach a file (or drop it here)"
+                                                                       : "Send a photo or a file (or drop it here), one from the camera, a poll, a contact or a place"
         }
     }
     MultilineField {
@@ -83,7 +82,7 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.startRecording()
-        HoverHandler { onHoveredChanged: hovered ? Tip.hover(mic, "Record a voice message") : Tip.leave(mic) }
+        TipHover { text: "Record a voice message" }
     }
     Button {
         id: send
@@ -97,11 +96,10 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.send()
-        HoverHandler {
-            onHoveredChanged: hovered ? Tip.hover(send, row.composer.mail ? "Send (Ctrl+Enter)"
-                                                       : row.composer.schedulable ? "Send (Enter). Right-click or hold to send later"
-                                                       : "Send (Enter)")
-                                      : Tip.leave(send)
+        TipHover {
+            text: row.composer.mail ? "Send (Ctrl+Enter)"
+                : row.composer.schedulable ? "Send (Enter). Right-click or hold to send later"
+                : "Send (Enter)"
         }
         TapHandler {
             enabled: row.composer.schedulable

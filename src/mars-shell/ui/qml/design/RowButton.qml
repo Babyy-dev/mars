@@ -21,6 +21,6 @@ Item {
         glyphSize: slot.danger ? Tokens.glyph : 0
         rotation: slot.turned ? 90 : 0
         onClicked: slot.clicked()
-        HoverHandler { onHoveredChanged: hovered ? Tip.hover(button, slot.tip) : Tip.leave(button) }
+        TipHover { text: slot.tip }
     }
 }

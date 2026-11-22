@@ -53,9 +53,7 @@ Row {
                 quiet: !spot.connected
                 text: crowd.firstName(spot.name)
             }
-            HoverHandler {
-                onHoveredChanged: hovered ? Tip.hover(spot, `${spot.name} · ${spot.connected ? "in the call" : (spot.modelData[2] || "invited")}${spot.modelData[3] ? " · hand raised" : ""}`) : Tip.leave(spot)
-            }
+            TipHover { text: `${spot.name} · ${spot.connected ? "in the call" : (spot.modelData[2] || "invited")}${spot.modelData[3] ? " · hand raised" : ""}` }
         }
     }
     Item {

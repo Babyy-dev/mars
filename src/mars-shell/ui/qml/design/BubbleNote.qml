@@ -58,9 +58,9 @@ Item {
             text: note.words
         }
     }
-    HoverHandler {
+    TipHover {
         id: hover
-        onHoveredChanged: hovered && note.tip !== "" ? Tip.hover(note, note.tip) : Tip.leave(note)
+        text: note.tip
     }
     TapHandler {
         id: tap

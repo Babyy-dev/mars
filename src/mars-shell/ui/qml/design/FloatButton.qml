@@ -59,10 +59,10 @@ Item {
         value: button.count
         accent: true
     }
-    HoverHandler {
+    TipHover {
         id: hover
+        text: button.tip
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: hovered && button.tip !== "" ? Tip.hover(button, button.tip) : Tip.leave(button)
     }
     TapHandler {
         gesturePolicy: TapHandler.ReleaseWithinBounds

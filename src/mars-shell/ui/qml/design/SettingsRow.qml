@@ -386,11 +386,7 @@ Item {
         }
     }
 
-    HoverHandler {
-        enabled: row.tip !== ""
-        onHoveredChanged: hovered ? Tip.hover(row, row.tip) : Tip.leave(row)
-    }
-    onTipChanged: if (tip === "") Tip.leave(row)
+    TipHover { text: row.tip; muted: mouse.pressed }
 
     MouseArea {
         id: mouse
@@ -399,7 +395,6 @@ Item {
         enabled: row.clickable || row.pickable
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onPressed: Tip.leave(row)
         onClicked: row.pickable ? row.openOptions() : row.clicked()
         z: -1
     }

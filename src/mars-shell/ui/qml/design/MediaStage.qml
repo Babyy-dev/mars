@@ -132,7 +132,7 @@ FocusScope {
                         glyphSize: Tokens.glyph
                         activeFocusOnTab: false
                         onClicked: modelData.then()
-                        HoverHandler { onHoveredChanged: hovered ? Tip.hover(action, action.modelData.tip) : Tip.leave(action) }
+                        TipHover { text: action.modelData.tip }
                     }
                 }
             }
@@ -167,10 +167,10 @@ FocusScope {
                 radius: width / 2
                 color: Qt.rgba(0, 0, 0, stage.stepGround + (hover.hovered ? Tokens.hover : 0))
                 Glyph { anchors.centerIn: parent; text: step.modelData.glyph; color: stage.ink; font.pixelSize: stage.stepGlyph }
-                HoverHandler {
+                TipHover {
                     id: hover
+                    text: step.modelData.tip ?? ""
                     cursorShape: Qt.PointingHandCursor
-                    onHoveredChanged: hovered ? Tip.hover(step, step.modelData.tip) : Tip.leave(step)
                 }
                 TapHandler {
                     gesturePolicy: TapHandler.ReleaseWithinBounds

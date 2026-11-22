@@ -28,7 +28,6 @@ Nudge {
     opacity: enabled ? 1 : Tokens.disabledAlpha
     implicitWidth: side
     implicitHeight: side + (captioned ? Tokens.roundControlCaptionGap + label.implicitHeight : 0)
-    onTipChanged: if (hover.hovered) Tip.hover(control, tip)
 
     Rectangle {
         id: disc
@@ -47,10 +46,10 @@ Nudge {
             color: control.on && control.kind === "" ? "black" : "white"
             Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
         }
-        HoverHandler {
+        TipHover {
             id: hover
+            text: control.tip
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: if (control.tip !== "") hovered ? Tip.hover(control, control.tip) : Tip.leave(control)
         }
         TapHandler {
             id: tap

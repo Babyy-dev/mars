@@ -147,9 +147,7 @@ Sheet {
                     elide: Text.ElideMiddle
                     horizontalAlignment: Text.AlignHCenter
                     text: polkit.request ? polkit.request.program : ""
-                    HoverHandler {
-                        onHoveredChanged: hovered && program.truncated ? Tip.hover(program, program.text) : Tip.leave(program)
-                    }
+                    TipHover { text: program.truncated ? program.text : "" }
                 }
                 Item { width: 1; height: Tokens.authFieldAbove }
                 Field {

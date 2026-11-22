@@ -109,10 +109,7 @@ Item {
             visible: text !== ""
             text: head.failure !== "" ? head.failure : head.chatState.typing ? head.about : (head.chatState.status_line || head.about || (head.chatState.subtitle ?? ""))
         }
-        HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: hovered ? Tip.hover(words, "Details") : Tip.leave(words)
-        }
+        TipHover { text: "Details"; cursorShape: Qt.PointingHandCursor }
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: head.detailsAsked() }
     }
 
@@ -128,7 +125,7 @@ Item {
             width: Tokens.threadHeadButton
             height: Tokens.threadHeadButton
             glyphSize: Tokens.glyph
-            HoverHandler { onHoveredChanged: hovered ? Tip.hover(headButton, headButton.tip) : Tip.leave(headButton) }
+            TipHover { text: headButton.tip }
         }
         HeadButton {
             objectName: "inbox.find"

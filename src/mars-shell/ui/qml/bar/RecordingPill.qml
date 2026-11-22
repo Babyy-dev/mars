@@ -53,11 +53,9 @@ Reveal {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.AllButtons
-                onEntered: Tip.hover(recPill, "Recording · click to stop", mouseX, mouseY)
-                onExited: Tip.leave(recPill)
-                onPressed: Tip.leave(recPill)
                 onReleased: if (containsMouse) Core.call("record.toggle")
             }
+            TipHover { text: "Recording · click to stop"; muted: recMouse.pressed }
         }
     }
 }

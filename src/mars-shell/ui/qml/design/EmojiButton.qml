@@ -23,8 +23,6 @@ Nudge {
         }
     }
 
-    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
-
     Tint {
         id: ground
         anchors.fill: parent
@@ -48,10 +46,10 @@ Nudge {
         around: ground
         cornerRadius: ground.radius
     }
-    HoverHandler {
+    TipHover {
         id: hover
+        text: button.tip
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: hovered && button.tip !== "" ? Tip.hover(button, button.tip) : Tip.leave(button)
     }
     TapHandler {
         id: tap

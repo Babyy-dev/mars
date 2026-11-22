@@ -103,7 +103,7 @@ Item {
                     side.switcherShown = false
                     menu.under(allFilter, side.allFilterChoices(), "Show in All")
                 }
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(allFilter, "Choose accounts") : Tip.leave(allFilter) }
+                TipHover { text: "Choose accounts" }
             }
             Button {
                 id: creator
@@ -122,10 +122,7 @@ Item {
                     side.switcherShown = false
                     side.offerCreates()
                 }
-                HoverHandler {
-                    onHoveredChanged: hovered ? Tip.hover(creator, creator.creates.length === 1 ? side.createTip(creator.creates[0]) : "New")
-                                              : Tip.leave(creator)
-                }
+                TipHover { text: creator.creates.length === 1 ? side.createTip(creator.creates[0]) : "New" }
             }
         }
         Field {

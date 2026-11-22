@@ -36,8 +36,5 @@ Item {
         smooth: true
         mipmap: true
     }
-    HoverHandler {
-        enabled: statusEmoji.tip !== ""
-        onHoveredChanged: hovered ? Tip.hover(statusEmoji, statusEmoji.tip) : Tip.leave(statusEmoji)
-    }
+    TipHover { text: statusEmoji.tip }
 }

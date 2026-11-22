@@ -48,10 +48,10 @@ Nudge {
             text: face.person.me ? "You" : (face.person.short ?? face.person.name ?? "")
         }
     }
-    HoverHandler {
+    TipHover {
         id: hover
+        text: face.person.tooltip ?? ""
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: hovered ? Tip.hover(face, face.person.tooltip ?? "") : Tip.leave(face)
     }
     TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: face.clicked() }
 }

@@ -62,11 +62,11 @@ Nudge {
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
-        HoverHandler {
+        TipHover {
             id: hover
             enabled: pill.enabledPill
+            text: pill.tip
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: if (pill.tip !== "") hovered ? Tip.hover(pill, pill.tip) : Tip.leave(pill)
         }
         TapHandler { id: tap; enabled: pill.enabledPill; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: pill.clicked() }
         TapHandler { enabled: pill.enabledPill; acceptedButtons: Qt.RightButton; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: pill.secondaryClicked() }

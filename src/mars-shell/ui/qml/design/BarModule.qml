@@ -22,7 +22,6 @@ Item {
     property var middleClick: null
     property var rightClick: null
     property var wheelStep: null
-    property var tipText: null
     property bool iconShown: visible
 
     signal entered()
@@ -96,16 +95,8 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         cursorShape: module.leftClick || module.middleClick || module.rightClick ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onEntered: {
-            module.entered()
-            module.showTip(mouseX, mouseY)
-        }
-        onPositionChanged: if (Tip.owner === module) Tip.pointer = Qt.point(mouseX, mouseY)
-        onExited: {
-            Tip.leave(module)
-            module.exited()
-        }
-        onPressed: Tip.leave(module)
+        onEntered: module.entered()
+        onExited: module.exited()
         onReleased: mouse => {
             if (!containsMouse)
                 return
@@ -116,9 +107,5 @@ Item {
         }
     }
 
-    function showTip(px: real, py: real): void {
-        const t = tipText ? tipText() : tooltip
-        Tip.hover(module, t, px, py)
-    }
-    onTooltipChanged: if (Tip.owner === module) showTip(Tip.pointer.x, Tip.pointer.y)
+    TipHover { text: module.tooltip; muted: mouse.pressed }
 }

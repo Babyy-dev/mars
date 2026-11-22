@@ -7,7 +7,6 @@ Flow {
     property var reactions: []
     property bool answerable: true
     property var who: ({})
-    property Item hoveredPill: null
     signal picked(string emoji)
     signal whoWanted()
 
@@ -16,7 +15,6 @@ Flow {
         const act = pill.mine ? "Take yours back" : `React ${pill.modelData.emoji}`
         return named !== "" ? `${named}\n${act}` : act
     }
-    onWhoChanged: if (hoveredPill) Tip.hover(hoveredPill, tipOf(hoveredPill))
 
     readonly property real padX: 7
     readonly property real padY: 1
@@ -71,19 +69,12 @@ Flow {
                     color: pill.mine ? Theme.fg : Theme.alpha(Theme.fg, pills.wordsAlpha)
                 }
             }
-            HoverHandler {
+            TipHover {
                 id: hover
                 enabled: pills.answerable
+                text: pills.tipOf(pill)
                 cursorShape: Qt.PointingHandCursor
-                onHoveredChanged: {
-                    pills.hoveredPill = hovered ? pill : null
-                    if (!hovered) {
-                        Tip.leave(pill)
-                        return
-                    }
-                    Tip.hover(pill, pills.tipOf(pill))
-                    pills.whoWanted()
-                }
+                onHoveredChanged: if (hovered) pills.whoWanted()
             }
             TapHandler {
                 enabled: pills.answerable

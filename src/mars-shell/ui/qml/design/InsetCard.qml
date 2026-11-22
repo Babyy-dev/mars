@@ -41,10 +41,10 @@ Item {
         width: card.width - 2 * card.pad
         height: card.height - 2 * card.pad
     }
-    HoverHandler {
+    TipHover {
         id: hover
+        text: card.tip
         cursorShape: card.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onHoveredChanged: hovered && card.tip !== "" ? Tip.hover(card, card.tip) : Tip.leave(card)
     }
     TapHandler {
         enabled: card.clickable

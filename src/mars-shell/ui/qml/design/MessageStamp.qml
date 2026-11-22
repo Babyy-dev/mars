@@ -15,9 +15,9 @@ Txt {
     num: true
     text: tick !== "" ? `${at} ${tick}` : at
     color: ticks === "read" ? Theme.accent : ticks === "failed" ? Theme.red : Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
-    HoverHandler {
+    TipHover {
         id: hover
         enabled: stamp.ticks === "failed"
-        onHoveredChanged: hovered ? Tip.hover(stamp, "Not sent") : Tip.leave(stamp)
+        text: "Not sent"
     }
 }

@@ -28,7 +28,6 @@ Nudge {
                 tile.clicked()
         }
     }
-    onActiveFocusChanged: if (!usable) activeFocus ? Tip.hover(tile, blocked) : Tip.leave(tile)
     readonly property real minSide: 64
     readonly property real padX: 10
     implicitWidth: Math.max(minSide, col.implicitWidth + 2 * padX)
@@ -69,10 +68,11 @@ Nudge {
                 color: tile.chosen ? Theme.bg : Theme.fg
             }
         }
-        HoverHandler {
+        TipHover {
             id: hover
+            text: tile.shownTip
+            pinned: !tile.usable && tile.activeFocus
             cursorShape: tile.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onHoveredChanged: if (tile.shownTip !== "") hovered ? Tip.hover(tile, tile.shownTip) : Tip.leave(tile)
         }
         TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (tile.usable) tile.clicked() }
     }

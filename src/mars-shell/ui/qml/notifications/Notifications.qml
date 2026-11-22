@@ -85,9 +85,7 @@ Popover {
                     text: "Do Not Disturb"
                     active: center.dnd
                     onClicked: center.setDnd(!center.dnd)
-                    HoverHandler {
-                        onHoveredChanged: hovered && center.dnd ? Tip.hover(dndButton, "On: new ones arrive here quietly") : Tip.leave(dndButton)
-                    }
+                    TipHover { text: center.dnd ? "On: new ones arrive here quietly" : "" }
                 }
             }
         }

@@ -100,7 +100,7 @@ Column {
             glyph: Tokens.glyphClose
             activeFocusOnTab: false
             onClicked: find.close()
-            HoverHandler { onHoveredChanged: hovered ? Tip.hover(close, "Close (Escape)") : Tip.leave(close) }
+            TipHover { text: "Close (Escape)" }
         }
     }
     ScrollBox {

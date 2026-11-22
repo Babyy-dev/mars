@@ -34,8 +34,6 @@ Nudge {
         }
     }
 
-    onTipChanged: if (hover.hovered) Tip.hover(button, tip)
-
     Rectangle {
         id: disc
         visible: button.shown
@@ -70,10 +68,10 @@ Nudge {
             }
         }
 
-        HoverHandler {
+        TipHover {
             id: hover
+            text: button.tip
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: hovered ? Tip.hover(button, button.tip) : Tip.leave(button)
         }
         TapHandler {
             id: tap

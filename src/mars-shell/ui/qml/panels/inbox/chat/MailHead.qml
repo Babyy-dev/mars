@@ -61,7 +61,7 @@ Item {
                 role: "sub"
                 text: head.beside
                 elide: head.open ? Text.ElideMiddle : Text.ElideRight
-                HoverHandler { onHoveredChanged: hovered && besideText.truncated && head.open ? Tip.hover(besideText, head.address) : Tip.leave(besideText) }
+                TipHover { text: besideText.truncated && head.open ? head.address : "" }
             }
         }
         Txt {
@@ -71,7 +71,7 @@ Item {
             role: "sub"
             text: head.recipients
             elide: Text.ElideRight
-            HoverHandler { onHoveredChanged: hovered && recipientsText.truncated ? Tip.hover(recipientsText, head.recipients) : Tip.leave(recipientsText) }
+            TipHover { text: recipientsText.truncated ? head.recipients : "" }
         }
     }
 
@@ -98,7 +98,7 @@ Item {
                 num: true
                 text: head.files
             }
-            HoverHandler { onHoveredChanged: hovered ? Tip.hover(filesMark, head.files === 1 ? "1 attachment" : `${head.files} attachments`) : Tip.leave(filesMark) }
+            TipHover { text: head.files === 1 ? "1 attachment" : `${head.files} attachments` }
         }
         Txt {
             anchors.verticalCenter: parent.verticalCenter
@@ -117,7 +117,7 @@ Item {
                 glyphColor: head.starred ? Theme.accent : "transparent"
                 activeFocusOnTab: false
                 onClicked: head.chatView.act("star", { message: head.message.id, starred: !head.starred })
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(starButton, head.starred ? "Unstar" : "Star") : Tip.leave(starButton) }
+                TipHover { text: head.starred ? "Unstar" : "Star" }
             }
         }
         Row {
@@ -130,7 +130,7 @@ Item {
                 glyph: Tokens.glyphOutward
                 activeFocusOnTab: false
                 onClicked: head.chatView.openOriginal(head.message)
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(originalButton, "Open the original in the browser") : Tip.leave(originalButton) }
+                TipHover { text: "Open the original in the browser" }
             }
             Button {
                 id: moreButton
@@ -138,7 +138,7 @@ Item {
                 glyph: Tokens.glyphMore
                 activeFocusOnTab: false
                 onClicked: head.menuAsked(moreButton)
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(moreButton, "More") : Tip.leave(moreButton) }
+                TipHover { text: "More" }
             }
         }
     }

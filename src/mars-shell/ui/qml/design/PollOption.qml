@@ -74,11 +74,11 @@ Item {
             color: Theme.accent
         }
     }
-    HoverHandler {
+    TipHover {
         id: hover
         enabled: option.answerable
+        text: option.voters
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: hovered && option.voters !== "" ? Tip.hover(option, option.voters) : Tip.leave(option)
     }
     TapHandler {
         enabled: option.answerable

@@ -68,10 +68,10 @@ Row {
             color: Theme.fg
             font.pixelSize: reactions.plusSize
         }
-        HoverHandler {
+        TipHover {
             id: plusHover
+            text: "Any emoji"
             cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: hovered ? Tip.hover(plus, "Any emoji") : Tip.leave(plus)
         }
         TapHandler {
             id: plusTap

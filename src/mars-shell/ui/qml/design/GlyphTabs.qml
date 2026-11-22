@@ -52,10 +52,10 @@ Item {
                         renderType: Text.NativeRendering
                     }
                 }
-                HoverHandler {
+                TipHover {
                     id: hover
+                    text: tab.modelData.tip ?? ""
                     cursorShape: Qt.PointingHandCursor
-                    onHoveredChanged: hovered ? Tip.hover(tab, tab.modelData.tip) : Tip.leave(tab)
                 }
                 TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tabs.picked(tab.modelData.key) }
             }

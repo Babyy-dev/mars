@@ -72,9 +72,9 @@ Item {
             color: Theme.accent
         }
     }
-    HoverHandler {
+    TipHover {
         id: hover
-        onHoveredChanged: hovered ? Tip.hover(strip, "Open the replies") : Tip.leave(strip)
+        text: "Open the replies"
     }
     TapHandler {
         id: tap

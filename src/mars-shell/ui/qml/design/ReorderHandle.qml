@@ -72,6 +72,6 @@ Item {
         index: handle.index
         count: handle.count
         spans: handle.spans
-        onContainsMouseChanged: containsMouse && !pressed ? Tip.hover(handle, handle.tip) : Tip.leave(handle)
     }
+    TipHover { text: handle.tip; muted: grip.pressed }
 }

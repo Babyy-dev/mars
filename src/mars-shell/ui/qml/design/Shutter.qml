@@ -51,10 +51,10 @@ Nudge {
         opacity: Tokens.unit(shutter.stopped)
         scale: Tokens.shutterStopFrom + (1 - Tokens.shutterStopFrom) * shutter.stopped
     }
-    HoverHandler {
+    TipHover {
         id: hover
+        text: shutter.tip
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: if (shutter.tip !== "") hovered ? Tip.hover(shutter, shutter.tip) : Tip.leave(shutter)
     }
     TapHandler {
         id: tap

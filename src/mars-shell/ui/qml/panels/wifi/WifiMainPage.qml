@@ -69,7 +69,7 @@ Page {
                     kind: "icon"
                     glyph: Tokens.glyphRefresh
                     onClicked: Core.call("wifi.scan", {}, page.panel.reply("scan"))
-                    HoverHandler { onHoveredChanged: hovered ? Tip.hover(parent, "Scan again") : Tip.leave(parent) }
+                    TipHover { text: "Scan again" }
                 }
             }
         }

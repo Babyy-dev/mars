@@ -106,10 +106,7 @@ Item {
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.repliesOffered ? messageRow.chatView.openReplies(messageRow.message)
                                                               : messageRow.chatView.reply(messageRow.message)
-                HoverHandler {
-                    onHoveredChanged: hovered ? Tip.hover(replyButton, messageRow.chatView.repliesOffered ? "Reply in thread" : "Reply")
-                                              : Tip.leave(replyButton)
-                }
+                TipHover { text: messageRow.chatView.repliesOffered ? "Reply in thread" : "Reply" }
             }
             Button {
                 id: reactButton
@@ -118,7 +115,7 @@ Item {
                 glyph: Tokens.glyphReact
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.messageMenu.react(messageRow.message, messageRow, messageContent)
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(reactButton, "React") : Tip.leave(reactButton) }
+                TipHover { text: "React" }
             }
             Button {
                 id: moreButton
@@ -126,7 +123,7 @@ Item {
                 glyph: Tokens.glyphMore
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.messageMenu.openUnder(messageRow.message, messageRow, moreButton)
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(moreButton, "More") : Tip.leave(moreButton) }
+                TipHover { text: "More" }
             }
         }
     }

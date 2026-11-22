@@ -18,8 +18,6 @@ Rectangle {
     signal clicked()
     signal secondaryClicked()
 
-    onTipChanged: if (hover.hovered && tip !== "") Tip.hover(badge, tip)
-
     width: side
     height: width
     radius: width / 2
@@ -45,13 +43,13 @@ Rectangle {
         text: badge.label
         role: "strong"
         size: Tokens.secondary
-        color: badge.on ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
+        color: badge.tone === "on" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
     }
-    HoverHandler {
+    TipHover {
         id: hover
         enabled: badge.clickable
+        text: badge.tip
         cursorShape: Qt.PointingHandCursor
-        onHoveredChanged: if (badge.tip !== "") hovered ? Tip.hover(badge, badge.tip) : Tip.leave(badge)
     }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; onTapped: badge.clicked() }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; acceptedButtons: Qt.RightButton; onTapped: badge.secondaryClicked() }
