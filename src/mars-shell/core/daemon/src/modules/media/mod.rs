@@ -207,6 +207,7 @@ impl Watcher {
         let cache = cache_dir();
         let covers = Covers::new(cache.clone(), ctx.opts.profile);
         let prefs = Prefs::load(&ctx.hub, prefs_file()).await;
+        let streams = Streams::new(ctx.hub.clone());
         Ok(Watcher {
             ctx,
             conn,
@@ -224,7 +225,7 @@ impl Watcher {
             answers_rx,
             last_skip: None,
             wave: Wave::default(),
-            streams: Streams::default(),
+            streams,
             pids: EndpointPids::default(),
             peek: None,
             covers,

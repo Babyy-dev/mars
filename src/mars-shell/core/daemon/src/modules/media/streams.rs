@@ -1,21 +1,11 @@
-use std::future::{self, Future};
-use std::io;
+use std::future;
 use std::mem;
-use std::pin::Pin;
-use std::process::Output;
-use std::time::Duration;
 
 use serde_json::Value;
-use tokio::io::BufReader;
-use tokio::process::{Child, ChildStdout};
-use tokio::time::Instant;
 
-use super::child;
-use crate::util::lines::read_line;
-use crate::util::{py, sleep_until};
+use crate::hub::{Follower, Hub};
 
-const SETTLE: Duration = Duration::from_millis(120);
-const STREAM_EVENT: &str = "sink-input";
+const AUDIO_STREAMS: &str = "audio.streams";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Stream {
@@ -24,185 +14,200 @@ pub(super) struct Stream {
     pub name: String,
 }
 
-fn number(value: &Value) -> Option<Result<i64, ()>> {
-    match value {
-        Value::Null => None,
-        Value::String(s) if s.is_empty() => None,
-        Value::String(s) => Some(py::int(s).ok_or(())),
-        Value::Number(n) => n.as_i64().filter(|n| *n != 0).map(Ok),
-        _ => Some(Err(())),
-    }
-}
-
-fn stream_of(input: &Value) -> Option<Stream> {
-    if input.get("corked").is_some_and(py::truthy) {
-        return None;
-    }
-    let props = &input["properties"];
-    let pid = number(&props["application.process.id"])
-        .unwrap_or(Ok(0))
-        .ok()?;
-    let serial = number(&props["object.serial"])
-        .or_else(|| number(&input["index"]))
-        .unwrap_or(Ok(0))
-        .ok()?;
-    let pid = u32::try_from(pid).ok().filter(|pid| *pid != 0)?;
-    let name = props["media.name"].as_str().unwrap_or("").to_string();
-    Some(Stream { serial, pid, name })
+fn stream_of(row: &Value) -> Option<Stream> {
+    let pid = row["pid"]
+        .as_u64()
+        .and_then(|pid| u32::try_from(pid).ok())
+        .filter(|pid| *pid != 0)?;
+    Some(Stream {
+        serial: row["serial"].as_i64().unwrap_or_default(),
+        pid,
+        name: row["detail"].as_str().unwrap_or_default().to_string(),
+    })
 }
 
 #[must_use]
-pub(super) fn parsed(listing: &[u8]) -> Option<Vec<Stream>> {
-    let inputs: Vec<Value> = serde_json::from_slice(listing).ok()?;
-    Some(inputs.iter().filter_map(stream_of).collect())
+pub(super) fn playing(rows: Option<&Value>) -> Vec<Stream> {
+    rows.and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(stream_of).collect())
+        .unwrap_or_default()
 }
 
-type Listing = Pin<Box<dyn Future<Output = io::Result<Output>> + Send>>;
-
-fn listing() -> io::Result<Listing> {
-    let process = child::helper("pactl")
-        .args(["-f", "json", "list", "sink-inputs"])
-        .spawn()?;
-    Ok(Box::pin(process.wait_with_output()))
-}
-
-struct Events {
-    reader: Option<BufReader<ChildStdout>>,
-    line: Vec<u8>,
-}
-
-impl Events {
-    async fn next_about_streams(&mut self) -> bool {
-        let Some(reader) = &mut self.reader else {
-            return future::pending().await;
-        };
-        let Ok(true) = read_line(reader, &mut self.line).await else {
-            self.reader = None;
-            return false;
-        };
-        let event = String::from_utf8_lossy(&self.line).contains(STREAM_EVENT);
-        self.line.clear();
-        event
-    }
-}
-
-#[derive(Default)]
-struct Lister {
-    running: Option<Listing>,
-    again: bool,
-}
-
-impl Lister {
-    fn list(&mut self) {
-        if self.running.is_some() {
-            self.again = true;
-            return;
-        }
-        match listing() {
-            Ok(listing) => self.running = Some(listing),
-            Err(e) => log::info!("media: listing the audio streams: {e}"),
-        }
-    }
-
-    async fn listed(&mut self) -> Option<Vec<Stream>> {
-        let Some(listing) = &mut self.running else {
-            return future::pending().await;
-        };
-        let output = listing.await;
-        self.running = None;
-        if mem::take(&mut self.again) {
-            self.list();
-        }
-        match output {
-            Ok(output) => parsed(&output.stdout),
-            Err(e) => {
-                log::info!("media: listing the audio streams: {e}");
-                None
-            }
-        }
-    }
-}
-
-struct Watch {
-    _process: Child,
-    events: Events,
-    settle_at: Option<Instant>,
-    lister: Lister,
-}
-
-impl Watch {
-    fn start() -> io::Result<Watch> {
-        let mut process = child::helper("pactl").arg("subscribe").spawn()?;
-        let events = Events {
-            reader: process.stdout.take().map(BufReader::new),
-            line: Vec::new(),
-        };
-        let mut lister = Lister::default();
-        lister.list();
-        Ok(Watch {
-            _process: process,
-            events,
-            settle_at: None,
-            lister,
-        })
-    }
-
-    async fn changed_items(&mut self) -> Vec<Stream> {
-        loop {
-            tokio::select! {
-                about_streams = self.events.next_about_streams() => {
-                    if about_streams {
-                        self.settle_at.get_or_insert_with(|| Instant::now() + SETTLE);
-                    }
-                }
-                () = sleep_until(self.settle_at) => {
-                    self.settle_at = None;
-                    self.lister.list();
-                }
-                listed = self.lister.listed() => {
-                    if let Some(items) = listed {
-                        return items;
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[derive(Default)]
 pub(super) struct Streams {
-    watch: Option<Watch>,
+    hub: Hub,
+    follower: Option<Follower>,
     pub items: Vec<Stream>,
 }
 
 impl Streams {
-    pub(super) fn follow(&mut self, wanted: bool) -> bool {
-        match (&self.watch, wanted) {
+    pub(super) fn new(hub: Hub) -> Streams {
+        Streams {
+            hub,
+            follower: None,
+            items: Vec::new(),
+        }
+    }
+
+    pub(super) fn follow(&mut self, wanted: bool) {
+        match (&self.follower, wanted) {
             (None, true) => {
-                match Watch::start() {
-                    Ok(watch) => self.watch = Some(watch),
-                    Err(e) => log::info!("media: no hidden sources, pactl didn't start: {e}"),
-                }
-                false
+                self.follower = Some(self.hub.follow(&[AUDIO_STREAMS]));
+                self.items = playing(self.hub.get(AUDIO_STREAMS).as_ref());
             }
             (Some(_), false) => {
-                self.watch = None;
-                !mem::take(&mut self.items).is_empty()
+                self.follower = None;
+                mem::take(&mut self.items);
             }
-            _ => false,
+            _ => {}
         }
     }
 
     pub(super) async fn changed(&mut self) {
-        let Some(watch) = &mut self.watch else {
+        let Some(follower) = &mut self.follower else {
             return future::pending().await;
         };
         loop {
-            let items = watch.changed_items().await;
+            follower.changed_topics().await;
+            let items = playing(self.hub.get(AUDIO_STREAMS).as_ref());
             if items != self.items {
                 self.items = items;
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeSet, HashMap};
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use mars_core_proto::Kind;
+    use serde_json::json;
+    use tokio::time::timeout;
+
+    use super::super::hidden::{self, Endpoint};
+    use super::*;
+    use crate::module::{BoxFuture, Ctx, Module};
+    use crate::options::{Options, Profile};
+
+    struct FakeAudio;
+
+    impl Module for FakeAudio {
+        fn id(&self) -> &'static str {
+            "audio"
+        }
+
+        fn topics(&self) -> Vec<(String, Kind)> {
+            vec![(AUDIO_STREAMS.into(), Kind::List)]
+        }
+
+        fn run(&self, _ctx: Ctx) -> BoxFuture {
+            Box::pin(future::pending())
+        }
+    }
+
+    fn hub() -> Hub {
+        let hub = Hub::new(&Options {
+            profile: Profile::Test,
+            dir: PathBuf::new(),
+            socket: PathBuf::new(),
+            front: PathBuf::new(),
+            pidfile: PathBuf::new(),
+            observe: false,
+            allow: BTreeSet::new(),
+            modules: None,
+            die_with_parent: false,
+            stall_check: Duration::from_secs(1),
+        });
+        let audio: Arc<dyn Module> = Arc::new(FakeAudio);
+        hub.declare_module(&audio);
+        hub
+    }
+
+    fn firefox() -> Endpoint {
+        Endpoint {
+            instance: "firefox.instance_1_2".into(),
+            identity: "Firefox".into(),
+            pid: Some(41),
+            showable: true,
+            title: "Despacito".into(),
+            playing: true,
+        }
+    }
+
+    fn tab(serial: i64, name: &str) -> Value {
+        json!({"id": serial.to_string(), "serial": serial, "pid": 42, "detail": name})
+    }
+
+    fn hidden_titles(streams: &Streams) -> Vec<(String, String)> {
+        let parents = HashMap::from([(42_u32, 41_u32)]);
+        hidden::hidden(&[firefox()], &streams.items, |pid| {
+            parents.get(&pid).copied()
+        })
+        .into_iter()
+        .map(|source| (source.key, source.title))
+        .collect()
+    }
+
+    #[tokio::test]
+    async fn a_browsers_other_tabs_are_hidden_sources_to_peek_at() {
+        let hub = hub();
+        hub.set_list(
+            AUDIO_STREAMS,
+            vec![
+                tab(5, "Despacito - YouTube"),
+                tab(9, "(3) Lo-fi beats - YouTube"),
+            ],
+        );
+        let mut streams = Streams::new(hub.clone());
+        streams.follow(true);
+        assert_eq!(
+            hidden_titles(&streams),
+            [("stream:9".to_string(), "Lo-fi beats".to_string())],
+            "the tab the player shows is not a hidden source"
+        );
+
+        hub.set_list(
+            AUDIO_STREAMS,
+            vec![
+                tab(5, "Despacito - YouTube"),
+                tab(9, "(3) Lo-fi beats - YouTube"),
+                tab(12, "Podcast - YouTube"),
+            ],
+        );
+        timeout(Duration::from_secs(2), streams.changed())
+            .await
+            .expect("a new stream row wakes the module");
+        assert_eq!(hidden_titles(&streams).len(), 2);
+
+        hub.set_list(AUDIO_STREAMS, vec![tab(5, "Despacito - YouTube")]);
+        timeout(Duration::from_secs(2), streams.changed())
+            .await
+            .expect("a gone stream wakes the module");
+        assert!(hidden_titles(&streams).is_empty());
+
+        streams.follow(false);
+        assert!(streams.items.is_empty(), "nothing is kept while hidden");
+    }
+
+    #[test]
+    fn only_streams_with_a_process_are_kept() {
+        let rows = json!([
+            {"pid": 41, "serial": 9, "detail": "Lo-fi beats - YouTube"},
+            {"pid": null, "serial": 10, "detail": "System sound"},
+            {"pid": 0, "serial": 11, "detail": "Nobody's"},
+        ]);
+        assert_eq!(
+            playing(Some(&rows)),
+            [Stream {
+                serial: 9,
+                pid: 41,
+                name: "Lo-fi beats - YouTube".into()
+            }]
+        );
+        assert!(playing(None).is_empty());
     }
 }

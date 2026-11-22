@@ -183,6 +183,7 @@ pub(super) fn streams(items: &[Endpoint], icons: &dyn Fn(&Endpoint) -> Vec<Strin
             json!({"id": e.id.to_string(), "node": e.id, "label": e.label, "title": title,
                    "detail": detail, "icons": icons(e), "glyph": device_glyph("app"),
                    "volume": e.volume, "muted": e.muted, "value": value, "pid": e.pid,
+                   "serial": e.serial,
                    "running": true, "balance": e.balance, "target": e.target})
         })
         .collect()

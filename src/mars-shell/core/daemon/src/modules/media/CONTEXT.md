@@ -14,7 +14,7 @@ looks the song up again when its lookup found nothing (lock.py retry_lyrics: off
 first ask); a miss is cached a day, so it stays missing then. Not built: auto-sync (pw-record
 and the dictation daemon); a live HTTP client for the lyrics.
 
-Helper programs (cava, pactl, curl) start through `child::helper`: stdin and stderr on
+Helper programs (cava, curl) start through `child::helper`: stdin and stderr on
 /dev/null, killed when dropped, and a parent-death signal, so none outlives core.
 
 ## The wave (wave.rs)
@@ -32,8 +32,10 @@ that fails or ends isn't started again until the wave is next not wanted.
 
 players.py `hidden()`: an app can play several sources behind one MPRIS endpoint (a browser's
 tabs); each has its own output stream, named after what it plays. While the panel shows,
-`pactl subscribe` runs and `pactl -f json list sink-inputs` is asked 120 ms after a burst of
-sink-input events (streams.py); running (not corked) streams with a pid are kept. Streams pair
+media follows the audio module's `audio.streams` topic (PipeWire's own registry: running app
+streams, already event-driven); rows with a pid are kept, `detail` is the stream's media name and
+`serial` its `object.serial`. streams.py ran `pactl` for this; a second reader could disagree with
+the Sound panel. Streams pair
 with endpoints by process: GetConnectionUnixProcessID of the endpoint's bus name (a failure is
 asked again after 30 s), and a stream's pid or one of its ancestors up to 16 steps
 (`/proc/PID/stat`; Chromium plays from a helper process). /proc is read inline, as the

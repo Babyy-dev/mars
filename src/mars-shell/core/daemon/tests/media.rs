@@ -75,15 +75,6 @@ impl FakeBin {
                 "echo $$ > {shown}/cava.pid\nwhile :; do echo '500;250;0;1000;1200;'; sleep 0.05; done\n"
             ),
         );
-        common::logging_script(
-            &dir,
-            "pactl",
-            &format!(
-                "case \"$1\" in\n subscribe) exec tail -n +1 -f {shown}/pactl-events ;;\n -f) cat {shown}/sink-inputs.json ;;\nesac\n"
-            ),
-        );
-        fs::write(dir.join("pactl-events"), "").unwrap();
-        fs::write(dir.join("sink-inputs.json"), "[]").unwrap();
         FakeBin { dir }
     }
 
@@ -97,15 +88,6 @@ impl FakeBin {
 
     fn calls(&self) -> Vec<String> {
         common::calls(&self.dir)
-    }
-
-    fn set_streams(&self, streams: &Value) {
-        fs::write(self.dir.join("sink-inputs.json"), streams.to_string()).unwrap();
-        let mut events = fs::OpenOptions::new()
-            .append(true)
-            .open(self.dir.join("pactl-events"))
-            .unwrap();
-        writeln!(events, "Event 'change' on sink-input #1").unwrap();
     }
 }
 
@@ -516,93 +498,6 @@ fn the_wave_follows_the_panel_while_the_track_plays() {
     assert_eq!(cava_runs(&bin), 2);
     act(&mut ui, "ui.shown", json!({"surfaces": []}));
     silence_after(&mut listener);
-    drop(core);
-    drop(player);
-    drop(rt);
-}
-
-fn tabs(core: &Core) -> Vec<Value> {
-    snap(&core.socket(), "media.players")
-        .as_array()
-        .unwrap()
-        .clone()
-}
-
-fn sink_input(serial: u32, name: &str, corked: bool) -> Value {
-    json!({"index": serial, "corked": corked, "properties": {
-        "application.process.id": process::id().to_string(),
-        "object.serial": serial.to_string(),
-        "media.name": name,
-    }})
-}
-
-fn peeking_shows_the_source(core: &Core, ui: &mut Client) {
-    act(ui, "media.pick", json!({"player": "stream:9"}));
-    let peeked = now(core);
-    assert_eq!(
-        (
-            &peeked["hidden"],
-            &peeked["title"],
-            &peeked["subtitle"],
-            &peeked["can"]["play"]
-        ),
-        (
-            &json!(true),
-            &json!("Lo-fi beats"),
-            &json!("Firefox"),
-            &json!(false)
-        )
-    );
-    assert_eq!(
-        peeked["bar_label"], "Despacito · Luis Fonsi",
-        "the bar stays on the player"
-    );
-    assert_eq!(tabs(core)[1]["active"], true);
-    let gone = ui
-        .call("media.pick", json!({"player": "stream:77"}))
-        .unwrap();
-    assert_eq!(gone.unwrap_err().code, "not_found");
-}
-
-#[test]
-fn a_browsers_other_tabs_are_hidden_sources_to_peek_at() {
-    let bus = Bus::start(BusKind::Session);
-    let rt = runtime();
-    let player = rt.block_on(Fake::start(
-        &bus.address,
-        "firefox.instance_1_2",
-        "Mozilla Firefox",
-        playing(meta("Despacito", "Luis Fonsi", DESPACITO_URL, DESPACITO_US)),
-    ));
-    let bin = FakeBin::new();
-    bin.set_streams(&json!([
-        sink_input(5, "Despacito - YouTube", false),
-        sink_input(9, "(3) Lo-fi beats - YouTube", false),
-        sink_input(11, "Paused tab - YouTube", true),
-    ]));
-    let core = media_core(&bus, &bin);
-    eventually(LONG_WAIT, || now(&core)["player"] == "firefox.instance_1_2");
-    assert!(bin.calls().is_empty(), "pactl waits for the panel");
-
-    let mut ui = panel_shown(&core, &["media"]);
-    eventually(LONG_WAIT, || tabs(&core).len() == 2);
-    assert_eq!(
-        tabs(&core)[1],
-        json!({"id": "stream:9", "identity": "Firefox", "title": "Lo-fi beats", "tab": "Lo-fi beats",
-               "active": false, "hidden_of": "firefox.instance_1_2"})
-    );
-
-    peeking_shows_the_source(&core, &mut ui);
-
-    bin.set_streams(&json!([sink_input(5, "Despacito - YouTube", false)]));
-    eventually(LONG_WAIT, || tabs(&core).len() == 1);
-    assert_eq!(now(&core)["hidden"], false);
-    let calls = bin.calls();
-    assert!(calls.contains(&"pactl subscribe".to_string()), "{calls:?}");
-    assert!(
-        calls.contains(&"pactl -f json list sink-inputs".to_string()),
-        "{calls:?}"
-    );
     drop(core);
     drop(player);
     drop(rt);

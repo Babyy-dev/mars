@@ -252,12 +252,12 @@ and aren't faked: the test core has no system bus of the test's.
 The fake players (`common::mpris`) log PlayPause, Next, Previous and SetPosition. The scenario
 test runs `media` and `osd` acting, after the lyrics have loaded from the replayed answers;
 picking another player and back starts the lyrics lookup again, so the shift waits for them.
-Every media core has fake `cava` (writes its pid, prints one fixed frame every 50 ms) and fake
-`pactl` (`subscribe` follows an events file, `list` prints a JSON file the test writes) first on
-PATH, so the real ones never run once a test shows the panel. The cover test serves an image
+Every media core has a fake `cava` (writes its pid, prints one fixed frame every 50 ms) first on
+PATH, so the real one never runs once a test shows the panel. Hidden sources come from
+`audio.streams`, which needs a running app stream; a private `pipewire` without a session
+manager gives its nodes no ports, so they never run, and no test covers them end to end yet. The cover test serves an image
 from `goldens/media_panel.jsonl` on a local HTTP server (404 for `maxresdefault.jpg`) and lets
-the core fetch from it with `MARS_CORE_COVER_URLS`; curl is the real one. Stream pids are the
-test process's own, which is also the fake endpoints' D-Bus peer.
+the core fetch from it with `MARS_CORE_COVER_URLS`; curl is the real one.
 
 ## notify.rs
 

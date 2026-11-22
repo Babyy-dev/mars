@@ -71,6 +71,7 @@ pub(super) struct Endpoint {
     pub app_id: String,
     pub offered: bool,
     pub pid: Option<i64>,
+    pub serial: Option<u64>,
     pub balance: f64,
     pub target: Option<String>,
 }
@@ -382,6 +383,7 @@ fn endpoint(kind: Kind, id: u32, p: &Dict, dev: Option<&DeviceIn>) -> Endpoint {
         app_id: String::new(),
         offered: true,
         pid: None,
+        serial: None,
         balance: 0.0,
         target: None,
     };
@@ -398,6 +400,7 @@ fn endpoint(kind: Kind, id: u32, p: &Dict, dev: Option<&DeviceIn>) -> Endpoint {
         ])
         .to_string();
         e.pid = p.get("application.process.id").and_then(|s| s.parse().ok());
+        e.serial = p.get("object.serial").and_then(|s| s.parse().ok());
     }
     let linking_devices =
         kind.is_app() && prop(p, "application.process.binary") == LINK_DAEMON_BINARY;
