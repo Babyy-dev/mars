@@ -47,7 +47,7 @@ ScrollBox {
                 spacing: Tokens.pad
                 Avatar {
                     anchors.verticalCenter: parent.verticalCenter
-                    size: Tokens.suggestionFace
+                    size: Tokens.faceS
                     name: entry.modelData.face ?? entry.modelData.title
                 }
                 Txt {

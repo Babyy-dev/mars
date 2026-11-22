@@ -190,3 +190,9 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
   caller yet (reactions.py `pick_emoji`).
 - Status: the composer's photo or video comes from `inbox.pick_file`.
 - Initials of names in scripts without case (CJK) show "#": QML's regex has no `\p{L}`.
+
+## Shared pieces (round two)
+
+- `InboxPage` is the skeleton for full-pane inbox pages (Starred, Browse, New channel, New mail): it owns the title, an optional `trailing` button, the `verb`/`args` loader (`rows`, `loading`, `failed`, `load()`), and the EmptyState looks for loading, failed and empty. Content goes in its default slot, laid out below the title; `stateY` places the state under any fixed header such as a search field.
+- `chat/MessageMedia` decides which file shows a media message: `file` (poster for a video, else the media, else the poster), `still` (`file`, then `thumb`), plus `film`, `sticker`, `shown`. Bubbles, the viewer, the strip, link cards and status posts all read it.
+- Avatar sizes are the ladder `Tokens.faceS/M/L/XL/XXL` (28/36/44/72/96); the named tokens alias it.

@@ -1,13 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-FocusScope {
+InboxPage {
     id: page
 
     required property string service
     property bool privately: false
     property bool making: false
-    property string failed
     readonly property string named: nameField.text.trim()
     signal closed()
     signal made(string chat)
@@ -31,14 +30,11 @@ FocusScope {
 
     Component.onCompleted: nameField.focusField()
 
+    title: "New channel"
+
     Column {
-        width: page.width
+        width: parent.width
         spacing: Tokens.pad
-        Txt {
-            leftPadding: Tokens.messageGap
-            role: "title"
-            text: "New channel"
-        }
         Field {
             id: nameField
             objectName: "inbox.newChannel.name"
@@ -74,7 +70,7 @@ FocusScope {
             visible: page.failed !== ""
             width: parent.width
             leftPadding: Tokens.messageGap
-            role: "error"
+            role: "danger"
             text: page.failed
             wrapMode: Text.Wrap
         }

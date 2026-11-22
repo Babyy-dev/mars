@@ -8,6 +8,7 @@ InsetCard {
     required property ChatView chatView
     property bool wide: false
 
+    readonly property MessageMedia media: MessageMedia { message: card.message }
     readonly property string url: message.href ?? ""
     readonly property real across: chatView.pictureWidth
     readonly property real sentWidth: message.width ?? 0
@@ -26,7 +27,7 @@ InsetCard {
         visible: card.wide
         width: card.across
         height: card.wide && card.sentWidth > 0 ? Math.round(card.across * Math.min(card.sentHeight / card.sentWidth, card.wideMostShare)) : 0
-        source: card.wide ? "file://" + (card.message.poster ?? "") : ""
+        source: card.wide ? "file://" + card.media.file : ""
     }
     Row {
         id: row
@@ -36,11 +37,11 @@ InsetCard {
         spacing: Tokens.pad
         RoundImage {
             id: thumb
-            visible: !card.wide && ((card.message.poster ?? "") !== "" || (card.message.thumb ?? "") !== "")
+            visible: !card.wide && card.media.still !== ""
             width: visible ? Tokens.messageLinkThumb : 0
             height: width
             radius: Tokens.small
-            source: visible ? "file://" + ((card.message.poster ?? "") || card.message.thumb) : ""
+            source: visible ? "file://" + card.media.still : ""
         }
         CardWords {
             id: words

@@ -7,21 +7,22 @@ MediaShot {
     required property var message
     required property ChatView chatView
 
-    readonly property string kind: message.kind ?? ""
+    readonly property MessageMedia media: MessageMedia { message: picture.message }
+    readonly property string kind: media.kind
     readonly property bool gif: !!message.gif
     readonly property string videoBadge: [message.video_seconds ? Format.clock(message.video_seconds) : "",
                                           message.video_size ? Format.bytes(message.video_size) : ""].filter(part => part !== "").join(" · ")
     readonly property bool moves: gif || !!message.animated || animatedFile
 
-    source: kind === "video" ? message.poster ?? "" : message.media ?? ""
-    thumb: message.thumb ?? ""
+    source: media.file
+    thumb: media.thumb
     loopFile: gif ? message.media ?? "" : ""
-    sticker: kind === "sticker"
-    playMark: kind === "video" && !gif
+    sticker: media.sticker
+    playMark: media.film && !gif
     moving: moves && chatView.moving && chatView.halfInSight(picture, chatView.sight)
-    badge: gif ? (moving ? "" : "GIF") : kind === "video" ? videoBadge : ""
+    badge: gif ? (moving ? "" : "GIF") : media.film ? videoBadge : ""
     progress: message.progress ?? ""
-    clickable: kind !== "sticker"
+    clickable: !media.sticker
     onClicked: chatView.view(message.id)
 
     TapHandler {

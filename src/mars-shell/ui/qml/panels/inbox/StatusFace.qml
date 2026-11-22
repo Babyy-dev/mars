@@ -25,7 +25,7 @@ Nudge {
         spacing: Tokens.chatMarkGap
         RingedAvatar {
             anchors.horizontalCenter: parent.horizontalCenter
-            size: Tokens.statusFace
+            size: Tokens.faceL
             name: face.person.me ? "You" : (face.person.name ?? "")
             picture: face.person.me ? "" : (face.person.picture ?? "")
             ring: face.adding ? "" : face.person.unseen ? "unseen" : "seen"

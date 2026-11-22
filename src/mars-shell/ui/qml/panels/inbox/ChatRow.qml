@@ -30,10 +30,10 @@ ListRow {
 
     Item {
         id: face
-        width: Tokens.chatAvatar
-        height: Tokens.chatAvatar
+        width: Tokens.faceL
+        height: Tokens.faceL
         Avatar {
-            size: Tokens.chatAvatar
+            size: Tokens.faceL
             name: chatRow.chat.name ?? ""
             picture: chatRow.chat.picture ?? ""
             mark: chatRow.chat.mark ?? ""

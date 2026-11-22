@@ -28,7 +28,7 @@ Item {
     Avatar {
         id: face
         y: (head.rowHeight - height) / 2
-        size: Tokens.threadHeadAvatar
+        size: Tokens.faceL
         name: head.chat.name ?? ""
         picture: head.chat.picture ?? ""
         mark: head.chatState.mark ?? ""

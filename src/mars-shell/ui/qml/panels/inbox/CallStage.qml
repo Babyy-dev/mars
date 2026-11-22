@@ -35,7 +35,7 @@ DarkStage {
 
     readonly property bool crowded: group && (call.people ?? []).length > 0
     readonly property real wordsRoom: voiceWidth - 2 * Tokens.callStagePad
-    readonly property real topHeight: crowded ? crowd.implicitHeight : Tokens.callAvatar
+    readonly property real topHeight: crowded ? crowd.implicitHeight : Tokens.faceXL
     readonly property real fullNameTop: Tokens.callStagePad + topHeight + Tokens.controlGap + 2 * Tokens.callNameGap
     readonly property real voiceFaceHeight: topHeight + Tokens.controlGap + 3 * Tokens.callNameGap + name.height + fullLine.height
     readonly property real barWordsLeft: Tokens.callStagePad + Tokens.roundControlCompact + Tokens.gap
@@ -134,7 +134,7 @@ DarkStage {
         id: portrait
         at: toBar.value
         moving: toBar.running
-        first: Qt.rect((stage.width - Tokens.callAvatar) / 2, Tokens.callStagePad, Tokens.callAvatar, Tokens.callAvatar)
+        first: Qt.rect((stage.width - Tokens.faceXL) / 2, Tokens.callStagePad, Tokens.faceXL, Tokens.faceXL)
         second: Qt.rect(Tokens.callStagePad, Tokens.callStagePad, Tokens.roundControlCompact, Tokens.roundControlCompact)
         Fade {
             anchors.fill: parent

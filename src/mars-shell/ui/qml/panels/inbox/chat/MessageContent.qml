@@ -10,8 +10,9 @@ MessageBubble {
     signal menuAsked(Item at, real x, real y, string link)
 
     readonly property string kind: message.kind ?? "text"
-    readonly property bool picture: kind === "image" || kind === "video" || kind === "sticker"
-    readonly property bool sticker: kind === "sticker"
+    readonly property MessageMedia media: MessageMedia { message: bubble.message }
+    readonly property bool picture: media.shown
+    readonly property bool sticker: media.sticker
     readonly property bool big: !!message.big
     readonly property bool poll: kind === "poll" && (message.options ?? []).length > 0
     readonly property bool place: kind === "location" && (!!message.latitude || !!message.longitude || !!message.title)

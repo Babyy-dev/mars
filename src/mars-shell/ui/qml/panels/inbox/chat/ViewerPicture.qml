@@ -9,9 +9,10 @@ Zoomable {
     property bool live: false
 
     readonly property string messageId: message.id ?? ""
-    readonly property bool loops: message.kind === "video" && !!message.gif
-    readonly property string file: message.kind === "video" ? message.poster ?? "" : message.media ?? ""
-    readonly property string stand: file !== "" ? file : message.thumb ?? ""
+    readonly property MessageMedia media: MessageMedia { message: picture.message }
+    readonly property bool loops: media.film && !!message.gif
+    readonly property string file: media.file
+    readonly property string stand: media.still
     readonly property bool animatedFile: /\.gif$/i.test(file)
     readonly property size clipFitted: clipFeed.showing ? fittedInside(clipFeed.frameSize) : Qt.size(0, 0)
 
@@ -29,7 +30,7 @@ Zoomable {
         id: image
         anchors.fill: parent
         visible: picture.stand !== "" && !picture.animatedFile && !clipFeed.showing
-                 && !(picture.message.kind === "video" && picture.playing)
+                 && !(picture.media.film && picture.playing)
         source: picture.stand !== "" && !picture.animatedFile ? "file://" + picture.stand : ""
         fillMode: Image.PreserveAspectFit
         asynchronous: true

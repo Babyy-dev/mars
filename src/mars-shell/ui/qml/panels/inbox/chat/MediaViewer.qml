@@ -14,7 +14,8 @@ FocusScope {
     readonly property var items: shown ? pictures(rowsTopic.list) : []
     readonly property int at: items.findIndex(item => item.id === currentId)
     readonly property var current: at >= 0 ? items[at] : ({})
-    readonly property bool film: current.kind === "video" && !current.gif
+    readonly property MessageMedia media: MessageMedia { message: viewer.current }
+    readonly property bool film: media.film && !current.gif
     readonly property string file: current.media ?? ""
 
     parent: covered.parent
@@ -29,7 +30,7 @@ FocusScope {
         for (const row of rows)
             if (row.type === "msg")
                 for (const message of [row].concat(row.grid ?? []))
-                    if (message.kind === "image" || message.kind === "video")
+                    if (media.viewable.includes(message.kind))
                         found.push(message)
         return found.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0))
     }

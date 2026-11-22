@@ -26,7 +26,7 @@ InsetCard {
                 topPadding: Tokens.chatMarkGap
                 bottomPadding: Tokens.chatMarkGap
                 Avatar {
-                    size: Tokens.messageContactFace
+                    size: Tokens.faceM
                     name: person.modelData.name || person.modelData.number || ""
                 }
                 Column {

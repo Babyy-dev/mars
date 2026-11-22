@@ -6,7 +6,7 @@ Row {
     required property var call
     required property real room
     readonly property var people: call.people ?? []
-    readonly property real spotWidth: Tokens.callFace + Tokens.callFaceGap
+    readonly property real spotWidth: Tokens.faceL + Tokens.callFaceGap
     readonly property int fitting: Math.max(1, Math.floor(room / spotWidth))
     readonly property int shown: people.length <= fitting ? people.length : fitting - 1
 
@@ -27,10 +27,10 @@ Row {
             spacing: Tokens.roundControlCaptionGap
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: Tokens.callFace
-                height: Tokens.callFace
+                width: Tokens.faceL
+                height: Tokens.faceL
                 Avatar {
-                    size: Tokens.callFace
+                    size: Tokens.faceL
                     ink: "white"
                     opacity: spot.connected ? 1 : Tokens.statusMutedAlpha
                     name: spot.name
@@ -59,7 +59,7 @@ Row {
     Item {
         visible: crowd.people.length > crowd.shown
         width: crowd.spotWidth
-        height: Tokens.callFace
+        height: Tokens.faceL
         StageLabel {
             anchors.centerIn: parent
             role: "sub"

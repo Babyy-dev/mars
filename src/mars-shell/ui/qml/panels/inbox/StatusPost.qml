@@ -16,7 +16,8 @@ Item {
     readonly property bool films: plays && !broken
     readonly property bool fetching: films && file === ""
     readonly property real share: player.duration > 0 ? player.position / player.duration : 0
-    readonly property string still: kind === "video" ? (post.poster || post.thumb || "") : (post.media || post.thumb || "")
+    readonly property MessageMedia media: MessageMedia { message: stage.post }
+    readonly property string still: media.still
     signal ended()
     signal failed()
 

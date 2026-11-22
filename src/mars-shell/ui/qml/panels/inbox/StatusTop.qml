@@ -24,7 +24,7 @@ Column {
         height: face.height
         Avatar {
             id: face
-            size: Tokens.statusHeadFace
+            size: Tokens.faceM
             ink: statusTop.viewer.ink
             name: statusTop.person.me ? "You" : (statusTop.person.name ?? "")
             picture: statusTop.person.me ? "" : (statusTop.person.picture ?? "")

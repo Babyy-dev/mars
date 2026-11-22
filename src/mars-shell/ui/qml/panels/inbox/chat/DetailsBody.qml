@@ -20,7 +20,7 @@ Column {
         bottomPadding: Tokens.pad
         Avatar {
             anchors.horizontalCenter: parent.horizontalCenter
-            size: Tokens.detailsFace
+            size: Tokens.faceXXL
             name: body.info.name ?? ""
             picture: body.info.picture ?? ""
         }

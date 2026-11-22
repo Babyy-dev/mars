@@ -331,7 +331,11 @@ QtObject {
     readonly property int inboxPage: 80
     readonly property int inboxPeekPage: 20
     readonly property int inboxPeekListHeight: 448
-    readonly property int chatAvatar: 44
+    readonly property int faceS: 28
+    readonly property int faceM: 36
+    readonly property int faceL: 44
+    readonly property int faceXL: 72
+    readonly property int faceXXL: 96
     readonly property int inboxVacancyAbove: 28
     readonly property int inboxVacancySide: 16
     readonly property int chatRowPad: 10
@@ -339,7 +343,6 @@ QtObject {
     readonly property int chatTailGap: 8
     readonly property int chatMarkGap: 4
     readonly property real chatUnreadLineAlpha: 0.85
-    readonly property int threadHeadAvatar: 40
     readonly property int threadHeadGap: 10
     readonly property int threadHeadBelow: 12
     readonly property int threadHeadButton: 32
@@ -351,9 +354,7 @@ QtObject {
     readonly property int inboxPaneX: 18
     readonly property int inboxPaneTop: 14
     readonly property int inboxPaneBottom: 16
-    readonly property int callFace: 48
     readonly property int callFaceGap: 12
-    readonly property int callAvatar: 72
     readonly property int callPicked: 40
     readonly property int callInset: 6
     readonly property int callStageCorner: card - callInset - 1
@@ -393,7 +394,6 @@ QtObject {
     readonly property int askStepsIndent: 22
     readonly property int qrScanTarget: 240
     readonly property int qrPairTarget: 320
-    readonly property int statusFace: 46
     readonly property int statusFaceGap: 2
     readonly property int statusFacePadX: 3
     readonly property int statusFacePadY: 4
@@ -408,7 +408,6 @@ QtObject {
     readonly property int statusHoldMs: 220
     readonly property int statusVoiceGlyph: 64
     readonly property int statusReplyWidth: 420
-    readonly property int statusHeadFace: 36
     readonly property int statusTopAbove: 12
     readonly property int statusTopX: 16
     readonly property int statusStageX: 16
@@ -435,7 +434,6 @@ QtObject {
     readonly property int messageWordsNarrow: 250
     readonly property int messagePicture: 300
     readonly property int messagePictureNarrow: 240
-    readonly property int messageFace: 28
     readonly property int messageFaceGap: 8
     readonly property int messageGap: 6
     readonly property int messageRunGap: 2
@@ -445,7 +443,6 @@ QtObject {
     readonly property int messageListBottom: 8
     readonly property int messageFlashMs: 1400
     readonly property int messageLinkThumb: 64
-    readonly property int messageContactFace: 36
     readonly property int messageDocGlyph: 26
     readonly property int messageNearBottom: 60
     readonly property real messageMoreScreens: 1
@@ -459,7 +456,6 @@ QtObject {
     readonly property int composeLines: 5
     readonly property int composeGlyph: 19
     readonly property int composeButton: 34
-    readonly property int mailFace: 32
     readonly property int mailPad: 14
     readonly property int mailGap: 8
     readonly property int mailReplyLines: 8
@@ -470,7 +466,6 @@ QtObject {
     readonly property string glyphNewMail: "\u{F090C}"
     readonly property int suggestionRow: 36
     readonly property real suggestionRowsShown: 5.5
-    readonly property int suggestionFace: 24
     readonly property int reactionEmoji: 20
     readonly property int findListMax: 260
     readonly property int findWhenWidth: 110
@@ -480,7 +475,6 @@ QtObject {
     readonly property int pollMostOptions: 12
     readonly property int detailsWidth: 340
     readonly property int repliesWidth: 400
-    readonly property int detailsFace: 96
     readonly property int viewerStripThumb: 48
     readonly property int viewerStripGap: 8
     readonly property real viewerStripBlank: 0.08
@@ -657,7 +651,6 @@ QtObject {
     readonly property string glyphSoundOff: "\u{F075F}"
     readonly property string glyphPaused: "\u{F0F65}"
     readonly property string glyphHuddle: "\u{F02CB}"
-    readonly property int meAvatar: 34
     readonly property int statusEmoji: 13
     readonly property int pickedEmoji: 16
     readonly property int statusTextMost: 100

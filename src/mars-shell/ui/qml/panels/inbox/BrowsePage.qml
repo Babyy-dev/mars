@@ -1,31 +1,20 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Item {
+InboxPage {
     id: page
 
     required property string service
-    property var rows: []
-    property bool loading: false
-    property string failed
     property string joining
-    property int asking: 0
     signal joined(string chat)
     signal createAsked()
 
-    function load(): void {
-        asking += 1
-        const mine = asking
-        loading = true
-        Core.call("inbox.browse", { service: service, query: search.text.trim() }, (ok, answer) => {
-            if (mine !== page.asking)
-                return
-            Core.logged("inbox: browse")(ok, answer)
-            page.loading = false
-            page.rows = ok ? answer.rows ?? [] : []
-            page.failed = ok ? "" : answer.msg ?? ""
-        })
-    }
+    title: "Browse channels"
+    verb: "inbox.browse"
+    args: ({ service: service, query: search.text.trim() })
+    stateY: search.y + search.height
+    emptyText: search.text.trim() !== "" ? `No channels match “${search.text.trim()}”.` : "No channels to join."
+
     function join(row: var): void {
         joining = row.chat
         Core.call("inbox.join", { service: service, chat: row.chat }, (ok, answer) => {
@@ -38,57 +27,29 @@ Item {
         })
     }
 
-    Component.onCompleted: {
-        load()
-        search.focusField()
-    }
+    Component.onCompleted: search.focusField()
     Timer { id: settle; interval: Tokens.inboxSearchSettleMs; onTriggered: page.load() }
-    Pending { id: waiting; active: page.loading && page.rows.length === 0 }
 
-    Item {
-        id: heading
-        width: page.width
-        height: Math.max(title.implicitHeight, create.implicitHeight)
-        Txt {
-            id: title
-            anchors.verticalCenter: parent.verticalCenter
-            leftPadding: Tokens.messageGap
-            role: "title"
-            text: "Browse channels"
-        }
-        Button {
-            id: create
-            objectName: "inbox.browse.create"
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            glyph: Tokens.glyphPlus
-            text: "New channel"
-            onClicked: page.createAsked()
-        }
+    trailing: Button {
+        id: create
+        objectName: "inbox.browse.create"
+        glyph: Tokens.glyphPlus
+        text: "New channel"
+        onClicked: page.createAsked()
     }
+
     Field {
         id: search
         objectName: "inbox.browse.search"
-        y: heading.height + Tokens.pad
-        width: page.width
+        width: parent.width
         kind: "search"
         placeholder: "Search channels"
         onTextChanged: settle.restart()
     }
-    Txt {
-        id: failure
-        visible: page.failed !== ""
-        y: search.y + search.height + Tokens.pad
-        width: page.width
-        leftPadding: Tokens.messageGap
-        role: "error"
-        text: page.failed
-        wrapMode: Text.Wrap
-    }
     ScrollBox {
-        y: (failure.visible ? failure.y + failure.height : search.y + search.height) + Tokens.pad
-        width: page.width
-        height: page.height - y
+        y: search.y + search.height + Tokens.pad
+        width: parent.width
+        height: parent.height - y
         maxHeight: height
         Group {
             width: parent.width
@@ -116,16 +77,5 @@ Item {
                 }
             }
         }
-    }
-    Spinner {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: search.y + search.height + Tokens.inboxVacancyAbove
-        visible: waiting.shown
-        spinning: waiting.shown
-    }
-    EmptyState {
-        visible: !page.loading && page.rows.length === 0 && page.failed === ""
-        y: search.y + search.height
-        text: search.text.trim() !== "" ? `No channels match “${search.text.trim()}”.` : "No channels to join."
     }
 }

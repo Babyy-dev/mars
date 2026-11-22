@@ -20,7 +20,7 @@ ListRow {
 
     Avatar {
         id: face
-        size: Tokens.meAvatar
+        size: Tokens.faceM
         name: meRow.me.name || "You"
         picture: meRow.me.picture ?? ""
         mark: meRow.me.mark ?? ""

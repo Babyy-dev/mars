@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-FocusScope {
+InboxPage {
     id: page
 
     required property string service
@@ -12,6 +12,8 @@ FocusScope {
     property bool sending: false
     property bool filling: false
     property string failure
+    title: "New mail"
+
     signal closed()
     signal sent(string chat)
 
@@ -91,7 +93,7 @@ FocusScope {
             closed()
             return
         }
-        confirm.under(discardButton, [["Discard", () => page.dropAndClose(), "danger"]], "Discard this mail?")
+        discardMenu.confirm(discardButton, "Discard", "Discard this mail?", () => page.dropAndClose())
     }
     function dropAndClose(): void {
         saver.discard()
@@ -115,7 +117,7 @@ FocusScope {
         }
     }
 
-    Menu { id: confirm }
+    Menu { id: discardMenu }
 
     DropArea {
         anchors.fill: parent
@@ -125,18 +127,9 @@ FocusScope {
         }
     }
 
-    Txt {
-        id: title
-        role: "title"
-        text: "New mail"
-        leftPadding: Tokens.messageGap
-        bottomPadding: Tokens.pad
-    }
-
     Column {
         id: head
-        y: title.height
-        width: page.width
+        width: parent.width
         spacing: Tokens.fieldGap
         enabled: !page.sending
 
@@ -194,7 +187,7 @@ FocusScope {
         id: body
         objectName: "inbox.newMail.body"
         y: head.y + head.height + Tokens.fieldGap
-        width: page.width
+        width: parent.width
         height: Math.max(Tokens.fieldHeight, foot.y - y - Tokens.fieldGap)
         enabled: !page.sending
         placeholder: "Write the mail"
@@ -210,8 +203,8 @@ FocusScope {
 
     Column {
         id: foot
-        y: page.height - height
-        width: page.width
+        y: parent.height - height
+        width: parent.width
 
         Repeater {
             model: page.files
@@ -226,7 +219,7 @@ FocusScope {
             width: foot.width
             visible: page.failure !== ""
             topPadding: Tokens.fieldGap
-            role: "error"
+            role: "danger"
             wrapMode: Text.Wrap
             text: page.failure
         }
@@ -244,7 +237,7 @@ FocusScope {
                 enabled: !page.sending
                 activeFocusOnTab: false
                 onClicked: page.chooseFile()
-                HoverHandler { onHoveredChanged: hovered ? Tip.hover(attachButton, "Attach a file (or drop it here)") : Tip.leave(attachButton) }
+                TipHover { text: "Attach a file (or drop it here)" }
             }
             Row {
                 id: actions
@@ -272,7 +265,7 @@ FocusScope {
                     text: "Send"
                     enabled: !page.sending
                     onClicked: page.send()
-                    HoverHandler { onHoveredChanged: hovered ? Tip.hover(sendButton, "Send (Ctrl+Enter)") : Tip.leave(sendButton) }
+                    TipHover { text: "Send (Ctrl+Enter)" }
                 }
             }
         }

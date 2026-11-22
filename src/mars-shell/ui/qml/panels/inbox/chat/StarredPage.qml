@@ -1,38 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Item {
+InboxPage {
     id: page
 
-    property var rows: []
-    property bool loading: false
-    property string failed
     signal picked(string service, string chatId, string messageId, real ts)
 
-    function load(): void {
-        loading = true
-        failed = ""
-        Core.call("inbox.starred", {}, (ok, answer) => {
-            Core.logged("inbox: starred")(ok, answer)
-            page.loading = false
-            page.rows = ok ? answer.rows ?? [] : []
-            page.failed = ok ? "" : answer.msg ?? ""
-        })
-    }
+    title: "Starred messages"
+    verb: "inbox.starred"
+    emptyText: "Nothing starred yet. Star a message from its menu (…) and it's kept here."
 
-    Component.onCompleted: load()
-
-    Txt {
-        id: title
-        role: "title"
-        text: "Starred messages"
-        leftPadding: Tokens.messageGap
-        bottomPadding: Tokens.pad
-    }
     ScrollBox {
-        y: title.height
-        width: page.width
-        height: page.height - y
+        width: parent.width
+        height: parent.height
         maxHeight: height
         Repeater {
             model: page.rows
@@ -74,11 +54,5 @@ Item {
                 }
             }
         }
-    }
-    EmptyState {
-        visible: !page.loading && page.rows.length === 0
-        anchors.verticalCenter: parent.verticalCenter
-        tone: page.failed !== "" ? "error" : "empty"
-        text: page.failed !== "" ? page.failed : "Nothing starred yet. Star a message from its menu (…) and it's kept here."
     }
 }

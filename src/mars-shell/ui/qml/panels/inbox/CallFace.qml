@@ -15,7 +15,7 @@ Column {
     Avatar {
         anchors.horizontalCenter: parent.horizontalCenter
         visible: !face.crowded
-        size: face.small ? Tokens.roundControl : Tokens.callAvatar
+        size: face.small ? Tokens.roundControl : Tokens.faceXL
         ink: "white"
         name: face.call.name ?? ""
         picture: face.call.picture ?? ""

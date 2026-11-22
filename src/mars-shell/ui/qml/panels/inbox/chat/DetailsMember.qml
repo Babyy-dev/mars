@@ -29,7 +29,7 @@ SettingsRow {
     title: name
     leadControl: Component {
         Avatar {
-            size: Tokens.messageFace
+            size: Tokens.faceS
             name: row.name
             picture: row.member.picture ?? ""
             mark: row.availability.mark ?? ""

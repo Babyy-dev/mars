@@ -18,7 +18,7 @@ Item {
     readonly property bool listed: !!message.opens
     readonly property string inChatLine: chatView.inReplies || listed ? "" : message.in_chat_rich || message.in_chat_line || ""
     readonly property var repliesSummary: chatView.inReplies ? null : message.replies ?? null
-    readonly property real sideRoom: width - (face ? Tokens.messageFace + Tokens.messageFaceGap : 0)
+    readonly property real sideRoom: width - (face ? Tokens.faceS + Tokens.messageFaceGap : 0)
 
     implicitHeight: (run ? Tokens.messageRunGap : Tokens.messageGap) + body.height
 
@@ -41,11 +41,11 @@ Item {
 
         Item {
             visible: messageRow.face
-            width: Tokens.messageFace + Tokens.messageFaceGap
-            height: Tokens.messageFace
+            width: Tokens.faceS + Tokens.messageFaceGap
+            height: Tokens.faceS
             Avatar {
                 visible: !messageRow.run
-                size: Tokens.messageFace
+                size: Tokens.faceS
                 name: messageRow.message.who ?? messageRow.message.name ?? ""
                 picture: messageRow.message.avatar ?? ""
                 ink: messageRow.chatView.inkOf(messageRow.message)

@@ -53,7 +53,7 @@ Flickable {
                     visible: entry.index === strip.firstMuted
                     vertical: true
                     anchors.verticalCenter: parent.verticalCenter
-                    height: Tokens.statusFace / 2
+                    height: Tokens.faceL / 2
                 }
                 StatusFace {
                     person: entry.modelData

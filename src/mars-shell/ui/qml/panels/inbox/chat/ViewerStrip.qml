@@ -81,9 +81,8 @@ ListView {
                 id: thumbImage
                 anchors.fill: parent
                 radius: Tokens.small
-                readonly property string picture: cell.modelData.thumb || cell.modelData.poster
-                                                  || (cell.modelData.kind === "image" ? cell.modelData.media ?? "" : "")
-                source: picture !== "" ? "file://" + picture : ""
+                readonly property MessageMedia media: MessageMedia { message: cell.modelData }
+                source: media.still !== "" ? "file://" + media.still : ""
             }
             FocusRing {
                 visible: cell.index === strip.at

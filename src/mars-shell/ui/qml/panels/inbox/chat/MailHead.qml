@@ -32,7 +32,7 @@ Item {
 
     Avatar {
         id: face
-        size: Tokens.mailFace
+        size: Tokens.faceM
         name: head.sender
         picture: head.message.avatar ?? ""
         ink: head.chatView.inkOf(head.message)

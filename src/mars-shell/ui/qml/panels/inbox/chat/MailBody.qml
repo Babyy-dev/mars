@@ -9,7 +9,7 @@ Column {
 
     readonly property var mail: message.mail ?? ({})
     readonly property var attachments: mail.attachments ?? []
-    readonly property real indent: chatView.narrow ? 0 : Tokens.mailFace + Tokens.pad
+    readonly property real indent: chatView.narrow ? 0 : Tokens.faceM + Tokens.pad
     readonly property string quote: mail.quote ?? ""
     readonly property bool quoteShown: chatView.mailFolds.partShown("quote", message.id ?? "")
     property bool quoteMade: quoteShown
