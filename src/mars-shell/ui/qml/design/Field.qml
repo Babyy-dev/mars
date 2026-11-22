@@ -42,6 +42,10 @@ FocusScope {
     }
     function clear(): void { textInput.clear() }
     function selectAll(): void { textInput.selectAll() }
+    function selectStem(): void {
+        const dot = textInput.text.lastIndexOf(".")
+        textInput.select(0, dot > 0 ? dot : textInput.length)
+    }
     function focusField(): void { textInput.forceActiveFocus() }
 
     implicitWidth: 200

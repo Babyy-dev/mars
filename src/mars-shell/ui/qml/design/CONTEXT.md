@@ -100,6 +100,7 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
 
 - `Tint` is a rectangle filled with the foreground at `level`, following on `stateMs`: every hover,
   selected and resting fill. Text colour fades and opacity crossfades stay their own `Behavior`s.
+  `ChoiceTint` is the one chosen/hover/cursor look of a row, tile or cell (neutral, never accent).
 - Button: primary is accent with bg ink at 600, hover shade 1.08, 14 px in; plain is bare until
   hovered, 4/8 px in; icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
 - Buttons and Tiles take Tab focus and show `FocusRing` (fg at `focusRingAlpha`, 2 px). GTK
@@ -138,6 +139,9 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
 - ConfirmDialog is the in-window question before an action that disrupts something outside the
   window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
   dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
+  `InlineConfirm` is the third case: a yes/no that takes over a footer or bar in place (the
+  picker's permanent delete). `UndoToast` is the in-window pill after an undoable action; it
+  goes after `undoToastMs`.
 - Tip copies GTK 4.24's gtktooltip.c: 500 ms, or 60 ms while browsing within 500 ms of the last
   tip. The anchor is the widget grown by 4 px (MAX(4, cursor size 24 - 32)); over 56 px tall it is
   the cursor's square at the pointer less 4 instead; the tip hangs centred under it, pushed
@@ -165,7 +169,12 @@ the Glass's box and its content are laid out at the new size at once, and only w
 a floating one's bottom, a sheet's middle; a hung panel whose width changes is hung again and
 held at the point that stayed). While it moves the content is clipped to the drawn card less its
 padding, which stays inside the rounded corners; at rest nothing is clipped (focus rings and
-swiped cards may leave the content box). The layer surfaces don't change: Popover and Sheet
+swiped cards may leave the content box). `fitFeel` (default `FIT`) is the springs' feel: a card
+going back to a smaller size it had (the picker's save box) takes `LEAVE`. `settled` fires when the
+springs come to rest: a card that should spring only for one change (the picker's grow and
+collapse) turns `fitsContent` on for it and off on `settled`, and otherwise follows its size
+directly. `PanelSlot.released` fires after the slot let go of its object (Main opens the next
+queued pick from it: a fresh window, no remembered size). The layer surfaces don't change: Popover and Sheet
 already cover the output and take every click. A floating Detach card's input region is its
 laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
 - Room-openers (Grow, Reveal, Swipe's fold, Arrive) already move what is under them; while one
@@ -221,6 +230,17 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   is lost. Closing it only hides it. `open` on one already open brings it forward, and Hyprland's
   `focus_on_activate` takes the user to it across workspaces (seen 2026-11-19); SUPER+C is
   `open messages` for that, never `toggle`.
+- AppWindow `cardOnly`: no full-window glass; the content draws its own Glass, Shadow and
+  BlurArea, and Hyprland blurs only those (AppSurface `blurAreasOnly`). Such a window never
+  changes its own size after mapping: its card grows inside the fixed box (the file picker),
+  because Hyprland's resize stretches the old buffer and a min/max change re-centres it.
+- `FilePicture`: a file's thumbnail, else the image itself when core says `image`, decoded
+  off-thread at the cell's pixel size and never cached; else the kind's glyph.
+  `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
+  foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
+  a double-click asks for a fit; the owner clamps through `ColumnFit`. `ScrollGrid` is the
+  GridView twin of ScrollList; both give `itemAt(index)` (a made delegate or null), e.g. the
+  rect a Lightbox grows from.
 
 ## Card frame, headers, empty and error states
 

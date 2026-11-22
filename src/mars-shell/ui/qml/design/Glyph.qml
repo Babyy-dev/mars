@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 Text {
-    color: Theme.alpha(Theme.fg, Tokens.glyphAlpha)
+    property string tone: ""
+
+    color: tone === "accent" ? Theme.accent : Theme.alpha(Theme.fg, Tokens.glyphAlpha)
     font.family: Tokens.fontGlyph
     font.pixelSize: Tokens.glyph
     font.weight: Tokens.weight

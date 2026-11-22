@@ -13,6 +13,7 @@ Nudge {
     property bool rounded: false
     property color glyphColor: "transparent"
     property int glyphSize: 0
+    property real most: 0
     readonly property bool down: tap.pressed
     readonly property bool hovering: hover.hovered
     signal clicked()
@@ -29,11 +30,12 @@ Nudge {
         }
     }
     readonly property real naturalWidth: isIcon ? Math.max(Tokens.iconButton, row.implicitWidth)
-                                                : row.implicitWidth + 2 * (isPrimary ? primaryPadX : rounded ? roundedPadX : plainPadX)
+                                                : row.implicitWidth + 2 * padX
     readonly property real naturalHeight: isIcon ? Tokens.iconButton
                                                  : isPrimary ? Math.max(Tokens.buttonHeight, row.implicitHeight)
                                                  : row.implicitHeight + 2 * (rounded ? roundedPadY : plainPadY)
-    implicitWidth: naturalWidth
+    implicitWidth: most > 0 ? Math.min(naturalWidth, most) : naturalWidth
+    readonly property real padX: isPrimary ? primaryPadX : rounded ? roundedPadX : plainPadX
     implicitHeight: naturalHeight
 
     readonly property bool isIcon: kind === "icon"
@@ -62,6 +64,7 @@ Nudge {
             anchors.centerIn: parent
             spacing: Tokens.controlGap
             Glyph {
+                id: glyphItem
                 visible: button.glyph !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.glyph
@@ -74,6 +77,8 @@ Nudge {
                 visible: button.text !== ""
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
+                elide: Text.ElideMiddle
+                width: button.most > 0 ? Math.min(implicitWidth, Math.max(0, button.most - 2 * button.padX - (glyphItem.visible ? glyphItem.width + Tokens.controlGap : 0))) : implicitWidth
                 font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
                 color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : Theme.fg
             }

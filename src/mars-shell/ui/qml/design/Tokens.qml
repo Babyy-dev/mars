@@ -148,6 +148,71 @@ QtObject {
 
     readonly property int leadIcon: 24
     readonly property int rowPad: 16
+
+    readonly property size pickerMin: Qt.size(720, 440)
+    readonly property real pickerMostOfOutput: 0.9
+    readonly property int pickerSide: 200
+    readonly property int pickerPreview: 236
+    readonly property int pickerColumnsPreview: 220
+    readonly property int pickerRow: 30
+    readonly property int pickerColumnRow: 28
+    readonly property int pickerLead: 18
+    readonly property int pickerTick: 16
+    readonly property int pickerTool: 28
+    readonly property int pickerSearchWidth: 170
+    readonly property int pickerCrumbMost: 180
+    readonly property int pickerCurrentLeast: 120
+    readonly property int pickerModifiedColumn: 128
+    readonly property int pickerSizeColumn: 72
+    readonly property int pickerKindColumn: 112
+    readonly property int pickerCell: 112
+    readonly property int pickerCellPicture: 64
+    readonly property int pickerJustNowTile: 92
+    readonly property int pickerJustNowPicture: 44
+    readonly property int pickerJustNowMost: 6
+    readonly property int pickerPreviewPicture: 150
+    readonly property int pickerQuickLook: 360
+    readonly property int pickerFanned: 96
+    readonly property int pickerFanDegrees: 6
+    readonly property int pickerColumnLeast: 150
+    readonly property int pickerColumn: 250
+    readonly property int pickerColumnMost: 480
+    readonly property int pickerColumnRowRoom: 78
+    readonly property int pickerJumpWidth: 440
+    readonly property int pickerJumpSuggestions: 6
+    readonly property int pickerTypeAheadMs: 800
+    readonly property int searchSettleMs: 160
+    readonly property int undoToastMs: 6000
+    readonly property int pickerPeekLines: 14
+    readonly property int pickerSaveBox: 470
+    readonly property int pickerSaveColumn: 434
+    readonly property int pickerSaveLabel: 64
+    readonly property string glyphHome: "\u{F06A1}"
+    readonly property string glyphDesktop: "\u{F0379}"
+    readonly property string glyphDownloads: "\u{F0B8F}"
+    readonly property string glyphPictures: "\u{F0976}"
+    readonly property string glyphVideos: "\u{F0230}"
+    readonly property string glyphFolderOutline: "\u{F0256}"
+    readonly property string glyphNewFolder: "\u{F0B9D}"
+    readonly property string glyphDrive: "\u{F02CA}"
+    readonly property string glyphNetworkFolder: "\u{F0C81}"
+    readonly property string glyphParent: "\u{F005D}"
+    readonly property string glyphListView: "\u{F0279}"
+    readonly property string glyphGridView: "\u{F11D9}"
+    readonly property string glyphColumnsView: "\u{F1487}"
+    readonly property string glyphResize: "\u{F045D}"
+    readonly property string glyphFileOutline: "\u{F0224}"
+    readonly property string glyphFileImage: "\u{F0EB0}"
+    readonly property string glyphFileVideo: "\u{F0E2C}"
+    readonly property string glyphFileAudio: "\u{F0E2A}"
+    readonly property string glyphFileDocument: "\u{F09EE}"
+    readonly property string glyphFileTable: "\u{F0C7F}"
+    readonly property string glyphFileSlides: "\u{F0229}"
+    readonly property string glyphFileText: "\u{F09ED}"
+    readonly property string glyphFileCode: "\u{F102B}"
+    readonly property string glyphFileArchive: "\u{F07B9}"
+    readonly property string glyphFileBroken: "\u{F0DC7}"
+    readonly property string glyphClock: "\u{F0150}"
     readonly property int textIndent: 48
     readonly property string glyphNext: "\u{F0142}"
     readonly property string glyphBack: "\u{F0141}"
@@ -827,8 +892,8 @@ QtObject {
         return (first >= privateUseFirst && first <= privateUseLast) || first >= privateUsePlanesFirst
     }
 
-    function fileUrl(path: var): string {
-        return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : ""
+    function fileUrl(path: var): url {
+        return Shell.fileUrl(path ?? "")
     }
 
     function appliedFont(applied: var, face: FontLoader, installed: string): string {
@@ -854,6 +919,19 @@ QtObject {
 
     function linkGlyph(link: string): string {
         return ({ cable: glyphCable, wifi: glyphSameNetwork, wifi_direct: glyphDirectLink })[link] ?? ""
+    }
+
+    function fileGlyph(kind: string): string {
+        return ({ folder: glyphFolder, image: glyphFileImage, video: glyphFileVideo, audio: glyphFileAudio,
+                  pdf: glyphPdf, document: glyphFileDocument, spreadsheet: glyphFileTable,
+                  slides: glyphFileSlides, text: glyphFileText, code: glyphFileCode,
+                  archive: glyphFileArchive })[kind] ?? glyphFileOutline
+    }
+    function placeGlyph(name: string): string {
+        return ({ recent: glyphClock, home: glyphHome, desktop: glyphDesktop, documents: glyphFileDocument,
+                  downloads: glyphDownloads, music: glyphMusic, pictures: glyphPictures, videos: glyphVideos,
+                  drive: glyphDrive, network: glyphNetworkFolder, phone: glyphPhone })[name]
+               ?? glyphFolderOutline
     }
 
     function springy(feel: point): point {

@@ -17,6 +17,7 @@ Item {
     property alias backdrop: backdropHolder.data
 
     property bool fitsContent: false
+    property point fitFeel: Tokens.springy(Feels.fit)
     property point holdAt: Qt.point(0, 0)
     property int roomsMoving: 0
     readonly property real shownWidth: fitsContent ? fitWidth.value : width
@@ -26,6 +27,7 @@ Item {
     readonly property real inPlacePx: 0.5
     readonly property real inPlaceSpeed: 30
     readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    signal settled()
 
     implicitWidth: inner.childrenRect.width + 2 * (inset + hairline)
     implicitHeight: inner.childrenRect.height + 2 * (inset + hairline)
@@ -40,8 +42,10 @@ Item {
     }
 
     function settleOnceClose(): void {
-        if (resizing && closeEnough(fitWidth) && closeEnough(fitHeight))
-            settleSize()
+        if (!resizing || !closeEnough(fitWidth) || !closeEnough(fitHeight))
+            return
+        settleSize()
+        settled()
     }
 
     function follow(spring: Spring, size: real): void {
@@ -61,8 +65,8 @@ Item {
     onFitsContentChanged: settleSize()
     Component.onCompleted: settleSize()
 
-    Spring { id: fitWidth; feel: Tokens.springy(Feels.fit); onValueChanged: glass.settleOnceClose() }
-    Spring { id: fitHeight; feel: Tokens.springy(Feels.fit); onValueChanged: glass.settleOnceClose() }
+    Spring { id: fitWidth; feel: glass.fitFeel; onValueChanged: glass.settleOnceClose() }
+    Spring { id: fitHeight; feel: glass.fitFeel; onValueChanged: glass.settleOnceClose() }
 
     Item {
         id: cardFace

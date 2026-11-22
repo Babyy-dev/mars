@@ -99,9 +99,10 @@ QtObject {
         return seconds ? `Last seen ${since(seconds * 1000)}` : "Not nearby"
     }
     function dateAgo(seconds: real): string {
-        const now = new Date()
-        const then = new Date(now.getTime() - seconds * 1000)
-        return Qt.formatDate(then, then.getFullYear() === now.getFullYear() ? "d MMM" : "MMM yyyy")
+        return shortDate(new Date(Date.now() - seconds * 1000), "MMM yyyy")
+    }
+    function shortDate(when: date, otherYear: string): string {
+        return Qt.formatDate(when, when.getFullYear() === new Date().getFullYear() ? "d MMM" : otherYear)
     }
     function ago(seconds: real): string {
         if (seconds < 60)
@@ -131,11 +132,33 @@ QtObject {
         return Qt.formatTime(when, timePattern)
     }
     function day(when: date): string {
-        const today = new Date()
-        const diff = Math.round((new Date(when).setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0)) / dayMs)
+        const diff = -daysBack(when)
         return diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff === -1 ? "Yesterday" : Qt.formatDate(when, datePattern)
     }
     function dateTime(when: date): string {
         return `${Qt.formatDate(when, datePattern)}, ${timeOfDay(when)}`
+    }
+    function daysBack(when: date): int {
+        void Clock.day
+        return Math.round((new Date().setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / dayMs)
+    }
+    function modified(ms: real): string {
+        const when = new Date(ms)
+        const back = daysBack(when)
+        return back === 0 ? `Today ${timeOfDay(when)}` : back === 1 ? `Yesterday ${timeOfDay(when)}`
+             : back < dateFromDays ? `${Qt.formatDate(when, "ddd")} ${timeOfDay(when)}`
+             : shortDate(when, "d MMM yyyy")
+    }
+    function dayGroup(ms: real): string {
+        const back = daysBack(new Date(ms))
+        return back === 0 ? "Today" : back === 1 ? "Yesterday" : back < dateFromDays ? "Earlier this week" : "Earlier"
+    }
+    function baseName(path: string): string {
+        return path.slice(path.lastIndexOf("/") + 1)
+    }
+    function fileKind(kind: string): string {
+        return ({ folder: "Folder", image: "Image", video: "Video", audio: "Audio", pdf: "PDF document",
+                  document: "Document", spreadsheet: "Spreadsheet", slides: "Presentation", text: "Text",
+                  code: "Code", archive: "Archive" })[kind] ?? "File"
     }
 }

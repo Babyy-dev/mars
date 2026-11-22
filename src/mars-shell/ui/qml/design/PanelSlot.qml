@@ -17,6 +17,7 @@ QtObject {
     readonly property var contentItem: object ? object.contentItem : null
     readonly property var surfaces: object && object.surfaces ? object.surfaces : []
     readonly property var window: object ? object.window : null
+    signal released()
 
     function make(): var {
         if (object)
@@ -44,6 +45,7 @@ QtObject {
         object = null
         o.destroy()
         afterRelease.restart()
+        released()
         if (Shell.timing || Shell.trace)
             Shell.log(`timing ${name} released ${Shell.now().toFixed(6)}`)
     }

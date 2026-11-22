@@ -17,21 +17,12 @@ Item {
     implicitHeight: body.childrenRect.height + 2 * (padY + rowGap)
     implicitWidth: body.childrenRect.width + 2 * padX
 
-    Tint {
+    ChoiceTint {
         anchors.fill: parent
         anchors.topMargin: row.rowGap
         anchors.bottomMargin: row.rowGap
-        radius: Tokens.inner
-        visible: !row.selected
-        level: hover.hovered || row.held ? Tokens.hover : 0
-    }
-    Rectangle {
-        anchors.fill: parent
-        anchors.topMargin: row.rowGap
-        anchors.bottomMargin: row.rowGap
-        radius: Tokens.inner
-        visible: row.selected
-        color: Theme.alpha(Theme.fg, Tokens.selected)
+        chosen: row.selected
+        hovered: hover.hovered || row.held
     }
 
     Item {

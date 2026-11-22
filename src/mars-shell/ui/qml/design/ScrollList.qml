@@ -5,12 +5,15 @@ Item {
     id: scrollList
 
     property alias model: list.model
+    property alias delegate: list.delegate
 
     function toTop(): void {
         glide.stop()
         list.positionViewAtBeginning()
         list.contentY = list.originY
     }
+
+    function itemAt(index: int): Item { return list.itemAtIndex(index) }
 
     function reveal(index: int): void {
         const row = list.itemAtIndex(index)
@@ -34,7 +37,7 @@ Item {
             height: scrollList.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            cacheBuffer: scrollList.height
+            cacheBuffer: Math.max(0, scrollList.height)
             onMovementStarted: glide.stop()
         }
     }

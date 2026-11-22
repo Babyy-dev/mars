@@ -54,7 +54,9 @@ Item {
             text: zone.glyph
         }
         Txt {
-            anchors.horizontalCenter: parent.horizontalCenter
+            width: zone.width - 2 * Tokens.pad
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
             role: "strong"
             text: zone.text
         }

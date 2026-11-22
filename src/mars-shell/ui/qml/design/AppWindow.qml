@@ -4,6 +4,9 @@ import QtQuick
 AppSurface {
     id: app
 
+    property bool cardOnly: false
+    blurAreasOnly: cardOnly
+
     function open(): void {
         if (shown)
             raise()
@@ -18,6 +21,7 @@ AppSurface {
     onClosed: Shell.setShown(name, false)
 
     GlassFace {
+        visible: !app.cardOnly
         width: app.width
         height: app.height
         radius: 0
