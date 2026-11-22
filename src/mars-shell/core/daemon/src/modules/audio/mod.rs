@@ -12,7 +12,6 @@ mod tool;
 mod view;
 mod wire;
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use mars_core_proto::Kind;
@@ -21,12 +20,14 @@ use tokio::time::{self, Instant};
 
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
-use crate::util::{self, desktop};
+use crate::util;
+use crate::util::desktop::{self, AppIndex};
 use effects::{Defaults, Tuner};
 use endpoints::Endpoint;
 use mixer::Mixer;
 use view::Status;
 
+const LINKED_DEVICES_SOUND: &str = "link.sound";
 const RETRY_AFTER_FAILED_CONNECT: Duration = Duration::from_secs(5);
 const RECONNECT_AFTER_LOST: Duration = Duration::from_secs(1);
 const LIST_TOPICS: [&str; 4] = [
@@ -66,18 +67,6 @@ impl Module for Audio {
     }
 }
 
-struct DesktopFiles {
-    dirs: Vec<PathBuf>,
-    languages: Vec<String>,
-}
-
-impl DesktopFiles {
-    fn icon(&self, desktop_id: &str) -> Option<String> {
-        desktop::find(&[desktop_id.to_string()], &self.dirs, &self.languages)
-            .and_then(|app| app.icon)
-    }
-}
-
 fn publish_not_ready(ctx: &Ctx, status: Status) {
     ctx.state("audio", view::state(&endpoints::Read::default(), status));
     for topic in LIST_TOPICS {
@@ -85,20 +74,16 @@ fn publish_not_ready(ctx: &Ctx, status: Status) {
     }
 }
 
-fn stream_icons(desktop_files: &DesktopFiles, stream: &Endpoint) -> Vec<String> {
+fn stream_icons(apps: &AppIndex, stream: &Endpoint) -> Vec<String> {
     let label = stream.label.to_lowercase();
     let names: Vec<&str> = [stream.icon_name.as_str(), stream.app_id.as_str(), &label]
         .into_iter()
         .filter(|n| !n.is_empty())
         .collect();
     let mut icons: Vec<String> = names.iter().map(ToString::to_string).collect();
-    let as_named = names.iter().map(|n| format!("{n}.desktop"));
-    let without_bin = names
+    let desktop_icon = names
         .iter()
-        .map(|n| format!("{}.desktop", n.strip_suffix("-bin").unwrap_or(n)));
-    let desktop_icon = as_named
-        .chain(without_bin)
-        .find_map(|id| desktop_files.icon(&id));
+        .find_map(|name| apps.app_for(name).and_then(|app| app.icon));
     if let Some(icon) = desktop_icon
         && !icons.contains(&icon)
     {
@@ -107,13 +92,30 @@ fn stream_icons(desktop_files: &DesktopFiles, stream: &Endpoint) -> Vec<String> 
     icons
 }
 
-fn publish(ctx: &Ctx, desktop_files: &DesktopFiles, read: &endpoints::Read) {
+fn named_as_linked_devices(ctx: &Ctx, devices: &mut [Endpoint]) {
+    let Some(linked) = ctx.hub.get(LINKED_DEVICES_SOUND) else {
+        return;
+    };
+    for device in devices {
+        if let Some(name) = linked["nodes"][&device.name]["name"]
+            .as_str()
+            .filter(|name| !name.is_empty())
+        {
+            device.label = name.to_string();
+        }
+    }
+}
+
+fn publish(ctx: &Ctx, read: &mut endpoints::Read) {
+    named_as_linked_devices(ctx, &mut read.sinks);
+    named_as_linked_devices(ctx, &mut read.sources);
     ctx.list("audio.sinks", view::devices(&read.sinks, read.default_sink));
     ctx.list(
         "audio.sources",
         view::devices(&read.sources, read.default_source),
     );
-    let icons = |e: &Endpoint| stream_icons(desktop_files, e);
+    let apps = desktop::installed_apps();
+    let icons = |e: &Endpoint| stream_icons(&apps, e);
     ctx.list("audio.streams", view::streams(&read.streams, &icons));
     ctx.list("audio.recording", view::streams(&read.recordings, &icons));
     ctx.state("audio", view::state(read, Status::Ready));
@@ -130,7 +132,6 @@ fn reply_while_missing(ctx: &Ctx, cmd: Cmd) {
 }
 
 struct Connected<'a> {
-    desktop_files: &'a DesktopFiles,
     reader: &'a mut pw::Reader,
     mixer: Mixer,
     tuner: &'a mut Tuner,
@@ -138,8 +139,8 @@ struct Connected<'a> {
 
 impl Connected<'_> {
     fn publish(&mut self, ctx: &Ctx) -> endpoints::Read {
-        let read = self.mixer.read(&self.reader.model);
-        publish(ctx, self.desktop_files, &read);
+        let mut read = self.mixer.read(&self.reader.model);
+        publish(ctx, &mut read);
         read
     }
 
@@ -217,10 +218,6 @@ fn name_of(items: &[Endpoint], default: Option<u32>) -> Option<&str> {
 }
 
 async fn run(ctx: Ctx) -> anyhow::Result<()> {
-    let desktop_files = DesktopFiles {
-        dirs: desktop::data_dirs(),
-        languages: desktop::languages(),
-    };
     let mut tuner = Tuner::load();
     loop {
         publish_not_ready(&ctx, Status::Connecting);
@@ -238,7 +235,6 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
             }
         };
         let mut connected = Connected {
-            desktop_files: &desktop_files,
             reader: &mut reader,
             mixer: Mixer::default(),
             tuner: &mut tuner,
@@ -255,8 +251,12 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
 
 async fn read_until_lost(ctx: &Ctx, connected: &mut Connected<'_>) -> std::io::Error {
     let mut was_ready = false;
+    let mut linked_devices = ctx.hub.follow(&[LINKED_DEVICES_SOUND]);
     loop {
         tokio::select! {
+            _ = linked_devices.changed_topics(), if was_ready => {
+                connected.publish(ctx);
+            }
             step = connected.reader.step() => match step {
                 Ok(changed) => {
                     let ready = connected.reader.ready();

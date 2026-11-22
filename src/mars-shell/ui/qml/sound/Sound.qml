@@ -40,10 +40,6 @@ Popover {
         const note = linkNodes[node]
         return note && note.note !== "" ? note : null
     }
-    function sinkTitle(row: var): string {
-        const linked = linkNodes[row.name]
-        return linked ? linked.name : row.label
-    }
     function playTogether(sinks: var, description: string): void {
         severalWanted = sinks.length >= 2
         Core.call("link.together", { sinks: sinks, description: description }, Core.logged("sound: play on several"))

@@ -202,8 +202,9 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
 - A stream of the `mars-link` process (`application.process.binary`) isn't an app: the streams
   that feed the linked devices' nodes and the "play on several" output's members are that
   daemon's own plumbing. Its sinks and sources (`mars-link.speaker.<KEY8>`,
-  `mars-link.microphone.<KEY8>`, `mars-link.together`) are listed like any device, labelled by
-  `node.description`; a combine-stream that runs in another process must carry `node.link-group`
+  `mars-link.microphone.<KEY8>`, `mars-link.together`) are listed like any device, labelled with
+  the device's name from the `link` module's `link.sound` topic (`nodes[NODE].name`, followed while
+  connected; the ui's own merge is gone), else `node.description`; a combine-stream that runs in another process must carry `node.link-group`
   on its member streams, which hides them the same way. combine-stream also puts its own
   `node.link-group` on the combined sink, so `mars-link.together` is let through by name.
 - The one microphone (`mars/.config/pipewire/mars-microphone.conf`, a loopback) is the source
@@ -230,8 +231,10 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
 - An app row's title is what it plays when two apps of one name play.
 - A playing app's icon candidates, in the order the panel tries them: the stream's own names for
   it (icon name, app id, lowercased label; the ui looks each up in its icon theme), then the icon
-  of the first desktop file found by those names, then by those names with a `-bin` suffix
-  dropped (Zen's binary is `zen-bin`).
+  of the first app `desktop::installed_apps()` finds by those names (util/CONTEXT.md, "App
+  identity").
+- An app row carries `pid` and `serial` (`object.serial`): the media module's hidden sources
+  read `audio.streams` instead of a second reader of their own.
 
 ## Goldens and side by side
 

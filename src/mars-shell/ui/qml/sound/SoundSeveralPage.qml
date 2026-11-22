@@ -13,7 +13,7 @@ Page {
     readonly property var candidates: (sinks.list ?? []).filter(row => row.name !== panel.togetherNode)
 
     function descriptionOf(names: var): string {
-        return candidates.filter(row => names.indexOf(row.name) >= 0).map(row => panel.sinkTitle(row)).join(joiner)
+        return candidates.filter(row => names.indexOf(row.name) >= 0).map(row => row.label).join(joiner)
     }
     function toggle(name: string, on: bool): void {
         panel.severalPicked = on ? picked.concat([name]) : picked.filter(n => n !== name)
@@ -35,7 +35,7 @@ Page {
                     required property var modelData
                     required property int index
                     objectName: "sound.several." + index
-                    title: page.panel.sinkTitle(modelData)
+                    title: modelData.label
                     lead: modelData.glyph
                     indent: index > 0
                     trail: Component {
