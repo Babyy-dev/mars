@@ -64,8 +64,9 @@ Nudge {
     Pending { id: waiting; active: swatch.busy }
     TipHover {
         id: hover
+        parent: swatch.hits
         text: swatch.tip
         cursorShape: Qt.PointingHandCursor
     }
-    TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: swatch.picked() }
+    TapHandler { id: tap; parent: swatch.hits; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: swatch.picked() }
 }

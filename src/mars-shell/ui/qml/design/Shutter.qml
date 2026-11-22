@@ -53,11 +53,13 @@ Nudge {
     }
     TipHover {
         id: hover
+        parent: shutter.hits
         text: shutter.tip
         cursorShape: Qt.PointingHandCursor
     }
     TapHandler {
         id: tap
+        parent: shutter.hits
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: if (shutter.ready) shutter.clicked()
     }

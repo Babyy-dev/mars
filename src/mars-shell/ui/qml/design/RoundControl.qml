@@ -25,6 +25,7 @@ Nudge {
     readonly property real captionHeight: label.implicitHeight
 
     pressed: tap.pressed
+    hitHeight: side
     opacity: enabled ? 1 : Tokens.disabledAlpha
     implicitWidth: side
     implicitHeight: side + (captioned ? Tokens.roundControlCaptionGap + label.implicitHeight : 0)
@@ -48,11 +49,13 @@ Nudge {
         }
         TipHover {
             id: hover
+            parent: control.hits
             text: control.tip
             cursorShape: Qt.PointingHandCursor
         }
         TapHandler {
             id: tap
+            parent: control.hits
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: control.clicked()
         }

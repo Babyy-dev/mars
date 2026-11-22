@@ -8,6 +8,8 @@ Item {
     property real lift: 1.0
     property bool pressed: false
     property bool hovered: false
+    property real hitHeight: height
+    readonly property Item hits: still
     default property alias content: inner.data
 
     implicitWidth: inner.childrenRect.width
@@ -51,6 +53,12 @@ Item {
     Spring { id: side; feel: nudge.feel; target: 0 }
     Spring { id: size; feel: Feels.glide; target: 1 }
     Spring { id: turn; feel: Feels.glide; target: 0 }
+
+    Item {
+        id: still
+        width: nudge.width
+        height: nudge.hitHeight
+    }
 
     Item {
         id: inner

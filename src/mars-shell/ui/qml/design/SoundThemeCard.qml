@@ -64,6 +64,6 @@ Nudge {
     }
 
     Pending { id: waiting; active: card.busy }
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-    TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.picked() }
+    HoverHandler { parent: card.hits; cursorShape: Qt.PointingHandCursor }
+    TapHandler { id: tap; parent: card.hits; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.picked() }
 }

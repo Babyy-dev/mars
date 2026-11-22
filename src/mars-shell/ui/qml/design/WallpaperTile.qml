@@ -125,6 +125,6 @@ Nudge {
     }
 
     Pending { id: waiting; active: tile.busy }
-    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tile.picked() }
+    HoverHandler { id: hover; parent: tile.hits; cursorShape: Qt.PointingHandCursor }
+    TapHandler { id: tap; parent: tile.hits; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tile.picked() }
 }

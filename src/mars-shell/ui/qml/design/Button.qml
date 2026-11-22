@@ -79,9 +79,10 @@ Nudge {
             }
         }
 
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+        HoverHandler { id: hover; parent: button.hits; cursorShape: Qt.PointingHandCursor }
         TapHandler {
             id: tap
+            parent: button.hits
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: button.clicked()
         }

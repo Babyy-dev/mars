@@ -69,11 +69,15 @@ Nudge {
         }
 
         TipHover {
+            parent: button.hits
+            enabled: button.shown
             id: hover
             text: button.tip
             cursorShape: Qt.PointingHandCursor
         }
         TapHandler {
+            parent: button.hits
+            enabled: button.shown
             id: tap
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: button.play()

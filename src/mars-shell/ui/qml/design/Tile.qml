@@ -70,11 +70,12 @@ Nudge {
         }
         TipHover {
             id: hover
+            parent: tile.hits
             text: tile.shownTip
             pinned: !tile.usable && tile.activeFocus
             cursorShape: tile.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
         }
-        TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (tile.usable) tile.clicked() }
+        TapHandler { id: tap; parent: tile.hits; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (tile.usable) tile.clicked() }
     }
 
     FocusRing {
