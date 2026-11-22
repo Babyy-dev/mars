@@ -54,6 +54,19 @@ hl.window_rule({ match = { class = "(Share|localsend)" }, float = true, center =
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Dictation$" }, float = true, center = true, size = { 600, 720 } })
 -- The Inbox: chats at the left, a conversation at the right.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.shell$", title = "^Inbox$" }, float = true, center = true, size = { 1100, 760 } })
+-- The file picker: the shell draws the card, its shadow and its blur, and the box is bigger than
+-- the card, so Hyprland's border, rounding and shadow stay off. The client picks the size.
+-- It maps as "File Picker" and only then takes the app's title: the first rule must match the
+-- current title so the first configure is floating; the second keeps the looks after the rename.
+hl.window_rule({
+    match = { class = "^dev\\.marsian\\.shell(\\.next-dev)?$", title = "^File Picker$" },
+    float = true, center = true,
+})
+hl.window_rule({
+    match = { class = "^dev\\.marsian\\.shell(\\.next-dev)?$", initial_title = "^File Picker$" },
+    float = true, center = true, border_size = 0, rounding = 0, no_shadow = true,
+    dim_around = true, animation = "popin 100%", opacity = "1 1",
+})
 
 -- Settings: its own process, closed = gone.
 hl.window_rule({ match = { class = "^dev\\.marsian\\.settings$" }, float = true, center = true, size = { 1180, 860 } })
@@ -83,11 +96,12 @@ hl.window_rule({ match = { tag = "floating-window" }, float = true, center = tru
 hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+floating-window" })
 hl.window_rule({
     match = {
-        class = "(xdg-desktop-portal-gtk|org.gnome.Nautilus)",
+        class = "org.gnome.Nautilus",
         title = "^(Open.*Files?|Open [F|f]older.*|Save.*Files?|Save.*As|Save|All Files)",
     },
     tag = "+floating-window",
 })
+hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, tag = "+floating-window" })
 
 -- No transparency on media windows
 hl.window_rule({ match = { class = "^(vlc|mpv|org.kde.kdenlive|com.obsproject.Studio|imv)$" }, opacity = "1 1" })

@@ -18,4 +18,10 @@ export MOZ_ENABLE_WAYLAND=1
 export ELECTRON_OZONE_PLATFORM_HINT=wayland
 export OZONE_PLATFORM=wayland
 
+# Open and save dialogs go through the desktop portal, which shows the shell's file picker.
+# GTK 3 apps, Firefox-based browsers, Chromium and Electron read the first; Qt apps take
+# their dialogs from the portal platform theme. Left alone, each draws its own dialog.
+export GTK_USE_PORTAL=1
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+
 # todo mise
