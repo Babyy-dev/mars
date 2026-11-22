@@ -10,6 +10,8 @@ btop/.config/btop/themes/mars.theme
 # rendered by mars-theme (sources: theme/templates/gtk3.css, gtk4.css). ~/.config/gtk-*
 # is a link into this package, so the output lands here.
 gtk/.config/gtk-3.0/gtk.css
+gtk/.config/gtk-3.0/bookmarks
+gtk/.config/gtk-3.0/bookmarks.partial
 gtk/.config/gtk-4.0/gtk.css
 
 # built by src/mars-press/Makefile

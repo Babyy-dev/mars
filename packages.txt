@@ -16,6 +16,9 @@ intel-media-driver mesa
 # a phone or tablet's speaker and microphone as sound devices (mars-link's sound): its PipeWire
 # nodes are C built into the daemon against libpipewire and Opus; combine-stream plays on several
 libpipewire opus
+# GTK 3 apps in the shell's colours (adw-gtk3 reads the named colours gtk3.css has), and the
+# places the file dialog lists beyond folders: phones over USB (MTP) and network shares (SMB)
+gvfs gvfs-mtp gvfs-smb adw-gtk-theme
 # the cursor theme (hypr/.config/hypr/envs.lua names it); without one Hyprland has only an arrow,
 # so clickable things never show the hand
 adwaita-cursors

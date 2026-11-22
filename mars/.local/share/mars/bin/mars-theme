@@ -11,7 +11,8 @@ learn: Look: Recolour every app after editing a scheme or template
   mars-theme check     validate the scheme + templates, write nothing
 Also:
   mars-theme render    render only (setup.sh uses this; it restarts apps itself)
-  mars-theme gsettings     set GTK's interface fonts to the chosen ones (setup.sh uses this)
+  mars-theme gsettings     set GTK's interface fonts and theme (adw-gtk3, dark or light by the
+                       scheme) to the chosen ones (setup.sh uses this)
   mars-theme restyle-zen   have a running Zen load its sheet again (setup.sh, after render)
 
 Template placeholders (in theme/templates/*):
@@ -409,8 +410,8 @@ def recolour_hyprland() -> bool:
 
 
 def refresh_gtk3_portal() -> bool:
-    """GTK 3 never reads gtk.css again once started, and the GTK 3 window seen most is a file
-    dialog of xdg-desktop-portal-gtk, which runs all session long. Restart it while it shows
+    """GTK 3 never reads gtk.css again once started, and xdg-desktop-portal-gtk (which draws
+    the dialogs the shell's own do not) runs all session long. Restart it while it shows
     nothing, so the next dialog has the new colours. (Other GTK 3 apps take them up when they
     next start.)"""
     unit = "xdg-desktop-portal-gtk.service"
@@ -488,6 +489,23 @@ def set_gsettings_fonts() -> list[str]:
     return done
 
 
+def set_gsettings_gtk_theme() -> list[str]:
+    """GTK 3 apps look through adw-gtk3, which reads the colours gtk3.css names; its dark
+    variant is chosen when the scheme's page colour is dark."""
+    page = load_palette()[0]["bg"]
+    red, green, blue = (int(page.rgb[i : i + 2], 16) / 255 for i in (0, 2, 4))
+    dark = 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.5
+    wanted = "adw-gtk3-dark" if dark else "adw-gtk3"
+    if gsettings_get("gtk-theme") == wanted:
+        return []
+    ok = subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "gtk-theme", wanted]).returncode == 0
+    return ["gtk-theme"] if ok else []
+
+
+def set_gsettings() -> list[str]:
+    return set_gsettings_fonts() + set_gsettings_gtk_theme()
+
+
 def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
     blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
@@ -511,8 +529,8 @@ def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     if wallpaper_changed and running("swaybg"):
         subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "mars-swaybg.service"])
         done.append("swaybg")
-    if fonts := set_gsettings_fonts():
-        done.append("gsettings " + ", ".join(fonts))
+    if keys := set_gsettings():
+        done.append("gsettings " + ", ".join(keys))
     return done
 
 
@@ -522,7 +540,7 @@ def main() -> int:
         restyle_zen()
         return 0
     if mode == "gsettings":
-        for key in set_gsettings_fonts():
+        for key in set_gsettings():
             print(f"gsettings {key}")
         return 0
     if mode not in ("apply", "render", "check"):
