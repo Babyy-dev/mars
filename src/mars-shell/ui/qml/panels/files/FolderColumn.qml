@@ -1,0 +1,51 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: column
+
+    required property FileBrowser browser
+    required property string path
+    property string next: ""
+    property bool current: false
+    readonly property RowModel rows: listing.rows
+    signal picked(var row)
+    signal resized(real wanted, bool all)
+    signal fitAsked()
+
+    function reveal(index: int): void { scroller.reveal(index) }
+    function itemAt(index: int): Item { return scroller.itemAt(index) }
+
+    Topic { id: listing; name: column.browser.folderTopic(column.path) }
+
+    ScrollList {
+        id: scroller
+        x: Tokens.small
+        width: column.width - 2 * Tokens.small - 1
+        height: column.height
+        model: listing.rows
+        delegate: FileRow {
+            required property var row
+            width: scroller.width
+            browser: column.browser
+            file: row
+            compact: true
+            picks: true
+            ancestor: !column.current
+            chosenHere: column.current ? browser.isChosen(row.path) : row.path === column.next
+            onPicked: column.picked(row)
+        }
+    }
+    Hairline {
+        x: column.width - 1
+        vertical: true
+        height: column.height
+    }
+    ColumnGrip {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        size: column.width
+        onResized: (wanted, all) => column.resized(wanted, all)
+        onFitAsked: column.fitAsked()
+    }
+}
