@@ -21,6 +21,7 @@ outside the repo: run cargo through the Makefile, or with
   Python's ints (INTERFACE 5.2 names num-bigint).
 - `sha1`, `sha2`: media's cache file names (sha1, as Python's hashlib names them) and
   SponsorBlock's privacy prefix (sha256); both already in the inbox's lock.
+- `md-5`: thumbnail cache names, the md5 of the file's URI (files module).
 - `png`, `zune-jpeg` (from the offline registry; std only): decoding covers for media's accent
   colour. The `image` crate would bring every format and a resizer whose numbers differ from
   Pillow's; the resize and quantizer are ported from Pillow instead (media/CONTEXT.md).

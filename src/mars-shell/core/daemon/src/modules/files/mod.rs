@@ -1,0 +1,150 @@
+mod bookmarks;
+mod commands;
+mod details;
+mod filter;
+mod folders;
+mod index;
+mod jobs;
+mod listing;
+mod memory;
+mod mime;
+mod moving;
+mod naming;
+mod order;
+mod pages;
+mod picks;
+mod places;
+mod recent;
+mod search;
+mod serving;
+mod thumbs;
+mod trash;
+mod watching;
+
+use std::io;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use mars_core_proto::Kind;
+use serde_json::Value;
+
+use crate::mailbox::{CmdError, Reply};
+use crate::module::{BoxFuture, Ctx, Module};
+use commands::{TrashFailure, Untrashed};
+use folders::PlaceFacts;
+use listing::{Entry, Listing};
+use recent::{DeviceFinds, Found};
+use serving::Serving;
+use trash::Trashed;
+
+pub(super) struct Files;
+
+const FAMILIES: &[(&str, Kind)] = &[
+    ("files.places/*", Kind::State),
+    ("files.place/*", Kind::State),
+    ("files.folder/*", Kind::List),
+    ("files.recent/*", Kind::List),
+    ("files.search/*", Kind::List),
+];
+
+impl Module for Files {
+    fn id(&self) -> &'static str {
+        "files"
+    }
+
+    fn topics(&self) -> Vec<(String, Kind)> {
+        FAMILIES
+            .iter()
+            .map(|(name, kind)| ((*name).to_string(), *kind))
+            .collect()
+    }
+
+    fn timeout(&self, verb: &str) -> Option<Duration> {
+        (verb != "files.pick").then_some(crate::module::DEFAULT_COMMAND_TIMEOUT)
+    }
+
+    fn latest_key(&self, verb: &str, args: &Value) -> Option<String> {
+        match verb {
+            "files.view" => Some(format!(
+                "{verb} {}",
+                args["path"].as_str().unwrap_or_default()
+            )),
+            "files.order" | "files.hidden" => Some(verb.to_string()),
+            _ => None,
+        }
+    }
+
+    fn run(&self, ctx: Ctx) -> BoxFuture {
+        Box::pin(async move { Serving::new(ctx).run().await })
+    }
+}
+
+enum Done {
+    Listed {
+        path: PathBuf,
+        generation: u64,
+        listing: io::Result<Listing>,
+        facts: PlaceFacts,
+    },
+    Changed {
+        path: PathBuf,
+        generation: u64,
+        entries: Vec<(String, Option<Entry>)>,
+        facts: PlaceFacts,
+    },
+    Sidebar {
+        topic: String,
+        value: Value,
+    },
+    LocalRecents {
+        topic: String,
+        found: Option<Vec<Found>>,
+    },
+    DeviceRecents {
+        topic: String,
+        found: DeviceFinds,
+    },
+    Trashed {
+        reply: Reply,
+        result: Result<Vec<Trashed>, TrashFailure>,
+    },
+    Untrashed {
+        reply: Reply,
+        done: Untrashed,
+    },
+    Finished,
+}
+
+fn answered(reply: Reply, answer: Result<Value, CmdError>) -> Done {
+    reply.send(answer);
+    Done::Finished
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_remembered_choices_replace_a_queued_one() {
+        let args = json!({"path": "/a"});
+        assert_eq!(
+            Files.latest_key("files.view", &args).as_deref(),
+            Some("files.view /a")
+        );
+        assert_eq!(
+            Files.latest_key("files.order", &args).as_deref(),
+            Some("files.order")
+        );
+        for verb in [
+            "files.delete",
+            "files.trash",
+            "files.rename",
+            "files.pick",
+            "prompt.answer",
+        ] {
+            assert_eq!(Files.latest_key(verb, &args), None, "{verb}");
+        }
+    }
+}

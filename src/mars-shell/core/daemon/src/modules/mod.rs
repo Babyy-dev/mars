@@ -11,6 +11,7 @@ mod core;
 mod dictate;
 mod display;
 mod emoji;
+mod files;
 mod focus;
 mod fonts;
 mod gamemode;
@@ -94,6 +95,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(lock::Lock),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
+        Arc::new(files::Files),
     ];
     if opts.profile == Profile::Test {
         all.push(Arc::new(test::Test::new("test")));

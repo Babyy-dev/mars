@@ -186,6 +186,15 @@ are marked where they are in the text.
   mars-link's `Pointers`), `arrangement.place` also takes a device's id, new command
   `arrangement.device {id, pointer}`; core tells mars-link where they sit (`PlacePointers`).
 
+### Changes after building (2026-11-22, files)
+
+- 3.1l differs from the first spec: `files.pick` takes `pick?: s` and `files.pick_cancel {pick}`
+  names it; `files.search/FILTER/PATH/QUERY` carries the folder; `files.recent` and
+  `files.search` rows have `id` = full path, and recents end with `{id: "", partial: true}` when
+  a device scan hit its limit; prompt rows carry `order` and `hidden`; `save_many` paths are
+  joined by core; start folder order is `file`, remembered, `folder`, Downloads/Documents, Home;
+  `choices` answer as `[[id, value]]`; place `glyph` is a word.
+
 ### Changes after building (2026-11-21, a device as a display)
 
 - 3.1h: each `arrangement` device has `display {able: b, state: "off"|"starting"|"on"|"paused",
@@ -1041,6 +1050,162 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     in `devices`.
   - `link.ping {id}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
     connected" when it can't be reached.
+
+### 3.1l `files` (2026-11-22)
+
+Browsing files and folders, and the file picker's sessions. Everything here exists only
+while followed: no watch, cache or reader runs while no picker (or later explorer) is open.
+The MIME database (`/usr/share/mime/globs2`, `aliases`, `subclasses`, in `XDG_DATA_DIRS`
+order) is loaded with the first followed topic or pick and dropped 30 s after the last one
+ends. files/CONTEXT.md has the facts behind it.
+
+Paths in topic names are one percent-encoded segment (`mars_core_proto::encode`).
+`ORDER` is `name|modified|size|kind`, with `-desc` for descending; folders always first;
+names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG_10").
+`HIDDEN` is `shown|hidden` (whether dot files are listed). `FILTER` is `all`, or
+`PICK.N` (filter N of pick PICK, 2.9 row id), or `folders`.
+
+**A file row** (every list below):
+```
+{id: name, name, path, kind, mime, size: int|null, modified: ts, link: bool,
+ broken: bool, matches: bool, image: bool, thumb: "/abs.png"|null, where?: "~/Documents"}
+```
+- `id` is the name: unique within a folder. A rename is a remove and an insert. In
+  `files.recent` and `files.search` rows `id` is the file's full path instead (names repeat
+  across folders).
+- `kind`: `folder image video audio pdf document spreadsheet slides text code archive other`
+  (from the MIME type; the ui maps each to a glyph). `size` is null for folders.
+- `matches`: the file passes FILTER (folders always do; under `folders` only folders do).
+  Rows that don't are dimmed and can't be chosen, never hidden.
+- `image`: a JPEG, PNG, WebP, GIF or BMP under 64 MB: the ui may decode the file itself.
+- `thumb`: a fresh thumbnail from the shared cache (`user_cache()/thumbnails/{large,normal}/`
+  `md5(file URI).png`, newer than the file), looked up for image, video and pdf kinds only.
+  Core never writes thumbnails in v1.
+- Names that aren't valid UTF-8 are not listed; the place counts them (`skipped`).
+- `where` only in recents and search rows: the parent folder, `~` for home.
+
+**Topics**
+
+- State family `files.places/MODE` (`MODE`: `open|save|folder`): `{sections: [{kind, title,
+  places: [{id, name, path|null, glyph, removable: bool, home: bool}]}]}`. `kind` is
+  `recent|places|pinned|devices`: the ui finds sections by `kind`; `title` is for display only.
+  `home` is true only on the Home row. `glyph` is a word: `recent home
+  desktop documents downloads music pictures videos templates public folder drive network
+  phone`. Sections in order, each left out while empty except Pinned: recent (save and folder
+  only: the 5 newest folders picks were answered in that still exist), places (Recents only for
+  `open`; Home and the XDG user dirs that
+  exist and aren't Home, from `user-dirs.dirs`), pinned (`~/.config/gtk-3.0/bookmarks`,
+  `file://` lines only, in file order; label after the space, else the folder name; missing
+  folders left out; always sent, empty or not), devices (mounted drives under
+  `/run/media/$USER/` and gvfs mounts under `$XDG_RUNTIME_DIR/gvfs/`, named from the gvfs
+  folder name: `smb-share:server=S,share=X` → "X on S", `mtp:host=H` → H with underscores as
+  spaces). Read when the family opens; the bookmarks file and the two mount folders are
+  watched while it is followed (a mount folder that doesn't exist yet is waited for through its
+  nearest existing parent, as is a followed folder that is deleted or not made yet).
+- State family `files.place/PATH`: `{path, name, crumbs: [{name, path}], exists, readable,
+  writable, trash: "home"|"drive"|"none", view: "list"|"grid"|"columns", loading, count,
+  skipped, truncated: bool, error: null|"missing"|"denied"|"failed"}`. `crumbs` start at `~`
+  for paths under home, else `/`. `view` is the remembered one (default list). `trash` says
+  where a trashed file would go (files/CONTEXT.md).
+- List family `files.folder/ORDER/HIDDEN/FILTER/PATH`: the folder's rows, sorted. One
+  snapshot, then list diffs from inotify (`dir_changes()` plus `ATTRIB`), coalesced for
+  150 ms. Listing runs in `spawn_blocking`; folders past 2,000 entries publish the first sorted
+  snapshot when the read is done, with `loading` true in `files.place` until then. At most
+  100,000 rows (`truncated`). A watch exists per PATH while any of the two families on it is
+  followed, so the columns view watches each visible column and nothing else.
+- List family `files.recent/FILTER`: the 60 newest files (not folders) in the user dirs
+  (Desktop, Downloads, Documents, Pictures, Videos, Music, top level) and one level below
+  Pictures and Videos (Screenshots, Recordings…), newest first; extra field `fresh: bool` on
+  at most the first 6 rows that match and are under 24 h old (the "Just now" strip). Read once
+  per follow, not watched. Also the newest files on each mounted drive and gvfs mount from
+  `files.places` (its top level and one level below, 200 entries per folder read at most):
+  local folders first in the snapshot; each device's rows join as list diffs when its scan
+  ends, with a 3 s limit per device. A scan that hit the limit ends the list with a row
+  `{id: "", partial: true}`. Device scans run concurrently in `spawn_blocking` and are dropped
+  with the follow.
+- List family `files.search/FILTER/PATH/QUERY` (PATH is the folder to search, one encoded
+  segment as in `files.folder`): up to 200 rows, folders first then by modified. When PATH is
+  under home and in no hidden folder, and the file index (`org.freedesktop.LocalSearch3`,
+  `/org/freedesktop/Tracker3/Endpoint`, `Query` with an fts match on the file name, results
+  through the fd the call takes) already has an owner on the bus, the rows come from the index,
+  limited to PATH (core never starts the indexer). Otherwise (devices, network shares, hidden
+  folders, no index) the walk: PATH's tree breadth first, no
+  symlinked folders followed, no hidden folders unless hidden files are shown, stopping at
+  20,000 entries read or 2 s; rows join as list diffs while it walks, and a last `{id: "",
+  capped: true}` row says the walk stopped early. The walk stops when the topic is dropped.
+  QUERY is trimmed by the ui; a new query is a new topic (the ui waits 150 ms after the last
+  key).
+
+**Commands** (rows marked *acts* answer `denied` in observe mode)
+
+- `files.pick {mode: open|save|folder|save_many, app: {id?, name?, icon?}, key?, pick?: s,
+  title, accept?, multiple?, filters?: [{name, patterns: [{glob}|{mime}]}], filter?: i,
+  folder?, name?, file?, names?: [s], choices?: [[id, label, [[id, label]], default]]}` →
+  `{paths: [s], filter: i|null, choices: [[id, value]]}`; `canceled` when cancelled; bad args `bad_request`. `app` with a `name` is shown as given;
+  else the name and icon come from `id`'s desktop entry (no `id`: the class of `hypr.active`),
+  else the id, else "An app". `accept` loses its mnemonic underscores (`__` is a literal
+  `_`); the prompt row's `accept` is always set, defaulting to Open / Save / Select by mode;
+  `unavailable` when no ui came. Never times out. Not acting: it opens a window and changes
+  nothing. `pick` is a token the caller chooses, unique among open picks (the portal sends its
+  Request handle; in-shell callers leave it out). `choices` answer is `[[id, value]]`, taken
+  from index 0 and 3 of each given choice unless the answer carries `choices`. `save_many`'s
+  `paths` are the chosen folder joined with each of `names`; an empty `names` or a name with
+  a `problem` (`/`, NUL, `.`, `..`, too long) is `bad_request` before any prompt. The first folder shown: `file`'s
+  folder, the app's remembered folder, `folder`, Downloads (open) / Documents (save), Home.
+  When no ui is there (`ui.shown`'s ui flag false) for 10 s, every waiting pick answers
+  `unavailable`.
+- `files.pick_cancel {pick}` → `{}`: ends the pick that named that token, which answers
+  `canceled` (the portal's Request.Close). Unknown token: `{}` (it already ended).
+- `files.check_name {folder, name, original?}` → `{exists, is_folder, problem:
+  null|"empty"|"slash"|"dot"|"too_long", extension: null|{was, now}}`. `extension` is set when
+  `name`'s extension differs from `original`'s ("" for none); the ui words it.
+- `files.resolve {text}` (the path box: `~/…` or `/…`) → `{folder: path|null, rest, target:
+  path|null, folders: [{name, path}]}`: the deepest existing folder, the unmatched rest, an
+  exact case-insensitive match for the whole text, and up to 6 folders in `folder` starting
+  with `rest` (case-insensitive, hidden ones only when `rest` starts with a dot).
+- `files.details {path}` → `{kind_text, mime, size, modified, items: int|null,
+  items_more: bool, width?, height?}`. `kind_text` is the `<comment>` of
+  `/usr/share/mime/TYPE/SUB.xml` (no `xml:lang`). `items` counts a folder's entries up to
+  10,000. `width`/`height` from a PNG or JPEG header.
+- `files.peek {path}` → `{text, more: bool}`: the first 4 KiB of a text or code file, cut at a
+  character boundary; `failed` for anything else.
+- `files.page {path}` → `{picture}`: a PNG of a PDF's first page, longest side 1024 px, made by
+  `pdftoppm` (10 s limit) into `$XDG_CACHE_HOME/mars/files/pages/MD5(uri).png` and reused while
+  newer than the PDF; pages unused for 30 days are removed when another is made. `bad_request`
+  for anything but a PDF.
+- `files.mkdir {folder}` *acts* → `{path, name}`: "New folder", else "New folder 2", 3…
+  (`mkdir` fails on an existing name; the next number is tried).
+- `files.rename {path, name}` *acts* → `{path}`. `renameat2(RENAME_NOREPLACE)`; `exists`
+  when the name is taken; `bad_request` for a `problem` as above; a file system without
+  NOREPLACE (some FUSE mounts) answers `failed` "This place can't rename without risking
+  another file" rather than racing a check.
+- `files.rename`, `files.trash` and `files.delete` act on the entry a path names: a trailing
+  `/` is dropped (a symlink is never followed), and a path ending in `..` or `/` alone is
+  `bad_request`.
+- `files.trash {paths}` *acts* → `{undo, count}`; `no_trash` (msg says which file and why)
+  before anything moves when one path has no usable trash or holds the Trash itself. On a failure part-way: `failed`
+  with `detail.undo` for the ones already moved.
+- `files.untrash {undo}` *acts* → `{paths}`; every item is tried, each restored only if its
+  old path is free. The first problem is the error (`exists` naming a taken path, `failed`,
+  or `not_found` when the trashed file was emptied or replaced), with `detail.paths` (put
+  back) and `detail.undo` (a new token for the ones still in the Trash, or null). An unknown
+  or expired token is `not_found`.
+- `files.delete {paths}` *acts* → `{}`: for good; folders with their contents, never following
+  symlinks (`std::fs::remove_dir_all`). The ui confirms first.
+- `files.pin {path, label?}` / `files.unpin {path}` *acts* → `{}`.
+- `files.view {path, view}` (fire-and-forget, latest per path), `files.order {order}`,
+  `files.hidden {shown: bool}`: remembered choices.
+
+**Prompt rows** (2.9): kind `files.pick`, fields: `mode, app: {name, icon}, title, accept,
+multiple, filters: [{name}], filter, folder, name, names, order, hidden, width, height`.
+`order` and `hidden` are the remembered choices, so the ui can name its first `files.folder`
+topic. Answered with `prompt.answer {id, paths, filter?, choices?, folder, width, height}`
+(`paths` absolute; save: one path, folder + name; folder modes: the folder) or `prompt.cancel
+{id, folder?, width?, height?}`. Core checks an answer before ending the pick: open paths
+exist and match; a save name has no `problem` and its folder is writable; otherwise
+`bad_request` and the row stays. One pick shows at a time; later ones wait in the list.
+
+**Events**: none.
 
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,

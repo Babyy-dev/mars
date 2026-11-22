@@ -93,6 +93,12 @@ Phones and tablets paired with mars-link (Settings > Phones & Tablets): the list
 code with a confirm, forgetting and pinging one, and the sound state of linked devices
 (`link.sound`, `link.together`). A client of `org.mars.Link` on the session bus.
 
+## files (files/, its own CONTEXT.md, INTERFACE 3.1l)
+
+Folder listings, places, recents and search for the file picker, its commands (rename, trash,
+pin) and the pick sessions the portal's FileChooser starts. Nothing runs while no picker is
+open; the portal module translates FileChooser calls into `files.pick`.
+
 ## apps (apps.rs, INTERFACE 3.1d)
 
 Options for other programs' look that mars-theme renders (today the browser's `[browser]`

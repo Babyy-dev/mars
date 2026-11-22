@@ -26,6 +26,7 @@ num-integer = "0.1.46"
 num-traits = "0.2.19"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
+md-5 = "0.11.0"
 png = "0.18.1"
 zune-jpeg = { version = "0.4.21", default-features = false, features = ["std", "x86"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
