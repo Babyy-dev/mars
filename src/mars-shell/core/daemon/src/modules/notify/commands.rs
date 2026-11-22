@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -38,6 +38,12 @@ fn action_pairs(args: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+pub(super) fn now_whole_s() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
 fn nothing_to_say() -> Value {
     json!({})
 }
@@ -57,9 +63,11 @@ impl Runner {
             "notify.clear_group" => self.clear_group(args).await,
             "notify.dnd" => {
                 let on = bool_arg(args, "on").unwrap_or(!self.center.dnd);
+                let for_s = args.get("for_s").and_then(Value::as_u64).filter(|s| *s > 0);
                 self.dnd_from = args::lenient_text(args, "from")
                     .unwrap_or_default()
                     .to_string();
+                self.dnd_until = for_s.filter(|_| on).map(|s| now_whole_s() + s);
                 self.change(|center| center.set_dnd(on)).await
             }
             "notify.hold" => {
@@ -178,6 +186,7 @@ impl Runner {
                     word => word == "on",
                 };
                 self.dnd_from.clear();
+                self.dnd_until = None;
                 self.center.set_dnd(on)
             }
             Some("clear") => self.center.clear(None),

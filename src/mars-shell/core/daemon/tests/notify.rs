@@ -434,6 +434,47 @@ fn do_not_disturb_from_the_front_door_is_kept_in_its_file() {
 }
 
 #[test]
+fn do_not_disturb_for_a_while_ends_by_itself_and_its_end_is_kept() {
+    let bus = Bus::start(BusKind::Session);
+    let core = bus.core(&["--modules", "notify,test,osd"]);
+    let (mut c, mut m) = following(&core, &["notify"]);
+    let mut ctl = core.client(Role::Ctl);
+    ctl.call("notify.dnd", json!({"on": true, "for_s": 3600}))
+        .unwrap()
+        .unwrap();
+    wait(&mut c, &mut m, 2, |m| {
+        m.get("notify").unwrap()["dnd_until"].is_u64()
+    });
+    let file = core.dir.join("state/mars/notifications.json");
+    eventually(SHORT_WAIT, || {
+        fs::read_to_string(&file).is_ok_and(|t| t.contains("until"))
+    });
+    ctl.call("notify.dnd", json!({"on": true, "for_s": 1}))
+        .unwrap()
+        .unwrap();
+    wait(&mut c, &mut m, 2, |m| {
+        m.get("notify").unwrap()["dnd"] == true
+    });
+    wait(&mut c, &mut m, 2, |m| {
+        let state = m.get("notify").unwrap();
+        state["dnd"] == false && state["dnd_until"].is_null()
+    });
+    eventually(SHORT_WAIT, || {
+        fs::read_to_string(&file).is_ok_and(|t| t.contains("false") && !t.contains("until"))
+    });
+    ctl.call("notify.dnd", json!({"on": true, "for_s": 3600}))
+        .unwrap()
+        .unwrap();
+    ctl.call("notify.dnd", json!({"on": true}))
+        .unwrap()
+        .unwrap();
+    wait(&mut c, &mut m, 2, |m| {
+        let state = m.get("notify").unwrap();
+        state["dnd"] == true && state["dnd_until"].is_null()
+    });
+}
+
+#[test]
 fn quieters_take_or_hold_back_a_notification() {
     let bus = Bus::start(BusKind::Session);
     let core = bus.core(&[]);

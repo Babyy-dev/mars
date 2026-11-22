@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::mem;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use serde_json::json;
@@ -11,6 +11,7 @@ use tokio::time::Instant as TokioInstant;
 
 use super::bus::{self, Bus, Request, Serving};
 use super::center::{Asking, Center, Out};
+use super::commands::now_whole_s;
 use super::dnd_file;
 use super::note::{self, Call, Note, NoteError, Parsed, Picture, Sound};
 use super::picture;
@@ -26,6 +27,7 @@ const PICTURES_DIR_MODE: u32 = 0o700;
 const DND_AS_SAVED: &str = "saved";
 const GAMEMODE_TOPIC: &str = "gamemode";
 const ARRANGEMENT_TOPIC: &str = "arrangement";
+const DND_END_RECHECK: Duration = Duration::from_mins(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ServerState {
@@ -54,14 +56,15 @@ pub(super) struct Runner {
     pictures_serial: u64,
     center_shown: bool,
     pub(super) dnd_from: String,
+    pub(super) dnd_until: Option<u64>,
 }
 
 impl Runner {
     pub(super) async fn start(ctx: Ctx) -> anyhow::Result<Runner> {
-        let dnd = dnd_file::load();
+        let (dnd, dnd_until) = dnd_file::load(now_whole_s());
         ctx.state(
             "notify",
-            json!({"dnd": dnd, "server": ServerState::Starting.as_str(), "dnd_from": DND_AS_SAVED}),
+            json!({"dnd": dnd, "dnd_until": dnd_until, "server": ServerState::Starting.as_str(), "dnd_from": DND_AS_SAVED}),
         );
         let bus = bus::start(serving(&ctx)).await?;
         let pictures_dir = ctx.opts.dir.join("notify");
@@ -80,6 +83,7 @@ impl Runner {
             pictures_serial: 0,
             center_shown: false,
             dnd_from: DND_AS_SAVED.into(),
+            dnd_until,
             ctx,
         })
     }
@@ -96,7 +100,13 @@ impl Runner {
             .await?;
         self.publish();
         loop {
-            let due = self.center.next_deadline().map(TokioInstant::from_std);
+            let due = self
+                .center
+                .next_deadline()
+                .into_iter()
+                .chain(self.dnd_end_check())
+                .min()
+                .map(TokioInstant::from_std);
             tokio::select! {
                 request = self.bus.calls.recv() => match request {
                     Some(Request::Notify(call, reply)) => self.arrived(call, reply).await,
@@ -177,7 +187,22 @@ impl Runner {
         self.apply(out).await;
     }
 
+    fn dnd_end_check(&self) -> Option<Instant> {
+        let left = self.dnd_until?.saturating_sub(now_whole_s());
+        Some(Instant::now() + Duration::from_secs(left).min(DND_END_RECHECK))
+    }
+
+    async fn end_timed_dnd(&mut self) {
+        if self.dnd_until.is_some_and(|until| until <= now_whole_s()) {
+            self.dnd_until = None;
+            self.dnd_from.clear();
+            let out = self.center.set_dnd(false);
+            self.apply(out).await;
+        }
+    }
+
     async fn due(&mut self) {
+        self.end_timed_dnd().await;
         let now = Instant::now();
         let out = self.center.expire_due_toasts(now);
         self.apply(out).await;
@@ -256,8 +281,9 @@ impl Runner {
                 }
                 Out::Sound(sound) => self.sound(&sound),
                 Out::SaveDnd(on) => {
+                    let until = self.dnd_until;
                     if let Err(error) =
-                        tokio::task::spawn_blocking(move || dnd_file::save(on)).await
+                        tokio::task::spawn_blocking(move || dnd_file::save(on, until)).await
                     {
                         log::warn!("notify: saving Do Not Disturb: {error}");
                     }
@@ -303,7 +329,7 @@ impl Runner {
         self.ctx.list("notify.toasts", toasts.collect());
         self.ctx.state(
             "notify",
-            json!({"dnd": self.center.dnd, "server": self.server.as_str(), "dnd_from": self.dnd_from}),
+            json!({"dnd": self.center.dnd, "dnd_until": self.dnd_until, "server": self.server.as_str(), "dnd_from": self.dnd_from}),
         );
     }
 }

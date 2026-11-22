@@ -15,14 +15,17 @@ is what lets `tests.rs` drive the timing with made-up instants.
 
 - `notify.list`: the history, newest first. `notify.toasts`: newest first; a note that is also
   in the history is only `{id}`, a transient one (never kept) is the whole row.
-- `notify {dnd, server, dnd_from}`: `server` is `starting`, `owned` or `lost` (another server
+- `notify {dnd, dnd_until, server, dnd_from}`: `dnd_until` is the unix second a timed DND ends
+  (`notify.dnd {on: true, for_s}`, the center's hour choices), null when DND is off or on until
+  turned off. Any other way of setting DND (`on` without `for_s`, the front door) clears it. The
+  end is wall-clock and rechecked at least once a minute, so a suspend can't stretch it. `server` is `starting`, `owned` or `lost` (another server
   took the name). `dnd_from` is where DND last changed: `notify.dnd`'s `from` ("center" from the
   center's button), "" for a key or the front door, "saved" as read back at start. The inbox
   follows it to ask whether to pause Slack too, and asks only when it isn't "saved".
 - Pictures sent as raw pixels are written to `<core dir>/notify/<id>-<n>.png` and removed once
   no note uses them.
-- DND lives in `$XDG_STATE_HOME/mars/notifications.json` as `{"dnd": bool}`, the file the
-  Python reads and writes too.
+- DND lives in `$XDG_STATE_HOME/mars/notifications.json` as `{"dnd": bool}`, plus `until` (unix
+  seconds) for a timed DND; one already past at start reads as off. The Python reads `dnd` only.
 - Rows carry `ts` only; the UI words the age with `Format.ago`.
 
 ## The bus

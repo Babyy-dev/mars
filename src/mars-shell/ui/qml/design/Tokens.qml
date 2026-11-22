@@ -163,6 +163,7 @@ QtObject {
     readonly property int chevronWidth: 12
     readonly property int disclosureOverhang: 6
     readonly property int controlGap: 6
+    readonly property int dndChoiceGap: 4
     readonly property int fieldGap: 8
     readonly property int navHeight: 38
     readonly property int subPageMinHeight: 80
