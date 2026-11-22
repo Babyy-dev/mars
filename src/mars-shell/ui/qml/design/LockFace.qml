@@ -25,7 +25,6 @@ Item {
     readonly property real clockFadeFrom: 0.03
     readonly property real clockFade: 0.1
     readonly property real settledAt: 0.99
-    readonly property real shakeShare: 40
     readonly property real dateAlpha: 0.72
     readonly property real lineAlpha: 0.62
     readonly property real liftDepth: 0.32
@@ -39,7 +38,6 @@ Item {
     readonly property real vignetteLower: 0.42
     readonly property real riseFrom: height * Tokens.lockRiseShare
     readonly property real dot: height * Tokens.lockDotShare
-    readonly property real shakeSpeed: dot * shakeShare
     readonly property bool fromBar: barTime.width > 0
     readonly property real barScale: fromBar ? barZero.tightBoundingRect.height / Math.max(1, clock.digitHeight) : 0.9
     readonly property real flight: fromBar ? cover.value : 1
@@ -77,10 +75,7 @@ Item {
         else if (cover.target <= 0)
             uncovered()
     }
-    function shake(): void {
-        wobble.jump(0)
-        wobble.speed = shakeSpeed
-    }
+    function shake(): void { wobble.play() }
 
     Spring {
         id: cover
@@ -89,7 +84,7 @@ Item {
         target: face.startAt
         onSettled: face.arrived()
     }
-    Spring { id: wobble; feel: Feels.wobble }
+    Shake { id: wobble }
 
     FontMetrics { id: barMetrics; font: barCopy.font }
     TextMetrics { id: barZero; font: barCopy.font; text: "0" }
@@ -223,7 +218,7 @@ Item {
         id: fieldSlot
         from: Tokens.lockLineFrom
         wanted: face.takesTyping && !face.leaving && (field.text !== "" || face.checking)
-        x: wobble.value
+        x: wobble.offset
         y: face.height * Tokens.lockFieldMiddle - height / 2
         width: face.width
         height: field.implicitHeight

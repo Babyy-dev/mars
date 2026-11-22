@@ -11,7 +11,7 @@ is the `polkit` module (`core/daemon/src/modules/polkit/CONTEXT.md`): the sheet 
   Escape and Cancel send `prompt.cancel`; the sheet closes when core takes the row away.
 - The field is enabled only while the row is `asking`, and Authenticate only with text in it:
   an empty password is a failed login to PAM (faillock). Core refuses one too.
-- A rising `failed` on the same row shakes the card (WOBBLE, `authShakeKick` px/s); the red
+- A rising `failed` on the same row shakes the card (WOBBLE, `Tokens.shakeKick` px/s); the red
   "Incorrect password, try again" stays until the next answer, as in the Python.
 - The status line is one line, as the Python's label: "Checking…" while checking, else
   core's `error` (red), `info` (fingerprint texts come here), or "as USER".

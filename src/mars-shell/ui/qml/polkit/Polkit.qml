@@ -64,7 +64,7 @@ Sheet {
         }
         if (asked.failed > shookAt) {
             shookAt = asked.failed
-            nudge.shove(Tokens.authShakeKick)
+            shake.play()
         }
     }
 
@@ -99,9 +99,12 @@ Sheet {
 
     onKeyPressed: event => key(event)
 
-    Nudge {
-        id: nudge
-        feel: Feels.wobble
+    Shake { id: shake }
+
+    Item {
+        implicitWidth: childrenRect.width
+        implicitHeight: childrenRect.height
+        transform: Translate { x: shake.offset }
 
         Glass {
             Column {

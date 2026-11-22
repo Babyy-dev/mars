@@ -259,7 +259,7 @@ QtObject {
     readonly property int authButtonsAbove: 16
     readonly property int authButtonGap: 10
     readonly property int authButtonHeight: 32
-    readonly property real authShakeKick: 900
+    readonly property real shakeKick: 900
 
     readonly property int powerGlyphColumn: 40
     readonly property int powerGlyphSize: 34
