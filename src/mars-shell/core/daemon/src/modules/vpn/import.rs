@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::env;
 use std::fs;
 use std::io::Read as _;
 use std::os::unix::fs::DirBuilderExt;
@@ -12,6 +11,8 @@ use regex::Regex;
 use super::lookups;
 use super::model::{self, Paths};
 use super::tunnel::VpnError;
+
+use crate::util::xdg;
 
 const CONFIG_LIMIT_BYTES: u64 = 64 * 1024;
 const NAME_LENGTH: usize = 15;
@@ -133,13 +134,7 @@ fn unpack(chosen: &[PathBuf], into: &Path) -> (Vec<PathBuf>, Vec<String>) {
 }
 
 fn work_dir() -> PathBuf {
-    let runtime = env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || PathBuf::from(format!("/run/user/{}", rustix::process::getuid().as_raw())),
-            PathBuf::from,
-        );
-    runtime.join(format!("mars-vpn/import-{}", process::id()))
+    xdg::runtime().join(format!("mars-vpn/import-{}", process::id()))
 }
 
 pub(super) fn import(paths: &Paths, chosen: &[PathBuf]) -> Result<Imported, VpnError> {
@@ -222,10 +217,8 @@ fn import_through_helper(
 
 #[must_use]
 pub(super) fn downloads_folder() -> Option<PathBuf> {
-    let home = PathBuf::from(env::var_os("HOME")?);
-    let config = env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| home.join(".config"), PathBuf::from);
+    let home = xdg::home();
+    let config = xdg::config();
     let dirs = fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
     let line = dirs
         .lines()

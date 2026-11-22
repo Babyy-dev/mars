@@ -91,8 +91,12 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
 
 - `hypr.workspaces {id: s(num), num, name, monitor, windows}` in id order. A workspace without
   an id (a special one can come so) is skipped, as the bar does.
-- `hypr.monitors {id: connector, focused, x, y, width, height, scale, active_ws}` in Hyprland's
-  order. Sizes are Hyprland's pixel mode: divide by `scale` for logical ones.
+- `hypr.monitors {id: connector, focused, x, y, width, height, transform, scale, logical_width,
+  logical_height, active_ws}` in Hyprland's order. `width`/`height` are the pixel mode;
+  `logical_*` the layout size. `monitor.rs` is the one place a monitor's logical size is worked
+  out (pixels / scale, rounded as Hyprland rounds, swapped when the transform is odd: 1, 3 and
+  the flipped 5, 7 turn it sideways; scale floored at 0.25, so a 0 never divides). The overview,
+  emoji picker, lens, swipe gesture and arrangement all read monitors through it.
 - `hypr.active {window: address?, class, title, fullscreen, pid?}`; Hyprland answers `{}` for none.
 - `hypr.bar/CONNECTOR`, computed from the same two queries while some bar follows it: the slots
   the bar on that monitor shows (`bar/panel.py` `read_workspaces`): its own workspaces above 0,

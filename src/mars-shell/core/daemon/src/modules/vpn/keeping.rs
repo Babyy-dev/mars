@@ -12,6 +12,7 @@ use tokio::time::Instant;
 use super::keeper::{Job, Keeper, Network, Traffic, Urgency};
 use super::lookups;
 use super::model::{self, Files, Paths};
+use super::one_change::OneChange;
 use super::route_events::RouteEvents;
 use super::state_file::{self, Changes};
 use super::tunnel::{self, Started, VpnError};
@@ -150,6 +151,7 @@ pub(super) struct Keeping {
     exits_done: UnboundedSender<()>,
     exits_heard: UnboundedReceiver<()>,
     paths: Paths,
+    one_change: OneChange,
 }
 
 fn instant_of(at: f64) -> Instant {
@@ -171,15 +173,15 @@ async fn job_done(running: Option<&mut JoinHandle<(Keeper, LiveNetwork)>>) -> an
 }
 
 impl Keeping {
-    pub(super) fn if_acting(ctx: &Ctx, paths: &Paths) -> Option<Keeping> {
+    pub(super) fn if_acting(ctx: &Ctx, paths: &Paths, one_change: OneChange) -> Option<Keeping> {
         if ctx.acting().is_err() {
             log::info!("vpn: observing: no auto-connect, reconnects or exit lookups here");
             return None;
         }
-        Some(Keeping::new(ctx, paths))
+        Some(Keeping::new(ctx, paths, one_change))
     }
 
-    fn new(ctx: &Ctx, paths: &Paths) -> Keeping {
+    fn new(ctx: &Ctx, paths: &Paths, one_change: OneChange) -> Keeping {
         let routes = RouteEvents::open()
             .inspect_err(|e| {
                 log::warn!("vpn: no route events ({e}): drops are seen by the timer only");
@@ -201,6 +203,7 @@ impl Keeping {
             exits_done,
             exits_heard,
             paths: paths.clone(),
+            one_change,
         }
     }
 
@@ -248,7 +251,9 @@ impl Keeping {
         let Some((mut keeper, mut live)) = self.idle.take() else {
             return;
         };
+        let one_change = self.one_change.clone();
         self.running = Some(tokio::task::spawn_blocking(move || {
+            let _turn = one_change.wait_turn();
             keeper.run_due(&mut live);
             (keeper, live)
         }));

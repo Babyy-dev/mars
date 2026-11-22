@@ -61,7 +61,7 @@ impl CaptureFolder {
     #[must_use]
     pub(super) fn of_user() -> CaptureFolder {
         CaptureFolder {
-            path: xdg::dir("XDG_CACHE_HOME", ".cache").join("mars/camera"),
+            path: xdg::cache().join("mars/camera"),
         }
     }
 

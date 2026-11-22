@@ -8,6 +8,7 @@ use super::accounts::{KNOWN, KnownApp, free_unit, known_app, unit_id};
 use super::chats::{self, CONNECTED};
 use super::view::Service;
 use super::{Ev, Reader, look, markup, workspaces};
+use crate::util::xdg;
 use crate::util::{qr, send_if_listening};
 
 pub(super) const ADD_TIMEOUT: Duration = Duration::from_secs(30);
@@ -56,10 +57,7 @@ fn ask_of(state: &str, code: &str) -> &'static str {
 }
 
 fn binary() -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    home.join(".local/bin/mars-inbox")
+    xdg::home().join(".local/bin/mars-inbox")
 }
 
 impl Reader {

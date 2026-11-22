@@ -19,7 +19,7 @@ const MAX_FONT_BYTES: u64 = 16 * 1024 * 1024;
 
 #[must_use]
 pub(super) fn fonts_folder() -> PathBuf {
-    xdg::dir("XDG_DATA_HOME", ".local/share").join("fonts/mars")
+    xdg::data().join("fonts/mars")
 }
 
 #[must_use]
@@ -124,7 +124,7 @@ async fn fetched(file: RemoteFile, into: &Path, family: String) -> Result<(), In
         .await
         .map_err(|error| match error {
             DownloadError::Offline => InstallError::Offline,
-            DownloadError::NotStarted(_) | DownloadError::TooLarge(_) | DownloadError::Failed => {
+            DownloadError::TooLarge(_) | DownloadError::Failed => {
                 InstallError::Download(family.clone())
             }
         })?;

@@ -9,6 +9,7 @@ use super::knob::{FPS_CHOICES, Knob};
 use super::picture::{self, Picture};
 use super::presets::built_in_named;
 use super::runner::Runner;
+use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::modules::theme::settings_file::{
     CAMERA, CAMERA_FPS, CAMERA_MIRROR, CAMERA_ORDER, CAMERA_PRESET, CAMERA_PRESETS, CAMERA_VALUES,
@@ -73,12 +74,6 @@ fn own_preset_write(name: &str, entry: Entry) -> TableWrite {
         table: CAMERA_PRESETS,
         entries: vec![(name.to_string(), entry)],
     }
-}
-
-fn text_arg<'args>(args: &'args Value, key: &str) -> Result<&'args str, CmdError> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .ok_or_else(|| CmdError::bad_request(format!("{key}: a preset's name")))
 }
 
 #[expect(
@@ -170,7 +165,7 @@ impl Runner {
     }
 
     fn preset(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {
-        let name = text_arg(args, "name")?;
+        let name = args::text(args, "name")?;
         let preset = self
             .presets
             .named(name)
@@ -179,7 +174,7 @@ impl Runner {
     }
 
     fn save(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {
-        let name = text_arg(args, "name")?.trim();
+        let name = args::text(args, "name")?.trim();
         if name.is_empty() {
             return Err(CmdError::bad_request("name: a preset's name".into()));
         }
@@ -197,7 +192,7 @@ impl Runner {
     }
 
     fn forget(&self, args: &Value) -> Result<Vec<TableWrite>, CmdError> {
-        let name = text_arg(args, "name")?;
+        let name = args::text(args, "name")?;
         if let Some(built_in) = built_in_named(name) {
             return Err(CmdError::bad_request(format!(
                 "{built_in} is a built-in preset"

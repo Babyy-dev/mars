@@ -9,7 +9,6 @@ pub(super) async fn downloaded(url: &str, into: &Path) -> Result<(), CmdError> {
     download::downloaded(url, into, MAX_PICTURE_BYTES)
         .await
         .map_err(|error| match error {
-            DownloadError::NotStarted(_) => CmdError::new("failed", error.to_string()),
             DownloadError::TooLarge(_) => {
                 CmdError::new("failed", "The picture is over 40 MB".into())
             }

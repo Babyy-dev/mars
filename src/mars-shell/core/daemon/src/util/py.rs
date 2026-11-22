@@ -168,6 +168,45 @@ pub(crate) fn truthy(v: &Value) -> bool {
 }
 
 #[must_use]
+pub(crate) fn truthy_opt(v: Option<&Value>) -> bool {
+    v.is_some_and(truthy)
+}
+
+#[must_use]
+pub(crate) fn number(v: Option<&Value>, default: f64) -> f64 {
+    match v {
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(default),
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        _ => default,
+    }
+}
+
+#[must_use]
+pub(crate) fn flag(v: Option<&Value>, default: bool) -> bool {
+    match v {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        _ => default,
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Python's int() of a float: toward zero, saturating past the range"
+)]
+#[must_use]
+pub(crate) fn int_of(v: Option<&Value>) -> i64 {
+    match v {
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
+            .unwrap_or(0),
+        Some(Value::Bool(b)) => i64::from(*b),
+        _ => 0,
+    }
+}
+
+#[must_use]
 pub(crate) fn stringify(v: &Value) -> String {
     match v {
         Value::Null => "None".into(),

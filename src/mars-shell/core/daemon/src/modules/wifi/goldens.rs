@@ -62,11 +62,6 @@ fn formatters() {
             }
             "band" => assert_eq!(view::band(c["mhz"].as_i64().unwrap()), c["out"], "{c}"),
             "security" => assert_eq!(view::security(c["kind"].as_str().unwrap()), c["out"], "{c}"),
-            "ago" => assert_eq!(
-                view::ago(c["iso"].as_str(), c["now"].as_f64().unwrap()),
-                c["out"],
-                "{c}"
-            ),
             "hotspot" => assert_eq!(
                 view::hotspot_summary(c["hs"].as_object().unwrap(), count(&c["clients"])),
                 c["out"],
@@ -76,14 +71,13 @@ fn formatters() {
         }
         n += 1;
     }
-    assert!(n > 70, "{n}");
+    assert!(n > 50, "{n}");
 }
 
 struct Scenario<'s> {
     read: view::Read,
     diag: Option<Map<String, Value>>,
     info: Map<String, Value>,
-    now: f64,
     state: &'s Value,
     what: String,
 }
@@ -157,7 +151,6 @@ fn check_details(sc: &Scenario, link: &Value, saved: &[Value]) {
         let sv = k.and_then(|k| saved.iter().find(|r| r["id"] == k.path.as_str()));
         if let Some(r) = sv {
             d.insert("kind".into(), r["kind"].clone());
-            d.insert("last".into(), r["last"].clone());
         }
         d.insert("joined".into(), joined.into());
         d.insert(
@@ -169,6 +162,7 @@ fn check_details(sc: &Scenario, link: &Value, saved: &[Value]) {
         d.insert("auto".into(), sv.map_or(Value::Null, |r| r["auto"].clone()));
         let mut want = want.clone();
         want.as_object_mut().unwrap().remove("path");
+        want.as_object_mut().unwrap().remove("last");
         assert_eq!(Value::Object(d), want, "details {path}, {}", sc.what);
     }
 }
@@ -193,12 +187,13 @@ fn check_saved(sc: &Scenario, saved: &[Value]) {
             })
             .collect()
     };
-    assert_eq!(
-        Value::Array(got),
-        sc.state["view"]["saved"],
-        "saved, {}",
-        sc.what
-    );
+    let mut want = sc.state["view"]["saved"].clone();
+    for row in want.as_array_mut().unwrap() {
+        if let Some(sub) = row["sub"].as_str() {
+            row["sub"] = sub.split_once(" · ").map_or("", |(_, rest)| rest).into();
+        }
+    }
+    assert_eq!(Value::Array(got), want, "saved, {}", sc.what);
 }
 
 fn check_bar(sc: &Scenario, objs: Option<&Objects>) {
@@ -217,7 +212,6 @@ fn panel_and_bar_against_their_python() {
         if c["case"] != "scenario" {
             continue;
         }
-        let now = c["now"].as_f64().unwrap();
         let mut order = view::Order::default();
         for st in c["states"].as_array().unwrap() {
             let objs = objects(&st["objects"]);
@@ -231,13 +225,12 @@ fn panel_and_bar_against_their_python() {
                 read: view::read(objs.as_ref(), &signals),
                 diag: st["diag"].as_object().cloned(),
                 info: st["info"].as_object().cloned().unwrap_or_default(),
-                now,
                 state: st,
                 what: st["objects"].to_string(),
             };
             check_main(&sc, &mut order);
             let link = view::link(&sc.read, sc.diag.as_ref(), &sc.info);
-            let saved = view::saved(&sc.read, sc.now);
+            let saved = view::saved(&sc.read);
             check_details(&sc, &link, &saved);
             check_saved(&sc, &saved);
             check_bar(&sc, objs.as_ref());

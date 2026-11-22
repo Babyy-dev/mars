@@ -5,7 +5,6 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::home;
 use super::pages;
 use super::places::Page;
 use super::places::Places;
@@ -13,10 +12,10 @@ use super::places::PlacesError;
 use super::places::Snapshot;
 use super::text::lower;
 use super::text::split;
-use super::xdg_dir;
 use crate::module::Ctx;
 use crate::options::Profile;
 use crate::util::send_if_listening;
+use crate::util::xdg;
 
 const TEST_ZEN_HOME: &str = "MARS_CORE_ZEN_HOME";
 
@@ -49,16 +48,13 @@ pub(super) fn zen_homes(profile: Profile) -> Vec<PathBuf> {
             .map(PathBuf::from)
             .into_iter()
             .collect(),
-        Profile::Live | Profile::Dev => vec![
-            xdg_dir("XDG_CONFIG_HOME", ".config").join("zen"),
-            home().join(".zen"),
-        ],
+        Profile::Live | Profile::Dev => vec![xdg::config().join("zen"), xdg::home().join(".zen")],
     }
 }
 
 #[must_use]
 pub(super) fn copies_folder() -> PathBuf {
-    xdg_dir("XDG_CACHE_HOME", ".cache").join("mars/launcher/zen")
+    xdg::cache().join("mars/launcher/zen")
 }
 
 impl PageSearch {

@@ -2,10 +2,11 @@ use serde_json::Value;
 
 use super::{
     Counters, ICON, ICON_ACQUIRING, ICON_DISCONNECTED, Job, Keeper, Network, RECHECK_ROUTES,
-    RETRY_MIN, Routes, SILENT_RESTART, STALL_AFTER, STALLED_PACKETS_SENT, Seen, Urgency, number,
-    restarted, text,
+    RETRY_MIN, Routes, SILENT_RESTART, STALL_AFTER, STALLED_PACKETS_SENT, Seen, Urgency, restarted,
+    text,
 };
 use crate::modules::vpn::model;
+use crate::util::py;
 
 impl Keeper {
     pub(super) fn check_routes(&mut self, w: &mut dyn Network, name: &str, seen: &Seen) {
@@ -105,7 +106,7 @@ impl Keeper {
         place: &str,
     ) {
         let now = seen.now;
-        let up_since = number(seen.state, "up_since", now);
+        let up_since = py::number(seen.state.get("up_since"), now);
         if now - up_since <= SILENT_RESTART.as_secs_f64() || now < self.retry_at {
             return;
         }

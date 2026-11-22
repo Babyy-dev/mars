@@ -9,6 +9,7 @@ use super::row::Row;
 use super::settings::py_title;
 use super::text;
 use super::text::WORD;
+use crate::util::colour::{Rgba, hls_of};
 use crate::util::py;
 
 const WEB_PREFIX: &str = "?";
@@ -59,18 +60,6 @@ static SYMBOLS: LazyLock<Vec<Symbol>> = LazyLock::new(|| {
         })
         .collect()
 });
-
-struct Rgb {
-    red: u32,
-    green: u32,
-    blue: u32,
-}
-
-struct Hls {
-    hue: f64,
-    lightness: f64,
-    saturation: f64,
-}
 
 #[must_use]
 pub(super) fn prefixed(text: &str) -> bool {
@@ -159,40 +148,28 @@ fn quote_plus(text: &str) -> String {
     quoted
 }
 
-fn parse_color(text: &str) -> Option<Rgb> {
+fn parse_color(text: &str) -> Option<Rgba> {
     if let Some(m) = HEX.captures(text) {
-        let digits = &m[1];
-        let digits = if digits.len() == 3 {
-            digits.chars().flat_map(|c| [c, c]).collect()
-        } else {
-            digits.to_string()
-        };
-        let channel =
-            |at: usize| u32::from(u8::from_str_radix(&digits[at..at + 2], 16).unwrap_or(0));
-        return Some(Rgb {
-            red: channel(0),
-            green: channel(2),
-            blue: channel(4),
-        });
+        return Rgba::from_hex(&format!("#{}", &m[1]));
     }
     let lowered = text::lower(text);
     let m = RGB.captures(&lowered)?;
-    let channel = |group: usize| m[group].parse::<u32>().unwrap_or(0).min(255);
-    Some(Rgb {
+    let channel = |group: usize| m[group].parse::<u8>().unwrap_or(u8::MAX);
+    Some(Rgba {
         red: channel(1),
         green: channel(2),
         blue: channel(3),
+        alpha: u8::MAX,
     })
 }
 
 fn color(text: &str) -> Vec<Row> {
-    let Some(Rgb { red, green, blue }) = parse_color(text) else {
+    let Some(parsed) = parse_color(text) else {
         return vec![];
     };
-    let hex = format!("#{red:02x}{green:02x}{blue:02x}");
-    let rgb = format!("rgb({red}, {green}, {blue})");
-    let unit = |channel: u32| f64::from(channel) / 255.0;
-    let hls = rgb_to_hls(unit(red), unit(green), unit(blue));
+    let hex = parsed.hex();
+    let rgb = format!("rgb({}, {}, {})", parsed.red, parsed.green, parsed.blue);
+    let hls = hls_of(parsed.units());
     let hsl = format!(
         "hsl({:.0}, {:.0}%, {:.0}%)",
         hls.hue * 360.0,
@@ -207,43 +184,6 @@ fn color(text: &str) -> Vec<Row> {
     row.alt = true;
     row.alt_hint = "copy rgb()".into();
     vec![row]
-}
-
-#[expect(
-    clippy::float_cmp,
-    reason = "the largest channel is one of the three values, compared as Python's colorsys does"
-)]
-fn rgb_to_hls(red: f64, green: f64, blue: f64) -> Hls {
-    let largest = red.max(green).max(blue);
-    let smallest = red.min(green).min(blue);
-    let sum = largest + smallest;
-    let range = largest - smallest;
-    let lightness = sum / 2.0;
-    if smallest == largest {
-        return Hls {
-            hue: 0.0,
-            lightness,
-            saturation: 0.0,
-        };
-    }
-    let saturation = if lightness <= 0.5 {
-        range / sum
-    } else {
-        range / (2.0 - largest - smallest)
-    };
-    let distance = |channel: f64| (largest - channel) / range;
-    let sixths = if red == largest {
-        distance(blue) - distance(green)
-    } else if green == largest {
-        2.0 + distance(red) - distance(blue)
-    } else {
-        4.0 + distance(green) - distance(red)
-    };
-    Hls {
-        hue: (sixths / 6.0).rem_euclid(1.0),
-        lightness,
-        saturation,
-    }
 }
 
 fn symbols(words: &[String]) -> Vec<Row> {

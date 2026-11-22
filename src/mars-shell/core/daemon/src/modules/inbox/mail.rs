@@ -5,7 +5,7 @@ use super::bubble;
 use super::look::{int, text};
 use super::markup;
 use super::thread::Msg;
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
 const YOU: &str = "me";
 
@@ -43,12 +43,7 @@ fn attachment_row(index: usize, attachment: &Value) -> Value {
     let field = |at: usize| attachment.get(at).and_then(Value::as_str).unwrap_or("");
     let (name, mime) = (field(0), field(1));
     let bytes = attachment.get(2).and_then(Value::as_u64).unwrap_or(0);
-    let size = if bytes == 0 {
-        String::new()
-    } else {
-        bubble::size_text(bytes)
-    };
-    json!({"index": index, "name": name, "size": size, "glyph": bubble::file_glyph(mime, name)})
+    json!({"index": index, "name": name, "size": bytes, "glyph": bubble::file_glyph(mime, name)})
 }
 
 fn attachments(m: &Msg) -> Vec<Value> {
@@ -77,6 +72,6 @@ pub(super) fn mail(m: &Msg, account: &str, tz: &TimeZone) -> Value {
            "to": people_line(m, "to", account), "cc": people_line(m, "cc", account),
            "when": bubble::moment(int(m.get("ts")), tz), "rich": rich(m, "html", "text"),
            "quote": rich(m, "quote_html", "quote"),
-           "attachments": attachments(m), "starred": truthy(m.get("starred")),
+           "attachments": attachments(m), "starred": py::truthy_opt(m.get("starred")),
            "original": !text(m, "html").is_empty()})
 }

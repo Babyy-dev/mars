@@ -53,7 +53,7 @@ impl StreamState {
             match key.trim() {
                 "on" => state.on = value == "1",
                 "stream" => state.stream = value.parse().ok().filter(|&pid| pid != 0),
-                "source" => {
+                "engine" => {
                     state.source = match value {
                         "intel" => Some(Source::Intel),
                         "libcamera" => Some(Source::Libcamera),
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn the_monitors_file_reads_as_written() {
-        let on = StreamState::parse("on = 1\nstream = 12345\nsource = intel\npreview = 1\n");
+        let on = StreamState::parse("on = 1\nstream = 12345\nengine = intel\npreview = 1\n");
         assert_eq!(
             on,
             StreamState {
@@ -91,7 +91,7 @@ mod tests {
             }
         );
         let off = StreamState::parse(
-            "on = 0\nstream = 0\nsource = none\npreview = 1\nswitched_off = 1\n",
+            "on = 0\nstream = 0\nengine = none\npreview = 1\nswitched_off = 1\n",
         );
         assert_eq!(
             off,

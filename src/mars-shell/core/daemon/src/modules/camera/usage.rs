@@ -4,6 +4,8 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
+use crate::util::sysfs;
+
 const PACKAGE_ENERGY: &str = "sys/class/powercap/intel-rapl:0";
 const KIB_PER_MIB: f64 = 1024.0;
 const MICROJOULES_PER_JOULE: f64 = 1e6;
@@ -34,7 +36,7 @@ pub(super) struct Usage {
 }
 
 fn number_in(path: &Path) -> Option<u64> {
-    fs::read_to_string(path).ok()?.trim().parse().ok()
+    sysfs::int(path).and_then(|number| u64::try_from(number).ok())
 }
 
 fn cpu_ticks(stat: &str) -> Option<u64> {

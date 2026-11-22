@@ -1,8 +1,8 @@
 use std::env;
 use std::fs;
 use std::io;
-use std::process::{Command, Stdio};
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -10,13 +10,15 @@ use serde_json::{Map, Value, json};
 use super::model::{self, Paths};
 use super::state_file;
 use crate::options::{Options, Profile};
+use crate::util::http::Request;
 use crate::util::now_s;
+use crate::util::py;
 
 const EXIT_URLS: [&str; 2] = ["https://am.i.mullvad.net/json", "https://ipinfo.io/json"];
 const TEST_EXIT_URLS: &str = "MARS_CORE_VPN_EXIT_URLS";
 const MULLVAD_RELAYS: &str = "https://api.mullvad.net/www/relays/wireguard/";
-const EXIT_LOOKUP_SECONDS: &str = "6";
-const RELAYS_SECONDS: &str = "15";
+const EXIT_LOOKUP_WITHIN: Duration = Duration::from_secs(6);
+const RELAYS_WITHIN: Duration = Duration::from_secs(15);
 const AGENT: &str = "mars-vpn";
 const COUNTRY_CODE_LENGTH: usize = 2;
 
@@ -39,17 +41,9 @@ pub(super) fn exit_urls(opts: &Options) -> Vec<String> {
     EXIT_URLS.iter().map(ToString::to_string).collect()
 }
 
-fn fetch(url: &str, seconds: &str) -> Option<Value> {
-    let out = Command::new("curl")
-        .args(["-fsS", "--max-time", seconds, "-A", AGENT, url])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    serde_json::from_slice(&out.stdout).ok()
+fn fetch(url: &str, within: Duration) -> Option<Value> {
+    let body = Request::new(url, AGENT).within(within).get().ok()?;
+    serde_json::from_slice(&body).ok()
 }
 
 fn text(found: &Map<String, Value>, key: &str) -> String {
@@ -84,7 +78,7 @@ fn exit_from(found: &Map<String, Value>) -> Option<Map<String, Value>> {
 
 fn look_up_exit(urls: &[String]) -> Option<Map<String, Value>> {
     urls.iter()
-        .find_map(|url| match fetch(url, EXIT_LOOKUP_SECONDS)? {
+        .find_map(|url| match fetch(url, EXIT_LOOKUP_WITHIN)? {
             Value::Object(found) => exit_from(&found),
             _ => None,
         })
@@ -103,7 +97,7 @@ pub(super) fn remember_exit(paths: &Paths, urls: &[String]) -> io::Result<()> {
     exit.insert("for".into(), name.clone().into());
     exit.insert("at".into(), now_s().into());
     let mut changes = vec![("exit", Value::Object(exit))];
-    if let Some(name) = name.filter(|n| !model::truthy(files.places.get(n))) {
+    if let Some(name) = name.filter(|n| !py::truthy_opt(files.places.get(n))) {
         let mut seen = files
             .state
             .get("seen")
@@ -111,7 +105,7 @@ pub(super) fn remember_exit(paths: &Paths, urls: &[String]) -> io::Result<()> {
             .cloned()
             .unwrap_or_default();
         let known_code = seen.get(&name).and_then(|s| s.get("cc")).cloned();
-        let code = if model::truthy(Some(&code)) {
+        let code = if py::truthy_opt(Some(&code)) {
             code
         } else {
             known_code.unwrap_or_else(|| "".into())
@@ -124,7 +118,7 @@ pub(super) fn remember_exit(paths: &Paths, urls: &[String]) -> io::Result<()> {
 }
 
 pub(super) fn fetch_places(paths: &Paths) -> io::Result<()> {
-    let Some(Value::Array(relays)) = fetch(MULLVAD_RELAYS, RELAYS_SECONDS) else {
+    let Some(Value::Array(relays)) = fetch(MULLVAD_RELAYS, RELAYS_WITHIN) else {
         return Ok(());
     };
     let mut places = Map::new();

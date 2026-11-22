@@ -4,8 +4,7 @@ use std::io::Write;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
-use std::process::Command;
-use std::process::Stdio;
+use std::time::Duration;
 
 use thiserror::Error;
 
@@ -13,24 +12,13 @@ use super::cache_dir;
 use super::calendars;
 use super::calendars::Calendar;
 use super::config_path;
+use crate::util::http::Request;
 
 const CALENDAR_MARK: &[u8] = b"BEGIN:VCALENDAR";
 const MARK_WITHIN: usize = 4096;
 const NAME_WITHIN: usize = 65536;
-const STALL_SECONDS: &str = "20";
-const CURL_ARGS: [&str; 11] = [
-    "-sSfL",
-    "--connect-timeout",
-    STALL_SECONDS,
-    "--speed-limit",
-    "1",
-    "--speed-time",
-    STALL_SECONDS,
-    "-A",
-    "mars-shell",
-    "--proto",
-    "=http,https",
-];
+const AGENT: &str = "mars-shell";
+const FETCH_WITHIN: Duration = Duration::from_mins(1);
 const PRIVATE_FILE: u32 = 0o600;
 const PRIVATE_DIR: u32 = 0o700;
 
@@ -83,18 +71,10 @@ fn save(calendars: &[Calendar]) -> io::Result<()> {
 }
 
 fn fetch(url: &str) -> Result<Vec<u8>, DownloadError> {
-    let output = Command::new("curl")
-        .args(CURL_ARGS)
-        .arg(url)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| DownloadError::Fetch(error.to_string()))?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        let why = String::from_utf8_lossy(&output.stderr);
-        Err(DownloadError::Fetch(why.trim().to_string()))
-    }
+    Request::new(url, AGENT)
+        .within(FETCH_WITHIN)
+        .get()
+        .map_err(|error| DownloadError::Fetch(error.to_string()))
 }
 
 fn download(url: &str) -> Result<Vec<u8>, DownloadError> {

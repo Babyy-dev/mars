@@ -5,9 +5,12 @@ Every topic's current value, every client, and the fan-out between them (INTERFA
 ## Publishing
 
 - Modules publish whole values; the hub turns them into merge patches (state) and list ops
-  (list), counts `seq`, and queues the change for each subscriber. Everything a command changed
-  is queued before its reply, because the module publishes (queueing synchronously under the
-  hub lock) before it answers.
+  (list), counts `seq`, and queues the change for each subscriber. A change published before a
+  reply is written before it: both go into the client's one outbox queue, the change
+  synchronously under the hub lock. That is all core promises. A module that hears its new
+  state later (another daemon's signal, its own loop's next turn) replies first, and a topic
+  marked dirty under back-pressure gets its fresh `snap` after replies queued meanwhile. The
+  ui's Switch keeps a flip until the topic moves, so it doesn't depend on the order.
 - Core's own topics are ready at once. A module's topics are placeholders (`ready: false`)
   until its first publish, which sends everyone a fresh snapshot, not a patch against the
   placeholder. A module that stops turns its state and list topics back to `ready: false`.

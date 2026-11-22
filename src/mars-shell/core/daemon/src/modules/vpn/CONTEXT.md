@@ -84,6 +84,9 @@ act for vpn keeps it: a dev core logs that it doesn't.
 
 - Jobs run one at a time on the blocking pool (they run systemctl, ip, journalctl); wakes
   that come meanwhile wait for it to come back.
+- A job and an acting verb (all but `remove`, which waits on a password) never run at once:
+  both take `OneChange`'s turn. Otherwise the keeper's start or reconnect reads `profile`
+  saved by `up` before wg-quick has the interface, and starts the unit a second time.
 - Wakes: rtnetlink's link and IPv4/IPv6 rule groups (`ip monitor link rule`, which the Python
   ran as a child), `wifi.bar` changing (the Python followed iwd with `gdbus monitor`; the
   network is `wifi.bar`'s name while its kind is `connected`, which includes iwd's roaming),

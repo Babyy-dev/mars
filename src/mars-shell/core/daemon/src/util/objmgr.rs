@@ -10,6 +10,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::{Connection, MatchRule, Message, MessageStream};
 
 use crate::modules::media::mpris::json_of;
+use crate::util::name_owner::{self, Change, Watched};
 
 pub(crate) type Objects = BTreeMap<String, BTreeMap<String, Map<String, Value>>>;
 
@@ -78,12 +79,6 @@ struct Signals {
 
 impl Signals {
     async fn listen(connection: &Connection, service: &'static str) -> zbus::Result<Signals> {
-        let owner_rule = MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .interface("org.freedesktop.DBus")?
-            .member("NameOwnerChanged")?
-            .arg(0, service)?
-            .build();
         let stream = |interface: &'static str, member: &'static str| async move {
             let rule = MatchRule::builder()
                 .msg_type(zbus::message::Type::Signal)
@@ -94,7 +89,7 @@ impl Signals {
             MessageStream::for_match_rule(rule, connection, Some(OBJECT_SIGNAL_QUEUE)).await
         };
         Ok(Signals {
-            owners: MessageStream::for_match_rule(owner_rule, connection, Some(OWNER_SIGNAL_QUEUE))
+            owners: name_owner::stream(connection, Watched::Name(service), OWNER_SIGNAL_QUEUE)
                 .await?,
             added: stream(OBJECT_MANAGER, "InterfacesAdded").await?,
             removed: stream(OBJECT_MANAGER, "InterfacesRemoved").await?,
@@ -156,17 +151,16 @@ async fn apply(connection: &Connection, service: &str, model: &mut Update, msg: 
     let member = header.member().map(ToString::to_string).unwrap_or_default();
     match member.as_str() {
         "NameOwnerChanged" => {
-            let Ok((_, _, new_owner)) = msg.body().deserialize::<(String, String, String)>() else {
+            let Some(change) = name_owner::changed(msg) else {
                 return;
             };
-            *model = if new_owner.is_empty() {
-                None
-            } else {
-                Some(
+            *model = match change {
+                Change::Vanished => None,
+                Change::Taken(_) => Some(
                     managed_objects(connection, service)
                         .await
                         .unwrap_or_default(),
-                )
+                ),
             };
         }
         "InterfacesAdded" => interfaces_added(model, msg),

@@ -8,6 +8,7 @@ use thiserror::Error;
 use super::code;
 use crate::modules::sounds;
 use crate::util::desktop;
+use crate::util::file_uri;
 use crate::util::py;
 
 pub(super) const LOW: i64 = 0;
@@ -370,38 +371,9 @@ fn picture(hints: &mut HashMap<String, Hint>, app_icon: &str) -> Picture {
 
 fn local_file(named: &str) -> Option<String> {
     if let Some(uri) = named.strip_prefix("file://") {
-        return file_uri_path(uri);
+        return file_uri::path(uri);
     }
     named.starts_with('/').then(|| named.to_string())
-}
-
-fn file_uri_path(after_scheme: &str) -> Option<String> {
-    let path = if after_scheme.starts_with('/') {
-        after_scheme
-    } else {
-        let (host, _) = after_scheme.split_once('/')?;
-        if host != "localhost" {
-            return None;
-        }
-        &after_scheme[host.len()..]
-    };
-    percent_decoded(path)
-}
-
-fn percent_decoded(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            decoded.push(u8::from_str_radix(text.get(at + 1..at + 3)?, 16).ok()?);
-            at += 3;
-        } else {
-            decoded.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8(decoded).ok()
 }
 
 #[must_use]

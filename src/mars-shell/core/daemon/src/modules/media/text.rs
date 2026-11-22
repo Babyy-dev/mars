@@ -107,34 +107,8 @@ pub(super) fn urlparse(url: &str) -> Url {
     }
 }
 
-fn hex_byte(high: u8, low: u8) -> Option<u8> {
-    let high = char::from(high).to_digit(16)?;
-    let low = char::from(low).to_digit(16)?;
-    u8::try_from(high * 16 + low).ok()
-}
-
-#[must_use]
-pub(super) fn unquote(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let Some(byte) = hex_byte(bytes[i + 1], bytes[i + 2])
-        {
-            out.push(byte);
-            i += 3;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 fn query_value(query: &str, key: &str) -> Option<String> {
-    let decode = |s: &str| unquote(&s.replace('+', " "));
+    let decode = |s: &str| crate::util::file_uri::percent_decode_lossy(&s.replace('+', " "));
     query
         .split('&')
         .filter_map(|part| part.split_once('='))
@@ -173,7 +147,7 @@ pub(super) fn youtube_thumb(url: &str) -> String {
 pub(super) fn url_file_name(url: &str) -> String {
     let path = urlparse(url).path;
     let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    unquote(if name == "." { "" } else { name })
+    crate::util::file_uri::percent_decode_lossy(if name == "." { "" } else { name })
 }
 
 #[must_use]

@@ -32,7 +32,7 @@ pub(super) struct Thumbs {
 }
 
 fn thumbs_dir() -> PathBuf {
-    xdg::dir("XDG_CACHE_HOME", ".cache").join("mars/wallpapers/thumbs")
+    xdg::cache().join("mars/wallpapers/thumbs")
 }
 
 fn thumb_name(url: &str) -> String {

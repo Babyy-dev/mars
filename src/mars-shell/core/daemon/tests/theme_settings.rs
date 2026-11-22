@@ -104,7 +104,7 @@ impl Home {
         logging_script(
             &bin,
             "curl",
-            "while [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '\\211PNG\\r\\n\\032\\npicture' > \"$out\"",
+            "while [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '\\211PNG\\r\\n\\032\\npicture' > \"$out\"\nprintf 200",
         );
         logging_script(&bin, "mars-ui", "sleep 5");
         Home { root }

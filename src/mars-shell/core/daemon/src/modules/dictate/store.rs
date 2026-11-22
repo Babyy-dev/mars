@@ -1,4 +1,3 @@
-use std::env;
 use std::fs;
 use std::fs::OpenOptions;
 use std::io;
@@ -7,18 +6,13 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use crate::util::py;
+use crate::util::xdg;
 
 pub(super) const PUBLIC_FILE_MODE: u32 = 0o644;
 pub(super) const PRIVATE_FILE_MODE: u32 = 0o600;
 
 pub(super) fn data_dir() -> PathBuf {
-    let data_home = env::var_os("XDG_DATA_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share"),
-            PathBuf::from,
-        );
-    data_home.join("mars-dictate")
+    xdg::data().join("mars-dictate")
 }
 
 pub(super) fn not_utf8(path: &Path) -> io::Error {

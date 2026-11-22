@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 
 use super::look::{self, int, text};
 use super::markup;
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
 pub(super) type Availability = Map<String, Value>;
 
@@ -47,7 +47,7 @@ fn lasts(until: i64, now: i64) -> bool {
 }
 
 pub(super) fn paused_now(a: &Availability, now: i64) -> bool {
-    truthy(a.get("paused")) && lasts(int(a.get("paused_until")), now)
+    py::truthy_opt(a.get("paused")) && lasts(int(a.get("paused_until")), now)
 }
 
 fn status_now(a: &Availability, now: i64) -> bool {
@@ -55,7 +55,7 @@ fn status_now(a: &Availability, now: i64) -> bool {
 }
 
 pub(super) fn mark(a: &Availability, now: i64) -> &'static str {
-    if truthy(a.get("huddling")) {
+    if py::truthy_opt(a.get("huddling")) {
         return "huddle";
     }
     match (text(a, "presence"), paused_now(a, now)) {
@@ -101,7 +101,7 @@ fn with_until(words: &str, until: i64, now: i64, tz: &TimeZone) -> String {
 
 pub(super) fn status_line(a: &Availability, now: i64, tz: &TimeZone) -> String {
     let mut parts = Vec::new();
-    if truthy(a.get("huddling")) {
+    if py::truthy_opt(a.get("huddling")) {
         parts.push("In a huddle".to_string());
     }
     let words = text(a, "status_text");

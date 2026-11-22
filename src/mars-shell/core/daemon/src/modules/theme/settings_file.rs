@@ -229,9 +229,7 @@ pub(in crate::modules) struct Settings {
 
 #[must_use]
 pub(in crate::modules) fn settings_path() -> PathBuf {
-    xdg::dir("XDG_CONFIG_HOME", ".config")
-        .join("mars")
-        .join(FILE_NAME)
+    xdg::config().join("mars").join(FILE_NAME)
 }
 
 fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SettingsError + '_ {

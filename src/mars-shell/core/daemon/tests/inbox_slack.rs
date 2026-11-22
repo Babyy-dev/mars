@@ -75,10 +75,7 @@ fn a_message_shows_its_replies_emoji_and_links(ui: &mut Follow) {
     assert_eq!(summary["following"], true);
     assert_eq!(summary["people"][0]["name"], "Asha Rao");
     assert_eq!(summary["people"].as_array().unwrap().len(), 3);
-    assert!(
-        summary["last"].as_str().unwrap().starts_with("Last reply "),
-        "{summary}"
-    );
+    assert!(summary["last_at"].as_i64().unwrap() > 0, "{summary}");
     let rich = launch["rich"].as_str().unwrap();
     assert!(
         rich.contains("<img src=\"file://") && rich.contains("partyparrot.png\" width=\"18\""),

@@ -1,4 +1,3 @@
-use std::env;
 use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
@@ -12,7 +11,9 @@ use super::graph::{self, Frame};
 use super::rack::{self, EditError, Preset, Stage};
 use super::response;
 use super::saved::{Saved, Tuning};
+use crate::args;
 use crate::mailbox::CmdError;
+use crate::util::xdg;
 
 const VERBS: [&str; 10] = [
     "audio.effects.preset",
@@ -50,20 +51,7 @@ pub(in super::super) fn is_effects_verb(verb: &str) -> bool {
 }
 
 fn sound_dir() -> PathBuf {
-    env::var_os("XDG_STATE_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state"),
-            PathBuf::from,
-        )
-        .join("mars/sound")
-}
-
-fn text_arg<'args>(args: &'args Value, key: &str) -> Result<&'args str, CmdError> {
-    args.get(key)
-        .and_then(Value::as_str)
-        .filter(|text| !text.trim().is_empty())
-        .ok_or_else(|| CmdError::bad_request(format!("{key}: text")))
+    xdg::state().join("mars/sound")
 }
 
 fn index_arg(args: &Value, key: &str) -> Result<usize, CmdError> {
@@ -82,9 +70,9 @@ impl From<EditError> for CmdError {
 fn edited_rack(stages: &[Stage], verb: &str, args: &Value) -> Result<Vec<Stage>, CmdError> {
     let value = || args.get("value").cloned().unwrap_or(Value::Null);
     let edited = match verb {
-        "audio.effects.set" => rack::set(stages, text_arg(args, "path")?, value())?,
-        "audio.effects.insert" => rack::insert(stages, text_arg(args, "path")?, value())?,
-        "audio.effects.remove" => rack::remove(stages, text_arg(args, "path")?)?,
+        "audio.effects.set" => rack::set(stages, args::filled_text(args, "path")?, value())?,
+        "audio.effects.insert" => rack::insert(stages, args::filled_text(args, "path")?, value())?,
+        "audio.effects.remove" => rack::remove(stages, args::filled_text(args, "path")?)?,
         "audio.effects.move" => {
             rack::reorder(stages, index_arg(args, "from")?, index_arg(args, "to")?)?
         }
@@ -133,7 +121,7 @@ impl Tuner {
         match verb {
             "audio.effects.bypass" => return self.bypass(args, model).await,
             "audio.effects.forget" => {
-                let name = text_arg(args, "name")?;
+                let name = args::filled_text(args, "name")?;
                 if !self.saved.forget_preset(name) {
                     return Err(CmdError::not_found(format!(
                         "no preset of yours named {name}"
@@ -141,7 +129,7 @@ impl Tuner {
                 }
             }
             "audio.effects.arrange" => {
-                let preset = text_arg(args, "preset")?;
+                let preset = args::filled_text(args, "preset")?;
                 let before = args.get("before").and_then(Value::as_str);
                 if !self.saved.place_preset(preset, before) {
                     return Err(CmdError::not_found(format!(
@@ -150,8 +138,8 @@ impl Tuner {
                 }
             }
             "audio.effects.save" => {
-                let device = text_arg(args, "device")?;
-                let name = text_arg(args, "name")?.trim().to_string();
+                let device = args::filled_text(args, "device")?;
+                let name = args::filled_text(args, "name")?.trim().to_string();
                 if name.parse::<Preset>().is_ok() {
                     return Err(CmdError::bad_request(format!(
                         "{name} is a built-in preset"
@@ -163,7 +151,7 @@ impl Tuner {
                 self.saved.keep(device.to_string(), tuning);
             }
             _ => {
-                let device = text_arg(args, "device")?;
+                let device = args::filled_text(args, "device")?;
                 let tuning = self.tuned(verb, args, self.saved.tuning(device))?;
                 self.saved.keep(device.to_string(), tuning);
             }
@@ -176,7 +164,7 @@ impl Tuner {
     fn tuned(&self, verb: &str, args: &Value, tuning: Tuning) -> Result<Tuning, CmdError> {
         match verb {
             "audio.effects.preset" => {
-                let preset = text_arg(args, "preset")?;
+                let preset = args::filled_text(args, "preset")?;
                 let rack = self
                     .saved
                     .preset_rack(preset)

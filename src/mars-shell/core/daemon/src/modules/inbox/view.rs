@@ -1,7 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use super::look;
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
 const STARTING: &str = "starting";
 const WAITING_FOR_YOU: [&str; 3] = ["pairing", "password", "sign-in"];
@@ -85,7 +85,9 @@ impl Service {
 
     fn call_now(&self) -> Map<String, Value> {
         match self.props.get("Call") {
-            Some(Value::Object(c)) if c.get("id").is_some_and(|id| truthy(Some(id))) => c.clone(),
+            Some(Value::Object(c)) if c.get("id").is_some_and(|id| py::truthy_opt(Some(id))) => {
+                c.clone()
+            }
             _ => Map::new(),
         }
     }

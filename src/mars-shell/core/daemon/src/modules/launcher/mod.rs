@@ -2,7 +2,6 @@ mod act;
 #[cfg(test)]
 mod act_goldens;
 mod act_runner;
-mod ago;
 mod apps;
 pub(crate) mod calc;
 mod extras;
@@ -33,7 +32,6 @@ mod zen_tabs;
 
 use std::collections::BTreeSet;
 use std::collections::VecDeque;
-use std::env;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -65,6 +63,7 @@ use crate::util::http;
 use crate::util::http::Http;
 use crate::util::send_if_listening;
 use crate::util::steam::installed;
+use crate::util::xdg;
 use page_search::PageAnswer;
 use page_search::PageSearch;
 use places::Snapshot;
@@ -163,16 +162,6 @@ struct Runner {
     slow_side: SlowSide,
     results: ShownResults,
     timekeeper: Timekeeper,
-}
-
-fn xdg_dir(variable: &str, under_home: &str) -> PathBuf {
-    env::var_os(variable)
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(|| home().join(under_home), PathBuf::from)
-}
-
-fn home() -> PathBuf {
-    PathBuf::from(env::var_os("HOME").unwrap_or_default())
 }
 
 impl Runner {
@@ -568,7 +557,7 @@ impl Runner {
     }
 
     fn record_use(&self, app_id: String) {
-        let file = apps::uses_file(&xdg_dir("XDG_STATE_HOME", ".local/state"));
+        let file = apps::uses_file(&xdg::state());
         self.ctx.spawn(async move {
             let now = util::now_s();
             let recorded =
@@ -674,7 +663,7 @@ async fn collect(ctx: &Ctx) -> Collected {
     let topics = live::Topics::from_hub(&ctx.hub);
     let zen_homes = page_search::zen_homes(ctx.opts.profile);
     let built = task::spawn_blocking(move || {
-        let state = xdg_dir("XDG_STATE_HOME", ".local/state");
+        let state = xdg::state();
         let now = util::now_s();
         let tz = TimeZone::system();
         let windows = apps::windows_of(&clients);
@@ -729,8 +718,8 @@ fn load_projects(windows: &[Value]) -> projects::Projects {
         &desktop::data_dirs(),
         &desktop::languages(),
     );
-    let home = env::var("HOME").unwrap_or_default();
-    let config = xdg_dir("XDG_CONFIG_HOME", ".config");
+    let home = xdg::home().to_string_lossy().into_owned();
+    let config = xdg::config();
     projects::Projects::load(
         &config.join("Code/User/workspaceStorage"),
         &home,

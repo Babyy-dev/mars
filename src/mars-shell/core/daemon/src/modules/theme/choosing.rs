@@ -7,6 +7,7 @@ use super::applying::Applier;
 use super::settings_file::Entry;
 use super::trial::{Mode, SettingsFiles};
 use super::{Shown, colors, rendering, schemes};
+use crate::args;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::modules::wallpaper::following;
@@ -19,18 +20,10 @@ struct Choice {
     accent: Option<String>,
 }
 
-fn text_arg(args: &Value, key: &str) -> Result<Option<String>, CmdError> {
-    match args.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(text)) => Ok(Some(text.clone())),
-        Some(_) => Err(CmdError::bad_request(format!("{key}: a string"))),
-    }
-}
-
 fn choice_of(args: &Value, source: &Path) -> Result<Choice, CmdError> {
     let choice = Choice {
-        scheme: text_arg(args, "scheme")?,
-        accent: text_arg(args, "accent")?,
+        scheme: args::optional_text(args, "scheme")?.map(String::from),
+        accent: args::optional_text(args, "accent")?.map(String::from),
     };
     if choice.scheme.is_none() && choice.accent.is_none() {
         return Err(CmdError::bad_request("scheme or accent: a string".into()));

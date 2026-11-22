@@ -1,6 +1,7 @@
 use super::median_cut::{PaletteColour, quantized};
 use super::resample::resized;
 use super::rgb_image::RgbImage;
+use crate::util::colour::{self, Hls, hls_of, rgb_of};
 use crate::util::py;
 
 const THUMBNAIL_SIDE: usize = 48;
@@ -14,95 +15,12 @@ const DARK_THEME_MIN_LIGHTNESS: f64 = 0.68;
 const LIGHT_THEME_MAX_LIGHTNESS: f64 = 0.40;
 const MIN_SATURATION: f64 = 0.35;
 const MAX_SATURATION: f64 = 0.75;
-const ONE_THIRD: f64 = 1.0 / 3.0;
-const ONE_SIXTH: f64 = 1.0 / 6.0;
-const TWO_THIRDS: f64 = 2.0 / 3.0;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(in super::super) struct Accent {
     pub dark: Option<String>,
     pub light: Option<String>,
     pub mean: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Hls {
-    hue: f64,
-    lightness: f64,
-    saturation: f64,
-}
-
-#[expect(
-    clippy::float_cmp,
-    reason = "max and min are one of the channels themselves, compared as colorsys does"
-)]
-fn hls_of(rgb: [f64; 3]) -> Hls {
-    let [r, g, b] = rgb;
-    let max = r.max(g).max(b);
-    let min = r.min(g).min(b);
-    let sum = max + min;
-    let range = max - min;
-    let lightness = sum / 2.0;
-    if min == max {
-        return Hls {
-            hue: 0.0,
-            lightness,
-            saturation: 0.0,
-        };
-    }
-    let saturation = if lightness <= 0.5 {
-        range / sum
-    } else {
-        range / (2.0 - max - min)
-    };
-    let (rc, gc, bc) = ((max - r) / range, (max - g) / range, (max - b) / range);
-    let hue = if r == max {
-        bc - gc
-    } else if g == max {
-        2.0 + rc - bc
-    } else {
-        4.0 + gc - rc
-    };
-    Hls {
-        hue: (hue / 6.0).rem_euclid(1.0),
-        lightness,
-        saturation,
-    }
-}
-
-fn channel(m1: f64, m2: f64, hue: f64) -> f64 {
-    let hue = hue.rem_euclid(1.0);
-    if hue < ONE_SIXTH {
-        m1 + (m2 - m1) * hue * 6.0
-    } else if hue < 0.5 {
-        m2
-    } else if hue < TWO_THIRDS {
-        m1 + (m2 - m1) * (TWO_THIRDS - hue) * 6.0
-    } else {
-        m1
-    }
-}
-
-fn rgb_of(hls: Hls) -> [f64; 3] {
-    let Hls {
-        hue,
-        lightness: l,
-        saturation: s,
-    } = hls;
-    if s == 0.0 {
-        return [l; 3];
-    }
-    let m2 = if l <= 0.5 {
-        l * (1.0 + s)
-    } else {
-        l + s - l * s
-    };
-    let m1 = 2.0 * l - m2;
-    [
-        channel(m1, m2, hue + ONE_THIRD),
-        channel(m1, m2, hue),
-        channel(m1, m2, hue - ONE_THIRD),
-    ]
 }
 
 fn score(colour: &PaletteColour, hls: Hls) -> f64 {
@@ -130,8 +48,7 @@ fn most_characteristic(palette: &[PaletteColour]) -> Option<Hls> {
 }
 
 fn hex_of(rgb: [f64; 3]) -> String {
-    let [r, g, b] = rgb.map(|c| py::round(c * 255.0));
-    format!("#{r:02x}{g:02x}{b:02x}")
+    colour::hex(rgb.map(|c| u8::try_from(py::round(c * 255.0).clamp(0, 255)).unwrap_or(u8::MAX)))
 }
 
 fn readable(colour: Hls, lightness: f64) -> String {

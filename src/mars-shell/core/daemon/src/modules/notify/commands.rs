@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::center::{Asking, Center, Out, Post};
 use super::note;
 use super::runner::Runner;
+use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::util;
 
@@ -18,10 +19,6 @@ fn id_arg(args: &Value) -> Result<u32, CmdError> {
         })
         .and_then(|id| u32::try_from(id).ok())
         .ok_or_else(|| CmdError::bad_request("id: a notification's id".into()))
-}
-
-fn str_arg<'a>(args: &'a Value, name: &str) -> Option<&'a str> {
-    args.get(name).and_then(Value::as_str)
 }
 
 fn bool_arg(args: &Value, name: &str) -> Option<bool> {
@@ -60,7 +57,9 @@ impl Runner {
             "notify.clear_group" => self.clear_group(args).await,
             "notify.dnd" => {
                 let on = bool_arg(args, "on").unwrap_or(!self.center.dnd);
-                self.dnd_from = str_arg(args, "from").unwrap_or_default().to_string();
+                self.dnd_from = args::lenient_text(args, "from")
+                    .unwrap_or_default()
+                    .to_string();
                 self.change(|center| center.set_dnd(on)).await
             }
             "notify.hold" => {
@@ -90,15 +89,15 @@ impl Runner {
     }
 
     async fn clear_group(&mut self, args: &Value) -> Answer {
-        let group = str_arg(args, "group")
+        let group = args::lenient_text(args, "group")
             .ok_or_else(|| CmdError::bad_request("group: an app's group".into()))?
             .to_string();
         self.change(|center| center.clear(Some(&group))).await
     }
 
     async fn invoke(&mut self, args: &Value) -> Answer {
-        let key = str_arg(args, "key").unwrap_or("default");
-        let token = str_arg(args, "token");
+        let key = args::lenient_text(args, "key").unwrap_or("default");
+        let token = args::lenient_text(args, "token");
         let id = id_arg(args)?;
         let out = self
             .center
@@ -110,7 +109,7 @@ impl Runner {
 
     async fn reply(&mut self, args: &Value) -> Answer {
         let id = id_arg(args)?;
-        let text = str_arg(args, "text")
+        let text = args::lenient_text(args, "text")
             .filter(|text| !text.trim().is_empty())
             .ok_or_else(|| CmdError::bad_request("text: the reply, not empty".into()))?;
         let out = self.center.reply(id, text).ok_or_else(|| {
@@ -132,7 +131,7 @@ impl Runner {
     }
 
     async fn post(&mut self, args: &Value, from_a_module: bool) -> Answer {
-        let text = |name: &str| str_arg(args, name).unwrap_or("");
+        let text = |name: &str| args::lenient_text(args, name).unwrap_or("");
         let actions = action_pairs(args);
         let post = Post {
             app: text("app"),
@@ -143,11 +142,11 @@ impl Runner {
                 .get("urgency")
                 .and_then(Value::as_i64)
                 .unwrap_or(note::NORMAL),
-            key: str_arg(args, "key"),
+            key: args::lenient_text(args, "key"),
             transient: bool_arg(args, "transient").unwrap_or(false),
             silent: bool_arg(args, "suppress_sound").unwrap_or(false),
             actions: &actions,
-            answer_to: str_arg(args, "answer_to").filter(|_| from_a_module),
+            answer_to: args::lenient_text(args, "answer_to").filter(|_| from_a_module),
         };
         let note = self.center.post(&post, util::now_s());
         let id = note.id;
@@ -156,7 +155,7 @@ impl Runner {
     }
 
     async fn withdraw(&mut self, args: &Value) -> Answer {
-        let key = str_arg(args, "key")
+        let key = args::lenient_text(args, "key")
             .ok_or_else(|| CmdError::bad_request("key: the key it was posted with".into()))?
             .to_string();
         self.change(|center| center.withdraw(&key, Instant::now()))

@@ -121,7 +121,7 @@ fn view(since: Option<f64>, now: f64) -> Value {
     json!({
         "on": since.is_some(),
         "since": since.filter(|start| start.is_finite()),
-        "text": format!("{}:{:02}", elapsed / 60, elapsed % 60),
+        "seconds": elapsed,
         "beat": elapsed % 2 == 1,
     })
 }
@@ -153,7 +153,7 @@ mod goldens {
     fn shown(since: Option<f64>, now: f64) -> Value {
         let viewed = view(since, now);
         let on = viewed["on"] == true;
-        json!({"on": on, "text": if on { viewed["text"].clone() } else { Value::Null }, "beat": on && viewed["beat"] == true, "ticking": ticking(since)})
+        json!({"on": on, "seconds": if on { viewed["seconds"].clone() } else { Value::Null }, "beat": on && viewed["beat"] == true, "ticking": ticking(since)})
     }
 
     #[test]
@@ -206,6 +206,12 @@ mod goldens {
             for k in ["pid", "start", "now", "run"] {
                 want.as_object_mut().unwrap().remove(k);
             }
+            let text = want.as_object_mut().unwrap().remove("text").unwrap();
+            let seconds = text.as_str().map(|clock| {
+                let (minutes, seconds) = clock.split_once(':').unwrap();
+                minutes.parse::<i64>().unwrap() * 60 + seconds.parse::<i64>().unwrap()
+            });
+            want["seconds"] = json!(seconds);
             assert_eq!(shown(since, now), want, "{case}");
             n += 1;
         }

@@ -202,12 +202,7 @@ fn icon_string(icon: &str) -> String {
 
 #[must_use]
 pub(crate) fn data_dirs() -> Vec<PathBuf> {
-    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
-    let mut dirs = vec![
-        env::var_os("XDG_DATA_HOME")
-            .filter(|value| !value.is_empty())
-            .map_or_else(|| home.join(".local/share"), PathBuf::from),
-    ];
+    let mut dirs = vec![super::xdg::data()];
     let data = env::var("XDG_DATA_DIRS")
         .ok()
         .filter(|value| !value.is_empty())

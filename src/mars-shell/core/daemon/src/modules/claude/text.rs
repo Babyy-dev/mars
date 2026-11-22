@@ -5,12 +5,8 @@ use serde_json::Value;
 
 use super::session::Session;
 use super::session::Status;
+use crate::util::age;
 use crate::util::py;
-
-const MINUTE_S: f64 = 60.0;
-const HOUR_S: f64 = 3600.0;
-const DAY_S: f64 = 86400.0;
-const JUST_NOW: &str = "just now";
 
 const BASH_DESCRIPTION_CHARS: usize = 70;
 const BASH_COMMAND_CHARS: usize = 40;
@@ -169,22 +165,6 @@ pub(super) fn last_step(line: &[u8]) -> Option<String> {
     Some(describe(&name, input))
 }
 
-#[must_use]
-pub(super) fn ago(since: f64, now: f64) -> String {
-    let seconds = (now - since).max(0.0);
-    if seconds < MINUTE_S {
-        JUST_NOW.into()
-    } else if seconds < HOUR_S {
-        format!("{} min", (seconds / MINUTE_S).floor())
-    } else if seconds < DAY_S {
-        format!("{} h", (seconds / HOUR_S).floor())
-    } else {
-        let days = (seconds / DAY_S).floor();
-        let plural = if days > 1.0 { "s" } else { "" };
-        format!("{days} day{plural}")
-    }
-}
-
 fn waiting_text(session: &Session, doing: &str) -> String {
     match (session.wants_permission(), doing.is_empty()) {
         (true, true) => "wants permission".to_string(),
@@ -194,17 +174,14 @@ fn waiting_text(session: &Session, doing: &str) -> String {
     }
 }
 
-fn idle_text(state: &str, how_long: &str) -> String {
-    if how_long == JUST_NOW {
-        format!("{state} {JUST_NOW}")
-    } else {
-        format!("{state} {how_long} ago")
-    }
+fn idle_text(state: &str, seconds: f64) -> String {
+    format!("{state} {}", age::ago(seconds))
 }
 
 #[must_use]
 pub(super) fn state_text(session: &Session, now: f64, doing: &str, elapsed: Elapsed) -> String {
-    let how_long = ago(session.since, now);
+    let seconds = now - session.since;
+    let how_long = age::elapsed(seconds);
     match session.status {
         Status::Waiting => {
             let what = waiting_text(session, doing);
@@ -215,10 +192,10 @@ pub(super) fn state_text(session: &Session, now: f64, doing: &str, elapsed: Elap
         }
         Status::Busy if doing.is_empty() => format!("thinking · {how_long}"),
         Status::Busy => format!("{doing} · {how_long}"),
-        Status::Idle if session.fresh() && how_long == JUST_NOW => "new".into(),
-        Status::Idle if session.fresh() => idle_text("opened", &how_long),
-        Status::Idle if session.unseen => idle_text("finished", &how_long),
-        Status::Idle => idle_text("done", &how_long),
+        Status::Idle if session.fresh() && age::is_just_now(seconds) => "new".into(),
+        Status::Idle if session.fresh() => idle_text("opened", seconds),
+        Status::Idle if session.unseen => idle_text("finished", seconds),
+        Status::Idle => idle_text("done", seconds),
     }
 }
 

@@ -5,11 +5,12 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use toml_edit::{DocumentMut, Item};
 
+use crate::util::colour::Rgba;
+
 use super::schemes::{self, ACCENT, BASE_FILE, SchemeError};
 use super::settings_file::ThemeChoice;
 
 const SECTIONS: [&str; 2] = ["colors", "terminal"];
-const OPAQUE: &str = "FF";
 const COLORS_TEMPLATE: &str = "templates/colors.css";
 const ANSI_COLOURS: usize = 16;
 
@@ -18,53 +19,37 @@ static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Colour {
-    rgb: String,
-    alpha: String,
-}
+struct Colour(Rgba);
 
 impl Colour {
     fn from_hex(value: &str) -> Option<Colour> {
-        let digits = value.strip_prefix('#')?;
-        if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-            return None;
-        }
-        let (rgb, alpha) = match digits.len() {
-            6 => (digits, OPAQUE),
-            8 => digits.split_at(6),
-            _ => return None,
-        };
-        Some(Colour {
-            rgb: rgb.to_ascii_uppercase(),
-            alpha: alpha.to_ascii_uppercase(),
-        })
+        Rgba::from_hex(value).map(Colour)
     }
 
-    fn channel(&self, at: usize) -> u8 {
-        u8::from_str_radix(&self.rgb[at..at + 2], 16).expect("six checked hex digits")
-    }
-
-    fn alpha_unit(&self) -> f64 {
-        f64::from(u8::from_str_radix(&self.alpha, 16).expect("two checked hex digits")) / 255.0
+    fn rgb_digits(&self) -> String {
+        format!("{:02X}{:02X}{:02X}", self.0.red, self.0.green, self.0.blue)
     }
 
     fn formatted(&self, filter: Option<&str>) -> Option<String> {
-        let rgb = || {
-            format!(
-                "{}, {}, {}",
-                self.channel(0),
-                self.channel(2),
-                self.channel(4)
-            )
-        };
+        let Rgba {
+            red,
+            green,
+            blue,
+            alpha,
+        } = self.0;
+        let rgb = || format!("{red}, {green}, {blue}");
         Some(match filter {
-            None => format!("#{}", self.rgb),
-            Some("strip") => self.rgb.clone(),
-            Some("rgba") => format!("{}{}", self.rgb, self.alpha),
+            None => format!("#{}", self.rgb_digits()),
+            Some("strip") => self.rgb_digits(),
+            Some("rgba") => format!("{}{alpha:02X}", self.rgb_digits()),
             Some("rgb") => rgb(),
-            Some("alpha") => three_significant(self.alpha_unit()),
-            Some("css") if self.alpha == OPAQUE => format!("#{}", self.rgb),
-            Some("css") => format!("rgba({}, {})", rgb(), three_significant(self.alpha_unit())),
+            Some("alpha") => three_significant(self.0.alpha_unit()),
+            Some("css") if self.0.is_opaque() => format!("#{}", self.rgb_digits()),
+            Some("css") => format!(
+                "rgba({}, {})",
+                rgb(),
+                three_significant(self.0.alpha_unit())
+            ),
             Some(_) => return None,
         })
     }
@@ -147,14 +132,14 @@ fn is_alpha(digits: &str) -> bool {
 fn resolved(raw: &BTreeMap<String, String>, key: &str) -> Option<Colour> {
     let mut seen = Vec::new();
     let mut current = key;
-    let mut alpha: Option<String> = None;
+    let mut alpha: Option<u8> = None;
     loop {
         let value = raw.get(current)?;
         if let Some(colour) = Colour::from_hex(value) {
-            return Some(Colour {
-                alpha: alpha.unwrap_or(colour.alpha),
-                rgb: colour.rgb,
-            });
+            return Some(Colour(Rgba {
+                alpha: alpha.unwrap_or(colour.0.alpha),
+                ..colour.0
+            }));
         }
         if seen.contains(&current) {
             return None;
@@ -162,7 +147,9 @@ fn resolved(raw: &BTreeMap<String, String>, key: &str) -> Option<Colour> {
         seen.push(current);
         current = match value.split_once('/') {
             Some((name, digits)) if is_alpha(digits) => {
-                alpha.get_or_insert_with(|| digits.to_ascii_uppercase());
+                alpha.get_or_insert_with(|| {
+                    u8::from_str_radix(digits, 16).expect("two checked hex digits")
+                });
                 name
             }
             Some(_) => return None,
@@ -193,7 +180,8 @@ pub(super) fn ansi(source: &Path, scheme: &str) -> Option<Vec<String>> {
     let raw = merged_raw(source, scheme, ACCENT).ok()?;
     (0..ANSI_COLOURS)
         .map(|index| {
-            resolved(&raw, &format!("color{index}")).map(|colour| format!("#{}", colour.rgb))
+            resolved(&raw, &format!("color{index}"))
+                .map(|colour| format!("#{}", colour.rgb_digits()))
         })
         .collect()
 }

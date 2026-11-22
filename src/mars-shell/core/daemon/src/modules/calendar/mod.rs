@@ -37,6 +37,7 @@ use crate::util::inotify;
 use crate::util::inotify::Inotify;
 use crate::util::send_if_listening;
 use crate::util::sleep_until;
+use crate::util::xdg;
 use events::CachedCalendar;
 use events::Event;
 
@@ -73,30 +74,16 @@ impl Module for Calendar {
     }
 }
 
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-}
-
 fn config_path() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| home().join(".config"), PathBuf::from)
-        .join("mars/calendars")
+    xdg::config().join("mars/calendars")
 }
 
 fn cache_dir() -> PathBuf {
-    crate::options::user_dir("XDG_CACHE_HOME")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| home().join(".cache"), PathBuf::from)
-        .join("mars/calendars")
+    xdg::user_cache().join("mars/calendars")
 }
 
 fn timers_path() -> PathBuf {
-    std::env::var_os("XDG_STATE_HOME")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| home().join(".local/state"), PathBuf::from)
-        .join("mars")
-        .join(TIMERS_FILE)
+    xdg::state().join("mars").join(TIMERS_FILE)
 }
 
 fn milliseconds(moment: &Zoned) -> i64 {

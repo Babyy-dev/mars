@@ -2,7 +2,10 @@ use serde_json::Value;
 use serde_json::json;
 
 use super::data::int_toward_zero;
+use crate::modules::hypr::monitor;
+use crate::modules::hypr::monitor::Monitor;
 use crate::modules::hypr::socket::query;
+use crate::util::py;
 
 const EDGE: i64 = 10;
 const GAP: f64 = 8.0;
@@ -61,24 +64,9 @@ impl Place {
     }
 }
 
-fn python_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|float| float != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(fields) => !fields.is_empty(),
-    }
-}
-
-fn number_or_zero(value: &Value) -> f64 {
-    value.as_f64().unwrap_or(0.0)
-}
-
 #[must_use]
 fn caret_known(caret: &Value) -> bool {
-    python_truthy(&caret["active"]) && caret.get("x").is_some()
+    py::truthy(&caret["active"]) && caret.get("x").is_some()
 }
 
 struct Rect {
@@ -94,20 +82,13 @@ impl Rect {
     }
 }
 
-fn monitor_rect(monitor: &Value) -> Rect {
-    let scale = monitor["scale"].as_f64().unwrap_or(1.0);
-    let width = number_or_zero(&monitor["width"]) / scale;
-    let height = number_or_zero(&monitor["height"]) / scale;
-    let transform = monitor
-        .get("transform")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let turned = transform.rem_euclid(2) == 1;
+fn monitor_rect(monitor: &Monitor) -> Rect {
+    let size = monitor.logical_size();
     Rect {
-        x: number_or_zero(&monitor["x"]),
-        y: number_or_zero(&monitor["y"]),
-        width: if turned { height } else { width },
-        height: if turned { width } else { height },
+        x: f64::from(monitor.x),
+        y: f64::from(monitor.y),
+        width: f64::from(size.width),
+        height: f64::from(size.height),
     }
 }
 
@@ -118,17 +99,17 @@ struct Anchor {
 }
 
 fn caret_anchor(caret: &Value) -> Anchor {
-    let top = number_or_zero(&caret["y"]);
+    let top = py::number(Some(&caret["y"]), 0.0);
     Anchor {
-        x: number_or_zero(&caret["x"]),
+        x: py::number(Some(&caret["x"]), 0.0),
         top,
-        bottom: top + number_or_zero(&caret["h"]).max(1.0),
+        bottom: top + py::number(Some(&caret["h"]), 0.0).max(1.0),
     }
 }
 
 fn window_centre_anchor(window: &Value, size: PickerSize) -> Anchor {
-    let at = |index: usize| number_or_zero(&window["at"][index]);
-    let extent = |index: usize| number_or_zero(&window["size"][index]);
+    let at = |index: usize| py::number(Some(&window["at"][index]), 0.0);
+    let extent = |index: usize| py::number(Some(&window["size"][index]), 0.0);
     let half = |length: f64| (length / 2.0).floor();
     let top = at(1) + half(extent(1)) - half(size.height as f64) - GAP;
     Anchor {
@@ -152,14 +133,14 @@ fn pointer_anchor(
         }),
         _ => None,
     };
-    if !python_truthy(&window["at"]) || (by == OpenedBy::Click && pointer.is_some()) {
+    if !py::truthy(&window["at"]) || (by == OpenedBy::Click && pointer.is_some()) {
         return pointer;
     }
     let window_rect = Rect {
-        x: number_or_zero(&window["at"][0]),
-        y: number_or_zero(&window["at"][1]),
-        width: number_or_zero(&window["size"][0]),
-        height: number_or_zero(&window["size"][1]),
+        x: py::number(Some(&window["at"][0]), 0.0),
+        y: py::number(Some(&window["at"][1]), 0.0),
+        width: py::number(Some(&window["size"][0]), 0.0),
+        height: py::number(Some(&window["size"][1]), 0.0),
     };
     match pointer {
         Some(pointer) if window_rect.contains(pointer.x, pointer.top) => Some(pointer),
@@ -194,16 +175,11 @@ fn placement(size: PickerSize, by: OpenedBy, answers: &Answers) -> Place {
     let Some(anchor) = anchor else {
         return corner_place(size);
     };
-    let monitors = answers.monitors.as_array().map_or(&[][..], Vec::as_slice);
+    let monitors = Monitor::all(answers.monitors);
     let Some(monitor) = monitors
         .iter()
         .find(|monitor| monitor_rect(monitor).contains(anchor.x, anchor.top))
-        .or_else(|| {
-            monitors
-                .iter()
-                .find(|monitor| python_truthy(&monitor["focused"]))
-        })
-        .or(monitors.first())
+        .or_else(|| monitor::focused_or_first(&monitors))
     else {
         return corner_place(size);
     };
@@ -223,7 +199,7 @@ fn placement(size: PickerSize, by: OpenedBy, answers: &Answers) -> Place {
     let x = clamped_to_screen(anchor_x - FIRST_COLUMN_INSET, screen.width - width);
     let y = clamped_to_screen(wanted_y, screen.height - height);
     Place {
-        monitor: monitor["name"].as_str().map(String::from),
+        monitor: Some(monitor.name.clone()),
         x,
         y,
         origin: Origin {

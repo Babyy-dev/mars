@@ -21,12 +21,12 @@ pub(super) enum Busy {
 
 #[must_use]
 pub(super) fn wallpaper_dir() -> PathBuf {
-    xdg::dir("XDG_STATE_HOME", ".local/state").join("mars/wallpaper")
+    xdg::state().join("mars/wallpaper")
 }
 
 #[must_use]
 pub(super) fn folded_wallpaper_dir() -> PathBuf {
-    xdg::dir("XDG_DATA_HOME", ".local/share").join("mars/wallpaper")
+    xdg::data().join("mars/wallpaper")
 }
 
 fn size_of(file: Option<&Path>) -> u64 {

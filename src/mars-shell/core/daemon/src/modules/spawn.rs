@@ -5,10 +5,12 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
+use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options;
 use crate::util;
+use crate::util::xdg;
 
 pub(super) struct Spawn;
 
@@ -40,11 +42,7 @@ struct Args<'args>(&'args Value);
 
 impl Args<'_> {
     fn text(&self, key: &str) -> Result<Option<String>, CmdError> {
-        match self.0.get(key) {
-            None | Some(Value::Null) => Ok(None),
-            Some(Value::String(text)) => Ok(Some(text.clone())),
-            Some(_) => Err(CmdError::bad_request(format!("{key}: a string"))),
-        }
+        Ok(args::optional_text(self.0, key)?.map(String::from))
     }
 
     fn non_empty_text(&self, key: &str) -> Result<Option<String>, CmdError> {
@@ -228,9 +226,8 @@ fn start(launch: &Launch) -> Result<(), CmdError> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
+    Some(xdg::home())
+        .filter(|home| !home.as_os_str().is_empty())
         .filter(|home| home.is_dir())
 }
 

@@ -1,18 +1,15 @@
 use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::time::Duration;
 
 use thiserror::Error;
 use tokio::fs;
-use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
 
 use super::base64;
 use super::picture::{Picture, PictureError, whole};
 use super::resample::Filter;
-use crate::options;
+use crate::util::clipboard::{self, CopyError};
+use crate::util::xdg;
 
 const SEARCH_URL: &str = "https://www.google.com/search?q=";
 const SEARCH_MOST_CHARS: usize = 500;
@@ -20,7 +17,6 @@ const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
 const IMAGE_SEARCH_UPLOAD: &str = "https://lens.google.com/v3/upload";
 const IMAGE_SEARCH_LARGEST_SIDE: usize = 2000;
 const SAVE_FOLDER: &str = "Pictures/screenshots";
-const GIVE_UP_AFTER: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Error)]
 pub(super) enum ActError {
@@ -37,40 +33,25 @@ pub(super) enum ActError {
     Write { path: String, source: io::Error },
 }
 
-async fn wl_copy(mime: &str, bytes: Vec<u8>) -> Result<(), ActError> {
-    let run = |source| ActError::Run {
-        program: "wl-copy",
-        source,
-    };
-    let mut child = Command::new("wl-copy")
-        .args(["--type", mime])
-        .env_remove("LD_PRELOAD")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(run)?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(&bytes).await.map_err(run)?;
-    }
-    let status = tokio::time::timeout(GIVE_UP_AFTER, child.wait())
-        .await
-        .map_err(|_| ActError::Failed("wl-copy"))?
-        .map_err(run)?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(ActError::Failed("wl-copy"))
+fn copy_failed(error: CopyError) -> ActError {
+    match error {
+        CopyError::Run(source) => ActError::Run {
+            program: "wl-copy",
+            source,
+        },
+        CopyError::Failed => ActError::Failed("wl-copy"),
     }
 }
 
 pub(super) async fn copy_text(text: &str) -> Result<(), ActError> {
-    wl_copy("text/plain;charset=utf-8", text.as_bytes().to_vec()).await
+    clipboard::copy_text(text).await.map_err(copy_failed)
 }
 
 pub(super) async fn copy_image(picture: Picture) -> Result<(), ActError> {
     let png = blocking(move || picture.to_png()).await?;
-    wl_copy("image/png", png).await
+    clipboard::copy_bytes(Some("image/png"), &png)
+        .await
+        .map_err(copy_failed)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -85,12 +66,8 @@ async fn blocking<T: Send + 'static>(
         .map_err(ActError::from)
 }
 
-fn home() -> PathBuf {
-    env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
-}
-
 pub(super) fn tilde(path: &Path) -> String {
-    let home = home();
+    let home = xdg::home();
     match path.strip_prefix(&home) {
         Ok(rest) if !home.as_os_str().is_empty() => format!("~/{}", rest.display()),
         _ => path.display().to_string(),
@@ -98,7 +75,7 @@ pub(super) fn tilde(path: &Path) -> String {
 }
 
 pub(super) async fn save(picture: Picture) -> Result<PathBuf, ActError> {
-    let folder = home().join(env::var("HYPRSHOT_DIR").unwrap_or_else(|_| SAVE_FOLDER.into()));
+    let folder = xdg::home().join(env::var("HYPRSHOT_DIR").unwrap_or_else(|_| SAVE_FOLDER.into()));
     let stamp = jiff::Zoned::now().strftime("%Y-%m-%d-%H%M%S").to_string();
     let path = folder.join(format!("lens-{stamp}.png"));
     let written = |source| ActError::Write {
@@ -169,9 +146,7 @@ fn fitted_for_upload(picture: Picture) -> Picture {
 
 pub(super) async fn image_search_page(picture: Picture) -> Result<String, ActError> {
     let png = blocking(move || fitted_for_upload(picture).to_png()).await?;
-    let folder = options::user_dir("XDG_CACHE_HOME")
-        .map_or_else(|| home().join(".cache"), PathBuf::from)
-        .join("mars-lens");
+    let folder = xdg::user_cache().join("mars-lens");
     let path = folder.join("lens-upload.html");
     let written = |source| ActError::Write {
         path: tilde(&path),

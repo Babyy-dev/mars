@@ -114,6 +114,9 @@ fn fake_hypr(run: &Path, sig: &str) -> FakeHypr {
             match rx.recv_timeout(Duration::from_millis(10)) {
                 Ok(text) if text == "CLOSE" => conn = None,
                 Ok(text) => {
+                    if conn.is_none() {
+                        conn = ev.accept().ok().map(|(s, _)| s);
+                    }
                     if let Some(c) = conn.as_mut() {
                         send_if_connected(c, &text);
                     }

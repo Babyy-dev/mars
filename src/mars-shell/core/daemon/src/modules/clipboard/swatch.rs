@@ -1,19 +1,12 @@
+use crate::util::colour::Rgba;
+
 const NONE_PARSED: &str = "#00000000";
-const OPAQUE: u8 = u8::MAX;
 const CHANNEL_MAX: f64 = 255.0;
 const PERCENT: f64 = 100.0;
 
-#[derive(Debug, PartialEq)]
-struct Rgba {
-    red: u8,
-    green: u8,
-    blue: u8,
-    alpha: u8,
-}
-
 #[must_use]
 pub(super) fn swatch(css: &str) -> String {
-    let Some(colour) = hex(css).or_else(|| functional(css)) else {
+    let Some(colour) = Rgba::from_hex(css).or_else(|| functional(css)) else {
         return NONE_PARSED.into();
     };
     let Rgba {
@@ -22,38 +15,10 @@ pub(super) fn swatch(css: &str) -> String {
         blue,
         alpha,
     } = colour;
-    if alpha == OPAQUE {
+    if colour.is_opaque() {
         format!("#{red:02x}{green:02x}{blue:02x}")
     } else {
         format!("#{alpha:02x}{red:02x}{green:02x}{blue:02x}")
-    }
-}
-
-fn hex(css: &str) -> Option<Rgba> {
-    let digits = css.strip_prefix('#')?;
-    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    let doubled: String;
-    let digits = if digits.len() == 3 {
-        doubled = digits.chars().flat_map(|c| [c, c]).collect();
-        doubled.as_str()
-    } else {
-        digits
-    };
-    let channel = |at: usize| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
-    match digits.len() {
-        6 | 8 => Some(Rgba {
-            red: channel(0)?,
-            green: channel(2)?,
-            blue: channel(4)?,
-            alpha: if digits.len() == 8 {
-                channel(6)?
-            } else {
-                OPAQUE
-            },
-        }),
-        _ => None,
     }
 }
 
@@ -71,7 +36,11 @@ fn functional(css: &str) -> Option<Rgba> {
         red: channel(parts[0])?,
         green: channel(parts[1])?,
         blue: channel(parts[2])?,
-        alpha: if with_alpha { alpha(parts[3])? } else { OPAQUE },
+        alpha: if with_alpha {
+            alpha(parts[3])?
+        } else {
+            u8::MAX
+        },
     })
 }
 

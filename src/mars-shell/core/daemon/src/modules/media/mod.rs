@@ -21,7 +21,6 @@ mod view;
 mod wave;
 
 use std::collections::{BTreeSet, HashMap};
-use std::env;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,6 +34,7 @@ use crate::module::{BoxFuture, Ctx, Module};
 use crate::options::Profile;
 use crate::util::http;
 use crate::util::inotify::{self, Inotify};
+use crate::util::xdg;
 use crate::util::{mono, now_s, sleep_until};
 use cover::{Covers, Wanted};
 use hidden::{Endpoint, EndpointPids, HiddenSource};
@@ -74,19 +74,12 @@ impl Module for Media {
     }
 }
 
-fn xdg_dir(variable: &str, under_home: &str) -> PathBuf {
-    env::var_os(variable).filter(|v| !v.is_empty()).map_or_else(
-        || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(under_home),
-        PathBuf::from,
-    )
-}
-
 fn cache_dir() -> PathBuf {
-    xdg_dir("XDG_CACHE_HOME", ".cache").join("mars-media")
+    xdg::cache().join("mars-media")
 }
 
 fn prefs_file() -> PathBuf {
-    xdg_dir("XDG_STATE_HOME", ".local/state").join("mars/media.json")
+    xdg::state().join("mars/media.json")
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

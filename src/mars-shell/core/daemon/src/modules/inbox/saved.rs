@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::env;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,7 +10,7 @@ use tokio::sync::watch;
 use super::Reader;
 use super::pauses::Ours;
 use crate::module::Ctx;
-use crate::options;
+use crate::util::xdg;
 
 const HIDDEN_IN_ALL: &str = "hidden_in_all";
 const PAUSE_WITH_DND: &str = "pause_with_dnd";
@@ -27,13 +26,7 @@ pub(super) struct Saved {
 }
 
 fn saved_file() -> PathBuf {
-    options::user_dir("XDG_STATE_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state"),
-            PathBuf::from,
-        )
-        .join("mars/inbox.json")
+    xdg::user_state().join("mars/inbox.json")
 }
 
 fn object<'a>(saved: &'a Value, key: &str) -> impl Iterator<Item = (&'a String, &'a Value)> {

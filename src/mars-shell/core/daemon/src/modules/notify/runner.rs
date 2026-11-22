@@ -2,8 +2,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::mem;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use std::time::Duration;
 use std::time::Instant;
 
 use futures_util::StreamExt;
@@ -20,8 +18,8 @@ use super::row::row;
 use crate::module::Ctx;
 use crate::options::Profile;
 use crate::util;
+use crate::util::clipboard;
 
-const TIME_WORDS_REFRESH: Duration = Duration::from_secs(30);
 const CENTER_SURFACE: &str = "notifications";
 const PICTURES_DIR_MODE: u32 = 0o700;
 const DND_AS_SAVED: &str = "saved";
@@ -97,8 +95,6 @@ impl Runner {
             .await?
             .receive_name_lost()
             .await?;
-        let mut time_words =
-            tokio::time::interval_at(TokioInstant::now() + TIME_WORDS_REFRESH, TIME_WORDS_REFRESH);
         self.publish();
         loop {
             let due = self.center.next_deadline().map(TokioInstant::from_std);
@@ -119,11 +115,9 @@ impl Runner {
                     if shown != self.center_shown {
                         self.center_shown = shown;
                         self.center.set_panel_open(shown);
-                        time_words.reset();
                     }
                 }
                 _ = holders.changed_topics() => self.hold_new_notes(),
-                _ = time_words.tick(), if self.center_shown => {}
                 Some(signal) = name_lost.next() => self.name_lost(&signal),
             }
             self.publish();
@@ -255,8 +249,10 @@ impl Runner {
                         .tell("osd", "osd.front", json!({ "words": words }));
                 }
                 Out::CopyToClipboard(code) => {
-                    if self.ctx.acting().is_ok() {
-                        copy_to_clipboard(&code);
+                    if self.ctx.acting().is_ok()
+                        && let Err(error) = clipboard::copy_text(&code).await
+                    {
+                        log::warn!("notify: {error}");
                     }
                 }
                 Out::Sound(sound) => self.sound(&sound),
@@ -294,18 +290,15 @@ impl Runner {
     }
 
     pub(super) fn publish(&self) {
-        let now = util::now_s();
         let history = &self.center.history_newest_first;
         let kept: HashSet<u32> = history.iter().map(|note| note.id).collect();
-        self.ctx.list(
-            "notify.list",
-            history.iter().map(|note| row(note, now)).collect(),
-        );
+        self.ctx
+            .list("notify.list", history.iter().map(row).collect());
         let toasts = self.center.toasts().map(|note| {
             if kept.contains(&note.id) {
                 json!({"id": note.id.to_string()})
             } else {
-                row(note, now)
+                row(note)
             }
         });
         self.ctx.list("notify.toasts", toasts.collect());
@@ -327,18 +320,5 @@ fn serving(ctx: &Ctx) -> Serving {
 fn answer_caller(reply: oneshot::Sender<Result<u32, NoteError>>, answer: Result<u32, NoteError>) {
     if reply.send(answer).is_err() {
         log::debug!("notify: a Notify caller left before its answer");
-    }
-}
-
-fn copy_to_clipboard(code: &str) {
-    let mut wl_copy = Command::new("wl-copy");
-    wl_copy
-        .arg("--")
-        .arg(code)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if let Err(error) = util::spawn_detached(wl_copy) {
-        log::warn!("notify: wl-copy: {error}");
     }
 }

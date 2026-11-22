@@ -9,7 +9,6 @@ use super::look::{self, int, text};
 use super::markup;
 use super::{Reader, now_s};
 use crate::mailbox::{Cmd, CmdError, Reply};
-use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
 const FIND_MOST: u32 = 60;
@@ -58,7 +57,7 @@ fn found_when(t: i64, now: i64, tz: &TimeZone) -> String {
 }
 
 fn who_said(m: &Map<String, Value>) -> String {
-    if truthy(m.get("me")) {
+    if py::truthy_opt(m.get("me")) {
         "You: ".into()
     } else if !text(m, "name").is_empty() {
         format!("{}: ", text(m, "name"))
@@ -203,7 +202,7 @@ fn info_sub(info: &Map<String, Value>, group: bool, members: usize) -> String {
     } else if !text(info, "number").is_empty() && text(info, "number") != text(info, "name") {
         said.push(text(info, "number").to_string());
     }
-    if truthy(info.get("business")) {
+    if py::truthy_opt(info.get("business")) {
         said.push("Business".into());
     }
     said.join(" · ")
@@ -227,7 +226,7 @@ pub(super) fn details(
     known: &Map<String, Value>,
     tz: &TimeZone,
 ) -> Value {
-    let group = truthy(info.get("group"));
+    let group = py::truthy_opt(info.get("group"));
     let members: Vec<Value> = info
         .get("members")
         .and_then(Value::as_array)
@@ -254,8 +253,8 @@ pub(super) fn details(
         "name": text(info, "name"), "picture": picture, "group": group,
         "sub": info_sub(info, group, members.len()), "about": py::strip(text(info, "about")),
         "made": made, "expiration": expiration, "expiration_name": length_name(expiration),
-        "lengths": lengths, "can_invite": group && (truthy(info.get("admin")) || !truthy(info.get("locked"))),
-        "admin": truthy(info.get("admin")), "blocked": truthy(info.get("blocked")), "members": members,
+        "lengths": lengths, "can_invite": group && (py::truthy_opt(info.get("admin")) || !py::truthy_opt(info.get("locked"))),
+        "admin": py::truthy_opt(info.get("admin")), "blocked": py::truthy_opt(info.get("blocked")), "members": members,
     })
 }
 
@@ -389,7 +388,7 @@ impl Reader {
         let message = arg(&cmd, "message");
         let conversation = self.conversations.get(&key);
         let group = conversation.map_or(key.chat.ends_with("@g.us"), |c| {
-            truthy(c.model.chat.get("group"))
+            py::truthy_opt(c.model.chat.get("group"))
         });
         let heard = match conversation.and_then(|c| c.model.message_kind(&message)) {
             Some("voice") => Heard::Voice,

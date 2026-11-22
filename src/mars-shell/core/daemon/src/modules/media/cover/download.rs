@@ -2,63 +2,32 @@ use std::cmp::Reverse;
 use std::fs as blocking_fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 use std::time::SystemTime;
 
 use tokio::fs;
 
-use super::super::child;
+use crate::util::http::{DEFAULT_AGENT, HttpErr, Request};
 
-const CURL_ARGS: [&str; 11] = [
-    "-sSL",
-    "--connect-timeout",
-    "8",
-    "--max-time",
-    "30",
-    "--max-filesize",
-    "8388608",
-    "-A",
-    "mars-media/1.0",
-    "-w",
-    "%{http_code}",
-];
 const LARGEST_THUMBNAIL: &str = "/maxresdefault.jpg";
 const SMALLER_THUMBNAIL: &str = "/mqdefault.jpg";
 const NOT_FOUND: u16 = 404;
 const COVERS_KEPT: usize = 40;
 
 #[derive(Debug, thiserror::Error)]
-enum FetchError {
-    #[error("curl: {0}")]
-    Curl(#[from] io::Error),
-    #[error("curl ended with {0}")]
-    Exit(ExitStatus),
-    #[error("HTTP {0}")]
-    Status(u16),
+enum CoverError {
+    #[error("{0}")]
+    Io(#[from] io::Error),
+    #[error("{0}")]
+    Http(#[from] HttpErr),
 }
 
-async fn fetched(url: &str, into: &Path) -> Result<(), FetchError> {
-    let output = child::helper("curl")
-        .args(CURL_ARGS)
-        .arg("-o")
-        .arg(into)
-        .arg(url)
-        .output()
-        .await?;
-    if !output.status.success() {
-        return Err(FetchError::Exit(output.status));
-    }
-    let status: u16 = String::from_utf8_lossy(&output.stdout).parse().unwrap_or(0);
-    if (200..300).contains(&status) {
-        Ok(())
-    } else {
-        Err(FetchError::Status(status))
-    }
+async fn fetched(url: &str, into: &Path) -> Result<(), HttpErr> {
+    Request::new(url, DEFAULT_AGENT).save(into).await
 }
 
-async fn fetched_or_smaller(url: &str, into: &Path) -> Result<(), FetchError> {
+async fn fetched_or_smaller(url: &str, into: &Path) -> Result<(), HttpErr> {
     match fetched(url, into).await {
-        Err(FetchError::Status(NOT_FOUND)) if url.contains(LARGEST_THUMBNAIL) => {
+        Err(HttpErr::Status(NOT_FOUND)) if url.contains(LARGEST_THUMBNAIL) => {
             fetched(&url.replace(LARGEST_THUMBNAIL, SMALLER_THUMBNAIL), into).await
         }
         answer => answer,
@@ -98,7 +67,7 @@ pub(super) async fn download(url: String, file: PathBuf) {
         fs::create_dir_all(&folder).await?;
         fetched_or_smaller(&url, &partial).await?;
         fs::rename(&partial, &file).await?;
-        Ok::<(), FetchError>(())
+        Ok::<(), CoverError>(())
     };
     if let Err(e) = saved.await {
         log::info!("media: cover download failed: {e}");

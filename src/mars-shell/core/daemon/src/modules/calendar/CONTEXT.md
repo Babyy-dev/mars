@@ -37,12 +37,12 @@ INTERFACE.md 3.20. Goldens: `core/goldens/make_calendar.py`; side by side:
 As events.py's add() and remove() and the panel's join(); `denied` on an observing core.
 
 - `calendar.add {url}`: the url as events.link() reads it (trimmed, `webcal://` as
-  `https://`). Downloaded with curl (urllib's place: User-Agent `mars-shell`, redirects
-  followed, 20 s without progress fails, an HTTP error status fails) into the cache, then the
+  `https://`). Downloaded through `util::http::Request` (User-Agent `mars-shell`, redirects
+  followed, 60 s in all, any status but 200 fails) into the cache, then the
   line appended in the least-used colour (ties by COLORS order) under X-WR-CALNAME from the
   first 64 KiB (`\,` read as `,`; none: "Calendar"). Errors are the panel's words, code
   `failed`. The whole file is written again with its header, 0600 through a `.tmp` rename;
-  the cache folder is 0700. No command timeout: curl bounds it.
+  the cache folder is 0700. No command timeout: the request bounds it.
 - `calendar.remove {id}` (the cache name, as in `calendar.list`): the file written again
   without it, its cache deleted. The ui's arm-then-confirm stays in the ui.
 - `calendar.join {id}` (an agenda row's id): the event's own link, found in what was gathered

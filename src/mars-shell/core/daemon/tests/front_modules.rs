@@ -54,11 +54,8 @@ fn recording_follows_the_pidfile_and_counts() {
     std::fs::write(dir.join("wf-recorder.start"), format!("{start}\n")).unwrap();
     send(&["send", "bar", "recording"]);
     eventually(SHORT_WAIT, || snap(&core.socket(), "record")["on"] == true);
-    let text = snap(&core.socket(), "record")["text"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    assert!(text.starts_with("1:0"), "{text}");
+    let seconds = snap(&core.socket(), "record")["seconds"].as_i64().unwrap();
+    assert!((60..70).contains(&seconds), "{seconds}");
     let mut gone = std::process::Command::new("true").spawn().unwrap();
     gone.wait().unwrap();
     std::fs::write(dir.join("wf-recorder.pid"), format!("{}\n", gone.id())).unwrap();

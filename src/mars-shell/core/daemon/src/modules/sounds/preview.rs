@@ -50,7 +50,7 @@ pub(super) struct Burst {
 }
 
 fn preview_dir() -> PathBuf {
-    xdg::dir("XDG_CACHE_HOME", ".cache").join("mars/sounds/preview")
+    xdg::cache().join("mars/sounds/preview")
 }
 
 fn cached_file(remote: &Remote) -> PathBuf {

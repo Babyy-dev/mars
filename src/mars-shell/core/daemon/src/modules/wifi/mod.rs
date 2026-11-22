@@ -31,7 +31,8 @@ use crate::util::http::{self, Http};
 use crate::util::inotify::{self, Inotify};
 use crate::util::objmgr::{self, Objects};
 use crate::util::py;
-use crate::util::{now_s, sleep_until};
+use crate::util::sleep_until;
+use crate::util::xdg;
 use actions::{Acting, Finished};
 use agent::{AGENT_PATH, Agent, AgentRequest};
 use doorbell::Doorbell;
@@ -81,13 +82,7 @@ fn hotspot_state_path() -> PathBuf {
 }
 
 fn hotspot_settings_path() -> PathBuf {
-    env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".config"),
-            PathBuf::from,
-        )
-        .join("mars/hotspot.json")
+    xdg::config().join("mars/hotspot.json")
 }
 
 async fn hotspot_state(path: &Path) -> Map<String, Value> {
@@ -544,7 +539,7 @@ impl Watcher {
         }
         self.ctx.state("wifi", main);
         self.ctx.list("wifi.networks", rows);
-        self.ctx.list("wifi.saved", view::saved(&s, now_s()));
+        self.ctx.list("wifi.saved", view::saved(&s));
         let info = if self.info_for == s.connected {
             self.info.clone()
         } else {

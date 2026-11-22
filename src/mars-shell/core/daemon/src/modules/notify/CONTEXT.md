@@ -23,8 +23,7 @@ is what lets `tests.rs` drive the timing with made-up instants.
   no note uses them.
 - DND lives in `$XDG_STATE_HOME/mars/notifications.json` as `{"dnd": bool}`, the file the
   Python reads and writes too.
-- The `time` strings ("now", "5m ago", "3h ago", then the local "%a %H:%M", `model.py` `ago`)
-  are published again every 30 s while the center is shown.
+- Rows carry `ts` only; the UI words the age with `Format.ago`.
 
 ## The bus
 

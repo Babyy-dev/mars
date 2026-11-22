@@ -532,7 +532,7 @@ fn a_mail_rows_carry_the_mail(core: &Core) {
             "when": plain["when"].clone(),
             "rich": "Figures *attached* &lt;see&gt; \
                      <a href=\"https://example.com/q3\">https://example.com/q3</a><br>Thanks",
-            "attachments": [{"index": 0, "name": "q3.pdf", "size": "0.2 MB", "glyph": "\u{F0226}"}],
+            "attachments": [{"index": 0, "name": "q3.pdf", "size": 245_000, "glyph": "\u{F0226}"}],
             "starred": true,
             "original": false,
             "quote": "",

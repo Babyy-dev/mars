@@ -9,7 +9,6 @@ use super::look::{self, int, text};
 use super::mail;
 use super::places::Maps;
 use super::{availability, elsewhere, replies_rows};
-use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
 pub(super) const PAGE: u32 = 40;
@@ -214,16 +213,16 @@ fn kind(m: &Msg) -> &str {
 
 fn groups(m: &Msg) -> bool {
     matches!(kind(m), "image" | "video")
-        && !truthy(m.get("gif"))
-        && !truthy(m.get("reactions"))
+        && !py::truthy_opt(m.get("gif"))
+        && !py::truthy_opt(m.get("reactions"))
         && matches!(text(m, "text"), "" | "Photo" | "Video")
         && !text(m, "id").starts_with("sending-")
 }
 
 fn needs_fetching(m: &Msg) -> bool {
     PICTURES.contains(&kind(m))
-        && !truthy(m.get("media"))
-        && (matches!(kind(m), "image" | "sticker") || truthy(m.get("gif")))
+        && !py::truthy_opt(m.get("media"))
+        && (matches!(kind(m), "image" | "sticker") || py::truthy_opt(m.get("gif")))
 }
 
 fn same_but_poll_counts(left: &Msg, right: &Msg) -> bool {
@@ -237,7 +236,8 @@ fn drawn_map(m: &Msg) -> Option<(f64, f64)> {
     let coordinate = |key: &str| m.get(key).and_then(Value::as_f64).unwrap_or(0.0);
     let (latitude, longitude) = (coordinate("latitude"), coordinate("longitude"));
     let somewhere = latitude != 0.0 || longitude != 0.0;
-    (kind(m) == "location" && !truthy(m.get("thumb")) && somewhere).then_some((latitude, longitude))
+    (kind(m) == "location" && !py::truthy_opt(m.get("thumb")) && somewhere)
+        .then_some((latitude, longitude))
 }
 
 fn shows_fetched(m: &Msg) -> bool {
@@ -245,7 +245,7 @@ fn shows_fetched(m: &Msg) -> bool {
 }
 
 fn shown_of(chat: &Msg, account: &str, m: &Msg, tz: &TimeZone) -> Msg {
-    let mut shown = bubble::shown_fields(m, truthy(chat.get("group")), tz);
+    let mut shown = bubble::shown_fields(m, py::truthy_opt(chat.get("group")), tz);
     if kind(chat) == MAIL {
         shown.insert("mail".into(), mail::mail(m, account, tz));
     }
@@ -383,14 +383,14 @@ impl Thread {
             .unwrap_or(held)
     }
 
-    fn head_rows(&self, now: i64, maps: &Maps) -> Vec<Value> {
+    fn head_rows(&self, maps: &Maps) -> Vec<Value> {
         let mut out = Vec::new();
         if let Some(head) = &self.head {
             let mut row = self.shown_message(&self.parent, head, maps);
             row.insert("type".into(), "msg".into());
             row.insert("run".into(), false.into());
             row.insert("head".into(), true.into());
-            if let Some(summary) = replies_rows::summary(&head.msg, now, &self.tz) {
+            if let Some(summary) = replies_rows::summary(&head.msg) {
                 row.insert("replies".into(), summary);
             }
             out.push(Value::Object(row));
@@ -417,7 +417,7 @@ impl Thread {
         let following = self
             .head
             .as_ref()
-            .is_some_and(|h| truthy(h.msg.get("following")));
+            .is_some_and(|h| py::truthy_opt(h.msg.get("following")));
         json!({"loading": self.loading, "more": self.more, "following": following,
                "count": self.replies_count(), "chat_name": self.chat_name(),
                "typing": self.about.typing()})
@@ -447,7 +447,7 @@ impl Thread {
     pub(super) fn open(&mut self) {
         self.close();
         self.unread_from_head();
-        self.about.reset(truthy(self.chat.get("group")));
+        self.about.reset(py::truthy_opt(self.chat.get("group")));
         self.viewer.at_bottom = true;
         self.loading = true;
         self.calls.push(Call::Messages {
@@ -562,7 +562,8 @@ impl Thread {
     }
 
     pub(super) fn read(&mut self) {
-        if self.viewer.attended && self.viewer.at_bottom && truthy(self.chat.get("unread")) {
+        if self.viewer.attended && self.viewer.at_bottom && py::truthy_opt(self.chat.get("unread"))
+        {
             self.chat.insert("unread".into(), 0.into());
             self.calls.push(Call::MarkRead);
         }
@@ -596,7 +597,7 @@ impl Thread {
             previous.is_none_or(|p| self.day_start(int(p.get("ts"))) != self.day_start(ts));
         let run = !new_day
             && previous.is_some_and(|p| {
-                truthy(p.get("me")) == truthy(m.get("me"))
+                py::truthy_opt(p.get("me")) == py::truthy_opt(m.get("me"))
                     && p.get("sender") == m.get("sender")
                     && text(p, "origin") == text(m, "origin")
                     && ts - int(p.get("ts")) < RUN_WITHIN_SECONDS
@@ -814,7 +815,7 @@ impl Thread {
             return;
         }
         let poll_counts_changed = kind(&old.msg) == "poll"
-            && truthy(old.msg.get("options"))
+            && py::truthy_opt(old.msg.get("options"))
             && m.get("options") == old.msg.get("options")
             && same_but_poll_counts(&m, &old.msg);
         self.known_update(&m);
@@ -845,7 +846,7 @@ impl Thread {
         if let Some(mine) = self.sent_copy(&m).filter(|_| new) {
             return self.came(&mine, m);
         }
-        let theirs = !truthy(m.get("me"));
+        let theirs = !py::truthy_opt(m.get("me"));
         let name = text(&m, "name").to_string();
         self.add(m);
         if new && theirs {
@@ -960,7 +961,7 @@ impl Thread {
     }
 
     fn sent_copy(&self, m: &Msg) -> Option<String> {
-        if !truthy(m.get("me")) {
+        if !py::truthy_opt(m.get("me")) {
             return None;
         }
         let id = text(m, "id");
@@ -1034,12 +1035,12 @@ impl Thread {
             .filter(|b| id.starts_with("sending-") && int(b.msg.get("status")) == FAILED)?;
         let outgoing = if kind(&b.msg) == MAIL {
             Outgoing::Mail {
-                everyone: truthy(b.msg.get("everyone")),
+                everyone: py::truthy_opt(b.msg.get("everyone")),
                 files: strings(&b.msg, "files"),
             }
         } else if self.is_replies() {
             Outgoing::Reply {
-                in_chat: truthy(b.msg.get("in_chat")),
+                in_chat: py::truthy_opt(b.msg.get("in_chat")),
             }
         } else {
             Outgoing::Text { preview: true }
@@ -1167,10 +1168,10 @@ impl Thread {
         let mut row = self.shown_message(id, b, maps);
         row.insert("type".into(), "msg".into());
         row.insert("run".into(), b.run.into());
-        if let Some(summary) = replies_rows::summary(&b.msg, now, &self.tz) {
+        if let Some(summary) = replies_rows::summary(&b.msg) {
             row.insert("replies".into(), summary);
         }
-        if !self.is_replies() && truthy(b.msg.get("in_chat")) {
+        if !self.is_replies() && py::truthy_opt(b.msg.get("in_chat")) {
             let parent = self.bubbles.get(text(&b.msg, "parent")).map(|p| &p.msg);
             row.insert(
                 "in_chat_line".into(),
@@ -1206,7 +1207,7 @@ impl Thread {
     pub(super) fn rows(&self, now: i64, maps: &Maps, topic: Option<i64>) -> Vec<Value> {
         let mut out: Vec<Value> = Vec::with_capacity(self.items.len() + 3);
         if self.is_replies() {
-            out.extend(self.head_rows(now, maps));
+            out.extend(self.head_rows(maps));
         }
         let mut day: Option<Value> = None;
         for item in &self.items {
@@ -1297,7 +1298,7 @@ struct UnreadStart {
 fn unread_start(rows: &[Msg], unread: i64) -> Option<UnreadStart> {
     let theirs: Vec<&Msg> = rows
         .iter()
-        .filter(|m| !truthy(m.get("me")) && kind(m) != "notice")
+        .filter(|m| !py::truthy_opt(m.get("me")) && kind(m) != "notice")
         .collect();
     if unread <= 0 || theirs.is_empty() {
         return None;

@@ -7,6 +7,7 @@ use mars_core_proto::Kind;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::args;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
@@ -43,32 +44,29 @@ impl Module for Osd {
     }
 }
 
-fn text_arg(args: &Value, name: &str) -> String {
-    args[name].as_str().unwrap_or("").to_string()
-}
-
 async fn answer(ctx: &Ctx, cmd: &Cmd) -> Result<Value, CmdError> {
     let args = &cmd.args;
+    let text = |name: &str| {
+        args::lenient_text(args, name)
+            .unwrap_or_default()
+            .to_string()
+    };
     let words: Vec<String> = match cmd.verb.as_str() {
         "osd.front" => {
             from_front_door(ctx, strings(&args["words"])).await;
             return Ok(Value::Null);
         }
-        "osd.show" => vec![
-            "show".into(),
-            text_arg(args, "icon"),
-            text_arg(args, "text"),
-        ],
+        "osd.show" => vec!["show".into(), text("icon"), text("text")],
         "osd.level" => vec![
             "level".into(),
-            text_arg(args, "icon"),
+            text("icon"),
             number_text(&args["n"]),
             number_text(&args["max"]),
         ],
-        "osd.volume" => vec!["volume".into(), text_arg(args, "step")],
-        "osd.brightness" => vec!["brightness".into(), text_arg(args, "step")],
+        "osd.volume" => vec!["volume".into(), text("step")],
+        "osd.brightness" => vec!["brightness".into(), text("step")],
         "osd.mic" => vec!["mic".into()],
-        "osd.player" => vec!["player".into(), text_arg(args, "cmd")],
+        "osd.player" => vec!["player".into(), text("cmd")],
         other => return Err(CmdError::unknown(format!("no command {other}"))),
     };
     if !actions::changes_only_the_screen(&words[0]) {

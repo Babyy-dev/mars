@@ -1,6 +1,5 @@
 use std::collections::HashMap;
-use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use futures_util::StreamExt;
@@ -16,7 +15,6 @@ const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const GLOB_PATTERN: u32 = 0;
 const CHOSEN: u32 = 0;
-const FILE_SCHEME: &str = "file://";
 
 #[derive(Debug, Error)]
 pub(crate) enum ChooserError {
@@ -37,24 +35,7 @@ pub(crate) struct Ask<'a> {
 }
 
 fn path_of(uri: &str) -> Option<PathBuf> {
-    let encoded = uri.strip_prefix(FILE_SCHEME)?;
-    let bytes = encoded.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let escaped = (bytes[at] == b'%')
-            .then(|| encoded.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            decoded.push(byte);
-            at += 3;
-        } else {
-            decoded.push(bytes[at]);
-            at += 1;
-        }
-    }
-    Some(PathBuf::from(OsString::from_vec(decoded)))
+    super::file_uri::uri_path_buf(uri)
 }
 
 fn with_nul(folder: &Path) -> Vec<u8> {

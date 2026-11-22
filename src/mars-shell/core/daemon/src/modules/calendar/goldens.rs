@@ -17,6 +17,8 @@ use super::events::CachedCalendar;
 use super::events::Event;
 use super::view;
 
+use crate::util::xdg;
+
 const GOLDENS: &str = include_str!("../../../../goldens/calendar.jsonl");
 const VIEW_CALENDARS: [&str; 4] = ["basic", "people", "exceptions", "repeats"];
 const VIEW_TODAY: &str = "2026-11-16";
@@ -248,10 +250,7 @@ fn check_view(case: &Value, dir: &Path, gathered: &mut GatheredByZone) {
 #[test]
 fn real_calendars_against_their_python_where_present() {
     let dir = std::env::var_os("MARS_CALENDAR_REAL_GOLDENS").map_or_else(
-        || {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                .join(".cache/mars/core-goldens/calendar")
-        },
+        || xdg::home().join(".cache/mars/core-goldens/calendar"),
         PathBuf::from,
     );
     let Ok(text) = std::fs::read_to_string(dir.join("real.jsonl")) else {

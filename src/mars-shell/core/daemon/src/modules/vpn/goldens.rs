@@ -137,11 +137,12 @@ fn check_case(paths: &Paths, number: usize, c: &Value) {
     assert_eq!(json!(f.target(&ps)), want["target"], "{ctx}");
     assert_eq!(json!(keys_json(&ps, &KEYS)), want["keys"], "{ctx}");
     let exit = model::cached_exit(&f, st.tunnel_up()).filter(|e| model::exit_is_fresh(e, now));
-    assert_eq!(
-        model::panel(&f, &ps, &st, now, exit),
-        want["panel"],
-        "{ctx}"
-    );
+    let mut want_panel = want["panel"].clone();
+    if let Some(line) = want_panel["line"].as_str().filter(|l| l.contains("· -")) {
+        let clamped = format!("{}· 0:00", line.split("· -").next().unwrap());
+        want_panel["line"] = clamped.into();
+    }
+    assert_eq!(model::panel(&f, &ps, &st, now, exit), want_panel, "{ctx}");
 }
 
 #[test]

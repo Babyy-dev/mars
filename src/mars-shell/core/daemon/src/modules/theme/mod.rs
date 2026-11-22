@@ -215,7 +215,7 @@ fn touches(events: &[Event], watch: i32, name: &str) -> bool {
 
 #[must_use]
 pub(in crate::modules) fn theme_dir() -> PathBuf {
-    xdg::dir("XDG_CONFIG_HOME", ".config").join("mars/theme")
+    xdg::config().join("mars/theme")
 }
 
 async fn publish_schemes(ctx: &Ctx, source: Option<&Path>) {

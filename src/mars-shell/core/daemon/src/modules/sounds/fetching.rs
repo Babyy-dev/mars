@@ -148,9 +148,7 @@ async fn all_made(download: &Path, orders: &[Order]) -> Result<(), FetchError> {
 fn download_refusal(error: &DownloadError) -> FetchError {
     match error {
         DownloadError::Offline => FetchError::Offline,
-        DownloadError::NotStarted(_) | DownloadError::TooLarge(_) | DownloadError::Failed => {
-            FetchError::Download
-        }
+        DownloadError::TooLarge(_) | DownloadError::Failed => FetchError::Download,
     }
 }
 

@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Command;
-use std::process::Stdio;
 use std::sync::Arc;
 use tokio::fs;
 
@@ -13,7 +11,6 @@ use tokio::sync::Semaphore;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
-use super::child;
 use super::data::Asked;
 use super::data::Data;
 use super::data::Item;
@@ -25,12 +22,13 @@ use super::paths;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::options::Profile;
+use crate::util::http::Request;
 use crate::util::send_if_listening;
 
 const KITCHEN_IMAGE_URL: &str = "https://www.gstatic.com/android/keyboard/emojikitchen/{}.png";
 const KITCHEN_IMAGE_URL_VARIABLE: &str = "MARS_CORE_KITCHEN_IMG";
 const DOWNLOADS_AT_ONCE: usize = 6;
-const CURL_ARGS: [&str; 6] = ["-fsSL", "--connect-timeout", "8", "--max-time", "30", "-o"];
+const AGENT: &str = "mars-emoji/1.0";
 
 fn send_if_listening_once(waiter: oneshot::Sender<Option<PathBuf>>, file: Option<PathBuf>) {
     if waiter.send(file).is_err() {
@@ -130,23 +128,11 @@ async fn remove_partial_if_any(partial: &Path) {
     fs::remove_file(partial).await.ok();
 }
 
-async fn curl_succeeded(url: &str, into: &Path) -> bool {
-    let mut curl = Command::new("curl");
-    curl.args(CURL_ARGS)
-        .arg(into)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    child::stop_with_core(&mut curl);
-    match tokio::process::Command::from(curl)
-        .kill_on_drop(true)
-        .status()
-        .await
-    {
-        Ok(status) => status.success(),
+async fn fetched(url: &str, into: &Path) -> bool {
+    match Request::new(url, AGENT).save(into).await {
+        Ok(()) => true,
         Err(error) => {
-            log::warn!("curl: {error}");
+            log::warn!("emoji: sticker {url}: {error}");
             false
         }
     }
@@ -159,8 +145,7 @@ async fn download(url: &str, file: &Path) -> bool {
         return false;
     }
     let partial = file.with_extension("tmp");
-    let downloaded =
-        curl_succeeded(url, &partial).await && fs::rename(&partial, file).await.is_ok();
+    let downloaded = fetched(url, &partial).await && fs::rename(&partial, file).await.is_ok();
     if !downloaded {
         remove_partial_if_any(&partial).await;
     }

@@ -7,6 +7,7 @@ use tokio::time::{self, Instant};
 
 use super::child;
 use super::items::Item;
+use crate::util::clipboard::{self, CopyError};
 
 const PASTE_DELAY: Duration = Duration::from_millis(120);
 
@@ -38,6 +39,16 @@ async fn run(
     }
 }
 
+fn copy_failed(error: CopyError) -> OutputError {
+    match error {
+        CopyError::Run(source) => OutputError::Run {
+            program: "wl-copy",
+            source,
+        },
+        CopyError::Failed => OutputError::Failed("wl-copy"),
+    }
+}
+
 pub(super) async fn copy(item: &Item) -> Result<(), OutputError> {
     let mut decode = child::command("cliphist");
     decode.args(["decode", &item.id]);
@@ -50,18 +61,13 @@ pub(super) async fn copy(item: &Item) -> Result<(), OutputError> {
     if !decoded.succeeded {
         return Err(OutputError::Decode);
     }
-    let mut wl_copy = child::command("wl-copy");
-    wl_copy.stdout(Stdio::null());
-    if let Some(mime) = item.mime() {
-        wl_copy.args(["--type", &mime]);
-    }
-    run("wl-copy", wl_copy, Some(decoded.stdout)).await
+    clipboard::copy_bytes(item.mime().as_deref(), &decoded.stdout)
+        .await
+        .map_err(copy_failed)
 }
 
 pub(super) async fn copy_text(text: &str) -> Result<(), OutputError> {
-    let mut wl_copy = child::command("wl-copy");
-    wl_copy.stdout(Stdio::null()).args(["--", text]);
-    run("wl-copy", wl_copy, None).await
+    clipboard::copy_text(text).await.map_err(copy_failed)
 }
 
 pub(super) async fn delete(item: &Item) -> Result<(), OutputError> {

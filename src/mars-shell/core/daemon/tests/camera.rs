@@ -356,7 +356,7 @@ fn the_streams_facts_follow_the_monitors_file_and_usage_is_sampled_only_while_on
     let core = room.core(&[]);
     assert_eq!(first_state(&core)["on"], false);
 
-    room.monitor_says("on = 1\nstream = 4100\nsource = intel\npreview = 1\n");
+    room.monitor_says("on = 1\nstream = 4100\nengine = intel\npreview = 1\n");
     eventually(SOON, || state(&core)["on"] == true);
     let on = state(&core);
     assert_eq!(on["source"], "intel");
@@ -451,7 +451,7 @@ fn recording(core: &Core) -> bool {
     state(core)["recording"] == true
 }
 
-const WATCHING: &str = "on = 1\nstream = 4100\nsource = intel\npreview = 1\n";
+const WATCHING: &str = "on = 1\nstream = 4100\nengine = intel\npreview = 1\n";
 
 const STILL_PIPELINE: &str = "-q v4l2src device=/dev/video9 num-buffers=1 ! videoconvert ! \
     jpegenc quality=92 ! filesink";
@@ -486,7 +486,7 @@ fn nothing_is_captured_without_a_picture_or_with_the_wrong_words() {
         assert_eq!(switched_off.code, "unavailable");
         assert_eq!(switched_off.msg, "the camera is switched off (Fn+F11)");
     }
-    room.monitor_says("on = 1\nstream = 4100\nsource = intel\npreview = 0\n");
+    room.monitor_says("on = 1\nstream = 4100\nengine = intel\npreview = 0\n");
     eventually(SOON, || state(&core)["on"] == true);
     let unwatched = ui
         .call("camera.record", json!({"on": true}))
@@ -517,7 +517,7 @@ fn a_photo_is_taken_from_the_loopback_after_day_old_captures_are_pruned() {
     let room = Room::new("snap");
     let core = room.core(&[]);
     first_state(&core);
-    room.monitor_says("on = 1\nstream = 4100\nsource = intel\npreview = 0\n");
+    room.monitor_says("on = 1\nstream = 4100\nengine = intel\npreview = 0\n");
     eventually(SOON, || state(&core)["on"] == true);
     let folder = captures(&core);
     fs::create_dir_all(&folder).unwrap();
@@ -619,7 +619,7 @@ fn a_clip_nobody_can_end_is_dropped() {
     );
     fs::write(folder.join("stat"), stat).unwrap();
     symlink("/dev/video9", folder.join("fd/5")).unwrap();
-    room.monitor_says("on = 1\nstream = 4100\nsource = libcamera\npreview = 1\n");
+    room.monitor_says("on = 1\nstream = 4100\nengine = libcamera\npreview = 1\n");
     eventually(SOON, || state(&core)["source"] == "libcamera");
     assert_eq!(
         state(&core)["apps"],
@@ -627,7 +627,7 @@ fn a_clip_nobody_can_end_is_dropped() {
         "core's own capture is no other app"
     );
 
-    room.monitor_says("on = 1\nstream = 4100\nsource = intel\npreview = 0\n");
+    room.monitor_says("on = 1\nstream = 4100\nengine = intel\npreview = 0\n");
     eventually(SOON, || !recording(&core));
     assert!(
         file_names(&captures(&core)).is_empty(),

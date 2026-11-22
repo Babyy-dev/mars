@@ -10,6 +10,7 @@ use thiserror::Error;
 use super::model::{self, Files, NO_HELPER, Paths, Profile};
 use super::state_file::{self, Changes};
 use crate::util::now_s;
+use crate::util::py;
 
 const NO_ACCESS: &str = "No permission: run setup.sh, which installs mars-vpn's polkit rule.";
 const PICK_FROM: usize = 6;
@@ -151,7 +152,7 @@ pub(super) fn connect(paths: &Paths, name: &str, started: Started) -> Result<(),
     if !files.profiles().iter().any(|p| p.name == name) {
         return Err(VpnError::NoServer(name.to_string()));
     }
-    let killswitch = model::truthy(files.state.get("killswitch"));
+    let killswitch = py::truthy_opt(files.state.get("killswitch"));
     let before = files.tunnel().map(|t| t.name.clone());
     let switching = before.as_deref() != Some(name);
     if killswitch {
@@ -336,7 +337,7 @@ pub(super) fn remove(paths: &Paths, names: &[String]) -> Result<(), VpnError> {
 }
 
 pub(super) fn intends_or_has_tunnel(files: &Files) -> bool {
-    model::truthy(files.state.get("profile")) || files.tunnel().is_some()
+    py::truthy_opt(files.state.get("profile")) || files.tunnel().is_some()
 }
 
 fn endpoint_host(endpoint: &str) -> &str {

@@ -1,15 +1,22 @@
 use std::env;
 use std::fmt::Write;
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use sha1::{Digest, Sha1};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub(crate) enum HttpErr {
+    #[error("HTTP {0}")]
     Status(u16),
+    #[error("over {0} bytes")]
+    TooLarge(u64),
+    #[error("{0}")]
     Offline(String),
+    #[error("{0}")]
+    Broken(String),
 }
 
 pub(crate) trait Http: Send + Sync {
@@ -30,20 +37,150 @@ impl Http for Offline {
 
 pub(crate) struct Replay(pub PathBuf);
 
-const CURL_ARGS: [&str; 10] = [
-    "-sSL",
-    "--connect-timeout",
-    "8",
-    "--max-time",
-    "30",
-    "--max-filesize",
-    "8388608",
-    "-A",
-    "mars-media/1.0",
-    "-w",
-];
+const CURL: &str = "curl";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+const DEFAULT_MAX_TIME: Duration = Duration::from_secs(30);
+const DEFAULT_MAX_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const DEFAULT_AGENT: &str = "mars-media/1.0";
+const WEB_PROTOCOLS: &str = "=http,https";
+const SECURE_PROTOCOL: &str = "=https";
+const MAX_FILE_BYTES_EXIT: i32 = 63;
+const COULD_NOT_CONNECT: [i32; 3] = [6, 7, 28];
 const STATUS_FORMAT: &str = "%{http_code}";
 const STATUS_DIGITS: usize = 3;
+const OK: u16 = 200;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Request<'a> {
+    url: &'a str,
+    agent: &'a str,
+    max_time: Duration,
+    max_bytes: u64,
+    protocols: &'a str,
+    headers: &'a [&'a str],
+}
+
+impl<'a> Request<'a> {
+    #[must_use]
+    pub(crate) fn new(url: &'a str, agent: &'a str) -> Request<'a> {
+        Request {
+            url,
+            agent,
+            max_time: DEFAULT_MAX_TIME,
+            max_bytes: DEFAULT_MAX_BYTES,
+            protocols: WEB_PROTOCOLS,
+            headers: &[],
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn within(self, max_time: Duration) -> Request<'a> {
+        Request { max_time, ..self }
+    }
+
+    #[must_use]
+    pub(crate) fn up_to(self, max_bytes: u64) -> Request<'a> {
+        Request { max_bytes, ..self }
+    }
+
+    #[must_use]
+    pub(crate) fn https_only(self) -> Request<'a> {
+        Request {
+            protocols: SECURE_PROTOCOL,
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn with_headers(self, headers: &'a [&'a str]) -> Request<'a> {
+        Request { headers, ..self }
+    }
+
+    fn command(&self, program: &Path, into: Option<&Path>) -> Command {
+        let mut command = Command::new(program);
+        command
+            .args(["-sSL", "--proto", self.protocols])
+            .arg("--connect-timeout")
+            .arg(CONNECT_TIMEOUT.as_secs().to_string())
+            .arg("--max-time")
+            .arg(self.max_time.as_secs().to_string())
+            .arg("--max-filesize")
+            .arg(self.max_bytes.to_string())
+            .args(["-A", self.agent]);
+        if self.protocols == SECURE_PROTOCOL {
+            command.args(["--proto-redir", SECURE_PROTOCOL]);
+        }
+        for header in self.headers {
+            command.args(["-H", header]);
+        }
+        command.args(["-w", STATUS_FORMAT]);
+        if let Some(into) = into {
+            command.arg("-o").arg(into);
+        }
+        command
+            .arg(self.url)
+            .stdin(Stdio::null())
+            .stderr(Stdio::piped());
+        super::stop_with_core(&mut command);
+        command
+    }
+
+    pub(crate) fn get(&self) -> Result<Vec<u8>, HttpErr> {
+        self.get_via(Path::new(CURL))
+    }
+
+    fn get_via(&self, program: &Path) -> Result<Vec<u8>, HttpErr> {
+        let output = self
+            .command(program, None)
+            .output()
+            .map_err(|e| HttpErr::Offline(format!("curl: {e}")))?;
+        answer(&output, self.max_bytes)
+    }
+
+    pub(crate) async fn get_async(&self) -> Result<Vec<u8>, HttpErr> {
+        let output = tokio::process::Command::from(self.command(Path::new(CURL), None))
+            .kill_on_drop(true)
+            .output()
+            .await
+            .map_err(|e| HttpErr::Offline(format!("curl: {e}")))?;
+        answer(&output, self.max_bytes)
+    }
+
+    pub(crate) async fn save(&self, into: &Path) -> Result<(), HttpErr> {
+        let output = tokio::process::Command::from(self.command(Path::new(CURL), Some(into)))
+            .kill_on_drop(true)
+            .output()
+            .await
+            .map_err(|e| HttpErr::Offline(format!("curl: {e}")))?;
+        let saved = answer(&output, self.max_bytes).map(drop);
+        if saved.is_err() {
+            tokio::fs::remove_file(into).await.ok();
+        }
+        saved
+    }
+}
+
+fn answer(output: &Output, max_bytes: u64) -> Result<Vec<u8>, HttpErr> {
+    if output.status.code() == Some(MAX_FILE_BYTES_EXIT) {
+        return Err(HttpErr::TooLarge(max_bytes));
+    }
+    if !output.status.success() {
+        let why = format!("curl: {}", String::from_utf8_lossy(&output.stderr).trim());
+        return Err(match output.status.code() {
+            Some(code) if COULD_NOT_CONNECT.contains(&code) => HttpErr::Offline(why),
+            _ => HttpErr::Broken(why),
+        });
+    }
+    let mut body = output.stdout.clone();
+    let split = body.len().saturating_sub(STATUS_DIGITS);
+    let status: u16 = String::from_utf8_lossy(&body[split..]).parse().unwrap_or(0);
+    body.truncate(split);
+    if status == OK {
+        Ok(body)
+    } else {
+        Err(HttpErr::Status(status))
+    }
+}
 
 pub(crate) struct Curl {
     program: PathBuf,
@@ -52,33 +189,14 @@ pub(crate) struct Curl {
 impl Curl {
     fn new() -> Curl {
         Curl {
-            program: PathBuf::from("curl"),
+            program: PathBuf::from(CURL),
         }
     }
 }
 
 impl Http for Curl {
     fn get(&self, url: &str) -> Result<Vec<u8>, HttpErr> {
-        let output = Command::new(&self.program)
-            .args(CURL_ARGS)
-            .arg(STATUS_FORMAT)
-            .arg(url)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| HttpErr::Offline(format!("curl: {e}")))?;
-        if !output.status.success() {
-            let why = String::from_utf8_lossy(&output.stderr);
-            return Err(HttpErr::Offline(format!("curl: {}", why.trim())));
-        }
-        let mut body = output.stdout;
-        let split = body.len().saturating_sub(STATUS_DIGITS);
-        let status: u16 = String::from_utf8_lossy(&body[split..]).parse().unwrap_or(0);
-        body.truncate(split);
-        if status == 200 {
-            Ok(body)
-        } else {
-            Err(HttpErr::Status(status))
-        }
+        Request::new(url, DEFAULT_AGENT).get_via(&self.program)
     }
 }
 
@@ -155,7 +273,7 @@ mod tests {
 
     use super::*;
 
-    fn fake_curl(dir: &std::path::Path, status: &str) -> Curl {
+    fn fake_curl(dir: &Path, status: &str) -> Curl {
         let program = dir.join("curl");
         let script = format!(
             "#!/bin/sh\necho \"$@\" > '{}/args'\nprintf 'body{status}'\n",

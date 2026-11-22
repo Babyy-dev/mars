@@ -213,13 +213,12 @@ fn lists_who_waits_and_who_is_on(core: &Core, ui: &mut Client) {
     assert_eq!(h["pending"], json!([{"mac": TABLET, "name": "Tab"}]));
     let phone = &h["clients"][0];
     assert_eq!(
-        (&phone["mac"], &phone["name"], &phone["sub"], &phone["pass"]),
-        (
-            &json!(PHONE),
-            &json!("Pixel"),
-            &json!("↓ 1.5 MB  ↑ 512 KB · 192.168.50.10"),
-            &json!(false)
-        )
+        (&phone["mac"], &phone["name"], &phone["pass"]),
+        (&json!(PHONE), &json!("Pixel"), &json!(false))
+    );
+    assert_eq!(
+        (&phone["down"], &phone["up"]),
+        (&json!(1_572_864), &json!(524_288))
     );
     assert_eq!(
         phone["tooltip"],

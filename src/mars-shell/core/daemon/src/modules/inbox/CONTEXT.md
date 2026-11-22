@@ -318,7 +318,7 @@ classes on a broadway display of the script's own, `goldens/broadway.py`) and wr
 - `make_inbox_look.py`: the text and time rules at a fixed "now" in several zones; look.markup
   (with mentions; the StyledText of `goldens/styled_text.py`), one_time_code, big, emoji_style,
   find.excerpt, msginfo.moment, details.length_name and bubble.py/cards.py/poll.py's small
-  helpers (length, size_text, counted, asks, site, kind_of with Gio's descriptions).
+  helpers (length via age::clock, counted, asks, site, kind_of with Gio's descriptions).
 - `make_inbox_status.py`: StatusBook and the strip's words, TZ Asia/Kolkata.
 - `make_inbox_thread.py`: a real Thread driven by a stand-in service that answers at once
   (ListMessages: ts <= before, the newest `limit`, oldest first), TZ Europe/Berlin, "now"

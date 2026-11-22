@@ -5,6 +5,9 @@ use std::ops::RangeInclusive;
 use serde_json::Value;
 use serde_json::json;
 
+use super::monitor::Monitor;
+use crate::util::py;
+
 #[must_use]
 pub(super) fn workspaces(answer: &Value) -> Vec<Value> {
     let mut rows: Vec<(i64, Value)> = answer
@@ -12,7 +15,7 @@ pub(super) fn workspaces(answer: &Value) -> Vec<Value> {
         .into_iter()
         .flatten()
         .filter_map(|w| {
-            let num = w.get("id")?.as_i64()?;
+            let num = py::int_of(Some(w.get("id")?));
             Some((
                 num,
                 json!({
@@ -20,7 +23,7 @@ pub(super) fn workspaces(answer: &Value) -> Vec<Value> {
                     "num": num,
                     "name": w.get("name").and_then(Value::as_str).unwrap_or(""),
                     "monitor": w.get("monitor").and_then(Value::as_str).unwrap_or(""),
-                    "windows": w.get("windows").and_then(Value::as_i64).unwrap_or(0),
+                    "windows": py::int_of(w.get("windows")),
                 }),
             ))
         })
@@ -31,21 +34,23 @@ pub(super) fn workspaces(answer: &Value) -> Vec<Value> {
 
 #[must_use]
 pub(super) fn monitors(answer: &Value) -> Vec<Value> {
-    answer
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
-            Some(json!({
-                "id": m.get("name")?.as_str()?,
-                "focused": m.get("focused").and_then(Value::as_bool).unwrap_or(false),
-                "x": int(m, "x"),
-                "y": int(m, "y"),
-                "width": int(m, "width"),
-                "height": int(m, "height"),
-                "scale": m.get("scale").and_then(Value::as_f64).unwrap_or(1.0),
-                "active_ws": m.pointer("/activeWorkspace/id").and_then(Value::as_i64),
-            }))
+    Monitor::all(answer)
+        .iter()
+        .map(|monitor| {
+            let logical = monitor.logical_size();
+            json!({
+                "id": monitor.name,
+                "focused": monitor.focused,
+                "x": monitor.x,
+                "y": monitor.y,
+                "width": monitor.pixel_width,
+                "height": monitor.pixel_height,
+                "transform": monitor.transform,
+                "scale": monitor.scale,
+                "logical_width": logical.width,
+                "logical_height": logical.height,
+                "active_ws": monitor.active_workspace,
+            })
         })
         .collect()
 }
@@ -67,7 +72,7 @@ pub(super) fn active(window: &Value) -> Value {
         "window": address,
         "class": text("class"),
         "title": text("title"),
-        "fullscreen": window.get("fullscreen").and_then(Value::as_i64).unwrap_or(0),
+        "fullscreen": py::int_of(window.get("fullscreen")),
         "pid": window.get("pid").and_then(Value::as_u64),
     })
 }
@@ -90,22 +95,19 @@ pub(super) fn bar(connector: &str, workspaces: &Value, monitors: &Value) -> Opti
         .as_array()?
         .iter()
         .find(|m| m.get("name").and_then(Value::as_str) == Some(connector))?;
-    let active = monitor
-        .pointer("/activeWorkspace/id")
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
+    let active = py::int_of(monitor.pointer("/activeWorkspace/id"));
     let all: Vec<&Value> = workspaces
         .as_array()
         .into_iter()
         .flatten()
         .filter(|w| w.get("id").is_some())
         .collect();
-    let id = |w: &Value| w.get("id").and_then(Value::as_i64).unwrap_or(0);
+    let id = |w: &Value| py::int_of(w.get("id"));
     let on = |w: &Value| w.get("monitor").and_then(Value::as_str) == Some(connector);
     let here: BTreeMap<i64, i64> = all
         .iter()
         .filter(|w| on(w) && id(w) > 0)
-        .map(|w| (id(w), w.get("windows").and_then(Value::as_i64).unwrap_or(0)))
+        .map(|w| (id(w), py::int_of(w.get("windows"))))
         .collect();
     let elsewhere: BTreeSet<i64> = all.iter().filter(|w| !on(w)).map(|w| id(w)).collect();
     let mut ids: BTreeSet<i64> = here.keys().copied().collect();
@@ -121,10 +123,6 @@ pub(super) fn bar(connector: &str, workspaces: &Value, monitors: &Value) -> Opti
             })
             .collect(),
     )
-}
-
-fn int(value: &Value, key: &str) -> i64 {
-    value.get(key).and_then(Value::as_i64).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -144,6 +142,24 @@ mod tests {
             .map(|r| r["num"].as_i64().unwrap())
             .collect();
         assert_eq!(ids, vec![-98, 1, 3]);
+    }
+
+    #[test]
+    fn monitors_carry_pixels_and_the_rotated_scaled_logical_size() {
+        let rows = monitors(&json!([
+            {"name": "DP-1", "focused": true, "x": -1440, "y": 0, "width": 3840,
+             "height": 2160, "scale": 1.5, "transform": 3, "activeWorkspace": {"id": 4}},
+        ]));
+        let row = &rows[0];
+        assert_eq!(row["id"], "DP-1");
+        assert_eq!(
+            (row["width"].as_i64(), row["height"].as_i64()),
+            (Some(3840), Some(2160))
+        );
+        assert_eq!(row["transform"], 3);
+        assert_eq!(row["logical_width"], 1440);
+        assert_eq!(row["logical_height"], 2560);
+        assert_eq!(row["active_ws"], 4);
     }
 
     #[test]

@@ -12,6 +12,7 @@ use super::session::Status;
 use crate::mailbox::CmdError;
 use crate::modules::hypr::socket;
 use crate::util::spawn_detached;
+use crate::util::xdg;
 
 const CODE_PROGRAM: &str = "code";
 
@@ -58,7 +59,7 @@ impl Watcher {
     async fn window_of(&mut self, session: &Session) -> Option<jump::Window> {
         let session = session.clone();
         let projects = self.paths.projects.clone();
-        let home = std::env::var("HOME").unwrap_or_default();
+        let home = xdg::home().to_string_lossy().into_owned();
         let mut titles = mem::take(&mut self.titles);
         let remote = self.remotes.tail(&session.host, &session.id);
         let (titles, window) = tokio::task::spawn_blocking(move || {

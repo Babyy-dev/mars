@@ -5,10 +5,13 @@ use std::io;
 use serde_json::Value;
 use serde_json::json;
 
+use super::monitor;
+use super::monitor::Monitor;
 use super::rows::PERSISTENT;
 use super::rows::label;
 use super::socket::query;
 use crate::modules::theme::theme_dir;
+use crate::util::py;
 
 const NEW_LABEL: &str = "+";
 const UNFOCUSED_AGE: i64 = 99;
@@ -31,10 +34,7 @@ pub(super) async fn read(monitor: Option<&str>) -> io::Result<Option<Value>> {
         monitors: monitors?,
         workspaces: workspaces?,
         clients: clients?,
-        rounding: rounding
-            .ok()
-            .and_then(|r| r.get("int").and_then(Value::as_i64))
-            .unwrap_or(0),
+        rounding: py::int_of(rounding.ok().as_ref().and_then(|r| r.get("int"))),
     };
     let wallpaper = theme_dir().join("wallpaper");
     Ok(model(&answers, monitor).map(|mut m| {
@@ -43,36 +43,21 @@ pub(super) async fn read(monitor: Option<&str>) -> io::Result<Option<Value>> {
     }))
 }
 
-fn chosen_monitor<'a>(monitors: &'a [Value], wanted: Option<&str>) -> Option<&'a Value> {
+fn chosen_monitor<'a>(monitors: &'a [Monitor], wanted: Option<&str>) -> Option<&'a Monitor> {
     match wanted {
-        Some(name) => monitors.iter().find(|m| m["name"].as_str() == Some(name)),
-        None => monitors
-            .iter()
-            .find(|m| m["focused"].as_bool() == Some(true))
-            .or_else(|| monitors.first()),
+        Some(name) => monitors.iter().find(|m| m.name == name),
+        None => monitor::focused_or_first(monitors),
     }
 }
 
 #[must_use]
 pub(super) fn model(answers: &Answers, wanted: Option<&str>) -> Option<Value> {
-    let monitors = answers.monitors.as_array()?;
-    let monitor = chosen_monitor(monitors, wanted)?;
-    let name = monitor["name"].as_str()?;
-    let scale = monitor["scale"]
-        .as_f64()
-        .filter(|s| *s > 0.0)
-        .unwrap_or(1.0);
-    let pixel_width = number(&monitor["width"]);
-    let pixel_height = number(&monitor["height"]);
-    let (width, height) = if monitor["transform"].as_i64().unwrap_or(0) % 2 == 1 {
-        (pixel_height / scale, pixel_width / scale)
-    } else {
-        (pixel_width / scale, pixel_height / scale)
-    };
-    let origin = (number(&monitor["x"]), number(&monitor["y"]));
-    let active = monitor
-        .pointer("/activeWorkspace/id")
-        .and_then(Value::as_i64)?;
+    let monitors = Monitor::all(&answers.monitors);
+    let monitor = chosen_monitor(&monitors, wanted)?;
+    let name = monitor.name.as_str();
+    let size = monitor.logical_size();
+    let origin = (f64::from(monitor.x), f64::from(monitor.y));
+    let active = monitor.active_workspace?;
     let mut spaces = workspace_ids(&answers.workspaces, name, active);
     place_windows(&mut spaces, &answers.clients, origin);
     let new_num = spaces.keys().next_back().copied().unwrap_or(0) + 1;
@@ -83,10 +68,10 @@ pub(super) fn model(answers: &Answers, wanted: Option<&str>) -> Option<Value> {
     rows.push(json!({"num": new_num, "label": NEW_LABEL, "new": true, "windows": []}));
     Some(json!({
         "monitor": name,
-        "width": width,
-        "height": height,
-        "pixel_width": pixel_width,
-        "reserved": monitor.get("reserved").cloned().unwrap_or_else(|| json!([0, 0, 0, 0])),
+        "width": size.width,
+        "height": size.height,
+        "pixel_width": monitor.pixel_width,
+        "reserved": monitor.reserved,
         "active": active,
         "rounding": answers.rounding,
         "workspaces": rows,
@@ -99,7 +84,7 @@ fn workspace_ids(workspaces: &Value, monitor: &str, active: i64) -> BTreeMap<i64
         .into_iter()
         .flatten()
         .filter_map(|w| {
-            let num = w["id"].as_i64().filter(|n| *n > 0)?;
+            let num = Some(py::int_of(w.get("id"))).filter(|n| *n > 0)?;
             Some((num, w["monitor"].as_str() == Some(monitor)))
         })
         .collect();
@@ -128,27 +113,25 @@ struct Stacking {
 fn place_windows(spaces: &mut BTreeMap<i64, Vec<Value>>, clients: &Value, origin: (f64, f64)) {
     let mut placed: BTreeMap<i64, Vec<(Value, Stacking)>> = BTreeMap::new();
     for client in clients.as_array().into_iter().flatten() {
-        let Some(num) = client.pointer("/workspace/id").and_then(Value::as_i64) else {
-            continue;
-        };
-        let shown =
-            client["mapped"].as_bool().unwrap_or(true) && client["hidden"].as_bool() != Some(true);
+        let num = py::int_of(client.pointer("/workspace/id"));
+        let shown = py::flag(client.get("mapped"), true) && !py::flag(client.get("hidden"), false);
         if !spaces.contains_key(&num) || !shown {
             continue;
         }
-        let floating = client["floating"].as_bool().unwrap_or(false);
-        let fullscreen = client["fullscreen"].as_i64().unwrap_or(0) != 0
-            || client["fullscreen"].as_bool() == Some(true);
-        let age = client["focusHistoryID"].as_i64().unwrap_or(UNFOCUSED_AGE);
+        let floating = py::flag(client.get("floating"), false);
+        let fullscreen = py::flag(client.get("fullscreen"), false);
+        let age = client
+            .get("focusHistoryID")
+            .map_or(UNFOCUSED_AGE, |age| py::int_of(Some(age)));
         let window = json!({
             "address": client["address"].as_str().unwrap_or(""),
             "stable_id": stable_id(&client["stableId"]),
             "title": client["title"].as_str().unwrap_or(""),
             "class": client["class"].as_str().unwrap_or(""),
-            "x": number(&client["at"][0]) - origin.0,
-            "y": number(&client["at"][1]) - origin.1,
-            "w": number(&client["size"][0]),
-            "h": number(&client["size"][1]),
+            "x": py::number(client["at"].get(0), 0.0) - origin.0,
+            "y": py::number(client["at"].get(1), 0.0) - origin.1,
+            "w": py::number(client["size"].get(0), 0.0),
+            "h": py::number(client["size"].get(1), 0.0),
             "floating": floating,
             "fullscreen": fullscreen,
         });
@@ -175,10 +158,6 @@ fn stable_id(value: &Value) -> String {
         Value::Number(n) => n.to_string(),
         _ => String::new(),
     }
-}
-
-fn number(value: &Value) -> f64 {
-    value.as_f64().unwrap_or(0.0)
 }
 
 #[cfg(test)]
@@ -234,7 +213,7 @@ mod tests {
         assert_eq!(nums, vec![1, 2, 4, 5, 7, 8]);
         assert_eq!(m["workspaces"][5]["new"], json!(true));
         assert_eq!(m["workspaces"][0]["label"], json!("\u{f405}"));
-        assert_eq!(m["width"], json!(1800.0));
+        assert_eq!(m["width"], json!(1800));
         assert_eq!(m["active"], json!(7));
     }
 

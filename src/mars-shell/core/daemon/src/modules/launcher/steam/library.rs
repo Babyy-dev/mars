@@ -4,16 +4,15 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::Duration;
 
-use jiff::tz::TimeZone;
 use serde_json::Value;
 use serde_json::json;
 
 use crate::modules::launcher::act::Act;
-use crate::modules::launcher::ago;
 use crate::modules::launcher::row::Row;
 use crate::modules::launcher::text;
 use crate::modules::launcher::text::Letters;
 use crate::modules::launcher::text::Text;
+use crate::util::age;
 use crate::util::desktop::Entry;
 use crate::util::steam::app_info;
 use crate::util::steam::app_info::AppInfo;
@@ -140,12 +139,7 @@ impl Library {
     }
 
     #[must_use]
-    pub(in crate::modules::launcher) fn rows(
-        &self,
-        words: &[String],
-        now: f64,
-        tz: &TimeZone,
-    ) -> Vec<Row> {
+    pub(in crate::modules::launcher) fn rows(&self, words: &[String], now: f64) -> Vec<Row> {
         if words.is_empty() {
             return vec![];
         }
@@ -159,19 +153,19 @@ impl Library {
                 .newest_first
                 .iter()
                 .take(LISTED)
-                .map(|game| self.row(game, LIST_SCORE + game.recency_bonus(now), now, tz))
+                .map(|game| self.row(game, LIST_SCORE + game.recency_bonus(now), now))
                 .collect();
         }
         self.newest_first
             .iter()
             .filter_map(|game| {
                 let score = text::best(&terms, &game.fields, Letters::MayScatter)?;
-                Some(self.row(game, score + game.recency_bonus(now), now, tz))
+                Some(self.row(game, score + game.recency_bonus(now), now))
             })
             .collect()
     }
 
-    fn row(&self, game: &Game, score: f64, now: f64, tz: &TimeZone) -> Row {
+    fn row(&self, game: &Game, score: f64, now: f64) -> Row {
         let window = self.window_by_app.get(&game.app_id);
         let mut row = Row::new(
             game.name.clone(),
@@ -191,7 +185,7 @@ impl Library {
         if window.is_none()
             && let Some(played) = game.last_played
         {
-            row.sub = ago::phrase("played", played, now, tz);
+            row.sub = format!("played {}", age::ago(now - played));
         }
         row
     }
@@ -260,7 +254,7 @@ mod tests {
 
     fn rows(library: &Library, query: &str) -> Vec<Row> {
         let words: Vec<String> = query.split(' ').map(String::from).collect();
-        library.rows(&words, NOW, &TimeZone::UTC)
+        library.rows(&words, NOW)
     }
 
     fn titles(rows: &[Row]) -> Vec<&str> {

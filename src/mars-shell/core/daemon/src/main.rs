@@ -1,3 +1,4 @@
+mod args;
 mod cmdlog;
 mod conn;
 mod front;

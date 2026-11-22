@@ -13,6 +13,7 @@ use super::session::Session;
 use super::session::Status;
 use crate::modules::hypr::socket;
 use crate::modules::notify::note::Note;
+use crate::util::xdg;
 
 const ASKING_PHRASES: [&str; 2] = ["Claude needs your permission", "Claude needs your input"];
 const TERMINAL_APP: &str = "ghostty";
@@ -145,7 +146,7 @@ pub(super) async fn views_of(asking: &[(Session, String)]) -> HashMap<Spell, InV
     }
     let active = socket::query("activewindow").await.unwrap_or(Value::Null);
     let clients = socket::query("clients").await.unwrap_or(Value::Null);
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = xdg::home().to_string_lossy().into_owned();
     asking
         .iter()
         .map(|(session, title)| {

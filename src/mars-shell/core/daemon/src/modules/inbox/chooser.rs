@@ -9,6 +9,7 @@ use zbus::{Connection, MatchRule, MessageStream};
 use super::Reader;
 use super::commands::arg;
 use crate::mailbox::{Cmd, CmdError};
+use crate::util::file_uri;
 use crate::util::random_hex;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
@@ -21,7 +22,6 @@ const STATUS_FILTER: &str = "Photos and videos";
 const STATUS_MEDIA: [&str; 3] = ["image/jpeg", "image/png", "video/mp4"];
 const MIME_PATTERN: u32 = 1;
 const CHOSEN: u32 = 0;
-const FILE_SCHEME: &str = "file://";
 
 #[derive(Debug, Error)]
 enum ChooserError {
@@ -40,26 +40,7 @@ enum Purpose {
 }
 
 fn from_uri(uri: &str) -> String {
-    let Some(encoded) = uri.strip_prefix(FILE_SCHEME) else {
-        return String::new();
-    };
-    let bytes = encoded.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let escaped = (bytes[at] == b'%')
-            .then(|| encoded.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            decoded.push(byte);
-            at += 3;
-        } else {
-            decoded.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
+    file_uri::uri_path(uri).unwrap_or_default()
 }
 
 async fn chosen(conn: &Connection, purpose: Purpose) -> Result<String, ChooserError> {

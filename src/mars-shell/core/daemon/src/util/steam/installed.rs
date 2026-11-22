@@ -15,7 +15,7 @@ const MANIFEST_DEPTH: usize = 1;
 
 #[must_use]
 pub(crate) fn root() -> PathBuf {
-    xdg::dir("XDG_DATA_HOME", ".local/share").join("Steam")
+    xdg::data().join("Steam")
 }
 
 pub(crate) struct Manifest {

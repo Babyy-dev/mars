@@ -5,6 +5,8 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
 
+use crate::util::colour::Rgba;
+
 const FALLBACK: &str = "@define-color bg #2E3440; @define-color fg #D8DEE9; @define-color accent #88C0D0;\
 @define-color green #A3BE8C; @define-color red #BF616A; @define-color yellow #EBCB8B;";
 const DARK_BELOW: f64 = 0.5;
@@ -25,7 +27,7 @@ pub(super) fn colors_state(text: &str, mtime: i64) -> Value {
     let colors = parse(&format!("{FALLBACK}{text}"));
     let dark = colors
         .get("bg")
-        .and_then(|bg| rgb(bg))
+        .and_then(|bg| Rgba::from_hex(bg))
         .is_none_or(|background| luminance(background) < DARK_BELOW);
     json!({"mtime": mtime, "dark": dark, "colors": colors})
 }
@@ -44,34 +46,9 @@ fn parse(text: &str) -> BTreeMap<String, String> {
     out
 }
 
-#[derive(Clone, Copy)]
-struct Rgb {
-    red: f64,
-    green: f64,
-    blue: f64,
-}
-
-fn luminance(color: Rgb) -> f64 {
-    0.2126 * color.red + 0.7152 * color.green + 0.0722 * color.blue
-}
-
-fn rgb(value: &str) -> Option<Rgb> {
-    let hex = value.strip_prefix('#')?;
-    let channel_at = |start: usize, digits: usize| {
-        let channel = hex.get(start..start + digits)?.repeat(3 - digits);
-        u8::from_str_radix(&channel, 16).ok()
-    };
-    let (red, green, blue) = match hex.len() {
-        3 => (channel_at(0, 1)?, channel_at(1, 1)?, channel_at(2, 1)?),
-        6 | 8 => (channel_at(0, 2)?, channel_at(2, 2)?, channel_at(4, 2)?),
-        _ => return None,
-    };
-    let unit = |channel: u8| f64::from(channel) / 255.0;
-    Some(Rgb {
-        red: unit(red),
-        green: unit(green),
-        blue: unit(blue),
-    })
+fn luminance(color: Rgba) -> f64 {
+    let [red, green, blue] = color.units();
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 #[cfg(test)]
@@ -89,8 +66,8 @@ mod tests {
             "the fallback fills what the file lacks"
         );
         assert_eq!(colors["border_glow"], "rgba(136, 192, 208, 0.682)");
-        assert!(luminance(rgb("#ECEFF4").unwrap()) > DARK_BELOW);
-        assert!(luminance(rgb("#2E3440").unwrap()) < DARK_BELOW);
-        assert!(luminance(rgb("#fff").unwrap()) > DARK_BELOW);
+        assert!(luminance(Rgba::from_hex("#ECEFF4").unwrap()) > DARK_BELOW);
+        assert!(luminance(Rgba::from_hex("#2E3440").unwrap()) < DARK_BELOW);
+        assert!(luminance(Rgba::from_hex("#fff").unwrap()) > DARK_BELOW);
     }
 }

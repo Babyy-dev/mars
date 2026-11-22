@@ -1,11 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use jiff::tz::TimeZone;
 use serde_json::json;
 
 use super::act::Act;
-use super::ago;
 use super::calc;
 use super::calc::Phrasing;
 use super::extras;
@@ -17,6 +15,7 @@ use super::text;
 use super::text::Letters;
 use super::text::Text;
 use super::text::WORD;
+use crate::util::age;
 
 pub(super) const ZEN_DESKTOP_ID: &str = "zen.desktop";
 const ZEN: &str = "zen-browser";
@@ -67,13 +66,7 @@ pub(super) fn wanted_for(text: &str) -> bool {
 }
 
 #[must_use]
-pub(super) fn rows(
-    words: &[String],
-    pages: &[&Page],
-    icon: Option<&str>,
-    now: f64,
-    tz: &TimeZone,
-) -> Vec<Row> {
+pub(super) fn rows(words: &[String], pages: &[&Page], icon: Option<&str>, now: f64) -> Vec<Row> {
     let mut matched: Vec<Matched> = pages
         .iter()
         .filter_map(|&page| matched(page, words))
@@ -90,7 +83,7 @@ pub(super) fn rows(
         .take(SHOWN)
         .enumerate()
         .map(|(place, found)| {
-            let mut row = row(&found, place, now, tz);
+            let mut row = row(&found, place, now);
             row.icon = icon.map(String::from);
             row
         })
@@ -134,7 +127,7 @@ fn names(words: &[String], fields: &[(Text, f64)]) -> bool {
     })
 }
 
-fn row(found: &Matched, place: usize, now: f64, tz: &TimeZone) -> Row {
+fn row(found: &Matched, place: usize, now: f64) -> Row {
     let top = match found.standing {
         Standing::NamedBookmark => ABOVE_WEB_FALLBACK,
         Standing::Bookmark | Standing::History => BELOW_WEB_FALLBACK,
@@ -153,7 +146,7 @@ fn row(found: &Matched, place: usize, now: f64, tz: &TimeZone) -> Row {
     );
     row.sub = match (page.kind, page.visited) {
         (PageKind::History, Some(visited)) => {
-            let when = ago::phrase("visited", visited, now, tz);
+            let when = format!("visited {}", age::ago(now - visited));
             format!("{} · {when}", found.site)
         }
         _ => found.site.clone(),

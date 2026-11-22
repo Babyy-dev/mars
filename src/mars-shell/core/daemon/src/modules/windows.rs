@@ -157,9 +157,7 @@ async fn gap(option: &str) -> Option<i64> {
 }
 
 fn choices_file() -> PathBuf {
-    xdg::dir("XDG_CONFIG_HOME", ".config")
-        .join("hypr")
-        .join(CHOICES_FILE)
+    xdg::config().join("hypr").join(CHOICES_FILE)
 }
 
 #[cfg(test)]

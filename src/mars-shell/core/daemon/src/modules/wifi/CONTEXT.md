@@ -25,8 +25,9 @@ bar's own code over made-up iwd objects).
 ## iwd facts
 
 - Bitrates come in units of 100 kbit/s.
-- `LastConnectedTime` is ISO 8601 with a `Z`; "Joined … ago" uses Python's `int()` of the
-  seconds, which truncates toward zero.
+- `LastConnectedTime` is ISO 8601 with a `Z`; `wifi.saved` publishes it as `joined_at` (ms) and
+  the guest passes publish `joined_at` from the hotspot's `at`; the ui words them with
+  `Format.joined`.
 - The panel's list keeps its order until the set of networks, or the set that has a signal
   level, changes; then it sorts again strongest first (draw_list).
 

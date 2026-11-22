@@ -9,6 +9,8 @@ use tokio::fs;
 use tokio::process::Command;
 
 use super::picture::{Picture, PictureError, PixelArea, whole};
+use crate::modules::hypr::monitor;
+use crate::modules::hypr::monitor::Monitor as HyprMonitor;
 use crate::modules::hypr::socket::query;
 
 const TEST_PICTURE: &str = "MARS_CORE_LENS_PICTURE";
@@ -51,16 +53,11 @@ struct Monitor {
 }
 
 async fn focused_monitor() -> Result<Monitor, ShotError> {
-    let monitors = query("monitors").await.map_err(ShotError::Monitors)?;
-    let all = monitors.as_array().ok_or(ShotError::NoMonitor)?;
-    let chosen = all
-        .iter()
-        .find(|m| m["focused"].as_bool() == Some(true))
-        .or_else(|| all.first())
-        .ok_or(ShotError::NoMonitor)?;
+    let monitors = HyprMonitor::all(&query("monitors").await.map_err(ShotError::Monitors)?);
+    let chosen = monitor::focused_or_first(&monitors).ok_or(ShotError::NoMonitor)?;
     Ok(Monitor {
-        name: chosen["name"].as_str().unwrap_or_default().to_string(),
-        scale: chosen["scale"].as_f64().filter(|s| *s > 0.0).unwrap_or(1.0),
+        name: chosen.name.clone(),
+        scale: chosen.scale,
     })
 }
 

@@ -1,12 +1,10 @@
 use std::fmt::Display;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::Duration;
 
 use jiff::Zoned;
 use serde_json::{Value, json};
-use tokio::process::Command;
 use tokio::task;
 use tokio::time::Instant;
 
@@ -14,10 +12,12 @@ use super::apps::AppLooks;
 use super::settings::SettingError;
 use super::store::is_one_plain_line;
 use super::{history, settings, snippets, view, words};
+use crate::args;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
+use crate::util::clipboard;
 use crate::util::inotify::{self, Event, Inotify};
-use crate::util::{now_s, py};
+use crate::util::now_s;
 
 const SETTLE: Duration = Duration::from_millis(120);
 
@@ -56,20 +56,6 @@ pub(super) struct Window {
 
 fn failed(what: &str, error: impl Display) -> CmdError {
     CmdError::new("failed", format!("{what}: {error}"))
-}
-
-fn text_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, CmdError> {
-    args.get(name)
-        .and_then(Value::as_str)
-        .ok_or_else(|| CmdError::bad_request(format!("{name}: a string")))
-}
-
-fn filled_arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, CmdError> {
-    let text = py::strip(text_arg(args, name)?);
-    if text.is_empty() {
-        return Err(CmdError::bad_request(format!("{name}: not empty")));
-    }
-    Ok(text)
 }
 
 fn one_line(name: &str, text: &str) -> Result<(), CmdError> {
@@ -192,7 +178,7 @@ impl Window {
     }
 
     fn setting(&mut self, args: &Value) -> Result<Value, CmdError> {
-        let key = text_arg(args, "key")?;
+        let key = args::text(args, "key")?;
         let value = args
             .get("value")
             .ok_or_else(|| CmdError::bad_request("value: required".into()))?;
@@ -208,8 +194,8 @@ impl Window {
     }
 
     fn word_add(&mut self, args: &Value) -> Result<Value, CmdError> {
-        let heard = filled_arg(args, "heard")?;
-        let meant = filled_arg(args, "meant")?;
+        let heard = args::filled_text(args, "heard")?;
+        let meant = args::filled_text(args, "meant")?;
         one_line("heard", heard)?;
         one_line("meant", meant)?;
         self.ctx.acting()?;
@@ -219,7 +205,7 @@ impl Window {
     }
 
     fn word_remove(&mut self, args: &Value) -> Result<Value, CmdError> {
-        let heard = text_arg(args, "heard")?;
+        let heard = args::text(args, "heard")?;
         self.ctx.acting()?;
         let removed = words::forget(&self.dir, heard).map_err(|e| failed("words.tsv", e))?;
         self.publish_words();
@@ -227,8 +213,8 @@ impl Window {
     }
 
     fn snippet_add(&mut self, args: &Value) -> Result<Value, CmdError> {
-        let phrase = filled_arg(args, "phrase")?;
-        let text = filled_arg(args, "text")?;
+        let phrase = args::filled_text(args, "phrase")?;
+        let text = args::filled_text(args, "text")?;
         one_line("phrase", phrase)?;
         one_line("text", &text.replace('\n', "\\n"))?;
         if snippets::phrase_key(phrase).is_empty() {
@@ -241,7 +227,7 @@ impl Window {
     }
 
     fn snippet_remove(&mut self, args: &Value) -> Result<Value, CmdError> {
-        let phrase = text_arg(args, "phrase")?;
+        let phrase = args::text(args, "phrase")?;
         self.ctx.acting()?;
         let removed = snippets::forget(&self.dir, phrase).map_err(|e| failed("snippets.tsv", e))?;
         self.publish_snippets();
@@ -277,22 +263,12 @@ impl Window {
     }
 
     async fn copy(&self, args: &Value) -> Result<Value, CmdError> {
-        let text = text_arg(args, "text")?;
+        let text = args::text(args, "text")?;
         self.ctx.acting()?;
-        let status = Command::new("wl-copy")
-            .args(["--", text])
-            .env_remove("LD_PRELOAD")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
+        clipboard::copy_text(text)
             .await
             .map_err(|e| failed("wl-copy", e))?;
-        if status.success() {
-            Ok(json!({}))
-        } else {
-            Err(failed("wl-copy", status))
-        }
+        Ok(json!({}))
     }
 }
 

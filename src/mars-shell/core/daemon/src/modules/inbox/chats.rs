@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::look::{self, int, text};
 use super::order;
 use super::view::Service;
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct ChatKey {
@@ -144,7 +144,7 @@ impl ChatList {
     }
 
     fn pinned(&self, chat: &Chat) -> bool {
-        self.pinned_first && truthy(chat.get("pinned"))
+        self.pinned_first && py::truthy_opt(chat.get("pinned"))
     }
 
     fn at(&self, k: &ChatKey) -> Option<usize> {
@@ -266,7 +266,7 @@ pub(super) struct Vacancy {
 fn window_sort(gathered: &[Chat]) -> Vec<Chat> {
     let mut chats = gathered.to_vec();
     chats.sort_by_key(|c| {
-        let pinned = truthy(c.get("pinned"));
+        let pinned = py::truthy_opt(c.get("pinned"));
         (!pinned, if pinned { 0 } else { -ts(c) })
     });
     chats
@@ -308,11 +308,15 @@ fn newest_first(chats: Vec<&Chat>) -> Vec<Chat> {
 
 fn for_you(chats: &[Chat]) -> (Shown, Vacancy) {
     let waiting: Vec<&Chat> = chats.iter().filter(|c| look::for_you(c)).collect();
-    let names_you = |c: &&Chat| truthy(c.get("mentioned")) && truthy(c.get("group"));
+    let names_you =
+        |c: &&Chat| py::truthy_opt(c.get("mentioned")) && py::truthy_opt(c.get("group"));
     let (mentions, people): (Vec<&Chat>, Vec<&Chat>) = waiting.iter().copied().partition(names_you);
     let quiet = chats
         .iter()
-        .filter(|c| (truthy(c.get("unread")) || truthy(c.get("marked"))) && !look::for_you(c))
+        .filter(|c| {
+            (py::truthy_opt(c.get("unread")) || py::truthy_opt(c.get("marked")))
+                && !look::for_you(c)
+        })
         .count();
     let nothing_waits = if waiting.is_empty() {
         "Nothing waits for you."

@@ -9,6 +9,7 @@ use std::env;
 use std::fs;
 use std::io::Read;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::path::PathBuf;
@@ -213,6 +214,16 @@ struct Machine {
     asked: Arc<Mutex<Vec<String>>>,
 }
 
+fn fake_sticker_server(stickers: &Path) {
+    let script = format!(
+        "#!/bin/sh\nfor last; do :; done\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && out=\"$2\"; shift; done\ncp \"{}/${{last#https://stickers.test/}}\" \"$out\" && printf 200\n",
+        stickers.display()
+    );
+    let path = stickers.join("curl");
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 impl Machine {
     fn new(name: &str) -> Machine {
         let home = home_with_data(&format!("home-{name}"));
@@ -229,7 +240,8 @@ impl Machine {
             "cursorpos": r#"{"x": 300, "y": 400}"#,
         })));
         let asked = fake_hyprland(&run, Arc::clone(&answers));
-        let image_url = format!("file://{}/{{}}.png", stickers.display());
+        let image_url = "https://stickers.test/{}.png".to_string();
+        fake_sticker_server(&stickers);
         Machine {
             home,
             run,
@@ -249,7 +261,16 @@ impl Machine {
                 ("XDG_RUNTIME_DIR", self.run.to_str().unwrap()),
                 ("HYPRLAND_INSTANCE_SIGNATURE", "SIG"),
                 ("MARS_CORE_KITCHEN_IMG", self.image_url.as_str()),
+                ("PATH", self.path_with_sticker_server().as_str()),
             ],
+        )
+    }
+
+    fn path_with_sticker_server(&self) -> String {
+        format!(
+            "{}:{}",
+            self.stickers.display(),
+            env::var("PATH").unwrap_or_default()
         )
     }
 
@@ -576,7 +597,7 @@ fn tones_are_kept_and_stickers_pasted() {
         &format!("cat > {}\n", bin.join("copied").display()),
     );
     common::logging_script(&bin, "wtype", "");
-    let path = format!("{}:/usr/bin", bin.display());
+    let path = format!("{}:{}:/usr/bin", bin.display(), machine.stickers.display());
     let core = Core::start_with(
         &["--modules", "emoji"],
         &[

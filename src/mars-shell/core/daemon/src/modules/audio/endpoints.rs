@@ -8,7 +8,8 @@ use super::pw::{self, Dict, Model};
 use crate::modules::sounds::SYSTEM_SOUND_PROPERTY;
 
 const LINK_DAEMON_BINARY: &str = "mars-link";
-const LINK_TOGETHER: &str = "mars-link.together";
+const LINK_GROUP_SHOWN: [&str; 2] = ["mars-link.together", "mars.microphone"];
+const KEEPS_MICROPHONE_WARM: &str = "mars.microphone.warm";
 const ROUTE_UNAVAILABLE: i64 = 1;
 const NODE_RUNNING: i32 = 3;
 const PROP_MUTE: u32 = 0x1_0004;
@@ -402,7 +403,9 @@ fn endpoint(kind: Kind, id: u32, p: &Dict, dev: Option<&DeviceIn>) -> Endpoint {
         kind.is_app() && prop(p, "application.process.binary") == LINK_DAEMON_BINARY;
     e.offered = available(p, routes)
         && !linking_devices
-        && (prop(p, "node.link-group").is_empty() || prop(p, "node.name") == LINK_TOGETHER)
+        && (prop(p, "node.link-group").is_empty()
+            || LINK_GROUP_SHOWN.contains(&prop(p, "node.name")))
+        && prop(p, "node.name") != KEEPS_MICROPHONE_WARM
         && prop(p, "stream.capture.sink") != "true"
         && prop(p, SYSTEM_SOUND_PROPERTY) != "true";
     e

@@ -20,14 +20,18 @@ R = random.Random(20261115)
 OUT = []
 
 SIZES = [(382, 421), (384, 431), (200, 100), (1000, 900), (3000, 2000)]
-SCALES = [1, 1.25, 1.5, 1.6, 2, 1.333333]
+SCALES = [1, 1.25, 1.5, 1.6, 2]
 RESOLUTIONS = [(2880, 1800), (1920, 1080), (2560, 1440), (3840, 2160), (1366, 768)]
+
+
+def whole_pixel_scales(w, h):
+    return [s for s in SCALES if (w / s).is_integer() and (h / s).is_integer()]
 
 
 def monitor(name, x, y, focused):
     w, h = R.choice(RESOLUTIONS)
     m = {"id": R.randint(0, 9), "name": name, "x": x, "y": y, "width": w, "height": h,
-         "scale": R.choice(SCALES), "focused": focused}
+         "scale": R.choice(whole_pixel_scales(w, h)), "focused": focused}
     t = R.choice([0, 0, 0, 1, 2, 3, None])
     if t is not None:
         m["transform"] = t

@@ -7,16 +7,16 @@ use std::path::PathBuf;
 use std::time::Duration;
 use std::time::UNIX_EPOCH;
 
-use jiff::tz::TimeZone;
 use serde_json::Value;
 use serde_json::json;
 
 use super::act::Act;
-use super::ago;
 use super::row::Row;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
+use crate::util::age;
+use crate::util::file_uri;
 use crate::util::py;
 
 const LISTING_WORDS: [&str; 5] = ["code", "vscode", "vsc", "project", "projects"];
@@ -36,25 +36,6 @@ struct Project {
     local_path: Option<String>,
     used: f64,
     fields: Vec<(Text, f64)>,
-}
-
-fn unquote(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let escaped = (bytes[i] == b'%' && i + 2 < bytes.len())
-            .then(|| u8::from_str_radix(&s[i + 1..i + 3], 16).ok())
-            .flatten();
-        if let Some(byte) = escaped {
-            out.push(byte);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 struct UriParts {
@@ -89,7 +70,7 @@ fn split_uri(uri: &str) -> UriParts {
 }
 
 fn remote_host(netloc: &str) -> String {
-    let netloc = unquote(netloc);
+    let netloc = file_uri::percent_decode_lossy(netloc);
     let (kind, rest) = netloc.split_once('+').unwrap_or((&netloc, ""));
     if let Some(host) = host_of_hex_json(rest) {
         return host;
@@ -135,7 +116,9 @@ fn base_name(path: &str) -> String {
 impl Project {
     fn new(uri: &str, home: &str) -> Project {
         let parts = split_uri(uri);
-        let path = unquote(&parts.path).trim_end_matches('/').to_string();
+        let path = file_uri::percent_decode_lossy(&parts.path)
+            .trim_end_matches('/')
+            .to_string();
         let name = base_name(&path);
         if parts.scheme != "file" {
             let host = remote_host(&parts.netloc);
@@ -285,7 +268,7 @@ impl Projects {
     }
 
     #[must_use]
-    pub(super) fn rows(&self, words: &[String], now: f64, tz: &TimeZone) -> Vec<Row> {
+    pub(super) fn rows(&self, words: &[String], now: f64) -> Vec<Row> {
         if words.is_empty() {
             return vec![];
         }
@@ -299,19 +282,19 @@ impl Projects {
                 .newest_first
                 .iter()
                 .take(LISTED)
-                .map(|p| self.row(p, LIST_SCORE + p.recency_bonus(now), now, tz))
+                .map(|p| self.row(p, LIST_SCORE + p.recency_bonus(now), now))
                 .collect();
         }
         self.newest_first
             .iter()
             .filter_map(|p| {
                 let score = text::best(&terms, &p.fields, Letters::MayScatter)?;
-                Some(self.row(p, score * MATCH_WEIGHT + p.recency_bonus(now), now, tz))
+                Some(self.row(p, score * MATCH_WEIGHT + p.recency_bonus(now), now))
             })
             .collect()
     }
 
-    fn row(&self, project: &Project, score: f64, now: f64, tz: &TimeZone) -> Row {
+    fn row(&self, project: &Project, score: f64, now: f64) -> Row {
         let window = self.window_by_uri.get(&project.uri);
         let has_window = window.is_some();
         let mut row = Row::new(
@@ -324,9 +307,9 @@ impl Projects {
             project.location.clone()
         } else {
             format!(
-                "{} · {}",
+                "{} · used {}",
                 project.location,
-                ago::phrase("used", project.used, now, tz)
+                age::ago(now - project.used)
             )
         };
         row.running = has_window;

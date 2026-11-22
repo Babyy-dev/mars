@@ -206,6 +206,9 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
   `node.description`; a combine-stream that runs in another process must carry `node.link-group`
   on its member streams, which hides them the same way. combine-stream also puts its own
   `node.link-group` on the combined sink, so `mars-link.together` is let through by name.
+- The one microphone (`mars/.config/pipewire/mars-microphone.conf`, a loopback) is the source
+  `mars.microphone`; the loopback puts `node.link-group` on it, so it is let through by name like
+  `mars-link.together`. The stream `mars.microphone.warm` only keeps it open and is never shown.
 - endpoints(): oldest first; a stream only while it runs; an output or input only when it is
   offered or is the default. A node with `node.link-group` is the inside of an effects chain,
   standing between the apps and the real output, so it isn't offered. A stream marked

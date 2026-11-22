@@ -9,6 +9,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{self, Command};
+use std::thread;
 use std::time::Duration;
 
 use common::{Core, calls, eventually, logging_script, snap};
@@ -109,6 +110,7 @@ for unit in "$@"; do
     "start wg-quick@broken.service")
       echo "Job for $unit failed because the control process exited with error code." >&2; exit 1;;
     "start wg-quick@"*)
+      while [ -e {hold} ]; do sleep 0.02; done
       mkdir -p "$NET/$name/statistics"; echo DEVTYPE=wireguard > "$NET/$name/uevent"
       for c in rx_bytes tx_bytes rx_packets tx_packets; do echo 0 > "$NET/$name/statistics/$c"; done;;
     "stop wg-quick@"*) rm -rf "$NET/$name";;
@@ -120,7 +122,8 @@ for unit in "$@"; do
 done"#,
                 net = net.display(),
                 active = active.display(),
-                deny = deny.display()
+                deny = deny.display(),
+                hold = bin.join("hold-starts").display()
             ),
         );
         logging_script(
@@ -443,6 +446,35 @@ fn panel_verbs_run_the_same_units_and_files_as_mars_vpn() {
     trusts_networks_and_sets_auto(&world, &mut c);
     removing_goes_through_the_helper(&world, &mut c);
     importing_goes_through_the_helper(&world, &mut c);
+}
+
+#[test]
+fn switching_on_while_the_keeper_reconnects_starts_the_tunnel_once() {
+    let world = World::made_up("keeper");
+    fs::write(
+        world.state("vpn.json"),
+        json!({"profile": STOCKHOLM_1, "last": STOCKHOLM_1}).to_string(),
+    )
+    .unwrap();
+    let hold = world.bin().join("hold-starts");
+    fs::write(&hold, "").unwrap();
+    let core = world.start_core();
+    let starts = || {
+        calls(&world.bin())
+            .iter()
+            .filter(|call| **call == wg("start", STOCKHOLM_1))
+            .count()
+    };
+    eventually(Duration::from_secs(3), || starts() == 1);
+    let mut c = core.client(Role::Ctl);
+    let up = thread::spawn(move || act(&mut c, "vpn.up", json!({"place": STOCKHOLM_1})));
+    eventually(Duration::from_secs(3), || {
+        snap(&core.socket(), "vpn")["busy"] == STOCKHOLM_1
+    });
+    fs::remove_file(&hold).unwrap();
+    assert_eq!(up.join().unwrap(), Ok(json!({})));
+    assert_eq!(starts(), 1, "{:?}", calls(&world.bin()));
+    assert!(world.interface_up(STOCKHOLM_1));
 }
 
 #[test]

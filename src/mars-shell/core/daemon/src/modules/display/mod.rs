@@ -33,9 +33,10 @@ use crate::util::inotify;
 use crate::util::inotify::Inotify;
 use crate::util::inotify::Watch;
 use crate::util::py;
+use crate::util::sysfs;
+use crate::util::xdg;
 use backlight::BacklightError;
 use backlight::first_backlight;
-use backlight::read_int;
 use backlight::sysroot;
 use boost::Boost;
 
@@ -66,12 +67,6 @@ impl Module for Display {
     }
 }
 
-fn runtime_dir() -> PathBuf {
-    std::env::var_os("XDG_RUNTIME_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
-}
-
 #[must_use]
 pub(super) fn percent(level: i64, top: i64) -> Option<i64> {
     (top != 0).then(|| py::round(100.0 * level as f64 / top as f64))
@@ -82,8 +77,8 @@ fn keyboard_led(root: &Path) -> PathBuf {
 }
 
 fn backlight_state(dev: &Path) -> Option<Value> {
-    let value = read_int(&dev.join("brightness"))?;
-    let top = read_int(&dev.join("max_brightness"))?;
+    let value = sysfs::int(&dev.join("brightness"))?;
+    let top = sysfs::int(&dev.join("max_brightness"))?;
     let name = dev.file_name()?.to_string_lossy().into_owned();
     let level = if top > 0 {
         value as f64 / top as f64
@@ -96,8 +91,8 @@ fn backlight_state(dev: &Path) -> Option<Value> {
 }
 
 fn keyboard_state(led: &Path) -> Option<Value> {
-    let level = read_int(&led.join("brightness"))?;
-    let top = read_int(&led.join("max_brightness"))?;
+    let level = sysfs::int(&led.join("brightness"))?;
+    let top = sysfs::int(&led.join("max_brightness"))?;
     Some(json!({"level": level, "max": top}))
 }
 
@@ -319,7 +314,7 @@ async fn answer_command(
 
 async fn run(ctx: Ctx) -> anyhow::Result<()> {
     let root = sysroot();
-    let runtime = runtime_dir();
+    let runtime = xdg::runtime();
     let ino = Inotify::new()?;
     let night_light_wd = ino.add(&runtime, inotify::dir_changes()).ok();
     let mut lightbox = Boost::default();

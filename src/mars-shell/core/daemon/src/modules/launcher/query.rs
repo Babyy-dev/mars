@@ -67,7 +67,7 @@ pub(super) fn ranked(
     } else {
         let mut found = source_rows(text, &words, index, now, tz);
         let zen = if pages::wanted(text, &words) {
-            zen_rows(&words, index, joined, now, tz)
+            zen_rows(&words, index, joined, now)
         } else {
             ZenRows::default()
         };
@@ -82,7 +82,7 @@ pub(super) fn ranked(
     found
 }
 
-fn zen_rows(words: &[String], index: &Index, joined: Joined, now: f64, tz: &TimeZone) -> ZenRows {
+fn zen_rows(words: &[String], index: &Index, joined: Joined, now: f64) -> ZenRows {
     let icon = index.apps.icon(pages::ZEN_DESKTOP_ID);
     let tabs = tabs::rows(words, joined.tabs, icon);
     let claimed_windows = tabs
@@ -101,7 +101,7 @@ fn zen_rows(words: &[String], index: &Index, joined: Joined, now: f64, tz: &Time
         .filter(|page| !open_urls.contains(page.url.as_str()))
         .collect();
     let mut rows = tabs.rows;
-    rows.extend(pages::rows(words, &not_open, icon, now, tz));
+    rows.extend(pages::rows(words, &not_open, icon, now));
     ZenRows {
         rows,
         claimed_windows,
@@ -117,8 +117,8 @@ fn source_rows(text: &str, words: &[String], index: &Index, now: f64, tz: &TimeZ
     found.retain(|row| {
         !index.games.claimed.contains(&row.key) && !index.projects.claimed.contains(&row.key)
     });
-    found.extend(index.games.rows(words, now, tz));
-    found.extend(index.projects.rows(words, now, tz));
+    found.extend(index.games.rows(words, now));
+    found.extend(index.projects.rows(words, now));
     let phrasing = calc::phrasing(text);
     if phrasing == Phrasing::Other {
         found.extend(things::matches(&index.things, &things::parse(words)));

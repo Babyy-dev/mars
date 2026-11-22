@@ -258,7 +258,7 @@ impl Reader {
             .people(now)
             .iter()
             .map(|person| {
-                let mut row = person.row(now, &self.tz);
+                let mut row = person.row(now);
                 if person.me {
                     row["text_posts"] = look::app_of(&person.service).status_text.into();
                 }

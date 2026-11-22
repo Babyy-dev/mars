@@ -27,6 +27,7 @@ use crate::module::Ctx;
 use crate::modules::hypr;
 use crate::options::Profile;
 use crate::util::send_if_listening;
+use crate::util::xdg;
 
 pub(super) const FOCUS_TAB: &str = "launcher.focus_tab";
 const TEST_TABS_FOLDER: &str = "MARS_CORE_ZEN_TABS";
@@ -85,9 +86,7 @@ pub(super) struct OpenTabs {
 pub(super) fn tabs_folder(profile: Profile) -> Option<PathBuf> {
     let folder = match profile {
         Profile::Test => env::var_os(TEST_TABS_FOLDER).map(PathBuf::from),
-        Profile::Live | Profile::Dev => {
-            env::var_os("XDG_RUNTIME_DIR").map(|runtime| PathBuf::from(runtime).join("mars-zen"))
-        }
+        Profile::Live | Profile::Dev => Some(xdg::runtime().join("mars-zen")),
     };
     folder.filter(|folder| !folder.as_os_str().is_empty())
 }

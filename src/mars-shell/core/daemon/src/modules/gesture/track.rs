@@ -1,5 +1,9 @@
 use serde_json::Value;
 
+use crate::util::py;
+
+use crate::modules::hypr::monitor::Monitor;
+
 const FINGERS: i32 = 3;
 const TRAVEL_BEFORE_PICKING_AXIS: f64 = 5.0;
 const SHORTEST_SWIPE_THAT_MOVES: f64 = 2.0;
@@ -55,16 +59,19 @@ impl SwipeOptions {
             hyprland.option(&format!("gestures:workspace_swipe_{name}"), kind)
         };
         SwipeOptions {
-            distance: number(option("distance", OptionKind::Int), 300.0).max(1.0),
-            invert: flag(option("invert", OptionKind::Bool), true),
-            create_new: flag(option("create_new", OptionKind::Bool), true),
-            direction_lock: flag(option("direction_lock", OptionKind::Bool), true),
-            direction_lock_threshold: number(
-                option("direction_lock_threshold", OptionKind::Int),
+            distance: py::number(option("distance", OptionKind::Int).as_ref(), 300.0).max(1.0),
+            invert: py::flag(option("invert", OptionKind::Bool).as_ref(), true),
+            create_new: py::flag(option("create_new", OptionKind::Bool).as_ref(), true),
+            direction_lock: py::flag(option("direction_lock", OptionKind::Bool).as_ref(), true),
+            direction_lock_threshold: py::number(
+                option("direction_lock_threshold", OptionKind::Int).as_ref(),
                 10.0,
             ),
-            cancel_ratio: number(option("cancel_ratio", OptionKind::Float), 0.5),
-            min_speed_to_force: number(option("min_speed_to_force", OptionKind::Int), 30.0),
+            cancel_ratio: py::number(option("cancel_ratio", OptionKind::Float).as_ref(), 0.5),
+            min_speed_to_force: py::number(
+                option("min_speed_to_force", OptionKind::Int).as_ref(),
+                30.0,
+            ),
         }
     }
 }
@@ -88,22 +95,6 @@ pub(super) struct Track {
     options: SwipeOptions,
     pub begin_id: i64,
     neighbours: Neighbours,
-}
-
-fn number(value: Option<Value>, default: f64) -> f64 {
-    match value {
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(default),
-        Some(Value::Bool(b)) => f64::from(u8::from(b)),
-        _ => default,
-    }
-}
-
-fn flag(value: Option<Value>, default: bool) -> bool {
-    match value {
-        Some(Value::Bool(b)) => b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
-        _ => default,
-    }
 }
 
 fn array(value: Option<Value>) -> Vec<Value> {
@@ -137,29 +128,26 @@ impl Track {
             return false;
         }
         self.options = SwipeOptions::read(hyprland);
-        let use_r = flag(
-            hyprland.option("gestures:workspace_swipe_use_r", OptionKind::Bool),
+        let use_r = py::flag(
+            hyprland
+                .option("gestures:workspace_swipe_use_r", OptionKind::Bool)
+                .as_ref(),
             false,
         );
-        let monitors = array(hyprland.query("monitors"));
+        let monitors = hyprland
+            .query("monitors")
+            .map_or_else(Vec::new, |answer| Monitor::all(&answer));
         let workspaces = array(hyprland.query("workspaces"));
-        let Some(monitor) = monitors
-            .iter()
-            .find(|m| crate::modules::vpn::model::truthy(m.get("focused")))
-        else {
+        let Some(monitor) = monitors.iter().find(|m| m.focused) else {
             return false;
         };
-        let Some(begin) = monitor
-            .get("activeWorkspace")
-            .and_then(|a| a.get("id"))
-            .and_then(Value::as_i64)
-        else {
+        let Some(begin) = monitor.active_workspace else {
             return false;
         };
         self.begin_id = begin;
         let Some(neighbours) = self.neighbours(
             &workspaces,
-            monitor.get("name"),
+            &monitor.name,
             WorkspaceOrder::from_use_r(use_r),
         ) else {
             return false;
@@ -171,13 +159,13 @@ impl Track {
     fn neighbours(
         &self,
         workspaces: &[Value],
-        monitor_name: Option<&Value>,
+        monitor_name: &str,
         order: WorkspaceOrder,
     ) -> Option<Neighbours> {
         let begin = self.begin_id;
         let mut ids: Vec<i64> = workspaces
             .iter()
-            .filter(|w| w.get("monitor") == monitor_name)
+            .filter(|w| w.get("monitor").and_then(Value::as_str) == Some(monitor_name))
             .filter_map(|w| w.get("id").and_then(Value::as_i64))
             .filter(|id| *id > 0)
             .collect();

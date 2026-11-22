@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
-use std::env;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -15,9 +14,9 @@ use super::thumbnail;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
-use crate::options;
 use crate::util::inotify::Inotify;
 use crate::util::inotify::Watch;
+use crate::util::xdg;
 
 const SHOWN_SURFACE: &str = "clipboard";
 const HISTORY_FILE: &str = "db";
@@ -60,18 +59,12 @@ pub(super) struct Picker {
     steps_rx: mpsc::UnboundedReceiver<Step>,
 }
 
-fn home() -> String {
-    env::var("HOME").unwrap_or_default()
-}
-
 fn send_if_open(steps: &mpsc::UnboundedSender<Step>, step: Step) {
     steps.send(step).ok();
 }
 
 fn history_dir() -> PathBuf {
-    options::user_dir("XDG_CACHE_HOME")
-        .map_or_else(|| PathBuf::from(home()).join(".cache"), PathBuf::from)
-        .join("cliphist")
+    xdg::user_cache().join("cliphist")
 }
 
 async fn watch_history(steps: mpsc::UnboundedSender<Step>) {
@@ -176,7 +169,7 @@ impl Picker {
     }
 
     fn publish_items(&self) {
-        let home = home();
+        let home = xdg::home().to_string_lossy().into_owned();
         let rows = self
             .items
             .iter()

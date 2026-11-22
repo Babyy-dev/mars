@@ -16,6 +16,7 @@ use super::{Daemon, DaemonProps, Ev, Reader};
 use crate::module::Ctx;
 use crate::modules::media::mpris::json_of;
 use crate::options::Profile;
+use crate::util::name_owner::{self, Watched};
 use crate::util::send_if_listening;
 
 const PREFIX: &str = "org.mars.Inbox.";
@@ -36,13 +37,6 @@ struct Streams {
 
 impl Streams {
     async fn subscribe(conn: &Connection) -> anyhow::Result<Streams> {
-        let owners_rule = MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender("org.freedesktop.DBus")?
-            .interface("org.freedesktop.DBus")?
-            .member("NameOwnerChanged")?
-            .arg0ns("org.mars.Inbox")?
-            .build();
         let props_rule = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.DBus.Properties")?
@@ -56,8 +50,12 @@ impl Streams {
             .path(PATH)?
             .build();
         Ok(Streams {
-            owners: MessageStream::for_match_rule(owners_rule, conn, Some(OWNER_CHANGES_QUEUED))
-                .await?,
+            owners: name_owner::stream(
+                conn,
+                Watched::Namespace("org.mars.Inbox"),
+                OWNER_CHANGES_QUEUED,
+            )
+            .await?,
             changes: MessageStream::for_match_rule(props_rule, conn, Some(PROPERTY_CHANGES_QUEUED))
                 .await?,
             signals: MessageStream::for_match_rule(signals_rule, conn, Some(SIGNALS_QUEUED))

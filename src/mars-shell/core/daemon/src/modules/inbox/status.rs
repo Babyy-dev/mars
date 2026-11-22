@@ -1,12 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use super::look::{self, int, text};
+use super::look::{int, text};
 use super::thread::Msg;
-use crate::modules::vpn::model::truthy;
-use crate::util::py;
+use crate::util::{age, py};
 
 pub(super) const STATUS_CHAT: &str = "status@broadcast";
 pub(super) const POSTS_ASKED: u32 = 400;
@@ -77,8 +75,8 @@ impl Person {
         self.posts.iter().position(is_unseen).unwrap_or(0)
     }
 
-    pub(super) fn row(&self, now: i64, tz: &TimeZone) -> Value {
-        let when = look::ago(self.latest(), now, tz);
+    pub(super) fn row(&self, now: i64) -> Value {
+        let when = age::ago_since(self.latest(), now);
         let short = if self.me {
             "You".to_string()
         } else {
@@ -99,13 +97,12 @@ impl Person {
         json!({"id": format!("{}/{}", key.service, key.sender), "service": self.service, "sender": self.sender, "me": self.me, "name": self.name,
                "picture": self.picture, "muted": self.muted, "unseen": self.unseen(), "latest": self.latest(),
                "first_unseen": self.first_unseen(), "short": short, "tooltip": tooltip,
-               "posts": self.posts.iter().map(|post| post_with_ago(post, now, tz)).collect::<Vec<_>>()})
+               "posts": self.posts.iter().map(post_unseen).collect::<Vec<_>>()})
     }
 }
 
-fn post_with_ago(post: &Msg, now: i64, tz: &TimeZone) -> Value {
+fn post_unseen(post: &Msg) -> Value {
     let mut shown = post.clone();
-    shown.insert("ago".into(), look::ago(int(post.get("ts")), now, tz).into());
     shown.insert("unseen".into(), is_unseen_of_theirs(post).into());
     Value::Object(shown)
 }
@@ -115,7 +112,7 @@ fn is_unseen(post: &Msg) -> bool {
 }
 
 fn is_unseen_of_theirs(post: &Msg) -> bool {
-    !truthy(post.get("me")) && is_unseen(post)
+    !py::truthy_opt(post.get("me")) && is_unseen(post)
 }
 
 fn poster_key(service: &str, me: bool, sender: &str) -> PosterKey {
@@ -223,7 +220,7 @@ impl Book {
     }
 
     fn new_person(&self, service: &str, post: &Msg) -> Person {
-        let me = truthy(post.get("me"));
+        let me = py::truthy_opt(post.get("me"));
         let sender = text(post, "sender").to_string();
         let mut person = Person {
             service: service.to_string(),
@@ -259,7 +256,11 @@ impl Book {
             if int(post.get("ts")) < since || text(post, "kind") == "deleted" {
                 continue;
             }
-            let key = poster_key(service, truthy(post.get("me")), text(post, "sender"));
+            let key = poster_key(
+                service,
+                py::truthy_opt(post.get("me")),
+                text(post, "sender"),
+            );
             let index = if let Some(index) = found.iter().position(|p| p.key() == key) {
                 index
             } else {
@@ -319,12 +320,7 @@ mod tests {
         let unseen: HashMap<String, bool> = book
             .people(NOW)
             .iter()
-            .flat_map(|person| {
-                person.row(NOW, &TimeZone::UTC)["posts"]
-                    .as_array()
-                    .unwrap()
-                    .clone()
-            })
+            .flat_map(|person| person.row(NOW)["posts"].as_array().unwrap().clone())
             .map(|post| {
                 (
                     post["id"].as_str().unwrap().to_string(),
@@ -350,9 +346,16 @@ mod goldens {
     const GOLDENS: &str = include_str!("../../../../goldens/inbox_status.jsonl");
     const NOW: i64 = 1_794_729_600;
 
+    fn without_tooltips(people: &Value) -> Value {
+        let mut people = people.clone();
+        for person in people.as_array_mut().unwrap() {
+            person.as_object_mut().unwrap().remove("tooltip");
+        }
+        people
+    }
+
     #[test]
     fn people_against_their_python() {
-        let tz = TimeZone::get("Asia/Kolkata").unwrap();
         let mut n = 0;
         for line in GOLDENS.lines() {
             let c: Value = serde_json::from_str(line).unwrap();
@@ -400,15 +403,16 @@ mod goldens {
                 .people(NOW)
                 .iter()
                 .map(|p| {
-                    let mut r = p.row(NOW, &tz);
+                    let mut r = p.row(NOW);
                     let o = r.as_object_mut().unwrap();
                     o.remove("id");
+                    o.remove("tooltip");
                     let ids: Vec<Value> = p.posts.iter().map(|m| m["id"].clone()).collect();
                     o.insert("posts".into(), ids.into());
                     r
                 })
                 .collect();
-            assert_eq!(Value::Array(got), c["people"], "{line}");
+            assert_eq!(Value::Array(got), without_tooltips(&c["people"]), "{line}");
             n += 1;
         }
         assert_eq!(n, 400);

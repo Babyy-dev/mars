@@ -1,11 +1,10 @@
-use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use super::look::{self, int, text};
 use super::markup;
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
-const SECONDS_PER_MINUTE: i64 = 60;
+const MILLISECONDS_PER_SECOND: i64 = 1000;
 const PARENT_WORDS_SHOWN: usize = 60;
 const NO_PARENT_WORDS: &str = "replied to a thread";
 
@@ -15,20 +14,6 @@ pub(super) fn count_line(count: i64) -> String {
     } else {
         format!("{count} replies")
     }
-}
-
-fn last_reply_line(at: i64, now: i64, tz: &TimeZone) -> String {
-    if at == 0 {
-        return String::new();
-    }
-    let when = match look::days_ago(at, now, tz) {
-        _ if now - at < SECONDS_PER_MINUTE => "just now".into(),
-        d if d <= 0 => look::ago(at, now, tz),
-        1 => "yesterday".into(),
-        d if d < 7 => format!("on {}", look::fmt(at, tz, "%A")),
-        _ => format!("on {}", look::fmt(at, tz, "%-d %b")),
-    };
-    format!("Last reply {when}")
 }
 
 fn repliers(m: &Map<String, Value>) -> Vec<Value> {
@@ -42,7 +27,7 @@ fn repliers(m: &Map<String, Value>) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-pub(super) fn summary(m: &Map<String, Value>, now: i64, tz: &TimeZone) -> Option<Value> {
+pub(super) fn summary(m: &Map<String, Value>) -> Option<Value> {
     let count = int(Some(m.get("replies")?));
     if count <= 0 {
         return Some(Value::Null);
@@ -50,9 +35,9 @@ pub(super) fn summary(m: &Map<String, Value>, now: i64, tz: &TimeZone) -> Option
     Some(json!({
         "count": count,
         "people": repliers(m),
-        "last": last_reply_line(int(m.get("last_reply")), now, tz),
+        "last_at": int(m.get("last_reply")) * MILLISECONDS_PER_SECOND,
         "unread": int(m.get("unread_replies")),
-        "following": truthy(m.get("following")),
+        "following": py::truthy_opt(m.get("following")),
     }))
 }
 

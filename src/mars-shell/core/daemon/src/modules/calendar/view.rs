@@ -5,10 +5,10 @@ use jiff::tz::TimeZone;
 
 use super::events::Event;
 use crate::modules::launcher::when::left_text;
+use crate::util::age;
 
 const JOIN_IS_PRIMARY_WITHIN_SECONDS: f64 = 10.0 * 60.0;
 const SECONDS_PER_HOUR: i64 = 3600;
-const SECONDS_PER_MINUTE: i64 = 60;
 const ALMOST_A_SECOND: f64 = 0.999;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,11 +130,7 @@ pub(super) fn next<'events>(
 pub(super) fn countdown(seconds_left: f64) -> String {
     let whole_seconds = ((seconds_left + ALMOST_A_SECOND).trunc() as i64).max(0);
     if whole_seconds < SECONDS_PER_HOUR {
-        format!(
-            "{}:{:02}",
-            whole_seconds / SECONDS_PER_MINUTE,
-            whole_seconds % SECONDS_PER_MINUTE
-        )
+        age::clock(whole_seconds)
     } else {
         left_text(whole_seconds as f64)
     }

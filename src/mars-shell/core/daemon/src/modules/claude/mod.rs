@@ -38,6 +38,7 @@ use crate::util::inotify::Inotify;
 use crate::util::inotify::Watch;
 use crate::util::inotify::dir_changes;
 use crate::util::send_if_listening;
+use crate::util::xdg;
 use awake::Awake;
 use popup::Popup;
 use popup::Spell;
@@ -85,10 +86,7 @@ struct Paths {
 fn paths() -> Paths {
     let config = std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|v| !v.is_empty())
-        .map_or_else(
-            || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".claude"),
-            PathBuf::from,
-        );
+        .map_or_else(|| xdg::home().join(".claude"), PathBuf::from);
     Paths {
         sessions: config.join("sessions"),
         projects: config.join("projects"),

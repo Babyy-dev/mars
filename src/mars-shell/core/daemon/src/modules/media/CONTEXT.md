@@ -212,7 +212,7 @@ recorded answers, one file per URL (`<sha1 of the URL>.json`: `{url, status, bod
 by `goldens/record_media_http.py` from today's Python; a URL not recorded is offline. Without it
 the live `Curl` client runs `curl` (8 s connect, 30 s total, 8 MB, agent `mars-media/1.0`) on the
 blocking task; any status but 200 is `Status`, a failed run is `Offline`. Covers, map tiles, place
-search and stickers run curl themselves.
+search, stickers, VPN look-ups and calendar downloads go through the same `util::http::Request`.
 
 ## Text (text.rs, unicode.rs)
 

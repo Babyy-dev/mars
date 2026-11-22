@@ -6,7 +6,6 @@ use serde_json::{Map, Value, json};
 
 use super::chats::{self, Chat, ChatList, Item, Shown, Vacancy, key};
 use super::{Reader, Tag, availability, look, new_replies, now_s};
-use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
 const PEEK_ROWS: u32 = 7;
@@ -344,7 +343,7 @@ impl Reader {
             }
             if !matches!(v.spec, Spec::Peek { .. }) {
                 self.window_chat_changed(&topic, &listed);
-            } else if truthy(listed.get("archived")) || !v.list.update(listed) {
+            } else if py::truthy_opt(listed.get("archived")) || !v.list.update(listed) {
                 self.load(&topic);
             } else {
                 self.publish_view(&topic);
@@ -364,7 +363,7 @@ impl Reader {
             }
             return;
         }
-        let archived = truthy(chat.get("archived"));
+        let archived = py::truthy_opt(chat.get("archived"));
         let searching = matches!(filter, WindowFilter::Search(_));
         if archived != (*filter == WindowFilter::Archived) {
             if v.list.has(k) {
@@ -454,7 +453,7 @@ fn chat_row(chat: &Chat, badges: bool, now: i64, tz: &TimeZone) -> Value {
     };
     row.insert("line".into(), look::plain(line).into());
     let unread = look::int(chat.get("unread"));
-    let marked = truthy(chat.get("marked")) && unread == 0;
+    let marked = py::truthy_opt(chat.get("marked")) && unread == 0;
     row.insert("count".into(), unread_count(unread, marked).into());
     row.insert("count_shown".into(), (unread > 0 || marked).into());
     row.insert("dot".into(), marked.into());

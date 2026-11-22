@@ -43,7 +43,7 @@ fn cache_name(url: &str) -> String {
 
 fn fake_tools(bin: &Path) {
     let curl = format!(
-        "for last; do :; done\ncase \"$last\" in\n*bad*) printf 'hello';;\n*down*) echo 'curl: (6) no host' >&2; exit 6;;\n*) printf '%s' '{SERVED}';;\nesac\n"
+        "for last; do :; done\ncase \"$last\" in\n*bad*) printf 'hello200';;\n*down*) echo 'curl: (6) no host' >&2; exit 6;;\n*) printf '%s200' '{SERVED}';;\nesac\n"
     );
     logging_script(bin, "curl", &curl);
     logging_script(bin, "uwsm-app", "");

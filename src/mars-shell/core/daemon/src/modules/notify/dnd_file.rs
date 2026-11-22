@@ -1,4 +1,3 @@
-use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -7,15 +6,10 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::util::py;
+use crate::util::xdg;
 
 fn path() -> PathBuf {
-    let state = env::var_os("XDG_STATE_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state"),
-            PathBuf::from,
-        );
-    state.join("mars/notifications.json")
+    xdg::state().join("mars/notifications.json")
 }
 
 #[must_use]

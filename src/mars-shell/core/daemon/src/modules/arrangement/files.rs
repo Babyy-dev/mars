@@ -16,7 +16,7 @@ pub(super) fn layout_path() -> PathBuf {
 
 #[must_use]
 pub(super) fn monitors_path() -> PathBuf {
-    xdg::dir("XDG_CONFIG_HOME", ".config").join(MONITORS_FILE)
+    xdg::config().join(MONITORS_FILE)
 }
 
 fn through_links(path: &Path) -> PathBuf {

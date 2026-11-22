@@ -108,3 +108,10 @@ Every command is logged at debug level (`MARS_CORE_LOG=debug`, or `mars_core::cm
 these alone), with secrets replaced before the line is made: passwords, passphrases and PINs
 never reach a log line. `inbox.call_method` passes D-Bus arguments through, so any method about
 a password hides all of them.
+
+## Command arguments (args.rs)
+
+Four readers for a text argument, each with one rule: `text` is required and a string,
+`filled_text` is also not blank (and comes back trimmed), `optional_text` is absent or null
+for none and an error for any other type, `lenient_text` reads a wrong type as absent. All
+errors are `bad_request` with "KEY: a string" or "KEY: not empty".

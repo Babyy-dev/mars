@@ -4,17 +4,16 @@ use std::f64::consts::PI;
 use std::fmt::Write;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use thiserror::Error;
 use tokio::fs;
-use tokio::process::Command;
 
 use super::{Ev, Reader};
 use crate::mailbox::{Cmd, CmdError};
-use crate::options;
+use crate::util::http::{HttpErr, Request};
+use crate::util::xdg;
 use crate::util::{py, send_if_listening};
 
 const NOMINATIM: &str = "https://nominatim.openstreetmap.org/search";
@@ -32,14 +31,12 @@ const DRAWN: f64 = 128.0;
 const MAP_WIDTH: f64 = 300.0;
 const MAP_HEIGHT: f64 = 150.0;
 const MOST_LATITUDE: f64 = 85.0511;
-const TOLD_TO_SLOW_DOWN: [&str; 2] = ["403", "429"];
+const TOLD_TO_SLOW_DOWN: [u16; 2] = [403, 429];
 
 #[derive(Debug, Error)]
 enum FetchError {
-    #[error("curl: {0}")]
-    Start(#[from] io::Error),
     #[error("{0}")]
-    Refused(String),
+    Http(#[from] HttpErr),
     #[error("the answer isn't a list of places: {0}")]
     Unreadable(#[from] serde_json::Error),
 }
@@ -48,8 +45,8 @@ enum FetchError {
 enum TileError {
     #[error("{0}")]
     Io(#[from] io::Error),
-    #[error("answered {0}")]
-    Answered(String),
+    #[error("{0}")]
+    Http(#[from] HttpErr),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -120,12 +117,7 @@ pub(super) struct Maps {
 
 impl Maps {
     pub(super) fn new() -> Maps {
-        let cache = options::user_dir("XDG_CACHE_HOME")
-            .filter(|dir| !dir.is_empty())
-            .map_or_else(
-                || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".cache"),
-                PathBuf::from,
-            );
+        let cache = xdg::user_cache();
         let server = env::var("MARS_CORE_MAP_TILES")
             .ok()
             .filter(|s| !s.is_empty())
@@ -198,31 +190,12 @@ async fn downloaded(url: &str, file: &Path) -> Result<(), TileError> {
         fs::create_dir_all(dir).await?;
     }
     let part = file.with_extension("png.part");
-    let answer = Command::new("curl")
-        .args([
-            "-sS",
-            "--max-time",
-            &NOT_AFTER.as_secs().to_string(),
-            "-A",
-            TILE_AGENT,
-        ])
-        .args(["-w", "%{http_code}", "-o"])
-        .arg(&part)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .output()
+    Request::new(url, TILE_AGENT)
+        .within(NOT_AFTER)
+        .save(&part)
         .await?;
-    let status = String::from_utf8_lossy(&answer.stdout).trim().to_string();
-    if answer.status.success() && status == "200" {
-        fs::rename(&part, file).await?;
-        return Ok(());
-    }
-    if fs::remove_file(&part).await.is_err() {
-        log::debug!("inbox: no part of {url} to take away");
-    }
-    Err(TileError::Answered(status))
+    fs::rename(&part, file).await?;
+    Ok(())
 }
 
 fn place_of(found: &Value) -> Option<Value> {
@@ -267,19 +240,12 @@ async fn places_called(query: &str) -> Result<Vec<Value>, FetchError> {
         "{base}?q={}&format=jsonv2&limit={MATCHES}&addressdetails=0",
         form_quoted(query)
     );
-    let answer = Command::new("curl")
-        .args(["-sSf", "--max-time", &NOT_AFTER.as_secs().to_string()])
-        .args(["-A", NOMINATIM_AGENT, "-H", "Accept-Language: en"])
-        .arg(&url)
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output()
+    let body = Request::new(&url, NOMINATIM_AGENT)
+        .within(NOT_AFTER)
+        .with_headers(&["Accept-Language: en"])
+        .get_async()
         .await?;
-    if !answer.status.success() {
-        let why = String::from_utf8_lossy(&answer.stderr).trim().to_string();
-        return Err(FetchError::Refused(why));
-    }
-    let found: Vec<Value> = serde_json::from_slice(&answer.stdout)?;
+    let found: Vec<Value> = serde_json::from_slice(&body)?;
     Ok(found.iter().filter_map(place_of).collect())
 }
 
@@ -346,7 +312,7 @@ async fn tile_came(key: TileKey, file: &Path, url: &str, downloads: bool) -> Til
     }
     match downloaded(url, file).await {
         Ok(()) => TileCame::Here(key),
-        Err(TileError::Answered(status)) if TOLD_TO_SLOW_DOWN.contains(&status.as_str()) => {
+        Err(TileError::Http(HttpErr::Status(status))) if TOLD_TO_SLOW_DOWN.contains(&status) => {
             TileCame::SlowDown(key)
         }
         Err(why) => {

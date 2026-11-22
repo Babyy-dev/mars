@@ -1,4 +1,3 @@
-use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -11,6 +10,8 @@ use super::child;
 use super::child::Finished;
 use super::items::FileKind;
 use super::items::Item;
+
+use crate::util::xdg;
 
 const THUMBNAIL_WIDTH: u32 = 320;
 const THUMBNAIL_HEIGHT: u32 = 140;
@@ -32,13 +33,7 @@ pub(super) struct Size {
 
 #[must_use]
 fn cache_dir() -> PathBuf {
-    env::var_os("XDG_CACHE_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map_or_else(
-            || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".cache"),
-            PathBuf::from,
-        )
-        .join("mars/clipthumbs")
+    xdg::cache().join("mars/clipthumbs")
 }
 
 fn fit_filter() -> String {

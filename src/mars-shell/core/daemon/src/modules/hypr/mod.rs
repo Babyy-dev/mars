@@ -5,6 +5,7 @@ mod gesture;
 #[cfg(test)]
 mod goldens;
 mod key_combo;
+pub(super) mod monitor;
 mod overview;
 mod rows;
 pub(super) mod socket;

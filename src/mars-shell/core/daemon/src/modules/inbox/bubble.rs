@@ -5,8 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::look::{self, int, text};
 use super::markup;
-use crate::modules::vpn::model::truthy;
-use crate::util::py;
+use crate::util::{age, py};
 
 pub(super) const SENDING: i64 = 0;
 const DELIVERED: i64 = 2;
@@ -18,10 +17,6 @@ const DELETE_FOR_SECONDS: i64 = 2 * 86_400;
 const GLYPH_SEEN: &str = "\u{F06D0}";
 const PICTURES: [&str; 3] = ["image", "video", "sticker"];
 const WIDE_LINK_RATIO: f64 = 1.3;
-const SECONDS_PER_HOUR: u64 = 3600;
-const MEGABYTE: f64 = 1e6;
-const KILOBYTE: f64 = 1e3;
-const SHOWN_IN_MEGABYTES_FROM: f64 = 1e5;
 const MIME_DIR: &str = "/usr/share/mime";
 const MOMENT: &str = "%-d %b %Y, %H:%M";
 
@@ -56,28 +51,6 @@ impl DocKind {
             DocKind::Text => "\u{F0219}",
             DocKind::File => "\u{F0214}",
         }
-    }
-}
-
-pub(super) fn length(seconds: u64) -> String {
-    if seconds >= SECONDS_PER_HOUR {
-        format!(
-            "{}:{:02}:{:02}",
-            seconds / SECONDS_PER_HOUR,
-            seconds / 60 % 60,
-            seconds % 60
-        )
-    } else {
-        format!("{}:{:02}", seconds / 60, seconds % 60)
-    }
-}
-
-pub(super) fn size_text(size: u64) -> String {
-    let bytes = size as f64;
-    if bytes >= SHOWN_IN_MEGABYTES_FROM {
-        format!("{:.1} MB", bytes / MEGABYTE)
-    } else {
-        format!("{} kB", py::round(bytes / KILOBYTE).max(1))
     }
 }
 
@@ -264,10 +237,6 @@ fn whole(m: &Map<String, Value>, key: &str) -> u64 {
     u64::try_from(int(m.get(key))).unwrap_or(0)
 }
 
-fn number(m: &Map<String, Value>, key: &str) -> f64 {
-    m.get(key).and_then(Value::as_f64).unwrap_or(0.0)
-}
-
 fn strings(m: &Map<String, Value>, key: &str) -> Vec<String> {
     m.get(key)
         .and_then(Value::as_array)
@@ -286,13 +255,13 @@ fn after_label(words: &str) -> &str {
 
 pub(super) fn stamp(m: &Map<String, Value>, tz: &TimeZone) -> String {
     let mut at = look::fmt(int(m.get("ts")), tz, "%H:%M");
-    if truthy(m.get("edited")) {
+    if py::truthy_opt(m.get("edited")) {
         at = format!("edited {at}");
     }
-    if truthy(m.get("starred")) {
+    if py::truthy_opt(m.get("starred")) {
         at = format!("\u{2605} {at}");
     }
-    if let Some(views) = m.get("views").filter(|v| truthy(Some(v))) {
+    if let Some(views) = m.get("views").filter(|v| py::truthy_opt(Some(v))) {
         at = format!("{GLYPH_SEEN} {}  {at}", counted(views));
     }
     at
@@ -323,7 +292,7 @@ enum Card {
 fn card_of(m: &Map<String, Value>) -> Card {
     let kind = text(m, "kind");
     let kind = if kind.is_empty() { "text" } else { kind };
-    let has = |key: &str| truthy(m.get(key));
+    let has = |key: &str| py::truthy_opt(m.get(key));
     match kind {
         _ if PICTURES.contains(&kind) => Card::Picture,
         "poll" if has("options") => Card::Poll,
@@ -348,7 +317,7 @@ fn words_shown(m: &Map<String, Value>, card: Card) -> String {
                 said.to_string()
             }
         }
-        Card::Played if whole(m, "seconds") > 0 => length(whole(m, "seconds")),
+        Card::Played if whole(m, "seconds") > 0 => age::clock(int(m.get("seconds"))),
         Card::Poll | Card::Place | Card::Contact | Card::Played => String::new(),
         Card::Link | Card::Words => words.to_string(),
     }
@@ -425,17 +394,20 @@ fn document_fields(m: &Map<String, Value>, out: &mut Map<String, Value>) {
     if pages != 0 {
         said.push(format!("{pages} page{}", if pages == 1 { "" } else { "s" }));
     }
-    if truthy(m.get("size")) {
-        said.push(size_text(whole(m, "size")));
+    if py::truthy_opt(m.get("size")) {
+        out.insert("doc_size".into(), whole(m, "size").into());
     }
     out.insert("doc_kind".into(), kind.name().into());
     out.insert("doc_line".into(), said.join(" · ").into());
 }
 
 fn link_fields(m: &Map<String, Value>, out: &mut Map<String, Value>) {
-    let (width, height) = (number(m, "width"), number(m, "height"));
+    let (width, height) = (
+        py::number(m.get("width"), 0.0),
+        py::number(m.get("height"), 0.0),
+    );
     let tall = WIDE_LINK_RATIO * height;
-    let wide = truthy(m.get("poster")) && width >= tall && tall > 0.0;
+    let wide = py::truthy_opt(m.get("poster")) && width >= tall && tall > 0.0;
     out.insert("wide".into(), wide.into());
     let url = text(m, "url");
     if !url.is_empty() {
@@ -448,9 +420,12 @@ fn link_fields(m: &Map<String, Value>, out: &mut Map<String, Value>) {
 }
 
 fn place_fields(m: &Map<String, Value>, out: &mut Map<String, Value>) {
-    let (latitude, longitude) = (number(m, "latitude"), number(m, "longitude"));
+    let (latitude, longitude) = (
+        py::number(m.get("latitude"), 0.0),
+        py::number(m.get("longitude"), 0.0),
+    );
     let somewhere = latitude != 0.0 || longitude != 0.0;
-    if somewhere && !truthy(m.get("description")) {
+    if somewhere && !py::truthy_opt(m.get("description")) {
         out.insert(
             "place_line".into(),
             format!("{latitude:.5}, {longitude:.5}").into(),
@@ -465,18 +440,14 @@ fn picture_fields(m: &Map<String, Value>, tz: &TimeZone, out: &mut Map<String, V
     }
     out.insert("moment".into(), moment(int(m.get("ts")), tz).into());
     out.insert("caption".into(), after_label(text(m, "text")).into());
-    if kind != "video" || truthy(m.get("gif")) {
+    if kind != "video" || py::truthy_opt(m.get("gif")) {
         return;
     }
-    let mut said = Vec::new();
-    if truthy(m.get("seconds")) {
-        said.push(length(whole(m, "seconds")));
+    if py::truthy_opt(m.get("seconds")) {
+        out.insert("video_seconds".into(), whole(m, "seconds").into());
     }
-    if !truthy(m.get("media")) && truthy(m.get("size")) {
-        said.push(size_text(whole(m, "size")));
-    }
-    if !said.is_empty() {
-        out.insert("video_badge".into(), said.join(" · ").into());
+    if !py::truthy_opt(m.get("media")) && py::truthy_opt(m.get("size")) {
+        out.insert("video_size".into(), whole(m, "size").into());
     }
 }
 
@@ -529,7 +500,7 @@ fn words_fields(m: &Map<String, Value>, card: Card, mine: bool, out: &mut Map<St
     };
     out.insert("rich".into(), rich.into());
     if card == Card::Played {
-        out.insert("length".into(), words.into());
+        out.insert("length_seconds".into(), whole(m, "seconds").into());
         return;
     }
     let is_text = matches!(text(m, "kind"), "" | "text");
@@ -553,7 +524,7 @@ pub(super) fn shown_fields(
     if text(m, "kind") == "notice" {
         return out;
     }
-    let mine = truthy(m.get("me"));
+    let mine = py::truthy_opt(m.get("me"));
     let card = card_of(m);
     out.insert("stamp".into(), stamp(m, tz).into());
     if mine {
@@ -563,7 +534,7 @@ pub(super) fn shown_fields(
     }
     words_fields(m, card, mine, &mut out);
     card_fields(m, card, tz, &mut out);
-    if truthy(m.get("reactions")) {
+    if py::truthy_opt(m.get("reactions")) {
         out.insert("reaction_pills".into(), reaction_pills(m).into());
     }
     out
@@ -632,6 +603,15 @@ mod goldens {
         )
     }
 
+    fn without_size(said: &str, has_size: bool) -> String {
+        if !has_size {
+            return said.to_string();
+        }
+        said.rsplit_once(" · ")
+            .map_or("", |(rest, _)| rest)
+            .to_string()
+    }
+
     fn check_bubble(case: &Value, tz: &TimeZone) {
         let m = case["message"].as_object().unwrap();
         let row = shown_fields(m, case["group"].as_bool().unwrap(), tz);
@@ -660,8 +640,22 @@ mod goldens {
             .map(|p| p.iter().map(pill_label).collect())
             .unwrap_or_default();
         assert_eq!(json!(pills), case["pills"], "{ctx}");
-        assert_eq!(field("length"), case["length"], "{ctx}");
-        assert_eq!(field("video_badge"), case["video_badge"], "{ctx}");
+        let length = row
+            .get("length_seconds")
+            .map(|s| match s.as_i64().unwrap() {
+                0 => String::new(),
+                seconds => age::clock(seconds),
+            });
+        assert_eq!(json!(length), case["length"], "{ctx}");
+        let badge = row
+            .get("video_seconds")
+            .map(|s| age::clock(s.as_i64().unwrap()))
+            .unwrap_or_default();
+        let want_badge = case["video_badge"]
+            .as_str()
+            .map(|b| without_size(b, row.contains_key("video_size")))
+            .unwrap_or_default();
+        assert_eq!(badge, want_badge, "{ctx}");
         assert_eq!(
             field("asks"),
             case.get("asks").cloned().unwrap_or(Value::Null),
@@ -673,12 +667,26 @@ mod goldens {
             "{ctx}"
         );
         if case.get("wide").is_some() {
-            assert_eq!(field("wide") == true, case["wide"] == true, "{ctx}");
-            assert_eq!(field("site"), case["site"], "{ctx}");
-            let (titles, descriptions) = card_labels(&row, m);
-            assert_eq!(titles, case["titles"], "{ctx}");
-            assert_eq!(descriptions, case["description"], "{ctx}");
+            check_card(case, m, &row, &ctx);
         }
+    }
+
+    fn check_card(case: &Value, m: &Map<String, Value>, row: &Map<String, Value>, ctx: &str) {
+        let field = |key: &str| row.get(key).cloned().unwrap_or(Value::Null);
+        assert_eq!(field("wide") == true, case["wide"] == true, "{ctx}");
+        assert_eq!(field("site"), case["site"], "{ctx}");
+        let (titles, descriptions) = card_labels(row, m);
+        assert_eq!(titles, case["titles"], "{ctx}");
+        let want = match case["description"].as_array() {
+            Some(lines) if row.contains_key("doc_size") => json!(
+                lines
+                    .iter()
+                    .map(|l| without_size(l.as_str().unwrap(), true))
+                    .collect::<Vec<_>>()
+            ),
+            _ => case["description"].clone(),
+        };
+        assert_eq!(descriptions, want, "{ctx}");
     }
 
     #[test]
@@ -702,9 +710,10 @@ mod goldens {
             let c: Value = serde_json::from_str(line).unwrap();
             let out = &c["out"];
             let made: Value = if let Some(s) = c.get("length") {
-                length(s.as_u64().unwrap()).into()
-            } else if let Some(s) = c.get("size") {
-                size_text(s.as_u64().unwrap()).into()
+                age::clock(i64::try_from(s.as_u64().unwrap()).unwrap()).into()
+            } else if c.get("size").is_some() {
+                n += 1;
+                continue;
             } else if let Some(views) = c.get("counted") {
                 counted(views).into()
             } else if let Some(a) = c.get("asks") {

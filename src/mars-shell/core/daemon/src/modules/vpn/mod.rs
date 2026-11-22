@@ -7,6 +7,7 @@ mod keeper;
 mod keeping;
 mod lookups;
 pub(super) mod model;
+mod one_change;
 mod route_events;
 mod state_file;
 mod tunnel;
@@ -33,6 +34,7 @@ use act::Activity;
 use importing::import_chosen;
 use keeping::{Keeping, Wake};
 use model::{Files, Paths, Profile, Status};
+use one_change::OneChange;
 
 const SETTLE: Duration = Duration::from_millis(40);
 const UEVENT_SETTLE: Duration = Duration::from_millis(100);
@@ -370,10 +372,11 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
     let mut shown_rx = ctx.shown();
     let (mut panel_shown, mut sub_pages) = shown_now(&shown_rx);
     let (finished_tx, mut finished) = mpsc::unbounded_channel();
-    let mut activity = Activity::new(finished_tx);
+    let one_change = OneChange::default();
+    let mut activity = Activity::new(finished_tx, one_change.clone());
     let mut view = View::read(&paths).await;
     publish(&ctx, &view, sub_pages, &activity);
-    let mut keeping = Keeping::if_acting(&ctx, &paths);
+    let mut keeping = Keeping::if_acting(&ctx, &paths, one_change);
     let mut reread_at: Option<Instant> = None;
     let mut rewatch_at = watches.next_rewatch();
     loop {

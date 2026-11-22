@@ -45,6 +45,13 @@ Exec doesn't parse as `g_shell_parse_argv` would).
 Installed apps, library folders and app kinds, shared by the launcher and game mode: its own
 CONTEXT.md.
 
+## Bus name owners (name_owner.rs)
+
+The one `NameOwnerChanged` watcher: `rule`/`stream` for a name or a namespace (always from the
+bus's own sender), `new_owner` for a message (`Some(None)` when the name vanished), `current`
+for the owner now. objmgr, inbox and the link client use it; MPRIS matches the same signal in
+its own rule because its streams are built from one generic rule builder.
+
 ## D-Bus object managers (objmgr.rs)
 
 A read-only mirror of a service's object manager (iwd and BlueZ on the system bus), as Gio's
@@ -84,6 +91,53 @@ power waits for one carrying a needle; sounds reads every message of a burst. An
 curl to a file, https only, with a size cap: the callers say what a failure means to the user.
 A cache file's mtime is its last use; the sweep deletes the ones past their time and says when
 the oldest kept one expires, so a cache is swept only while it has files.
+
+## Ages (age.rs)
+- Core publishes timestamps and the ui words them with `Format.ago` (ui/qml/design/Format.qml).
+  `age::ago` / `elapsed` exist only for text the ui cannot compose (a claude tooltip, launcher
+  row subtitles); a test pins their wording to Format.ago. Change both together. From 7 days on
+  `ago` is a date ("3 Nov" this year, "Mar 2025" older), in local time.
+- `age::clock` (m:ss, h:mm:ss) is the daemon-only twin of `Format.clock`, for composite strings
+  (a vpn status line, a calendar timer sub); lone durations are published as seconds.
+- Byte sizes are never worded by the daemon: publish bytes, the ui uses `Format.bytes` (KB/MB/GB,
+  SI, one decimal under 10) and `Format.bytesOf(done, total)` ("312 of 840 MB").
+
+## HTTP (http.rs)
+
+`Request::new(url, agent)` is the one way to run curl: 8 s to connect, 30 s in all unless
+`.within(..)`, 8 MB unless `.up_to(bytes)`, redirects followed, http(s) only unless
+`.https_only()` (redirects too), killed with core. `get` (blocking), `get_async` and
+`save(path)` (the file is removed on any failure) answer `HttpErr`: `Status` for anything but
+200, `TooLarge`, `Offline` (could not resolve or connect, or timed out) and `Broken` (any other
+curl failure) with curl's words. `download::downloaded` is `save` with a 120 s limit, https
+only, answering `DownloadError` (`TooLarge`, `Offline`, `Failed`). `quote` is the one percent-encoder.
+
+## Colours (colour.rs)
+
+`Rgba::from_hex` reads `#rgb`, `#rrggbb` and `#rrggbbaa`; `hex([u8; 3])` writes `#rrggbb`;
+`hls_of` / `rgb_of` are Python's colorsys. Theme, clipboard swatch, launcher colour rows, lens
+and the cover accent all use these.
+
+## Paths (xdg.rs)
+
+The only reader of `HOME` and `XDG_*`: `home`, `config`, `data`, `state`, `cache` and `runtime`
+follow the environment as the core sees it, so a dev core is moved into its scratch dir. The
+`user_state` and `user_cache` pair is the user's own value (`options::user_dir`): use it only
+for what another program of the user's owns (cliphist's history, the inbox's saved state).
+
+## File URIs (file_uri.rs)
+
+`percent_decode` keeps a malformed escape as written, as Python's `unquote` does. `uri_path`
+accepts a `file://` URI whose host is empty or `localhost`, drops `?` and `#`, and decodes;
+any other host is no local path.
+
+## Clipboard (clipboard.rs)
+
+`copy_text` and `copy_bytes` feed `wl-copy` on stdin without `LD_PRELOAD`, with a 20 s limit.
+
+## Sysfs (sysfs.rs)
+
+`text` and `int` read a kernel file the way Python's `strip` and `int` would.
 
 ## Time asleep (clock.rs)
 

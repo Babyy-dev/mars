@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use super::chats::ChatKey;
 use super::thread::{self, Call, Thread};
 use super::{Reader, Tag, look, now_s, obj, replies_rows};
-use crate::modules::vpn::model::truthy;
+use crate::util::py;
 
 const PINS_WAIT: Duration = Duration::from_millis(400);
 const VIEWING_EVERY: Duration = Duration::from_secs(20);
@@ -293,12 +293,12 @@ impl Reader {
                 let app = look::app_of(&key.service);
                 let mut state = conversation.model.state();
                 state["calls"] =
-                    (app.calls && !truthy(conversation.model.chat.get("group"))).into();
+                    (app.calls && !py::truthy_opt(conversation.model.chat.get("group"))).into();
                 state["replies"] = app.replies.into();
                 state["schedules"] = app.schedules.into();
-                state["huddle"] = truthy(conversation.model.chat.get("huddle")).into();
-                state["readonly"] = truthy(conversation.model.chat.get("readonly")).into();
-                state["missing"] = truthy(conversation.model.chat.get("missing")).into();
+                state["huddle"] = py::truthy_opt(conversation.model.chat.get("huddle")).into();
+                state["readonly"] = py::truthy_opt(conversation.model.chat.get("readonly")).into();
+                state["missing"] = py::truthy_opt(conversation.model.chat.get("missing")).into();
                 self.dress_chat_state(key, &conversation.model.chat, &mut state);
                 state
             };
@@ -366,7 +366,7 @@ impl Reader {
             return Vec::new();
         };
         let parent = replies_rows::parent_of(message);
-        let in_chat = parent.is_empty() || truthy(message.get("in_chat"));
+        let in_chat = parent.is_empty() || py::truthy_opt(message.get("in_chat"));
         let id = look::text(message, "id");
         self.keys_of_chat(service, chat)
             .into_iter()
@@ -401,7 +401,7 @@ impl Reader {
                 .about
                 .activity(str_arg(args, 1), str_arg(args, 2), now),
             _ => model.about.seen(
-                truthy(args.get(1)),
+                py::truthy_opt(args.get(1)),
                 look::int(args.get(2)),
                 now_s(),
                 &self.tz,

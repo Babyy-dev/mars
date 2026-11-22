@@ -820,7 +820,7 @@ fn the_reply_hint_and_action_are_read_from_the_call() {
 fn a_row_shows_the_reply_apart_from_the_buttons() {
     let mut n = chat_note();
     n.id = 3;
-    let shown = row(&n, 0.0);
+    let shown = row(&n);
     assert_eq!(
         shown["reply"],
         json!({"label": "Reply", "state": "", "text": "", "error": ""})
@@ -838,10 +838,10 @@ fn a_row_shows_the_reply_apart_from_the_buttons() {
         error: "Not connected".into(),
     });
     assert_eq!(
-        row(&n, 0.0)["reply"],
+        row(&n)["reply"],
         json!({"label": "Reply", "state": "failed", "text": "on my way", "error": "Not connected"})
     );
-    assert_eq!(row(&note(4, NORMAL), 0.0)["reply"], Value::Null);
+    assert_eq!(row(&note(4, NORMAL))["reply"], Value::Null);
 }
 
 fn sounds_in(out: &[Out]) -> Vec<Sound> {

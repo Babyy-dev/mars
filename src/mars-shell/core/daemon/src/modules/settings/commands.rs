@@ -124,7 +124,7 @@ fn starts_with_word(text: &str, word: &str) -> bool {
 
 pub(super) async fn read() -> io::Result<Vec<Group>> {
     let home = xdg::home();
-    let data = xdg::dir("XDG_DATA_HOME", ".local/share");
+    let data = xdg::data();
     let alias_folder = home.join(ALIASES);
     let script_folder = data.join(SCRIPTS);
     let (alias_files, scripts) = tokio::join!(

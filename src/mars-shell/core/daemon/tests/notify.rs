@@ -266,7 +266,7 @@ fn a_notification_arrives_toasts_and_its_toast_leaves_on_time() {
     assert_eq!(row["summary"], "Hello there");
     assert_eq!(row["body"], "Your <b>login</b> code is 123456\nbye");
     assert_eq!(row["code"], "123456");
-    assert_eq!(row["time"], "now");
+    assert!(row["ts"].as_i64().is_some_and(|ts| ts > 0));
     assert_eq!(
         (row["app"].as_str(), row["group"].as_str()),
         (Some("Test App"), Some("Test App"))

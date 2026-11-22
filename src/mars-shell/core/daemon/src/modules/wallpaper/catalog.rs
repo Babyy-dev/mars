@@ -88,7 +88,7 @@ fn pictures(collection: &str, trees_answer: &[u8]) -> Result<Value, serde_json::
 }
 
 fn cache_file(collection: &str) -> PathBuf {
-    xdg::dir("XDG_CACHE_HOME", ".cache")
+    xdg::cache()
         .join("mars/wallpapers")
         .join(format!("{}.json", collection.replace('/', "__")))
 }
@@ -128,7 +128,8 @@ fn fetched(collection: &str, http: &dyn Http) -> Result<Value, CmdError> {
         }
         HttpErr::Status(MISSING) => CmdError::not_found(format!("No collection {collection}")),
         HttpErr::Status(code) => CmdError::new("failed", format!("GitHub answered {code}")),
-        HttpErr::Offline(why) => {
+        HttpErr::TooLarge(_) => CmdError::new("failed", "GitHub's answer was too large".into()),
+        HttpErr::Offline(why) | HttpErr::Broken(why) => {
             log::info!("{url}: {why}");
             CmdError::unavailable("Offline".into())
         }

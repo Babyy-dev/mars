@@ -10,6 +10,7 @@ use zbus::zvariant::ObjectPath;
 use super::agent::{AGENT_PATH, AgentError, AgentRequest, Passphrase};
 use super::view::{self, ADAPTER, DEVICE, IWD, KNOWN, NETWORK, OFFLINE, Read, STATION};
 use super::{Panel, Watcher};
+use crate::args;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::bus_call::{self, CallError, Target};
 use crate::util::expiring::Expiring;
@@ -164,10 +165,6 @@ impl Acting {
     }
 }
 
-fn text_arg(cmd: &Cmd, name: &str) -> Option<String> {
-    cmd.args.get(name).and_then(Value::as_str).map(String::from)
-}
-
 fn missing(name: &str) -> CmdError {
     CmdError::bad_request(format!("{name}: missing"))
 }
@@ -228,7 +225,7 @@ impl Watcher {
     }
 
     fn join(&mut self, cmd: Cmd, s: &Read) {
-        let Some(network) = text_arg(&cmd, "network") else {
+        let Some(network) = args::lenient_text(&cmd.args, "network").map(String::from) else {
             return cmd.reply.err(missing("network"));
         };
         if s.connected.as_deref() == Some(network.as_str()) && view::joined_states(&s.state) {
@@ -311,7 +308,8 @@ impl Watcher {
     }
 
     fn join_hidden(&mut self, cmd: Cmd, s: &Read) {
-        let name = text_arg(&cmd, "name")
+        let name = args::lenient_text(&cmd.args, "name")
+            .map(String::from)
             .unwrap_or_default()
             .trim()
             .to_string();
@@ -324,7 +322,9 @@ impl Watcher {
         if self.acting.hidden.is_some() {
             return cmd.reply.ok(json!({"joining": true}));
         }
-        let password = text_arg(&cmd, "password").unwrap_or_default();
+        let password = args::lenient_text(&cmd.args, "password")
+            .map(String::from)
+            .unwrap_or_default();
         self.acting.hidden = Some((name.clone(), password));
         self.acting.hidden_needs_password = false;
         let conn = self.conn.clone();
@@ -483,7 +483,7 @@ impl Watcher {
     }
 
     fn forget(&self, cmd: Cmd) {
-        let Some(known) = text_arg(&cmd, "known") else {
+        let Some(known) = args::lenient_text(&cmd.args, "known").map(String::from) else {
             return cmd.reply.err(missing("known"));
         };
         let conn = self.conn.clone();
@@ -499,7 +499,7 @@ impl Watcher {
 
     fn autojoin(&self, cmd: Cmd) {
         let (Some(known), Some(on)) = (
-            text_arg(&cmd, "known"),
+            args::lenient_text(&cmd.args, "known").map(String::from),
             cmd.args.get("on").and_then(Value::as_bool),
         ) else {
             return cmd.reply.err(missing("known and on"));
@@ -560,7 +560,7 @@ impl Watcher {
     }
 
     fn answer_prompt(&mut self, cmd: Cmd) {
-        let id = text_arg(&cmd, "id");
+        let id = args::lenient_text(&cmd.args, "id").map(String::from);
         let Some(asking) = self
             .acting
             .asking
@@ -570,7 +570,9 @@ impl Watcher {
                 .reply
                 .err(CmdError::not_found("no such question from iwd".into()));
         };
-        let passphrase = text_arg(&cmd, "text").unwrap_or_default();
+        let passphrase = args::lenient_text(&cmd.args, "text")
+            .map(String::from)
+            .unwrap_or_default();
         if passphrase.is_empty() {
             self.acting.asking = Some(asking);
             return cmd.reply.err(missing("text"));

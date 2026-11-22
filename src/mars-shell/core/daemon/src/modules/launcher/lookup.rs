@@ -76,7 +76,10 @@ pub(super) fn rows(http: &dyn Http, text: &str) -> Vec<Row> {
 fn failed(failure: &Failure) -> Row {
     let why = match failure {
         Failure::Http(HttpErr::Status(code)) => format!("HTTP {code}"),
-        Failure::Http(HttpErr::Offline(why)) | Failure::Garbled(why) => why.clone(),
+        Failure::Http(error @ HttpErr::TooLarge(_)) => error.to_string(),
+        Failure::Http(HttpErr::Offline(why) | HttpErr::Broken(why)) | Failure::Garbled(why) => {
+            why.clone()
+        }
     };
     note("Couldn't look that up", why)
 }

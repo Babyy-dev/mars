@@ -244,6 +244,7 @@ fn row_json(r: &Row) -> Value {
 const SCORE_TOLERANCE: f64 = 1e-6;
 const SUM_TOLERANCE: f64 = 1e-9;
 const ROW_FIELDS: usize = 12;
+const SUB_FIELD: usize = 2;
 const SCORE_FIELD: usize = 3;
 const KEY_FIELD: usize = 4;
 const WRONG_SHOWN: usize = 25;
@@ -275,10 +276,21 @@ fn same_rows(got: &[Row], want: &Value, ties: TieOrder) -> bool {
     got.len() == want.len() && got.iter().zip(&want).all(|(got, want)| same_row(got, want))
 }
 
+fn without_age(sub: &Value) -> String {
+    let sub = sub.as_str().unwrap();
+    ["used ", "visited ", "played "]
+        .iter()
+        .find_map(|verb| sub.find(verb))
+        .map_or(sub, |at| &sub[..at])
+        .to_string()
+}
+
 fn same_row(got: &Value, want: &Value) -> bool {
     (0..ROW_FIELDS).all(|field| {
         if field == SCORE_FIELD {
             (got[field].as_f64().unwrap() - want[field].as_f64().unwrap()).abs() < SCORE_TOLERANCE
+        } else if field == SUB_FIELD {
+            without_age(&got[field]) == without_age(&want[field])
         } else {
             got[field] == want[field]
         }

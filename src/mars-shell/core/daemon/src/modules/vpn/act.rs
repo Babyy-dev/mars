@@ -6,6 +6,7 @@ use tokio::task;
 use tokio::time::Instant;
 
 use super::model::{self, Files, Paths};
+use super::one_change::OneChange;
 use super::tunnel::{self, Started, VpnError};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
@@ -148,15 +149,17 @@ pub(super) struct Activity {
     killswitch_busy: bool,
     error: Option<Expiring>,
     finished: UnboundedSender<Finished>,
+    one_change: OneChange,
 }
 
 impl Activity {
-    pub(super) fn new(finished: UnboundedSender<Finished>) -> Activity {
+    pub(super) fn new(finished: UnboundedSender<Finished>, one_change: OneChange) -> Activity {
         Activity {
             busy: None,
             killswitch_busy: false,
             error: None,
             finished,
+            one_change,
         }
     }
 
@@ -211,11 +214,15 @@ impl Activity {
         }
         let paths = paths.clone();
         let finished = self.finished.clone();
+        let one_change = (work != Work::AsksPassword).then(|| self.one_change.clone());
         let reply = cmd.reply;
         ctx.spawn(async move {
-            let outcome = task::spawn_blocking(move || action.run(&paths))
-                .await
-                .unwrap_or_else(|e| Err(VpnError::Io(std::io::Error::other(e))));
+            let outcome = task::spawn_blocking(move || {
+                let _turn = one_change.as_ref().map(OneChange::wait_turn);
+                action.run(&paths)
+            })
+            .await
+            .unwrap_or_else(|e| Err(VpnError::Io(std::io::Error::other(e))));
             send_if_listening(
                 &finished,
                 Finished {

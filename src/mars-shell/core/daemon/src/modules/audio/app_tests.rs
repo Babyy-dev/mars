@@ -109,3 +109,36 @@ fn linked_devices_are_outputs_and_inputs_but_the_streams_that_feed_them_are_not_
     assert_eq!(listed(Kind::Source, &[&microphone]), ["Tab Microphone"]);
     assert_eq!(listed(Kind::Stream, &[&member, &player]), ["Zen"]);
 }
+
+#[test]
+fn the_one_microphone_is_an_input_and_the_stream_keeping_it_warm_is_no_recording() {
+    let microphone = node(
+        "Audio/Source",
+        &[
+            ("node.name", "mars.microphone"),
+            ("node.description", "Microphone"),
+            ("node.link-group", "loopback-4242-17"),
+        ],
+    );
+    let inside = node(
+        "Audio/Source",
+        &[
+            ("node.name", "mars.microphone.inside"),
+            ("node.description", "Inside"),
+            ("node.link-group", "loopback-4242-17"),
+        ],
+    );
+    let warm = node(
+        "Stream/Input/Audio",
+        &[
+            ("node.name", "mars.microphone.warm"),
+            ("application.name", "Warm"),
+        ],
+    );
+    let recorder = node("Stream/Input/Audio", &[("application.name", "Recorder")]);
+    assert_eq!(
+        listed(Kind::Source, &[&microphone, &inside]),
+        ["Microphone"]
+    );
+    assert_eq!(listed(Kind::Recording, &[&warm, &recorder]), ["Recorder"]);
+}

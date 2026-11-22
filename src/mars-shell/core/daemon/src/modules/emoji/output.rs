@@ -10,6 +10,8 @@ use tokio::net::UnixStream;
 use tokio::process::Command;
 use tokio::time::{self, Instant};
 
+use crate::util::clipboard::{self, CopyError};
+
 const CARET_SOCKET: &str = "mars-caret.sock";
 const CARET_LIMIT: Duration = Duration::from_secs(2);
 const CARET_ANSWER_BYTES: usize = 8;
@@ -33,14 +35,10 @@ pub(super) enum StickerUse {
 }
 
 async fn run(program: &'static str, args: &[&str]) -> Result<(), OutputError> {
-    run_fed(program, args, Stdio::null()).await
-}
-
-async fn run_fed(program: &'static str, args: &[&str], input: Stdio) -> Result<(), OutputError> {
     let status = Command::new(program)
         .args(args)
         .env_remove("LD_PRELOAD")
-        .stdin(input)
+        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -50,6 +48,16 @@ async fn run_fed(program: &'static str, args: &[&str], input: Stdio) -> Result<(
         Ok(())
     } else {
         Err(OutputError::Failed(program))
+    }
+}
+
+fn copy_failed(error: CopyError) -> OutputError {
+    match error {
+        CopyError::Run(source) => OutputError::Run {
+            program: "wl-copy",
+            source,
+        },
+        CopyError::Failed => OutputError::Failed("wl-copy"),
     }
 }
 
@@ -76,7 +84,7 @@ pub(super) async fn type_text(text: &str) -> Result<(), OutputError> {
 }
 
 pub(super) async fn copy(text: &str) -> Result<(), OutputError> {
-    run("wl-copy", &["--", text]).await
+    clipboard::copy_text(text).await.map_err(copy_failed)
 }
 
 pub(super) async fn put_sticker(
@@ -84,15 +92,15 @@ pub(super) async fn put_sticker(
     asked: Instant,
     sticker_use: StickerUse,
 ) -> Result<(), OutputError> {
-    let png = tokio::fs::File::open(file)
+    let png = tokio::fs::read(file)
         .await
         .map_err(|source| OutputError::Run {
             program: "wl-copy",
             source,
-        })?
-        .into_std()
-        .await;
-    run_fed("wl-copy", &["--type", "image/png"], Stdio::from(png)).await?;
+        })?;
+    clipboard::copy_bytes(Some("image/png"), &png)
+        .await
+        .map_err(copy_failed)?;
     if sticker_use == StickerUse::Copy {
         return Ok(());
     }

@@ -20,26 +20,6 @@ pub(super) fn picture_url(repo: &str, path: &str, lfs_pointer: bool) -> String {
     format!("{host}{repo}/{BRANCH}/{path}")
 }
 
-fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        let escaped = (bytes[at] == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            decoded.push(byte);
-            at += 3;
-        } else {
-            decoded.push(bytes[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
-}
-
 #[must_use]
 pub(super) fn origin_of_url(url: &str) -> String {
     let Some(in_repo) = url.strip_prefix(RAW).or_else(|| url.strip_prefix(LFS)) else {
@@ -48,7 +28,10 @@ pub(super) fn origin_of_url(url: &str) -> String {
     let mut parts = in_repo.splitn(4, '/');
     match (parts.next(), parts.next(), parts.next(), parts.next()) {
         (Some(owner), Some(repo), Some(_branch), Some(path)) => {
-            format!("{owner}/{repo}/{}", percent_decoded(path))
+            format!(
+                "{owner}/{repo}/{}",
+                crate::util::file_uri::percent_decode_lossy(path)
+            )
         }
         _ => url.to_string(),
     }

@@ -5,7 +5,9 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use crate::util::py::{floordiv, modulo};
+use crate::util::age;
+use crate::util::py;
+use crate::util::xdg;
 
 pub(super) const NO_HELPER: &str = "mars-vpn isn't set up here yet: run setup.sh first.";
 const VERIFY_FOR: Duration = Duration::from_secs(12);
@@ -152,12 +154,7 @@ impl Paths {
         let root = std::env::var_os("MARS_SYSROOT")
             .filter(|v| !v.is_empty())
             .map_or_else(|| PathBuf::from("/"), PathBuf::from);
-        let state_home = crate::options::user_dir("XDG_STATE_HOME")
-            .filter(|v| !v.is_empty())
-            .map_or_else(
-                || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"),
-                PathBuf::from,
-            );
+        let state_home = xdg::user_state();
         Paths::under(&root, &state_home.join("mars"))
     }
 
@@ -212,7 +209,7 @@ pub(super) fn read(p: &Paths) -> Files {
     };
     let killswitch = std::fs::read(&p.ks_mark)
         .ok()
-        .map(|b| crate::util::py::strip(&String::from_utf8_lossy(&b)).to_string())
+        .map(|b| py::strip(&String::from_utf8_lossy(&b)).to_string())
         .filter(|s| !s.is_empty());
     let mut net = Vec::new();
     if let Ok(rd) = std::fs::read_dir(&p.net) {
@@ -248,7 +245,7 @@ fn rx_packets(dir: &Path) -> i64 {
     {
         let Some(n) = std::fs::read(stats.join(f))
             .ok()
-            .and_then(|b| crate::util::py::int(&String::from_utf8_lossy(&b)))
+            .and_then(|b| py::int(&String::from_utf8_lossy(&b)))
         else {
             return 0;
         };
@@ -259,25 +256,6 @@ fn rx_packets(dir: &Path) -> i64 {
 
 fn s<'a>(m: &'a Map<String, Value>, k: &str) -> Option<&'a str> {
     m.get(k).and_then(Value::as_str)
-}
-
-pub(crate) fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(a)) => !a.is_empty(),
-        Some(Value::Object(o)) => !o.is_empty(),
-    }
-}
-
-fn num(v: Option<&Value>, default: f64) -> f64 {
-    match v {
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(default),
-        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
-        _ => default,
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,7 +325,7 @@ impl Files {
     }
 
     fn up_since(&self) -> f64 {
-        num(self.state.get("up_since"), 0.0)
+        py::number(self.state.get("up_since"), 0.0)
     }
 
     pub(super) fn status(&self, now: f64) -> Status {
@@ -402,7 +380,7 @@ impl Files {
         self.index
             .iter()
             .filter(|e| {
-                !truthy(e.get("provider"))
+                !py::truthy_opt(e.get("provider"))
                     && !MULLVAD_NAME.is_match(e.get("name").and_then(Value::as_str).unwrap_or(""))
             })
             .count()
@@ -443,7 +421,7 @@ impl Files {
         let given = self
             .state_object("names")
             .and_then(|m| m.get(name))
-            .filter(|v| truthy(Some(v)));
+            .filter(|v| py::truthy(v));
         if let Some(given) = given {
             return str_of(given);
         }
@@ -493,7 +471,7 @@ impl Files {
                 country: place.country,
                 city: place.city,
                 title,
-                full: truthy(e.get("full")),
+                full: py::truthy_opt(e.get("full")),
                 endpoints: strings(e.get("endpoints")),
             });
         }
@@ -759,7 +737,7 @@ fn bar_tooltip(f: &Files, ps: &[Profile], st: &Status) -> String {
                 .filter(|ex| {
                     st.name.is_some()
                         && ex.get("for").and_then(Value::as_str) == st.name.as_deref()
-                        && truthy(ex.get("ip"))
+                        && py::truthy_opt(ex.get("ip"))
                 })
                 .map(|ex| str_of(&ex["ip"]));
             match exit_ip {
@@ -793,31 +771,22 @@ pub(super) fn cli(ps: &[Profile], st: &Status) -> String {
     }
 }
 
-fn fmt_clock(t: f64, now: f64) -> String {
-    let elapsed = now - t;
+fn connected_for(since: f64, now: f64) -> String {
+    let elapsed = now - since;
     #[expect(
         clippy::cast_possible_truncation,
         reason = "whole seconds, truncated toward zero as Python's int() does"
     )]
-    let s = if elapsed.is_finite() {
+    let seconds = if elapsed.is_finite() {
         elapsed.trunc() as i64
     } else {
         0
     };
-    if s >= 3600 {
-        format!(
-            "{}:{:02}:{:02}",
-            floordiv(s, 3600),
-            modulo(floordiv(s, 60), 60),
-            modulo(s, 60)
-        )
-    } else {
-        format!("{}:{:02}", floordiv(s, 60), modulo(s, 60))
-    }
+    age::clock(seconds)
 }
 
 pub(super) fn exit_is_fresh(exit: &Map<String, Value>, now: f64) -> bool {
-    now - num(exit.get("at"), 0.0) < EXIT_FRESH.as_secs_f64()
+    now - py::number(exit.get("at"), 0.0) < EXIT_FRESH.as_secs_f64()
 }
 
 pub(super) fn cached_exit<'a>(
@@ -840,8 +809,8 @@ fn status_line(f: &Files, kind: StatusKind, now: f64) -> String {
     match kind {
         StatusKind::On => {
             let since = f.state.get("up_since");
-            if truthy(since) {
-                format!("Connected · {}", fmt_clock(num(since, 0.0), now))
+            if py::truthy_opt(since) {
+                format!("Connected · {}", connected_for(py::number(since, 0.0), now))
             } else {
                 "Connected".into()
             }
@@ -876,7 +845,7 @@ fn exit_shown(kind: StatusKind, exit: Option<&Map<String, Value>>) -> ExitShown 
     let place = [ex.get("city"), ex.get("country")]
         .into_iter()
         .flatten()
-        .filter(|v| truthy(Some(v)))
+        .filter(|v| py::truthy(v))
         .map(str_of)
         .collect::<Vec<_>>()
         .join(", ");
@@ -940,14 +909,14 @@ pub(super) fn panel(
     let alert = kind.is_alert();
     let shown = exit_shown(kind, exit);
     let key = server_row_key(f, ps, st);
-    let auto = f.state.get("auto").is_none_or(|v| truthy(Some(v)));
+    let auto = f.state.get("auto").is_none_or(py::truthy);
     json!({
         "badge": kind.glyph(), "badge_on": kind == StatusKind::On, "badge_alert": alert,
         "line": status_line(f, kind, now), "line_error": error.is_some() || alert, "line_tip": error,
         "power": kind != StatusKind::Off, "power_sensitive": !ps.is_empty(),
         "location": shown.location, "ip": shown.ip,
         "server": server_row(ps, key.as_deref()), "here": key,
-        "killswitch": truthy(f.state.get("killswitch")), "auto": auto, "on_demand": if auto { "On" } else { "Off" },
+        "killswitch": py::truthy_opt(f.state.get("killswitch")), "auto": auto, "on_demand": if auto { "On" } else { "Off" },
         "manage": if ps.is_empty() { "None".to_string() } else { ps.len().to_string() },
     })
 }

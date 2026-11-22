@@ -8,6 +8,7 @@ use thiserror::Error;
 use toml_edit::{DocumentMut, Item, TomlError};
 
 use super::settings_file::ThemeChoice;
+use crate::util::colour::Rgba;
 use crate::util::xdg;
 
 pub(in crate::modules) const ROLES: [&str; 17] = [
@@ -97,9 +98,7 @@ struct Scheme {
 }
 
 fn hex_colour(value: &str) -> Option<String> {
-    let digits = value.strip_prefix('#')?;
-    (digits.len() == 6 && digits.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| format!("#{}", digits.to_ascii_uppercase()))
+    Rgba::from_rrggbb(value).map(|colour| colour.hex().to_ascii_uppercase())
 }
 
 pub(super) fn document_at(path: &Path) -> Result<DocumentMut, SchemeError> {

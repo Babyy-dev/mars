@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use super::model::{self, Files};
 use super::state_file::Changes;
 use super::tunnel::{Started, VpnError};
+use crate::util::py;
 
 const GRACE: Duration = Duration::from_secs(25);
 const TICK_ON: Duration = Duration::from_secs(10);
@@ -101,12 +102,6 @@ fn text<'s>(state: &'s Map<String, Value>, key: &str) -> Option<&'s str> {
         .filter(|s| !s.is_empty())
 }
 
-fn number(state: &Map<String, Value>, key: &str, missing: f64) -> f64 {
-    state
-        .get(key)
-        .map_or(missing, |v| v.as_f64().unwrap_or(0.0))
-}
-
 struct Seen<'files> {
     state: &'files Map<String, Value>,
     profiles: &'files [model::Profile],
@@ -115,7 +110,7 @@ struct Seen<'files> {
 
 impl Seen<'_> {
     fn since_changed(&self) -> f64 {
-        self.now - number(self.state, "changed", 0.0)
+        self.now - py::number(self.state.get("changed"), 0.0)
     }
 
     fn settling(&self) -> bool {
@@ -231,7 +226,7 @@ impl Keeper {
         self.up = files.tunnel().map(|t| t.name.clone());
         if let Some(intended) = text(&files.state, "profile") {
             if self.up.is_none() {
-                let started = if model::truthy(files.state.get("auto_on")) {
+                let started = if py::truthy_opt(files.state.get("auto_on")) {
                     Started::ForUntrustedNetwork
                 } else {
                     Started::ByHand
@@ -263,7 +258,7 @@ impl Keeper {
     fn on_network(&mut self, w: &mut dyn Network, ssid: Option<&str>) {
         let files = w.files();
         let state = &files.state;
-        let auto = state.get("auto").is_none_or(|v| model::truthy(Some(v)));
+        let auto = state.get("auto").is_none_or(py::truthy);
         let Some(ssid) = ssid.filter(|s| !s.is_empty() && auto) else {
             return;
         };
@@ -291,7 +286,7 @@ impl Keeper {
                 w.notify("VPN on", &body, ICON, Urgency::Normal);
             }
         } else if let (true, Some(intended)) = (trusted, intended)
-            && model::truthy(state.get("auto_on"))
+            && py::truthy_opt(state.get("auto_on"))
         {
             w.log(&format!(
                 "{ssid} is trusted and {intended} was turned on for an untrusted network; disconnecting"
@@ -373,7 +368,7 @@ impl Keeper {
 
     fn on_dropped(&mut self, w: &mut dyn Network, intended: &str, seen: &Seen) {
         let now = seen.now;
-        let killswitch = model::truthy(seen.state.get("killswitch"));
+        let killswitch = py::truthy_opt(seen.state.get("killswitch"));
         let place = model::describe(seen.profiles, Some(intended));
         if self.dropped_at.is_none() {
             self.dropped_at = Some(now);

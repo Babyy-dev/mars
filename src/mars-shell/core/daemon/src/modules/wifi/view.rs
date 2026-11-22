@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
 use jiff::Timestamp;
-use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::util::objmgr::Objects;
@@ -24,8 +23,6 @@ const BAR_SIGNAL_WITHOUT_AGENT: usize = 4;
 const MINUTE: i64 = 60;
 const HOUR: i64 = 3600;
 const DAY: i64 = 86400;
-const JUST_NOW_SECONDS: i64 = 120;
-const DAYS_SHOWN_AS_DAYS: i64 = 60;
 
 const SIGNAL: [&str; 5] = [
     "\u{F092F}",
@@ -92,41 +89,10 @@ pub(super) fn duration(seconds: i64) -> String {
     }
 }
 
-fn plural(count: i64) -> &'static str {
-    if count == 1 { "" } else { "s" }
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "Python's int() of the seconds since a join: truncated toward zero, far inside i64"
-)]
-fn whole_seconds_since(then: Timestamp, now: f64) -> i64 {
-    (now - then.as_microsecond() as f64 / 1e6).trunc() as i64
-}
-
-pub(super) fn ago(iso: Option<&str>, now: f64) -> String {
-    let Some(iso) = iso.filter(|s| !s.is_empty()) else {
-        return "Never joined".into();
-    };
-    let Ok(then) = iso.replace('Z', "+00:00").parse::<Timestamp>() else {
-        return String::new();
-    };
-    let seconds = whole_seconds_since(then, now);
-    if seconds < JUST_NOW_SECONDS {
-        return "Joined just now".into();
-    }
-    if seconds < HOUR {
-        return format!("Joined {} min ago", seconds / MINUTE);
-    }
-    if seconds < DAY {
-        return format!("Joined {} h ago", seconds / HOUR);
-    }
-    let days = seconds / DAY;
-    if days < DAYS_SHOWN_AS_DAYS {
-        format!("Joined {days} day{} ago", plural(days))
-    } else {
-        format!("Joined {}", then.to_zoned(TimeZone::UTC).strftime("%b %Y"))
-    }
+fn joined_ms(iso: Option<&str>) -> Option<i64> {
+    let iso = iso.filter(|s| !s.is_empty())?;
+    let then = iso.replace('Z', "+00:00").parse::<Timestamp>().ok()?;
+    Some(then.as_millisecond())
 }
 
 pub(super) fn security(kind: &str) -> String {
@@ -139,14 +105,6 @@ pub(super) fn security(kind: &str) -> String {
         other => other,
     }
     .to_string()
-}
-
-fn capitalize(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str().to_lowercase()),
-        None => String::new(),
-    }
 }
 
 fn prop<'a>(objs: &'a Objects, path: &str, iface: &str, name: &str) -> Option<&'a Value> {
@@ -527,7 +485,7 @@ fn add_diagnostics(v: &mut Value, d: &Map<String, Value>, n: &Net) {
         .into();
 }
 
-pub(super) fn saved(s: &Read, now: f64) -> Vec<Value> {
+pub(super) fn saved(s: &Read) -> Vec<Value> {
     let mut known: Vec<&Known> = s.known.iter().collect();
     known.sort_by(|a, b| {
         b.last
@@ -538,7 +496,7 @@ pub(super) fn saved(s: &Read, now: f64) -> Vec<Value> {
     known
         .iter()
         .map(|k| {
-            let mut bits = vec![ago(k.last.as_deref(), now)];
+            let mut bits: Vec<String> = vec![];
             if k.hidden {
                 bits.push("Hidden".into());
             }
@@ -546,12 +504,9 @@ pub(super) fn saved(s: &Read, now: f64) -> Vec<Value> {
                 bits.push("Auto-Join off".into());
             }
             let sub: Vec<String> = bits.into_iter().filter(|b| !b.is_empty()).collect();
-            let last = match &k.last {
-                Some(l) if !l.is_empty() => capitalize(ago(Some(l), now).strip_prefix("Joined ").unwrap_or(&ago(Some(l), now))),
-                _ => "Never".into(),
-            };
             json!({"id": k.path, "name": k.name, "sub": sub.join(" · "), "auto": k.auto, "hidden": k.hidden,
-                   "kind": format!("{}{}", security(&k.kind), if k.hidden { " · Hidden" } else { "" }), "last": last})
+                   "kind": format!("{}{}", security(&k.kind), if k.hidden { " · Hidden" } else { "" }),
+                   "joined_at": joined_ms(k.last.as_deref())})
         })
         .collect()
 }

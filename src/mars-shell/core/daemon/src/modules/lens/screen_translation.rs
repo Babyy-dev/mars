@@ -6,6 +6,7 @@ use super::ocr::Word;
 use super::paragraphs::{self, Paragraph};
 use super::shot::{Area, Shot};
 use super::translate::{self, TranslateError};
+use crate::util::colour;
 
 const LEAST_LETTERS: usize = 2;
 
@@ -44,17 +45,13 @@ fn group_of(paragraph: &Paragraph) -> Option<Group> {
     })
 }
 
-fn hex(rgb: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
-}
-
 fn item(shot: &Shot, group: &Group, translated: &str) -> Value {
     let colours = paragraphs::colours(&shot.picture, shot.pixels_of(group.area));
     json!({
         "x": group.area.x, "y": group.area.y, "w": group.area.w, "h": group.area.h,
         "text": translated,
-        "ground": hex(colours.ground),
-        "ink": hex(colours.ink),
+        "ground": colour::hex(colours.ground),
+        "ink": colour::hex(colours.ink),
         "size": group.font_px,
     })
 }

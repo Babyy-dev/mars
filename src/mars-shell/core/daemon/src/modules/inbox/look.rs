@@ -6,11 +6,8 @@ use std::mem;
 use std::sync::LazyLock;
 
 use crate::modules::media::unicode;
-use crate::modules::vpn::model::truthy;
 use crate::util::py;
 
-const SECONDS_PER_MINUTE: i64 = 60;
-const SECONDS_PER_HOUR: i64 = 3600;
 const SECONDS_PER_DAY: f64 = 86_400.0;
 
 pub(super) static BLOCK: LazyLock<Regex> =
@@ -148,33 +145,7 @@ pub(super) fn last_seen(t: i64, now: i64, tz: &TimeZone) -> String {
     }
 }
 
-pub(super) fn ago(t: i64, now: i64, tz: &TimeZone) -> String {
-    let seconds = (now - t).max(0);
-    if seconds < SECONDS_PER_MINUTE {
-        "now".into()
-    } else if seconds < SECONDS_PER_HOUR {
-        format!("{} min ago", seconds / SECONDS_PER_MINUTE)
-    } else if days_ago(t, now, tz) <= 0 {
-        format!("{} h ago", seconds / SECONDS_PER_HOUR)
-    } else {
-        format!("yesterday {}", fmt(t, tz, "%H:%M"))
-    }
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "Python's int() of a float: toward zero, saturating past the range"
-)]
-pub(super) fn int(v: Option<&Value>) -> i64 {
-    match v {
-        Some(Value::Number(n)) => n
-            .as_i64()
-            .or_else(|| n.as_f64().map(|f| f.trunc() as i64))
-            .unwrap_or(0),
-        Some(Value::Bool(b)) => i64::from(*b),
-        _ => 0,
-    }
-}
+pub(super) use crate::util::py::int_of as int;
 
 pub(super) fn text<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
     m.get(key).and_then(Value::as_str).unwrap_or("")
@@ -356,11 +327,13 @@ pub(super) fn shown_beyond_its_account(chat: &Map<String, Value>) -> bool {
         return true;
     }
     let unread = int(chat.get("unread")) > 0;
-    for_you(chat) || truthy(chat.get("marked")) || (truthy(chat.get("loud")) && unread)
+    for_you(chat)
+        || py::truthy_opt(chat.get("marked"))
+        || (py::truthy_opt(chat.get("loud")) && unread)
 }
 
 pub(super) fn for_you(chat: &Map<String, Value>) -> bool {
-    let t = |k: &str| truthy(chat.get(k));
+    let t = |k: &str| py::truthy_opt(chat.get(k));
     if t("archived") {
         return false;
     }
@@ -414,7 +387,6 @@ mod goldens {
                         "{line}"
                     );
                 }
-                assert_eq!(ago(t, now, tz), c["ago"].as_str().unwrap(), "{line}");
                 times += 1;
             } else if let Some(chat) = c.get("chat") {
                 assert_eq!(

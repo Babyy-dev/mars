@@ -11,6 +11,7 @@ use tokio::time::Instant;
 
 use super::view::{band, duration};
 use super::{HOTSPOT_INTERFACE, Watcher, hotspot_settings_path, hotspot_state_path};
+use crate::args;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::{now_s, py, qr, random_hex};
 
@@ -24,9 +25,6 @@ const NAME_MAX_BYTES: usize = 32;
 const PASSWORD_LENGTHS: std::ops::RangeInclusive<usize> = 8..=63;
 const NOT_INSTALLED: &str = "The hotspot isn't installed yet: run setup (Super+Shift+R).";
 const COULDNT_START: &str = "Couldn't start";
-const MEGABYTE: i64 = 1 << 20;
-const GIGABYTE: i64 = 1 << 30;
-const KILOBYTE: f64 = 1024.0;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Station {
@@ -267,20 +265,6 @@ fn live_passes(settings: &Map<String, Value>, used: &Map<String, Value>, now: f6
         .collect()
 }
 
-fn megabytes(bytes: i64) -> String {
-    for (unit, size) in [("GB", GIGABYTE), ("MB", MEGABYTE)] {
-        if bytes >= size {
-            let x = bytes as f64 / size as f64;
-            return if x < 100.0 {
-                format!("{x:.1} {unit}")
-            } else {
-                format!("{x:.0} {unit}")
-            };
-        }
-    }
-    format!("{:.0} KB", bytes as f64 / KILOBYTE)
-}
-
 fn generation(mode: Option<&str>) -> &'static str {
     match mode {
         Some("ax") => "Wi-Fi 6",
@@ -388,7 +372,6 @@ fn subtitle(state: &Map<String, Value>, running: bool, asked: Option<Power>) -> 
 }
 
 fn station_row(station: &Station, guests: &[&str]) -> Value {
-    let traffic = format!("↓ {}  ↑ {}", megabytes(station.down), megabytes(station.up));
     let mac = station.mac.to_uppercase();
     let guest = guests.contains(&station.mac.as_str());
     let connected = format!("Connected {}", duration(station.seconds));
@@ -401,7 +384,7 @@ fn station_row(station: &Station, guests: &[&str]) -> Value {
         &dbm,
     ];
     json!({"mac": station.mac, "name": station.name, "ip": station.ip, "down": station.down,
-           "up": station.up, "sub": joined_words(&[&traffic, &station.ip], " · "),
+           "up": station.up,
            "tooltip": joined_words(&tip, " · "), "pass": guest})
 }
 
@@ -417,13 +400,11 @@ fn pass_row(pass: &Value, used: Option<&Value>, here: &[&str], now: f64) -> Valu
         .get("name")
         .filter(|n| py::truthy(n))
         .map_or_else(|| mac.to_uppercase(), py::stringify);
-    let sub = if here.contains(&mac) {
-        "Connected".to_string()
-    } else {
-        let at = used.get("at").and_then(Value::as_f64).unwrap_or(now);
-        format!("Joined {} ago", duration(python_int(now - at)))
-    };
-    json!({"id": id, "password": password, "used": true, "device": device, "sub": sub})
+    if here.contains(&mac) {
+        return json!({"id": id, "password": password, "used": true, "device": device, "sub": "Connected"});
+    }
+    let at = used.get("at").and_then(Value::as_f64).unwrap_or(now);
+    json!({"id": id, "password": password, "used": true, "device": device, "sub": "", "joined_at": python_int(at * 1000.0)})
 }
 
 fn mac_of(row: &Value) -> Option<&str> {
@@ -506,14 +487,6 @@ pub(super) fn topic(shown: &Shown) -> Value {
     out
 }
 
-fn text_arg(cmd: &Cmd, name: &str) -> Result<String, CmdError> {
-    cmd.args
-        .get(name)
-        .and_then(Value::as_str)
-        .map(String::from)
-        .ok_or_else(|| CmdError::bad_request(format!("{name}: missing")))
-}
-
 fn failed(error: &io::Error) -> CmdError {
     CmdError::new("failed", error.to_string())
 }
@@ -544,26 +517,26 @@ impl Watcher {
         let answer = match cmd.verb.as_str() {
             "hotspot.power" => return self.hotspot_power(cmd).await,
             "hotspot.set" => change_settings(&cmd.args).await,
-            "hotspot.allow" => match text_arg(&cmd, "mac") {
-                Ok(mac) => edited(allow_device(&mac).await),
+            "hotspot.allow" => match args::text(&cmd.args, "mac") {
+                Ok(mac) => edited(allow_device(mac).await),
                 Err(e) => Err(e),
             },
-            "hotspot.block" => match text_arg(&cmd, "mac") {
-                Ok(mac) => edited(block_device(&mac).await),
+            "hotspot.block" => match args::text(&cmd.args, "mac") {
+                Ok(mac) => edited(block_device(mac).await),
                 Err(e) => Err(e),
             },
-            "hotspot.unblock" => match text_arg(&cmd, "mac") {
-                Ok(mac) => edited(edit(|s| keep_out(s, "blocked", &mac)).await),
+            "hotspot.unblock" => match args::text(&cmd.args, "mac") {
+                Ok(mac) => edited(edit(|s| keep_out(s, "blocked", mac)).await),
                 Err(e) => Err(e),
             },
             "hotspot.pass_new" => new_pass().await,
-            "hotspot.pass_remove" => match text_arg(&cmd, "id") {
-                Ok(id) => edited(edit(|s| remove_pass(s, &id)).await),
+            "hotspot.pass_remove" => match args::text(&cmd.args, "id") {
+                Ok(id) => edited(edit(|s| remove_pass(s, id)).await),
                 Err(e) => Err(e),
             },
             "hotspot.random_password" => Ok(json!({"password": new_password()})),
-            "hotspot.qr" => match text_arg(&cmd, "text") {
-                Ok(text) => match qr::rows(&text).await {
+            "hotspot.qr" => match args::text(&cmd.args, "text") {
+                Ok(text) => match qr::rows(text).await {
                     Some(rows) => Ok(json!({"rows": rows})),
                     None => Err(CmdError::new("failed", "Couldn't make the QR code".into())),
                 },

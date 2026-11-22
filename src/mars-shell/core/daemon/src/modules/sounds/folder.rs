@@ -23,7 +23,7 @@ const INCOMING: &str = "incoming";
 
 #[must_use]
 pub(super) fn sounds_folder() -> PathBuf {
-    xdg::dir("XDG_DATA_HOME", ".local/share").join("sounds/mars")
+    xdg::data().join("sounds/mars")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

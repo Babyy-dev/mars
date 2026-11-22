@@ -16,10 +16,11 @@ use super::timer_units;
 use super::timer_units::Wanted;
 use super::timers;
 use super::timers::Pending;
-use super::xdg_dir;
+use crate::args;
 use crate::hub::Hub;
 use crate::mailbox::CmdError;
 use crate::util;
+use crate::util::xdg;
 
 const RING_SOUND: &str = "alarm-clock-elapsed";
 const CTL: &str = "mars-core-ctl";
@@ -46,17 +47,11 @@ enum TimerError {
 
 #[must_use]
 pub(super) fn timers_file() -> PathBuf {
-    xdg_dir("XDG_STATE_HOME", ".local/state").join("mars/timers.json")
-}
-
-fn text_arg<'args>(args: &'args Value, name: &str) -> Result<&'args str, CmdError> {
-    args.get(name)
-        .and_then(Value::as_str)
-        .ok_or_else(|| CmdError::bad_request(format!("{name}: text")))
+    xdg::state().join("mars/timers.json")
 }
 
 fn kind_arg(args: &Value) -> Result<&str, CmdError> {
-    let kind = text_arg(args, "kind")?;
+    let kind = args::text(args, "kind")?;
     match kind {
         "timer" | "reminder" | "alarm" => Ok(kind),
         _ => Err(CmdError::bad_request(
@@ -110,19 +105,19 @@ impl Timekeeper {
             "launcher.set_timer" => {
                 let wanted = Wanted {
                     kind: kind_arg(args)?,
-                    label: text_arg(args, "label")?,
+                    label: args::text(args, "label")?,
                     length: args["length"].as_f64().unwrap_or(0.0),
                     due: args["due"].as_f64().unwrap_or(0.0),
                 };
                 self.add_and_arm(&wanted).await
             }
-            "launcher.cancel_timer" => self.cancel(text_arg(args, "id")?).await,
-            "launcher.ring" => self.ring(text_arg(args, "id")?).await,
+            "launcher.cancel_timer" => self.cancel(args::text(args, "id")?).await,
+            "launcher.ring" => self.ring(args::text(args, "id")?).await,
             _ => {
                 let kind = kind_arg(args)?;
                 let wanted = Wanted {
                     kind,
-                    label: text_arg(args, "label")?,
+                    label: args::text(args, "label")?,
                     length: timer_units::snooze_length(kind),
                     due: util::now_s() + timer_units::SNOOZE_SECS,
                 };

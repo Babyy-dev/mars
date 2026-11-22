@@ -9,6 +9,7 @@ use std::process::Stdio;
 use thiserror::Error;
 
 use crate::util::py;
+use crate::util::sysfs;
 
 const FLOOR_SHARE: f64 = 0.01;
 const STEP_PERCENT: i64 = 5;
@@ -103,11 +104,6 @@ pub(super) fn first_backlight(root: &Path) -> Option<PathBuf> {
 }
 
 #[must_use]
-pub(super) fn read_int(path: &Path) -> Option<i64> {
-    py::int(&fs::read_to_string(path).ok()?)
-}
-
-#[must_use]
 pub(crate) fn floor_of(top: i64) -> i64 {
     1.max(py::round(top as f64 * FLOOR_SHARE))
 }
@@ -118,7 +114,7 @@ pub(crate) fn read_first() -> Result<Option<Backlight>, BacklightError> {
     };
     let number = |file: &str| {
         let path = dev.join(file);
-        read_int(&path).ok_or(BacklightError::Unreadable(path))
+        sysfs::int(&path).ok_or(BacklightError::Unreadable(path))
     };
     Ok(Some(Backlight {
         name: dev

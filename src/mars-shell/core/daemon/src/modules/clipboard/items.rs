@@ -8,6 +8,7 @@ use sha1::Digest;
 use sha1::Sha1;
 
 use super::swatch;
+use crate::util::file_uri;
 use crate::util::py;
 
 const ICON_TEXT: &str = "\u{F014D}";
@@ -183,36 +184,6 @@ fn with_tilde_home(path: &str, home: &str) -> String {
     }
 }
 
-fn percent_escape(bytes: &[u8]) -> Option<u8> {
-    let [b'%', high, low, ..] = bytes else {
-        return None;
-    };
-    let digit = |c: u8| char::from(c).to_digit(16);
-    u8::try_from(digit(*high)? * 16 + digit(*low)?).ok()
-}
-
-#[must_use]
-fn file_uri_path(uri: &str) -> String {
-    let after_scheme = &uri["file:".len()..];
-    let after_host = match after_scheme.strip_prefix("//") {
-        Some(rest) => rest.find(['/', '?', '#']).map_or("", |i| &rest[i..]),
-        None => after_scheme,
-    };
-    let path = after_host.split(['?', '#']).next().unwrap_or("").as_bytes();
-    let mut decoded = Vec::with_capacity(path.len());
-    let mut at = 0;
-    while at < path.len() {
-        if let Some(byte) = percent_escape(&path[at..]) {
-            decoded.push(byte);
-            at += 3;
-        } else {
-            decoded.push(path[at]);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
-}
-
 fn is_cliphist_id(id: &str) -> bool {
     !id.is_empty()
         && id
@@ -239,7 +210,7 @@ fn content_of(preview: &str, is_folder: &dyn Fn(&str) -> bool) -> Content {
         let files = tokens
             .iter()
             .map(|uri| {
-                let path = normalized_path(&file_uri_path(uri));
+                let path = normalized_path(&file_uri::uri_path(uri).unwrap_or_default());
                 let kind = FileKind::of_path(&path, is_folder);
                 CopiedFile { path, kind }
             })

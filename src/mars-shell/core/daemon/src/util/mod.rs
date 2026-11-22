@@ -1,18 +1,24 @@
+pub(super) mod age;
 pub(super) mod bus_call;
+pub(super) mod clipboard;
+pub(super) mod colour;
 pub(super) mod desktop;
 pub(super) mod download;
 pub(super) mod dynamic_library;
 pub(super) mod expiring;
 pub(super) mod file_chooser;
+pub(super) mod file_uri;
 pub(super) mod http;
 pub(super) mod inotify;
 pub(super) mod libinput;
 pub(super) mod lines;
+pub(super) mod name_owner;
 pub(super) mod objmgr;
 pub(super) mod py;
 pub(super) mod qr;
 pub(super) mod recently_used;
 pub(super) mod steam;
+pub(super) mod sysfs;
 pub(super) mod uevent;
 pub(super) mod xdg;
 

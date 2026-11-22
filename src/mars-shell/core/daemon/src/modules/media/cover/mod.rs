@@ -106,7 +106,9 @@ fn cached_file(url: &str, cache: &Path) -> PathBuf {
 #[must_use]
 fn local_file(url: &str, cache: &Path) -> Option<ArtKey> {
     if url.starts_with("file://") {
-        let file = PathBuf::from(text::unquote(&text::urlparse(url).path));
+        let file = PathBuf::from(crate::util::file_uri::percent_decode_lossy(
+            &text::urlparse(url).path,
+        ));
         return file.is_file().then(|| ArtKey::as_it_is_now(file));
     }
     if !is_web(url) {
