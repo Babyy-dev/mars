@@ -77,7 +77,7 @@ Popover {
             Shell.log(`gallery: ${w}`)
         if (w === "menu")
             menu.popup(showcase.menuAnchor, showcase.menuAnchor.width / 2, showcase.menuAnchor.height,
-                       [[["\u{F0493}", "Settings", "3"], () => Shell.log("menu: settings")],
+                       [[[Tokens.glyphSettings, "Settings", "3"], () => Shell.log("menu: settings")],
                         ["Pin", () => Shell.log("menu: pin"), "current"], null,
                         ["Delete…", ["Delete this message?", [["Delete", () => Shell.log("menu: delete"), "danger"]]]]], "")
         else if (w === "finish")

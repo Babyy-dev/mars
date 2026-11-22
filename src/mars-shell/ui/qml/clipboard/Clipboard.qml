@@ -85,13 +85,10 @@ Popover {
     }
 
     function key(event: var): void {
-        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         const shift = (event.modifiers & Qt.ShiftModifier) !== 0
         const k = event.key
-        if (k === Qt.Key_Down || k === Qt.Key_Tab || (ctrl && k === Qt.Key_J))
-            select(sel + 1)
-        else if (k === Qt.Key_Up || k === Qt.Key_Backtab || (ctrl && k === Qt.Key_K))
-            select(sel - 1)
+        if (ListKeys.step(event) !== 0)
+            select(sel + ListKeys.step(event))
         else if (k === Qt.Key_PageDown || k === Qt.Key_PageUp)
             select(sel + (k === Qt.Key_PageDown ? pageRows : -pageRows))
         else if (k === Qt.Key_Return || k === Qt.Key_Enter)
@@ -128,54 +125,44 @@ Popover {
         pasteAfterGone = ""
     }
 
-    Glass {
-        padded: true
-        width: clipboard.cardWidth
-        height: column.implicitHeight + 2 * Tokens.pad + 2
+    PanelCard {
+        cardWidth: clipboard.cardWidth
 
-        Column {
-            id: column
-            width: clipboard.cardWidth - 2 * Tokens.pad - 2
+        Field {
+            id: search
+            objectName: "clipboard.search"
+            width: parent.width
+            kind: "hero"
+            placeholder: "Search clipboard…"
+            onEdited: text => clipboard.narrow(text)
+            onKeyPressed: event => clipboard.key(event)
+        }
 
-            Field {
-                id: search
-                objectName: "clipboard.search"
-                width: parent.width
-                kind: "hero"
-                placeholder: "Search clipboard…"
-                onEdited: text => clipboard.narrow(text)
-                onKeyPressed: event => clipboard.key(event)
+        Divider {}
+
+        Item {
+            width: parent.width
+            height: clipboard.listHeight
+
+            ScrollList {
+                id: rows
+                anchors.fill: parent
+                model: matching
             }
-
-            Divider {}
-
-            Item {
-                width: parent.width
-                height: clipboard.listHeight
-
-                ScrollList {
-                    id: rows
-                    anchors.fill: parent
-                    model: matching
-                }
-                Txt {
-                    visible: clipboard.matchCount === 0
-                    anchors.centerIn: parent
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    role: "empty"
-                    text: clipboard.emptyText
-                }
+            EmptyState {
+                visible: clipboard.matchCount === 0
+                anchors.centerIn: parent
+                tone: clipboard.loadState === "error" ? "error" : "empty"
+                text: clipboard.emptyText
             }
+        }
 
-            Divider {}
+        Divider {}
 
-            KeyHints {
-                count: clipboard.loadState !== "ready" ? ""
-                     : clipboard.query !== "" ? `${clipboard.matchCount}/${clipboard.total}`
-                     : `${clipboard.total} ${clipboard.total === 1 ? "item" : "items"}`
-            }
+        KeyHints {
+            count: clipboard.loadState !== "ready" ? ""
+                 : clipboard.query !== "" ? `${clipboard.matchCount}/${clipboard.total}`
+                 : `${clipboard.total} ${clipboard.total === 1 ? "item" : "items"}`
         }
     }
 

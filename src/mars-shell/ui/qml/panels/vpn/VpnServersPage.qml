@@ -42,11 +42,10 @@ Page {
                     }
                 }
             }
-            SettingsRow {
-                visible: page.rows.length === 0
-                title: "No servers yet"
-                titleColor: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
-            }
+        }
+        EmptyState {
+            visible: page.rows.length === 0
+            text: "No servers yet"
         }
         Gap {}
         Group {

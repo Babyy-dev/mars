@@ -121,7 +121,7 @@ Item {
             Glyph {
                 visible: entry.ticks
                 height: parent.height
-                text: entry.styles.indexOf("current") >= 0 ? "\u{F012C}" : ""
+                text: entry.styles.indexOf("current") >= 0 ? Tokens.glyphCheck : ""
                 color: Theme.accent
                 font.pixelSize: Tokens.title
             }

@@ -29,7 +29,7 @@ Page {
                     markShape: "dot"
                     pending: page.calendar.armedCalendar === row.id
                     trail: Component {
-                        Button { objectName: "calendar.remove." + calRow.row.id; kind: "icon"; glyph: "\u{F0156}"; onClicked: page.calendar.removeCalendar(calRow.row.id) }
+                        Button { objectName: "calendar.remove." + calRow.row.id; kind: "icon"; glyph: Tokens.glyphClose; onClicked: page.calendar.removeCalendar(calRow.row.id) }
                     }
                 }
             }
@@ -64,13 +64,9 @@ Page {
                 onClicked: page.calendar.addCalendar()
             }
         }
-        Txt {
+        Footer {
             visible: page.calendar.addError !== ""
-            x: 10
-            width: parent.width - 20
-            topPadding: 6
-            wrapMode: Text.Wrap
-            role: "error"
+            tone: "error"
             text: page.calendar.addError
         }
         Item { width: 1; height: 14 }
@@ -80,7 +76,7 @@ Page {
                 objectName: "calendar.google"
                 size: "tall"
                 title: "Get the link from Google"
-                lead: "\u{F02AD}"
+                lead: Tokens.glyphGoogle
                 leadClass: "badge"
                 sub: "Secret address in iCal format"
                 clickable: true

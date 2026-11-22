@@ -39,7 +39,7 @@ InsetCard {
             anchors.verticalCenter: parent.verticalCenter
             width: row.width - x
             title: card.message.title || "Document"
-            description: card.message.doc_line ?? ""
+            description: [card.message.doc_line ?? "", card.message.doc_size ? Format.bytes(card.message.doc_size) : ""].filter(part => part !== "").join(" · ")
         }
     }
 }

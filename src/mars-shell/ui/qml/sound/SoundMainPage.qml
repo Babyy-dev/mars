@@ -171,14 +171,14 @@ Page {
 
         Header { text: "Apps Listening"; visible: !page.output }
         Apps { topic: page.recordings; recording: true; visible: !page.output && page.nRecordings > 0 }
-        Group {
-            width: parent.width
+        EmptyState {
             visible: !page.output && page.nRecordings === 0
-            SettingsRow { title: "Nothing is using the microphone"; faded: true }
+            text: "Nothing is using the microphone"
         }
 
-        Footer {
+        EmptyState {
             visible: page.panel.missing
+            tone: "error"
             text: "Sound isn't available: PipeWire or WirePlumber isn't running."
         }
     }

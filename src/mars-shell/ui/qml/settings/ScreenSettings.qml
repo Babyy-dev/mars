@@ -147,10 +147,8 @@ Column {
             visible: screen.showsSmooth
             trail: Component {
                 Switch {
-                    id: smoothSwitch
                     checked: !!screen.thing.smooth?.on
-                    onToggled: on => screen.act("arrangement.set", { id: screen.thingId, smooth: on },
-                                                () => smoothSwitch.checked = Qt.binding(() => !!screen.thing.smooth?.on))
+                    act: (on, done) => screen.act("arrangement.set", { id: screen.thingId, smooth: on }, done)
                 }
             }
         }
@@ -187,10 +185,8 @@ Column {
             visible: screen.showsHdr
             trail: Component {
                 Switch {
-                    id: hdrSwitch
                     checked: !!screen.thing.hdr?.on
-                    onToggled: on => screen.act("arrangement.set", { id: screen.thingId, hdr: on },
-                                                () => hdrSwitch.checked = Qt.binding(() => !!screen.thing.hdr?.on))
+                    act: (on, done) => screen.act("arrangement.set", { id: screen.thingId, hdr: on }, done)
                 }
             }
         }

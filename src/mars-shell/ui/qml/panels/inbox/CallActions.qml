@@ -43,9 +43,8 @@ SlideRow {
         glyph: actions.call.camera ? Tokens.glyphVideoCall : Tokens.glyphVideoOff
         on: !actions.call.camera && !!actions.call.video
         caption: !actions.call.camera && !!actions.call.video ? "Camera off" : "Camera"
-        tip: actions.call.camera_note === "off" ? "Your camera is switched off with Fn+F11: it comes on with the key"
-             : actions.call.camera_note === "silent" ? "Your camera isn't giving a picture"
-             : actions.call.camera ? "Turn your camera off" : "Turn your camera on"
+        tip: actions.card.cameraNote?.tip
+             ?? (actions.call.camera ? "Turn your camera off" : "Turn your camera on")
         onClicked: actions.card.act("inbox.call_camera", { on: !actions.call.camera }, false)
     }
     CallControl {

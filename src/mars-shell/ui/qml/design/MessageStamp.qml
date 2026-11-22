@@ -7,8 +7,8 @@ Txt {
     property string at
     property string ticks
     readonly property real leading: 10
-    readonly property var tickGlyphs: ({ sending: "\u{F0150}", sent: "\u{F012C}", delivered: "\u{F012D}",
-                                         read: "\u{F012D}", failed: "\u{F0026}" })
+    readonly property var tickGlyphs: ({ sending: Tokens.glyphSchedule, sent: Tokens.glyphCheck, delivered: Tokens.glyphDelivered,
+                                         read: Tokens.glyphDelivered, failed: Tokens.glyphError })
     readonly property string tick: tickGlyphs[ticks] ?? ""
 
     role: "caption"

@@ -118,15 +118,14 @@ Popover {
     }
     ChatMenu { id: chatMenu }
 
-    Glass {
+    PanelCard {
+        id: card
         objectName: "inbox.peek"
-        padded: true
-        width: Tokens.inboxPeekWidth
-        height: pages.implicitHeight + 2 * Tokens.pad + 2
+        cardWidth: Tokens.inboxPeekWidth
 
         Pages {
             id: pages
-            width: Tokens.inboxPeekWidth - 2 * Tokens.pad - 2
+            width: card.contentWidth
             backLabel: "Inbox"
             onBack: peek.back()
 
@@ -170,7 +169,6 @@ Popover {
                         visible: peek.chats.length === 0
                         glyph: Tokens.glyphInbox
                         text: peek.overview.empty ?? ""
-                        bottomPadding: Tokens.emptyAbove
                     }
                 }
             }

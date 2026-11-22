@@ -36,7 +36,7 @@ Item {
         id: button
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        glyph: usage.copied ? Tokens.glyphCopied : Tokens.glyphCopy
+        glyph: usage.copied ? Tokens.glyphCheck : Tokens.glyphCopy
         tip: usage.copied ? "Copied" : "Copy"
         onClicked: {
             usage.copy()

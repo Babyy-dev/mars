@@ -3,12 +3,12 @@ import QtQuick
 
 QtObject {
     readonly property var kinds: ({
-        image: "\u{F02E9}", video: "\u{F0567}", voice: "\u{F036C}", audio: "\u{F0387}", document: "\u{F0219}",
-        sticker: "\u{F0785}", location: "\u{F034E}", contact: "\u{F0004}", poll: "\u{F0756}", call: "\u{F03F2}",
-        deleted: "\u{F073A}", once: "\u{F0209}"
+        image: Tokens.glyphImage, video: Tokens.glyphVideoCall, voice: Tokens.glyphMic, audio: Tokens.glyphAudio, document: Tokens.glyphDocument,
+        sticker: Tokens.glyphSticker, location: Tokens.glyphLocation, contact: Tokens.glyphContact, poll: Tokens.glyphPoll, call: Tokens.glyphVoiceCall,
+        deleted: Tokens.glyphDeleted, once: Tokens.glyphHidden
     })
     readonly property var documents: ({
-        pdf: "\u{F0226}", sheet: "\u{F021B}", slides: "\u{F0227}", archive: "\u{F05C4}", text: "\u{F0219}",
-        file: "\u{F0214}"
+        pdf: Tokens.glyphPdf, sheet: Tokens.glyphSheet, slides: Tokens.glyphSlides, archive: Tokens.glyphZip, text: Tokens.glyphDocument,
+        file: Tokens.glyphFile
     })
 }

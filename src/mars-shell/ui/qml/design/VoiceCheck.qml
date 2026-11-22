@@ -5,11 +5,13 @@ Canvas {
     id: check
 
     required property real progress
+    property color ink: Theme.fg
     readonly property real lineWidth: 2.4
     readonly property real fadeInSpeed: 3
 
     visible: progress > 0.01
     onProgressChanged: requestPaint()
+    onInkChanged: requestPaint()
     onPaint: {
         const ctx = getContext("2d")
         ctx.reset()
@@ -17,7 +19,7 @@ Canvas {
         const p = [[cx - 6.5, cy + 0.5], [cx - 2, cy + 5], [cx + 7, cy - 5]]
         const ls = [Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1])]
         let left = Tokens.unit(progress) * (ls[0] + ls[1])
-        ctx.strokeStyle = Theme.alpha(Theme.fg, Math.min(1, progress * fadeInSpeed))
+        ctx.strokeStyle = Theme.alpha(check.ink, Math.min(1, progress * fadeInSpeed))
         ctx.lineWidth = lineWidth
         ctx.lineCap = "round"
         ctx.lineJoin = "round"

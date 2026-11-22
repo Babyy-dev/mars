@@ -22,8 +22,8 @@ Glass {
         Header { text: "Design system"; first: true; busy: true }
         Group {
             width: parent.width
-            SettingsRow { title: "Wi-Fi"; sub: "Hetairoi · 5 GHz"; lead: "\u{F0928}"; leadClass: "badge on"; chevron: true; clickable: true }
-            SettingsRow { title: "A long name that must never widen the card it sits in"; value: "12%"; valueNum: true; lead: "\u{F00AF}"; indent: true }
+            SettingsRow { title: "Wi-Fi"; sub: "Hetairoi · 5 GHz"; lead: Tokens.glyphWifi; leadClass: "badge on"; chevron: true; clickable: true }
+            SettingsRow { title: "A long name that must never widen the card it sits in"; value: "12%"; valueNum: true; lead: Tokens.glyphBluetooth; indent: true }
             SettingsRow { title: "Chosen"; check: true; pending: true; indent: true; trail: Component { Spinner { spinning: true } } }
         }
         Divider {}
@@ -37,9 +37,9 @@ Glass {
             height: 40
             Spinner { spinning: true; anchors.verticalCenter: parent.verticalCenter }
             GlyphSpinner { spinning: true; frames: ["·", "✢", "✳", "✶", "✻", "✽"]; anchors.verticalCenter: parent.verticalCenter }
-            Badge { glyph: "\u{F009B}"; on: true; anchors.verticalCenter: parent.verticalCenter }
+            Badge { glyph: Tokens.glyphMuted; on: true; anchors.verticalCenter: parent.verticalCenter }
             Badge { glyph: "!"; alert: true; small: true; anchors.verticalCenter: parent.verticalCenter }
-            BarModule { id: popGlyph; glyph: "\u{F0928}"; anchors.verticalCenter: parent.verticalCenter }
+            BarModule { id: popGlyph; glyph: Tokens.glyphWifi; anchors.verticalCenter: parent.verticalCenter }
             PillButton { text: "Join"; kind: "go"; large: true; anchors.verticalCenter: parent.verticalCenter }
             Item { id: menuAnchor; width: 1; height: 30 }
         }

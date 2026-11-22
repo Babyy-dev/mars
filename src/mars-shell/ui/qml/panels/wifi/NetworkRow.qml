@@ -5,7 +5,6 @@ SettingsRow {
     id: nr
     required property WifiCard panel
     required property var net
-    readonly property string glyphLock: "\u{F033E}"
     objectName: "wifi.network." + net.name
     indent: false
     title: net.name
@@ -25,7 +24,7 @@ SettingsRow {
     onAskingChanged: if (asking) nr.panel.reveal(nr)
     Component {
         id: lockGlyph
-        RowMark { text: nr.glyphLock }
+        RowMark { text: Tokens.glyphLocked }
     }
     Component {
         id: askBox

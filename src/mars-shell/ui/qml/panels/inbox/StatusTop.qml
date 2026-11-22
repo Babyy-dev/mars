@@ -33,7 +33,7 @@ Column {
             x: face.width + Tokens.pad
             anchors.verticalCenter: face.verticalCenter
             Txt { role: "title"; color: statusTop.viewer.ink; text: statusTop.person.me ? "My status" : (statusTop.person.name ?? "") }
-            Txt { role: "sub"; color: statusTop.viewer.subInk; text: statusTop.viewer.post.ago ?? "" }
+            Txt { role: "sub"; color: statusTop.viewer.subInk; text: statusTop.viewer.post ? Format.since(statusTop.viewer.post.ts * 1000) : "" }
         }
         Row {
             anchors.right: parent.right

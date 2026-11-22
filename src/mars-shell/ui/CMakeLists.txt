@@ -39,6 +39,8 @@ set_source_files_properties(
 set_source_files_properties(
     qml/design/Tokens.qml
     qml/design/Tip.qml
+    qml/design/Format.qml
+    qml/design/ListKeys.qml
     qml/design/EmojiAsk.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 

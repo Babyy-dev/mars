@@ -60,7 +60,7 @@ ComposeStrip {
         spacing: Tokens.chatMarkGap
         Row {
             spacing: Tokens.controlGap
-            Glyph { text: "\u{F0756}" }
+            Glyph { text: Tokens.glyphPoll }
             Txt {
                 role: "strong"
                 text: "Poll"
@@ -108,6 +108,7 @@ ComposeStrip {
             height: Math.max(several.height, sendButton.height) + Tokens.pad
             Switch {
                 id: several
+                onToggled: on => checked = on
                 anchors.bottom: parent.bottom
             }
             Txt {

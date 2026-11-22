@@ -5,8 +5,6 @@ Sheet {
     id: polkit
     name: "polkit"
     backdropCloses: false
-
-    readonly property string glyphLock: "\u{F033E}"
     readonly property var preview: ({
         id: "",
         message: "Authentication is needed to run `/usr/bin/true' as the super user",
@@ -122,7 +120,7 @@ Sheet {
                     Badge {
                         id: badge
                         large: true
-                        glyph: polkit.glyphLock
+                        glyph: Tokens.glyphLocked
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
                 }

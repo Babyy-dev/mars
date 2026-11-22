@@ -6,12 +6,6 @@ ScrollBox {
 
     required property var panel
     required property var menu
-    readonly property string glyphHotspot: "\u{F0003}"
-    readonly property string glyphDevice: "\u{F011C}"
-    readonly property string glyphLaptop: "\u{F0322}"
-    readonly property string glyphEye: "\u{F0208}"
-    readonly property string glyphEyeOff: "\u{F0209}"
-    readonly property string glyphQr: "\u{F0432}"
     readonly property var laptopWords: ["laptop", "book", "pc", "desktop", "mac", "thinkpad"]
 
     maxHeight: Tokens.hotspotPageMax
@@ -25,10 +19,11 @@ ScrollBox {
     readonly property bool isOn: running && st === "on"
     readonly property bool busy: running && ["on", "waiting", "error"].indexOf(st) < 0
     readonly property bool hasPassword: typeof hs.password === "string"
-    readonly property var pending: isOn && Array.isArray(hs.pending) ? hs.pending : []
-    readonly property var clients: isOn && Array.isArray(hs.clients) ? hs.clients.filter(c => !pending.some(w => w.mac === c.mac)) : []
-    readonly property var blocked: Array.isArray(hs.blocked) ? hs.blocked : []
-    readonly property var passes: Array.isArray(hs.passes) ? hs.passes : null
+    function listOf(value: var): var { return value && typeof value.length === "number" ? Array.from(value) : null }
+    readonly property var pending: isOn ? listOf(hs.pending) ?? [] : []
+    readonly property var clients: isOn && listOf(hs.clients) ? listOf(hs.clients).filter(c => !pending.some(w => w.mac === c.mac)) : []
+    readonly property var blocked: listOf(hs.blocked) ?? []
+    readonly property var passes: listOf(hs.passes)
     property string asked: ""
     property bool reveal: false
     property bool qrShown: false
@@ -48,7 +43,7 @@ ScrollBox {
     }
     function deviceGlyph(name: string): string {
         const n = (name || "").toLowerCase()
-        return laptopWords.some(w => n.indexOf(w) >= 0) ? glyphLaptop : glyphDevice
+        return laptopWords.some(w => n.indexOf(w) >= 0) ? Tokens.glyphLaptop : Tokens.glyphPhone
     }
     function joinUri(name: string, password: string): string {
         const esc = t => t.replace(/([\\;,:"])/g, "\\$1")
@@ -66,12 +61,16 @@ ScrollBox {
                 then(ok, r)
         }
     }
-    function power(on: bool): void {
+    function power(on: bool, then: var): void {
         asked = on ? "start" : "stop"
         error = ""
-        Core.call("hotspot.power", { on: on }, reply("power", () => page.asked = ""))
+        Core.call("hotspot.power", { on: on }, reply("power", (ok, r) => {
+            page.asked = ""
+            if (then)
+                then(ok, r)
+        }))
     }
-    function set(change: var, edit: var): void {
+    function set(change: var, edit: var, then: var): void {
         Core.call("hotspot.set", change, (ok, r) => {
             Core.logged("wifi: hotspot set")(ok, r)
             if (edit)
@@ -83,6 +82,8 @@ ScrollBox {
                 if (page.qrShown)
                     page.makeQr()
             }
+            if (then)
+                then(ok, r)
         })
         return null
     }
@@ -166,7 +167,7 @@ ScrollBox {
     HotspotSwitches { hotspot: page }
     Footer {
         visible: text !== ""
-        color: Theme.red
+        tone: "error"
         text: page.error !== "" ? page.error : page.running && page.st === "error" ? (page.hs.error ?? "Something went wrong") : ""
     }
 
@@ -204,7 +205,7 @@ ScrollBox {
                                 x: Tokens.controlGap
                                 visible: !passEdit.editing
                                 kind: "icon"
-                                glyph: page.reveal ? page.glyphEyeOff : page.glyphEye
+                                glyph: page.reveal ? Tokens.glyphHidden : Tokens.glyphSeen
                                 onClicked: page.reveal = !page.reveal
                             }
                             Button {
@@ -229,7 +230,7 @@ ScrollBox {
                     onClicked: page.toggleQr()
                 }
             }
-            Footer { visible: page.editMsg !== ""; color: Theme.red; text: page.editMsg }
+            Footer { visible: page.editMsg !== ""; tone: "error"; text: page.editMsg }
 
             Column {
                 width: parent.width

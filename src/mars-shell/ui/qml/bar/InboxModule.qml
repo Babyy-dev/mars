@@ -25,7 +25,7 @@ Reveal {
         status: false
         padding: 2
         iconShown: reveal.revealed
-        glyph: reveal.view.glyph ?? "\u{F0361}"
+        glyph: reveal.view.glyph ?? Tokens.glyphInbox
         tooltip: reveal.view.tooltip ?? ""
         glyphColor: Theme.alpha(Theme.fg, reveal.view.state === "away" ? Tokens.awayAlpha
                                          : reveal.view.state === "quiet" ? Tokens.secondaryAlpha : 1)

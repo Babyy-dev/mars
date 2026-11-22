@@ -16,9 +16,9 @@ Appear {
     readonly property list<real> titleLines: [34, 22]
     readonly property bool playing: lastKind === "next" || lastKind === "previous" || lastKind === "play" || lastKind === "pause"
     readonly property var glyphs: ({
-        volume: "\u{F057E}", mute: "\u{F0581}", brightness: "\u{F00DE}", mic: "\u{F036C}", "mic-off": "\u{F036D}",
-        touchpad: Tokens.glyphTrackpad, "touchpad-off": "\u{F0933}", next: "\u{F04AD}", previous: "\u{F04AE}",
-        play: "\u{F040A}", pause: "\u{F03E4}"
+        volume: Tokens.glyphSound, mute: Tokens.glyphSoundMute, brightness: Tokens.glyphBrightness, mic: Tokens.glyphMic, "mic-off": Tokens.glyphMicOff,
+        touchpad: Tokens.glyphTrackpad, "touchpad-off": Tokens.glyphTouchpadOff, next: Tokens.glyphSkipNext, previous: Tokens.glyphSkipPrevious,
+        play: Tokens.glyphPlay, pause: Tokens.glyphPause
     })
     readonly property var words: ({ mic: "On", "mic-off": "Off", touchpad: "On", "touchpad-off": "Off" })
     property string lastKind

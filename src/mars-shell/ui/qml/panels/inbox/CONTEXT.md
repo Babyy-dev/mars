@@ -160,7 +160,8 @@ layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
   nobody listed yet (a group's call still ringing).
 - The line (CallLine) is made here, as call.py `say()` made it: the state, then on a call the kind,
   how many are in a group's, the time from `since` (ticking each second only while on), muted,
-  the camera note. Core sends no `line`.
+  the camera note. Core sends no `line`. The camera note's wording (status line, self-view
+  words, tooltip) is `CallCard.cameraNote`, read by CallLine, CallStage and CallActions.
 - The card's layer covers the screen (input only on the card) so the card can be moved anywhere
   (`Movable`); its place and a video call's size last until the call ends.
 - A call can be made small (`collapsed`) and back, except while it rings. A video call keeps

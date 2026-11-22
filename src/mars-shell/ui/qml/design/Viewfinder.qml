@@ -15,7 +15,7 @@ FocusScope {
     signal shutterPressed()
     signal dismissed()
 
-    readonly property string recordedTime: `${Math.floor(recordedSeconds / 60)}:${String(recordedSeconds % 60).padStart(2, "0")}`
+    readonly property string recordedTime: Format.clock(recordedSeconds)
 
     visible: shown || stage.moving
     onShownChanged: shown ? stage.enter() : stage.leave()

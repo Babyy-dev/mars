@@ -55,10 +55,7 @@ Page {
                     Switch {
                         objectName: "sound.device.hear"
                         checked: !!page.tuning && page.tuning.hear
-                        onToggled: on => {
-                            page.panel.editEffects("audio.effects.output", { hear: on })
-                            checked = Qt.binding(() => !!page.tuning && page.tuning.hear)
-                        }
+                        act: (on, done) => page.panel.editEffects("audio.effects.output", { hear: on }, done)
                     }
                 }
             }
@@ -80,10 +77,7 @@ Page {
                     Switch {
                         objectName: "sound.device.loud"
                         checked: !!page.tuning && page.tuning.loud
-                        onToggled: on => {
-                            page.panel.editEffects("audio.effects.output", { loud: on })
-                            checked = Qt.binding(() => !!page.tuning && page.tuning.loud)
-                        }
+                        act: (on, done) => page.panel.editEffects("audio.effects.output", { loud: on }, done)
                     }
                 }
             }

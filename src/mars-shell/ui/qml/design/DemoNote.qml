@@ -19,7 +19,7 @@ Appear {
     readonly property real listenFrom: 0.5
     readonly property list<real> lines: [46, 30]
     readonly property bool listening: lastKind === "listening"
-    readonly property var glyphs: ({ updated: "\u{F04E6}", learned: "\u{F012C}", copied: "\u{F018F}", listening: "\u{F036C}" })
+    readonly property var glyphs: ({ updated: Tokens.glyphUpdated, learned: Tokens.glyphCheck, copied: Tokens.glyphCopy, listening: Tokens.glyphMic })
     property string lastKind
 
     shown: active && kind !== ""

@@ -10,13 +10,6 @@ Column {
     required property var levels
     required property bool hearing
 
-    function clockText(seconds: real): string {
-        const s = Math.max(0, Math.floor(seconds))
-        const two = n => String(n).padStart(2, "0")
-        const hours = Math.floor(s / 3600)
-        return hours > 0 ? `${hours}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`
-    }
-
     topPadding: Tokens.mediaSeekAbove
 
     Item {
@@ -51,13 +44,13 @@ Column {
             id: elapsed
             role: "caption"
             num: true
-            text: timeline.clockText(seek.shown)
+            text: Format.clock(seek.shown)
         }
         Txt {
             anchors.right: parent.right
             role: "caption"
             num: true
-            text: "-" + timeline.clockText(timeline.clock.length - seek.shown)
+            text: "-" + Format.clock(timeline.clock.length - seek.shown)
         }
     }
 }

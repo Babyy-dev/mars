@@ -54,7 +54,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             status: false
             padding: 4
-            glyph: "\u{E70F}"
+            glyph: Tokens.glyphBarLogo
             glyphSize: 18
             tooltip: "Notifications"
             leftClick: () => Shell.dispatch("toggle", "notifications")
@@ -152,7 +152,7 @@ Rectangle {
         BarModule {
             id: cpu
             anchors.verticalCenter: parent.verticalCenter
-            glyph: "\u{F035B}"
+            glyph: Tokens.glyphCpu
             onEntered: Core.call("power.cpu_now", {}, (ok, data) => {
                 if (ok && data)
                     cpu.tooltip = data.text ?? ""

@@ -2,6 +2,8 @@
 
 The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code can't show:
 
+- Every page is a `SettingsPage` (design/CONTEXT.md): width, the error banner and `run()` are its,
+  not the page's. A page's own state or call goes through `run()`.
 - A section's page is made the first time it is shown and kept until the window closes, so a
   theme being tried keeps its page (and the Save bar) while another section shows.
 - Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
@@ -76,14 +78,14 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
 ## Game mode
 
 - Every switch saves and applies at once (`gamemode.set`), as Apps' do; the
-  switch follows the `gamemode` topic again on the reply, and a refused call shows in the error line.
+  switch follows the `gamemode` topic, and a refused call shows in the error line.
 - Upscale and Performance overlay are disabled, with their sub text swapped for the missing tool's
   name, when the topic's `upscaler_installed` / `overlay_installed` is false. Render scale is a
   nested row of three pills (0.5, 0.67, 0.77) shown only while Upscale is on.
 - Upscale and the overlay only reach games whose Steam launch options are `mars-game %command%`;
   "Use for every game" sets that for all installed games (`gamemode.launch_options`), hidden when
   the topic's `steam` is null. Steam must close for it, so the switch asks first in a
-  `ConfirmDialog` and springs back on Cancel, Escape or a press outside. The page calls `gamemode.recount` on open, as
+  `ConfirmDialog` and springs back (`holdFlip`, `snapBack()`) on Cancel, Escape or a press outside. The page calls `gamemode.recount` on open, as
   games installed since then have no launch options yet.
 - Its heading "Play" is the only section under it.
 
@@ -181,8 +183,7 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   else the main one. One screen alone shows no ring and no hint.
 - Phones and tablets are core's `devices` (every linked one nearby, with or without a pointer
   route), drawn in the same `ScreenStage` as tiles of their own kind (`ScreenTile.device` wears
-  `DeviceOutline`: no wallpaper, the device's own corners, camera holes and folds from core's
-  `shape`), with the same drag, slot and springs. Their `Snap` attaches to the lit screens only and keeps clear of
+  `DeviceOutline` fed the device's `screen` and `face`, as on every device surface), with the same drag, slot and springs. Their `Snap` attaches to the lit screens only and keeps clear of
   the other devices (`avoiding`); a screen's drag ignores devices, as core does. A tile is sized
   from the device's logical size, so a turned tablet re-shapes on GLIDE as a resized screen does.
   The bar strip can't land on a device. Devices count in the fit, so they stay in view; with
@@ -203,7 +204,7 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   chevron), once core's code is in; it stays made while it folds, drawing the last pairing it
   showed. Left a stage (`pairStage`) with three faces that blur into each other (`BlurFade`):
   the pairing code, the setup network's Wi-Fi code, and the asking device (`DevicePortrait`:
-  `DeviceOutline` from core's `asking` size and shape, a rounded rectangle when the device told
+  `DeviceOutline` from core's `asking.screen`, the fallback phone shape when the device told
   none, with a spinner, a check or a red mark). Right its words and buttons. Codes are `QrTile`
   on `paper` (black on white in both themes: phone cameras read light-on-dark codes badly) at
   `qrScanTarget`; a stale code is covered by `QrTile.over` ("Expired", "A phone joined").

@@ -87,7 +87,7 @@ Item {
         Glyph {
             anchors.centerIn: parent
             visible: shot.progress === ""
-            text: "\u{F040A}"
+            text: Tokens.glyphPlay
             color: "white"
             font.pixelSize: shot.markGlyph
         }

@@ -16,8 +16,8 @@ Popover {
     readonly property int searchRowHeight: 38
     readonly property int statusHeight: 26
     readonly property int tabsHeight: 35
-    readonly property int cardWidth: cols * cell + 2 * Tokens.pad + 2
-    readonly property int cardHeight: listHeight + searchRowHeight + statusHeight + tabsHeight + 2 * Tokens.pad + 2
+    readonly property int cardWidth: cols * cell + Tokens.cardFrame
+    readonly property int cardHeight: listHeight + searchRowHeight + statusHeight + tabsHeight + Tokens.cardFrame
     readonly property int screenEdge: 10
     readonly property int cellEmojiSize: 25
     readonly property int emojiPx: Math.round(cellEmojiSize * Tokens.emojiScale)
@@ -26,8 +26,8 @@ Popover {
     readonly property int listCacheBuffer: 400
 
     readonly property var tabs: [
-        { key: "frequent", glyph: "\u{F0109}", tip: "Frequently Used", face: "symbol" },
-        { key: "all", glyph: "\u{F0570}", tip: "All", face: "symbol" },
+        { key: "frequent", glyph: Tokens.glyphRecent, tip: "Frequently Used", face: "symbol" },
+        { key: "all", glyph: Tokens.glyphEmoji, tip: "All", face: "symbol" },
         { key: "smileys-emotion", glyph: "😀", tip: "Smileys & Emotion" },
         { key: "people-body", glyph: "👋", tip: "People & Body" },
         { key: "animals-nature", glyph: "🐻", tip: "Animals & Nature" },
@@ -86,8 +86,9 @@ Popover {
 
     readonly property var current: flat.length ? flat[sel] : null
     readonly property bool searchEmpty: search.text === ""
+    readonly property bool unreadable: !!byBase && Object.keys(byBase).length === 0 && table.ready
     readonly property string emptyText: {
-        if (byBase && Object.keys(byBase).length === 0 && table.ready)
+        if (unreadable)
             return "Couldn't read emoji.tsv"
         if (tab === "kitchen" && kitchen.data.state !== "ready")
             return kitchen.data.msg ?? "Loading…"
@@ -347,58 +348,53 @@ Popover {
         panel: picker
     }
 
-    Glass {
+    PanelCard {
         id: card
         opacity: picker.priming ? picker.primeOpacity : 1
         blurred: !picker.priming
-        padded: true
-        width: picker.cardWidth
+        cardWidth: picker.cardWidth
         height: picker.cardHeight
 
-        Column {
-            width: picker.cols * picker.cell
-
-            Item {
+        Item {
+            width: parent.width
+            height: picker.searchRowHeight
+            Field {
+                id: search
+                objectName: "emoji.search"
                 width: parent.width
-                height: picker.searchRowHeight
-                Field {
-                    id: search
-                    objectName: "emoji.search"
-                    width: parent.width
-                    kind: "search"
-                    radius: Tokens.inner
-                    placeholder: "Search"
-                    onEdited: text => {
-                        const q = text.trim()
-                        if (q !== picker.query) {
-                            picker.query = q
-                            picker.ask()
-                        }
+                kind: "search"
+                radius: Tokens.inner
+                placeholder: "Search"
+                onEdited: text => {
+                    const q = text.trim()
+                    if (q !== picker.query) {
+                        picker.query = q
+                        picker.ask()
                     }
-                    onAccepted: picker.choose(false, false)
-                    onKeyPressed: event => keys.handle(event)
                 }
+                onAccepted: picker.choose(false, false)
+                onKeyPressed: event => keys.handle(event)
             }
+        }
 
-            EmojiGrid {
-                id: grid
-                width: parent.width
-                panel: picker
-            }
+        EmojiGrid {
+            id: grid
+            width: parent.width
+            panel: picker
+        }
 
-            StatusLine {
-                width: parent.width
-                panel: picker
-            }
+        StatusLine {
+            width: parent.width
+            panel: picker
+        }
 
-            GlyphTabs {
-                width: parent.width
-                height: implicitHeight
-                choices: picker.tabs
-                current: picker.shownTab
-                namePrefix: "emoji.tab."
-                onPicked: key => picker.setTab(key)
-            }
+        GlyphTabs {
+            width: parent.width
+            height: implicitHeight
+            choices: picker.tabs
+            current: picker.shownTab
+            namePrefix: "emoji.tab."
+            onPicked: key => picker.setTab(key)
         }
     }
 }

@@ -146,6 +146,11 @@ AppWindow {
                         active: section.visited
                         sourceComponent: section.modelData.page
                         onLoaded: {
+                            const titled = item as SettingsPage
+                            if (titled) {
+                                titled.title = section.modelData.name
+                                titled.glyph = section.modelData.glyph
+                            }
                             const theme = item as ThemePage
                             if (theme)
                                 app.page = theme

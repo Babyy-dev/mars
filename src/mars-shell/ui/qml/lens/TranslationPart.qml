@@ -21,7 +21,7 @@ Column {
             x: part.titleSide
             width: part.width - 2 * part.titleSide
             spacing: 8
-            Glyph { id: mark; text: "\u{F05CA}"; anchors.verticalCenter: parent.verticalCenter }
+            Glyph { id: mark; text: Tokens.glyphTranslate; anchors.verticalCenter: parent.verticalCenter }
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
                 width: head.width - mark.width - language.width - (copy.visible ? copy.width + head.spacing : 0) - 2 * head.spacing
@@ -41,7 +41,7 @@ Column {
                 id: copy
                 anchors.verticalCenter: parent.verticalCenter
                 visible: part.lens.translationText !== ""
-                glyph: "\u{F018F}"
+                glyph: Tokens.glyphCopy
                 text: "Copy"
                 keycap: "⇧⏎"
                 onClicked: part.lens.act("copy-translation")

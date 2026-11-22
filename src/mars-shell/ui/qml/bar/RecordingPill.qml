@@ -31,7 +31,7 @@ Reveal {
                 spacing: reveal.gap
                 Glyph {
                     height: parent.height
-                    text: "\u{F044A}"
+                    text: Tokens.glyphRecord
                     color: Theme.bg
                     font.pixelSize: Tokens.secondary
                     font.weight: Font.Bold
@@ -40,7 +40,7 @@ Reveal {
                 }
                 Txt {
                     height: parent.height
-                    text: reveal.record.data.text ?? ""
+                    text: Format.clock(reveal.record.data.seconds ?? 0)
                     color: Theme.bg
                     num: true
                     font.family: Tokens.fontMono

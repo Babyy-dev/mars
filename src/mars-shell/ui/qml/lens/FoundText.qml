@@ -21,7 +21,7 @@ Column {
             id: head
             x: part.titleSide
             spacing: 8
-            Glyph { text: "\u{F113D}"; anchors.verticalCenter: parent.verticalCenter }
+            Glyph { text: Tokens.glyphLanguage; anchors.verticalCenter: parent.verticalCenter }
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
                 role: "meta"

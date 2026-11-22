@@ -200,7 +200,7 @@ FocusScope {
     }
     function play(message: var): void { voice.toggle(message) }
     function voiceLength(message: var): string {
-        return voice.messageId === message.id && voice.duration > 0 ? voice.remaining : message.length ?? ""
+        return voice.messageId === message.id && voice.duration > 0 ? voice.remaining : message.length_seconds ? Format.clock(message.length_seconds) : ""
     }
 
     onPlaceChanged: {

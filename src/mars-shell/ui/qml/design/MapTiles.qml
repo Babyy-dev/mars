@@ -38,7 +38,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: -map.pinLift / 2
-        text: "\u{F034E}"
+        text: Tokens.glyphLocation
         color: Theme.accent
         font.pixelSize: map.pinSize
     }

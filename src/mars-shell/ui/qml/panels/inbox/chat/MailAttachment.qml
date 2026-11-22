@@ -52,7 +52,7 @@ InsetCard {
                 width: parent.width
                 visible: text !== ""
                 role: "caption"
-                text: chip.attachment.size ?? ""
+                text: chip.attachment.size > 0 ? Format.bytes(chip.attachment.size) : ""
             }
         }
     }

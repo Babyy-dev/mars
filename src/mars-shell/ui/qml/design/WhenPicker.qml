@@ -8,7 +8,6 @@ Column {
     property real inset: 0
     property date when: firstChoice()
     readonly property bool ahead: Clock.minute > 0 && when.getTime() > Date.now()
-    readonly property real dayMs: 86400000
     signal picked(real at)
 
     spacing: Tokens.pad
@@ -23,11 +22,6 @@ Column {
         next.setDate(next.getDate() + days)
         next.setMinutes(next.getMinutes() + minutes)
         return next
-    }
-    function dayWords(day: date): string {
-        const today = new Date()
-        const diff = Math.round((new Date(day).setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0)) / dayMs)
-        return diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : Qt.formatDate(day, "ddd d MMM")
     }
 
     component Stepper: Row {
@@ -63,12 +57,12 @@ Column {
         spacing: Tokens.pad
         Stepper {
             objectName: "when.day"
-            words: picker.dayWords(picker.when)
+            words: Format.day(picker.when)
             onStepped: by => picker.when = picker.shifted(by, 0)
         }
         Stepper {
             objectName: "when.time"
-            words: Qt.formatTime(picker.when, "HH:mm")
+            words: Format.timeOfDay(picker.when)
             onStepped: by => picker.when = picker.shifted(0, by * Tokens.scheduleStepMinutes)
         }
     }

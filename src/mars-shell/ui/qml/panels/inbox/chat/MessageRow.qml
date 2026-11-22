@@ -89,7 +89,7 @@ Item {
                 maxWidth: messageRow.sideRoom
                 people: messageRow.repliesSummary?.people ?? []
                 count: messageRow.repliesSummary?.count ?? 0
-                last: messageRow.repliesSummary?.last ?? ""
+                last: messageRow.repliesSummary?.last_at ? `Last reply ${Format.since(messageRow.repliesSummary.last_at)}` : ""
                 unread: !!messageRow.repliesSummary?.unread
                 onOpened: messageRow.chatView.openReplies(messageRow.message)
             }

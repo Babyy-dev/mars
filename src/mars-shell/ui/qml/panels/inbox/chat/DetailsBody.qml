@@ -112,7 +112,7 @@ Column {
         SettingsRow {
             id: timer
             title: "Disappearing messages"
-            lead: "\u{F13AB}"
+            lead: Tokens.glyphDisappearing
             value: body.info.expiration_name ?? ""
             clickable: true
             onClicked: body.menu.under(timer, (body.info.lengths ?? []).map(length => [
@@ -122,7 +122,7 @@ Column {
         SettingsRow {
             visible: body.group && !body.details.loading && !!body.info.can_invite
             title: "Invite link"
-            lead: "\u{F0337}"
+            lead: Tokens.glyphLink
             sub: body.details.linkSaid
             indent: true
             clickable: true
@@ -155,7 +155,7 @@ Column {
             id: end
             readonly property string who: body.info.name || "them"
             title: body.channel ? "Leave the channel…" : body.group ? "Leave the group…" : body.info.blocked ? "Unblock" : "Block…"
-            lead: body.group ? "\u{F0206}" : "\u{F00B2}"
+            lead: body.group ? Tokens.glyphLeave : Tokens.glyphBlock
             titleColor: body.info.blocked && !body.group ? Theme.fg : Theme.red
             clickable: true
             onClicked: {

@@ -23,7 +23,7 @@ Appear {
                 objectName: "lens.close"
                 width: bar.closeSide
                 height: bar.closeSide
-                glyph: "\u{F0156}"
+                glyph: Tokens.glyphClose
                 glyphAlpha: Tokens.glyphAlpha
                 tip: "Close (Esc)"
                 onClicked: bar.lens.close()

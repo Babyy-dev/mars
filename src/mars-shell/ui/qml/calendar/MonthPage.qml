@@ -32,7 +32,7 @@ Page {
             Button {
                 objectName: "calendar.manage"
                 kind: "icon"
-                glyph: "\u{F00F1}"
+                glyph: Tokens.glyphCalendar
                 x: parent.width - 8 - width
                 anchors.verticalCenter: bigDay.verticalCenter
                 onClicked: page.calendar.openCalendars("")
@@ -54,32 +54,25 @@ Page {
             }
         }
 
-        Item {
-            width: parent.width
-            height: 10 + 28 + 4
-            Txt {
-                x: 8
-                y: 10
-                height: 28
-                role: "title"
-                text: page.calendar.month ? page.calendar.monthNames[page.calendar.month - 1] + (page.calendar.today !== "" && page.calendar.year !== Number(page.calendar.today.slice(0, 4)) ? " " + page.calendar.year : "") : ""
-            }
-            Row {
-                x: parent.width - 2 - width
-                y: 10
-                height: 28
-                spacing: 0
-                PillButton {
-                    id: todayPill
-                    objectName: "calendar.today"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: page.calendar.today !== "" && (page.calendar.year !== Number(page.calendar.today.slice(0, 4)) || page.calendar.month !== Number(page.calendar.today.slice(5, 7)))
-                    text: "Today"
-                    onClicked: page.calendar.select(page.calendar.today)
+        Header {
+            above: Tokens.pad
+            role: "title"
+            text: page.calendar.month ? page.calendar.monthNames[page.calendar.month - 1] + (page.calendar.today !== "" && page.calendar.year !== Number(page.calendar.today.slice(0, 4)) ? " " + page.calendar.year : "") : ""
+            trail: Component {
+                Row {
+                    spacing: 0
+                    PillButton {
+                        id: todayPill
+                        objectName: "calendar.today"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: page.calendar.today !== "" && (page.calendar.year !== Number(page.calendar.today.slice(0, 4)) || page.calendar.month !== Number(page.calendar.today.slice(5, 7)))
+                        text: "Today"
+                        onClicked: page.calendar.select(page.calendar.today)
+                    }
+                    Item { width: Tokens.small; height: 1; visible: todayPill.visible }
+                    Button { objectName: "calendar.prev"; kind: "icon"; glyph: Tokens.glyphBack; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(-1) }
+                    Button { objectName: "calendar.next"; kind: "icon"; glyph: Tokens.glyphNext; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(1) }
                 }
-                Item { width: 4; height: 1; visible: todayPill.visible }
-                Button { objectName: "calendar.prev"; kind: "icon"; glyph: Tokens.glyphBack; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(-1) }
-                Button { objectName: "calendar.next"; kind: "icon"; glyph: Tokens.glyphNext; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(1) }
             }
         }
 
@@ -115,13 +108,9 @@ Page {
                         AgendaRow { required property var modelData; item: modelData; calendar: page.calendar }
                     }
                 }
-                Rectangle {
+                EmptyState {
                     visible: agenda.items.length === 0
-                    width: parent.width
-                    height: 48
-                    radius: Tokens.inner
-                    color: Theme.alpha(Theme.fg, Tokens.fill)
-                    Txt { anchors.centerIn: parent; role: "sub"; text: "No events" }
+                    text: "No events"
                 }
             }
         }

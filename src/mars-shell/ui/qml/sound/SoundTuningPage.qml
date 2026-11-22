@@ -127,10 +127,7 @@ Page {
                     trail: Component {
                         Switch {
                             checked: stageRow.stage.on
-                            onToggled: on => {
-                                page.panel.editEffects("audio.effects.set", { path: `/${stageRow.index}/on`, value: on })
-                                checked = Qt.binding(() => stageRow.stage.on)
-                            }
+                            act: (on, done) => page.panel.editEffects("audio.effects.set", { path: `/${stageRow.index}/on`, value: on }, done)
                         }
                     }
                 }

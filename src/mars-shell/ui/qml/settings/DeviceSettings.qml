@@ -30,7 +30,9 @@ Column {
             visible: text !== ""
             role: "sub"
             elide: Text.ElideRight
-            text: device.thing.detail ?? ""
+            text: device.thing.route === "bluetooth"
+                ? `${Format.linkName(device.thing.link)} · Pointer over Bluetooth`
+                : Format.linkName(device.thing.link)
         }
     }
     Gap {}
@@ -43,10 +45,8 @@ Column {
             sub: device.displaySub
             trail: Component {
                 Switch {
-                    id: displaySwitch
                     checked: device.displaying
-                    onToggled: on => device.act("arrangement.display", { id: device.thing.id, on: on },
-                                                () => displaySwitch.checked = Qt.binding(() => device.displaying))
+                    act: (on, done) => device.act("arrangement.display", { id: device.thing.id, on: on }, done)
                 }
             }
         }
@@ -56,10 +56,8 @@ Column {
             enabled: !device.displaying && !!device.thing.pointer_able
             trail: Component {
                 Switch {
-                    id: pointerSwitch
                     checked: !!device.thing.pointer
-                    onToggled: on => device.act("arrangement.device", { id: device.thing.id, pointer: on },
-                                                () => pointerSwitch.checked = Qt.binding(() => !!device.thing.pointer))
+                    act: (on, done) => device.act("arrangement.device", { id: device.thing.id, pointer: on }, done)
                 }
             }
         }

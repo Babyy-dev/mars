@@ -130,7 +130,7 @@ Page {
                     }
                 }
             }
-            Footer {
+            EmptyState {
                 visible: page.placeGroups.length === 0
                 text: page.placeRows.length === 0 ? "No servers yet. Add some under Manage Servers." : "No matches"
             }

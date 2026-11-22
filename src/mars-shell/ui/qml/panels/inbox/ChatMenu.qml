@@ -4,7 +4,7 @@ import QtQuick
 Menu {
     id: chatMenu
 
-    readonly property var muteFor: [["8 hours", 8 * 3600], ["7 days", 7 * 86400], ["Always", -1]]
+    readonly property var muteFor: [[Format.duration(8 * 3600), 8 * 3600], [Format.duration(7 * 86400), 7 * 86400], ["Always", -1]]
 
     function act(verb: string, chat: var, more: var): void {
         Core.call(verb, Object.assign({ service: chat.service, chat: chat.chat }, more), Core.logged(`inbox: ${verb}`))

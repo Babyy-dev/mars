@@ -114,7 +114,7 @@ Item {
                 copy, null, ["Delete…", ["Delete this scheduled message?", gone], "danger"]]
     }
     function pinLengths(id: string): var {
-        return [["24 hours", "day"], ["7 days", "week"], ["30 days", "month"]]
+        return [[Format.duration(86400), "day"], [Format.duration(7 * 86400), "week"], [Format.duration(30 * 86400), "month"]]
             .map(([name, length]) => [name, () => chatView.act("pin_message", { message: id, length: length })])
     }
 

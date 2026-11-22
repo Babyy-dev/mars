@@ -132,9 +132,18 @@ Popover {
                         }
                     }
                 }
-                SleepingClawd {
+                EmptyState {
                     visible: claude.sessionList.length === 0
                     text: "No sessions running"
+                    picture: Component {
+                        Clawd {
+                            size: Tokens.clawdVacant
+                            lively: true
+                            headroom: Tokens.clawdHeadroom
+                            mode: "sleeping"
+                            color: Theme.alpha(Theme.fg, Tokens.quietAlpha)
+                        }
+                    }
                 }
             }
         }
@@ -148,13 +157,9 @@ Popover {
                 sub: claude.summaryData.lid_awake ? "On · sleeps once Claude is done" : "Only for the next close"
                 trail: Component {
                     Switch {
-                        id: lidSwitch
                         objectName: "claude.lid"
                         checked: !!claude.summaryData.lid_awake
-                        onToggled: on => Core.call("claude.lid_awake", { on: on }, (ok, r) => {
-                            claude.reply("lid_awake")(ok, r)
-                            lidSwitch.checked = Qt.binding(() => !!claude.summaryData.lid_awake)
-                        })
+                        act: (on, done) => Core.call("claude.lid_awake", { on: on }, (ok, r) => { claude.reply("lid_awake")(ok, r); done(ok, r) })
                     }
                 }
             }

@@ -24,17 +24,23 @@ Item {
     opacity: shown.value
     visible: shown.value > 0.001
     enabled: present
-    layer.enabled: moving && visible
-    layer.smooth: true
-    layer.sourceRect: Qt.rect(-natural, 0, 3 * natural, height)
 
     Spring { id: across; feel: Tokens.springy(Feels.fit); target: slot.wide }
     Spring { id: room; feel: Tokens.springy(Feels.fit); target: slot.present ? 1 : 0 }
     Spring { id: shown; feel: Feels.fade; target: slot.present ? 1 : 0 }
 
     Item {
-        id: holder
-        width: slot.natural
+        x: -slot.natural
+        width: 3 * slot.natural
         height: slot.height
+        layer.enabled: slot.moving && slot.visible
+        layer.smooth: true
+
+        Item {
+            id: holder
+            x: slot.natural
+            width: slot.natural
+            height: slot.height
+        }
     }
 }

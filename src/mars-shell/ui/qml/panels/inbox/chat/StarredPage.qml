@@ -75,13 +75,10 @@ Item {
             }
         }
     }
-    Txt {
+    EmptyState {
         visible: !page.loading && page.rows.length === 0
-        anchors.centerIn: parent
-        width: page.width - 2 * Tokens.cardPad
-        role: "sub"
+        anchors.verticalCenter: parent.verticalCenter
+        tone: page.failed !== "" ? "error" : "empty"
         text: page.failed !== "" ? page.failed : "Nothing starred yet. Star a message from its menu (…) and it's kept here."
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
     }
 }

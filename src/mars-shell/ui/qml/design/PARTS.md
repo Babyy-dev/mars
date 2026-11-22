@@ -1,0 +1,156 @@
+# qml/design: parts of the big surfaces
+
+Part of the design system notes; the index is CONTEXT.md.
+
+## Now Playing parts (media, P3d)
+
+Ported from panels/media (seek.py, wave.py, widgets.py, art.py); the numbers sit in each file.
+- `MusicWave`: five bands eased on `Feels.voice` (wave.py's own rise 18/s and fall 6/s would be
+  a feel of their own, which needs `shared/spring.py`), lifted by a power of 0.65, drawn by
+  `hills.frag` on the played part only; the frame ticker runs only while a band is up.
+- `LyricLine` / `SungWord`: while a line is being sung each word is its own layer (only then)
+  whose shader wipes the light across it; the line's `lit` spring jumps to 1 when it starts and
+  glides to 0 after, so the words come back down. Words keep the spaces they had: NetEase splits
+  some words without one.
+- `CoverWash` / `CoverBackdrop`: the cover washed once into two small textures that four copies
+  turn and drift over the card; the clock runs at `rate`, which eases to 0 on `DRIFT` when the
+  music stops, and then nothing ticks. The copies are drawn together at a quarter size and blurred
+  there (`BlurredCopy`, sigma 15: widgets.py's live blur, GSK radius 30). Without that blur their
+  own shapes show as blotches. The Python ran these at 20 fps on one shared timer; here they are
+  on the frame clock.
+- `BlurredCopy` (the one blur; `ScreenBlur` is one under a dim): the item rendered into a texture
+  `shrink` its size, two Gaussian passes of `sigma` item px there, stretched back. No averaging
+  before the shrink: at sigma 5 it changed a screen of text by at most 8 of 255 (measured).
+
+## A conversation's parts (inbox thread, P3e)
+
+Ported from look.py's CSS for `.bubble`, `.card`, `.poll`, `.corner`, `.pinned-bar`, `.attached`,
+`.unread-line`, `.notice-line` and the viewer (chat/viewer.py); the numbers sit in each file.
+`MessageBubble` takes `roomy` for a mail's full-width card, with `hovered` tinting a folded one.
+`MediaShot` is a picture's place (`PicturePlace` sizes it, `AlbumGrid` lays out an album).
+- `MediaStage` (viewer.py's) sits over a copy of what it covers (`behind`) blurred at an eighth
+  of its size and darkened (SHRINK 8, DIM 0.72), which hides the original (the window is
+  see-through: it would show sharp). The picture is inset by `gutter`, so the arrows sit beside it;
+  a click anywhere but the picture, caption, a button or a strip cell closes it, not after a drag.
+- A map card's top corners stay square: Qt has no clip to a rounded rectangle for a group of
+  tiles short of a shader pass.
+- `ChipField` holds chips and a line to type more (comma, Enter or Tab makes one, Backspace takes
+  the last back to text, leaving the field makes one of what was typed), with the owner's
+  `suggestions` under it; the line sits after the last chip while 80 px are left on that row,
+  placed once the Flow has laid out (a Flow can't size its last item to the rest of the row).
+  `Chip.error` draws a wrong one.
+- A reaction pill shows its `picture` (custom emoji).
+- `Avatar.mark` draws `AvailabilityMark` on the face's edge at 45° (`markAtTop` when an app badge
+  holds the bottom corner): a green dot, a dim-ink ring, a moon (paused) or headphones (huddle), in
+  a ring of `Theme.bg`. Others' marks change in place (many on screen, not acted on); only
+  `markPops` (your own, after your Active / Away) pops from 0.4 on `POP`, ~1.7 px past a 15 px mark.
+- `StatusEmoji`: a `:name:` without its picture yet shows nothing.
+- `EmojiButton` asks the emoji panel through the singleton `EmojiAsk`: the pick comes back to the
+  caller instead of being typed (`emoji.type` types into whatever has the keyboard once the
+  picker has gone, and a ZWJ sequence typed key by key arrives in pieces). The pick takes the
+  ask at once; every close drops what is left, so a picker reopened mid-leave by a key never
+  answers an old ask.
+
+## Pick lists and the session sheet (clipboard, session)
+
+- `PickRow.glyphLead`: the clipboard's narrower glyph column (21 + 11 px, rows 41 px like today's);
+  the launcher's are 28 + 12. `ChoiceTile`: the pointer chooses, as GTK grabbed focus on enter.
+- `RoundImage.natural`: shown at the picture's own size (a thumbnail core already fitted), as
+  GtkPicture with `can_shrink` off; nothing until it has loaded.
+
+## Over a frozen screen (the lens)
+
+From mars-lens's canvas.py and panel.py (numbers in each file): `Spotlight` with no aura and an
+opaque shade rounds a card's corners from outside; `TextOverPicture` is QtRendering since it is
+drawn scaled; `Field` kind `bare` is a hero's text with no ground or icons, inside a pill that
+draws its own.
+
+## The workspace overview's pieces (mars-overview's view.py)
+
+`WorkspaceCard`: wallpaper cover-fit as swaybg -m fill, the screenshot over the current card until
+its windows are live. `ScreenBlur` is a `BlurredCopy` at a quarter size, sigma 5 there (GSK's blur
+radius 10 is sigma 5), redrawn only when its source changes, which the screen picture never does.
+`RingEdge` is uniforms only, so a corner radius that changes every frame of the zoom rebuilds
+nothing. `FramePulse` is the capture clock's pixel (src/overview/CONTEXT.md). Labels and pills are
+drawn at grid size and scaled with the camera (`QtRendering`).
+
+## A call's stage (inbox call card)
+
+A call is drawn on a stage that stays dark in either theme, as video players are. `VideoFeed` is
+the C++ item in `src/video`. `PhotoBackdrop` loads their photo at a few pixels and stretches it:
+a soft wash with no blur pass, then dimmed. `RoundControl`: `on` is the light fill of a toggle
+you set (muted, camera off), `kind` "stop"/"go" the solid red and green; disc-wide, so a changing
+caption never moves the row.
+- A DarkStage takes every press on it, except on a Movable card (`takesPresses: false`, as the
+  call's stage and a SelfView's ground have it), where a press on no control is the mover's.
+- Movable: a card on a full-screen keyboard-less layer that the pointer moves and, with
+  `resizable`, resizes by its corners at `aspect`. Its place is a pinned point (`anchorAt`) and
+  the corner of the card held there (`pin`), so a card that grows or shrinks (a collapse, a
+  resize, a tray opening) stays at its corner; after a move it is pinned at the corner nearest
+  the screen's. Detach is the other way a card gets loose: a panel taken off the bar.
+
+## The lock screen (LockFace, GlassClock, LockField, Lift)
+
+- One scene for lock surfaces and the veils around them (`qml/lock/CONTEXT.md`). `cover` (0
+  desktop, 1 locked; `COVER`) drives all of it, so a finger holds it anywhere: backdrop opaque
+  from 0.6, 4% zoom, the clock flying home from a Txt copy of the bar's time (`barTime`, out by
+  5%, then the glass in: never two fonts at once). Date, Claude line, field, music are `Extra`s
+  arriving on ENTER past their `from` going up, all leaving when the target drops.
+- GlassClock: a Nunito Black digit stencil (digits-only cut in `ui/fonts`, OFL), the backdrop's
+  blurred texture through it with lens, white, sheen, rims (stencil minus a shifted copy) and a
+  shadow; a minute melts (`MELT`). `Lift`: a blurred black copy under white words. Field: shown
+  once typed in, refusals `WOBBLE`, dots a ListModel (a count Repeater rebuilds all per key).
+
+## Settings parts
+
+The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, the arrangement's
+`ScreenStage`/`ScreenTile`): qml/settings/CONTEXT.md.
+- `DeviceOutline` is the one painter of a phone or tablet, on every surface (Arrangement tile,
+  Devices panel head, shelf tile, the shelf's folded `mark`, pairing). Its caller gives a box
+  and core's device `screen` record (`{width, height, rotation, shape}`, as the device is held
+  now, the shape's fractions in that same frame); the body takes the record's aspect, centred
+  in the box, so a turned phone lies on its side everywhere. With no record (a device that
+  never told its screen, a pairing app too old to send one) it is `Tokens.deviceAspect`, the
+  only fallback. Callers never pick an orientation or an aspect, and never by phone or tablet.
+- The `face` picture is the device's whole wallpaper, uncropped (src/mars-link/app/CONTEXT.md),
+  so it is cover-cropped into the body however the body is turned, never rotated: the device
+  itself re-crops its wallpaper when turned, it doesn't spin it. Colours make a wash under it;
+  a label then sits on a scrim. `mark` draws only an ink stroke (no face, holes or folds).
+- `DevicePortrait` puts one in a filled tile with a status mark (spinner, check, red cross or
+  exclamation, popping on POP).
+- `BlurFade`: one of several stacked faces swapping in place. The leaving face's sharp copy
+  fades faster than a blurred copy of it (`BlurredCopy`, made visible only while moving), so it
+  dissolves; the arriving one comes the same way back from 0.97 on ENTER. FADE drives both.
+- `Morph`: an item travelling between two places and sizes by its owner's spring (`at`). While
+  moving it is laid out at the larger size and drawn scaled from a layer; at rest at its own size.
+- `SlideRow` of `SlideItem`s: a row whose items slide into a gap while the one leaving fades
+  (`present`) and resize to `wide` on FIT, drawn scaled while moving. Its implicit size is
+  where it lands; `drawnWidth` is where it is.
+- `SettingsRow.detail` opens under the row in a `Grow`; it is made on open and destroyed
+  `detailKeepMs` after closing, then `gc()`, so a closed row holds nothing. Rows inside a detail
+  are `nested` (a lead one step in, at `textIndent`); under a Group's last row the last one
+  rounds to its corners.
+- `PlayButton`: core answers a preview once playing (after any download): `busy` until then;
+  nothing tells when it ends. `playing` swaps in the pause glyph (the voice note's button);
+  `diameter` sizes the disc and the glyph with it.
+- `Format` (singleton) is where text for a time comes from: `clock` (m:ss, h:mm:ss from an hour),
+  `duration` ("30 min", "2 h 5 min", "7 days"), `ago`, `day` (Today / Tomorrow / Yesterday, else
+  "ddd d MMM"), `timeOfDay`, `dateTime`. Time of day is 24-hour, set once by `timePattern`; the
+  bar and lock clocks (`Clock.format`) use the same hours.
+- Raw codepoints live only in `Tokens` as `glyph*`; one codepoint has one name.
+- `Slider` is controlled: while held it draws the dragged value and emits `moved`; the owner's
+  `value` binding stays in charge and wins on release (`released`). A wheel over a slider inside
+  an interactive Flickable scrolls the list instead. `SliderRow` never rounds, the owner snaps.
+- Dragging into order (`Reorder`, worn through `Reordered`; rows take it by `ReorderGrip` or a
+  `ReorderHandle` (⠿) at their end; a `PillRow` by `reorderable`; a Menu's choices styled
+  `"movable"`, whose order comes back through `moved` and `rearranged(list)`): the owner's model
+  changes a moment after the drop, mid-glide, so `commit()` hands each item's distance still to go
+  to the item now in its place and nothing jumps; no answer in 1.5 s and everything glides back.
+  A PillRow keeps showing `laid` until then (its Repeater rebuilds on every new `choices`), takes
+  the press with a MouseArea (the Flickable drags along the same axis and would steal a handler's),
+  and never writes `chosen` (that dropped the owner's binding: the first pill stayed lit). The
+  dropped row lands on `ARRIVE`; rows of different heights pass `spans`.
+- `NameLine.org`: a Slack Connect company after the name, in tertiary ink, at most half the room.
+- `WindowDialog` (ConfirmDialog is one) sits under menus (z), so a row's
+  Menu opens over it, gives the keyboard back to what had it when it closes, and closes on a press
+  outside after the press.

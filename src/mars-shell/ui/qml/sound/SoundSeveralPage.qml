@@ -42,10 +42,7 @@ Page {
                         Switch {
                             objectName: "sound.several.switch." + choice.index
                             checked: page.picked.indexOf(choice.modelData.name) >= 0
-                            onToggled: on => {
-                                page.toggle(choice.modelData.name, on)
-                                checked = Qt.binding(() => page.picked.indexOf(choice.modelData.name) >= 0)
-                            }
+                            onToggled: on => page.toggle(choice.modelData.name, on)
                         }
                     }
                 }

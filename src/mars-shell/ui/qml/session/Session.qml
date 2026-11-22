@@ -6,11 +6,11 @@ Sheet {
     name: "session"
 
     readonly property var actions: [
-        { name: "Lock", glyph: "\u{F033E}", verb: "session.lock" },
-        { name: "Sleep", glyph: "\u{F0904}", verb: "session.sleep" },
-        { name: "Log out", glyph: "\u{F0343}", verb: "session.logout" },
-        { name: "Restart", glyph: "\u{F0709}", verb: "session.reboot" },
-        { name: "Shut down", glyph: "\u{F0425}", verb: "session.poweroff" }
+        { name: "Lock", glyph: Tokens.glyphLocked, verb: "session.lock" },
+        { name: "Sleep", glyph: Tokens.glyphSleep, verb: "session.sleep" },
+        { name: "Log out", glyph: Tokens.glyphLogout, verb: "session.logout" },
+        { name: "Restart", glyph: Tokens.glyphRestart, verb: "session.reboot" },
+        { name: "Shut down", glyph: Tokens.glyphPower, verb: "session.poweroff" }
     ]
     property int chosen: 0
     property string pickedVerb: ""

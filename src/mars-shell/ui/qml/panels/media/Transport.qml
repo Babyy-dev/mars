@@ -13,7 +13,7 @@ Item {
     signal acted(string cmd)
     signal lyricsToggled()
 
-    readonly property string playGlyph: playing ? "\u{F03E4}" : "\u{F040A}"
+    readonly property string playGlyph: playing ? Tokens.glyphPause : Tokens.glyphPlay
 
     implicitHeight: Math.max(buttons.implicitHeight, toggle.implicitHeight)
 
@@ -39,7 +39,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.mediaControl
             height: Tokens.mediaControl
-            glyph: "\u{F045F}"
+            glyph: Tokens.glyphTrackPrevious
             glyphSize: Tokens.mediaControlGlyph
             enabled: transport.reachable && transport.can.previous === true
             onClicked: transport.skip(-1)
@@ -61,7 +61,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.mediaControl
             height: Tokens.mediaControl
-            glyph: "\u{F0211}"
+            glyph: Tokens.glyphTrackNext
             glyphSize: Tokens.mediaControlGlyph
             enabled: transport.reachable && transport.can.next === true
             onClicked: transport.skip(1)
@@ -76,7 +76,7 @@ Item {
         width: Tokens.mediaToggleWidth
         height: Tokens.mediaToggleHeight
         corner: Tokens.control
-        glyph: "\u{F1022}"
+        glyph: Tokens.glyphLyrics
         glyphSize: Tokens.mediaToggleGlyph
         glyphAlpha: Tokens.mediaToggleGlyphAlpha
         enabled: transport.hasLyrics

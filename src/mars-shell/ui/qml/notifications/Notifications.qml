@@ -6,7 +6,7 @@ Popover {
     name: "notifications"
     end: false
 
-    readonly property int cardWidth: 360
+    readonly property int cardWidth: 380
     readonly property int listMax: 640
 
     readonly property bool dnd: !!state.data.dnd
@@ -70,33 +70,18 @@ Popover {
         drafts: replyDrafts
     }
 
-    Glass {
-        id: glass
-        padded: true
-        width: center.cardWidth + 2 * Tokens.pad + 2
-        height: col.implicitHeight + 2 * Tokens.pad + 2
+    PanelCard {
+        cardWidth: center.cardWidth
 
-        Column {
-            id: col
-            width: center.cardWidth
-
-            Item {
-                width: parent.width
-                height: Math.max(headline.implicitHeight, dndButton.implicitHeight) + 2
-                Txt {
-                    id: headline
-                    x: 10
-                    y: 2
-                    height: parent.height - 2
-                    role: "headline"
-                    text: "Notifications"
-                }
+        Header {
+            first: true
+            role: "headline"
+            text: "Notifications"
+            trail: Component {
                 PillButton {
                     id: dndButton
                     objectName: "notifications.dnd"
-                    x: parent.width - width
-                    y: 2 + (parent.height - 2 - height) / 2
-                    glyph: "\u{F0594}"
+                    glyph: Tokens.glyphMoon
                     text: "Do Not Disturb"
                     active: center.dnd
                     onClicked: center.setDnd(!center.dnd)
@@ -105,101 +90,76 @@ Popover {
                     }
                 }
             }
+        }
 
-            PauseAsk {
-                width: parent.width
-                following: center.inUse
-            }
+        PauseAsk {
+            width: parent.width
+            following: center.inUse
+        }
 
-            ScrollBox {
-                id: list
-                width: parent.width
-                maxHeight: center.listMax
-                visible: center.groups.length > 0
-                Repeater {
-                    model: center.groups
-                    Column {
-                        id: group
-                        required property var modelData
-                        width: list.width
-                        Item {
-                            width: parent.width
-                            height: 14 + 24 + 6
-                            Txt {
-                                x: 10
-                                y: 14
-                                height: 24
-                                width: parent.width - 20 - clearOne.width - 6
-                                role: "header"
-                                elide: Text.ElideRight
-                                text: group.modelData.app
-                            }
+        ScrollBox {
+            id: list
+            width: parent.width
+            maxHeight: center.listMax
+            visible: center.groups.length > 0
+            Repeater {
+                model: center.groups
+                Column {
+                    id: group
+                    required property var modelData
+                    width: list.width
+                    Header {
+                        text: group.modelData.app
+                        trail: Component {
                             Button {
-                                id: clearOne
                                 kind: "plain"
                                 text: "Clear"
-                                x: parent.width - 10 - width
-                                y: 14
-                                height: 24
+                                height: Tokens.headerBox
                                 onClicked: center.clear(group.modelData.key)
                             }
                         }
-                        Repeater {
-                            model: group.modelData.notes
-                            NoteCard {
-                                required property var modelData
-                                required property int index
-                                objectName: "notifications.card." + modelData.id
-                                width: list.width
-                                note: modelData
-                                drafts: replyDrafts
-                                gap: index > 0 ? 6 : 0
-                                onActivate: center.activate(modelData)
-                                onAction: key => center.action(modelData, key)
-                                onCopyCode: center.copyCode(modelData)
-                                onDismiss: center.dismiss(modelData)
-                                onReplied: text => center.reply(modelData, text)
-                            }
+                    }
+                    Repeater {
+                        model: group.modelData.notes
+                        NoteCard {
+                            required property var modelData
+                            required property int index
+                            objectName: "notifications.card." + modelData.id
+                            width: list.width
+                            note: modelData
+                            drafts: replyDrafts
+                            gap: index > 0 ? 6 : 0
+                            onActivate: center.activate(modelData)
+                            onAction: key => center.action(modelData, key)
+                            onCopyCode: center.copyCode(modelData)
+                            onDismiss: center.dismiss(modelData)
+                            onReplied: text => center.reply(modelData, text)
                         }
                     }
                 }
             }
+        }
 
-            Item {
-                visible: center.groups.length > 1
+        Item {
+            visible: center.groups.length > 1
+            width: parent.width
+            height: clearAll.height + 8
+            Button {
+                id: clearAll
+                objectName: "notifications.clearAll"
+                y: 8
+                kind: "plain"
+                filled: true
+                text: "Clear All"
                 width: parent.width
-                height: clearAll.height + 8
-                Button {
-                    id: clearAll
-                    objectName: "notifications.clearAll"
-                    y: 8
-                    kind: "plain"
-                    filled: true
-                    text: "Clear All"
-                    width: parent.width
-                    onClicked: center.clear()
-                }
+                onClicked: center.clear()
             }
+        }
 
-            Column {
-                visible: center.groups.length === 0
-                width: parent.width
-                Glyph {
-                    width: parent.width
-                    topPadding: 36
-                    bottomPadding: 6
-                    text: "\u{F009A}"
-                    font.pixelSize: Tokens.glyphVacant
-                    color: Theme.alpha(Theme.fg, Tokens.quietAlpha)
-                }
-                Txt {
-                    width: parent.width
-                    bottomPadding: 36
-                    horizontalAlignment: Text.AlignHCenter
-                    role: "meta"
-                    text: "No notifications"
-                }
-            }
+        EmptyState {
+            visible: center.groups.length === 0
+            glyph: Tokens.glyphBell
+            text: "No notifications"
         }
     }
 }

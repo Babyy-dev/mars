@@ -78,18 +78,9 @@ Glass {
         Fade {
             current: !card.hasTrack
             width: parent.width
-            Column {
+            EmptyState {
                 id: empty
-                width: parent.width
-                topPadding: Tokens.pad
-                bottomPadding: Tokens.mediaBottomPad
-
-                Txt {
-                    width: parent.width
-                    role: "empty"
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "Nothing playing"
-                }
+                text: "Nothing playing"
             }
         }
 

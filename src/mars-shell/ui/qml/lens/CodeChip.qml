@@ -28,7 +28,7 @@ Appear {
         Row {
             spacing: 8
             leftPadding: chip.leadPad - chip.inset
-            Glyph { text: "\u{F0432}"; anchors.verticalCenter: parent.verticalCenter }
+            Glyph { text: Tokens.glyphQr; anchors.verticalCenter: parent.verticalCenter }
             Txt {
                 id: content
                 anchors.verticalCenter: parent.verticalCenter
@@ -40,13 +40,13 @@ Appear {
             Button {
                 visible: chip.code.link
                 rounded: true
-                glyph: "\u{F059F}"
+                glyph: Tokens.glyphEarth
                 text: "Open"
                 onClicked: chip.lens.act("open:" + chip.code.text)
             }
             Button {
                 rounded: true
-                glyph: "\u{F018F}"
+                glyph: Tokens.glyphCopy
                 text: "Copy"
                 onClicked: chip.lens.act("copy:" + chip.code.text)
             }

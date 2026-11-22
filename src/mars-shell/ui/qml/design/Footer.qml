@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 Txt {
-    x: 10
-    width: (parent ? parent.width : 200) - 20
-    topPadding: 6
+    property string tone: "note"
+    property int inset: Tokens.rowInset
+    x: inset
+    width: (parent ? parent.width : 200) - 2 * inset
+    topPadding: Tokens.footerAbove
     wrapMode: Text.Wrap
-    size: Tokens.secondary
-    color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+    role: tone === "error" ? "error" : "sub"
 }

@@ -157,11 +157,7 @@ PanelCard {
             hotspot.cancelEdits()
             return true
         }
-        if (pages.current !== "main") {
-            back()
-            return true
-        }
-        return false
+        return pages.stepBack()
     }
 
     Binding {

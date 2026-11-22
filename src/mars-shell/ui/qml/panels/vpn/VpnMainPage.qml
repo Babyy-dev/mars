@@ -6,10 +6,6 @@ Page {
     required property Vpn panel
     name: "main"
 
-    readonly property string glyphOff: "\u{F0499}"
-    readonly property string glyphWait: "\u{F0780}"
-    readonly property string glyphEarth: "\u{F059F}"
-
     Column {
         width: parent.width
         Group {
@@ -18,7 +14,7 @@ Page {
                 size: "tall"
                 title: "VPN"
                 titleStrong: true
-                lead: page.panel.busy === "" ? page.glyphOff : page.panel.connecting ? page.glyphWait : (page.panel.s.badge ?? page.glyphOff)
+                lead: page.panel.busy === "" ? Tokens.glyphVpnOff : page.panel.connecting ? Tokens.glyphWaiting : (page.panel.s.badge ?? Tokens.glyphVpnOff)
                 leadClass: page.panel.busy === null && page.panel.s.badge_on ? "badge on"
                          : page.panel.busy === null && page.panel.s.badge_alert ? "badge alert" : "badge"
                 sub: page.panel.error !== "" ? page.panel.error : page.panel.connecting ? "Connecting…" : page.panel.busy === "" ? "Disconnecting…" : (page.panel.s.line ?? "")
@@ -30,10 +26,7 @@ Page {
                         objectName: "vpn.power"
                         checked: (!!page.panel.s.power || page.panel.connecting) && page.panel.busy !== ""
                         enabled: page.panel.busy === null && !!page.panel.s.power_sensitive
-                        onToggled: on => {
-                            page.panel.power(on)
-                            checked = Qt.binding(() => (!!page.panel.s.power || page.panel.connecting) && page.panel.busy !== "")
-                        }
+                        act: (on, done) => page.panel.power(on, done)
                     }
                 }
             }
@@ -46,7 +39,7 @@ Page {
             SettingsRow {
                 objectName: "vpn.server"
                 title: page.panel.s.server ? page.panel.s.server.title : ""
-                lead: page.panel.s.server ? page.panel.s.server.glyph : page.glyphEarth
+                lead: page.panel.s.server ? page.panel.s.server.glyph : Tokens.glyphEarth
                 leadClass: "flag"
                 value: page.panel.s.server ? page.panel.s.server.value : ""
                 chevron: true
@@ -64,10 +57,7 @@ Page {
                         objectName: "vpn.killswitch"
                         checked: page.panel.ksBusy ? page.panel.ksWant : !!page.panel.s.killswitch
                         enabled: !page.panel.ksBusy
-                        onToggled: on => {
-                            page.panel.killswitch(on)
-                            checked = Qt.binding(() => page.panel.ksBusy ? page.panel.ksWant : !!page.panel.s.killswitch)
-                        }
+                        act: (on, done) => page.panel.killswitch(on, done)
                     }
                 }
             }

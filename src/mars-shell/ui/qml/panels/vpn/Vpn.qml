@@ -26,32 +26,49 @@ Popover {
                 then(ok, r)
         }
     }
-    function act(busyAs: var, verb: string, args: var): void {
-        if (busy !== null)
+    function act(busyAs: var, verb: string, args: var, then: var): void {
+        if (busy !== null) {
+            if (then)
+                then(false, {})
             return
+        }
         busy = busyAs
         error = ""
-        Core.call(verb, args, reply(verb, () => vpn.busy = null))
+        Core.call(verb, args, reply(verb, (ok, r) => {
+            vpn.busy = null
+            if (then)
+                then(ok, r)
+        }))
     }
-    function power(on: bool): void {
-        if (busy !== null || on === !!s.power)
+    function power(on: bool, then: var): void {
+        if (busy !== null || on === !!s.power) {
+            if (then)
+                then(false, {})
             return
+        }
         if (!on)
-            act("", "vpn.down", {})
+            act("", "vpn.down", {}, then)
         else
-            act(s.here ?? "", "vpn.up", s.here ? { place: s.here } : {})
+            act(s.here ?? "", "vpn.up", s.here ? { place: s.here } : {}, then)
     }
     function pick(key: string): void {
         go("main")
         act(key, "vpn.pick", { place: key })
     }
-    function killswitch(on: bool): void {
-        if (ksBusy || on === !!s.killswitch)
+    function killswitch(on: bool, then: var): void {
+        if (ksBusy || on === !!s.killswitch) {
+            if (then)
+                then(false, {})
             return
+        }
         ksBusy = true
         ksWant = on
         error = ""
-        Core.call("vpn.killswitch", { on: on }, reply("killswitch", () => vpn.ksBusy = false))
+        Core.call("vpn.killswitch", { on: on }, reply("killswitch", (ok, r) => {
+            vpn.ksBusy = false
+            if (then)
+                then(ok, r)
+        }))
     }
     function aside(verb: string, args: var): void {
         close()
@@ -71,10 +88,8 @@ Popover {
             return
         if (pages.current === "places" && placesPage.clearQuery()) {
             event.accepted = true
-        } else if (pages.current !== "main") {
-            go("main")
-            event.accepted = true
-        }
+        } else
+            event.accepted = pages.stepBack()
     }
 
     Timer { id: errorTimer; interval: Tokens.panelErrorMs; onTriggered: vpn.error = "" }

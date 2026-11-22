@@ -233,9 +233,8 @@ DarkStage {
             anchors.fill: parent
             source: stage.video && stage.oursOn ? stage.call.video_out : ""
             mirror: !stage.call.sharing
-            offWords: stage.call.camera_note === "off" ? "Camera key off" : stage.call.camera_note === "silent" ? "No picture" : "Camera off"
-            tip: stage.call.camera_note === "off" ? "Your camera is switched off with Fn+F11: it comes on with the key"
-                 : stage.call.camera_note === "silent" ? "Your camera isn't giving a picture" : ""
+            offWords: stage.card.cameraNote?.words ?? "Camera off"
+            tip: stage.card.cameraNote?.tip ?? ""
         }
     }
     CallActions {
@@ -248,6 +247,7 @@ DarkStage {
     CallLine {
         id: lineWords
         call: stage.call
+        cameraNote: stage.card.cameraNote
         now: stage.card.now
         service: stage.call.service_name ?? ""
     }

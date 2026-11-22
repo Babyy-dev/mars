@@ -1,0 +1,15 @@
+pragma ComponentBehavior: Bound
+pragma Singleton
+import QtQuick
+
+QtObject {
+    function step(event: var): int {
+        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        const k = event.key
+        if (k === Qt.Key_Down || k === Qt.Key_Tab || (ctrl && (k === Qt.Key_J || k === Qt.Key_N)))
+            return 1
+        if (k === Qt.Key_Up || k === Qt.Key_Backtab || (ctrl && (k === Qt.Key_K || k === Qt.Key_P)))
+            return -1
+        return 0
+    }
+}

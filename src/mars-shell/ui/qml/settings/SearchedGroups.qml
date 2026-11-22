@@ -1,16 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-FocusScope {
+SettingsPage {
     id: searched
 
     required property string emptyText
     required property Component row
     property var groups: []
-    property string error
     readonly property RowAccordion accordion: rowAccordion
-    readonly property real contentWidth: Math.min(width - 2 * Tokens.settingsPaneX, Tokens.settingsContentMax)
-    readonly property real inset: Math.round((width - contentWidth) / 2)
     readonly property list<string> words: query.text.toLowerCase().split(/\s+/).filter(word => word !== "")
     readonly property int firstShownGroup: groups.findIndex(group => shows(group))
 
@@ -29,13 +26,12 @@ FocusScope {
 
     RowAccordion {
         id: rowAccordion
-        box: list
+        box: searched.scroller
     }
 
-    Field {
+    head: Field {
         id: query
         x: searched.inset
-        y: Tokens.settingsPaneX
         width: searched.contentWidth
         kind: "search"
         placeholder: "Search"
@@ -46,54 +42,32 @@ FocusScope {
             }
         }
     }
-    Txt {
-        id: failure
-        x: searched.inset + Tokens.pad
-        y: query.y + query.height
-        width: searched.contentWidth - 2 * Tokens.pad
-        topPadding: Tokens.pad
-        visible: text !== ""
-        role: "error"
-        wrapMode: Text.Wrap
-        text: searched.error
-    }
-    FadeEdges {
-        y: failure.y + (failure.visible ? failure.implicitHeight : 0)
-        width: searched.width
-        height: searched.height - y
-        fade: Tokens.groupGap
-        ScrollBox {
-            id: list
-            anchors.fill: parent
-            maxHeight: height
 
-            Gap { height: Tokens.groupGap }
-            EmptyState {
-                visible: searched.groups.length > 0 && searched.firstShownGroup < 0
-                glyph: Tokens.glyphSearch
-                text: searched.emptyText
+    Gap { height: Tokens.groupGap }
+    EmptyState {
+        visible: searched.groups.length > 0 && searched.firstShownGroup < 0
+        glyph: Tokens.glyphSearch
+        text: searched.emptyText
+    }
+    Repeater {
+        model: searched.groups
+        Column {
+            id: group
+            required property var modelData
+            required property int index
+            x: searched.inset
+            width: searched.contentWidth
+            visible: searched.shows(modelData)
+            Header {
+                text: group.modelData.name
+                first: group.index === searched.firstShownGroup
+                above: Tokens.groupGap
             }
             Repeater {
-                model: searched.groups
-                Column {
-                    id: group
-                    required property var modelData
-                    required property int index
-                    x: searched.inset
-                    width: searched.contentWidth
-                    visible: searched.shows(modelData)
-                    Header {
-                        text: group.modelData.name
-                        first: group.index === searched.firstShownGroup
-                        above: Tokens.groupGap
-                    }
-                    Repeater {
-                        model: group.modelData.items
-                        delegate: searched.row
-                    }
-                }
+                model: group.modelData.items
+                delegate: searched.row
             }
-            Gap { height: Tokens.settingsPaneBottom + Tokens.saveBarRoom }
         }
     }
+    Gap { height: Tokens.settingsPaneBottom + Tokens.saveBarRoom }
 }

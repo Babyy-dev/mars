@@ -13,8 +13,7 @@ SearchedGroups {
     function readBindings(): void {
         if (!coreConnected)
             return
-        Core.call("hypr.bindings", {}, (ok, reply) => {
-            page.error = ok ? "" : reply.msg ?? reply.code ?? ""
+        run("hypr.bindings", {}, (ok, reply) => {
             if (ok)
                 page.groups = reply.groups.map(group => ({
                     name: group.name,

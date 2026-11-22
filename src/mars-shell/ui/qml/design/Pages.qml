@@ -38,6 +38,12 @@ Item {
         return name === current || name === _from
     }
 
+    function stepBack(): bool {
+        if (current === "main")
+            return false
+        back()
+        return true
+    }
     function go(name: string, forward: var): void {
         if (name === current)
             return

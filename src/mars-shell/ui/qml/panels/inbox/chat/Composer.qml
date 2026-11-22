@@ -156,7 +156,7 @@ FocusScope {
         typing.sent()
         Core.call("inbox.schedule", chatView.args(placed(sent)), (ok, answer) => {
             if (ok) {
-                composing.say(`Scheduled for ${Qt.formatDateTime(new Date(at * 1000), "ddd d MMM, HH:mm")}`)
+                composing.say(`Scheduled for ${Format.dateTime(new Date(at * 1000))}`)
                 return
             }
             Core.logged("inbox: schedule")(false, answer)

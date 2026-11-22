@@ -37,6 +37,12 @@ QtObject {
     readonly property int pad: 10
     readonly property int menuPad: 6
     readonly property int cardPad: 16
+    readonly property int cardFrame: 2 * (pad + 1)
+    readonly property int rowInset: 10
+    readonly property int headerAbove: 14
+    readonly property int headerBelow: 6
+    readonly property int headerBox: 24
+    readonly property int footerAbove: 6
     readonly property int inner: 14
     readonly property int control: 10
     readonly property int small: 6
@@ -191,7 +197,6 @@ QtObject {
     readonly property int clawdHero: 20
     readonly property int clawdCompact: 18
     readonly property int clawdVacant: 24
-    readonly property int vacantHeight: 120
     readonly property real clawdHeadroom: 1.1
     readonly property int copiedMs: 1400
     readonly property int confirmAgainMs: 3000
@@ -203,6 +208,8 @@ QtObject {
     readonly property int appPageTop: 4
     readonly property int appPageBottom: 24
     readonly property int emptyAbove: 48
+    readonly property int emptyInline: 16
+    readonly property string glyphError: "\u{F0026}"
     readonly property int historyLines: 2
     readonly property int maskedLength: 12
     readonly property int hotspotNameMax: 32
@@ -418,7 +425,6 @@ QtObject {
     readonly property string glyphKeyboard: "\u{F030C}"
     readonly property string glyphTerminal: "\u{F018D}"
     readonly property string glyphCopy: "\u{F018F}"
-    readonly property string glyphCopied: "\u{F012C}"
     readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphGame: "\u{F0297}"
     readonly property string glyphWindows: "\u{F05B2}"
@@ -702,6 +708,113 @@ QtObject {
     readonly property real deviceHoleAlpha: 0.85
     readonly property real foldBentAlpha: 0.32
     readonly property int deviceLabelPad: 6
+    readonly property int devicePictureWidth: 72
+    readonly property int devicePictureHeight: 46
+    readonly property real deviceAspect: 9 / 19.5
+    readonly property real deviceMarkCorner: 3.5
+    readonly property real deviceMarkLine: 1.5
+    readonly property real deviceMarkAlpha: 0.8
+    readonly property int deviceHeadGap: 12
+    readonly property int deviceLineGap: 3
+    readonly property int deviceSectionGap: 26
+    readonly property int deviceDropRoom: 6
+    readonly property int deviceFactsAbove: 4
+    readonly property int factGlyph: 16
+    readonly property int factPadY: 5
+    readonly property int factBarWidth: 120
+    readonly property int factBarGap: 5
+    readonly property real outOfReachAlpha: 0.55
+    readonly property int warmGap: 3
+    readonly property real dropTint: 0.10
+    readonly property real dropTintHot: 0.20
+    readonly property real dropEdgeAlpha: 0.55
+    readonly property real dropEdge: 1.5
+    readonly property int dropPillPadX: 12
+    readonly property int dropPillPadY: 6
+    readonly property int deviceTileGlyph: 20
+    readonly property int batteryMarkWidth: 20
+    readonly property int batteryMarkHeight: 11
+    readonly property int batteryMarkNub: 2
+    readonly property int batteryFillLeast: 3
+    readonly property int batteryBolt: 9
+    readonly property real stackedFront: 0.7
+    readonly property real stackedGap: 1.5
+    readonly property int progressRingLine: 2
+    readonly property int barRing: 21
+    readonly property real ringedShrink: 0.78
+    readonly property real finishedPop: 0.72
+    readonly property int transferBar: 3
+    readonly property string glyphTablet: "\u{F04F6}"
+    readonly property string glyphTabletOutline: "\u{F04F7}"
+    readonly property string glyphCable: "\u{F0553}"
+    readonly property string glyphSameNetwork: "\u{F05A9}"
+    readonly property string glyphDirectLink: "\u{F0339}"
+    readonly property string glyphStorage: "\u{F02CA}"
+    readonly property string glyphThermometer: "\u{F050F}"
+    readonly property string glyphLastSeen: "\u{F0150}"
+    readonly property string glyphExtend: "\u{F0379}"
+    readonly property string glyphBolt: "\u{F140B}"
+    readonly property string glyphFile: "\u{F0214}"
+    readonly property string glyphMusic: "\u{F075A}"
+    readonly property string glyphQr: "\u{F0432}"
+    readonly property string glyphEarth: "\u{F059F}"
+    readonly property string glyphLanguage: "\u{F113D}"
+    readonly property string glyphTranslate: "\u{F05CA}"
+    readonly property string glyphSettings: "\u{F0493}"
+    readonly property string glyphProfileSaver: "\u{F032A}"
+    readonly property string glyphPower: "\u{F0425}"
+    readonly property string glyphProfileFast: "\u{F04C5}"
+    readonly property string glyphWifi: "\u{F0928}"
+    readonly property string glyphBluetooth: "\u{F00AF}"
+    readonly property string glyphLens: "\u{F0977}"
+    readonly property string glyphSave: "\u{F0193}"
+    readonly property string glyphBarLogo: "\u{E70F}"
+    readonly property string glyphCpu: "\u{F035B}"
+    readonly property string glyphRecord: "\u{F044A}"
+    readonly property string glyphInfo: "\u{F02FD}"
+    readonly property string glyphBlock: "\u{F00B2}"
+    readonly property string glyphLeave: "\u{F0206}"
+    readonly property string glyphDisappearing: "\u{F13AB}"
+    readonly property string glyphLink: "\u{F0337}"
+    readonly property string glyphGoogle: "\u{F02AD}"
+    readonly property string glyphCalendar: "\u{F00F1}"
+    readonly property string glyphMoon: "\u{F0594}"
+    readonly property string glyphRecent: "\u{F0109}"
+    readonly property string glyphEmoji: "\u{F0570}"
+    readonly property string glyphLogout: "\u{F0343}"
+    readonly property string glyphSleep: "\u{F0904}"
+    readonly property string glyphRestart: "\u{F0709}"
+    readonly property string glyphAudio: "\u{F0387}"
+    readonly property string glyphContact: "\u{F0004}"
+    readonly property string glyphPdf: "\u{F0226}"
+    readonly property string glyphSheet: "\u{F021B}"
+    readonly property string glyphSlides: "\u{F0227}"
+    readonly property string glyphSticker: "\u{F0785}"
+    readonly property string glyphLocation: "\u{F034E}"
+    readonly property string glyphDeleted: "\u{F073A}"
+    readonly property string glyphHidden: "\u{F0209}"
+    readonly property string glyphDocument: "\u{F0219}"
+    readonly property string glyphZip: "\u{F05C4}"
+    readonly property string glyphPoll: "\u{F0756}"
+    readonly property string glyphDelivered: "\u{F012D}"
+    readonly property string glyphBranch: "\u{F062C}"
+    readonly property string glyphExtensions: "\u{F0431}"
+    readonly property string glyphCursor: "\u{F01C0}"
+    readonly property string glyphUpdated: "\u{F04E6}"
+    readonly property string glyphSoundMute: "\u{F0581}"
+    readonly property string glyphBrightness: "\u{F00DE}"
+    readonly property string glyphTouchpadOff: "\u{F0933}"
+    readonly property string glyphSkipNext: "\u{F04AD}"
+    readonly property string glyphSkipPrevious: "\u{F04AE}"
+    readonly property string glyphClipboard: "\u{F0A38}"
+    readonly property string glyphFolder: "\u{F024B}"
+    readonly property string glyphTrackPrevious: "\u{F045F}"
+    readonly property string glyphTrackNext: "\u{F0211}"
+    readonly property string glyphLyrics: "\u{F1022}"
+    readonly property string glyphHotspot: "\u{F0003}"
+    readonly property string glyphVpnOff: "\u{F0499}"
+    readonly property string glyphWaiting: "\u{F0780}"
+    readonly property string glyphRefresh: "\u{F0450}"
     readonly property real barStripAlpha: 0.78
     readonly property int barStripLeast: 3
     readonly property int barStripGrab: 14
@@ -737,6 +850,14 @@ QtObject {
         if (cap.endsWith(" drag"))
             return glyphMouse
         return keycapGlyphs[cap] ?? ""
+    }
+
+    function batteryTone(low: bool, critical: bool): color {
+        return critical ? Theme.red : low ? Theme.yellow : Theme.fg
+    }
+
+    function linkGlyph(link: string): string {
+        return ({ cable: glyphCable, wifi: glyphSameNetwork, wifi_direct: glyphDirectLink })[link] ?? ""
     }
 
     function springy(feel: point): point {

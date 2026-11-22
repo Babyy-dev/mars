@@ -6,12 +6,17 @@ Nudge {
 
     property bool shown: true
     property bool busy: false
-    property string tip: "Play"
+    property bool playing: false
+    property bool onBubble: false
+    property int diameter: 22
+    property string tip: playing ? "Pause" : "Play"
     signal clicked()
 
-    readonly property int diameter: 22
-    readonly property int glyphPx: 14
+    readonly property real glyphShare: 0.64
+    readonly property int glyphPx: Math.round(diameter * glyphShare)
     readonly property real popFrom: 0.72
+    readonly property real restFill: Tokens.fill + (onBubble ? Tokens.hover : 0)
+    readonly property real restGlyph: onBubble ? 1 : Tokens.buttonGlyphAlpha
 
     function play(): void {
         mark.pop(popFrom)
@@ -37,9 +42,9 @@ Nudge {
         width: button.width
         height: button.height
         radius: width / 2
-        color: tap.pressed ? Theme.alpha(Theme.fg, Tokens.fill + Tokens.selected)
-             : hover.hovered ? Theme.alpha(Theme.fg, Tokens.fill + Tokens.hover)
-             : Theme.alpha(Theme.fg, Tokens.fill)
+        color: tap.pressed ? Theme.alpha(Theme.fg, button.restFill + Tokens.selected)
+             : hover.hovered ? Theme.alpha(Theme.fg, button.restFill + Tokens.hover)
+             : Theme.alpha(Theme.fg, button.restFill)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
         Nudge {
@@ -52,9 +57,9 @@ Nudge {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 visible: !waiting.shown
-                text: Tokens.glyphPlay
+                text: button.playing ? Tokens.glyphPause : Tokens.glyphPlay
                 font.pixelSize: button.glyphPx
-                color: Theme.alpha(Theme.fg, hover.hovered || tap.pressed ? 1 : Tokens.buttonGlyphAlpha)
+                color: Theme.alpha(Theme.fg, hover.hovered || tap.pressed ? 1 : button.restGlyph)
                 Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
             }
             Spinner {

@@ -33,8 +33,8 @@ Column {
                 size: "tall"
                 indent: true
                 title: modelData.used ? (modelData.device || "") : "Not used yet"
-                lead: modelData.used ? guests.hotspot.deviceGlyph(modelData.device) : guests.hotspot.glyphQr
-                sub: modelData.sub ?? ""
+                lead: modelData.used ? guests.hotspot.deviceGlyph(modelData.device) : Tokens.glyphQr
+                sub: modelData.joined_at ? Format.joined(modelData.joined_at) : (modelData.sub ?? "")
                 subNum: true
                 tip: modelData.used ? "" : "Show its QR code"
                 clickable: !modelData.used

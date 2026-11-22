@@ -27,12 +27,11 @@ Item {
         on: !volume.muted
         onClicked: volume.muteClicked()
     }
-    Slider {
+    RowSlider {
         objectName: volume.objectName + ".slider"
         x: Tokens.textIndent
         width: valueText.x - Tokens.markGap - x
         anchors.verticalCenter: parent.verticalCenter
-        padTop: 0
         from: 0; to: volume.loudest; step: 0.02
         value: Math.min(volume.loudest, volume.amount)
         opacity: volume.muted ? volume.mutedOpacity : 1

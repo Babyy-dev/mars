@@ -5,6 +5,8 @@ Item {
     id: sw
 
     property bool checked: false
+    property bool holdFlip: false
+    property var act: null
     signal toggled(bool on)
 
     implicitWidth: 2 * (Tokens.switchKnob + 2 * knobInset)
@@ -18,15 +20,34 @@ Item {
     readonly property real pos: slide.value
     readonly property real squish: press.value * Tokens.switchSquish
     property bool dragging: false
-    onCheckedChanged: if (!dragging) slide.target = checked ? 1 : 0
+    readonly property bool lit: slide.target >= 0.5
+    property bool awaiting: false
+    property int flipId: 0
+    onCheckedChanged: {
+        awaiting = false
+        if (!dragging)
+            slide.target = checked ? 1 : 0
+    }
     Component.onCompleted: slide.jump(checked ? 1 : 0)
 
+    function snapBack(): void {
+        awaiting = false
+        if (!dragging)
+            slide.target = checked ? 1 : 0
+    }
     function flip(on: bool): void {
         slide.target = on ? 1 : 0
         if (on === checked)
             return
-        checked = on
         toggled(on)
+        if (!act || holdFlip)
+            return
+        awaiting = true
+        const mine = ++flipId
+        act(on, (ok, reply) => {
+            if (!ok && mine === sw.flipId && sw.awaiting)
+                sw.snapBack()
+        })
     }
 
     Spring { id: slide; feel: Tokens.springy(Feels.snap) }
@@ -35,7 +56,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: sw.checked ? Theme.accent : Theme.alpha(Theme.fg, Tokens.switchOffAlpha)
+        color: sw.lit ? Theme.accent : Theme.alpha(Theme.fg, Tokens.switchOffAlpha)
         Behavior on color { ColorAnimation { duration: Tokens.switchColorMs; easing.type: Easing.OutQuad } }
     }
 
@@ -83,12 +104,12 @@ Item {
                 sw.dragging = false
                 sw.flip(sw.pos >= 0.5)
             } else {
-                sw.flip(!sw.checked)
+                sw.flip(!sw.lit)
             }
         }
         onCanceled: {
             sw.dragging = false
-            slide.target = sw.checked ? 1 : 0
+            sw.snapBack()
         }
     }
 }

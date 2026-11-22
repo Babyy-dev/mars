@@ -6,7 +6,7 @@ Column {
     required property HotspotPage hotspot
     width: parent.width
 
-    Header { visible: devices.hotspot.isOn && Array.isArray(devices.hotspot.hs.clients); text: "Devices" }
+    Header { visible: devices.hotspot.isOn && devices.hotspot.listOf(devices.hotspot.hs.clients) !== null; text: "Devices" }
     Group {
         width: parent.width
         visible: devices.hotspot.clients.length > 0
@@ -19,7 +19,7 @@ Column {
                 indent: true
                 title: modelData.name || (modelData.mac ?? "").toUpperCase()
                 lead: devices.hotspot.deviceGlyph(modelData.name)
-                sub: modelData.sub ?? ""
+                sub: [`↓ ${Format.bytes(modelData.down ?? 0)}  ↑ ${Format.bytes(modelData.up ?? 0)}`, modelData.ip ?? ""].filter(part => part !== "").join(" · ")
                 subNum: true
                 tip: modelData.tooltip ?? ""
                 trail: Component {
@@ -34,7 +34,7 @@ Column {
             }
         }
     }
-    Footer { visible: devices.hotspot.isOn && Array.isArray(devices.hotspot.hs.clients) && devices.hotspot.clients.length === 0; text: "No devices connected" }
+    EmptyState { visible: devices.hotspot.isOn && devices.hotspot.listOf(devices.hotspot.hs.clients) !== null && devices.hotspot.clients.length === 0; text: "No devices connected" }
 
     Header { visible: devices.hotspot.blocked.length > 0; text: "Blocked" }
     Group {

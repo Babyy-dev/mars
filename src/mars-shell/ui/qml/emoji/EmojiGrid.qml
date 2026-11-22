@@ -80,13 +80,10 @@ Item {
         }
     }
     ScrollIndicator { flickable: list }
-    Txt {
+    EmptyState {
         visible: emojiGrid.panel.flat.length === 0
         anchors.centerIn: parent
-        width: parent.width
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
-        role: "empty"
+        tone: emojiGrid.panel.unreadable ? "error" : "empty"
         text: emojiGrid.panel.emptyText
     }
     ToneStrip {

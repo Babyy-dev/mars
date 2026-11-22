@@ -12,16 +12,23 @@ Nudge {
     property bool sinks: false
     property int glyphSize: Tokens.glyph
     property string tip
+    property string blocked
+    readonly property bool usable: blocked === ""
+    readonly property string shownTip: usable ? tip : blocked
     signal clicked()
 
-    pressed: sinks && tap.pressed
+    pressed: sinks && usable && tap.pressed
+    opacity: usable ? 1 : Tokens.disabledAlpha
+    layer.enabled: !usable
     activeFocusOnTab: true
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             event.accepted = true
-            tile.clicked()
+            if (tile.usable)
+                tile.clicked()
         }
     }
+    onActiveFocusChanged: if (!usable) activeFocus ? Tip.hover(tile, blocked) : Tip.leave(tile)
     readonly property real minSide: 64
     readonly property real padX: 10
     implicitWidth: Math.max(minSide, col.implicitWidth + 2 * padX)
@@ -32,7 +39,7 @@ Nudge {
         width: tile.width
         height: tile.height
         radius: Tokens.inner
-        color: Theme.alpha(Theme.fg, Tokens.hover * (hover.hovered ? 2 : 1))
+        color: Theme.alpha(Theme.fg, Tokens.hover * (hover.hovered && tile.usable ? 2 : 1))
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
         Rectangle {
@@ -64,10 +71,10 @@ Nudge {
         }
         HoverHandler {
             id: hover
-            cursorShape: Qt.PointingHandCursor
-            onHoveredChanged: if (tile.tip !== "") hovered ? Tip.hover(tile, tile.tip) : Tip.leave(tile)
+            cursorShape: tile.usable ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onHoveredChanged: if (tile.shownTip !== "") hovered ? Tip.hover(tile, tile.shownTip) : Tip.leave(tile)
         }
-        TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: tile.clicked() }
+        TapHandler { id: tap; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: if (tile.usable) tile.clicked() }
     }
 
     FocusRing {

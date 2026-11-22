@@ -1,22 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Item {
+SettingsPage {
     id: page
 
-    readonly property real contentWidth: Math.min(width - 2 * Tokens.settingsPaneX, Tokens.settingsContentMax)
-    readonly property real inset: Math.round((width - contentWidth) / 2)
     readonly property var catalog: catalogTopic.data
     readonly property var fonts: fontsTopic.data
-    property string error
 
     function act(verb: string, args: var, group: FontGroup): void {
-        error = ""
-        Core.call(verb, args, (ok, reply) => {
-            group.settled()
-            if (!ok)
-                page.error = reply.msg ?? reply.code ?? ""
-        })
+        run(verb, args, () => group.settled())
     }
 
     Topic { id: catalogTopic; name: "fonts.catalog" }
@@ -33,8 +25,8 @@ Item {
         readonly property string appliedId: applied.id ?? ""
         readonly property string shownId: picking !== "" ? picking : appliedId
         readonly property bool elsewhereBusy: page.fonts.busy === kind && picking === "" && !choosing
-        readonly property real viewTop: list.flick.contentY - y
-        readonly property real viewBottom: list.flick.contentY + list.flick.height - y
+        readonly property real viewTop: page.scroller.flick.contentY - y
+        readonly property real viewBottom: page.scroller.flick.contentY + page.scroller.flick.height - y
         property string picking
         property bool choosing: false
 
@@ -91,42 +83,19 @@ Item {
         }
     }
 
-    Txt {
-        id: failure
-        x: page.inset + Tokens.pad
-        y: Tokens.settingsPaneX
-        width: page.contentWidth - 2 * Tokens.pad
-        visible: text !== ""
-        role: "error"
-        wrapMode: Text.Wrap
-        text: page.error
+    Header { x: page.inset; width: page.contentWidth; text: "Text"; first: true; busy: textGroup.elsewhereBusy }
+    FontGroup {
+        id: textGroup
+        kind: "text"
+        sample: "Lunch moved to 12:30, so meet me by the window."
+        fileFace: Tokens.fontText
     }
-    FadeEdges {
-        y: page.error !== "" ? failure.y + failure.implicitHeight : 0
-        width: page.width
-        height: page.height - y
-        fade: Tokens.groupGap
-        ScrollBox {
-            id: list
-            anchors.fill: parent
-            maxHeight: height
-
-            Gap { height: Tokens.settingsPaneX }
-            Header { x: page.inset; width: page.contentWidth; text: "Text"; first: true; busy: textGroup.elsewhereBusy }
-            FontGroup {
-                id: textGroup
-                kind: "text"
-                sample: "Lunch moved to 12:30, so meet me by the window."
-                fileFace: Tokens.fontText
-            }
-            Header { x: page.inset; width: page.contentWidth; text: "Code"; above: Tokens.groupGap; busy: codeGroup.elsewhereBusy }
-            FontGroup {
-                id: codeGroup
-                kind: "code"
-                sample: "\u{E0A0} main  if (count >= 10) return items[0];"
-                fileFace: Tokens.fontMono
-            }
-            Gap { height: Tokens.settingsPaneBottom }
-        }
+    Header { x: page.inset; width: page.contentWidth; text: "Code"; above: Tokens.groupGap; busy: codeGroup.elsewhereBusy }
+    FontGroup {
+        id: codeGroup
+        kind: "code"
+        sample: "\u{E0A0} main  if (count >= 10) return items[0];"
+        fileFace: Tokens.fontMono
     }
+    Gap { height: Tokens.settingsPaneBottom }
 }

@@ -34,7 +34,7 @@ AppWindow {
             ["cleanup", "Clean up corrections and lists", "“No, six” fixes what came before; a 2.3 GB model, loaded only when needed"],
             ["learn", "Learn from your fixes", "A misheard word you fix right after dictating is written your way from then on"]]]]
     readonly property var lowerChoices: [["speakers", "On speakers"], ["always", "Always"], ["never", "Never"]]
-    readonly property var unloadChoices: [[5, "5 min"], [30, "30 min"], [120, "2 hours"], [0, "Never"]]
+    readonly property var unloadChoices: [5, 30, 120].map(minutes => [minutes, Format.duration(minutes * 60)]).concat([[0, "Never"]])
 
     readonly property var settings: settingsTopic.data
     readonly property var history: historyTopic.list
@@ -48,10 +48,14 @@ AppWindow {
     Topic { id: wordsTopic; name: win.shown ? "dictate.words" : "" }
     Topic { id: snippetsTopic; name: win.shown ? "dictate.snippets" : "" }
 
-    function cmd(verb: string, args: var): void {
-        Core.call(verb, args, Core.logged(`dictation: ${verb}`))
+    function cmd(verb: string, args: var, then: var): void {
+        Core.call(verb, args, (ok, r) => {
+            Core.logged(`dictation: ${verb}`)(ok, r)
+            if (then)
+                then(ok, r)
+        })
     }
-    function setSetting(key: string, value: var): void { cmd("dictate.setting", { key: key, value: value }) }
+    function setSetting(key: string, value: var, then: var): void { cmd("dictate.setting", { key: key, value: value }, then) }
     function clearHistory(): void {
         if (!confirming) {
             confirming = true
@@ -80,10 +84,7 @@ AppWindow {
             Switch {
                 checked: !!win.settings[switchRow.key]
                 enabled: win.settings[switchRow.key] !== undefined
-                onToggled: on => {
-                    win.setSetting(switchRow.key, on)
-                    checked = Qt.binding(() => !!win.settings[switchRow.key])
-                }
+                act: (on, done) => win.setSetting(switchRow.key, on, done)
             }
         }
     }
@@ -189,7 +190,7 @@ AppWindow {
                     }
                 }
             }
-            Footer { visible: win.words.length === 0; text: "None yet" }
+            EmptyState { visible: win.words.length === 0; text: "None yet" }
         }
 
         WindowPage {
@@ -214,7 +215,7 @@ AppWindow {
                     }
                 }
             }
-            Footer { visible: win.snippets.length === 0; text: "None yet" }
+            EmptyState { visible: win.snippets.length === 0; text: "None yet" }
         }
 
         WindowPage {

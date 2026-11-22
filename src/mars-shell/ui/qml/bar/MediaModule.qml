@@ -50,7 +50,7 @@ Reveal {
             height: parent.height
             Glyph {
                 height: parent.height
-                text: "\u{F075A}"
+                text: Tokens.glyphMusic
                 color: Theme.fg
                 font.pixelSize: Tokens.secondary
                 rightPadding: Tokens.controlGap

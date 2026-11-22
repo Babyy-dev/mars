@@ -94,7 +94,7 @@ Page {
             }
             Footer {
                 visible: page.message !== ""
-                color: page.failed ? Theme.red : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+                tone: page.failed ? "error" : "note"
                 text: page.message
             }
             Header { text: "WPS" }

@@ -13,7 +13,6 @@ Popover {
     readonly property string googleSettings: "https://calendar.google.com/calendar/r/settings"
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July",
                                        "August", "September", "October", "November", "December"]
-    readonly property var dayNames: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
     readonly property var summary: info.data
     readonly property var eventRows: events.list
@@ -42,14 +41,7 @@ Popover {
             out.push(iso(new Date(y, m - 1, 1 - back + i)))
         return out
     }
-    function dayTitle(s: string): string {
-        const delta = Math.round((parse(s) - parse(today)) / 86400000)
-        if (delta === 0) return "Today"
-        if (delta === 1) return "Tomorrow"
-        if (delta === -1) return "Yesterday"
-        const d = parse(s)
-        return `${dayNames[d.getDay()]} ${d.getDate()} ${monthNames[d.getMonth()]}`
-    }
+    function dayTitle(s: string): string { return Format.day(parse(s)) }
 
     function showMonth(y: int, m: int, dir: int): void {
         year = y
@@ -172,10 +164,8 @@ Popover {
     }
     onKeyPressed: event => {
         if (pages.current !== "main") {
-            if (event.key === Qt.Key_Escape) {
-                pages.go("main")
-                event.accepted = true
-            }
+            if (event.key === Qt.Key_Escape)
+                event.accepted = pages.stepBack()
             return
         }
         const step = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -7, [Qt.Key_Down]: 7 }[event.key]
@@ -215,14 +205,13 @@ Popover {
     }
     onEventRowsChanged: fillMarks()
 
-    Glass {
-        padded: true
-        width: cal.cardWidth
-        height: pages.implicitHeight + 2 * Tokens.pad + 2
+    PanelCard {
+        id: card
+        cardWidth: cal.cardWidth
 
         Pages {
             id: pages
-            width: cal.cardWidth - 2 * Tokens.pad - 2
+            width: card.contentWidth
             backLabel: "Calendar"
             onBack: go("main")
 

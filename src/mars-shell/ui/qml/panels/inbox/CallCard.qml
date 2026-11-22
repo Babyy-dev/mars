@@ -15,6 +15,11 @@ LayerSurface {
     readonly property bool active: call.state === "active"
     readonly property bool moving: !!call.video && ["active", "connecting", "calling"].indexOf(call.state) >= 0
     readonly property bool bar: collapsed && !moving
+    readonly property var cameraNotes: ({
+        off: { words: "Camera key off", line: "camera switched off (Fn+F11)", tip: "Your camera is switched off with Fn+F11: it comes on with the key" },
+        silent: { words: "No picture", line: "your camera isn't giving a picture", tip: "Your camera isn't giving a picture" }
+    })
+    readonly property var cameraNote: cameraNotes[call.camera_note] ?? null
     property bool holding: false
     property bool collapsed: false
     property real chosenWidth: 0

@@ -39,8 +39,8 @@ Item {
     readonly property list<real> sidebar: [16, 12, 18, 10]
     readonly property list<real> article: [0.9, 0.7, 0.8, 0.5]
     readonly property list<real> entries: [18, 14, 20, 12, 16]
-    readonly property string folderGlyph: "\u{F024B}"
-    readonly property string lockGlyph: "\u{F033E}"
+    readonly property string folderGlyph: Tokens.glyphFolder
+    readonly property string lockGlyph: Tokens.glyphLocked
 
     function ink(name: string): color {
         return name === "purple" ? Theme.purple : name === "teal" ? Theme.teal : name === "accent" ? Theme.accent

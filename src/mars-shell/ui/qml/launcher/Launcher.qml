@@ -91,7 +91,6 @@ Popover {
     }
 
     function key(event: var): void {
-        const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         const alt = (event.modifiers & Qt.AltModifier) !== 0
         const k = event.key
         if (k === Qt.Key_Alt) {
@@ -102,10 +101,8 @@ Popover {
             const n = k - Qt.Key_1
             if (n < rows.length)
                 activate(n, false)
-        } else if (k === Qt.Key_Down || k === Qt.Key_Tab || (ctrl && (k === Qt.Key_J || k === Qt.Key_N))) {
-            move(1)
-        } else if (k === Qt.Key_Up || k === Qt.Key_Backtab || (ctrl && (k === Qt.Key_K || k === Qt.Key_P))) {
-            move(-1)
+        } else if (ListKeys.step(event) !== 0) {
+            move(ListKeys.step(event))
         } else if (k === Qt.Key_Return || k === Qt.Key_Enter) {
             activate(sel, (event.modifiers & Qt.ShiftModifier) !== 0)
         } else {
@@ -141,87 +138,80 @@ Popover {
         blankGen = gen
     }
 
-    Glass {
-        padded: true
-        width: launcher.cardWidth
-        height: col.implicitHeight + 2 * Tokens.pad + 2
+    PanelCard {
+        cardWidth: launcher.cardWidth
 
-        Column {
-            id: col
-            width: launcher.cardWidth - 2 * Tokens.pad - 2
+        Field {
+            id: search
+            objectName: "launcher.search"
+            width: parent.width
+            kind: "hero"
+            placeholder: "Search apps, windows, or the web"
+            onEdited: t => launcher.ask(t)
+            onKeyPressed: event => launcher.key(event)
+            onKeyReleased: event => launcher.keyUp(event)
+        }
 
-            Field {
-                id: search
-                objectName: "launcher.search"
-                width: parent.width
-                kind: "hero"
-                placeholder: "Search apps, windows, or the web"
-                onEdited: t => launcher.ask(t)
-                onKeyPressed: event => launcher.key(event)
-                onKeyReleased: event => launcher.keyUp(event)
-            }
+        Grow {
+            id: grow
+            width: parent.width
+            open: launcher.rows.length > 0
 
-            Grow {
-                id: grow
-                width: parent.width
-                open: launcher.rows.length > 0
+            Column {
+                id: list
+                width: grow.width
 
-                Column {
-                    id: list
-                    width: grow.width
+                Divider { above: 0 }
 
-                    Divider { above: 0 }
+                Repeater {
+                    model: launcher.rows
+                    ListRow {
+                        id: item
+                        required property var modelData
+                        required property int index
+                        objectName: "launcher.row." + index
+                        selected: index === launcher.sel
+                        onClicked: launcher.activate(index, false)
 
-                    Repeater {
-                        model: launcher.rows
-                        ListRow {
-                            id: item
-                            required property var modelData
-                            required property int index
-                            objectName: "launcher.row." + index
-                            selected: index === launcher.sel
-                            onClicked: launcher.activate(index, false)
+                        Item {
+                            width: parent.width
+                            height: Math.max(launcher.icon, texts.implicitHeight)
 
-                            Item {
-                                width: parent.width
-                                height: Math.max(launcher.icon, texts.implicitHeight)
-
-                                Lead {
-                                    id: lead
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    lead: item.modelData.lead
-                                    size: launcher.icon
-                                }
-                                Column {
-                                    id: texts
-                                    x: launcher.icon + 12
-                                    width: caption.x - 12 - x
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    Txt {
-                                        width: parent.width
-                                        role: item.modelData.prose ? "" : "title"
-                                        text: launcher.armedTitles[item.modelData.id] ?? (launcher.armedIds.indexOf(item.modelData.id) >= 0 ? item.modelData.confirm : item.modelData.title)
-                                        elide: Text.ElideRight
-                                        wrapMode: item.modelData.prose ? Text.Wrap : Text.NoWrap
-                                        maximumLineCount: item.modelData.prose ? launcher.proseLines : 1
-                                    }
-                                    Txt {
-                                        width: parent.width
-                                        visible: !!item.modelData.sub
-                                        role: "meta"
-                                        text: item.modelData.sub ?? ""
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
-                                    }
+                            Lead {
+                                id: lead
+                                anchors.verticalCenter: parent.verticalCenter
+                                lead: item.modelData.lead
+                                size: launcher.icon
+                            }
+                            Column {
+                                id: texts
+                                x: launcher.icon + 12
+                                width: caption.x - 12 - x
+                                anchors.verticalCenter: parent.verticalCenter
+                                Txt {
+                                    width: parent.width
+                                    role: item.modelData.prose ? "" : "title"
+                                    text: launcher.armedTitles[item.modelData.id] ?? (launcher.armedIds.indexOf(item.modelData.id) >= 0 ? item.modelData.confirm : item.modelData.title)
+                                    elide: Text.ElideRight
+                                    wrapMode: item.modelData.prose ? Text.Wrap : Text.NoWrap
+                                    maximumLineCount: item.modelData.prose ? launcher.proseLines : 1
                                 }
                                 Txt {
-                                    id: caption
-                                    x: parent.width - width
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    role: "caption"
-                                    num: true
-                                    text: launcher.altHeld && item.index < launcher.picks ? `Alt+${item.index + 1}` : item.modelData.caption
+                                    width: parent.width
+                                    visible: !!item.modelData.sub
+                                    role: "meta"
+                                    text: item.modelData.sub ?? ""
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 1
                                 }
+                            }
+                            Txt {
+                                id: caption
+                                x: parent.width - width
+                                anchors.verticalCenter: parent.verticalCenter
+                                role: "caption"
+                                num: true
+                                text: launcher.altHeld && item.index < launcher.picks ? `Alt+${item.index + 1}` : item.modelData.caption
                             }
                         }
                     }

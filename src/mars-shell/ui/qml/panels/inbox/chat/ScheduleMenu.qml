@@ -20,7 +20,7 @@ Item {
         return days === 0 ? week : days
     }
     function choice(words: string, day: date): var {
-        return [[Tokens.glyphSchedule, words, Qt.formatTime(day, "HH:mm")], () => schedule.then(day.getTime() / 1000)]
+        return [[Tokens.glyphSchedule, words, Format.timeOfDay(day)], () => schedule.then(day.getTime() / 1000)]
     }
     function ask(under: Item, heading: string, verb: string, picked: var): void {
         then = picked

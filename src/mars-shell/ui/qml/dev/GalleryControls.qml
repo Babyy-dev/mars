@@ -42,7 +42,7 @@ Glass {
             spacing: 8
             Button { id: connectButton; kind: "primary"; text: "Connect"; onClicked: Shell.log("button: connect") }
             Button { kind: "primary"; text: "Join"; enabled: false }
-            Button { kind: "icon"; glyph: "\u{F0493}" }
+            Button { kind: "icon"; glyph: Tokens.glyphSettings }
             Button { id: forget; text: "Forget"; onClicked: Shell.log("button: forget") }
             Button { text: "Cancel"; filled: true }
         }
@@ -52,7 +52,7 @@ Glass {
             width: parent.width
             property string mode: "balanced"
             Repeater {
-                model: [["\u{F032A}", "Saver", "saver"], ["\u{F0425}", "Balanced", "balanced"], ["\u{F04C5}", "Fast", "fast"]]
+                model: [[Tokens.glyphProfileSaver, "Saver", "saver"], [Tokens.glyphPower, "Balanced", "balanced"], [Tokens.glyphProfileFast, "Fast", "fast"]]
                 delegate: Tile {
                     required property var modelData
                     Component.onCompleted: if (modelData[2] === "saver") controls.saverTile = this
@@ -78,8 +78,8 @@ Glass {
         }
         Row {
             spacing: 12
-            Switch { id: sw1; checked: true; onToggled: on => Shell.log(`switch: ${on}`) }
-            Switch { id: sw2; checked: false; onToggled: on => Shell.log(`switch 2: ${on}`) }
+            Switch { id: sw1; checked: true; onToggled: on => { checked = on; Shell.log(`switch: ${on}`) } }
+            Switch { id: sw2; checked: false; onToggled: on => { checked = on; Shell.log(`switch 2: ${on}`) } }
             Switch { checked: true; enabled: false }
         }
         Group {

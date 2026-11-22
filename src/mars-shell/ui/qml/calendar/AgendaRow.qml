@@ -30,7 +30,7 @@ SettingsRow {
         Button {
             objectName: "calendar.cancel." + ar.item.key
             kind: "icon"
-            glyph: "\u{F0156}"
+            glyph: Tokens.glyphClose
             onClicked: ar.calendar.cancelTimer(ar.item.key)
         }
     }

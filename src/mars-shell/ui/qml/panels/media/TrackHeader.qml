@@ -51,7 +51,7 @@ Row {
             Glyph {
                 anchors.centerIn: parent
                 visible: picture.status !== Image.Ready
-                text: "\u{F075A}"
+                text: Tokens.glyphMusic
                 font.pixelSize: Tokens.glyphVacant
                 color: Theme.alpha(Theme.fg, Tokens.quietAlpha)
             }

@@ -22,8 +22,8 @@ Menu {
     readonly property bool paused: (me.paused_line ?? "") !== ""
     readonly property var clearChoices: (keptLine !== "" ? [{ key: "kept", name: keptLine }] : [])
         .concat((me.clear_after ?? []).map(pill => ({ key: pill.name, name: pill.name, seconds: pill.seconds, ends: pill.ends ?? "" })))
-    readonly property var pauseChoices: [{ name: "30 min", minutes: 30 }, { name: "1 h", minutes: 60 }, { name: "2 h", minutes: 120 },
-        { name: "Until tomorrow" }]
+    readonly property var pauseChoices: [30, 60, 120].map(minutes => ({ name: Format.duration(minutes * 60), minutes: minutes })).concat([
+        { name: "Until tomorrow" }])
     readonly property var statusRows: (me.choices ?? []).map(choice => [[choice.emoji, choice.text, choice.clear, choice.emoji_file ?? ""],
         () => meMenu.setStatus(choice.emoji, choice.text, { seconds: choice.seconds, ends: choice.ends ?? "" }), "emoji"])
     readonly property var everywhereRow: ["Set for all workspaces", () => meMenu.everywhere = !meMenu.everywhere,

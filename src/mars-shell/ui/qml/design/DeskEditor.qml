@@ -82,7 +82,7 @@ Item {
         Column {
             y: 8
             Repeater {
-                model: ["\u{F0214}", "\u{F0349}", "\u{F062C}", "\u{F040A}", "\u{F0431}"]
+                model: [Tokens.glyphFile, Tokens.glyphSearch, Tokens.glyphBranch, Tokens.glyphPlay, Tokens.glyphExtensions]
                 Item {
                     id: activityIcon
                     required property string modelData

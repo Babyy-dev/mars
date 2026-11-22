@@ -19,7 +19,7 @@ Page {
                     objectName: "wifi.saved." + modelData.name
                     size: "tall"
                     title: modelData.name
-                    sub: modelData.sub ?? ""
+                    sub: [Format.joined(modelData.joined_at), modelData.sub].filter(Boolean).join(" · ")
                     chevron: true
                     clickable: true
                     onClicked: page.panel.openDetails(modelData.id, "saved")

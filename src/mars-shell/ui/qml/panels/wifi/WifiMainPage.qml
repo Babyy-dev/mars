@@ -5,8 +5,6 @@ Page {
     id: page
     required property WifiCard panel
     name: "main"
-
-    readonly property string glyphRefresh: "\u{F0450}"
     readonly property alias list: list
 
     Column {
@@ -25,7 +23,7 @@ Page {
                         objectName: "wifi.power"
                         checked: !!page.panel.s["switch"]
                         enabled: !!page.panel.s.switchable
-                        onToggled: on => Core.call("wifi.power", { on: on }, page.panel.reply("power", () => checked = Qt.binding(() => !!page.panel.s["switch"])))
+                        act: (on, done) => Core.call("wifi.power", { on: on }, page.panel.reply("power", done))
                     }
                 }
             }
@@ -69,7 +67,7 @@ Page {
                 Button {
                     objectName: "wifi.rescan"
                     kind: "icon"
-                    glyph: page.glyphRefresh
+                    glyph: Tokens.glyphRefresh
                     onClicked: Core.call("wifi.scan", {}, page.panel.reply("scan"))
                     HoverHandler { onHoveredChanged: hovered ? Tip.hover(parent, "Scan again") : Tip.leave(parent) }
                 }
@@ -100,9 +98,8 @@ Page {
                     NetworkRow { required property var modelData; panel: page.panel; net: modelData }
                 }
             }
-            Footer {
+            EmptyState {
                 visible: page.panel.nets.length === 0
-                bottomPadding: Tokens.subLeadGap
                 text: page.panel.s.list_empty ?? ""
             }
         }
@@ -143,7 +140,7 @@ Page {
 
         Footer {
             visible: page.panel.error !== "" || !!page.panel.s.error
-            color: Theme.red
+            tone: "error"
             text: page.panel.error !== "" ? page.panel.error : (page.panel.s.error ?? "")
         }
     }

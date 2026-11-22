@@ -20,7 +20,7 @@ Page {
                     Switch {
                         objectName: "vpn.auto"
                         checked: !!page.panel.s.auto
-                        onToggled: on => Core.call("vpn.auto", { on: on }, page.panel.reply("auto", () => checked = Qt.binding(() => !!page.panel.s.auto)))
+                        act: (on, done) => Core.call("vpn.auto", { on: on }, page.panel.reply("auto", done))
                     }
                 }
             }

@@ -9,6 +9,8 @@ MediaShot {
 
     readonly property string kind: message.kind ?? ""
     readonly property bool gif: !!message.gif
+    readonly property string videoBadge: [message.video_seconds ? Format.clock(message.video_seconds) : "",
+                                          message.video_size ? Format.bytes(message.video_size) : ""].filter(part => part !== "").join(" · ")
     readonly property bool moves: gif || !!message.animated || animatedFile
 
     source: kind === "video" ? message.poster ?? "" : message.media ?? ""
@@ -17,7 +19,7 @@ MediaShot {
     sticker: kind === "sticker"
     playMark: kind === "video" && !gif
     moving: moves && chatView.moving && chatView.halfInSight(picture, chatView.sight)
-    badge: gif ? (moving ? "" : "GIF") : kind === "video" ? message.video_badge ?? "" : ""
+    badge: gif ? (moving ? "" : "GIF") : kind === "video" ? videoBadge : ""
     progress: message.progress ?? ""
     clickable: kind !== "sticker"
     onClicked: chatView.view(message.id)

@@ -135,8 +135,12 @@ Popover {
     function setEffect(path: string, value: var): void {
         Core.send("audio.effects.set", { device: tuned, path: path, value: value })
     }
-    function editEffects(verb: string, args: var): void {
-        Core.call(verb, Object.assign({ device: tuned }, args), Core.logged(`sound: ${verb}`))
+    function editEffects(verb: string, args: var, then: var): void {
+        Core.call(verb, Object.assign({ device: tuned }, args), (ok, r) => {
+            Core.logged(`sound: ${verb}`)(ok, r)
+            if (then)
+                then(ok, r)
+        })
     }
 
     onOpening: words => {
@@ -145,10 +149,8 @@ Popover {
         pages.jump("main")
     }
     onKeyPressed: event => {
-        if (event.key !== Qt.Key_Escape || trail.length < 2)
-            return
-        back()
-        event.accepted = true
+        if (event.key === Qt.Key_Escape)
+            event.accepted = pages.stepBack()
     }
 
     Topic { id: audio; name: "audio" }

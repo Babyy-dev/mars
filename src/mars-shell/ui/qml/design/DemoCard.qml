@@ -21,8 +21,8 @@ Appear {
     readonly property var listRows: [[48, 30], [62, 24], [40, 34], [54, 20]]
     readonly property list<real> lensLines: [70, 54, 62, 38]
     readonly property list<string> emoji: ["😀", "😂", "😍", "👍", "🔥", "🎉", "🙏", "😭", "🤔", "😎", "❤️", "✨", "👀", "🥳", "😴", "🚀", "🍕", "🌙"]
-    readonly property list<string> powerGlyphs: ["\u{F033E}", "\u{F0904}", "\u{F0709}", "\u{F0425}"]
-    readonly property var headers: ({ notifications: "\u{F009A}", clipboard: "\u{F0A38}", dictation: "\u{F036C}" })
+    readonly property list<string> powerGlyphs: [Tokens.glyphLocked, Tokens.glyphSleep, Tokens.glyphRestart, Tokens.glyphPower]
+    readonly property var headers: ({ notifications: Tokens.glyphBell, clipboard: Tokens.glyphClipboard, dictation: Tokens.glyphMic })
     readonly property size size: sizes[lastKind] ?? Qt.size(0, 0)
     property string lastKind
 

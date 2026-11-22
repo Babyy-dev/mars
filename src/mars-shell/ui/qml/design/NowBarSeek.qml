@@ -19,13 +19,6 @@ Item {
     readonly property int timeSize: 16
     readonly property real timeAlpha: 0.7
 
-    function clockText(seconds: real): string {
-        const s = Math.max(0, Math.floor(seconds))
-        const two = n => String(n).padStart(2, "0")
-        const hours = Math.floor(s / 3600)
-        return hours > 0 ? `${hours}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`
-    }
-
     Item {
         x: seekRow.inset
         y: seekRow.lineAt - bar.lineY
@@ -60,7 +53,7 @@ Item {
             y: seekRow.lineAt + seekRow.timesBelow
             width: seekRow.width / 2
             horizontalAlignment: modelData ? Text.AlignRight : Text.AlignLeft
-            text: modelData ? (seekRow.length > 0 ? "-" + seekRow.clockText(seekRow.length - bar.shown) : "") : seekRow.clockText(bar.shown)
+            text: modelData ? (seekRow.length > 0 ? "-" + Format.clock(seekRow.length - bar.shown) : "") : Format.clock(bar.shown)
             color: Qt.rgba(1, 1, 1, seekRow.timeAlpha)
             font.family: Tokens.fontText
             font.pixelSize: seekRow.timeSize

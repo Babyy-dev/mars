@@ -10,12 +10,8 @@ Item {
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     readonly property real duration: player.duration
     readonly property real share: duration > 0 ? player.position / duration : 0
-    readonly property string remaining: clock(playing || player.position > 0 ? duration - player.position : duration)
+    readonly property string remaining: Format.clock((playing || player.position > 0 ? duration - player.position : duration) / 1000)
 
-    function clock(ms: real): string {
-        const seconds = Math.max(0, Math.floor(ms / 1000))
-        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
-    }
     function toggle(message: var): void {
         if (messageId === message.id) {
             playing ? player.pause() : player.play()

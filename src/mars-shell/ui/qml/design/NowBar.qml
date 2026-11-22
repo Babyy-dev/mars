@@ -217,7 +217,7 @@ Item {
             Text {
                 x: bar.lyricsButton.x - width / 2
                 y: bar.lyricsButton.y - height / 2
-                text: "\u{F1022}"
+                text: Tokens.glyphLyrics
                 color: "white"
                 opacity: ["none", "missing"].includes(bar.lyrics.state ?? "") ? 0.3 : bar.lerp(0.7, 1, bar.flipped)
                 font.family: Tokens.fontGlyph
@@ -242,21 +242,21 @@ Item {
 
         NowBarControl {
             id: previous
-            glyph: "\u{F045F}"
+            glyph: Tokens.glyphTrackPrevious
             inPill: Qt.point(bar.cx - 77, bar.pillRect.y + 98)
             inCard: Qt.point(bar.cx - 150, bar.height - bar.controlsBottom)
             open: bar.t
         }
         NowBarControl {
             id: play
-            glyph: bar.playing ? "\u{F03E4}" : "\u{F040A}"
+            glyph: bar.playing ? Tokens.glyphPause : Tokens.glyphPlay
             inPill: Qt.point(bar.cx + 45, bar.pillRect.y + 98)
             inCard: Qt.point(bar.cx, bar.height - bar.controlsBottom)
             open: bar.t
         }
         NowBarControl {
             id: next
-            glyph: "\u{F0211}"
+            glyph: Tokens.glyphTrackNext
             inPill: Qt.point(bar.cx + 166, bar.pillRect.y + 98)
             inCard: Qt.point(bar.cx + 150, bar.height - bar.controlsBottom)
             open: bar.t

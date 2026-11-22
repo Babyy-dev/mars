@@ -123,14 +123,9 @@ Item {
         visible: waiting.shown
         spinning: waiting.shown
     }
-    Txt {
+    EmptyState {
         visible: !page.loading && page.rows.length === 0 && page.failed === ""
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: search.y + search.height + Tokens.inboxVacancyAbove
-        width: page.width - 2 * Tokens.cardPad
-        role: "sub"
+        y: search.y + search.height
         text: search.text.trim() !== "" ? `No channels match “${search.text.trim()}”.` : "No channels to join."
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
     }
 }

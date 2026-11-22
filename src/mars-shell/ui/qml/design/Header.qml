@@ -4,35 +4,39 @@ import QtQuick
 Item {
     id: header
     property string text
+    property string role: "header"
     property bool first: false
     property bool busy: false
-    property int above: 14
+    property int above: Tokens.headerAbove
+    property int inset: Tokens.rowInset
     property Component trail: null
     readonly property bool boxed: busy || trail !== null
+    readonly property real rowHeight: Math.max(boxed ? Tokens.headerBox : 0, label.implicitHeight, trailer.height)
     width: parent ? parent.width : implicitWidth
-    implicitHeight: (first ? 0 : above) + Math.max(boxed ? 24 : 0, label.implicitHeight) + 6
+    implicitHeight: (first ? 0 : above) + rowHeight + Tokens.headerBelow
     Txt {
         id: label
-        x: 10
+        x: header.inset
         y: header.first ? 0 : header.above
-        height: Math.max(header.boxed ? 24 : 0, implicitHeight)
+        width: Math.max(0, header.width - 2 * header.inset - (header.boxed ? trailer.width + Tokens.headerBelow : 0))
+        height: header.rowHeight
+        elide: Text.ElideRight
+        role: header.role
         text: header.text
-        size: Tokens.secondary
-        font.weight: Font.DemiBold
-        color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
     }
     Loader {
+        id: trailer
         sourceComponent: header.trail
         active: header.trail !== null
         anchors.right: parent.right
-        anchors.rightMargin: 10
+        anchors.rightMargin: header.inset
         y: label.y + (label.height - height) / 2
     }
     Spinner {
         visible: header.busy
         spinning: header.busy
         anchors.right: parent.right
-        anchors.rightMargin: 10 + 5
+        anchors.rightMargin: header.inset + 5
         y: label.y + (label.height - height) / 2
     }
 }

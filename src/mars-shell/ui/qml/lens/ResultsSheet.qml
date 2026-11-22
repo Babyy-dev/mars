@@ -28,12 +28,12 @@ Appear {
     property int shownId: -1
     property bool shownReading: false
     readonly property var actions: [
-        { name: "lens", glyph: "\u{F0977}", text: "Lens", key: "L" },
-        { name: "search", glyph: "\u{F0349}", text: "Search", key: "S" },
-        { name: "copy", glyph: "\u{F018F}", text: "Copy text", key: "⏎" },
-        { name: "translate", glyph: "\u{F05CA}", text: "Translate", key: "T" },
-        { name: "image", glyph: "\u{F02E9}", text: "Copy image", key: "I" },
-        { name: "save", glyph: "\u{F0193}", text: "Save", key: "Ctrl S" }
+        { name: "lens", glyph: Tokens.glyphLens, text: "Lens", key: "L" },
+        { name: "search", glyph: Tokens.glyphSearch, text: "Search", key: "S" },
+        { name: "copy", glyph: Tokens.glyphCopy, text: "Copy text", key: "⏎" },
+        { name: "translate", glyph: Tokens.glyphTranslate, text: "Translate", key: "T" },
+        { name: "image", glyph: Tokens.glyphImage, text: "Copy image", key: "I" },
+        { name: "save", glyph: Tokens.glyphSave, text: "Save", key: "Ctrl S" }
     ]
 
     function follow(): void {
@@ -112,7 +112,7 @@ Appear {
                     Badge {
                         anchors.verticalCenter: parent.verticalCenter
                         side: sheet.searchSide
-                        glyph: "\u{F0349}"
+                        glyph: Tokens.glyphSearch
                         clickable: true
                         tip: "Search (Enter in the field)"
                         onClicked: sheet.lens.sheetQuery(queryField.text.trim())

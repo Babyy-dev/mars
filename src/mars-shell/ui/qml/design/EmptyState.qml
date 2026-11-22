@@ -5,14 +5,33 @@ Column {
     id: empty
     property string glyph
     property string text
+    property string tone: "empty"
+    property Component picture: null
+    readonly property bool failed: tone === "error"
+    readonly property string shownGlyph: glyph !== "" ? glyph : failed ? Tokens.glyphError : ""
+    readonly property bool pictured: glyph !== "" || picture !== null
     width: parent ? parent.width : implicitWidth
+    topPadding: pictured ? Tokens.emptyAbove : Tokens.emptyInline
+    bottomPadding: pictured ? Tokens.emptyAbove : Tokens.emptyInline
+    spacing: Tokens.controlGap
     Glyph {
+        visible: empty.picture === null && empty.shownGlyph !== ""
         anchors.horizontalCenter: parent.horizontalCenter
-        topPadding: Tokens.emptyAbove
-        bottomPadding: Tokens.controlGap
-        text: empty.glyph
+        text: empty.shownGlyph
         font.pixelSize: Tokens.glyphVacant
-        color: Theme.alpha(Theme.fg, Tokens.quietAlpha)
+        color: Theme.alpha(empty.failed ? Theme.red : Theme.fg, Tokens.quietAlpha)
     }
-    Txt { anchors.horizontalCenter: parent.horizontalCenter; horizontalAlignment: Text.AlignHCenter; role: "meta"; text: empty.text }
+    Loader {
+        sourceComponent: empty.picture
+        active: empty.picture !== null
+        anchors.horizontalCenter: parent.horizontalCenter
+    }
+    Txt {
+        width: parent.width - 2 * Tokens.rowInset
+        anchors.horizontalCenter: parent.horizontalCenter
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        role: empty.failed ? "error" : "meta"
+        text: empty.text
+    }
 }

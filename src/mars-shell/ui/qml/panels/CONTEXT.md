@@ -34,3 +34,7 @@ The Python under `src/mars-legacy/mars_shell/panels/{wifi,vpn,claude,dictate}` i
 - Wi-Fi: `Wifi` is the popover (opening, closing, Escape); `WifiCard` holds the state, the
   pages and their actions, so the Settings preview shows the same card. `following` gates its
   topics as `inUse` did.
+
+## Devices (mars-link)
+
+The Devices panel, its bar icon and the drag-to-send shelf: `devices/CONTEXT.md`.

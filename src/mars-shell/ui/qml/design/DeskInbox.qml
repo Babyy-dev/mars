@@ -235,7 +235,7 @@ Item {
                 height: 34
                 radius: 17
                 color: Theme.fg
-                DeskText { anchors.centerIn: parent; font.family: Tokens.fontGlyph; font.pixelSize: 15; color: Theme.bg; text: "\u{F036C}" }
+                DeskText { anchors.centerIn: parent; font.family: Tokens.fontGlyph; font.pixelSize: 15; color: Theme.bg; text: Tokens.glyphMic }
             }
         }
     }

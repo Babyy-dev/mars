@@ -74,7 +74,7 @@ Column {
             }
             Txt {
                 num: true
-                text: `Recording ${Math.floor(strips.composer.recordedSeconds / 60)}:${String(strips.composer.recordedSeconds % 60).padStart(2, "0")}`
+                text: `Recording ${Format.clock(strips.composer.recordedSeconds)}`
             }
         }
     }

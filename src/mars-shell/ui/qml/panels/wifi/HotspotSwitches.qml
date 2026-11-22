@@ -9,7 +9,7 @@ Group {
         size: "tall"
         title: "Personal Hotspot"
         titleStrong: true
-        lead: switches.hotspot.glyphHotspot
+        lead: Tokens.glyphHotspot
         leadClass: switches.hotspot.isOn ? "badge on" : "badge"
         sub: switches.hotspot.sub()
         subNum: true
@@ -19,10 +19,7 @@ Group {
                 objectName: "wifi.hotspot.power"
                 id: hsSwitch
                 checked: switches.hotspot.asked !== "" ? switches.hotspot.asked === "start" : switches.hotspot.running
-                onToggled: on => {
-                    switches.hotspot.power(on)
-                    hsSwitch.checked = Qt.binding(() => switches.hotspot.asked !== "" ? switches.hotspot.asked === "start" : switches.hotspot.running)
-                }
+                act: (on, done) => switches.hotspot.power(on, done)
             }
         }
     }
@@ -32,7 +29,7 @@ Group {
         trail: Component {
             Switch {
                 checked: !!switches.hotspot.hs.vpn
-                onToggled: on => switches.hotspot.set({ vpn: on }, null)
+                act: (on, done) => switches.hotspot.set({ vpn: on }, null, done)
             }
         }
     }
@@ -42,7 +39,7 @@ Group {
         trail: Component {
             Switch {
                 checked: !!switches.hotspot.hs.approve
-                onToggled: on => switches.hotspot.set({ approve: on }, null)
+                act: (on, done) => switches.hotspot.set({ approve: on }, null, done)
             }
         }
     }

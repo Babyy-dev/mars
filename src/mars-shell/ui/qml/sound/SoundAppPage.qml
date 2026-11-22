@@ -77,7 +77,7 @@ Page {
                 onMoved: v => Core.send("audio.balance", { node: page.panel.appNode, balance: v })
             }
         }
-        Footer {
+        EmptyState {
             visible: page.app === null
             text: "This app stopped playing."
         }

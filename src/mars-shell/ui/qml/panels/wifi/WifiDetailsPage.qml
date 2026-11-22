@@ -39,12 +39,12 @@ Page {
                     Switch {
                         objectName: "wifi.detail.auto"
                         checked: page.panel.detailKnown ? !!page.panel.detailKnown.auto : false
-                        onToggled: on => Core.call("wifi.autojoin", { known: page.panel.detailKnown.id, on: on }, page.panel.reply("autojoin", () => checked = Qt.binding(() => page.panel.detailKnown ? !!page.panel.detailKnown.auto : false)))
+                        act: (on, done) => Core.call("wifi.autojoin", { known: page.panel.detailKnown.id, on: on }, page.panel.reply("autojoin", done))
                     }
                 }
             }
             SettingsRow { title: "Security"; visible: !page.panel.detailJoined; value: page.panel.detailKnown ? page.panel.detailKnown.kind : "" }
-            SettingsRow { title: "Last Joined"; visible: !page.panel.detailJoined; value: page.panel.detailKnown ? page.panel.detailKnown.last : "" }
+            SettingsRow { title: "Last Joined"; visible: !page.panel.detailJoined; value: page.panel.detailKnown ? Format.lastJoined(page.panel.detailKnown.joined_at) : "" }
         }
 
         Gap {}

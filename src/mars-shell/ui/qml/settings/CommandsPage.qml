@@ -13,8 +13,7 @@ SearchedGroups {
     function readCommands(): void {
         if (!coreConnected)
             return
-        Core.call("settings.commands", {}, (ok, reply) => {
-            page.error = ok ? "" : reply.msg ?? reply.code ?? ""
+        run("settings.commands", {}, (ok, reply) => {
             if (ok)
                 page.groups = reply.groups.map(group => ({
                     name: group.name,

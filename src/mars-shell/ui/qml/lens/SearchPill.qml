@@ -33,7 +33,7 @@ Appear {
                     id: lead
                     x: bottomPill.fieldStart
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "\u{F0349}"
+                    text: Tokens.glyphSearch
                 }
                 Field {
                     id: search
@@ -52,7 +52,7 @@ Appear {
                 objectName: "lens.textMode"
                 anchors.verticalCenter: parent.verticalCenter
                 side: bottomPill.badgeSide
-                glyph: "\u{F113D}"
+                glyph: Tokens.glyphLanguage
                 clickable: true
                 on: bottomPill.lens.mode === "text"
                 tip: bottomPill.lens.screenError !== "" ? bottomPill.lens.screenError : "Select text (Tab)"
@@ -62,7 +62,7 @@ Appear {
                 objectName: "lens.translateScreen"
                 anchors.verticalCenter: parent.verticalCenter
                 side: bottomPill.badgeSide
-                glyph: "\u{F05CA}"
+                glyph: Tokens.glyphTranslate
                 clickable: true
                 on: bottomPill.lens.overlayOn
                 tip: "Translate the screen in place"

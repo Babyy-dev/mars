@@ -287,7 +287,7 @@ Item {
             height: parent.height
             width: Tokens.glyph + Tokens.markGap
             leftPadding: Tokens.markGap
-            text: "\u{F012C}"
+            text: Tokens.glyphCheck
             color: Theme.accent
             font.pixelSize: row.tickSize
         }

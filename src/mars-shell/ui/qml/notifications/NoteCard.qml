@@ -76,7 +76,7 @@ Swipe {
                     id: bell
                     visible: !picture.visible && !appIcon.visible
                     width: 40
-                    text: "\u{F009A}"
+                    text: Tokens.glyphBell
                     font.pixelSize: 22
                     color: Theme.alpha(Theme.fg, 0.5)
                 }
@@ -103,14 +103,14 @@ Swipe {
                         anchors.right: parent.right
                         role: "caption"
                         num: true
-                        text: card.note ? card.note.time : ""
+                        text: card.note ? Format.since(card.note.ts) : ""
                         opacity: hover.hovered ? 0 : 1
                         Behavior on opacity { NumberAnimation { duration: Tokens.stateMs } }
                     }
                     Button {
                         objectName: "note.close"
                         kind: "icon"
-                        glyph: "\u{F0156}"
+                        glyph: Tokens.glyphClose
                         anchors.right: parent.right
                         anchors.rightMargin: -6
                         anchors.verticalCenter: parent.verticalCenter
