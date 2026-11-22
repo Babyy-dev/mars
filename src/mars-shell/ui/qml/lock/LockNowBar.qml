@@ -30,7 +30,7 @@ Loader {
             lyrics: feed.lyricsTopic.data
             levels: feed.wave.value ?? []
             position: feed.clock.position
-            canSeek: feed.clock.known && feed.nowTopic.data.seekable === true && (feed.nowTopic.data.can ?? {}).seek === true
+            canSeek: feed.clock.canSeek
             onActed: cmd => Core.call("media.control", { cmd: cmd }, Core.logged("lock: " + cmd))
             onScrubbed: seconds => feed.clock.scrub(seconds)
             onReleased: seconds => feed.clock.seekTo(seconds, true)

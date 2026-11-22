@@ -13,6 +13,7 @@ QtObject {
     readonly property var now: source.data
     readonly property real length: now.length ?? 0
     readonly property bool known: length > 0 && now.position !== undefined && now.position !== null
+    readonly property bool canSeek: known && now.seekable === true && (now.can ?? {}).seek === true
     readonly property bool playing: now.rate === 1
     readonly property bool holding: hold.running
 

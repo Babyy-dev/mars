@@ -37,7 +37,7 @@ Glass {
             Core.call("media.shift", { by: direction }, Core.logged("media: shift"))
     }
     function stepSeek(direction: int): void {
-        if (clock.known && now.seekable === true && !hidden)
+        if (clock.canSeek && !hidden)
             clock.seekTo(clock.position + direction * Tokens.mediaSeekStep, false)
     }
     function settle(): void {
@@ -114,7 +114,7 @@ Glass {
                 width: parent.width - 2 * Tokens.mediaLowerInset
                 visible: card.clock.known && !card.hidden
                 clock: card.clock
-                canSeek: card.now.seekable === true && (card.now.can ?? {}).seek === true
+                canSeek: card.clock.canSeek
                 accent: card.accent
                 levels: wave.value ?? []
                 hearing: card.playing
