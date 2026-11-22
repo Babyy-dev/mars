@@ -248,18 +248,30 @@ pub(crate) fn from_env() -> Box<dyn Http> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Quoting {
     Path,
+    FileUri,
     Form,
 }
 
 #[must_use]
 pub(crate) fn quote(s: &str, quoting: Quoting) -> String {
+    quote_bytes(s.as_bytes(), quoting)
+}
+
+#[must_use]
+pub(crate) fn quote_bytes(bytes: &[u8], quoting: Quoting) -> String {
     let mut out = String::new();
-    for b in s.bytes() {
+    for &b in bytes {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-' | b'~' => {
                 out.push(char::from(b));
             }
             b'/' if quoting == Quoting::Path => out.push('/'),
+            b'/' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b':' | b'='
+            | b'@'
+                if quoting == Quoting::FileUri =>
+            {
+                out.push(char::from(b));
+            }
             b' ' if quoting == Quoting::Form => out.push('+'),
             _ => write!(out, "%{b:02X}").expect("writing to a String can't fail"),
         }

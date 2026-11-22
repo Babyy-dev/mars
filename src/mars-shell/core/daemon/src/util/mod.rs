@@ -30,7 +30,7 @@ mod send_if_listening;
 mod stop_with_core;
 mod which;
 
-pub(super) use clock::{mono, now_ms, now_s, sleep_until, time_asleep};
+pub(super) use clock::{mono, ms_since_epoch, now_ms, now_s, sleep_until, time_asleep};
 pub(super) use detached::{spawn_detached, spawn_in_own_session};
 pub(super) use fd::readable_fd;
 pub(super) use random::random_hex;

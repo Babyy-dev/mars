@@ -1,4 +1,5 @@
 use std::env;
+use std::fs;
 use std::path::PathBuf;
 
 use crate::options;
@@ -48,6 +49,42 @@ pub(crate) fn user_cache() -> PathBuf {
 #[must_use]
 pub(crate) fn runtime() -> PathBuf {
     mars_core_proto::paths::runtime_dir()
+}
+
+pub(crate) struct UserDir {
+    pub key: String,
+    pub path: PathBuf,
+}
+
+#[must_use]
+pub(crate) fn user_dirs() -> Vec<UserDir> {
+    let home = home();
+    let Ok(text) = fs::read_to_string(config().join("user-dirs.dirs")) else {
+        return Vec::new();
+    };
+    text.lines()
+        .filter_map(|line| {
+            let (variable, value) = line.trim().split_once('=')?;
+            let key = variable.strip_prefix("XDG_")?.strip_suffix("_DIR")?;
+            let quoted = value.trim().trim_matches('"');
+            let path = match quoted.strip_prefix("$HOME") {
+                Some(rest) => home.join(rest.trim_start_matches('/')),
+                None => PathBuf::from(quoted),
+            };
+            Some(UserDir {
+                key: key.to_string(),
+                path,
+            })
+        })
+        .collect()
+}
+
+#[must_use]
+pub(crate) fn user_dir_named(key: &str) -> Option<PathBuf> {
+    user_dirs()
+        .into_iter()
+        .find(|dir| dir.key == key)
+        .map(|dir| dir.path)
 }
 
 fn user_dir(variable: &str, under_home: &str) -> PathBuf {

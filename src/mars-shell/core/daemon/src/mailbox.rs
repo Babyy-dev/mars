@@ -47,6 +47,8 @@ pub(super) struct CmdError {
     pub detail: Option<Value>,
 }
 
+pub(crate) const CANCELED: &str = "canceled";
+
 impl CmdError {
     pub(super) fn new(code: &'static str, msg: String) -> CmdError {
         CmdError {
@@ -69,6 +71,9 @@ impl CmdError {
     }
     pub(super) fn not_found(msg: String) -> CmdError {
         CmdError::new("not_found", msg)
+    }
+    pub(super) fn canceled(msg: String) -> CmdError {
+        CmdError::new(CANCELED, msg)
     }
     pub(super) fn with_detail(mut self, detail: Value) -> CmdError {
         self.detail = Some(detail);

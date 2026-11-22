@@ -3,9 +3,10 @@ use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
+use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
 use tokio::io::unix::AsyncFd;
 
+pub(crate) use rustix::fs::inotify::ReadFlags as Happened;
 pub(crate) use rustix::fs::inotify::WatchFlags as Watch;
 
 const EVENT_BUFFER_BYTES: usize = 8192;
@@ -13,6 +14,7 @@ const EVENT_BUFFER_BYTES: usize = 8192;
 pub(crate) struct Event {
     pub wd: i32,
     pub name: Option<String>,
+    pub flags: ReadFlags,
 }
 
 pub(crate) struct Inotify {
@@ -50,6 +52,7 @@ impl Inotify {
                         name: event
                             .file_name()
                             .map(|name| name.to_string_lossy().into_owned()),
+                        flags: event.events(),
                     }),
                     Err(rustix::io::Errno::AGAIN) => break,
                     Err(error) => return Err(error.into()),

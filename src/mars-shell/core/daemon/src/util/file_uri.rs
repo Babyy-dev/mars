@@ -1,6 +1,8 @@
 use std::ffi::OsString;
-use std::os::unix::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+
+use super::http::{self, Quoting};
 
 const FILE_SCHEME: &str = "file://";
 const LOCAL_HOST: &str = "localhost";
@@ -65,8 +67,18 @@ pub(crate) fn uri_path_buf(uri: &str) -> Option<PathBuf> {
     Some(PathBuf::from(OsString::from_vec(bytes)))
 }
 
+#[must_use]
+pub(crate) fn uri_of_path(path: &Path) -> String {
+    format!(
+        "{FILE_SCHEME}{}",
+        http::quote_bytes(path.as_os_str().as_bytes(), Quoting::FileUri)
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+
     use super::*;
 
     #[test]
@@ -96,6 +108,26 @@ mod tests {
     #[test]
     fn invalid_escapes_stay_in_the_path() {
         assert_eq!(uri_path("file:///a/100%").as_deref(), Some("/a/100%"));
+    }
+
+    #[test]
+    fn paths_become_quoted_uris() {
+        assert_eq!(
+            uri_of_path(Path::new("/home/a b/ü#1.png")),
+            "file:///home/a%20b/%C3%BC%231.png"
+        );
+        assert_eq!(
+            uri_of_path(Path::new("/a/The (2008) [x]&y=1;@'!$*+,:.txt")),
+            "file:///a/The%20(2008)%20%5Bx%5D&y=1%3B@'!$*+,:.txt"
+        );
+        assert_eq!(
+            uri_of_path(Path::new("/%\"<>?#[]^`{|}\\")),
+            "file:///%25%22%3C%3E%3F%23%5B%5D%5E%60%7B%7C%7D%5C"
+        );
+        assert_eq!(
+            uri_of_path(Path::new(OsStr::from_bytes(b"/l\xe9n"))),
+            "file:///l%E9n"
+        );
     }
 
     #[test]

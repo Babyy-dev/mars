@@ -217,18 +217,7 @@ fn import_through_helper(
 
 #[must_use]
 pub(super) fn downloads_folder() -> Option<PathBuf> {
-    let home = xdg::home();
-    let config = xdg::config();
-    let dirs = fs::read_to_string(config.join("user-dirs.dirs")).ok()?;
-    let line = dirs
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR="))?;
-    let quoted = line.trim().trim_matches('"');
-    let folder = match quoted.strip_prefix("$HOME") {
-        Some(rest) => home.join(rest.trim_start_matches('/')),
-        None => PathBuf::from(quoted),
-    };
-    folder.is_dir().then_some(folder)
+    xdg::user_dir_named("DOWNLOAD").filter(|folder| folder.is_dir())
 }
 
 #[cfg(test)]
