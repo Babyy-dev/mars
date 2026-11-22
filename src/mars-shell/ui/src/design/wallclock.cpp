@@ -12,6 +12,7 @@
 namespace {
 
 constexpr time_t kSecondsPerMinute = 60;
+constexpr time_t kSecondsPerDay = 24 * 60 * kSecondsPerMinute;
 constexpr std::chrono::nanoseconds kTickAfterMinuteTurns = std::chrono::milliseconds(30);
 constexpr size_t kFormattedMaxBytes = 128;
 
@@ -32,7 +33,16 @@ Clock::Clock(QObject *parent) : QObject(parent)
         connect(m_notifier, &QSocketNotifier::activated, this, &Clock::fired);
     }
     m_minute = std::time(nullptr) / kSecondsPerMinute;
+    m_day = localDay();
     armAtNextMinute();
+}
+
+qint64 Clock::localDay()
+{
+    const time_t now = std::time(nullptr);
+    tm local;
+    localtime_r(&now, &local);
+    return (now + local.tm_gmtoff) / kSecondsPerDay;
 }
 
 void Clock::armAtNextMinute()
@@ -55,6 +65,10 @@ void Clock::fired()
     tzset();
     m_minute = std::time(nullptr) / kSecondsPerMinute;
     Q_EMIT minuteChanged();
+    if (const qint64 today = localDay(); today != m_day) {
+        m_day = today;
+        Q_EMIT dayChanged();
+    }
     armAtNextMinute();
 }
 

@@ -37,7 +37,8 @@ Python shell draws; the numbers in them are that source's, so check the source b
   CLOCK_REALTIME timerfd with TFD_TIMER_CANCEL_ON_SET: it fires on time after a suspend and
   after a clock or zone change, so no resume signal is needed (today's bar re-ticked on
   logind's PrepareForSleep). `minuteChanged` fires on every wake, because a zone change keeps
-  the minute but not the text.
+  the minute but not the text. `day` (local days since the epoch) changes only when the date
+  turns; date words that say Today/Yesterday read it, so they stay right across midnight.
 - `Coast`: GTK 4.24's kinetic scrolling for a touchpad (gtkscrolledwindow.c,
   gtkeventcontrollerscroll.c, gtkkineticscrolling.c); the numbers and why are in
   qml/design/CONTEXT.md, "Elastic and gestures". It ticks on the window's frame clock.

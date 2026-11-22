@@ -99,6 +99,7 @@ public:
                           const QJSValue &onReply = QJSValue());
     Q_INVOKABLE void send(const QString &verb, const QVariantMap &args = {});
     Q_INVOKABLE QJSValue logged(const QString &what);
+    Q_INVOKABLE QString segment(const QString &arg) const;
     void setShown(const QStringList &surfaces);
 
     TopicData *acquire(const QString &name);

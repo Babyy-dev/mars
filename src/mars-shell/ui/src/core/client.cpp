@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlEngine>
+#include <QUrl>
 #include <cstdio>
 #include <unistd.h>
 
@@ -595,6 +596,11 @@ void CoreClient::send(const QString &verb, const QVariantMap &args)
     if (!m_welcomed)
         return;
     write({{u"t"_s, u"cmd"_s}, {u"do"_s, verb}, {u"args"_s, args}});
+}
+
+QString CoreClient::segment(const QString &arg) const
+{
+    return QString::fromLatin1(QUrl::toPercentEncoding(arg));
 }
 
 QJSValue CoreClient::logged(const QString &what)
