@@ -16,7 +16,7 @@ Appear {
     }
 
     origin: Qt.point(0.5, 0)
-    lift: -6
+    lift: -Tokens.lensLift
 
     Glass {
         pill: true

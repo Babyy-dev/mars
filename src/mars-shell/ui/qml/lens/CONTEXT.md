@@ -15,7 +15,7 @@ Everything chosen is in "doc" coordinates: logical px of the frozen shot. The ca
 - Opening: k and the card's corners (26 px) over `Tokens.freezeMs` 420 on OutCubic, from the
   first frame; the wash fades in with it.
 - An area grows out of its middle 30% (or glides from the last one, re-circled) over
-  `Tokens.revealMs` 320 on OutBack 1.4.
+  the `reveal` spring (`Feels.reveal`).
 - The rest follow first-order lags, canvas.py's `approach()` rates as envelopes: the wash in
   at 10/s and out at 14/s (`Feels.wash`), the area's shade and the words' highlight 16/s
   (`shade`), the pan and the laid-over translation 12/s (`shift`), the stroke 18/s once let go

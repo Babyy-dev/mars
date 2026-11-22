@@ -66,6 +66,7 @@ COVER = (0.38, 1.0)    # the lock drawn over the desktop or taken off it: a whol
 PAGE = (0.28, 1.0)     # a page let go of (or stepped to): on with the finger's speed, no overshoot
 LEAD = (0.22, 1.0)     # the front edge of a pill sliding to a new place (the bar's workspace)...
 TRAIL = (0.38, 1.0)    # ...and its back edge, behind it: it stretches as it goes, then gathers
+REVEAL = (0.30, 0.55)  # a chosen region's box growing from where it was to where it is: quick, a visible overshoot and back
 
 
 class Envelope:

@@ -110,7 +110,7 @@ QtObject {
     readonly property int layerFadeMs: 160
     readonly property int freezeMs: 420
     readonly property int revealMs: 320
-    readonly property real revealOvershoot: 1.4
+    readonly property int lensLift: 6
 
     readonly property int fieldHeight: 32
     readonly property int heroHeight: 40

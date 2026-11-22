@@ -34,7 +34,7 @@ LayerSurface {
     readonly property int topLimit: 84
     readonly property int sheetGap: 28
     readonly property int topRoom: 50
-    readonly property int toastMs: 2800
+    readonly property int footRoom: 110
     readonly property int noteMs: 4000
     signal gone()
 

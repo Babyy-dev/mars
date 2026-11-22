@@ -8,7 +8,7 @@ QtObject {
     property bool boxed: false
     property rect box
     property rect boxFrom
-    property real reveal: 1
+    readonly property real reveal: unfolding.value
     property int anchorWord: -1
     property int focusWord: -1
     readonly property bool picked: anchorWord >= 0 && focusWord >= 0
@@ -26,18 +26,14 @@ QtObject {
         Math.max(1, boxFrom.width + (box.width - boxFrom.width) * reveal),
         Math.max(1, boxFrom.height + (box.height - boxFrom.height) * reveal))
 
-    property NumberAnimation revealing: NumberAnimation {
-        target: choice
-        property: "reveal"
-        from: 0
-        to: 1
-        duration: Tokens.revealMs
-        easing.type: Easing.OutBack
-        easing.overshoot: Tokens.revealOvershoot
+    property Spring unfolding: Spring {
+        feel: Feels.reveal
+        value: 1
+        target: 1
     }
 
     function reset(): void {
-        revealing.stop()
+        unfolding.jump(1)
         boxed = false
         anchorWord = -1
         focusWord = -1
@@ -96,7 +92,8 @@ QtObject {
         boxed = true
         anchorWord = -1
         focusWord = -1
-        revealing.restart()
+        unfolding.jump(0)
+        unfolding.target = 1
         lens.regionChosen(box)
     }
 
