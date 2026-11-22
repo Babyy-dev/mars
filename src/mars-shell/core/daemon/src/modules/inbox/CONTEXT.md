@@ -65,8 +65,9 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   opened through `spawn.open` (so it needs `--allow spawn` too).
 - `inbox.attachment` and `inbox.original` open the file the daemon answers through `spawn.open`
   (an attachment is fetched on first ask; the original is an .html file for the browser).
-- `inbox.choose_file` / `inbox.pick_file {purpose}` open the portal's FileChooser (OpenFile,
-  answered by the Request's Response signal); acting, since it puts a dialog on the screen.
+- `inbox.choose_file` / `inbox.pick_file {purpose}` open the shell's file picker (`files.pick`
+  through `util/file_chooser.rs`, keys `inbox.attach` and `inbox.status`); acting, since it puts a
+  window on the screen.
 - `inbox.account_add {unit}` is `systemctl --user reset-failed`, then `enable --now`
   `mars-inbox@UNIT.service`; `account_remove {name}` asks the daemon to Logout (at most 8 s,
   only when connected), then `disable --now` (accounts.py, accounts_page.py).

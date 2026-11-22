@@ -2,14 +2,9 @@
     clippy::unwrap_used,
     reason = "a test stops at the first value it didn't expect, at the line that met it"
 )]
-#![expect(
-    clippy::used_underscore_binding,
-    reason = "zbus's interface macro passes on the fake's arguments it ignores"
-)]
 
 pub mod common;
 
-use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -19,11 +14,11 @@ use std::thread;
 use std::time::Duration;
 
 use common::demo::{Follow, MethodCall, Setup};
+use common::files::Tree;
 use common::{Core, calls, eventually, logging_script};
 use mars_core_proto::Role;
 use regex::Regex;
 use serde_json::{Value, json};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value as ZValue};
 
 const ASHA: &str = "inbox.thread/Demo/asha@demo";
 const BO: &str = "inbox.thread/Demo/bo@demo";
@@ -93,75 +88,6 @@ impl FakeWeb {
     fn asked(&self) -> Vec<String> {
         self.asked.lock().unwrap().clone()
     }
-}
-
-struct Portal {
-    asked: Arc<Mutex<Vec<String>>>,
-}
-
-#[zbus::interface(name = "org.freedesktop.portal.FileChooser")]
-impl Portal {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the portal's OpenFile takes three, zbus adds the connection and the header"
-    )]
-    async fn open_file(
-        &self,
-        #[zbus(connection)] conn: &zbus::Connection,
-        #[zbus(header)] header: zbus::message::Header<'_>,
-        _parent: &str,
-        title: &str,
-        options: HashMap<String, OwnedValue>,
-    ) -> OwnedObjectPath {
-        let sender = header.sender().unwrap().to_string();
-        let token: String = options["handle_token"]
-            .try_clone()
-            .unwrap()
-            .try_into()
-            .unwrap();
-        let request = format!(
-            "/org/freedesktop/portal/desktop/request/{}/{token}",
-            sender.trim_start_matches(':').replace('.', "_")
-        );
-        let filtered = options.contains_key("filters");
-        self.asked
-            .lock()
-            .unwrap()
-            .push(format!("{title} {filtered}"));
-        let results: HashMap<&str, ZValue<'_>> =
-            HashMap::from([("uris", vec!["file:///tmp/a%20b.png"].into())]);
-        conn.emit_signal(
-            Some(sender.as_str()),
-            request.as_str(),
-            "org.freedesktop.portal.Request",
-            "Response",
-            &(0_u32, results),
-        )
-        .await
-        .unwrap();
-        OwnedObjectPath::try_from(request).unwrap()
-    }
-}
-
-fn portal(setup: &Setup) -> (zbus::Connection, Arc<Mutex<Vec<String>>>) {
-    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
-    let conn = setup.rt.block_on(async {
-        zbus::connection::Builder::address(setup.bus.address.as_str())
-            .unwrap()
-            .name("org.freedesktop.portal.Desktop")
-            .unwrap()
-            .serve_at(
-                "/org/freedesktop/portal/desktop",
-                Portal {
-                    asked: Arc::clone(&asked),
-                },
-            )
-            .unwrap()
-            .build()
-            .await
-            .unwrap()
-    });
-    (conn, asked)
 }
 
 fn args(chat: &str, more: &Value) -> Value {
@@ -575,17 +501,46 @@ fn an_unsent_message_stays_until_sent_again_or_dropped(ui: &mut Follow) {
     ui.until(5, "dropped", |f| f.row(ASHA, &second).is_null());
 }
 
-fn files_are_chosen_through_the_portal(ui: &mut Follow, asked: &Arc<Mutex<Vec<String>>>) {
-    let chosen = ok(ui, "inbox.choose_file", "asha@demo", &json!({}));
-    assert_eq!(chosen, json!({"path": "/tmp/a b.png"}));
-    ok(ui, "inbox.pick_file", "", &json!({"purpose": "status"}));
-    assert_eq!(
-        *asked.lock().unwrap(),
-        [
-            "Send a photo or a file false",
-            "A photo or a video for your Status true"
-        ]
+fn open_picks(ui: &Follow) -> usize {
+    ui.get("prompts").as_array().map_or(0, Vec::len)
+}
+
+fn the_ui_answers_the_pick_a_caller_makes(
+    ui: &mut Follow,
+    core: &Core,
+    verb: &'static str,
+    more: &Value,
+    chosen: &Path,
+) -> (Value, Value) {
+    let mut caller = core.client(Role::Ctl);
+    let more = args("asha@demo", more);
+    let call = thread::spawn(move || caller.call(verb, more).unwrap().unwrap());
+    ui.until(5, "the pick is asked", |f| open_picks(f) > 0);
+    let row = ui.get("prompts")[0].clone();
+    ui.client
+        .call("prompt.answer", json!({"id": row["id"], "paths": [chosen]}))
+        .unwrap()
+        .unwrap();
+    (row, call.join().unwrap())
+}
+
+fn files_are_chosen_through_the_shell_picker(ui: &mut Follow, core: &Core, chosen: &Path) {
+    ui.client.sub(&["prompts"]).unwrap().unwrap();
+    let (row, answer) =
+        the_ui_answers_the_pick_a_caller_makes(ui, core, "inbox.choose_file", &json!({}), chosen);
+    assert_eq!(answer, json!({"path": chosen}));
+    assert_eq!(row["title"], "Send a photo or a file");
+    assert_eq!(row["multiple"], false);
+    ui.until(5, "the pick is closed", |f| open_picks(f) == 0);
+    let (row, _) = the_ui_answers_the_pick_a_caller_makes(
+        ui,
+        core,
+        "inbox.pick_file",
+        &json!({"purpose": "status"}),
+        chosen,
     );
+    assert_eq!(row["title"], "A photo or a video for your Status");
+    assert_eq!(row["multiple"], false);
 }
 
 fn accounts_go_through_their_units(ui: &mut Follow, setup: &Setup, bin: &Path) {
@@ -691,15 +646,18 @@ fn a_dev_core_reads_and_shows_cached_maps(setup: &Setup, cache: &Path, web: &Fak
 fn the_conversation_is_formatted_read_and_acted_on() {
     let mut setup = Setup::start();
     let web = fake_web(Tiles::Given);
-    let (_portal, asked) = portal(&setup);
+    let tree = Tree::new("conversation");
+    let chosen = tree.home.join("Documents/a b.png");
+    fs::write(&chosen, b"\x89PNG").unwrap();
     let scratch = tempdir("conversation");
     let (cache, bin) = (scratch.join("cache"), scratch.join("bin"));
     fs::create_dir_all(&bin).unwrap();
     logging_script(&bin, "systemctl", "exit 0");
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let nominatim = format!("{}/search", web.address);
-    let core = Core::start_with(
-        &["--modules", "inbox"],
+    let core = tree.core_with_modules(
+        "inbox,files",
+        &[],
         &[
             ("DBUS_SESSION_BUS_ADDRESS", setup.bus.address.as_str()),
             ("XDG_CACHE_HOME", cache.to_str().unwrap()),
@@ -715,7 +673,7 @@ fn the_conversation_is_formatted_read_and_acted_on() {
     messages_and_chats_are_acted_on(&mut ui, &setup);
     typing_is_told_once_then_taken_back(&mut ui, &setup);
     an_unsent_message_stays_until_sent_again_or_dropped(&mut ui);
-    files_are_chosen_through_the_portal(&mut ui, &asked);
+    files_are_chosen_through_the_shell_picker(&mut ui, &core, &chosen);
     a_dev_core_reads_and_shows_cached_maps(&setup, &cache, &web);
     a_forum_topic_shows_its_own_messages(&mut ui, &setup);
     folders_and_tints_are_given(&mut ui);

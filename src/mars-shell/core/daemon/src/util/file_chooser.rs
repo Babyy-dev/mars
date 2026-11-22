@@ -1,93 +1,182 @@
-use std::collections::HashMap;
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use futures_util::StreamExt;
-use thiserror::Error;
-use zbus::zvariant::{OwnedValue, Value as BusValue};
-use zbus::{Connection, MatchRule, MessageStream};
+use serde::{Deserialize, Serialize};
 
-use super::random_hex;
+use crate::hub::Hub;
+use crate::mailbox::{CANCELED, CmdError};
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
-const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
-const REQUEST: &str = "org.freedesktop.portal.Request";
-const GLOB_PATTERN: u32 = 0;
-const CHOSEN: u32 = 0;
+pub(crate) const PICK: &str = "files.pick";
 
-#[derive(Debug, Error)]
-pub(crate) enum ChooserError {
-    #[error("{0}")]
-    Bus(#[from] zbus::Error),
-    #[error("{0}")]
-    Body(#[from] zbus::zvariant::Error),
-    #[error("the file chooser went away without answering")]
-    NoAnswer,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PickMode {
+    #[default]
+    Open,
+    Save,
+    Folder,
+    SaveMany,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Pattern {
+    Glob(String),
+    Mime(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Filter {
+    pub name: String,
+    pub patterns: Vec<Pattern>,
+}
+
+impl Filter {
+    #[must_use]
+    pub(crate) fn of_globs(name: &str, globs: &[&str]) -> Filter {
+        let patterns = globs.iter().map(|glob| Pattern::Glob(glob.to_string()));
+        Filter {
+            name: name.to_string(),
+            patterns: patterns.collect(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn of_mime_types(name: &str, types: &[&str]) -> Filter {
+        let patterns = types.iter().map(|mime| Pattern::Mime(mime.to_string()));
+        Filter {
+            name: name.to_string(),
+            patterns: patterns.collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct AskingApp {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+impl AskingApp {
+    #[must_use]
+    pub(crate) fn of_the_shell(name: &str, icon: &str) -> AskingApp {
+        AskingApp {
+            id: None,
+            name: name.to_string(),
+            icon: Some(icon.to_string()),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn of_id(id: &str) -> AskingApp {
+        AskingApp {
+            id: (!id.is_empty()).then(|| id.to_string()),
+            ..AskingApp::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Choice(
+    pub String,
+    pub String,
+    pub Vec<(String, String)>,
+    pub String,
+);
+
+impl Choice {
+    #[must_use]
+    pub(crate) fn answered_by_default(&self) -> (String, String) {
+        (self.0.clone(), self.3.clone())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PickArgs {
+    pub mode: PickMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<String>,
+    #[serde(default)]
+    pub app: AskingApp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<String>,
+    #[serde(default)]
+    pub multiple: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filters: Vec<Filter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PickAnswer {
+    pub paths: Vec<PathBuf>,
+    #[serde(default)]
+    pub filter: Option<usize>,
+    #[serde(default)]
+    pub choices: Vec<(String, String)>,
 }
 
 pub(crate) struct Ask<'a> {
+    pub app: AskingApp,
+    pub key: &'a str,
     pub title: &'a str,
-    pub filter_name: &'a str,
-    pub globs: &'a [&'a str],
+    pub filter: Option<Filter>,
     pub multiple: bool,
     pub folder: Option<&'a Path>,
 }
 
-fn path_of(uri: &str) -> Option<PathBuf> {
-    super::file_uri::uri_path_buf(uri)
+impl Ask<'_> {
+    fn pick(&self) -> PickArgs {
+        PickArgs {
+            app: self.app.clone(),
+            key: Some(self.key.to_string()),
+            title: Some(self.title.to_string()),
+            multiple: self.multiple,
+            filter: self.filter.is_some().then_some(0),
+            filters: self.filter.iter().cloned().collect(),
+            folder: self
+                .folder
+                .filter(|folder| folder.to_str().is_some())
+                .map(Path::to_path_buf),
+            ..PickArgs::default()
+        }
+    }
 }
 
-fn with_nul(folder: &Path) -> Vec<u8> {
-    let mut bytes = folder.as_os_str().as_bytes().to_vec();
-    bytes.push(0);
-    bytes
+pub(crate) async fn picked(hub: &Hub, args: &PickArgs) -> Result<PickAnswer, CmdError> {
+    let args = serde_json::to_value(args)
+        .map_err(|error| CmdError::bad_request(format!("{PICK}: {error}")))?;
+    let answer = hub
+        .ask(PICK, args)
+        .await
+        .map_err(|_| CmdError::unavailable("the file picker went away".into()))??;
+    serde_json::from_value(answer)
+        .map_err(|error| CmdError::new("internal", format!("{PICK} answered: {error}")))
 }
 
-pub(crate) async fn files_chosen(
-    conn: &Connection,
-    ask: &Ask<'_>,
-) -> Result<Vec<PathBuf>, ChooserError> {
-    let sender = conn
-        .unique_name()
-        .map(|name| name.trim_start_matches(':').replace('.', "_"))
-        .unwrap_or_default();
-    let token = format!("mars_core_{}", random_hex());
-    let request = format!("{PORTAL_PATH}/request/{sender}/{token}");
-    let rule = MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface(REQUEST)?
-        .member("Response")?
-        .path(request.as_str())?
-        .build();
-    let mut responses = MessageStream::for_match_rule(rule, conn, None).await?;
-    let patterns: Vec<(u32, &str)> = ask.globs.iter().map(|g| (GLOB_PATTERN, *g)).collect();
-    let filter = (ask.filter_name, patterns);
-    let folder = ask.folder.map(with_nul);
-    let mut options: HashMap<&str, BusValue<'_>> = HashMap::new();
-    options.insert("handle_token", token.as_str().into());
-    options.insert("multiple", ask.multiple.into());
-    options.insert("filters", vec![filter.clone()].into());
-    options.insert("current_filter", filter.into());
-    if let Some(folder) = &folder {
-        options.insert("current_folder", folder.as_slice().into());
+pub(crate) async fn files_chosen(hub: &Hub, ask: &Ask<'_>) -> Result<Vec<PathBuf>, CmdError> {
+    match picked(hub, &ask.pick()).await {
+        Ok(answer) => Ok(answer.paths),
+        Err(error) if error.code == CANCELED => Ok(Vec::new()),
+        Err(error) => Err(error),
     }
-    conn.call_method(
-        Some(PORTAL),
-        PORTAL_PATH,
-        Some(CHOOSER),
-        "OpenFile",
-        &("", ask.title, options),
-    )
-    .await?;
-    let answer = responses.next().await.ok_or(ChooserError::NoAnswer)??;
-    let (response, results): (u32, HashMap<String, OwnedValue>) = answer.body().deserialize()?;
-    if response != CHOSEN {
-        return Ok(Vec::new());
-    }
-    let uris: Vec<String> = results
-        .get("uris")
-        .and_then(|uris| Vec::<String>::try_from(uris.try_clone().ok()?).ok())
-        .unwrap_or_default();
-    Ok(uris.iter().filter_map(|uri| path_of(uri)).collect())
 }

@@ -680,7 +680,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - Serves `org.freedesktop.impl.portal.Settings` for xdg-desktop-portal (was the Python
   `mars-portal`): `org.freedesktop.appearance reduced-motion`, pulsed 1 then 0 after each theme
   apply so GTK 4 apps re-read their colours. State `portal {name, owned}`. Command
-  `portal.pulse {}` (the theme module sends it). modules/CONTEXT.md has why.
+  `portal.pulse {}` (the theme module sends it), also FileChooser (3.1l). modules/CONTEXT.md has why.
 
 ### 3.1a `wallpaper` and `settings` (Settings app, 2026-11-17)
 - State `wallpaper {origin, name, recolour, follow, busy, bytes}`. Commands `wallpaper.catalog

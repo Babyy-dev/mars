@@ -144,7 +144,16 @@ for what another program of the user's owns (cliphist's history, the inbox's sav
 
 `percent_decode` keeps a malformed escape as written, as Python's `unquote` does. `uri_path`
 accepts a `file://` URI whose host is empty or `localhost`, drops `?` and `#`, and decodes;
-any other host is no local path.
+any other host is no local path. `uri_of_path` is the way back (thumbnail names, the portal's
+answers), quoting as `http::quote` does for a path.
+
+## File chooser (file_chooser.rs)
+
+The one way core asks the user for files: `files_chosen` sends `files.pick` through the hub to
+the `files` module (INTERFACE 3.1l) and waits for as long as the user takes; a cancel is an
+empty list. In-shell callers name themselves (`AskingApp::of_the_shell`) and give a `key` so
+each keeps its own last folder. They skip xdg-desktop-portal on purpose: a dev core's callers
+then reach its own picker, not the live shell's, and nothing depends on portals.conf.
 
 ## Clipboard (clipboard.rs)
 

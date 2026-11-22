@@ -1,29 +1,28 @@
 use std::path::PathBuf;
 
+use crate::hub::Hub;
 use crate::mailbox::CmdError;
-use crate::util::file_chooser::{self, Ask};
+use crate::util::file_chooser::{self, Ask, AskingApp, Filter};
 use crate::util::xdg;
 
+const APP: &str = "Settings";
+const APP_ICON: &str = "preferences-system";
+const KEY: &str = "fonts";
 const TITLE: &str = "Font";
 const FILTER: &str = "Fonts";
-const GLOBS: [&str; 4] = ["*.ttf", "*.otf", "*.TTF", "*.OTF"];
-const DOWNLOADS: &str = "Downloads";
+const GLOBS: [&str; 2] = ["*.ttf", "*.otf"];
+const DOWNLOADS_DIR: &str = "DOWNLOAD";
 
-pub(super) async fn file_chosen() -> Result<Option<PathBuf>, CmdError> {
-    let failed = |error: &dyn std::fmt::Display| CmdError::new("failed", error.to_string());
-    let conn = zbus::Connection::session()
-        .await
-        .map_err(|error| failed(&error))?;
-    let downloads = xdg::home().join(DOWNLOADS);
+pub(super) async fn file_chosen(hub: Hub) -> Result<Option<PathBuf>, CmdError> {
+    let downloads = xdg::user_dir_named(DOWNLOADS_DIR);
     let ask = Ask {
+        app: AskingApp::of_the_shell(APP, APP_ICON),
+        key: KEY,
         title: TITLE,
-        filter_name: FILTER,
-        globs: &GLOBS,
+        filter: Some(Filter::of_globs(FILTER, &GLOBS)),
         multiple: false,
-        folder: downloads.is_dir().then_some(downloads.as_path()),
+        folder: downloads.as_deref(),
     };
-    let chosen = file_chooser::files_chosen(&conn, &ask)
-        .await
-        .map_err(|error| failed(&error))?;
+    let chosen = file_chooser::files_chosen(&hub, &ask).await?;
     Ok(chosen.into_iter().next())
 }

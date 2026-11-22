@@ -168,7 +168,7 @@ async fn routed(ctx: &Ctx, cmd: Cmd, busy: Busy, answers: &mut JoinSet<()>) -> O
             None
         }
         "wallpaper.choose" => {
-            answers.spawn(choosing::answer(cmd));
+            answers.spawn(choosing::answer(ctx.hub.clone(), cmd));
             None
         }
         "wallpaper.follow" => {

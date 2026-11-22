@@ -273,11 +273,12 @@ impl Runner {
     }
 
     pub(super) fn start_choosing(&mut self, kind: FontKind, reply: Reply) {
+        let hub = self.ctx.hub.clone();
         self.choosing.spawn(async move {
             Chosen {
                 kind,
                 reply,
-                file: choosing::file_chosen().await,
+                file: choosing::file_chosen(hub).await,
             }
         });
     }

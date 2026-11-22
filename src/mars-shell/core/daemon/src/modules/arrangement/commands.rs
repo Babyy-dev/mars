@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::anchoring;
-use super::arranging::{Arranging, MIRROR_ANSWER, NotApplied, failed};
+use super::arranging::{Arranging, MIRROR_ANSWER, NotApplied};
 use super::change::{Change, ChangeError, What};
 use super::device_places::{DeviceKey, DevicePlace};
 use super::geometry::{Point, Rect};
@@ -13,13 +13,17 @@ use super::layout::LayoutError;
 use super::pointers;
 use super::screen::Use;
 use super::trial::Tick;
+use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
-use crate::util::file_chooser::{self, Ask};
+use crate::util::file_chooser::{self, Ask, AskingApp, Filter};
 use crate::util::send_if_listening;
 
+const PROFILE_APP: &str = "Settings";
+const PROFILE_APP_ICON: &str = "preferences-system";
+const PROFILE_KEY: &str = "arrangement";
 const PROFILE_TITLE: &str = "Colour profile";
 const PROFILE_FILTER: &str = "ICC profiles";
-const PROFILE_GLOBS: [&str; 4] = ["*.icc", "*.icm", "*.ICC", "*.ICM"];
+const PROFILE_GLOBS: [&str; 2] = ["*.icc", "*.icm"];
 const NO_SUCH_DEVICE: &str = "That device isn't connected";
 const CANNOT_PAIR: &str = "Bluetooth can't pair with it right now";
 const NOTHING_LIT: &str = "No screen is lit to sit beside";
@@ -334,8 +338,9 @@ impl Arranging {
             return cmd.reply.err(layout_error(LayoutError::UnknownThing));
         }
         let chooser = chooser.clone();
+        let hub = self.ctx.hub.clone();
         self.ctx.spawn(async move {
-            let path = profile_chosen().await;
+            let path = profile_chosen(&hub).await;
             send_if_listening(&chooser, Chosen { cmd, id, path });
         });
     }
@@ -356,19 +361,15 @@ impl Arranging {
     }
 }
 
-async fn profile_chosen() -> Result<Option<PathBuf>, CmdError> {
-    let conn = zbus::Connection::session()
-        .await
-        .map_err(|error| failed(&error))?;
+async fn profile_chosen(hub: &Hub) -> Result<Option<PathBuf>, CmdError> {
     let ask = Ask {
+        app: AskingApp::of_the_shell(PROFILE_APP, PROFILE_APP_ICON),
+        key: PROFILE_KEY,
         title: PROFILE_TITLE,
-        filter_name: PROFILE_FILTER,
-        globs: &PROFILE_GLOBS,
+        filter: Some(Filter::of_globs(PROFILE_FILTER, &PROFILE_GLOBS)),
         multiple: false,
         folder: None,
     };
-    let chosen = file_chooser::files_chosen(&conn, &ask)
-        .await
-        .map_err(|error| failed(&error))?;
+    let chosen = file_chooser::files_chosen(hub, &ask).await?;
     Ok(chosen.into_iter().next())
 }

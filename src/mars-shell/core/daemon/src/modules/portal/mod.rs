@@ -1,4 +1,9 @@
+mod file_chooser;
+mod pick_options;
+mod request;
 mod settings;
+#[cfg(test)]
+mod tests;
 
 use futures_util::StreamExt;
 use mars_core_proto::Kind;
@@ -10,6 +15,7 @@ use crate::mailbox::CmdError;
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::modules::theme::theme_dir;
 use crate::options::Profile;
+use file_chooser::FileChooser;
 use settings::{AppearanceSettings, PATH, Reduce};
 
 const LIVE_NAME: &str = "org.freedesktop.impl.portal.desktop.mars";
@@ -31,6 +37,7 @@ impl Module for Portal {
         Box::pin(async move {
             let conn = zbus::connection::Builder::session()?
                 .serve_at(PATH, AppearanceSettings)?
+                .serve_at(PATH, FileChooser::new(ctx.hub.clone()))?
                 .build()
                 .await?;
             let (name, flags) =

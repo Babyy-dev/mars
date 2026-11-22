@@ -8,8 +8,10 @@ use super::model::Paths;
 use super::tunnel::VpnError;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
-use crate::util::file_chooser::{self, Ask};
+use crate::util::file_chooser::{self, Ask, AskingApp, Filter};
 
+const APP: &str = "VPN";
+const KEY: &str = "vpn";
 const TITLE: &str = "Add VPN Servers";
 const FILTER: &str = "WireGuard configs (.conf, .zip)";
 const GLOBS: [&str; 2] = ["*.conf", "*.zip"];
@@ -37,20 +39,17 @@ fn given_paths(args: &Value) -> Option<Vec<PathBuf>> {
     )
 }
 
-async fn chosen_in_the_portal() -> Result<Vec<PathBuf>, CmdError> {
-    let failed = |e: &dyn std::fmt::Display| CmdError::new("failed", e.to_string());
-    let conn = zbus::Connection::session().await.map_err(|e| failed(&e))?;
+async fn chosen_in_the_picker(ctx: &Ctx) -> Result<Vec<PathBuf>, CmdError> {
     let folder = import::downloads_folder();
     let ask = Ask {
+        app: AskingApp::of_the_shell(APP, ICON),
+        key: KEY,
         title: TITLE,
-        filter_name: FILTER,
-        globs: &GLOBS,
+        filter: Some(Filter::of_globs(FILTER, &GLOBS)),
         multiple: true,
         folder: folder.as_deref(),
     };
-    file_chooser::files_chosen(&conn, &ask)
-        .await
-        .map_err(|e| failed(&e))
+    file_chooser::files_chosen(&ctx.hub, &ask).await
 }
 
 fn tell(ctx: &Ctx, summary: &str, body: &str, icon: &str) {
@@ -87,7 +86,7 @@ pub(super) fn import_chosen(ctx: &Ctx, paths: &Paths, cmd: Cmd) {
     ctx.clone().spawn(async move {
         let (chosen, by) = match given {
             Some(given) => (given, ChosenBy::TheCaller),
-            None => match chosen_in_the_portal().await {
+            None => match chosen_in_the_picker(&ctx).await {
                 Ok(chosen) => (chosen, ChosenBy::TheChooser),
                 Err(e) => return cmd.reply.err(e),
             },

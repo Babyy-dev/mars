@@ -9,7 +9,7 @@ mod chat_acts;
 mod chat_lists;
 mod chat_marks;
 mod chats;
-mod chooser;
+mod choosing;
 mod commands;
 mod conversations;
 mod daemons;
