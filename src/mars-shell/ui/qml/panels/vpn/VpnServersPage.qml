@@ -36,8 +36,7 @@ Page {
                             danger: true
                             glyph: Tokens.glyphRemove
                             tip: "Remove"
-                            onClicked: page.menu.under(rm, [["Remove", () => page.panel.aside("vpn.remove", { names: server.modelData.names }), "danger"]],
-                                                  `Remove “${server.modelData.title}”?`)
+                            onClicked: page.menu.confirm(rm, "Remove", `Remove “${server.modelData.title}”?`, () => page.panel.aside("vpn.remove", { names: server.modelData.names }))
                         }
                     }
                 }

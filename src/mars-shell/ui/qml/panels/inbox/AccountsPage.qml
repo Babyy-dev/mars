@@ -105,8 +105,7 @@ ScrollBox {
                     count: page.laid.length
                     spans: page.rowHeights
                     transform: Reordered { order: accountOrder; index: accountRow.index }
-                    onRemoveAsked: (row, account) => menu.under(row, [["Remove", () => page.command("inbox.account_remove", { name: account.name }), "danger"]],
-                                                                `Remove ${account.title}? The phone unlinks this computer`)
+                    onRemoveAsked: (row, account) => menu.confirm(row, "Remove", `Remove ${account.title}? The phone unlinks this computer`, () => page.command("inbox.account_remove", { name: account.name }))
                     onCancelled: account => page.command("inbox.account_remove", { name: account.name })
                     onAddAsked: account => page.command("inbox.account_add", { unit: account.unit })
                 }

@@ -18,8 +18,7 @@ SettingsPage {
         run(verb, args, null)
     }
     function remove(item: Item, device: var): void {
-        menu.under(item, [["Remove", () => page.call("link.forget", { key: device.key }), "danger"]],
-                   `Remove “${device.name}”? It has to be paired again to connect.`)
+        menu.confirm(item, "Remove", `Remove “${device.name}”? It has to be paired again to connect.`, () => page.call("link.forget", { key: device.key }))
     }
     function wantSetup(): void {
         askedForSetup = true

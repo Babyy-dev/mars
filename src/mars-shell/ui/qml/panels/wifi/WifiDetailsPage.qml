@@ -78,17 +78,13 @@ Page {
                 objectName: "wifi.detail.forget"
                 visible: !!page.panel.detailKnown
                 title: "Forget This Network"
-                titleColor: Theme.red
+                destructive: true
                 clickable: true
-                held: page.menu.held === forget && page.menu.open
-                onClicked: {
-                    page.menu.held = forget
-                    page.menu.under(forget, [["Forget", () => {
-                        if (page.panel.detailKnown)
-                            Core.call("wifi.forget", { known: page.panel.detailKnown.id }, page.panel.reply("forget"))
-                        page.panel.back()
-                    }, "danger"]], "Forget this network?")
-                }
+                onClicked: page.menu.confirm(forget, "Forget", "Forget this network?", () => {
+                    if (page.panel.detailKnown)
+                        Core.call("wifi.forget", { known: page.panel.detailKnown.id }, page.panel.reply("forget"))
+                    page.panel.back()
+                })
             }
         }
     }

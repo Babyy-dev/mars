@@ -41,7 +41,6 @@ AppWindow {
     readonly property var words: wordsTopic.list
     readonly property var snippets: snippetsTopic.list
     property string copied: ""
-    property bool confirming: false
 
     Topic { id: settingsTopic; name: win.shown ? "dictate.settings" : "" }
     Topic { id: historyTopic; name: win.shown ? "dictate.history" : "" }
@@ -56,16 +55,10 @@ AppWindow {
         })
     }
     function setSetting(key: string, value: var, then: var): void { cmd("dictate.setting", { key: key, value: value }, then) }
-    function clearHistory(): void {
-        if (!confirming) {
-            confirming = true
-            confirmTimer.restart()
-            return
-        }
-        confirming = false
-        cmd("dictate.history_clear", {})
+    function clearHistory(item: Item): void {
+        confirmMenu.confirm(item, "Clear All", "Clear all dictation history?", () => cmd("dictate.history_clear", {}))
     }
-    Timer { id: confirmTimer; interval: Tokens.confirmAgainMs; onTriggered: win.confirming = false }
+    Menu { id: confirmMenu }
     Timer { id: copiedTimer; interval: Tokens.copiedMs; onTriggered: win.copied = "" }
 
     component Removable: SettingsRow {
@@ -160,11 +153,12 @@ AppWindow {
                 text: "Nothing dictated in the last 7 days"
             }
             LineAction {
+                id: clearLine
                 visible: win.history.length > 0
                 footer: true
                 text: "Kept 7 days, on this laptop only."
-                action: win.confirming ? "Clear All?" : "Clear History"
-                onActed: win.clearHistory()
+                action: "Clear History"
+                onActed: win.clearHistory(clearLine.control)
             }
         }
 

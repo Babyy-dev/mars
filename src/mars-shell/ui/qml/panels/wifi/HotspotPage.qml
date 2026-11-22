@@ -141,10 +141,6 @@ ScrollBox {
         }
     }
     function passButton(id: string): Item { return guests.rowFor(id) }
-    function confirm(item: Item, heading: string, name: string, then: var): void {
-        menu.held = null
-        menu.under(item, [[name, then, "danger"]], heading)
-    }
     function cancelEdits(): void {
         nameEdit.cancel()
         passEdit.cancel()

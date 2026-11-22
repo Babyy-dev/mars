@@ -156,15 +156,15 @@ Column {
             readonly property string who: body.info.name || "them"
             title: body.channel ? "Leave the channel…" : body.group ? "Leave the group…" : body.info.blocked ? "Unblock" : "Block…"
             lead: body.group ? Tokens.glyphLeave : Tokens.glyphBlock
-            titleColor: body.info.blocked && !body.group ? Theme.fg : Theme.red
+            destructive: !(body.info.blocked && !body.group)
             clickable: true
             onClicked: {
                 if (body.group || body.channel)
-                    body.menu.under(end, [["Leave", () => body.details.change("leave", {}), "danger"]], body.channel ? "Leave this channel?" : "Leave this group?")
+                    body.menu.confirm(end, "Leave", body.channel ? "Leave this channel?" : "Leave this group?", () => body.details.change("leave", {}))
                 else if (body.info.blocked)
                     body.details.change("block", { blocked: false })
                 else
-                    body.menu.under(end, [["Block", () => body.details.change("block", { blocked: true }), "danger"]], `Block ${who}?`)
+                    body.menu.confirm(end, "Block", `Block ${who}?`, () => body.details.change("block", { blocked: true }))
             }
         }
     }

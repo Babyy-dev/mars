@@ -24,12 +24,11 @@ Page {
                     objectName: "calendar.cal." + row.id
                     size: "tall"
                     title: row.name
-                    sub: page.calendar.armedCalendar === row.id ? "Click × again to remove" : (row.where ?? "")
+                    sub: row.where ?? ""
                     mark: Theme.role(row.color)
                     markShape: "dot"
-                    pending: page.calendar.armedCalendar === row.id
                     trail: Component {
-                        Button { objectName: "calendar.remove." + calRow.row.id; kind: "icon"; glyph: Tokens.glyphClose; onClicked: page.calendar.removeCalendar(calRow.row.id) }
+                        Button { id: removeButton; objectName: "calendar.remove." + calRow.row.id; kind: "icon"; glyph: Tokens.glyphClose; onClicked: page.calendar.removeCalendar(removeButton, calRow.row.id, calRow.row.name) }
                     }
                 }
             }

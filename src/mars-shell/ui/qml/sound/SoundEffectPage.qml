@@ -104,10 +104,10 @@ Page {
     }
     function removeStage(item: Item): void {
         const index = panel.stageIndex
-        menu.under(item, [["Remove", () => {
+        menu.confirm(item, "Remove", `Remove ${title}?`, () => {
             page.panel.back()
             page.panel.editEffects("audio.effects.remove", { path: `/${index}` })
-        }, "danger"]], `Remove ${title}?`)
+        })
     }
 
     component Params: Group {
@@ -277,7 +277,7 @@ Page {
                 id: removeRow
                 objectName: "sound.effect.remove"
                 title: "Remove Effect"
-                titleColor: Theme.red
+                destructive: true
                 clickable: true
                 onClicked: page.removeStage(removeRow)
             }

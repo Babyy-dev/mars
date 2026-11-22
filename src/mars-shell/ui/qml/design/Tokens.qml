@@ -199,7 +199,6 @@ QtObject {
     readonly property int clawdVacant: 24
     readonly property real clawdHeadroom: 1.1
     readonly property int copiedMs: 1400
-    readonly property int confirmAgainMs: 3000
     readonly property int dictationWidth: 600
     readonly property int dictationHeight: 720
     readonly property int appSide: 20

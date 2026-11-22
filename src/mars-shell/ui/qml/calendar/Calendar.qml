@@ -9,7 +9,6 @@ Popover {
 
     readonly property int cardWidth: 320
     readonly property int agendaMax: 260
-    readonly property int armedMs: 3000
     readonly property string googleSettings: "https://calendar.google.com/calendar/r/settings"
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July",
                                        "August", "September", "October", "November", "December"]
@@ -21,8 +20,6 @@ Popover {
     property int year: 0
     property int month: 0
     property var days: []
-    property string armedTimer: ""
-    property string armedCalendar: ""
     property bool adding: false
     property string addError: ""
     property bool awaitingLink: false
@@ -90,23 +87,11 @@ Popover {
         Core.call("calendar.join", { id: item.id, link: item.link }, reply("join"))
         close()
     }
-    function cancelTimer(id: string): void {
-        if (armedTimer === id) {
-            armedTimer = ""
-            Core.call("launcher.cancel_timer", { id: id }, reply("cancel"))
-        } else {
-            armedTimer = id
-            armTimer.restart()
-        }
+    function cancelTimer(item: Item, id: string, title: string): void {
+        confirmMenu.confirm(item, "Cancel timer", `Cancel “${title}”?`, () => Core.call("launcher.cancel_timer", { id: id }, reply("cancel")))
     }
-    function removeCalendar(id: string): void {
-        if (armedCalendar === id) {
-            armedCalendar = ""
-            Core.call("calendar.remove", { id: id }, reply("remove"))
-        } else {
-            armedCalendar = id
-            armTimer.restart()
-        }
+    function removeCalendar(item: Item, id: string, name: string): void {
+        confirmMenu.confirm(item, "Remove", `Remove “${name}”?`, () => Core.call("calendar.remove", { id: id }, reply("remove")))
     }
     function linkOf(text: string): string {
         const t = text.trim()
@@ -134,7 +119,6 @@ Popover {
         return url !== "" && (url.indexOf(".ics") >= 0 || url.indexOf("/ical/") >= 0 || text.trim().startsWith("webcal")) ? url : ""
     }
     function openCalendars(prefill: string): void {
-        armedCalendar = ""
         addError = ""
         pages.go("calendars")
         listPage.adder.focusField()
@@ -150,8 +134,6 @@ Popover {
     }
 
     onOpening: {
-        armedTimer = ""
-        armedCalendar = ""
         pages.jump("main")
         if (today !== "")
             showToday()
@@ -192,11 +174,7 @@ Popover {
             select(today, 0)
     }
 
-    Timer {
-        id: armTimer
-        interval: cal.armedMs
-        onTriggered: { cal.armedTimer = ""; cal.armedCalendar = "" }
-    }
+    Menu { id: confirmMenu }
 
     Topic { id: info; name: "calendar" }
     Topic {

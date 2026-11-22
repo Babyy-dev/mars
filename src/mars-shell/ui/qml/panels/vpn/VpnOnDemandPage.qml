@@ -41,8 +41,7 @@ Page {
                             danger: true
                             glyph: Tokens.glyphRemove
                             tip: "Stop trusting it"
-                            onClicked: page.menu.under(um, [["Stop trusting", () => Core.call("vpn.untrust", { ssid: trusted.modelData }, page.panel.reply("untrust")), "danger"]],
-                                                  `Stop trusting “${trusted.modelData}”?`)
+                            onClicked: page.menu.confirm(um, "Stop trusting", `Stop trusting “${trusted.modelData}”?`, () => Core.call("vpn.untrust", { ssid: trusted.modelData }, page.panel.reply("untrust")))
                         }
                     }
                 }

@@ -37,7 +37,8 @@ Item {
     property Component detail: null
     property bool expanded: false
     property bool titleStrong: false
-    property color titleColor: Theme.fg
+    property bool destructive: false
+    property color titleColor: destructive ? Theme.red : Theme.fg
     property color mark: "transparent"
     property string markShape: "bar"
     property bool subNum: false

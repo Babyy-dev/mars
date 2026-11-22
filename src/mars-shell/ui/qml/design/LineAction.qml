@@ -6,6 +6,7 @@ Item {
     property string text
     property bool footer: false
     property string action
+    readonly property Item control: button
     signal acted()
     width: parent ? parent.width : implicitWidth
     height: button.height + (footer ? Tokens.pad : Tokens.fieldGap + Tokens.subLeadGap)

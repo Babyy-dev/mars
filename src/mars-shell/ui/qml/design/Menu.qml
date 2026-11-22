@@ -35,6 +35,10 @@ Item {
     function under(item: Item, list: var, head: string): void {
         popup(item, item.width / 2, item.height, list, head)
     }
+    function confirm(item: Item, verb: string, heading: string, fn: var): void {
+        held = item && item.held !== undefined ? item : null
+        under(item, [[verb, fn, "danger"]], heading)
+    }
     function over(item: Item, list: var, head: string): void {
         upward = true
         popup(item, item.width / 2, 0, list, head)
@@ -80,6 +84,7 @@ Item {
         open = false
         leaving = false
         if (held) held.held = false
+        held = null
         if (hadKeys && returnTo)
             returnTo.forceActiveFocus()
         closed()

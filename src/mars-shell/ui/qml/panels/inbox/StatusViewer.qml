@@ -23,6 +23,8 @@ DarkStage {
 
     visible: false
 
+    Menu { id: deleteMenu }
+
     function show(everyone: var, chosen: var): void {
         people = everyone
         lookedAt = ({})
@@ -206,7 +208,7 @@ DarkStage {
                 spacing: Tokens.chatTailGap
                 PillButton { text: "Seen by …"; glyph: Tokens.glyphSeen }
                 PillButton { text: "Add"; glyph: Tokens.glyphPlus; onClicked: { postViewer.close(); postViewer.addAsked() } }
-                PillButton { glyph: Tokens.glyphDelete; tip: "Delete this post"; onClicked: Core.call("inbox.delete", { service: postViewer.person.service, chat: "status@broadcast", message: postViewer.post.id, everyone: true }, Core.logged("inbox: delete")) }
+                PillButton { id: deleteButton; glyph: Tokens.glyphDelete; tip: "Delete this post"; onClicked: deleteMenu.confirm(deleteButton, "Delete", "Delete this post?", () => Core.call("inbox.delete", { service: postViewer.person.service, chat: "status@broadcast", message: postViewer.post.id, everyone: true }, Core.logged("inbox: delete"))) }
             }
             Txt {
                 anchors.horizontalCenter: parent.horizontalCenter

@@ -27,7 +27,7 @@ Column {
                         id: blockButton
                         kind: "plain"
                         text: "Block"
-                        onClicked: devices.hotspot.confirm(blockButton, `Block “${client.title}”?`, "Block",
+                        onClicked: devices.hotspot.menu.confirm(blockButton, "Block", `Block “${client.title}”?`,
                                                 () => Core.call("hotspot.block", { mac: client.modelData.mac }, devices.hotspot.reply("block")))
                     }
                 }
