@@ -140,7 +140,7 @@ Page {
 
         Footer {
             visible: page.panel.error !== "" || !!page.panel.s.error
-            tone: "error"
+            tone: "danger"
             text: page.panel.error !== "" ? page.panel.error : (page.panel.s.error ?? "")
         }
     }

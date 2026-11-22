@@ -83,7 +83,7 @@ Item {
     EmptyState {
         visible: emojiGrid.panel.flat.length === 0
         anchors.centerIn: parent
-        tone: emojiGrid.panel.unreadable ? "error" : "empty"
+        tone: emojiGrid.panel.unreadable ? "danger" : "empty"
         text: emojiGrid.panel.emptyText
     }
     ToneStrip {

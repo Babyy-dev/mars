@@ -74,7 +74,7 @@ Column {
             anchors.leftMargin: picker.inset
             anchors.verticalCenter: parent.verticalCenter
             visible: !picker.ahead
-            role: "error"
+            role: "danger"
             text: "That time has passed"
         }
         Button {

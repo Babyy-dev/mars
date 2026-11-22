@@ -57,7 +57,7 @@ Column {
     Txt {
         width: parent.width
         visible: ask.note !== ""
-        role: "error"
+        role: "danger"
         wrapMode: Text.Wrap
         text: ask.note
     }

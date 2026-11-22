@@ -89,7 +89,7 @@ Item {
         visible: below.failed
         y: fieldSlot.y + fieldSlot.height + Tokens.controlGap
         width: parent.width
-        role: "error"
+        role: "danger"
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         maximumLineCount: 2
         elide: Text.ElideRight

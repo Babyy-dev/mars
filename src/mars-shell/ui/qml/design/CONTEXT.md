@@ -76,6 +76,21 @@ when it opens (a checklist from a topic that may still be on its way). Taller th
 its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;
 the status popover); `over()` opens above a thing, as menu.py's head and over().
+`confirm(item, verb, heading, fn)` is the one way to ask before a destructive action: a single red
+choice under `item`, and a row with a `held` property stays highlighted while it is open (the menu
+clears `held` when it closes).
+
+## Status tones
+
+One vocabulary for status colour: `"on"` (accent), `"attention"` (orange), `"danger"` (red), else
+quiet. `Tokens.tone(name, quiet)` is the only mapping; StateDot `tone`, SettingsRow `subTone`
+(`subError` is `"danger"`), Badge `tone`, and `Txt` role `"danger"` all use it. A SettingsRow
+`destructive` row has a red title.
+
+## Shake
+
+`Shake` is the wrong-password wobble (`play()`, `offset`): the Polkit card and the lock field both
+translate by its `offset`, kicked at `Tokens.shakeKick`.
 Only an inner item moves to the window's content, never the Menu itself: a Row or Column marks a
 hidden child `culled` (not drawn, no pointer events) and clears that only while it is still its
 child, so a Menu that left one while hidden took the keyboard and never showed. `WindowDialog`
@@ -216,9 +231,9 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
 - `Header` is every section and title row: `role` ("header", or "title"/"headline" for a panel's
   own title), `trail` for the controls on the right, `inset` (`Tokens.rowInset`, 0 where the
   content has its own 16 px padding, as in Power). `Footer` has the same `inset`, and
-  `tone: "error"` for the red line; no caller sets its colour.
+  `tone: "danger"` for the red line; no caller sets its colour.
 - `EmptyState` is every "nothing here" and "unavailable": `text`, an optional `glyph` or
-  `picture` (a Component, Claude's sleeping mascot), `tone: "error"` for failures (red text, an
+  `picture` (a Component, Claude's sleeping mascot), `tone: "danger"` for failures (red text, an
   alert glyph when none is given). With no glyph or picture it is a short block (padding
   `emptyInline`, the failure's own alert glyph included); with one it is a page-sized state
   (`emptyAbove`). Settings pages still use

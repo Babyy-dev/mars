@@ -52,7 +52,7 @@ FocusScope {
         width: page.contentWidth - 2 * Tokens.pad
         topPadding: Tokens.pad
         visible: text !== ""
-        role: "error"
+        role: "danger"
         wrapMode: Text.Wrap
         text: page.error
     }

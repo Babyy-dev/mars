@@ -41,7 +41,7 @@ Row {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     small: true
-                    attention: true
+                    tone: "attention"
                     glyph: Tokens.glyphHand
                 }
             }

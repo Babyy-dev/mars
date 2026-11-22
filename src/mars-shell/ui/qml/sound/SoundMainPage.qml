@@ -70,7 +70,7 @@ Page {
             title: row.label
             readonly property var linkNote: page.panel.linkNote(row.name)
             sub: linkNote ? linkNote.note : page.tuningLine(row.name, devices.kind === "source")
-            subError: !!linkNote && linkNote.trouble
+            subTone: !!linkNote && linkNote.trouble ? "danger" : ""
             lead: row.glyph
             check: row["default"]
             clickable: true
@@ -178,7 +178,7 @@ Page {
 
         EmptyState {
             visible: page.panel.missing
-            tone: "error"
+            tone: "danger"
             text: "Sound isn't available: PipeWire or WirePlumber isn't running."
         }
     }

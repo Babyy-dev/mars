@@ -56,7 +56,7 @@ Column {
         topPadding: 2
         bottomPadding: 2
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-        role: !part.translation ? "" : part.translation.state === "failed" ? "error" : part.translation.state === "same" ? "meta" : ""
+        role: !part.translation ? "" : part.translation.state === "failed" ? "danger" : part.translation.state === "same" ? "meta" : ""
         text: part.translation && part.translation.state !== "working" ? part.translation.text : ""
     }
 }

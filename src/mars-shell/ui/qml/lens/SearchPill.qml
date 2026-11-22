@@ -54,7 +54,7 @@ Appear {
                 side: bottomPill.badgeSide
                 glyph: Tokens.glyphLanguage
                 clickable: true
-                on: bottomPill.lens.mode === "text"
+                tone: bottomPill.lens.mode === "text" ? "on" : ""
                 tip: bottomPill.lens.screenError !== "" ? bottomPill.lens.screenError : "Select text (Tab)"
                 onClicked: bottomPill.lens.setMode(bottomPill.lens.mode === "text" ? "circle" : "text")
             }
@@ -64,7 +64,7 @@ Appear {
                 side: bottomPill.badgeSide
                 glyph: Tokens.glyphTranslate
                 clickable: true
-                on: bottomPill.lens.overlayOn
+                tone: bottomPill.lens.overlayOn ? "on" : ""
                 tip: "Translate the screen in place"
                 onClicked: bottomPill.lens.translateScreen(!bottomPill.lens.overlayOn)
             }

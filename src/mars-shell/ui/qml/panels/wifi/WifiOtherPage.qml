@@ -94,7 +94,7 @@ Page {
             }
             Footer {
                 visible: page.message !== ""
-                tone: page.failed ? "error" : "note"
+                tone: page.failed ? "danger" : "note"
                 text: page.message
             }
             Header { text: "WPS" }
@@ -104,7 +104,7 @@ Page {
                     objectName: "wifi.wps"
                     title: "Push Button"
                     sub: page.wpsOn ? "Waiting for the router… click to stop" : page.wpsError !== "" ? page.wpsError : page.wpsNote
-                    subError: !page.wpsOn && page.wpsError !== ""
+                    subTone: !page.wpsOn && page.wpsError !== "" ? "danger" : ""
                     clickable: true
                     onClicked: page.wps()
                 }

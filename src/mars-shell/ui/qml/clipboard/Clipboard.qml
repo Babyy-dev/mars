@@ -152,7 +152,7 @@ Popover {
             EmptyState {
                 visible: clipboard.matchCount === 0
                 anchors.centerIn: parent
-                tone: clipboard.loadState === "error" ? "error" : "empty"
+                tone: clipboard.loadState === "error" ? "danger" : "empty"
                 text: clipboard.emptyText
             }
         }

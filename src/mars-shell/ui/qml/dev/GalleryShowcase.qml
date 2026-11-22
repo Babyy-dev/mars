@@ -37,8 +37,8 @@ Glass {
             height: 40
             Spinner { spinning: true; anchors.verticalCenter: parent.verticalCenter }
             GlyphSpinner { spinning: true; frames: ["·", "✢", "✳", "✶", "✻", "✽"]; anchors.verticalCenter: parent.verticalCenter }
-            Badge { glyph: Tokens.glyphMuted; on: true; anchors.verticalCenter: parent.verticalCenter }
-            Badge { glyph: "!"; alert: true; small: true; anchors.verticalCenter: parent.verticalCenter }
+            Badge { glyph: Tokens.glyphMuted; tone: "on"; anchors.verticalCenter: parent.verticalCenter }
+            Badge { glyph: "!"; tone: "danger"; small: true; anchors.verticalCenter: parent.verticalCenter }
             BarModule { id: popGlyph; glyph: Tokens.glyphWifi; anchors.verticalCenter: parent.verticalCenter }
             PillButton { text: "Join"; kind: "go"; large: true; anchors.verticalCenter: parent.verticalCenter }
             Item { id: menuAnchor; width: 1; height: 30 }

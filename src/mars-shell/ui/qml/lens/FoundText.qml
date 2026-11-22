@@ -45,7 +45,7 @@ Column {
         topPadding: 2
         bottomPadding: 2
         wrapMode: Text.Wrap
-        role: part.selection && part.selection.failed ? "error" : "meta"
+        role: part.selection && part.selection.failed ? "danger" : "meta"
         text: part.selection ? part.selection.empty : ""
     }
 }

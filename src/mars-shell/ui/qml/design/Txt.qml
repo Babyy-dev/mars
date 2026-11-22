@@ -11,14 +11,14 @@ Text {
                        : role === "display" ? Tokens.display
                        : role === "headline" ? Tokens.headline
                        : role === "title" || role === "empty" ? Tokens.title
-                       : role === "sub" || role === "meta" || role === "header" || role === "minor" || role === "error" ? Tokens.secondary
+                       : role === "sub" || role === "meta" || role === "header" || role === "minor" || role === "danger" ? Tokens.secondary
                        : role === "caption" ? Tokens.caption
                        : role === "body" ? Tokens.bodyClass
                        : Tokens.body
     readonly property bool _bold: role === "headline" || role === "title" || role === "strong" || role === "header"
     color: role === "sub" || role === "meta" || role === "header" ? Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
          : role === "caption" || role === "minor" || role === "empty" ? Theme.alpha(Theme.fg, Tokens.tertiaryAlpha)
-         : role === "error" || role === "danger" ? Theme.red
+         : role === "danger" ? Theme.red
          : role === "accent" ? Theme.accent
          : role === "body" ? Theme.alpha(Theme.fg, bodyAlpha)
          : Theme.fg

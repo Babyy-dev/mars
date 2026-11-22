@@ -7,7 +7,7 @@ Column {
     property string text
     property string tone: "empty"
     property Component picture: null
-    readonly property bool failed: tone === "error"
+    readonly property bool failed: tone === "danger"
     readonly property string shownGlyph: glyph !== "" ? glyph : failed ? Tokens.glyphError : ""
     readonly property bool pictured: glyph !== "" || picture !== null
     width: parent ? parent.width : implicitWidth
@@ -31,7 +31,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        role: empty.failed ? "error" : "meta"
+        role: empty.failed ? "danger" : "meta"
         text: empty.text
     }
 }

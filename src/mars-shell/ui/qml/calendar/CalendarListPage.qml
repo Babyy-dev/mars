@@ -65,7 +65,7 @@ Page {
         }
         Footer {
             visible: page.calendar.addError !== ""
-            tone: "error"
+            tone: "danger"
             text: page.calendar.addError
         }
         Item { width: 1; height: 14 }

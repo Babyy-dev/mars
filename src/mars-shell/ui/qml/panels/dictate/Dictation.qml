@@ -135,7 +135,7 @@ AppWindow {
                         iconNames: entry.modelData.icons && entry.modelData.icons.length ? entry.modelData.icons : null
                         lead: entry.modelData.icons && entry.modelData.icons.length ? "" : Tokens.glyphMic
                         sub: win.copied === entry.modelData.id ? "Copied" : (entry.modelData.sub ?? "")
-                        subTone: win.copied === entry.modelData.id ? "accent" : ""
+                        subTone: win.copied === entry.modelData.id ? "on" : ""
                         tip: "Click to copy"
                         clickable: true
                         onClicked: {

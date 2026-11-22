@@ -14,7 +14,7 @@ SettingsRow {
        : nr.panel.joining === net.id ? "Joining…"
        : net.error ? net.error
        : net.sub ?? ""
-    subError: !asking && nr.panel.joining !== net.id && !!net.error
+    subTone: !asking && nr.panel.joining !== net.id && !!net.error ? "danger" : ""
     pending: nr.panel.joining === net.id || !!net.joining
     tip: net.tooltip ?? ""
     clickable: true

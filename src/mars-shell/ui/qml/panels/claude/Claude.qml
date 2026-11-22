@@ -118,7 +118,7 @@ Popover {
                             Component {
                                 id: badge
                                 Badge {
-                                    attention: true
+                                    tone: "attention"
                                     glyph: row.modelData.badge
                                     TipHover { text: row.modelData.badge_tip ?? "" }
                                 }

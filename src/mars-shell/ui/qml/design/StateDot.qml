@@ -8,6 +8,5 @@ Rectangle {
     width: side
     height: side
     radius: side / 2
-    color: tone === "on" ? Theme.accent : tone === "attention" ? Theme.orange
-         : tone === "alert" ? Theme.red : Theme.alpha(Theme.fg, Tokens.quietAlpha)
+    color: Tokens.tone(tone, Theme.alpha(Theme.fg, Tokens.quietAlpha))
 }

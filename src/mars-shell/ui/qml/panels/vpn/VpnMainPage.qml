@@ -19,7 +19,7 @@ Page {
                          : page.panel.busy === null && page.panel.s.badge_alert ? "badge alert" : "badge"
                 sub: page.panel.error !== "" ? page.panel.error : page.panel.connecting ? "Connecting…" : page.panel.busy === "" ? "Disconnecting…" : (page.panel.s.line ?? "")
                 subNum: true
-                subError: page.panel.error !== "" || (page.panel.busy === null && !!page.panel.s.line_error)
+                subTone: page.panel.error !== "" || (page.panel.busy === null && !!page.panel.s.line_error) ? "danger" : ""
                 tip: page.panel.error !== "" ? page.panel.error : (page.panel.s.line_tip ?? "")
                 trail: Component {
                     Switch {

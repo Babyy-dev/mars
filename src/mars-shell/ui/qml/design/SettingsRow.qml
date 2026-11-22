@@ -43,7 +43,7 @@ Item {
     property string markShape: "bar"
     property bool subNum: false
     property bool subError: false
-    property string subTone: ""
+    property string subTone: subError ? "danger" : ""
     property string subDot: ""
     property bool detailChevron: true
     property int titleLines: 1
@@ -144,9 +144,7 @@ Item {
             anchors.centerIn: parent
             visible: row.leadClass.indexOf("badge") >= 0 && leadPictured.status !== Image.Ready
             glyph: row.lead
-            on: row.leadClass.indexOf(" on") >= 0
-            alert: row.leadClass.indexOf("alert") >= 0
-            attention: row.leadClass.indexOf("attention") >= 0
+            tone: row.leadClass.indexOf(" on") >= 0 ? "on" : row.leadClass.indexOf("alert") >= 0 ? "danger" : row.leadClass.indexOf("attention") >= 0 ? "attention" : ""
             tint: row.leadTint
         }
         Glyph {
@@ -251,7 +249,7 @@ Item {
                 lineHeight: row.face !== "" ? Math.round(font.pixelSize * Tokens.faceLineHeight) : 1
                 height: row.face !== "" ? lineCount * lineHeight : implicitHeight
                 size: Tokens.secondary
-                color: row.subError ? Theme.red : row.subTone === "attention" ? Theme.orange : row.subTone === "accent" ? Theme.accent : Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+                color: Tokens.tone(row.subTone, Theme.alpha(Theme.fg, Tokens.secondaryAlpha))
             }
         }
     }

@@ -41,8 +41,7 @@ Rectangle {
     Badge {
         anchors.centerIn: parent
         visible: portrait.done || portrait.refused
-        on: portrait.done
-        alert: portrait.refused
+        tone: portrait.refused ? "danger" : portrait.done ? "on" : ""
         glyph: portrait.done ? Tokens.glyphCheck : portrait.mark === "failed" ? Tokens.glyphExclamation : Tokens.glyphClose
         scale: pop.value
     }

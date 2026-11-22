@@ -24,7 +24,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         clickable: true
         glyph: volume.glyph
-        on: !volume.muted
+        tone: volume.muted ? "" : "on"
         onClicked: volume.muteClicked()
     }
     RowSlider {

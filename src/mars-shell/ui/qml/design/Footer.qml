@@ -8,5 +8,5 @@ Txt {
     width: (parent ? parent.width : 200) - 2 * inset
     topPadding: Tokens.footerAbove
     wrapMode: Text.Wrap
-    role: tone === "error" ? "error" : "sub"
+    role: tone === "danger" ? "danger" : "sub"
 }

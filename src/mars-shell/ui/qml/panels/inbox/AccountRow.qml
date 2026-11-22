@@ -21,7 +21,7 @@ SettingsRow {
     leadPicture: account.picture ?? ""
     title: account.title ?? ""
     sub: account.sub ?? ""
-    subError: !!account.sub_error
+    subTone: account.sub_error ? "danger" : ""
     extra: Component {
         Row {
             spacing: Tokens.pad
@@ -30,7 +30,7 @@ SettingsRow {
                 anchors.verticalCenter: parent.verticalCenter
                 combos: accountRow.keys
             }
-            StateLine { dot: accountRow.account.dot ?? ""; word: accountRow.account.word ?? "" }
+            StateLine { dot: accountRow.account.dot === "alert" ? "danger" : accountRow.account.dot ?? ""; word: accountRow.account.word ?? "" }
         }
     }
     trail: Component {

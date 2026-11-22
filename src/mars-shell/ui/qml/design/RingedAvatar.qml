@@ -35,7 +35,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         small: true
-        on: true
+        tone: "on"
         glyph: Tokens.glyphPlus
     }
 }

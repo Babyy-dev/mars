@@ -175,7 +175,7 @@ SettingsGroup {
             width: parent.width
             visible: !section.loading
             horizontalAlignment: Text.AlignHCenter
-            role: section.fetchError !== "" ? "error" : "strong"
+            role: section.fetchError !== "" ? "danger" : "strong"
             wrapMode: Text.Wrap
             text: section.fetchError !== "" ? section.fetchError
                 : section.tab === "made" && section.scheme ? `Nothing made for ${section.scheme.name} yet` : "No pictures"

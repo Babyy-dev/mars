@@ -50,7 +50,7 @@ SettingsPage {
         title: modelData.name
         titleLines: 2
         sub: modelData.link === "" ? "Not nearby" : `Connected · ${Format.linkName(modelData.link)}`
-        subDot: modelData.link !== "" ? "on" : "off"
+        subDot: modelData.link !== "" ? "on" : ""
         trail: Component {
             Button {
                 id: removeButton

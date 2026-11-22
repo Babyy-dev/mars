@@ -163,7 +163,7 @@ ScrollBox {
     HotspotSwitches { hotspot: page }
     Footer {
         visible: text !== ""
-        tone: "error"
+        tone: "danger"
         text: page.error !== "" ? page.error : page.running && page.st === "error" ? (page.hs.error ?? "Something went wrong") : ""
     }
 
@@ -226,7 +226,7 @@ ScrollBox {
                     onClicked: page.toggleQr()
                 }
             }
-            Footer { visible: page.editMsg !== ""; tone: "error"; text: page.editMsg }
+            Footer { visible: page.editMsg !== ""; tone: "danger"; text: page.editMsg }
 
             Column {
                 width: parent.width

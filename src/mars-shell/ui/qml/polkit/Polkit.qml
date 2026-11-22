@@ -167,7 +167,7 @@ Sheet {
                 Txt {
                     width: column.inner
                     height: Math.max(Tokens.authStatusHeight, implicitHeight)
-                    role: polkit.request && polkit.request.phase !== "checking" && polkit.request.error ? "error" : "caption"
+                    role: polkit.request && polkit.request.phase !== "checking" && polkit.request.error ? "danger" : "caption"
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                     text: polkit.status()

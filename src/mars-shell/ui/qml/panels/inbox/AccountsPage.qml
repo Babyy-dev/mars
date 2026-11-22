@@ -127,7 +127,7 @@ ScrollBox {
                     leadTint: modelData.tint ?? ""
                     title: modelData.name ?? ""
                     sub: modelData.sub ?? ""
-                    subError: !!modelData.error
+                    subTone: modelData.error ? "danger" : ""
                     subLead: modelData.adding ? spinner : null
                     clickable: !modelData.adding
                     extra: modelData.adding ? null : addWord

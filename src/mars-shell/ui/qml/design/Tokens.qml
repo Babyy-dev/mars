@@ -851,6 +851,9 @@ QtObject {
         return keycapGlyphs[cap] ?? ""
     }
 
+    function tone(name: string, quiet: color): color {
+        return name === "on" ? Theme.accent : name === "attention" ? Theme.orange : name === "danger" ? Theme.red : quiet
+    }
     function batteryTone(low: bool, critical: bool): color {
         return critical ? Theme.red : low ? Theme.yellow : Theme.fg
     }
