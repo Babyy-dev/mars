@@ -34,16 +34,6 @@ Page {
             return effects.listening === panel.tuned ? "" : "Voice effects run while this is the microphone."
         return effects.running === panel.tuned ? "" : "Effects run while this is the output."
     }
-    function forget(item: Item): void {
-        const name = tuning.preset
-        menu.under(item, [["Forget", () => page.panel.editEffects("audio.effects.forget", { name: name }), "danger"]], `Forget “${name}”?`)
-    }
-    function arrange(from: int, to: int): void {
-        const keys = presetKeys.slice()
-        const preset = keys.splice(from, 1)[0]
-        keys.splice(to, 0, preset)
-        panel.editEffects("audio.effects.arrange", { preset: preset, before: keys[to + 1] ?? null })
-    }
     function bypass(on: bool): void {
         if (running)
             Core.call("audio.effects.bypass", { on: on, input: mic }, Core.logged("sound: bypass"))
@@ -58,17 +48,6 @@ Page {
         function onRackChanged() { stageOrder.commit() }
     }
 
-    InlineEdit {
-        id: nameEdit
-        row: saveRow
-        commit: text => {
-            if (text.trim() === "")
-                return "Give it a name."
-            page.panel.editEffects("audio.effects.save", { name: text.trim() })
-            return ""
-        }
-    }
-
     ScrollBox {
         width: parent.width
         maxHeight: Math.max(page.panel.mainHeight - Tokens.navHeight, Tokens.tallPageMaxHeight)
@@ -79,8 +58,8 @@ Page {
             choices: page.presetKeys.map(key => ({ key: key, name: page.presetName(key) }))
             chosen: page.tuning ? page.tuning.preset : null
             reorderable: true
-            onPicked: key => page.panel.editEffects("audio.effects.preset", { preset: key })
-            onMoved: (from, to) => page.arrange(from, to)
+            onPicked: key => presetRows.pick(key, null)
+            onMoved: (from, to) => presetRows.arrange(from, to)
         }
         Footer {
             visible: !!page.tuning && page.tuning.edited
@@ -151,22 +130,14 @@ Page {
         Gap {}
         Group {
             width: parent.width
-            SettingsRow {
-                id: saveRow
-                objectName: "sound.save"
-                title: "Save as Preset…"
-                titleColor: Theme.accent
-                clickable: !editing
-                onClicked: nameEdit.begin("")
-            }
-            SettingsRow {
-                id: forgetRow
-                objectName: "sound.forget"
-                visible: page.ownChosen
-                title: `Forget “${page.tuning ? page.tuning.preset : ""}”`
-                titleColor: Theme.red
-                clickable: true
-                onClicked: page.forget(forgetRow)
+            PresetRows {
+                id: presetRows
+                prefix: "audio.effects"
+                run: page.panel.editEffects
+                menu: page.menu
+                names: page.presetKeys
+                chosen: page.tuning ? page.tuning.preset : ""
+                own: page.ownChosen
             }
         }
 

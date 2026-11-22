@@ -475,7 +475,7 @@ fn a_preset_writes_the_chain_and_restarts_it(
 ) {
     ui.call(
         "audio.effects.preset",
-        json!({"device": "t_sink_a", "preset": "warm"}),
+        json!({"device": "t_sink_a", "name": "warm"}),
     )
     .unwrap()
     .unwrap();
@@ -626,7 +626,7 @@ fn effects_run_only_for_the_default_output_and_only_when_on() {
     the_chain_follows_the_default_output(&pw, &core, &bin, &sound);
     ui.call(
         "audio.effects.preset",
-        json!({"device": "t_sink_a", "preset": "flat"}),
+        json!({"device": "t_sink_a", "name": "flat"}),
     )
     .unwrap()
     .unwrap();

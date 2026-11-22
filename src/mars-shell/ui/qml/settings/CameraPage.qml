@@ -10,7 +10,6 @@ SettingsPage {
     readonly property var values: camera.values ?? ({})
     readonly property string preset: camera.preset ?? ""
     readonly property bool known: camera.ranges !== undefined
-    readonly property bool ownChosen: presets.some(entry => entry.own && entry.name === preset)
     readonly property list<string> cameraKeys: ["exposure", "shadows", "denoise"]
     readonly property list<string> lookKeys: ["saturation", "contrast", "brightness", "skin", "sharpness"]
     readonly property list<string> percentKeys: ["saturation", "contrast"]
@@ -74,35 +73,8 @@ SettingsPage {
             return `${listed(others)} ${others.length === 1 ? "is" : "are"} also using the camera`
         return preview.showing ? "" : "Starting the camera…"
     }
-    function forget(item: Item): void {
-        const name = preset
-        menu.under(item, [["Forget", () => page.run("camera.forget", { name: name }, null), "danger"]], `Forget “${name}”?`)
-    }
-    function arrange(from: int, to: int): void {
-        const names = presets.map(entry => entry.name)
-        const moved = names.splice(from, 1)[0]
-        names.splice(to, 0, moved)
-        const args = { preset: moved }
-        if (to + 1 < names.length)
-            args.before = names[to + 1]
-        run("camera.arrange", args, null)
-    }
-
     Topic { id: cameraTopic; name: "camera" }
-    aside: Menu { id: menu }
-
-    InlineEdit {
-        id: nameEdit
-        row: saveRow
-        commit: text => {
-            const name = text.trim()
-            if (name === "")
-                return "Give it a name."
-            page.run("camera.save", { name: name }, (ok, reply) => nameEdit.resolve(ok ? "" : page.failure(reply)))
-            return null
-        }
-        onFailed: why => page.error = why
-    }
+    aside: Menu { id: pageMenu }
 
     component ValueRow: SliderRow {
         id: valueRow
@@ -155,25 +127,20 @@ SettingsPage {
                     choices: page.presets.map(entry => ({ key: entry.name, name: entry.name }))
                     chosen: page.preset !== "" ? page.preset : null
                     reorderable: true
-                    onPicked: name => page.run("camera.preset", { name: name }, () => presetPills.held = undefined)
-                    onMoved: (from, to) => page.arrange(from, to)
+                    onPicked: name => presetRows.pick(name, () => presetPills.held = undefined)
+                    onMoved: (from, to) => presetRows.arrange(from, to)
                 }
             }
         }
-        SettingsRow {
-            id: saveRow
-            title: "Save as Preset…"
-            titleColor: Theme.accent
-            clickable: !editing
-            onClicked: nameEdit.begin("")
-        }
-        SettingsRow {
-            id: forgetRow
-            visible: page.ownChosen
-            title: `Forget “${page.preset}”`
-            titleColor: Theme.red
-            clickable: true
-            onClicked: page.forget(forgetRow)
+        PresetRows {
+            id: presetRows
+            prefix: "camera"
+            run: page.run
+            menu: pageMenu
+            names: page.presets.map(entry => entry.name)
+            chosen: page.preset
+            own: page.presets.some(entry => entry.own && entry.name === page.preset)
+            onFailed: why => page.error = why
         }
     }
     Gap {}

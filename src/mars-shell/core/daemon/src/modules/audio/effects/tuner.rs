@@ -164,7 +164,7 @@ impl Tuner {
     fn tuned(&self, verb: &str, args: &Value, tuning: Tuning) -> Result<Tuning, CmdError> {
         match verb {
             "audio.effects.preset" => {
-                let preset = args::filled_text(args, "preset")?;
+                let preset = args::filled_text(args, "name")?;
                 let rack = self
                     .saved
                     .preset_rack(preset)

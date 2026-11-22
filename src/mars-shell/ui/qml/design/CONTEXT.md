@@ -263,3 +263,5 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   naming the target, and "Drop to send to NAME" while the drag is over it.
 - In the offscreen rig at a fractional `QT_SCALE_FACTOR`, any item faded with `layer.enabled`
   (a disabled Button, a blocked Tile) grabs shifted and clipped; at scale 1 it draws right.
+- `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items.
+- `PresetRows` is the shared save/forget/reorder logic of a named preset list (`prefix`, `run`, `menu`, `names`, `chosen`, `own`); `before` is left out when a preset moves to the end.

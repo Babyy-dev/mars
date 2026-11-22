@@ -133,7 +133,7 @@ The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code ca
   lets the camera go about 1.5 s later unless an app uses it. No pause, no buttons on it.
 - The line under it says which apps also use the camera (`apps`), or "Starting the camera…" until
   the first frame, or a failed call.
-- Presets work as Sound's tuning presets do: built-ins and own ones in one reorderable `PillRow`
+- Presets use `design/PresetRows` (Save as Preset row, Forget row, `pick`, `arrange`) as Sound's tuning presets do: built-ins and own ones in one reorderable `PillRow`
   (`camera.arrange`), "Save as Preset…" names the current values (`camera.save`, an `InlineEdit`
   that waits for core's answer: a built-in's name is refused), "Forget" asks in a Menu heading.
 - Sliders send `camera.set` while dragging, one call in flight at a time: moves made meanwhile go
