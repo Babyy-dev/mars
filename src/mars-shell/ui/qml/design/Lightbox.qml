@@ -6,6 +6,7 @@ Item {
 
     property bool bright: true
     property bool isOpen: false
+    readonly property bool showing: isOpen || boxLayer.shown
     property Item hero: null
     default property alias content: column.data
     readonly property int gap: 20
@@ -43,6 +44,11 @@ Item {
     }
 
     Frost { id: frost }
+
+    FocusAway {
+        watching: box.isOpen
+        onLeft: box.close()
+    }
 
     Timer {
         id: growFromSource

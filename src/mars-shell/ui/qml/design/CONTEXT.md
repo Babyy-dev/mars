@@ -221,6 +221,12 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
 - Lightbox: the fixed point mapping the hero's rect b onto the source's rect s is
   o = (s - r b) / (1 - r), r = s.width / b.width, so Presence can grow it out of a point.
   `bright` asks core's display.boost; core restores the backlight unless it changed meanwhile.
+  Growing out of a source only works from a layer surface: an app window can't learn where it
+  sits on the output, so a lightbox opened from one leaves `hero` unset and grows from the
+  centre. `showing` stays true until the fade ends, so content bound to it doesn't swap mid-fade.
+- FocusAway: `left()` when Hyprland's active window changes to one that isn't the shell's
+  (`hypr.active.pid` against `Shell.pid`): another window clicked, a workspace switched. Layer
+  surfaces taking the keyboard don't change the active window, so a shell layer never trips it.
 - Detach: off the bar its bottom edge stays where it was left, so what opens inside grows it
   upward, never past the bar; only the card takes the pointer, the keyboard on demand, on the top
   layer.
