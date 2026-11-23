@@ -22,7 +22,8 @@ What changes compared to plain Hyprland:
   rested ~80 ms before lifting count as still.
 - **No swing past where it lands.** A hard flick back toward home would carry the page past
   it, showing empty space on the far side. The release speed toward the goal is trimmed so
-  the speed adds at most 3 px past home (6 px on a switch) to what the spring does anyway.
+  the speed adds at most 0.17% of the screen past home (0.33% on a switch, 3 and 6 px on a
+  1800 px screen) to what the spring does anyway.
 - **Rubber band at the ends.** Where Hyprland used to stop dead (no workspace that way and
   none to create, or past a full page) the page follows with growing resistance and
   springs back on release.

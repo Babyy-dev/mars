@@ -75,8 +75,8 @@ constexpr double      FLOOR_PROGRESS  = 0.02;
 constexpr double      FLICK_SPEED     = 1.2;
 constexpr double      FLICK_MM_S      = 100.0;
 constexpr float       DEFAULT_PAGE_MM = 32.F;
-constexpr double      HOME_OVERSHOOT  = 3.0;
-constexpr double      PAGE_OVERSHOOT  = 6.0;
+constexpr double      HOME_OVERSHOOT  = 0.0017;
+constexpr double      PAGE_OVERSHOOT  = 0.0033;
 
 HANDLE         PHANDLE      = nullptr;
 CFunctionHook* g_beginHook  = nullptr;
@@ -828,7 +828,7 @@ void onEnd(CWorkspaceSwipeGesture* self, const ITrackpadGesture::STrackpadGestur
 
     const auto     ACTIVE  = MON->m_activeWorkspace;
     const Vector2D GOAL    = BEGIN->m_renderOffset->goal();
-    const double   SETTLE  = capVelocity(axis(GOAL - FROM, VERTICAL), CONTENT_V, ACTIVE != BEGIN ? PAGE_OVERSHOOT : HOME_OVERSHOOT);
+    const double   SETTLE  = capVelocity(axis(GOAL - FROM, VERTICAL), CONTENT_V, (ACTIVE != BEGIN ? PAGE_OVERSHOOT : HOME_OVERSHOOT) * PAGE);
     if (ACTIVE != BEGIN) {
         applySpring(BEGIN, FROM, SETTLE, VERTICAL, false);
         applySpring(ACTIVE, FROM - GOAL, SETTLE, VERTICAL, false);
