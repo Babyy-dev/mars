@@ -10,6 +10,7 @@ SettingsGroup {
     required property real strength
     required property bool ownAccent
     required property var wallpaper
+    required property string pending
     required property real viewTop
     required property real viewBottom
     signal chosen(var picture, real strength)
@@ -149,6 +150,7 @@ SettingsGroup {
         favourites: section.favourites
         strength: section.strength
         current: section.wallpaper.origin ?? ""
+        pending: section.pending
         viewTop: section.viewTop - y
         viewBottom: section.viewBottom - y
         originOf: section.originOf

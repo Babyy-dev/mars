@@ -15,6 +15,7 @@ SettingsPage {
 
     property string pendingScheme
     property string pendingAccent: "-"
+    property string pendingPicture
     property bool saving: false
 
     readonly property string schemeId: theme.scheme ?? ""
@@ -53,7 +54,14 @@ SettingsPage {
         attempt("theme.try", { accent: role }, () => page.pendingAccent = "-")
     }
     function tryPicture(picture: var, strength: real): void {
-        attempt("wallpaper.try", Object.assign({ recolour: picture.recolour, strength: strength }, picture.target), null)
+        const key = picture.target.url ?? picture.target.path ?? ""
+        if (key === pendingPicture)
+            return
+        pendingPicture = key
+        attempt("wallpaper.try", Object.assign({ recolour: picture.recolour, strength: strength }, picture.target), () => {
+            if (page.pendingPicture === key)
+                page.pendingPicture = ""
+        })
     }
     function save(): void {
         saving = true
@@ -114,6 +122,7 @@ SettingsPage {
         strength: page.strength
         ownAccent: page.accentRole === ""
         wallpaper: page.wallpaper
+        pending: page.pendingPicture
         viewTop: page.scroller.flick.contentY - y
         viewBottom: page.scroller.flick.contentY + page.scroller.flick.height - y
         onChosen: (picture, strength) => page.tryPicture(picture, strength)

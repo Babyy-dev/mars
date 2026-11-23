@@ -12,6 +12,7 @@ Grid {
     required property list<string> favourites
     required property real strength
     required property string current
+    required property string pending
     required property real viewTop
     required property real viewBottom
     required property var originOf
@@ -81,6 +82,7 @@ Grid {
             strength: grid.strength
             name: pictureName
             chosen: grid.originOf(picture) === grid.current
+            busy: pictureUrl === grid.pending
             onPicked: grid.picked(picture)
         }
     }
