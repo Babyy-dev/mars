@@ -69,7 +69,7 @@ keyd
 # building src/* (mars-press, mars-caret, mars-overview capture)
 base-devel pkgconf wayland wayland-protocols cmake ninja ccache hyprwayland-scanner
 # Rust builds (uwsm/env turns them on): sccache shares compiled crates between build
-# folders, mold links faster than the default linker
+# folders, mold links faster than the default linker (mars-ui too)
 sccache mold
 # the launcher (mars-shell's): qalc, for its unit and currency conversions; the sound a
 # timer rings with; SQLite, to read Zen's history and bookmarks
