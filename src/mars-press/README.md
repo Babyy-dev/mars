@@ -90,7 +90,7 @@ the press parts (or it shows as "isn't loaded"):
 - `src/mars-shell/core/daemon/src/modules/windows.rs`: `PRESS` in `SWITCHES`, `PRESS_OPTION`
   and the `press` part of the state; `PRESS` and `press` in `WindowsSetting`
   (`modules/theme/settings_file.rs`); the `press` lines of `windows` in `core/INTERFACE.md`
-- `src/mars-shell/ui/qml/settings/WindowsPage.qml`: the "Press in on click" row and its
+- `src/mars-shell/ui/qml/settings/look/WindowsPage.qml`: the "Press in on click" row and its
   `press*` properties; the press line of "Windows" in `ui/qml/settings/CONTEXT.md`
 
 To remove it, delete those lines and new files, then run `hyprctl reload` (Hyprland

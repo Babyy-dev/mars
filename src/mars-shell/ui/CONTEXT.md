@@ -16,7 +16,7 @@
   `[property-override]` finding, not a style point: the QML one shadows the C++ one, so the
   C++ setter never runs for bindings written against the derived type.
 - An id that is also a property name on the same object shadows it (`[id-shadows-member]`).
-  Spring ids in `design/VoicePill.qml` and the properties that take their values are named
+  Spring ids in `design/parts/voice/VoicePill.qml` and the properties that take their values are named
   apart for that reason (`workingAmount`, `armedAmount`, `auraAmount`, `checkAmount`).
 
 ## Where QML stays loosely typed

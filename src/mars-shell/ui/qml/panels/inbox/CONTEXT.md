@@ -4,6 +4,9 @@ The Python under `src/mars-legacy/mars_shell/panels/inbox/` (minus `chat/`) is t
 (`InboxPeek`, panel `inbox`), window.py (`InboxWindow`, panel `messages`), call.py (`CallCard`,
 layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
 
+The window and the peek sit at the top; `list/` is the chat list and its menus, `accounts/` the
+sign-in asks and the accounts page, `call/` the call card, `status/` stories.
+
 ## The open conversation is chat/'s
 
 - Both the peek and the window embed `ChatView` (its contract is in chat/CONTEXT.md): the peek's

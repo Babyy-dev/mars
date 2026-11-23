@@ -20,7 +20,7 @@ The Python under `src/mars-legacy/mars_shell/panels/{wifi,vpn,claude,dictate}` i
 - The Claude pop-up only shows when core publishes `claude.popup`. Core decides when (covered,
   fullscreen, already asking at start); the ui only draws the rows it names.
 - The dictation pill's state machine, timers and the level's noise floor are core's
-  (`dictate.pill`, `dictate.level`); the springs and the painting are `design/VoicePill.qml`.
+  (`dictate.pill`, `dictate.level`); the springs and the painting are `design/parts/voice/VoicePill.qml`.
 - The Dictation window binds to `dictate.history` (rows carry `day`, `sub`, `icons`),
   `dictate.words`, `dictate.snippets` and `dictate.settings`.
 

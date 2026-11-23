@@ -108,7 +108,7 @@ A cache file's mtime is its last use; the sweep deletes the ones past their time
 the oldest kept one expires, so a cache is swept only while it has files.
 
 ## Ages (age.rs)
-- Core publishes timestamps and the ui words them with `Format.ago` (ui/qml/design/Format.qml).
+- Core publishes timestamps and the ui words them with `Format.ago` (ui/qml/design/base/Format.qml).
   `age::ago` / `elapsed` exist only for text the ui cannot compose (a claude tooltip, launcher
   row subtitles); a test pins their wording to Format.ago. Change both together. From 7 days on
   `ago` is a date ("3 Nov" this year, "Mar 2025" older), in local time.

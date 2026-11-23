@@ -2,7 +2,9 @@
 
 The Python under `src/mars-legacy/mars_shell/panels/inbox/chat/` is the spec. The QML module is
 flat (one `Mars` namespace), so files here are named `Thread*`, `Message*`, `Compose*` and the
-like, apart from the window's `Chat*` and `Inbox*`.
+like, apart from the window's `Chat*` and `Inbox*`. Folders: `thread/` (the view, its list,
+details, find, replies, the photo viewer), `messages/` (one message and its cards), `compose/`
+(writing, attaching, forms), `mail/` (a mail's card and drafts).
 
 ## Contract with the inbox window and the peek
 

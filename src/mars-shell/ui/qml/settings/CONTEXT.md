@@ -1,6 +1,7 @@
 # qml/settings
 
-The Settings app (`mars-ui --app settings`, SETTINGS.plan.md). Facts the code can't show:
+The Settings app (`mars-ui --app settings`; core side: modules/theme/CONTEXT.md, INTERFACE.md 3.1a). Each page sits in the folder of its sidebar heading (`look/`, `devices/`, `system/`, `learn/`).
+Facts the code can't show:
 
 - Every page is a `SettingsPage` (design/CONTEXT.md): width, the error banner and `run()` are its,
   not the page's. A page's own state or call goes through `run()`.

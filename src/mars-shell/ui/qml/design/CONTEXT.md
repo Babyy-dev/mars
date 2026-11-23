@@ -7,6 +7,27 @@ Other notes: MOTION.md (PanelSlot memory, elastic and gestures, wheels, Pager, Z
 PARTS.md (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen,
 Settings parts).
 
+## Folders
+
+One QML module (`Mars`): a type is found by its name from any folder, so where a file sits
+never changes how it is used. New parts go in the folder whose first line fits them.
+- `base/`: the singletons (`Tokens`, `Format`, `Tip`, `ListKeys`, `EmojiAsk`), text, tints,
+  focus, hairlines and gaps.
+- `glyphs/`: glyphs, icons, keycaps and marks.
+- `controls/`: buttons, switches, sliders, checks, choice tiles, pill rows, tabs.
+- `fields/`: anything typed into.
+- `surfaces/`: glass, shadows, popovers, panel cards, sheets, dialogs, windows, menus.
+- `pages/`: a page's frame: pages, headers, footers, groups of settings, empty states.
+- `rows/`: one line of a list or a form, and sortable columns.
+- `scroll/`: scrolling, elastic edges, wheels, paging, zoom.
+- `drag/`: swipes, reordering, drops, moving and detaching cards.
+- `motion/`: things arriving, leaving, growing and moving.
+- `status/`: spinners, progress, gauges, badges, counts, state dots, curves.
+- `pictures/`: avatars, rounded and recoloured pictures, wallpapers, QR codes.
+- `parts/<surface>/`: the parts only one big surface draws (media, chat, call, voice, lock,
+  lens, overview, devices, settings, demo); PARTS.md has their notes. A part a second surface
+  starts using moves up to the shared folder it fits.
+
 ## Tokens
 
 - `bodyClass` 14.3: GTK's theme draws a `.body` label at 1.1 x body, not the shell's CSS size

@@ -76,7 +76,8 @@ core/            Rust workspace: the system daemon (rules: core/RUST-RULES.md)
 ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
   src/           the C++ host: core/ (socket client), shell/ (windows, layer surfaces, frame
                  pacing), motion/ (springs), design/ (theme, icons, painted items)
-  qml/design/    the design system: every control, surface and motion lives here
+  qml/design/    the design system: every control, surface and motion lives here, by kind
+                 (base, controls, surfaces, motion...) and parts/<surface> (its CONTEXT.md)
   qml/<panel>/   one folder per panel, built only from qml/design
   feels.json     every spring constant, the single source for C++ and QML
   tests/         spring and theme checks, memory and latency measurements

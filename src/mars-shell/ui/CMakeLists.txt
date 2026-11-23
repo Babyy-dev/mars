@@ -41,18 +41,18 @@ set_source_files_properties(
     qml/settings/SettingsApp.qml
     PROPERTIES QT_QML_SINGLETON_TYPE FALSE)
 set_source_files_properties(
-    qml/design/Tokens.qml
-    qml/design/Tip.qml
-    qml/design/Format.qml
-    qml/design/ListKeys.qml
-    qml/design/EmojiAsk.qml
+    qml/design/base/Tokens.qml
+    qml/design/base/Tip.qml
+    qml/design/base/Format.qml
+    qml/design/base/ListKeys.qml
+    qml/design/base/EmojiAsk.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 file(GLOB MARS_QML RELATIVE ${CMAKE_SOURCE_DIR} CONFIGURE_DEPENDS
-     qml/*.qml qml/design/*.qml qml/design/*.js qml/bar/*.qml qml/dev/*.qml
+     qml/*.qml qml/design/*/*.qml qml/design/parts/*/*.qml qml/design/parts/*/*.js qml/bar/*.qml qml/dev/*.qml
      qml/osd/*.qml qml/sound/*.qml qml/notifications/*.qml qml/calendar/*.qml qml/bluetooth/*.qml
      qml/emoji/*.qml qml/launcher/*.qml qml/power/*.qml qml/lock/*.qml qml/panels/*/*.qml
-     qml/panels/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/setup/*.qml qml/wallpaper/*.qml)
+     qml/panels/*/*/*.qml qml/panels/*/*/*/*.qml qml/clipboard/*.qml qml/session/*.qml qml/polkit/*.qml qml/lens/*.qml qml/overview/*.qml qml/settings/*.qml qml/settings/*/*.qml qml/settings/*/*/*.qml qml/setup/*.qml qml/wallpaper/*.qml)
 
 qt_add_qml_module(mars-ui
     URI Mars
