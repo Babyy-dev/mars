@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 cd "$(dirname "$0")/.."
-export CARGO_TARGET_DIR=$HOME/.cache/mars/core-target
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/mars/core-target}"
 failed=()
 
 step() {

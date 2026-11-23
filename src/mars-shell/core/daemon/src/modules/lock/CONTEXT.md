@@ -1,7 +1,7 @@
 # lock: unlocking the shell's own lock screen
 
 The password check and the fingerprint reader behind `ui/qml/lock` (the ui holds the
-ext-session-lock; this module only says yes or no). `src/mars-shell/LOCK.plan.md` has the plan.
+ext-session-lock; this module only says yes or no). The ui half: ui/src/shell/CONTEXT.md (lock surfaces) and ui/qml/lock/CONTEXT.md.
 
 ## Password (`lock.check {secret}`)
 

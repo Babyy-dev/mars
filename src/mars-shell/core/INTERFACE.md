@@ -724,7 +724,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   wallpapers}], recolour}` from the repo's `theme/schemes/*.toml` and `base.toml`. Command
   `theme.set {scheme?, accent?}` (acting; writes settings.toml and publishes the new colours
   at once; mars-theme runs behind it, coalesced), `theme.preview {scheme?, accent?}` → `{colors, dark}`
-  (nothing written), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in core until saved; see SETTINGS.plan.md). Schemes carry `tags`, `syntax`, `ansi`.
+  (nothing written), `theme.try`, `settings.save`, `settings.revert` (a tried choice lives in `<core dir>/trial-settings.toml` until `settings.save`). Schemes carry `tags`, `syntax`, `ansi`.
 
 ### 3.1b `portal` (2026-11-17)
 - Serves `org.freedesktop.impl.portal.Settings` for xdg-desktop-portal (was the Python
@@ -737,8 +737,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   {repo}` (`owner/repo` or `owner/repo/folder`) → `{pictures: [{name, url, bytes}]}` (GitHub, cached 7 days), `wallpaper.set
   {url|path, recolour}`, `wallpaper.follow {on}`, `wallpaper.choose {}` → `{path}` (portal),
   `wallpaper.thumb {url}` → `{path}` (a small JPEG, cached 10 minutes), `wallpaper.strength {value}`, `wallpaper.favourite {scheme, url, on}` (references only).
-  Recolouring runs in the child `mars-recolour`. Exact shapes: SETTINGS.plan.md "Wire names"
-  until it moves into the modules' CONTEXT.md.
+  Recolouring runs in the child `mars-recolour`. Exact shapes: modules/theme/CONTEXT.md, "Wire shapes".
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
   `settings.close` on the `settings.events` channel. `settings.open {page?}` names a page key

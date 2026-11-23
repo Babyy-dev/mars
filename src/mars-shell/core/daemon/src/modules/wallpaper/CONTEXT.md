@@ -40,8 +40,9 @@
 
 `mars-recolour` (its own crate, `core/recolour`) decodes, recolours and encodes in a process of
 its own: a decoded 4K picture is 30+ MB, and a resident core's allocator would keep that heap
-after the work. The child returns it to the system as it exits. The formula is in
-SETTINGS.plan.md and in `recolour/src/recolour.rs`; the ui's shader must match it.
+after the work. The child returns it to the system as it exits. The formula is
+`core/recolour/src/recolour.rs` (σ 42/255, nearest boost 0.6, luma kept 0.55, strength 0.85 by
+default); `ui/shaders/recolour.frag` must match it.
 
 ## Order
 

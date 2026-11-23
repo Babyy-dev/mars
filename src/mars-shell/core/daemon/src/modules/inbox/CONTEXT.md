@@ -261,7 +261,7 @@ takes U+001C..U+001F). Links keep their marks.
   is drawn `#name`.
 - A custom emoji is an `<img>` 18 px square: RichText takes pixels only, and 18 is the body
   line at zoom 1. It counts as a word for the spaces around it.
-- Busy channels stay out of All, For you and the peek (the user's decision, SLACK.plan.md): a
+- Busy channels stay out of All, For you and the peek (the user's decision of 2026-11-18): a
   channel shows there while it is for you, marked, `loud` (the daemon's flag for a channel
   whose Slack notification setting is "every message") with something unread, or has new
   replies in a followed thread (`replies_unread`). Its `unread` alone doesn't count: the daemon
@@ -342,7 +342,7 @@ Probes (read-only):
   prints only areas, indexes and field names, compares the peek's first four chats, and counts
   a difference only when two samples running show it.
 
-## Availability (watching.rs, chat_marks.rs, availability.rs; SLACK.plan.md)
+## Availability (watching.rs, chat_marks.rs, availability.rs)
 
 - The user's rule: presence is fetched only while the Inbox is open and only for people on
   screen. On screen means: the `person` of every row of a followed `inbox.chats/...` list, of

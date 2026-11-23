@@ -3,7 +3,7 @@
 The rewrite of the Python shell (`../mars-legacy`, Python + GTK) as a Rust daemon and a Qt Quick UI.
 Today's shell is the floor, not the ceiling: keep everything the user relies on, and improve
 where the new design makes something clearly better (see "Parity and improvements" below).
-Start every session by reading `PROGRESS.plan.md`: what is done, what is next, and the log.
+Start every session by reading `PROGRESS.plan.md`: what is in flight, the small leftovers, and the improvements the user can veto.
 
 ## Code comments and context files
 

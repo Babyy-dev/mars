@@ -76,3 +76,150 @@ wallpaper module picks the picture (`wallpaper.for_scheme`: favourite, else the 
 picture, else none) and places it without applying, and only then does one apply run, so the
 screen changes once. A task of the theme module waits for that, so its commands keep flowing
 while a picture downloads; the reply says `changed`, `kept` or `unavailable`.
+
+## Wire shapes (theme, wallpaper, settings)
+
+What core sends and accepts, exactly; INTERFACE.md 3.1/3.1a has the summary.
+
+The settings process says hello with role **`ctl`**: it may subscribe and send commands, it never
+replaces the shell's ui, and it needs nothing a `ctl` can't do (it doesn't follow `ui`, doesn't
+send `ui.shown`, answers no prompts). No new role.
+
+Process:
+- Core starts `mars-ui --app settings --profile live|dev --socket SOCKET` (dev for a dev or test
+  core; SOCKET is core's own `core.sock`), in a session of its own, stdio on /dev/null, without
+  `LD_PRELOAD`/`PYTHONPATH`/activation tokens.
+- Running = core's child is alive, or `settings.pid` in the socket's directory (the `--socket`
+  path's parent) is `flock`ed by someone. So the settings process takes an exclusive flock on
+  `<socket dir>/settings.pid` (pid inside, as `ui.pid`) for its whole life; a core restarted
+  while Settings is open still finds it there.
+- Events channel **`settings.events`** (kind `events`; subscribe like a topic):
+  `settings.raise {}` (show and focus the window) and `settings.close {}` (close it; the process
+  exits). Nothing else is sent there.
+- `mars-shell open|close|toggle settings` (front door) and commands `settings.open {}`,
+  `settings.close {}`, `settings.toggle {}` → `{}`:
+  - open: not running → start it; running → `settings.raise`.
+  - close: running → `settings.close`; else nothing.
+  - toggle: not running → start; running and focused (`hypr.active.class` is
+    `dev.marsian.settings`) → `settings.close`; running, not focused → `settings.raise`.
+  - These don't act on the system, so a dev core does them too.
+
+Topics:
+- `theme` (state): `{"mtime": ts, "dark": b, "colors": {name: "#rrggbb"|"rgba(...)"},
+  "scheme": "nord", "accent": ""}`. `accent` is the chosen role name, `""` for the scheme's own
+ . `theme.set` publishes the new state at once, rendered from the scheme files and
+  `theme/templates/colors.css` exactly as mars-theme will write it, so the shell recolours in
+  one frame; colors.css changing afterwards is then a no-op. While applies are queued or running
+  colors.css is not read back (no flicker to an older run's file); after the last it is, once.
+- `theme.schemes` (state): `{"schemes": [{"id": "nord", "name": "Nord", "colors": {role:
+  "#RRGGBB"}, "palette": ["#RRGGBB" ×17], "wallpapers": ["owner/repo"]}], "recolour":
+  ["owner/repo"]}`, sorted by name. `colors` has exactly the 17 roles. `palette` is the scheme's
+  own colours in the role order (bg bg_alt surface overlay fg fg_alt fg_bright teal accent
+  accent_alt accent_dim comment red orange yellow green purple); the accent choice is NOT applied
+  (the ui puts `colors[theme.accent]` at index 8 for the current scheme, as core does when it
+  recolours). `wallpapers` is `[]` when the file has none. Hex is upper case, always 7 chars.
+  `"tags": [s]` (`[]` when none), `"syntax": {"keyword", "function", "string",
+  "number", "type", "operator", "parameter": "#RRGGBB"}` (the TOML's own names, only those the
+  file has; `{}` without a `[syntax]` table), `"ansi": ["#RRGGBB" ×16]` (color0..color15 as
+  mars-theme resolves them for ghostty; absent if one doesn't resolve).
+- `wallpaper` (state): `"file": path` — the in-effect wallpaper picture (the tried one
+  during a trial, else the saved one; recoloured when it is), changing the moment either settings
+  file changes; with nothing ever set through Settings, the target of
+  `~/.config/mars/theme/wallpaper`; absent if neither exists. Pictures now live in
+  `$XDG_STATE_HOME/mars/wallpaper` (`~/.local/state`), not `~/.local/share/mars` (a stow link
+  into the repo); core moves the saved ones over once and rewrites settings.toml's paths.
+- `wallpaper` (state): `{"origin": s|null, "name": s|null, "recolour": b, "follow": b,
+  "busy": b, "bytes": i}`. `origin` as in settings.toml (`owner/repo/path/in/repo.png`, or
+  `file:/abs/path` for "Yours", or the URL for any other https picture); `name` readable from the
+  file stem (`-`/`_` → spaces); both absent from the state (a merge patch drops nulls) when no
+  wallpaper was set from Settings. `follow`
+  defaults to true. `busy` is true while a `wallpaper.set` or a follow-recolour runs. `bytes`
+  = what is kept on disk (original + current, once if they are the same file).
+  `"strength": r` (0..1, `[wallpaper] strength` in settings.toml, 0.85 when absent).
+  `"favourites": {scheme id: [{"url": s, "name": s, "repo": "owner/repo"|null}]}`,
+  newest first, `{}` when none; `name` as the catalog names it, `repo` from a GitHub raw/media
+  URL (null for any other https URL).
+
+Trying and saving:
+- settings.toml holds only the saved choice. While Settings tries something, core keeps the
+  choice in effect in `<core dir>/trial-settings.toml` (a copy of settings.toml with the tried
+  `[theme]`/`[wallpaper]` changes; tmpfs, core's own). Every apply hands mars-theme that choice
+  through `MARS_THEME_SETTINGS` (a per-run snapshot); a plain `mars-theme` (setup.sh) still
+  reads settings.toml.
+- `theme` gains `"trying": b` (true while a tried choice is in effect). `theme` and `wallpaper`
+  always show the choice in effect.
+- `theme.try` and `theme.set` take `"wallpaper": true` (the UI sends it when a scheme card
+  is picked). The colours publish at once as always; core then picks the scheme's wallpaper:
+  its first favourite (recoloured unless its repo is one of the scheme's collections), else the
+  first picture of its first collection in catalog order (cache, or one fetch; not recoloured),
+  else nothing (the current one stays, following as before). A picture already in effect is
+  kept. The picture is downloaded, then ONE coalesced apply does colours and wallpaper together.
+  The reply comes when the wallpaper is decided and placed: `{"wallpaper": "changed"|"kept"|
+  "unavailable"}`; `unavailable` (offline, GitHub refusing, a failed download) means only the
+  colours changed, for an inline note. Without the flag the reply stays `{}`. Save and revert
+  treat it as any other tried change. (Core-internal: `wallpaper.for_scheme {scheme, try}`.)
+- `theme.try {"scheme"?, "accent"?}` → `{}`: everything `theme.set` does (instant publish,
+  coalesced apply, follow-recolour) but writes only the trial. `theme.set` stays: it saves
+  (and, during a trial, changes the trial too).
+- `wallpaper.try {"url"|"path", "recolour"?, "strength"?}` → `{}`: as `wallpaper.set`, showing
+  system-wide, not saved. `wallpaper.strength` and `wallpaper.follow` take `"try": true` for the
+  same. `wallpaper.favourite` always saves.
+- `settings.save {}` → `{}`: the trial's `[theme]` and `[wallpaper]` tables replace settings.toml's
+  (other tables kept), wallpaper files the saved choice no longer uses are deleted, then the
+  trial ends (`trying` false). Nothing re-applies (it is already in effect).
+- `settings.revert {}` → `{}`: the trial ends, the saved choice shows at once and is applied
+  (coalesced); the tried wallpaper files are deleted after that apply. Nothing when not trying.
+- When the Settings process exits (F1, the window closed, a crash) with a trial on, core
+  reverts by itself; a core that starts with a trial file and no Settings process does too.
+  a Settings process that outlived a core restart is found again through
+  `settings.pid` (its lock and the pid in it) and watched the same way; and whenever core finds
+  no Settings process (open, toggle, close) while a trial is on, it reverts first, so a trial
+  never outlives its window.
+- The saved wallpaper's files are never deleted while a trial uses them or settings.toml does.
+
+Commands (every one replies once; errors use the usual codes):
+- `theme.set {"scheme"?: id, "accent"?: role|""}` → `{}` as soon as settings.toml is written and
+  the `theme` topic shows the new colours (it no longer waits for mars-theme).
+  `"accent": ""` or `"accent"` clears the override (the scheme's own). Applying to the other
+  apps (mars-theme, plus the follow-recolour of the wallpaper) runs behind it, coalesced: never
+  two at once; requests that arrive during a run make exactly one more run, with the latest
+  settings. Unknown scheme → `not_found`; an accent that isn't one of the 17 roles →
+  `bad_request`. A scheme change keeps the chosen accent role. Acting (a dev core answers
+  `denied`).
+- `theme.preview {"scheme"?: id, "accent"?: role|""}` → `{"colors": {name: "#RRGGBB"|"rgba(…)"},
+  "dark": b}`: exactly the `colors` and `dark` that `theme.set` with the same arguments
+  would publish in `theme` (a missing argument takes the saved choice). Writes nothing,
+  publishes nothing, starts nothing; for the Settings window's own preview. Same errors as
+  `theme.set` (`not_found`, `bad_request`). Not acting, so a dev core answers it too.
+- `wallpaper.catalog {"repo": "owner/repo"}` → `{"pictures": [{"name": s, "url": s,
+  "bytes": i|null}]}` in the repo's path order (`bytes` null for a Git LFS picture: its size
+  isn't in the listing). Not acting (it only reads GitHub and its cache).
+  GitHub's answer when it refuses (rate limit) → `failed` "GitHub is busy. Try again later.";
+  no network → `unavailable`.
+- `wallpaper.set {"url": "https://…"} | {"path": "/abs/file"}, "recolour": b, "strength"?: r` →
+  `{}` (`strength` optional, 0..1, saved as the new strength) once the
+  new wallpaper is showing (mars-theme ran). Only .jpg/.jpeg/.png (checked by content too).
+  A second set while one runs waits its turn. Acting. Timeout 180 s.
+- `wallpaper.follow {"on": b}` → `{}`. Acting. Turning it on applies (recolours to the current
+  scheme if needed).
+- `wallpaper.favourite {"scheme": id, "url": "https://…", "on": b}` → `{}`: adds the
+  URL at the front of that scheme's list (moving it there if it was already in) or takes it
+  out. Only the reference is kept, in `[wallpaper.favourites]` `<scheme> = ["url", ...]`;
+  nothing is downloaded. A "Yours" picture (a path, or anything not https) → `bad_request`.
+  Acting.
+- `wallpaper.strength {"value": r}` (0..1) → `{}` once settings.toml has it and the `wallpaper`
+  topic shows it. Then the kept original is recoloured at that strength in the same
+  coalesced apply as theme changes (with the current scheme when following, else with the
+  palette the current file was made for). Outside 0..1 → `bad_request`. Acting.
+- `wallpaper.choose {}` → `{"path": "/abs/file"}` or `{"path": null}` when cancelled. The
+  portal's chooser, one picture, filter *.jpg *.jpeg *.png. No timeout (waits on the user).
+- `wallpaper.thumb {"url": "https://…"}` → `{"path": "/abs/….jpg"}`: the picture
+  downloaded (same curl limits as `wallpaper.set`), shrunk by `mars-recolour --cover 800x500`
+  (covers a 400×250 tile at 2x, aspect kept, never enlarged, no recolouring), kept in
+  `$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg` until 10 minutes after it was last
+  asked for. Three downloads at a time, the rest wait in order; the same URL asked twice
+  shares one download. Not acting (a dev core makes them in its scratch cache). Timeout 120 s.
+- Core-internal: `theme.apply {}` (the wallpaper asks it;
+  clients get `denied`) and `wallpaper.reread {}` (republishes `wallpaper`).
+- `syntax` keys are the TOML's long names, not `kw`/`fn`/...
+
