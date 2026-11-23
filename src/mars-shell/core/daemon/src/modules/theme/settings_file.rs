@@ -52,6 +52,8 @@ pub(in crate::modules) const WINDOWS: &str = "windows";
 pub(in crate::modules) const PRESS: &str = "press";
 pub(in crate::modules) const FOCUS_FOLLOWS_POINTER: &str = "focus_follows_pointer";
 pub(in crate::modules) const SPACING: &str = "spacing";
+const FILES: &str = "files";
+const FILE_MANAGER: &str = "file_manager";
 
 #[derive(Debug, Error)]
 pub(in crate::modules) enum SettingsError {
@@ -215,6 +217,17 @@ impl Default for WindowsSetting {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::modules) struct FilesSetting {
+    pub file_manager: bool,
+}
+
+impl Default for FilesSetting {
+    fn default() -> Self {
+        FilesSetting { file_manager: true }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::modules) struct Settings {
     pub theme: ThemeChoice,
@@ -225,6 +238,7 @@ pub(in crate::modules) struct Settings {
     pub fonts: FontsSetting,
     pub camera: CameraSetting,
     pub windows: WindowsSetting,
+    pub files: FilesSetting,
 }
 
 #[must_use]
@@ -357,6 +371,10 @@ fn settings_in(document: &DocumentMut) -> Settings {
         fonts: fonts_in(document.get(FONTS).and_then(Item::as_table)),
         camera: camera_in(document.get(CAMERA).and_then(Item::as_table)),
         windows: windows_in(document.get(WINDOWS).and_then(Item::as_table)),
+        files: FilesSetting {
+            file_manager: flag_in(document.get(FILES).and_then(Item::as_table), FILE_MANAGER)
+                .unwrap_or(FilesSetting::default().file_manager),
+        },
     }
 }
 

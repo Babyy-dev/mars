@@ -94,13 +94,6 @@ hl.window_rule({ match = { class = "steam", title = "Friends List" }, size = { 4
 hl.window_rule({ match = { tag = "floating-window" }, float = true, center = true, size = { 800, 600 } })
 
 hl.window_rule({ match = { class = "org.pulseaudio.pavucontrol" }, tag = "+floating-window" })
-hl.window_rule({
-    match = {
-        class = "org.gnome.Nautilus",
-        title = "^(Open.*Files?|Open [F|f]older.*|Save.*Files?|Save.*As|Save|All Files)",
-    },
-    tag = "+floating-window",
-})
 hl.window_rule({ match = { class = "^xdg-desktop-portal-gtk$" }, tag = "+floating-window" })
 
 -- No transparency on media windows

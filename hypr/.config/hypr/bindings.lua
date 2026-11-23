@@ -1,8 +1,8 @@
 -- Deprecated bindings file. New installations include everything directly.
 
 local terminal = "ghostty +new-window"
-local fileManager = "uwsm-app -- nautilus -w"
-local browser = "uwsm-app -- zen-browser"
+local fileManager = "mars-core-ctl call explorer.show"
+local browser = "mars-app zen"
 
 mars_bind_group("Apps")
 

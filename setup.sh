@@ -492,6 +492,9 @@ moved_to_slice clipboard mars-clipboard.service mars-clipboard.service
 if changed xdg-portal-config ~/.config/xdg-desktop-portal ~/.local/share/xdg-desktop-portal; then
   systemctl --user try-restart xdg-desktop-portal.service
 fi
+# folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
+[ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
+  xdg-mime default mars-files.desktop inode/directory
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
 systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
@@ -499,9 +502,9 @@ systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x 
 systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service
 feature_off vpn || systemctl --user try-restart mars-vpn-daemon.service
 
-# localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
-# source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;
-# Nautilus still searches everywhere else, just without the index.
+# localsearch (the file index the explorer and picker search) defaults to all of $HOME,
+# which pulls in ~/dev's source trees: a 1.7 GB index and 1+ GB of RAM. Index only the
+# personal folders; the explorer still searches everywhere else, just without the index.
 want="['&DESKTOP', '&DOCUMENTS', '&DOWNLOAD', '&MUSIC', '&PICTURES', '&VIDEOS']"
 if [ "$(gsettings get org.freedesktop.Tracker3.Miner.Files index-recursive-directories)" != "$want" ]; then
   gsettings set org.freedesktop.Tracker3.Miner.Files index-recursive-directories "$want"

@@ -9,6 +9,9 @@
 #   mars-shell open settings [PAGE]      Settings, on a page: activity, game, theme, fonts,
 #                                        sounds, windows, apps, arrangement, camera, phones,
 #                                        shortcuts, commands
+#   mars-shell open explorer [FOLDER|URI]... [--select PATH...]
+#                                        the file explorer, a new window per folder (none:
+#                                        the last folder used)
 #   mars-shell send PANEL ARGS...        a panel's command (osd, notifications, bluetooth,
 #                                        bar toggle)
 # Also:

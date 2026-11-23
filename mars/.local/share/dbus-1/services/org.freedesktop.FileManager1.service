@@ -1,0 +1,8 @@
+# Showing a folder or a file from another app ("Show in folder", a download's folder) is the
+# explorer's: mars-core holds the name (src/mars-shell/core, module explorer). This user-level
+# file wins over any system one, so a request sent while nobody holds it (at login,
+# mid-restart) starts mars-core.service instead of another file manager.
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+Exec=/usr/bin/systemctl --user start mars-core.service
+SystemdService=mars-core.service

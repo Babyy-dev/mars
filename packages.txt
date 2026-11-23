@@ -118,7 +118,8 @@ poppler
 # dunst: mars-shell is the notification daemon, and an installed dunst gets D-Bus-started
 # in its place while it restarts. wofi: the launcher replaced it. hyprsunset: mars-nightlight
 # (src/mars-nightlight) replaced it. ferdium-bin: the Inbox (src/mars-inbox, SUPER+C) replaced it.
-gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset
+# nautilus: mars-shell's file explorer (SUPER+F) and file picker replaced it.
+gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
