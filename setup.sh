@@ -9,15 +9,29 @@ fi
 # One run at a time: pressing SUPER+SHIFT+R again while it runs just says so. flock holds
 # the lock and -o keeps it out of this script's children, so a daemon started below
 # (swaybg) doesn't hold it for the rest of the session.
+# A build outside setup can hold the lock too (one started by hand takes it so the two
+# don't link the same binary at once). Then this run waits for it, and says so, instead of
+# showing the last run's sheet as if it were this one.
+lock=${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock
+running=${XDG_RUNTIME_DIR:-/tmp}/mars-setup.running
 if [ -z "$MARS_SETUP_LOCKED" ]; then
-  MARS_SETUP_LOCKED=1 flock -n -E 75 -o "${XDG_RUNTIME_DIR:-/tmp}/mars-setup.lock" \
-    "$(readlink -f "$0")" "$@"
+  MARS_SETUP_LOCKED=1 flock -n -E 75 -o "$lock" "$(readlink -f "$0")" "$@"
   status=$?
+  [ $status = 75 ] || exit $status
   # already running: bring its sheet back (hidden with Esc?)
-  [ $status = 75 ] && ~/.local/bin/mars-shell-send open setup 2>/dev/null
-  exit $status
+  if kill -0 "$(cat "$running" 2>/dev/null)" 2>/dev/null; then
+    ~/.local/bin/mars-shell-send open setup 2>/dev/null
+    exit 75
+  fi
+  if [ -t 0 ]; then
+    echo "setup.sh: waiting for a build to finish"
+  else
+    ~/.local/bin/mars-shell-send send setup step "$(date +%s)" "Waiting for a build to finish" 2>/dev/null
+  fi
+  MARS_SETUP_LOCKED=1 exec flock -o "$lock" "$(readlink -f "$0")" "$@"
 fi
 unset MARS_SETUP_LOCKED # (or a daemon started below would hand it to a later run)
+echo $$ >"$running"
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 
 # Keeping a second machine current is `git pull` + SUPER+SHIFT+R (this script), so
@@ -31,7 +45,7 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 started=$SECONDS epoch=$(date +%s)
 trouble=0
 tmp=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mars-setup.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp" "$running"' EXIT
 # mars-shell owns the notification name. While it's restarting nobody does, and a
 # notify-send then would D-Bus-activate another notification daemon (dunst) in its place.
 notifier_up() {
