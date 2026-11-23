@@ -178,9 +178,11 @@ answered `skip` and missing sources ignored, so only what is missing is redone.
   and inside a merged folder each new entry (the merged folder was there before). Moves
   record each rename; trash records the `files::trash::Trashed` item. Nothing else.
 - When a job ends its records become one token (`UndoBook`, memory only, 20 newest, 10 min).
-  Using it starts an `undo` job with no lane. Move undo needs only dev+inode to match (a
-  moved file may be edited); copy undo needs size and both times too, so an edited copy is
-  never trashed. Trash undo is `files::trash::restored`, which checks the trashed item's
+  Using it starts an `undo` job with no lane. Move undo needs only dev+inode and birth time
+  to match (a moved file may be edited); copy undo needs size and both times too, so an
+  edited copy is never trashed. The birth time (statx) is there because ext4 and tmpfs give
+  a just-freed inode number to the next new item, so dev+inode alone takes a swapped-in item
+  for the original. Trash undo is `files::trash::restored`, which checks the trashed item's
   dev+inode itself.
 - Move back is `renameat2(NOREPLACE)` to the recorded path; `EXDEV` moves it back through
   `tree_move` (only when it kept its name on arrival). Copies that can't go to the Trash

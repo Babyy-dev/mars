@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustix::fs::Stat;
+use rustix::fs::{AtFlags, CWD, Stat, StatxFlags};
 use rustix::io::Errno;
 use tokio::time::Instant;
 
@@ -18,16 +18,17 @@ const MOST_TOKENS: usize = 20;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Fingerprint {
     pub identity: Identity,
+    born: Option<(i64, u32)>,
     size: u64,
     modified: (i64, u64),
     changed: (i64, u64),
 }
 
 impl Fingerprint {
-    #[must_use]
-    pub(super) fn of(stat: &Stat) -> Fingerprint {
+    fn of(stat: &Stat) -> Fingerprint {
         Fingerprint {
             identity: Identity::of(stat),
+            born: None,
             size: walking::size_of(stat),
             modified: (stat.st_mtime, stat.st_mtime_nsec),
             changed: (stat.st_ctime, stat.st_ctime_nsec),
@@ -35,8 +36,23 @@ impl Fingerprint {
     }
 
     pub(super) fn read(path: &Path) -> Result<Fingerprint, Errno> {
-        rustix::fs::lstat(path).map(|stat| Fingerprint::of(&stat))
+        let stat = rustix::fs::lstat(path)?;
+        Ok(Fingerprint {
+            born: born(path),
+            ..Fingerprint::of(&stat)
+        })
     }
+
+    #[must_use]
+    pub(super) fn same_item(&self, other: &Fingerprint) -> bool {
+        self.identity == other.identity && self.born == other.born
+    }
+}
+
+fn born(path: &Path) -> Option<(i64, u32)> {
+    let found = rustix::fs::statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, StatxFlags::BTIME).ok()?;
+    let known = StatxFlags::from_bits_retain(found.stx_mask).contains(StatxFlags::BTIME);
+    known.then_some((found.stx_btime.tv_sec, found.stx_btime.tv_nsec))
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

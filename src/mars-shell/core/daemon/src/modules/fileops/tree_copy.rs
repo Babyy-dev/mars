@@ -370,12 +370,13 @@ impl<'work> Copier<'work> {
     }
 
     pub(super) fn note_landed(&mut self, into: &Folder, name: &OsStr, final_name: &OsStr) {
-        if let Ok(stat) = into.stat_of(final_name) {
+        let now_at = into.path_of(final_name);
+        if let Ok(print) = Fingerprint::read(&now_at) {
             self.landed.push(Landed {
                 folder: into.path.clone(),
                 name: name.to_os_string(),
-                now_at: into.path_of(final_name),
-                print: Fingerprint::of(&stat),
+                now_at,
+                print,
             });
         }
     }

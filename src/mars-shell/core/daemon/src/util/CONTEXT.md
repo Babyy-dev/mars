@@ -267,5 +267,6 @@ pid-reuse race).
   mounts a FUSE file system (through the setuid fusermount3) that never answers. The test
   process itself must never touch that path: any stat on it hangs the calling thread. Its
   tests take turns (one dead mount at a time), so `threads_stuck_in_the_kernel` (tasks of
-  this process in `D` state) is the check that nothing in the core waits on it; counting
+  this process in `D` state with a FUSE wait in `wchan`, since a parallel test's disk I/O is
+  briefly `D` too) is the check that nothing in the core waits on it; counting
   threads isn't, since other tests run beside it.

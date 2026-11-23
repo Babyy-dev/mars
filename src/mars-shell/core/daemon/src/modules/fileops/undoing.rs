@@ -49,7 +49,7 @@ pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
                 path,
                 print,
                 folder: true,
-            } => folder_removed(work, path, print.identity)?,
+            } => folder_removed(work, path, *print)?,
             Undoable::Made { path, print, .. } => put_aside(work, path, *print, &mounts),
             Undoable::Forever { path, print } => deleted_for_good(work, path, *print)?,
         }
@@ -108,8 +108,8 @@ fn put_aside(work: &Work, now_at: &Path, print: Fingerprint, mounts: &[Mount]) {
     }
 }
 
-fn folder_removed(work: &Work, path: &Path, identity: Identity) -> Result<(), Halt> {
-    if Fingerprint::read(path).ok().map(|now| now.identity) != Some(identity) {
+fn folder_removed(work: &Work, path: &Path, print: Fingerprint) -> Result<(), Halt> {
+    if !Fingerprint::read(path).is_ok_and(|now| now.same_item(&print)) {
         changed(work, path);
         return Ok(());
     }
@@ -139,7 +139,7 @@ fn moved_back(
     came_from: &Path,
     print: Fingerprint,
 ) -> Result<(), Halt> {
-    let same = Fingerprint::read(now_at).is_ok_and(|now| now.identity == print.identity);
+    let same = Fingerprint::read(now_at).is_ok_and(|now| now.same_item(&print));
     if !same {
         changed(work, now_at);
         return Ok(());

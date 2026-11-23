@@ -77,10 +77,12 @@ pub(crate) fn threads_stuck_in_the_kernel() -> usize {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|task| std::fs::read_to_string(task.path().join("stat")).ok())
-        .filter(|stat| {
-            stat.rsplit_once(") ")
-                .is_some_and(|(_, rest)| rest.starts_with('D'))
+        .filter(|task| {
+            let read = |name| std::fs::read_to_string(task.path().join(name)).unwrap_or_default();
+            let waiting = read("stat")
+                .rsplit_once(") ")
+                .is_some_and(|(_, rest)| rest.starts_with('D'));
+            waiting && read("wchan").contains("fuse")
         })
         .count()
 }
