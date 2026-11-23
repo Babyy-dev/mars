@@ -1,12 +1,15 @@
-# mars-shell
+# mars-legacy
 
 One resident GTK process that the bar and every mars panel live in, so a panel opens in a
 frame or two instead of the 400-800 ms of a cold Python + GTK start.
 
-It runs as a systemd user service, `mars-shell.service` (mars/.config/systemd/user): a
+It is the fallback shell: src/mars-shell (Rust + Qt) is the live one, and SUPER+SHIFT+L
+(`mars-shell-switch`) swaps between the two.
+
+It runs as a systemd user service, `mars-legacy.service` (mars/.config/systemd/user): a
 crash restarts it, and so does a hung main loop (the host tells systemd's watchdog it's
 alive from the loop). After four failures in a minute it stays down until it's started
-again (setup.sh does). Its output is in `journalctl --user -u mars-shell`.
+again (setup.sh does). Its output is in `journalctl --user -u mars-legacy`.
 
 ## Layout
 
