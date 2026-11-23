@@ -38,6 +38,7 @@ mod sounds;
 mod spawn;
 mod test;
 pub(super) mod theme;
+mod trash;
 mod vpn;
 pub(super) mod wallpaper;
 mod wifi;

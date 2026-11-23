@@ -289,6 +289,32 @@ are marked where they are in the text.
   `labels`, chat rows' `draft`, `inbox.label`, `inbox.draft`, `inbox.save_draft`,
   `inbox.drop_draft`, `inbox.compose`, `inbox.people`.
 
+### Changes after building (2026-11-23, trash view)
+
+- 3.1n `trash` built: rows also carry `trash`, `trash_name`, `device`, `inode` (for restore and
+  purge); the summary carries `truncated`; `drive` is the top's folder name until `drives`
+  gives labels.
+
+### Changes after building (2026-11-23, fileops undo, journal, summary, arriving rows)
+
+- 3.1s `fileops`: `fileops.continue` answers `{job}` (the same id); `fileops.undo` takes `window`
+  alone for the newest token, undoes replaced files, new folders and new files, and offers
+  a confirm-then-delete token for `no_trash` copies (2026-11-23, undo gaps); `interrupted` rows name unfinished sources as `cut_off`.
+
+### Changes after building (2026-11-23, file clipboard)
+
+- 3.1s: `fileops.clip` and `fileops.clipped` built. The ui owns the selection (Qt's own
+  clipboard), core only writes and reads the bytes; no data-control client in core. Paths
+  inside archives aren't offered yet (no archive support).
+
+### Changes after building (2026-11-23, restore and purge)
+
+- 3.1s: `fileops.restore` and `fileops.purge` built. They take the trash rows' `trash`,
+  `trash_name`, `device`, `inode` (not paths) and refuse an item whose dev+inode changed.
+  Emptying is `fileops.purge {all: true}` or `{trash}` with its own job kind `empty`. New
+  problem codes `changed` and `no_original`. Restore clashes use the one `clashes` ask; restore,
+  purge and empty jobs have no undo (`undo: null`).
+
 Names used below: **core** = the Rust daemon `mars-core`; **ui** = the bar and panels process;
 **locker** = the ext-session-lock process; **ctl** = `mars-core-ctl`, a small command line client.
 
@@ -1405,6 +1431,37 @@ comes from.
   - `activity.close_window {address}` → `{}`.
   - `activity.restart {id}` → `{}`: restarts the row's units; only rows whose `actions` have
     `restart` (Sound, Portals), else `bad_request`.
+
+### 3.1n `trash` (2026-11-23)
+
+The Trash view: every trash the user has (home, and each connected drive's), as file rows.
+Read only; restore, empty and delete forever are `fileops` jobs (`fileops.restore`,
+`fileops.purge`, 3.1s). Nothing runs while no `trash.*` topic is followed. trash/CONTEXT.md has the
+facts behind it.
+
+**Topics**
+- `trash.items/ORDER` *(list)*, `ORDER` as `files.folder` (`name|modified|size|kind`) plus
+  `deleted`, each with `-desc`; the view uses `deleted-desc`. `deleted` orders by date with
+  unknown dates first (last with `-desc`), ties by name; the other orders put folders first.
+  Rows are 3.1l file rows (`matches` always true), with:
+  ```
+  {id: path, path: "<trash>/files/NAME", name: original name, original: path|null,
+   original_folder: "~/Documents"|"/run/media/me/Stick/docs"|null, deleted: ts|null,
+   drive: "Stick"|null, orphan: bool, trash: "<trash>", trash_name: NAME,
+   device: int, inode: int}
+  ```
+  `id`/`path` are the trashed file's real path (unique across trashes), so `files.details`,
+  `files.peek`, `files.page` and `files.folder` (browsing into a trashed folder, read only)
+  work on it. `name` is the original's last component (`NAME` may be `a.txt.2`). `orphan`: an
+  entry with no readable info file (no `original`, no `deleted`). `original: null` also when
+  the info file's path is unsafe (outside its drive). `trash`, `trash_name`, `device`,
+  `inode` are for restore and purge. Items of a drive that is not connected are not listed.
+- `trash.summary/all` *(state)*:
+  `{count, empty: bool, trashes: [{top: path|null, path, count}], skipped, truncated: bool,
+  unavailable: [top|null]}`. `top` is null for the home trash; `skipped` counts non-UTF-8
+  names; `unavailable` lists tops whose read passed 2 s.
+
+No commands.
 
 ### 3.1t `launch` (2026-11-23)
 
