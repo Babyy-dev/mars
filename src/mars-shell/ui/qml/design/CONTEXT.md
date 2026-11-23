@@ -123,7 +123,7 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
   selected and resting fill. Text colour fades and opacity crossfades stay their own `Behavior`s.
   `ChoiceTint` is the one chosen/hover/cursor look of a row, tile or cell (neutral, never accent).
 - Button: primary is accent with bg ink at 600, hover shade 1.08, 14 px in; plain is bare until
-  hovered, 4/8 px in; icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
+  hovered, 4/8 px in; `tone: "danger"` turns the label red (Status tones); icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
 - Buttons and Tiles take Tab focus and show `FocusRing` (fg at `focusRingAlpha`, 2 px). GTK
   showed its own focus ring on keyboard focus; the accent stays for "on".
 - Keyboard selection is drawn at once; only the hover fill tints in.
@@ -311,6 +311,11 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
 - In the offscreen rig at a fractional `QT_SCALE_FACTOR`, any item faded with `layer.enabled`
   (a disabled Button, a blocked Tile) grabs shifted and clipped; at scale 1 it draws right.
 - `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items.
+- A state topic's array arrives whole on every change, and a Repeater given a new array makes
+  every delegate again (a panel full of them empties and refills for a frame, which the blur
+  behind it shows as a flicker). `KeyOrder.follow(keys)` keeps one row per key, moving,
+  adding and removing only what changed; delegates look their data up by `key`.
+  `ReflowColumn` is a Column whose rows glide to new places and fade in (`slideMs`).
 - `PresetRows` is the shared save/forget/reorder logic of a named preset list (`prefix`, `run`, `menu`, `names`, `chosen`, `own`); `before` is left out when a preset moves to the end.
 
 ## Timed switches
@@ -320,3 +325,39 @@ into 1, 2, 4, 8 h and ∞, and while on it shows "Until 4:30 pm". Core keeps the
 seconds, so the pill only formats it. The choices fold back on Esc, a tap elsewhere in the card,
 the switch changing, or the panel closing.
 
+## Gauges, split bars, sortable columns
+
+Made for Settings > Activity; any page showing levels or a table of rows can opt in.
+- `RingGauge` is a `FillRing` (an `Arc` level with its number inside) and three lines beside it.
+  The ring turns orange above `hotAbove`. Its first value jumps, later ones glide, so nothing
+  fills from zero when a page opens.
+- `SplitBar`: parts (`name`, `value`, `text`, `look`: strong, medium, light, hatched, plain) laid
+  side by side by share, with a legend that lists every part, also those at 0. Each part's edges
+  glide on `GLIDE` (the rings' spring) when the values change; a part at 0 keeps its delegate at
+  zero width, so the parts never get recreated and jump. `Hatch` is a Canvas drawn at the part's
+  target width and clipped by the gliding part, so it repaints only when the target, size or
+  colours change; it rounds its own ends, so a hatched last part keeps the bar's corners.
+- `ShareBar`: a label, its percent and a `LevelBar` in the accent; the bar glides on `GLIDE`,
+  the number changes in place.
+- `ProgressLine`: the thin accent bar of something still arriving (a file row, a job row), a
+  `LevelBar` that glides on `GLIDE` and starts where it is when made. `RingButton`: a small
+  `ProgressRing` that can be tapped (hover and press tint, round), gone with the ring once the
+  progress is -1.
+- `ColumnCells` is a row's right-aligned number columns (fixed `cellWidth`, an optional
+  caption under a number) and an end slot for a switch or button. Rows put it in their `trail`;
+  `SortHeads` uses the same component for its labels, so header and rows line up. A row without
+  a detail chevron (a nested child row) sets `chevronRoom`. `SortHeads` sticks to the top of
+  the Flickable it is given (`within`) by a Translate, over the rows that pass under it; a
+  second press on the sorted column is the caller's to undo. `busy` puts a spinner over the end
+  control (made inert) or, with none, at the row's end.
+- `Grow.feel` is the spring it opens and closes on (default `GLIDE`). One spring both ways: a
+  close on another spring than the open, under a chevron turning on `FIT`, read as two speeds.
+  A close never shows an overshoot, since the height stops at 0. `SettingsRow.growFeel` passes
+  it to the row's detail; Activity rows and groups use `FIT` for a visible settle. `SettingsRow.fadeTrail: false`
+  makes `faded` dim only the lead, words and chevron, so a switch in the trail stays at full
+  strength (an off feature can still be turned on at a glance).
+- `FoldHeader`: a section header that folds what follows it (the caller's `Grow`); its chevron
+  turns on `FIT`, as a row's detail chevron does. Hover brightens its words and chevron, with no
+  ground: a tinted bar touching the card under it read as a separate card.
+- `Resorted`: a Translate for a repeated row that glides (`GLIDE`) from its old place when its
+  model index changes. A move caused by a size change above it (a `Grow`) doesn't glide.

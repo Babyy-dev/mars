@@ -80,7 +80,38 @@ Facts the code can't show:
   disabled, its sub text saying so, while the topic's `press.installed` is false (the plugin
   failed to build or load). Spacing's pills name no pixels: the sizes are window-choices.lua's.
 
-## Game mode
+## Activity
+
+- The page is `activity/ActivityView`, fed core's `activity` topic (core/daemon/src/modules/
+  activity) by `ActivityPage`. It subscribes only while the page shows (an empty topic name
+  otherwise): core samples only while someone subscribes. The page keeps the last snapshot
+  while hidden, so coming back shows it at once (no rings filling from zero, rows keep their
+  open state) and the next snapshot glides from there.
+- Rows come unsorted; the default order is the topic's. A column sorts at once, then re-sorts
+  at most every `resortEveryMs` (`ActivityOrder`), so rows don't jump under the pointer; ties
+  keep their place. Rows are kept per id (`KeyOrder`), glide to a new place (`Resorted`), and
+  keep their open state across a re-sort.
+- Share bars are the row's value over the summary's total in use (CPU %, memory used, GPU busy,
+  measured watts); Power shows only with a meter. Rows, children and group totals never show
+  per-row watts (a busy core was under-claimed by 56%, over the 15% bar): the Energy column is
+  always the `energy_level` word. The summary's measured watts, the split bar and the info
+  popover keep watts. With no meter (`energy.measured` false) the split bar gives way to one
+  line and the info button hides.
+- Sub line, first that applies: Off; "Needs X, which is off" (from `requires`, orange); core's
+  `counted_in` ("core": "Counted in Mars core", cells show "—"); core's `detail`; else the
+  page's own (accounts on, window count, a fixed line for Mars core and Shell). Each new field
+  may be absent (an older core) and then falls through.
+- A row's `pending` (starting, stopping, quitting, restarting) shows a spinner over its switch
+  (or at the row's end) and in place of the detail's Quit or Restart buttons.
+- Off rows dim their words, not their switch (`SettingsRow.fadeTrail: false`). Rows and groups open
+  and close on `FIT` (`growFeel`, the group's `Grow.feel`), the spring their chevrons turn on.
+- Turning off a feature an on feature `requires`, and Force Quit, both ask with `Menu.confirm`
+  under the control (DESIGN-RULES 8: something that can't be undone asks in a menu, no dialog).
+  The switch holds its flip (`holdFlip`) and springs back if the menu closes without the choice;
+  the choice sends `with_dependents: true`.
+- The energy info is the page's Menu with `overChoices` (`ActivityEnergyInfo`), its numbers live.
+
+## Play (the game page)
 
 - Every switch saves and applies at once (`gamemode.set`), as Apps' do; the
   switch follows the `gamemode` topic, and a refused call shows in the error line.
@@ -92,7 +123,7 @@ Facts the code can't show:
   the topic's `steam` is null. Steam must close for it, so the switch asks first in a
   `ConfirmDialog` and springs back (`holdFlip`, `snapBack()`) on Cancel, Escape or a press outside. The page calls `gamemode.recount` on open, as
   games installed since then have no launch options yet.
-- Its heading "Play" is the only section under it.
+- Its sidebar name is "Play", under the "System" heading after Activity.
 
 ## Sounds
 

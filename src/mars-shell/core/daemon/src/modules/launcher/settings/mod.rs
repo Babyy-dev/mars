@@ -98,5 +98,6 @@ pub(super) fn things(sources: &dyn Sources) -> Vec<Thing> {
     SOURCE_ORDER
         .iter()
         .flat_map(|source| source.things(sources))
+        .filter(|thing| thing.key != panels::ACTIVITY_KEY)
         .collect()
 }

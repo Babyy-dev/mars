@@ -5,6 +5,7 @@ Nudge {
     id: button
 
     property string kind: "plain"
+    property string tone: ""
     property string text
     property string glyph
     property bool filled: false
@@ -42,6 +43,7 @@ Nudge {
     readonly property bool isIcon: kind === "icon"
     readonly property bool isPrimary: kind === "primary"
     readonly property bool isLink: kind === "link"
+    readonly property bool danger: tone === "danger"
     readonly property real primaryPadX: 14
     readonly property real plainPadX: 8
     readonly property real plainPadY: 4
@@ -81,7 +83,7 @@ Nudge {
                 elide: Text.ElideMiddle
                 width: button.most > 0 ? Math.min(implicitWidth, Math.max(0, button.most - 2 * button.padX - (glyphItem.visible ? glyphItem.width + Tokens.controlGap : 0))) : implicitWidth
                 font.weight: button.isPrimary ? Font.DemiBold : Tokens.weight
-                color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : Theme.fg
+                color: button.isPrimary ? Theme.bg : button.isLink ? Theme.accent : button.danger ? Theme.red : Theme.fg
             }
         }
 

@@ -1,3 +1,4 @@
+mod activity;
 mod apps;
 mod arrangement;
 mod audio;
@@ -91,6 +92,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(camera::Camera),
         Arc::new(link::Link),
         Arc::new(apps::Apps),
+        Arc::new(activity::Activity),
         Arc::new(windows::Windows),
         Arc::new(session::Session),
         Arc::new(lock::Lock),

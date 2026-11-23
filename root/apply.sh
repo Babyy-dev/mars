@@ -177,6 +177,7 @@ if [ "$mode" = check ]; then
   fi
   docker_at_boot && pending+=("Docker starts on first use, not at every boot")
   systemctl is-enabled -q mars-memory.service 2>/dev/null || pending+=("enable mars-memory (zswap)")
+  systemctl is-enabled -q mars-energy.socket 2>/dev/null || pending+=("enable mars-energy.socket (energy readings for Activity)")
   [ -e $swapfile ] && changed root/etc/systemd/zram-generator.conf &&
     pending+=("/etc/systemd/zram-generator.conf (zram off from the next boot; zswap instead)")
   if ! can_hibernate; then
@@ -390,11 +391,20 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
   changed_hidden "$src" && install -Dm644 "$src" "$(record "$src")"
 done
 units=0
+energy_socket=0
+changed root/etc/systemd/system/mars-energy.socket && energy_socket=1
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
   [ -d "$src" ] && continue
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
+# Activity's energy readings: the counters stay root-only, and mars-energy.socket hands a
+# user one reading (/etc/mars/energy) per connection, at most once a second. Nothing runs
+# until something connects. A changed socket file takes effect once the socket restarts.
+systemctl is-enabled -q mars-energy.socket || systemctl enable -q mars-energy.socket
+if [ $energy_socket = 1 ] || ! systemctl is-active -q mars-energy.socket; then
+  systemctl restart mars-energy.socket || pkg_failed=1
+fi
 # /tmp on the disk (root/etc/tmpfiles.d/tmp.conf, the empty tmp.mount above): both take effect
 # at the next boot, since the RAM disk can't come off while programs are using it.
 for src in root/etc/tmpfiles.d/*.conf; do

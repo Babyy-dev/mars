@@ -1,0 +1,17 @@
+[Unit]
+Description=mars energy: RAPL energy counters for users, once a second at most
+Documentation=file:///etc/mars/energy
+
+[Socket]
+ListenStream=/run/mars/energy.sock
+SocketMode=0666
+DirectoryMode=0755
+Accept=yes
+# One reading per second on average (two may come close together, then the socket waits):
+# plenty for watts, far too slow for the power side channel the kernel guards against.
+PollLimitIntervalSec=2s
+PollLimitBurst=2
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

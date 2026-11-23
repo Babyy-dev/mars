@@ -1259,6 +1259,61 @@ exist and match; a save name has no `problem` and its folder is writable; otherw
 
 **Events**: none.
 
+### 3.1m `activity` (2026-11-23)
+
+What runs and what it costs (Settings > Activity). Sampled once a second only while some
+client follows `activity`; nothing runs otherwise. Which rows exist (and their processes) is
+looked at again every 3 s and after each command. activity/CONTEXT.md has where each number
+comes from.
+
+- State `activity {summary, energy, groups}`:
+  - `summary`: `cpu {model, cores, threads, percent}`, `memory {total_bytes, used_bytes}`
+    (used = total - available), `gpu {name, busy_percent, memory_bytes}`, `npu {name}?`,
+    `disk {model, total_bytes, used_bytes}` (the root filesystem), `battery {percent,
+    health_percent, cycles, charging}?`, `screen {name, width, height, refresh_hz}?` (the
+    built-in panel, else the first). `percent` and `busy_percent` are of the whole machine.
+  - `energy`: the energy estimate's own object (`measured`, `total_w`, `package_w`, `rest_w`,
+    `idle_w`, `hours_left`, `hours_to_full`, `meters`, `fit_error_w`; any `*_w` may be null).
+    `hours_left` is set only while discharging, `hours_to_full` only while charging (to the
+    charge limit when one is set); each is null otherwise. `meters` lists what this machine has
+    (`package`, `battery`); `measured` says whether this tick had a reading.
+  - `groups`: `[{id: "mars" | "apps" | "system", rows: [Row]}]`, rows unsorted.
+- Row `{id, kind: "feature" | "core" | "shell" | "app" | "system", name, glyph, icon, page?,
+  cpu_percent, memory_bytes, gpu_percent, gpu_memory_bytes, energy_w?, energy_level: "none" |
+  "low" | "medium" | "high", energy_since_open_percent, state: "on" | "off" | "always",
+  pending: "starting" | "stopping" | "quitting" | "restarting" | null, switchable,
+  requires: [id], actions: ["quit" | "force_quit" | "restart"], counted_in: "core" | null,
+  detail: s | null, children}`. `pending` is set from a command's start until its unit or app
+  settles (running, or gone; at most 10 s; a restart shows 2 s). `counted_in: "core"`: a feature
+  with no slice of its own (Focus boost), whose work is Mars core's. `detail`: a short status
+  line from other topics core holds, else null: devices "1 phone connected" / "1 tablet
+  connected" / "N devices connected" (null with none linked), vpn "Connected" / "Not
+  connected", camera "In use" / "Not in use", dictation "Listening" / "Transcribing" (null
+  otherwise), inbox "N accounts" ("1 account").
+  CPU: mean of the last 3 s, exactly 0 on a tick with no work. GPU (also `summary.gpu`):
+  read every 3 s, the mean over those 3 s, held between reads, 0 once a read finds no work.
+  Memory: private memory (anon + kernel), not file cache, read every 3 s. Ids: a feature's catalog id, `core`, `shell`,
+  `app/<name>`, `desktop`, `sound`, `portals`, `background`, `system/<unit>`.
+- Child `{id, kind: "account" | "window" | "process", name, cpu_percent, memory_bytes,
+  gpu_percent, gpu_memory_bytes, energy_w, state, pending, switchable, address?}`. A child's
+  `energy_w` is its row's split by CPU and GPU time; null for windows (their work can't be told
+  apart from the app's other windows).: a feature's accounts (`inbox/<name>`, running or
+  off), an app's windows (`address`; no usage of their own) and its processes over 1% CPU or
+  100 MB (`process/<pid>`; read every 3 s, CPU and GPU the mean over those 3 s).
+- Commands, all acting:
+  - `activity.feature {id, on: b, with_dependents?: b}` → `{off: [id], on: [id]}`, what was
+    switched in order. `id` is a feature or `feature/instance`. Writes `[features] off` in
+    settings.toml, then disables and stops (or enables and starts) the feature's units, stops
+    its slice or runs its `start` commands, and idles its core modules. Turning on also turns on
+    the features it requires. Turning off a feature others require is `required` with
+    `detail.dependents` unless `with_dependents`; then those go off first. `bad_request` for a
+    feature without a switch, `not_found` for one not in the catalog.
+  - `activity.quit {id}` → `{closed: n}`: closes each window of the app through Hyprland.
+  - `activity.force_quit {id}` → `{}`: SIGKILL to every process of the app's units.
+  - `activity.close_window {address}` → `{}`.
+  - `activity.restart {id}` → `{}`: restarts the row's units; only rows whose `actions` have
+    `restart` (Sound, Portals), else `bad_request`.
+
 ### 3.1t `launch` (2026-11-23)
 
 The apps that were started from a desktop entry and have no window yet, for the launch

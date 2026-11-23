@@ -10,10 +10,12 @@ Sheet {
         { name: "Sleep", glyph: Tokens.glyphSleep, verb: "session.sleep" },
         { name: "Log out", glyph: Tokens.glyphLogout, verb: "session.logout" },
         { name: "Restart", glyph: Tokens.glyphRestart, verb: "session.reboot" },
-        { name: "Shut down", glyph: Tokens.glyphPower, verb: "session.poweroff" }
+        { name: "Shut down", glyph: Tokens.glyphPower, verb: "session.poweroff" },
+        { name: "Activity", glyph: Tokens.glyphActivity, verb: "settings.open", args: { page: "activity" } }
     ]
     property int chosen: 0
     property string pickedVerb: ""
+    property var pickedArgs: ({})
 
     function step(by: int): void {
         chosen = (chosen + by + actions.length) % actions.length
@@ -23,6 +25,7 @@ Sheet {
         if (!isOpen)
             return
         pickedVerb = actions[index].verb
+        pickedArgs = actions[index].args ?? {}
         close()
         afterFade.restart()
     }
@@ -48,7 +51,7 @@ Sheet {
 
     property Timer afterFade: Timer {
         interval: Tokens.layerFadeMs
-        onTriggered: Core.call(session.pickedVerb, {}, Core.logged(`session: ${session.pickedVerb}`))
+        onTriggered: Core.call(session.pickedVerb, session.pickedArgs, Core.logged(`session: ${session.pickedVerb}`))
     }
 
     Glass {

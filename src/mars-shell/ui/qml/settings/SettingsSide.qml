@@ -42,18 +42,10 @@ Item {
                     padX: Tokens.pad
                     selected: entry.modelData.key === side.current
                     onClicked: side.picked(entry.modelData.key)
-                    Row {
-                        spacing: Tokens.iconGap
-                        Glyph {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Tokens.leadIcon
-                            text: entry.modelData.glyph
-                        }
-                        Txt {
-                            anchors.verticalCenter: parent.verticalCenter
-                            role: row.selected ? "strong" : ""
-                            text: entry.modelData.name
-                        }
+                    SideLabel {
+                        glyph: entry.modelData.glyph
+                        text: entry.modelData.name
+                        strong: row.selected
                     }
                 }
             }

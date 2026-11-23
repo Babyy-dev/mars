@@ -8,6 +8,9 @@
   under them (session.py waited LAYER_FADE_MS the same way).
 - The pointer moves the one highlight (hover chooses), as the Python grabbed focus on enter.
 
+- Activity is last, so the numbers 1 to 5 keep their meaning. It opens Settings on that page
+  (`settings.open {page: "activity"}`) after the same fade as the others.
+
 ## Missing from core
 
 `session.lock`, `session.sleep`, `session.logout`, `session.reboot`, `session.poweroff` (no

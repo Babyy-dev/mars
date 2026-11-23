@@ -120,6 +120,12 @@ settings.toml and, while a trial is on, to the trial file too, so the apply that
 it), and a terminal's options belong beside the browser's. It reaches the applier as the
 wallpaper module does, with `theme.apply`.
 
+## activity (activity/, its own CONTEXT.md, INTERFACE 3.1m)
+
+What runs and what it costs (Settings > Activity): Mars features from the catalog, apps,
+system parts, and the machine's specs, sampled only while `activity` has a subscriber. Switches
+features off and on (settings.toml `[features] off`), quits apps, restarts sound and portals.
+
 ## gamemode (gamemode/, its own CONTEXT.md, INTERFACE 3.1e)
 
 Says when a game Steam started is the focused window, and keeps the switches for what the

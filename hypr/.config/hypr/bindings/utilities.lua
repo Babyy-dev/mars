@@ -6,6 +6,7 @@ mars_bind_group("Shell")
 hl.bind("SUPER + SPACE", dsp.exec_cmd("mars-shell toggle launcher"), { description = "Launch apps", demo = "launcher" })
 
 hl.bind("CTRL + ALT + DELETE", dsp.exec_cmd("mars-shell toggle session"), { description = "Power menu", demo = "power" })
+hl.bind("CTRL + SHIFT + ESCAPE", dsp.exec_cmd("mars-shell open settings activity"), { description = "What is running (Activity)", demo = "activity" })
 
 hl.bind("SUPER + BACKSPACE", dsp.window.set_prop({ prop = "opaque", value = "toggle" }),
     { description = "Toggle window transparency", demo = "transparency" })

@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use crate::modules::launcher::act::Act;
 use crate::modules::launcher::things::Thing;
 
@@ -6,6 +8,8 @@ use super::sound;
 use super::wifi;
 
 const GLYPH_SETTINGS: &str = "\u{F0493}";
+pub(super) const ACTIVITY_KEY: &str = "settings:activity";
+const GLYPH_ACTIVITY: &str = "\u{F012A}";
 const PANEL_WEIGHT: f64 = 0.85;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +73,24 @@ const PANELS: [(&str, &str, Title, &str); 11] = [
 ];
 
 pub(super) fn things() -> Vec<Thing> {
+    let mut found = panel_things();
+    found.push(activity());
+    found
+}
+
+fn activity() -> Thing {
+    Thing::new(
+        "Activity".into(),
+        "Panel",
+        "activity task manager monitor what is using whats using cpu memory ram processes running",
+    )
+    .glyph(GLYPH_ACTIVITY)
+    .weight(PANEL_WEIGHT)
+    .key(ACTIVITY_KEY.into())
+    .act(Act::command("settings.open", json!({"page": "activity"})))
+}
+
+fn panel_things() -> Vec<Thing> {
     PANELS
         .iter()
         .map(|(panel, name, title, words)| {

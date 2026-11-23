@@ -15,14 +15,15 @@ Appear {
     readonly property real avatar: 10
     readonly property var sizes: ({
         launcher: Qt.size(170, 92), notifications: Qt.size(118, 92), clipboard: Qt.size(130, 96),
-        emoji: Qt.size(118, 66), power: Qt.size(150, 46), dictation: Qt.size(150, 96), lens: Qt.size(150, 64)
+        emoji: Qt.size(118, 66), power: Qt.size(150, 46), dictation: Qt.size(150, 96), lens: Qt.size(150, 64),
+        activity: Qt.size(130, 96)
     })
     readonly property list<real> launcherRows: [40, 56, 34, 48]
     readonly property var listRows: [[48, 30], [62, 24], [40, 34], [54, 20]]
     readonly property list<real> lensLines: [70, 54, 62, 38]
     readonly property list<string> emoji: ["😀", "😂", "😍", "👍", "🔥", "🎉", "🙏", "😭", "🤔", "😎", "❤️", "✨", "👀", "🥳", "😴", "🚀", "🍕", "🌙"]
     readonly property list<string> powerGlyphs: [Tokens.glyphLocked, Tokens.glyphSleep, Tokens.glyphRestart, Tokens.glyphPower]
-    readonly property var headers: ({ notifications: Tokens.glyphBell, clipboard: Tokens.glyphClipboard, dictation: Tokens.glyphMic })
+    readonly property var headers: ({ notifications: Tokens.glyphBell, clipboard: Tokens.glyphClipboard, dictation: Tokens.glyphMic, activity: Tokens.glyphActivity })
     readonly property size size: sizes[lastKind] ?? Qt.size(0, 0)
     property string lastKind
 

@@ -1,0 +1,351 @@
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+
+use serde_json::Value;
+use serde_json::json;
+
+use super::sampler::Sample;
+use crate::util::sysfs;
+
+const PCI_IDS: &str = "/usr/share/hwdata/pci.ids";
+const GPUS: &str = "/sys/class/drm";
+const NPUS: &str = "/sys/class/accel";
+const BATTERIES: &str = "/sys/class/power_supply";
+const BATTERY_PREFIX: &str = "BAT";
+const BLOCK_DEVICES: &str = "/sys/dev/block";
+const ROOT: &str = "/";
+const CHARGING: &str = "Charging";
+const FULL_SHARE: f64 = 100.0;
+const IDLE_FIELDS: [usize; 2] = [3, 4];
+const COUNTED_CPU_FIELDS: usize = 8;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Specs {
+    pub cpu_model: String,
+    pub cores: usize,
+    pub threads: usize,
+    pub gpu: Option<String>,
+    pub npu: Option<String>,
+    pub disk_model: String,
+    pub screen: Value,
+}
+
+impl Specs {
+    #[must_use]
+    pub(super) fn read(screen: Value) -> Specs {
+        let cpuinfo = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+        let pci_ids = fs::read_to_string(PCI_IDS).unwrap_or_default();
+        let (cores, threads) = core_and_thread_counts(&cpuinfo);
+        Specs {
+            cpu_model: cpu_model(&cpuinfo),
+            cores,
+            threads,
+            gpu: first_pci_name(Path::new(GPUS), "card", &pci_ids),
+            npu: first_pci_name(Path::new(NPUS), "accel", &pci_ids),
+            disk_model: root_disk_model().unwrap_or_default(),
+            screen,
+        }
+    }
+}
+
+#[must_use]
+pub(super) fn cpu_model(cpuinfo: &str) -> String {
+    cpuinfo
+        .lines()
+        .find_map(|line| line.strip_prefix("model name")?.split_once(':'))
+        .map(|(_, model)| model.trim().to_string())
+        .unwrap_or_default()
+}
+
+#[must_use]
+pub(super) fn core_and_thread_counts(cpuinfo: &str) -> (usize, usize) {
+    let mut cores = HashSet::new();
+    let mut threads = 0;
+    let mut package = "";
+    for line in cpuinfo.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        match key.trim() {
+            "processor" => threads += 1,
+            "physical id" => package = value.trim(),
+            "core id" => {
+                cores.insert((package, value.trim()));
+            }
+            _ => {}
+        }
+    }
+    (cores.len().max(1).min(threads.max(1)), threads)
+}
+
+fn first_pci_name(class: &Path, prefix: &str, pci_ids: &str) -> Option<String> {
+    let mut devices: Vec<PathBuf> = fs::read_dir(class)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().to_string();
+            name.strip_prefix(prefix)
+                .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map(|entry| entry.path().join("device"))
+        .collect();
+    devices.sort();
+    let device = devices.first()?;
+    let id = |name: &str| {
+        sysfs::text(&device.join(name)).map(|id| id.trim_start_matches("0x").to_string())
+    };
+    pci_device_name(pci_ids, &id("vendor")?, &id("device")?)
+}
+
+#[must_use]
+pub(super) fn pci_device_name(pci_ids: &str, vendor: &str, device: &str) -> Option<String> {
+    let mut in_vendor = false;
+    for line in pci_ids
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    {
+        if !line.starts_with('\t') {
+            in_vendor = line.starts_with(vendor);
+            continue;
+        }
+        let Some(entry) = line.strip_prefix('\t').filter(|_| in_vendor) else {
+            continue;
+        };
+        if let Some(name) = entry
+            .strip_prefix(device)
+            .and_then(|rest| rest.strip_prefix("  "))
+        {
+            return Some(name.trim().to_string());
+        }
+    }
+    None
+}
+
+fn root_disk_model() -> Option<String> {
+    let device = rustix::fs::stat(ROOT).ok()?.st_dev;
+    let (major, minor) = (rustix::fs::major(device), rustix::fs::minor(device));
+    let block = fs::canonicalize(Path::new(BLOCK_DEVICES).join(format!("{major}:{minor}"))).ok()?;
+    let disk = if block.join("partition").exists() {
+        block.parent()?.to_path_buf()
+    } else {
+        block
+    };
+    sysfs::text(&disk.join("device/model"))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct CpuTimes {
+    busy: u64,
+    total: u64,
+}
+
+impl CpuTimes {
+    #[must_use]
+    pub(super) fn read() -> Option<CpuTimes> {
+        CpuTimes::parse(&fs::read_to_string("/proc/stat").ok()?)
+    }
+
+    #[must_use]
+    pub(super) fn parse(stat: &str) -> Option<CpuTimes> {
+        let line = stat.lines().find(|line| line.starts_with("cpu "))?;
+        let fields: Vec<u64> = line
+            .split_whitespace()
+            .skip(1)
+            .take(COUNTED_CPU_FIELDS)
+            .filter_map(|field| field.parse().ok())
+            .collect();
+        let total: u64 = fields.iter().sum();
+        let idle: u64 = IDLE_FIELDS
+            .iter()
+            .filter_map(|index| fields.get(*index))
+            .sum();
+        Some(CpuTimes {
+            busy: total - idle,
+            total,
+        })
+    }
+
+    #[must_use]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "jiffy deltas over a second are small"
+    )]
+    pub(super) fn percent_since(self, earlier: CpuTimes) -> f64 {
+        let total = self.total.saturating_sub(earlier.total);
+        if total == 0 {
+            return 0.0;
+        }
+        self.busy.saturating_sub(earlier.busy) as f64 / total as f64 * FULL_SHARE
+    }
+}
+
+#[must_use]
+pub(super) fn memory_json(meminfo: &str) -> Value {
+    let kib = |key: &str| -> u64 {
+        meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
+            .and_then(|value| value.split_whitespace().next()?.parse().ok())
+            .unwrap_or(0)
+    };
+    let total = kib("MemTotal") * 1024;
+    let available = kib("MemAvailable") * 1024;
+    json!({"total_bytes": total, "used_bytes": total.saturating_sub(available)})
+}
+
+#[must_use]
+pub(super) fn battery_json(power_supplies: &Path) -> Value {
+    let Ok(entries) = fs::read_dir(power_supplies) else {
+        return Value::Null;
+    };
+    let mut batteries: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(BATTERY_PREFIX)
+        })
+        .map(|entry| entry.path())
+        .collect();
+    batteries.sort();
+    let Some(battery) = batteries.first() else {
+        return Value::Null;
+    };
+    let number = |name: &str| sysfs::int(&battery.join(name));
+    let health = number("charge_full")
+        .zip(number("charge_full_design"))
+        .or_else(|| number("energy_full").zip(number("energy_full_design")))
+        .filter(|(_, design)| *design > 0)
+        .map(|(full, design)| full * 100 / design);
+    json!({
+        "percent": number("capacity"),
+        "health_percent": health,
+        "cycles": number("cycle_count"),
+        "charging": sysfs::text(&battery.join("status")).as_deref() == Some(CHARGING),
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LiveCpu {
+    pub percent: f64,
+}
+
+#[must_use]
+pub(super) fn summary_json(specs: &Specs, cpu: LiveCpu, sample: &Sample) -> Value {
+    let meminfo = fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    json!({
+        "cpu": {
+            "model": specs.cpu_model,
+            "cores": specs.cores,
+            "threads": specs.threads,
+            "percent": cpu.percent,
+        },
+        "memory": memory_json(&meminfo),
+        "gpu": {
+            "name": specs.gpu.clone().unwrap_or_default(),
+            "busy_percent": sample.gpu_share * FULL_SHARE,
+            "memory_bytes": sample.gpu_memory_bytes,
+        },
+        "npu": specs.npu.as_ref().map(|name| json!({"name": name})),
+        "disk": disk_json(&specs.disk_model),
+        "battery": battery_json(Path::new(BATTERIES)),
+        "screen": specs.screen,
+    })
+}
+
+fn disk_json(model: &str) -> Value {
+    let (total, used) = rustix::fs::statvfs(ROOT)
+        .map(|stats| {
+            let block = stats.f_frsize;
+            (
+                stats.f_blocks * block,
+                (stats.f_blocks - stats.f_bfree) * block,
+            )
+        })
+        .unwrap_or_default();
+    json!({"model": model, "total_bytes": total, "used_bytes": used})
+}
+
+#[must_use]
+pub(super) fn screen_json(monitors: &Value) -> Value {
+    let all = monitors.as_array().map(Vec::as_slice).unwrap_or_default();
+    let internal = all.iter().find(|monitor| {
+        monitor["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("eDP"))
+    });
+    let Some(screen) = internal.or_else(|| all.first()) else {
+        return Value::Null;
+    };
+    json!({
+        "name": screen["description"].as_str().or_else(|| screen["name"].as_str()).unwrap_or_default(),
+        "width": screen["width"],
+        "height": screen["height"],
+        "refresh_hz": screen["refreshRate"],
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cpuinfo_gives_model_cores_and_threads() {
+        let cpuinfo = "processor\t: 0\nmodel name\t: Intel(R) Core(TM) Ultra 7 258V\nphysical id\t: 0\ncore id\t: 0\n\n\
+                       processor\t: 1\nmodel name\t: Intel(R) Core(TM) Ultra 7 258V\nphysical id\t: 0\ncore id\t: 0\n\n\
+                       processor\t: 2\nphysical id\t: 0\ncore id\t: 4\n";
+        assert_eq!(cpu_model(cpuinfo), "Intel(R) Core(TM) Ultra 7 258V");
+        assert_eq!(core_and_thread_counts(cpuinfo), (2, 3));
+    }
+
+    #[test]
+    fn a_pci_name_is_found_under_its_vendor_only() {
+        let ids = "1002  AMD\n\t64a0  Not this one\n8086  Intel Corporation\n# a note\n\t643e  Some NPU\n\t64a0  Arc Graphics 130V/140V GPU\n\t\t1234 5678  Subsystem\n";
+        assert_eq!(
+            pci_device_name(ids, "8086", "64a0").as_deref(),
+            Some("Arc Graphics 130V/140V GPU")
+        );
+        assert_eq!(pci_device_name(ids, "8086", "ffff"), None);
+    }
+
+    #[test]
+    fn machine_cpu_busy_leaves_out_idle_and_iowait() {
+        let before = CpuTimes::parse("cpu  100 0 100 700 100 0 0 0 0 0\ncpu0 1 2 3\n").unwrap();
+        let after = CpuTimes::parse("cpu  200 0 200 1300 300 0 0 0 0 0\n").unwrap();
+        assert!((after.percent_since(before) - 20.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn used_memory_is_total_less_available() {
+        let memory = memory_json(
+            "MemTotal:       32000000 kB\nMemFree:  100 kB\nMemAvailable:   20000000 kB\n",
+        );
+        assert_eq!(memory["used_bytes"], 12_000_000u64 * 1024);
+    }
+
+    #[test]
+    fn battery_health_is_full_over_design_charge() {
+        let dir = std::env::temp_dir().join(format!("activity-battery-{}", std::process::id()));
+        let battery = dir.join("BAT1");
+        fs::create_dir_all(&battery).unwrap();
+        for (name, value) in [
+            ("capacity", "80"),
+            ("charge_full", "3200000"),
+            ("charge_full_design", "4000000"),
+            ("cycle_count", "578"),
+            ("status", "Charging"),
+        ] {
+            fs::write(battery.join(name), format!("{value}\n")).unwrap();
+        }
+        fs::create_dir_all(dir.join("ADP1")).unwrap();
+        let shown = battery_json(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            shown,
+            json!({"percent": 80, "health_percent": 80, "cycles": 578, "charging": true})
+        );
+    }
+}

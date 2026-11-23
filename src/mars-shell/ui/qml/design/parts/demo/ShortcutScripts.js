@@ -142,6 +142,7 @@ const scripts = {
     "group-pick": { scene: scene(grouped), taps: [["3", { group: { tile: "full", members: [0, 1, 2], active: 2 }, focus: 2 }], ["2", { group: { tile: "full", members: [0, 1, 2], active: 1 }, focus: 1 }]] },
     "launcher": { scene: scene(two), taps: [[null, { panel: "launcher" }]], after: typing(0, 4).map(step => ({ wait: step.wait, set: { query: step.set.typed } })).concat([{ wait: beat.linger }]) },
     "power": { scene: scene(two), taps: [[null, { panel: "power" }]] },
+    "activity": { scene: scene(two), taps: [[null, { panel: "activity" }]] },
     "transparency": { scene: scene(two), taps: [[null, at(0, { solid: true })], [null, at(0, { solid: false })]] },
     "gaps": { scene: scene(three), taps: [[null, { gaps: false }], [null, { gaps: true }]] },
     "night-light": { scene: scene(two), taps: [[null, { night: true }], [null, { night: false }]] },

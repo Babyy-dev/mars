@@ -21,7 +21,7 @@ pub(super) fn remove_client(hub: &mut Inner, id: ClientId, why: &str) {
     };
     for name in &connection.subs {
         if let Some(entry) = hub.topics.get_mut(name) {
-            entry.subs.remove(&id);
+            entry.remove_subscriber(id);
         }
     }
     let followed: Vec<String> = connection.subs.iter().cloned().collect();

@@ -12,7 +12,7 @@ use super::hub_handle::Hub;
 use super::inner::{Shown, catalog, close_unfollowed, open_dynamic};
 use super::line::line;
 use super::outbox::Outbox;
-use super::topic::snap_line;
+use super::topic::{Topic, snap_line};
 use crate::mailbox::{CmdError, Reply};
 
 impl Hub {
@@ -89,7 +89,7 @@ impl Hub {
                 denied.push(name.clone());
                 continue;
             }
-            entry.subs.insert(client);
+            entry.add_subscriber(client);
             if let Some(snap) = snap_line(name, entry) {
                 out.push_snap(name, snap);
             }
@@ -123,6 +123,10 @@ impl Hub {
         }
     }
 
+    pub(crate) fn subscribed(&self, topic: &str) -> Option<watch::Receiver<bool>> {
+        self.lock().topics.get(topic).map(Topic::watch_subscribed)
+    }
+
     pub(crate) fn unsubscribe(&self, client: ClientId, id: Option<String>, topics: &[String]) {
         let mut hub = self.lock();
         let Some(connection) = hub.clients.get_mut(&client) else {
@@ -135,7 +139,7 @@ impl Hub {
         }
         for name in topics {
             if let Some(entry) = hub.topics.get_mut(name) {
-                entry.subs.remove(&client);
+                entry.remove_subscriber(client);
             }
         }
         close_unfollowed(&mut hub, topics);
@@ -207,5 +211,57 @@ impl Hub {
             (set, hub.ui.is_some())
         };
         self.set_state("ui.shown", json!({"surfaces": *set, "ui": ui}));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use mars_core_proto::Kind;
+
+    use super::*;
+    use crate::options::{Options, Profile};
+
+    fn hub() -> Hub {
+        let opts = Options {
+            profile: Profile::Test,
+            dir: PathBuf::new(),
+            socket: PathBuf::new(),
+            front: PathBuf::new(),
+            pidfile: PathBuf::new(),
+            observe: true,
+            allow: BTreeSet::new(),
+            modules: None,
+            die_with_parent: false,
+            stall_check: Duration::ZERO,
+        };
+        let hub = Hub::new(&opts);
+        hub.declare("watched", Kind::State, "test");
+        hub
+    }
+
+    #[test]
+    fn a_topic_is_subscribed_while_any_client_follows_it() {
+        let hub = hub();
+        let mut subscribed = hub.subscribed("watched").unwrap();
+        assert!(!*subscribed.borrow_and_update());
+        let (first, _) = hub.add_client(Role::Ctl);
+        let (second, _) = hub.add_client(Role::Ctl);
+        hub.subscribe(first, None, &["watched".to_string()]);
+        hub.subscribe(second, None, &["watched".to_string()]);
+        assert!(subscribed.has_changed().unwrap());
+        assert!(*subscribed.borrow_and_update());
+        hub.unsubscribe(first, None, &["watched".to_string()]);
+        assert!(!subscribed.has_changed().unwrap());
+        hub.drop_client(second);
+        assert!(subscribed.has_changed().unwrap());
+        assert!(!*subscribed.borrow_and_update());
+    }
+
+    #[test]
+    fn an_unknown_topic_has_nothing_to_watch() {
+        assert!(hub().subscribed("nothing").is_none());
     }
 }

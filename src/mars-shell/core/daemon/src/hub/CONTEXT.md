@@ -37,6 +37,9 @@ latest-wins command in place and is drained when its module restarts.
 
 - A second ui (or locker) replaces the first, which gets `bye why=replaced`. `welcome` is the
   first line queued.
+- `Hub::subscribed(topic)` is a watch that is true while any client follows the topic, for a
+  module whose work only matters while someone looks (activity). Topics with arguments get
+  `topic.open`/`topic.close` instead.
 - A closed connection takes its subscriptions and its part of `ui.shown` with it; prompts stay
   (they live in core, not in the module or the ui, so a restart or reconnect loses none).
 - Only the active ui may follow `ui` (INTERFACE 2.5). A `ui.*` event with no ui connected waits

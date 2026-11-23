@@ -494,6 +494,7 @@ QtObject {
     readonly property string glyphWindows: "\u{F05B2}"
     readonly property string glyphImage: "\u{F02E9}"
     readonly property string glyphFont: "\u{F06D6}"
+    readonly property string glyphActivity: "\u{F012A}"
     readonly property int wheelNotch: 120
 
     readonly property int messageWords: 410

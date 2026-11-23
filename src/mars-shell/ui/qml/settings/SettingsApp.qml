@@ -22,7 +22,8 @@ AppWindow {
         { key: "arrangement", name: "Arrangement", glyph: Tokens.glyphArrangement, heading: "Devices", page: arrangementPage },
         { key: "camera", name: "Camera", glyph: Tokens.glyphCamera, heading: "Devices", page: cameraPage },
         { key: "phones", name: "Phones & Tablets", glyph: Tokens.glyphPhones, heading: "Devices", page: phonesPage },
-        { key: "game", name: "Game mode", glyph: Tokens.glyphGame, heading: "Play", page: gamePage },
+        { key: "activity", name: "Activity", glyph: Tokens.glyphActivity, heading: "System", page: activityPage },
+        { key: "game", name: "Play", glyph: Tokens.glyphGame, heading: "System", page: gamePage },
         { key: "shortcuts", name: "Shortcuts", glyph: Tokens.glyphKeyboard, heading: "Learn", page: shortcutsPage },
         { key: "commands", name: "Commands", glyph: Tokens.glyphTerminal, heading: "Learn", page: commandsPage }
     ]
@@ -92,6 +93,11 @@ AppWindow {
     Component {
         id: phonesPage
         PhonesPage {}
+    }
+
+    Component {
+        id: activityPage
+        ActivityPage {}
     }
 
     Component {

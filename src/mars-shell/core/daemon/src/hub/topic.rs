@@ -1,8 +1,10 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::mem;
 
 use mars_core_proto::{FromCore, Kind};
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use super::client::ClientId;
 use super::line::{Line, line};
@@ -15,6 +17,7 @@ pub(super) struct Topic {
     pub(super) owner: String,
     pub(super) published: bool,
     pub(super) dynamic: bool,
+    subscribed: watch::Sender<bool>,
 }
 
 impl Topic {
@@ -32,7 +35,25 @@ impl Topic {
             owner: owner.to_string(),
             published,
             dynamic,
+            subscribed: watch::Sender::new(false),
         }
+    }
+
+    pub(super) fn add_subscriber(&mut self, client: ClientId) {
+        self.subs.insert(client);
+        self.subscribed
+            .send_if_modified(|any| !mem::replace(any, true));
+    }
+
+    pub(super) fn remove_subscriber(&mut self, client: ClientId) {
+        self.subs.remove(&client);
+        let any = !self.subs.is_empty();
+        self.subscribed
+            .send_if_modified(|was| mem::replace(was, any) != any);
+    }
+
+    pub(super) fn watch_subscribed(&self) -> watch::Receiver<bool> {
+        self.subscribed.subscribe()
     }
 }
 
