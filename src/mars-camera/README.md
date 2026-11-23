@@ -205,9 +205,14 @@ low-light colour noise is blotchy. Thresholds follow a noise level measured ever
 icamerasrc delivers ~40.7 fps whatever `fps` asks for (frame durations 24.6 ms, every frame
 distinct). The mainline ov02e10 driver writes VBLANK as the frame length to page 1 register
 0x35, which the sensor doesn't take (setting vblank to 6000 mid-stream changed nothing);
-Intel's out-of-tree driver writes it to the dummy-line register 0x05 instead. So `fps` doesn't
-slow the sensor yet, and the longest exposure is ~24 ms: in dim light AE runs out of exposure
-and raises gain sooner than it would at 15 fps.
+Intel's out-of-tree driver writes it to the dummy-line register 0x05 instead. Unpatched, `fps`
+doesn't slow the sensor, and the longest exposure is ~24 ms: in dim light AE runs out of
+exposure and raises gain sooner than it would at 15 fps.
+
+`kernel/patches/sensor-ov02e10-frame-length.patch` writes the frame length as dummy lines
+(0x05), as Intel's driver does; the DKMS package installs it. Whether `fps` now slows the sensor
+is unmeasured: check frame durations at 15 and 30 (the driver's line-time model is off: 2244
+lines take 24.6 ms, not 33.3), then relabel the fps choices or fix pixel_rate.
 
 ## Checking it
 
