@@ -1,21 +1,16 @@
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::time::Duration;
 
-use rustix::process::Signal;
-use rustix::process::set_parent_process_death_signal;
 use serde_json::Value;
 use tokio::process::Child;
-use tokio::process::Command;
+
+use crate::graph;
 
 pub const NODE_NAME: &str = "mars-link.together";
 pub const LINK_GROUP: &str = "mars-link.together";
 const MEMBER_KEY: &str = "combine.on-demand-stream.";
-const METADATA: &str = "default";
-const PIPEWIRE_DIR: &str = "PIPEWIRE_RUNTIME_DIR";
-const PIPEWIRE_REMOTE: &str = "PIPEWIRE_REMOTE";
 const APPEARS_WITHIN: Duration = Duration::from_secs(5);
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
@@ -133,23 +128,9 @@ impl Together {
         tokio::fs::write(config_path, config(description))
             .await
             .map_err(TogetherError::Start)?;
-        let mut command = Command::new("pipewire");
-        command
-            .arg("-c")
-            .arg(config_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .kill_on_drop(true);
-        if let Some(dir) = pipewire_dir {
-            command.env(PIPEWIRE_DIR, dir).env_remove(PIPEWIRE_REMOTE);
-        }
-        // SAFETY: the closure runs in the forked child before exec and only makes one prctl
-        // call, which is async-signal-safe; it touches no memory of the parent.
-        unsafe {
-            command.pre_exec(|| {
-                set_parent_process_death_signal(Some(Signal::TERM)).map_err(io::Error::from)
-            });
-        }
+        let mut command = graph::command("pipewire", pipewire_dir);
+        command.arg("-c").arg(config_path).kill_on_drop(true);
+        graph::dies_with_parent(&mut command);
         let child = command.spawn().map_err(TogetherError::Start)?;
         let pid = child.id().map(u64::from);
         let node_id = appeared(pid, pipewire_dir).await?;
@@ -217,23 +198,9 @@ impl Together {
     }
 
     async fn metadata(&self, arguments: &[&str]) -> Result<(), TogetherError> {
-        let mut command = Command::new("pw-metadata");
-        command
-            .args(["-n", METADATA])
-            .args(arguments)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null());
-        if let Some(dir) = &self.pipewire_dir {
-            command.env(PIPEWIRE_DIR, dir).env_remove(PIPEWIRE_REMOTE);
-        }
-        let status = command.status().await.map_err(TogetherError::Members)?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(TogetherError::Members(io::Error::other(format!(
-                "pw-metadata ended with {status}"
-            ))))
-        }
+        graph::metadata(arguments, self.pipewire_dir.as_deref())
+            .await
+            .map_err(TogetherError::Members)
     }
 }
 
@@ -269,14 +236,7 @@ fn together_node(objects: &[Value], pid: Option<u64>) -> Option<u64> {
 }
 
 async fn dump(pipewire_dir: Option<&Path>) -> Result<Vec<Value>, TogetherError> {
-    let mut command = Command::new("pw-dump");
-    command.stdin(Stdio::null()).stderr(Stdio::null());
-    if let Some(dir) = pipewire_dir {
-        command.env(PIPEWIRE_DIR, dir).env_remove(PIPEWIRE_REMOTE);
-    }
-    let output = command.output().await.map_err(TogetherError::Dump)?;
-    serde_json::from_slice(&output.stdout)
-        .map_err(|error| TogetherError::Dump(io::Error::new(io::ErrorKind::InvalidData, error)))
+    graph::dump(pipewire_dir).await.map_err(TogetherError::Dump)
 }
 
 #[cfg(test)]

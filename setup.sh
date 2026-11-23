@@ -443,9 +443,15 @@ if changed mars-fn-keys mars/.local/share/mars/bin/mars-fn-keys; then
 fi
 # the Sound panel's effects run beside PipeWire, one chain for the output and one for the
 # microphone; mars-core writes them, and without one its service doesn't start
-systemctl --user enable --now mars-sound-chain@output.service mars-sound-chain@output-a.service \
-    mars-sound-chain@output-b.service mars-sound-chain@input.service mars-sound-chain@input-a.service \
-    mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
+feature_off sounds || systemctl --user enable --now mars-sound-chain@output.service \
+    mars-sound-chain@output-a.service mars-sound-chain@output-b.service mars-sound-chain@input.service \
+    mars-sound-chain@input-a.service mars-sound-chain@input-b.service mars-sound-chain@input-hear.service
+# the one microphone ("Microphone"): a loopback in its own PipeWire process that mars-link aims at
+# the laptop's mic or a linked device's (src/mars-link/audio/CONTEXT.md). A restart cuts a
+# recording app's stream, so only when its file changed.
+feature_off microphone || systemctl --user enable --now mars-microphone.service
+changed mars-microphone mars/.config/pipewire/mars-microphone.conf &&
+  ! feature_off microphone && systemctl --user try-restart mars-microphone.service
 # the camera (src/mars-camera) replaces the Galaxy Book fixes project's camera-relay, whose
 # unit outlived its program: started, it fails over and over
 if [ -e ~/.config/systemd/user/camera-relay.service ]; then

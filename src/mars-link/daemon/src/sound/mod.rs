@@ -1,4 +1,6 @@
 mod device;
+mod microphone;
+mod speakers;
 mod together;
 
 use std::collections::HashMap;
@@ -37,11 +39,14 @@ use self::device::DeviceSound;
 use self::device::LiveLane;
 use self::device::RunningNode;
 pub(crate) use self::device::SoundRow;
+use self::microphone::OneMicrophone;
+use self::speakers::Speakers;
 use self::together::Pick;
 use self::together::TogetherOutput;
 use crate::Radios;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
+use crate::devices::Devices;
 use crate::packet::Packet;
 
 pub(crate) type TogetherRow = (Vec<String>, String);
@@ -81,30 +86,15 @@ impl SoundPlace {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-struct Able {
-    speaker: bool,
-    microphone: bool,
-}
-
-impl Able {
-    fn any(self) -> bool {
-        self.speaker || self.microphone
-    }
-
-    fn has(self, kind: NodeKind) -> bool {
-        match kind {
-            NodeKind::Speaker => self.speaker,
-            NodeKind::Microphone => self.microphone,
-        }
+fn turn_on_packet(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::Speaker => packets::SPEAKER,
+        NodeKind::Microphone => packets::MICROPHONE,
     }
 }
 
 enum Event {
-    Capable {
-        device: PublicKey,
-        able: Able,
-    },
+    CapabilitiesTold,
     DevicesChanged,
     DeviceState {
         device: PublicKey,
@@ -128,6 +118,15 @@ enum Event {
         pick: Pick,
         reply: oneshot::Sender<Result<(), String>>,
     },
+    SetMicrophone {
+        source: String,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
+    SetSpeaker {
+        device: String,
+        on: bool,
+        reply: oneshot::Sender<Result<(), String>>,
+    },
     Forget {
         device: PublicKey,
     },
@@ -140,6 +139,7 @@ enum Event {
 struct Shown {
     rows: Vec<SoundRow>,
     pick: Pick,
+    microphone: String,
 }
 
 #[derive(Clone)]
@@ -149,7 +149,12 @@ pub(crate) struct Sound {
 }
 
 impl Sound {
-    pub(crate) fn start(node: NodeHandle, radios: Radios, state_dir: &Path) -> (Self, Pending) {
+    pub(crate) fn start(
+        node: NodeHandle,
+        radios: Radios,
+        state_dir: &Path,
+        devices: &Devices,
+    ) -> (Self, Pending) {
         let place = SoundPlace::find(radios, state_dir);
         let (events, heard) = mpsc::unbounded_channel();
         let runtime_dir = place.as_ref().map_or_else(
@@ -157,10 +162,13 @@ impl Sound {
             |place| place.runtime_dir.clone(),
         );
         let pipewire_dir = place.as_ref().and_then(|place| place.pipewire_dir.clone());
+        let microphone = OneMicrophone::new(state_dir, pipewire_dir.clone());
+        let speakers = Speakers::new(state_dir, pipewire_dir.clone());
         let together = TogetherOutput::new(state_dir, &runtime_dir, pipewire_dir);
         let shown = Arc::new(Mutex::new(Shown {
             rows: Vec::new(),
             pick: together.pick.clone(),
+            microphone: microphone.source.clone(),
         }));
         let sound = Self {
             events: events.clone(),
@@ -171,12 +179,20 @@ impl Sound {
             place,
             events,
             devices: HashMap::new(),
-            able: HashMap::new(),
+            registry: devices.clone(),
             together,
+            microphone,
+            speakers,
             shown,
             generations: 0,
             bus: None,
         };
+        let forgetting = sound.clone();
+        devices.on_forget(move |device| {
+            if let Ok(key) = device.parse() {
+                forgetting.forget(key);
+            }
+        });
         (sound, Pending { actor, heard })
     }
 
@@ -212,19 +228,28 @@ impl Sound {
             .unwrap_or_else(|_| Err("mars-link is stopping".to_owned()))
     }
 
-    pub(crate) fn capabilities(&self, peer: PublicKey, body: &Value) {
-        let incoming = |kind: &str| {
-            body.get("incomingCapabilities")
-                .and_then(Value::as_array)
-                .is_some_and(|kinds| kinds.iter().any(|told| told == kind))
-        };
-        self.tell(Event::Capable {
-            device: peer,
-            able: Able {
-                speaker: incoming(packets::SPEAKER),
-                microphone: incoming(packets::MICROPHONE),
-            },
-        });
+    pub(crate) fn microphone_source(&self) -> String {
+        self.shown().microphone.clone()
+    }
+
+    pub(crate) async fn set_microphone_source(&self, source: String) -> Result<(), String> {
+        let (reply, answer) = oneshot::channel();
+        self.tell(Event::SetMicrophone { source, reply });
+        answer
+            .await
+            .unwrap_or_else(|_| Err("mars-link is stopping".to_owned()))
+    }
+
+    pub(crate) async fn set_speaker(&self, device: String, on: bool) -> Result<(), String> {
+        let (reply, answer) = oneshot::channel();
+        self.tell(Event::SetSpeaker { device, on, reply });
+        answer
+            .await
+            .unwrap_or_else(|_| Err("mars-link is stopping".to_owned()))
+    }
+
+    pub(crate) fn capabilities_told(&self) {
+        self.tell(Event::CapabilitiesTold);
     }
 
     pub(crate) fn devices_changed(&self) {
@@ -287,8 +312,10 @@ struct Actor {
     place: Option<SoundPlace>,
     events: mpsc::UnboundedSender<Event>,
     devices: HashMap<PublicKey, DeviceSound>,
-    able: HashMap<PublicKey, Able>,
+    registry: Devices,
     together: TogetherOutput,
+    microphone: OneMicrophone,
+    speakers: Speakers,
     shown: Arc<Mutex<Shown>>,
     generations: u64,
     bus: Option<Connection>,
@@ -300,6 +327,9 @@ impl Actor {
             && let Err(error) = self.together.follow().await
         {
             log::warn!("no together output yet: {error}");
+        }
+        if self.place.is_some() {
+            self.microphone.aim().await;
         }
         loop {
             let wake = self.next_wake();
@@ -342,26 +372,19 @@ impl Actor {
                     device.unlinked_since.map(|since| since + UNLINKED_GRACE),
                 ]
             })
-            .chain([self.together.retry_at])
+            .chain([self.together.retry_at, self.microphone.next_wake()])
             .flatten()
             .min()
     }
 
     async fn handle(&mut self, event: Event) -> bool {
         match event {
-            Event::Capable { device, able } => {
-                self.able.insert(device, able);
-                self.follow_devices().await;
-                true
-            }
-            Event::DevicesChanged => {
+            Event::CapabilitiesTold | Event::DevicesChanged => {
                 self.follow_devices().await;
                 true
             }
             Event::DeviceState { device, body } => {
-                if let Some(sound) = self.devices.get_mut(&device) {
-                    sound.device_told(&body);
-                }
+                self.device_told(device, &body);
                 true
             }
             Event::Record { device, message } => {
@@ -386,16 +409,47 @@ impl Actor {
                 } else {
                     Err(SOUND_OFF.to_owned())
                 };
+                if answer.is_ok() {
+                    self.speakers.together_picked_elsewhere();
+                }
                 reply.send(answer).ok();
                 true
             }
+            Event::SetMicrophone { source, reply } => {
+                let live = self.place.is_some();
+                reply.send(self.microphone.choose(source, live).await).ok();
+                true
+            }
+            Event::SetSpeaker { device, on, reply } => {
+                reply.send(self.set_speaker(&device, on).await).ok();
+                true
+            }
             Event::Forget { device } => {
-                self.devices.remove(&device);
-                self.able.remove(&device);
+                self.forget_device(device).await;
                 true
             }
             Event::ShutDown { .. } => false,
         }
+    }
+
+    fn device_told(&mut self, device: PublicKey, body: &Value) {
+        let Some(sound) = self.devices.get_mut(&device) else {
+            return;
+        };
+        sound.device_told(body);
+        if sound.microphone_recording() {
+            self.microphone.device_recording(&sound.key, Instant::now());
+        }
+    }
+
+    fn supports(&self, device: &str, kind: NodeKind) -> bool {
+        self.registry.supports(device, turn_on_packet(kind))
+    }
+
+    fn has_sound(&self, device: &str) -> bool {
+        [NodeKind::Speaker, NodeKind::Microphone]
+            .into_iter()
+            .any(|kind| self.supports(device, kind))
     }
 
     async fn follow_devices(&mut self) {
@@ -408,18 +462,18 @@ impl Actor {
             let Ok(key) = view.key.parse::<PublicKey>() else {
                 continue;
             };
-            if !self.able.get(&key).copied().unwrap_or_default().any() {
+            if !self.has_sound(&view.key) {
                 continue;
             }
             present.push(key);
-            let sound = self
-                .devices
-                .entry(key)
-                .or_insert_with(|| DeviceSound::new(view.key.clone(), view.name.clone(), view.via));
+            let sound = self.devices.entry(key).or_insert_with(|| {
+                DeviceSound::new(view.key.clone(), view.name.clone(), view.via())
+            });
+            let via = view.via();
             sound.name = view.name;
-            if view.via.is_some() {
+            if via.is_some() {
                 sound.unlinked_since = None;
-                sound.moved(view.via);
+                sound.moved(via);
             } else if sound.unlinked_since.is_none() {
                 sound.unlinked_since = Some(now);
                 sound.link_lost();
@@ -438,11 +492,14 @@ impl Actor {
     }
 
     fn make_node(&mut self, key: PublicKey, kind: NodeKind, now: Instant) {
-        let able = self.able.get(&key).copied().unwrap_or_default();
         let (Some(place), Some(device)) = (&self.place, self.devices.get_mut(&key)) else {
             return;
         };
-        if !able.has(kind) || !device.node_due(kind, now) {
+        if !self.registry.supports(&device.key, turn_on_packet(kind)) || !device.node_due(kind, now)
+        {
+            return;
+        }
+        if kind == NodeKind::Speaker && !self.speakers.is_on(&device.key) {
             return;
         }
         let word = match kind {
@@ -513,9 +570,16 @@ impl Actor {
             }
             Some(Heard::Ready) => {
                 running.ready = true;
-                if kind == NodeKind::Speaker {
-                    let name = device.speaker_name();
-                    self.together.rejoin(&name).await;
+                match kind {
+                    NodeKind::Speaker => {
+                        let name = device.speaker_name();
+                        let moves = std::mem::take(&mut device.speaker_moves);
+                        self.together.rejoin(&name).await;
+                        if moves {
+                            self.speakers_moved().await;
+                        }
+                    }
+                    NodeKind::Microphone => self.microphone.input_made(&device.key).await,
                 }
             }
             Some(Heard::Sounding) => device.sounding(now),
@@ -589,6 +653,7 @@ impl Actor {
         for key in gone {
             if let Some(device) = self.devices.remove(&key) {
                 log::info!("{} is gone: its sound nodes are removed", device.name);
+                self.speaker_gone(&device).await;
             }
         }
         for key in released {
@@ -598,6 +663,7 @@ impl Actor {
         for key in keys {
             self.make_nodes(key, now);
         }
+        self.microphone.woke(now).await;
         if self.together.retry_at.is_some_and(|at| at <= now)
             && let Err(error) = self.together.follow().await
         {
@@ -627,17 +693,19 @@ impl Actor {
             .devices
             .values()
             .filter(|device| device.unlinked_since.is_none())
-            .map(DeviceSound::row)
+            .map(|device| device.row(self.speaker_wanted(&device.key)))
             .collect();
         rows.sort();
         let pick = self.together.pick.clone();
+        let microphone = self.microphone.source.clone();
         {
             let mut shown = lock(&self.shown);
-            if shown.rows == rows && shown.pick == pick {
+            if shown.rows == rows && shown.pick == pick && shown.microphone == microphone {
                 return;
             }
             shown.rows = rows;
             shown.pick = pick;
+            shown.microphone = microphone;
         }
         let Some(bus) = &self.bus else {
             return;

@@ -120,6 +120,7 @@ pub(crate) struct DeviceSound {
     microphone_retry_at: Option<Instant>,
     pub(crate) lane: LiveLane,
     pub(crate) microphone_use: MicrophoneUse,
+    pub(crate) speaker_moves: bool,
     feed: SpeakerFeed,
     clock: ClockSync,
     sounding: bool,
@@ -143,6 +144,7 @@ impl DeviceSound {
             microphone_retry_at: None,
             lane: LiveLane::Missing,
             microphone_use: MicrophoneUse::default(),
+            speaker_moves: true,
             feed: SpeakerFeed::new(first_stream),
             clock: ClockSync::default(),
             sounding: false,
@@ -306,9 +308,14 @@ impl DeviceSound {
         }
     }
 
-    pub(crate) fn row(&self) -> SoundRow {
+    pub(crate) fn microphone_recording(&self) -> bool {
+        self.told.microphone == RECORDING
+    }
+
+    pub(crate) fn row(&self, speaker_on: bool) -> SoundRow {
         let (speaker_node, speaker_state) = match &self.speaker {
-            None => (String::new(), OFF),
+            _ if !speaker_on => (String::new(), OFF),
+            None => (String::new(), STARTING),
             Some(node) => (self.speaker_name(), self.speaker_state(node)),
         };
         let (microphone_node, microphone_state) = match &self.microphone {
@@ -327,7 +334,7 @@ impl DeviceSound {
 
     fn speaker_state(&self, node: &RunningNode) -> &str {
         if !node.ready {
-            return OFF;
+            return STARTING;
         }
         if self.told.speaker == "allow" {
             return "allow";
@@ -400,8 +407,9 @@ mod tests {
     #[test]
     fn a_device_without_nodes_shows_both_off() {
         let device = DeviceSound::new("key".to_owned(), "Tab".to_owned(), Some(Via::Network));
+        assert_eq!(device.row(true).3, STARTING);
         assert_eq!(
-            device.row(),
+            device.row(false),
             (
                 "key".to_owned(),
                 "Tab".to_owned(),

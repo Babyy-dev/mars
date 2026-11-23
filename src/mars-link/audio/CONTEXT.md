@@ -11,9 +11,10 @@ Only `record` and `packets` build without the `laptop` feature (default on): the
 
 ### PipeWire (laptop)
 
-While a device is linked and its app has the feature, the laptop has two nodes for it:
+While a device is linked and its app has the feature, the laptop has up to two nodes for it:
 
-- `mars-link.speaker.<KEY8>` (`Audio/Sink`, "<device name> Speaker"), stereo 48 kHz.
+- `mars-link.speaker.<KEY8>` (`Audio/Sink`, "<device name> Speaker"), stereo 48 kHz: only
+  while the device's Sound button is on (`SetSpeaker`). Off, no node and no process.
 - `mars-link.microphone.<KEY8>` (`Audio/Source`, "<device name> Microphone"), mono 48 kHz.
 
 `KEY8` is the first 8 letters and digits of the device key; `mars-link.device` on both is the
@@ -29,8 +30,9 @@ a change.
 
 - `Sound() -> a(ssssss)`: one row per linked device whose app has audio: key, name, speaker
   node name ("" while there is none), speaker state, microphone node name, microphone state.
-  - Speaker: `off` (no node: PipeWire isn't reachable, or the laptop runs with `--state`),
-    `ready`, `playing`, `allow` (the device waits for its person to tap Allow).
+  - Speaker: `off` (the Sound button is off, or the laptop runs with `--state`: no node),
+    `starting` (on, the node isn't up yet), `ready`, `playing`, `allow` (the device waits for
+    its person to tap Allow). Any state but `off` means the button is on.
   - Microphone: `off`, `ready`, `starting` (something records; the device was asked),
     `recording` (the device's mic is open for the laptop), `allow`, `denied` (the app may not
     use the mic), `busy` (another app on the device holds the mic: the laptop hears silence).
@@ -38,6 +40,14 @@ a change.
 - `Together() -> (ass)`: the picked sinks (node names) and the description.
 - `SetTogether(as sinks, s description)`: two or more sinks make or change the together output;
   fewer remove it. Kept in `sound.json` in the state folder.
+- `SetSpeaker(s key, b on) -> b`: the device's Sound button. True when done; refused with
+  words under `--state`, for a key that isn't a linked device's (off is also taken for an
+  unlinked device that is on) and when its app can't play. Kept per device in `speakers.json`
+  in the state folder (0600); never set = off. See "Sound buttons" below.
+- `MicrophoneSource() -> s`: the device key whose mic feeds the one microphone, "" for the
+  laptop's own. `SetMicrophoneSource(s)` picks it (a device key, or ""; anything else is
+  refused), kept in `microphone.json` in the state folder; `SoundChanged` follows. Picking a
+  device that isn't linked is kept: the laptop's mic feeds it until the device's node appears.
 
 ### Packets (JSON, laptop and app; names in `packets.rs`)
 
@@ -119,6 +129,37 @@ drive PipeWire's adaptive resampler. `pw_stream` does all three in a few hundred
   `O` once connected (the node exists, its latency is set).
 - CPU, measured: speaker playing 0.7 % of one core (encode included), 0 when idle.
 
+## The one microphone (`one_microphone.rs`, `mars/.config/pipewire/mars-microphone.conf`)
+
+Apps record from one source that never goes away and never changes format: `mars.microphone`
+("Microphone", `Audio/Source`, mono, `priority.session` 3000 so it is the default when none was
+picked). It is PipeWire's loopback in its own process, `mars-microphone.service` (`pipewire -c`,
+PartOf pipewire), so it stays while mars-link restarts. Its capture stream, `mars.microphone.input`
+(`node.passive`), is aimed through the `default` metadata: `target.object` on its node, deleted
+and then set (`aim`). No key: WirePlumber links it to the default source, or, when that is
+`mars.microphone` itself, to the best other one (it never links a loopback into its own link
+group): the laptop's mic. A key names a device's node, `mars-link.microphone.<KEY8>`; while that
+node is missing WirePlumber falls back to the laptop's mic and moves back when it returns.
+
+Measured in a private PipeWire (stand-in sources, then the daemon's test):
+- Nothing records from `mars.microphone`: the loopback, its link and the chosen input stay
+  suspended or paused, so a device's node never streams and its mic stays closed. Recording
+  starts the chosen input only; stopping it idles it (the node's `I`, the release 2 s later).
+- Re-aiming while an app records never touches the app's stream: its link to `mars.microphone`
+  stays, only the capture side's link moves.
+- The move costs silence: one graph cycle when the new input already runs (5.3 ms at a 256
+  quantum, 10.7 ms at 512), two when it starts from suspended. A device started cold would add
+  its whole start (asking the device, its mic opening, the 30-50 ms fill).
+- So a switch to a device while something records is warmed first (the daemon, `warm`): a
+  `pw-cat` reader on the device's node (`mars.microphone.warm`) starts it, which asks the device
+  as any recording does; once the device says `recording` (or after 3 s) and 150 ms more for the
+  fill, the capture side is aimed, and the reader stops 1 s later. A switch to the laptop's mic,
+  or with nothing recording, is aimed at once.
+- Not measured: a real ALSA mic's start when switching back to the laptop (it isn't warmed).
+- Not decided: making "Microphone" the default source. A WirePlumber
+  `default.configured.audio.source` the person once picked beats `priority.session` 3000;
+  `wpctl set-default mars.microphone` once from setup.sh (outside a call) is the open choice.
+
 ## Sync (`clock.rs`, `speaker.rs`, the daemon's `sound/`)
 
 - Clock: while a speaker sounds, a ping every 50 ms for its first second, then every 250 ms.
@@ -151,14 +192,44 @@ node is found by its client's `pipewire.sec.pid`. A new description remakes the 
 when nothing plays into it; otherwise it shows from the next time it is made. Under the
 default stream rules combine-stream would join every sink, so the rules match nothing.
 
+## Sound buttons (the daemon's `sound/speakers.rs`, `default_sink.rs`)
+
+A device's speaker node runs only while its button is on and the device is linked. Sound
+moves only on `SetSpeaker` and on a device that is on coming or going, so a default the person
+picks later in the Sound panel is never fought.
+- On (or the device links again while on): once its node is up (`O`), the speakers that are on
+  and up decide. One: it becomes the default sink. Two or more: the together output over them
+  (description: the device names joined by " + "), then the together output is the default. A
+  together output the person made (`SetTogether`) gets the device sinks added and keeps its
+  other members (the laptop's own output stays only if it was there) and its description.
+- The default sink is WirePlumber's `default.configured.audio.sink` in the `default` metadata
+  (`{"name": ...}`, Spa:String:JSON, as `wpctl set-default` writes it), so it names the node.
+- Off (or the device is gone after its 10 s grace, or forgotten): its node goes; its sink
+  leaves the together output. One made by the buttons shrinks to the speakers still on, or
+  goes below two. The default moves only when it was that sink, or the together output that
+  just went: to the together output still made by the buttons, or to the one speaker still on;
+  otherwise WirePlumber falls back by itself.
+- `speakers.json` also keeps whether the together output was made by the buttons;
+  `SetTogether` makes it the person's.
+- A node that ends (PipeWire restart) comes back 2 s later without moving sound.
+
 ## Tests
 
 Unit tests per file (records, the node's wire, clock offsets, the feed's times and waiting,
-latency, the together config and member keys). `../daemon/tests/sound.rs`: under `--state`
-(PipeWire never touched) a device with sound is listed `off`/`off` and `SetTogether` refused;
-an `#[ignore]`d one runs its own PipeWire and WirePlumber in a temporary folder
-(`MARS_LINK_PIPEWIRE`, `cargo test --release -p mars-link --test sound -- --ignored`): the
-nodes appear with their names and descriptions, a tone played into the speaker reaches the
+latency, the together config and member keys, the configured default sink, the button
+choices). `../daemon/tests/sound.rs`: under `--state` (PipeWire never touched) a device with
+sound is listed `off`/`off`, and `SetTogether` and `SetSpeaker` are refused; an `#[ignore]`d
+one runs its own PipeWire and WirePlumber in a temporary folder (`MARS_LINK_PIPEWIRE`,
+`cargo test --release -p mars-link --test sound -- --ignored`, through a short target path:
+the rig's socket path must stay under 108 bytes): the nodes appear with their names and
+descriptions (the speaker after `SetSpeaker`), a tone played into the speaker reaches the
 device as records whose play-at leads the device clock by about the latency, recording from
 the microphone asks the device and releases it 2 s after, and the together output is made
-with two members and removed.
+with two members and removed. A second runs `mars-microphone.conf` beside them with a stand-in
+laptop mic: a picked device stays closed until something records from `mars.microphone`,
+switching to the laptop and back while recording keeps the recorder going (the way back warmed),
+and the device is released once the recording stops. A third links two devices: no speaker
+node while off; one on makes its node and the default; two on make the together output (two
+members, the default); off removes the node, the together output and moves the default to the
+one left; the last off lets WirePlumber fall back; a restarted daemon (state copied) brings the
+remembered speaker back with its node as the default once the device links.

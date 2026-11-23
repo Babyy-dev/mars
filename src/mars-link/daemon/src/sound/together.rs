@@ -20,7 +20,7 @@ pub(crate) struct Pick {
 }
 
 impl Pick {
-    fn wanted(&self) -> bool {
+    pub(crate) fn wanted(&self) -> bool {
         self.sinks.len() >= FEWEST_SINKS
     }
 }
