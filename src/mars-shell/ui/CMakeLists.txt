@@ -39,6 +39,7 @@ qt_add_executable(mars-ui src/main.cpp)
 set_source_files_properties(
     qml/Main.qml
     qml/settings/SettingsApp.qml
+    qml/panels/explorer/ExplorerApp.qml
     PROPERTIES QT_QML_SINGLETON_TYPE FALSE)
 set_source_files_properties(
     qml/design/base/Tokens.qml

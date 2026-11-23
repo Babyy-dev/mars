@@ -78,6 +78,10 @@ fn route(hub: &Hub, words: &[String]) -> String {
                 "dropped".into()
             }
         }
+        [verb @ ("toggle" | "open" | "close"), "explorer", rest @ ..] => {
+            let words: Vec<&str> = std::iter::once(*verb).chain(rest.iter().copied()).collect();
+            to_module(hub, "explorer", &words)
+        }
         [verb @ ("toggle" | "open" | "close"), panel, rest @ ..] => {
             if *verb == "open" && *panel == "setup" {
                 hub.tell("setup", "setup.open", json!({}));

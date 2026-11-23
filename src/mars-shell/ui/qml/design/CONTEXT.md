@@ -328,8 +328,12 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   (an MDI glyph's 14 x 22 of its 24 grid for a phone).
 - `DropCover` turns any area into a drop target while `live`: an accent tint and edge, a pill
   naming the target, and "Drop to send to NAME" while the drag is over it.
-- In the offscreen rig at a fractional `QT_SCALE_FACTOR`, any item faded with `layer.enabled`
-  (a disabled Button, a blocked Tile) grabs shifted and clipped; at scale 1 it draws right.
+- `DragBadge` is the pill beside the pointer during a file drag that says what the drop will do
+  (`glyph`, `word`: Move, Copy, Move to Trash), placed at `at` in its parent's coordinates.
+- An item drawn through `layer.enabled` sets `PixelSnap.active` with it (src/design/CONTEXT.md):
+  on a half device pixel its text draws with doubled and dropped columns. The offscreen rig
+  (`QT_QPA_PLATFORM=offscreen`) draws with the software backend and shows layers shifted and
+  clipped at fractional scale; judge layers on a headless output instead.
 - `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items.
 - A state topic's array arrives whole on every change, and a Repeater given a new array makes
   every delegate again (a panel full of them empties and refills for a frame, which the blur

@@ -11,6 +11,7 @@ FocusScope {
     property Item returnTo: null
     default property alias content: body.data
     property alias buttons: buttonRow.data
+    property alias leading: leadingRow.data
     signal dismissed()
 
     readonly property int underMenus: 900
@@ -41,6 +42,7 @@ FocusScope {
         if (back)
             back.forceActiveFocus()
     }
+    function shake(): void { shaker.play() }
     function dismiss(): void {
         if (!isOpen)
             return
@@ -72,8 +74,11 @@ FocusScope {
         }
     }
 
+    Shake { id: shaker }
+
     Presence {
         id: presence
+        transform: Translate { x: shaker.offset }
         anchors.centerIn: parent
         width: implicitWidth
         height: implicitHeight
@@ -99,7 +104,13 @@ FocusScope {
                 }
                 Item {
                     width: parent.width
-                    height: dialog.buttonsAbove + buttonRow.height
+                    height: dialog.buttonsAbove + Math.max(buttonRow.height, leadingRow.height)
+                    Row {
+                        id: leadingRow
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        spacing: Tokens.controlGap
+                    }
                     Row {
                         id: buttonRow
                         anchors.right: parent.right

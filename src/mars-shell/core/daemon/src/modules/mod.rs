@@ -13,6 +13,7 @@ mod dictate;
 mod display;
 mod drives;
 mod emoji;
+mod explorer;
 mod fileops;
 mod files;
 mod focus;

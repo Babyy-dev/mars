@@ -200,16 +200,6 @@ AppWindow {
                 pane.head.callFailed(reply.msg ?? reply.code ?? "")
         })
     }
-    function zoomText(by: int): void {
-        const steps = by === 0 ? 0 : Math.round((keys.TextZoom.factor - 1) / Tokens.textZoomStep) + by
-        keys.TextZoom.factor = 1 + Math.max(-Tokens.textZoomStepsDown, Math.min(Tokens.textZoomStepsUp, steps)) * Tokens.textZoomStep
-    }
-    function zoomStepOf(key: int): var {
-        return key === Qt.Key_Plus || key === Qt.Key_Equal ? 1
-             : key === Qt.Key_Minus || key === Qt.Key_Underscore ? -1
-             : key === Qt.Key_0 ? 0
-             : null
-    }
     function stepBack(): bool {
         if (!archived && searchText !== "") {
             side.clearSearch()
@@ -248,6 +238,8 @@ AppWindow {
     Topic { id: shownChats }
     Topic { id: statusTopic; name: inbox.shown && inbox.statusShown ? "inbox.status" : "" }
 
+    TextZoomKeys { active: !statusComposer.visible && !statusViewer.visible }
+
     FocusScope {
         id: keys
         objectName: "inbox.keys"
@@ -257,13 +249,9 @@ AppWindow {
         Keys.onPressed: event => {
             if (statusComposer.visible || statusViewer.visible)
                 return
-            const zoomStep = event.modifiers & Qt.ControlModifier ? inbox.zoomStepOf(event.key) : null
             const keyedView = event.modifiers & Qt.ControlModifier ? inbox.viewOfKey(event.key) : ""
             if (keyedView !== "") {
                 inbox.switchTo(keyedView)
-                event.accepted = true
-            } else if (zoomStep !== null) {
-                inbox.zoomText(zoomStep)
                 event.accepted = true
             } else if (event.key === Qt.Key_Escape) {
                 event.accepted = inbox.stepBack()

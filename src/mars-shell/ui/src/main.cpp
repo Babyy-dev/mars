@@ -50,6 +50,8 @@ Process processOf(const Arguments &arguments)
     if (arguments.app == u"settings")
         return {u"settings.pid"_s, u"dev.marsian.settings"_s + devSuffix, u"ctl"_s,
                 u"SettingsApp"_s};
+    if (arguments.app == u"files")
+        return {u"files.pid"_s, u"dev.marsian.files"_s + devSuffix, u"ctl"_s, u"ExplorerApp"_s};
     return {u"ui.pid"_s, u"dev.marsian.shell"_s + devSuffix, u"ui"_s, u"Main"_s};
 }
 

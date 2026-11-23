@@ -657,6 +657,15 @@ QtObject {
 
     readonly property int settingsWidth: 1180
     readonly property int settingsHeight: 860
+    readonly property int explorerWidth: 1080
+    readonly property int explorerHeight: 720
+    readonly property int explorerCompareWidth: 620
+    readonly property int explorerComparePicture: 36
+    readonly property real explorerCompareMostOfWindow: 0.6
+    readonly property int propertiesWidth: 440
+    readonly property int propertiesHeight: 640
+    readonly property int propertiesSeveralHeight: 300
+    readonly property int propertiesPicture: 64
     readonly property int settingsSide: 236
     readonly property int settingsSideX: 12
     readonly property int settingsSideTop: 12

@@ -5,19 +5,21 @@ Item {
     id: check
 
     property bool chosen: false
-    readonly property real side: 18
+    readonly property real natural: 18
+    readonly property real side: Math.min(width, height)
     readonly property real ringWidth: 1.5
     readonly property real ringAlpha: 0.45
     readonly property real overgrow: 1.15
     readonly property real tickWidth: 2
     readonly property var tickPoints: [[0.28, 0.52], [0.44, 0.67], [0.73, 0.36]]
 
-    implicitWidth: side
-    implicitHeight: side
+    implicitWidth: natural
+    implicitHeight: natural
 
     function jumpTo(on: bool): void { fill.jump(on ? 1 : 0) }
 
     onChosenChanged: fill.target = chosen ? 1 : 0
+    onSideChanged: tick.requestPaint()
     Component.onCompleted: fill.jump(chosen ? 1 : 0)
 
     Spring {
@@ -27,8 +29,9 @@ Item {
     }
 
     Rectangle {
-        anchors.fill: parent
-        anchors.margins: check.ringWidth / 2
+        anchors.centerIn: parent
+        width: check.side - check.ringWidth
+        height: width
         radius: width / 2
         color: "transparent"
         border.width: check.ringWidth
@@ -45,7 +48,9 @@ Item {
     }
     Canvas {
         id: tick
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: check.side
+        height: check.side
         visible: fill.value > 0.001
         onPaint: {
             const c = getContext("2d")

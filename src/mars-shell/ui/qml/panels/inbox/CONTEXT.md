@@ -133,7 +133,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - The window opens on All, not For you (the user's choice, 2026-11-18). All's filter (the button
   beside the title) hides accounts from All only: core keeps the set (`inbox.show_in_all`) and
   marks each switcher line `in_all`.
-- Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoom`, 0.8 to 1.6), until it closes.
+- Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoomKeys`, design: 0.8 to 1.6), until it closes; off while the status composer or viewer is open.
 
 ## Gmail in the window
 

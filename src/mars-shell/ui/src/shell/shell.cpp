@@ -14,6 +14,7 @@
 #include <QScreen>
 #include <QUrl>
 #include <QVariantMap>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <malloc.h>
@@ -27,6 +28,24 @@
 using namespace Qt::StringLiterals;
 
 namespace {
+
+constexpr std::array kFileClipboardTypes{"x-special/gnome-copied-files"_L1, "text/uri-list"_L1,
+                                         "application/x-kde-cutselection"_L1,
+                                         "text/plain;charset=utf-8"_L1, "text/plain"_L1};
+
+void addImage(QMimeData &data, const QString &path, const QByteArray &bytes)
+{
+    const QImage image = QImageReader(path).read();
+    if (image.isNull())
+        return;
+    QByteArray png;
+    QBuffer buffer(&png);
+    image.save(&buffer, "PNG");
+    data.setData(u"image/png"_s, png);
+    const QString type = QMimeDatabase().mimeTypeForFileNameAndData(path, bytes).name();
+    if (type != u"image/png")
+        data.setData(type, bytes);
+}
 
 constexpr std::chrono::milliseconds kTrimAfterLastClose{500};
 constexpr double kBarHeight = 30;
@@ -294,18 +313,42 @@ bool Shell::copyFile(const QString &path) const
     const QByteArray bytes = file.readAll();
     const QUrl url = QUrl::fromLocalFile(path);
     auto *data = new QMimeData;
-    const QImage image = QImageReader(path).read();
-    if (!image.isNull()) {
-        QByteArray png;
-        QBuffer buffer(&png);
-        image.save(&buffer, "PNG");
-        data->setData(u"image/png"_s, png);
-        const QString type = QMimeDatabase().mimeTypeForFileNameAndData(path, bytes).name();
-        if (type != u"image/png")
-            data->setData(type, bytes);
-    }
+    addImage(*data, path, bytes);
     data->setUrls({url});
     data->setData(u"x-special/gnome-copied-files"_s, "copy\n" + url.toEncoded());
     QGuiApplication::clipboard()->setMimeData(data);
     return true;
+}
+
+void Shell::offerFiles(const QVariantMap &types, const QString &imagePath) const
+{
+    auto *data = new QMimeData;
+    if (!imagePath.isEmpty()) {
+        QFile file(imagePath);
+        if (file.open(QIODevice::ReadOnly))
+            addImage(*data, imagePath, file.readAll());
+    }
+    for (auto type = types.cbegin(); type != types.cend(); ++type)
+        data->setData(type.key(), type.value().toString().toUtf8());
+    QGuiApplication::clipboard()->setMimeData(data);
+}
+
+QVariantMap Shell::clipboardFiles() const
+{
+    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+    QVariantMap types;
+    if (!data)
+        return types;
+    for (const QLatin1StringView type : kFileClipboardTypes) {
+        const QString name(type);
+        if (data->hasFormat(name))
+            types.insert(name, QString::fromUtf8(data->data(name)));
+    }
+    return types;
+}
+
+void Shell::clearClipboardHolding(const QVariantMap &types) const
+{
+    if (!types.isEmpty() && clipboardFiles() == types)
+        QGuiApplication::clipboard()->clear();
 }

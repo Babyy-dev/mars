@@ -1577,6 +1577,35 @@ and shares first by name, internal partitions last.
 
 **Events**: none.
 
+### 3.1q `explorer` (2026-11-23)
+
+One `mars-ui --app files` process (app id `dev.marsian.files`, lock `files.pid`, hello as
+`ctl`) holds every explorer window; core starts it, adopts it after a restart, and it exits
+when its last window closes.
+- State `explorer {name, owned, running, ready, held}`: the FileManager1 bus name asked for
+  and whether core owns it; whether the window process runs and has said it is ready; how
+  many requests wait for it.
+- `explorer.show {folders?: [loc], items?: [path], properties?: [path], token?}` → `{}`, not
+  acting. `loc` is an absolute path, a `file://` URI or a place location (`trash:`,
+  `phone://KEY/`); items and properties are paths or `file://` URIs. Anything else is dropped
+  and logged. With nothing left, one window opens at the last folder used (else Home).
+  Requests wait up to 5 s for `explorer.ready`, then are dropped and logged.
+- `explorer.close_all {}` closes every window. From the window process: `explorer.ready {}`
+  once it follows `explorer.events`, `explorer.leaving {}` as its last window closes,
+  `explorer.went {folder}` when a window shows a folder (core remembers it).
+- Front door: `open explorer [LOC|URI]... [--select PATH...] [--token T]`, `toggle explorer`
+  (raise, or a new window when none is open), `close explorer`. Relative paths are refused.
+- D-Bus `org.freedesktop.FileManager1` at `/org/freedesktop/FileManager1` (dev/test cores:
+  `org.mars.DevFileManager1`; a live core unless `[files] file_manager = false` in
+  settings.toml, else no name and `name: ""`), asked for with `AllowReplacement |
+  ReplaceExisting | DoNotQueue`:
+  `ShowFolders`, `ShowItems`, `ShowItemProperties` (`as uris, s startup_id`) → `folders`,
+  `items`, `properties`, `token`.
+  `smb://` and `sftp://` URIs map to their mounted gvfs folder; other non-`file` URIs are dropped.
+
+**Events** on `explorer.events`: `explorer.show` (the request's fields, cleaned),
+`explorer.raise {}`, `explorer.close_all {}`.
+
 ### 3.1r `props` (2026-11-23)
 
 Properties window facts, a folder's size and permission changes. `files.details` stays the

@@ -153,4 +153,7 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
 - `NameLine.org`: a Slack Connect company after the name, in tertiary ink, at most half the room.
 - `WindowDialog` (ConfirmDialog is one) sits under menus (z), so a row's
   Menu opens over it, gives the keyboard back to what had it when it closes, and closes on a press
-  outside after the press.
+  outside after the press. `leading` holds a button that sits apart at the left of the button line
+  (the clash question's "Compare…").
+- `CheckTile`: a tickable card (RoundCheck at the left, any content beside it), filled while
+  chosen; the clash compare list's two sides. `CheckLine` is its one-line form.
