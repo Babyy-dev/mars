@@ -49,6 +49,8 @@ Item {
     property int titleLines: 1
     property string tip
     property bool faded: false
+    property bool fadeTrail: true
+    property point growFeel: Feels.glide
     property bool editing: false
     readonly property Item editSlot: slot
     signal clicked()
@@ -65,6 +67,7 @@ Item {
     readonly property real evenRowNudge: 0.5
     readonly property real fadedOpacity: 0.5
     readonly property real wordsOpacity: enabled ? 1 : fadedOpacity
+    readonly property real partsOpacity: faded && !fadeTrail ? fadedOpacity : 1
     readonly property real leadGlyphAlpha: 0.75
     readonly property int flagSize: 18
     readonly property int tickSize: 14
@@ -96,7 +99,7 @@ Item {
     readonly property real bodyHeight: Math.max(roomy && size !== "short" ? Tokens.roomyRow : size === "tall" ? heightTall : size === "short" ? heightShort : heightNormal, texts.implicitHeight + (roomy ? 2 * Tokens.roomyRowRoom : titleLines > 1 ? wrappedTitleRoom : 0))
     width: parent ? parent.width : implicitWidth
     implicitHeight: bodyHeight + sep + (belowItem ? belowItem.implicitHeight + belowGap : 0) + detailBox.implicitHeight
-    opacity: faded ? fadedOpacity : 1
+    opacity: faded && fadeTrail ? fadedOpacity : 1
     implicitWidth: 200
 
     Rectangle {
@@ -123,6 +126,7 @@ Item {
 
     Item {
         id: leadBox
+        opacity: row.partsOpacity
         x: row.nested ? Tokens.textIndent : Tokens.pad
         y: row.sep
         width: visible ? row.leadWidth : 0
@@ -194,7 +198,7 @@ Item {
 
     Column {
         id: texts
-        opacity: row.wordsOpacity
+        opacity: row.wordsOpacity * row.partsOpacity
         x: leadBox.visible ? leadBox.x + row.leadWidth + Tokens.pad : row.nested ? Tokens.textIndent : Tokens.pad
         width: row.editing ? Math.min(Math.ceil(titleMetrics.advanceWidth), (tail.x - x) / 2) : tail.x - x
         TextMetrics { id: titleMetrics; font: titleText.font; text: row.title }
@@ -309,6 +313,7 @@ Item {
         }
         Item {
             visible: row.detail !== null && row.detailChevron
+            opacity: row.partsOpacity
             width: Tokens.chevronWidth + Tokens.chevronGap
             height: parent.height
             Glyph {
@@ -350,6 +355,7 @@ Item {
         y: row.sep + row.bodyHeight + (row.belowItem ? row.belowItem.implicitHeight + row.belowGap : 0)
         width: row.width
         open: row.expanded
+        feel: row.growFeel
         Loader {
             id: detailLoader
             readonly property real radius: row.Positioner.isLastItem ? row.groupCorner : 0
@@ -393,7 +399,7 @@ Item {
         height: row.detail !== null ? row.sep + row.bodyHeight : parent.height
         enabled: row.clickable || row.pickable
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        cursorShape: enabled ? Qt.PointingHandCursor : undefined
         onClicked: row.pickable ? row.openOptions() : row.clicked()
         z: -1
     }

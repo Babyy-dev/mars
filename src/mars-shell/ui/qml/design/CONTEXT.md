@@ -181,6 +181,11 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
   pops from 0.72, the first one doesn't. WheelSteps sits under a cursor-setting MouseArea, never
   inside it: Qt 6.12 shows the arrow of a MouseArea nested in the hovered one, even a disabled
   one, so the bar never showed the hand.
+- A MouseArea's own `enabled` only stops its mouse handling; Qt 6.12 still shows its
+  `cursorShape`, so every Settings row showed the hand. A MouseArea that sets its own `enabled`
+  writes `cursorShape: enabled ? Qt.PointingHandCursor : undefined` (`undefined` unsets it, so
+  what lies under it shows through). One under a disabled parent item, and any HoverHandler
+  whose own `enabled` or whose parent's is off, already falls back to the arrow.
 
 ## Cards fit their content
 

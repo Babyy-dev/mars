@@ -13,7 +13,7 @@ MouseArea {
     height: row.height
     enabled: count > 1
     preventStealing: true
-    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+    cursorShape: !enabled ? undefined : pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
     function pointerY(mouse: var): real {
         return mapToItem(row.parent, mouse.x, mouse.y).y
