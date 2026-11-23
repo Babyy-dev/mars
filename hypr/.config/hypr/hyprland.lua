@@ -33,6 +33,8 @@ source("autostart")
 source("mars-press")
 -- tells the shell when a drag starts and ends, for the Devices shelf (src/mars-drag)
 source("mars-drag")
+-- the three-finger workspace swipe follows the fingers and settles with a spring (src/mars-swipe)
+source("mars-swipe")
 -- Settings > Windows (spacing, focus, the dent): last, so its choices win
 source("window-choices")
 -- hyprctl marscaret: where the text caret is, for mars-emoji (src/mars-caret)
