@@ -203,6 +203,8 @@ build() { # build "FAILURE MESSAGE" CMD...
 build "mars-press failed to build" make -s -C src/mars-press install
 # mars-drag Hyprland plugin: drag and drop start/end on socket2; must exist before the reload below
 build "mars-drag failed to build" make -s -C src/mars-drag install
+# mars-glide Hyprland plugin: the cursor glides to warps instead of jumping; must exist before the reload below
+build "mars-glide failed to build" make -s -C src/mars-glide install
 # mars-swipe Hyprland plugin: the workspace swipe follows the fingers; must exist before the reload below
 build "mars-swipe failed to build" make -s -C src/mars-swipe install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
