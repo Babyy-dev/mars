@@ -23,6 +23,7 @@ type Managed = HashMap<OwnedObjectPath, Interfaces>;
 const OWNER_SIGNAL_QUEUE: usize = 64;
 const OBJECT_SIGNAL_QUEUE: usize = 1024;
 const BURST_GAP: Duration = Duration::from_millis(5);
+const ROOT: &str = "/";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
@@ -54,8 +55,12 @@ async fn has_owner(connection: &Connection, service: &str) -> bool {
     dbus.name_has_owner(name).await.unwrap_or(false)
 }
 
-async fn managed_objects(connection: &Connection, service: &str) -> zbus::Result<Objects> {
-    let proxy = plain(connection, service, "/", OBJECT_MANAGER).await?;
+pub(crate) async fn managed_objects(
+    connection: &Connection,
+    service: &str,
+    root: &str,
+) -> zbus::Result<Objects> {
+    let proxy = plain(connection, service, root, OBJECT_MANAGER).await?;
     let reply = proxy
         .call_with_flags::<_, _, Managed>("GetManagedObjects", MethodFlags::NoAutoStart.into(), &())
         .await?;
@@ -122,11 +127,19 @@ pub(crate) async fn mirror(
     connection: Connection,
     service: &'static str,
 ) -> zbus::Result<mpsc::UnboundedReceiver<Update>> {
+    mirror_at(connection, service, ROOT).await
+}
+
+pub(crate) async fn mirror_at(
+    connection: Connection,
+    service: &'static str,
+    root: &'static str,
+) -> zbus::Result<mpsc::UnboundedReceiver<Update>> {
     let mut signals = Signals::listen(&connection, service).await?;
     let (updates, receiver) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         let mut model: Update = if has_owner(&connection, service).await {
-            managed_objects(&connection, service).await.ok()
+            managed_objects(&connection, service, root).await.ok()
         } else {
             None
         };
@@ -134,9 +147,9 @@ pub(crate) async fn mirror(
             return;
         }
         while let Some(Ok(msg)) = signals.next().await {
-            apply(&connection, service, &mut model, &msg).await;
+            apply(&connection, service, root, &mut model, &msg).await;
             while let Some(msg) = signals.next_in_burst().await {
-                apply(&connection, service, &mut model, &msg).await;
+                apply(&connection, service, root, &mut model, &msg).await;
             }
             if updates.send(model.clone()).is_err() {
                 break;
@@ -146,7 +159,13 @@ pub(crate) async fn mirror(
     Ok(receiver)
 }
 
-async fn apply(connection: &Connection, service: &str, model: &mut Update, msg: &Message) {
+async fn apply(
+    connection: &Connection,
+    service: &str,
+    root: &str,
+    model: &mut Update,
+    msg: &Message,
+) {
     let header = msg.header();
     let member = header.member().map(ToString::to_string).unwrap_or_default();
     match member.as_str() {
@@ -157,7 +176,7 @@ async fn apply(connection: &Connection, service: &str, model: &mut Update, msg: 
             *model = match change {
                 Change::Vanished => None,
                 Change::Taken(_) => Some(
-                    managed_objects(connection, service)
+                    managed_objects(connection, service, root)
                         .await
                         .unwrap_or_default(),
                 ),

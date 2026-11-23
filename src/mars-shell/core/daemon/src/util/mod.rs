@@ -3,6 +3,8 @@ pub(super) mod bus_call;
 pub(super) mod charge;
 pub(super) mod clipboard;
 pub(super) mod colour;
+#[cfg(test)]
+pub(super) mod dead_mount;
 pub(super) mod desktop;
 pub(super) mod download;
 pub(super) mod dynamic_library;

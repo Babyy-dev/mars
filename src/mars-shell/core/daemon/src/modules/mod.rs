@@ -11,6 +11,7 @@ mod clipboard;
 mod core;
 mod dictate;
 mod display;
+mod drives;
 mod emoji;
 mod files;
 mod focus;

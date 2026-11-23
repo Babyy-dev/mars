@@ -1491,6 +1491,47 @@ OnlyShowIn/NotShowIn), except a NoDisplay app the user named as default or added
 - `spawn.open {uri}` (3.0) asks the same lookup for one path or URI: a file's type, or
   `x-scheme-handler/SCHEME` for a link; the default it answers is the app that opens it.
 
+### 3.1p `drives` (2026-11-23)
+
+USB sticks, card readers, optical discs, internal data partitions (through UDisks2) and
+connected network shares (gvfs). Nothing runs while no `drives.list/*` topic is followed.
+drives/CONTEXT.md has the facts behind it. Until the picker moves over, `files.places` keeps
+its own Devices section.
+
+**`drives.list/all`** (list, the explorer's Devices section):
+```
+{id, name, kind: usb|card|optical|internal|network|phone, glyph: drive|card|disc|network|phone,
+ path: s|null, mounted: bool, size: int|null, free: int|null, label, fs, removable: bool,
+ locked: bool, can: {mount, unmount, eject, power_off}, busy: bool}
+```
+UDisks rows: `id` is the block device's name (`sdb1`); `name` is the label, else vendor and
+model, else "N GB drive"; `path` is the first mount point; `free` comes from the file system
+for mounted drives (null until known); `busy` is true while a free-space probe is stuck past
+2 s. Locked LUKS partitions show with `locked` and every `can` false. System partitions
+(root, `/boot`, swap, EFI, recovery) never show. Share rows: `id` is the gvfs mount name,
+`path` its folder under `$XDG_RUNTIME_DIR/gvfs`, `can.unmount` means `drives.disconnect`;
+`size` and `free` are null (nothing inside a share is touched to list it). Order: removable
+and shares first by name, internal partitions last.
+
+**Commands** (all *act*: `denied` in observe mode; each answers when UDisks2 or gio did):
+- `drives.mount {id}` → `{path}`. An internal partition asks for admin through the polkit
+  sheet; `denied` when refused.
+- `drives.unmount {id}` → `{}`.
+- `drives.eject {id}` → `{}`: unmounts every file system of that drive, locks its unlocked
+  LUKS partitions, ejects and powers it off where the drive can. The first failure stops.
+- Refusals for the three: `busy` (`detail.apps`: names of the user's programs using the
+  drive), `locked`, `not_found`, `denied`, `unavailable` (no UDisks2), `failed` (UDisks2's
+  message).
+- `drives.connect {uri, user?, domain?, password?, anonymous?}` → `{path}`. Schemes `smb sftp
+  ftp dav davs nfs afp`, else `bad_request`. `needs_login` with `detail {asks:
+  user|domain|password, again: bool}` when the share asks for something not given (`again`:
+  it was given and refused); the ui asks and calls again. `timeout` after 20 s. The password
+  never reaches the log.
+- `drives.disconnect {path}` → `{}`; `path` must be a share's folder (`bad_request`
+  otherwise); `stalled` when even a forced unmount hangs.
+
+**Events**: none.
+
 ### 3.1t `launch` (2026-11-23)
 
 The apps that were started from a desktop entry and have no window yet, for the launch

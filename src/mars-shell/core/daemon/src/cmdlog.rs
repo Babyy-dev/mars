@@ -34,6 +34,10 @@ const SECRETS: &[SecretArgs] = &[
         verb: "inbox.account_sign_in",
         args: &["password"],
     },
+    SecretArgs {
+        verb: "drives.connect",
+        args: &["password"],
+    },
 ];
 const SECRET_METHODS: [&str; 2] = ["Password", "SignIn"];
 
@@ -102,6 +106,14 @@ mod tests {
         assert_eq!(
             r,
             json!({"service":"Gmail","address":"a@b.c","password":"<redacted>"})
+        );
+        let r = redact(
+            "drives.connect",
+            &json!({"uri":"smb://nas/photos","user":"me","password":"pw"}),
+        );
+        assert_eq!(
+            r,
+            json!({"uri":"smb://nas/photos","user":"me","password":"<redacted>"})
         );
         let r = redact("audio.set", &json!({"volume":0.5}));
         assert_eq!(r, json!({"volume":0.5}));
