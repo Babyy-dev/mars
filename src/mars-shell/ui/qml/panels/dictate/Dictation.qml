@@ -107,58 +107,62 @@ AppWindow {
             onPicked: key => win.current = key
         }
 
-        WindowPage {
+        WindowListPage {
             id: historyPage
             current: win.current === "history"
             below: topBar.height
             windowWidth: win.width
             windowHeight: win.height
-            LineAction {
-                visible: win.settings.history === false
-                text: "History is off: nothing new is kept."
-                action: "Turn On"
-                onActed: win.setSetting("history", true)
-            }
-            Repeater {
-                model: win.history
-                Column {
-                    id: entry
-                    required property var modelData
-                    required property int index
-                    readonly property bool startsDay: index === 0 || win.history[index - 1].day !== modelData.day
-                    width: historyPage.width
-                    Header { visible: entry.startsDay; first: entry.index === 0; text: entry.modelData.day ?? "" }
-                    Removable {
-                        indent: true
-                        titleLines: Tokens.historyLines
-                        title: entry.modelData.text
-                        iconNames: entry.modelData.icons && entry.modelData.icons.length ? entry.modelData.icons : null
-                        lead: entry.modelData.icons && entry.modelData.icons.length ? "" : Tokens.glyphMic
-                        sub: win.copied === entry.modelData.id ? "Copied" : (entry.modelData.sub ?? "")
-                        subTone: win.copied === entry.modelData.id ? "on" : ""
-                        tip: "Click to copy"
-                        clickable: true
-                        onClicked: {
-                            win.cmd("dictate.copy", { text: entry.modelData.text })
-                            win.copied = entry.modelData.id
-                            copiedTimer.restart()
-                        }
-                        onRemoved: win.cmd("dictate.forget", { t: entry.modelData.t })
-                    }
+            model: win.history
+            header: Column {
+                width: historyPage.width
+                LineAction {
+                    visible: win.settings.history === false
+                    text: "History is off: nothing new is kept."
+                    action: "Turn On"
+                    onActed: win.setSetting("history", true)
                 }
             }
-            EmptyState {
-                visible: win.history.length === 0
-                glyph: Tokens.glyphHistory
-                text: "Nothing dictated in the last 7 days"
+            delegate: Column {
+                id: entry
+                required property var modelData
+                required property int index
+                readonly property bool startsDay: index === 0 || win.history[index - 1].day !== modelData.day
+                width: historyPage.width
+                Header { visible: entry.startsDay; first: entry.index === 0; text: entry.modelData.day ?? "" }
+                Removable {
+                    indent: true
+                    titleLines: Tokens.historyLines
+                    title: entry.modelData.text
+                    iconNames: entry.modelData.icons && entry.modelData.icons.length ? entry.modelData.icons : null
+                    lead: entry.modelData.icons && entry.modelData.icons.length ? "" : Tokens.glyphMic
+                    sub: win.copied === entry.modelData.id ? "Copied" : (entry.modelData.sub ?? "")
+                    subTone: win.copied === entry.modelData.id ? "on" : ""
+                    tip: "Click to copy"
+                    clickable: true
+                    onClicked: {
+                        win.cmd("dictate.copy", { text: entry.modelData.text })
+                        win.copied = entry.modelData.id
+                        copiedTimer.restart()
+                    }
+                    onRemoved: win.cmd("dictate.forget", { t: entry.modelData.t })
+                }
             }
-            LineAction {
-                id: clearLine
-                visible: win.history.length > 0
-                footer: true
-                text: "Kept 7 days, on this laptop only."
-                action: "Clear History"
-                onActed: win.clearHistory(clearLine.control)
+            footer: Column {
+                width: historyPage.width
+                EmptyState {
+                    visible: win.history.length === 0
+                    glyph: Tokens.glyphHistory
+                    text: "Nothing dictated in the last 7 days"
+                }
+                LineAction {
+                    id: clearLine
+                    visible: win.history.length > 0
+                    footer: true
+                    text: "Kept 7 days, on this laptop only."
+                    action: "Clear History"
+                    onActed: win.clearHistory(clearLine.control)
+                }
             }
         }
 

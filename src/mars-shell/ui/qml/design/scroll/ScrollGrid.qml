@@ -31,6 +31,7 @@ Item {
             height: scrollGrid.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            keyNavigationEnabled: false
             cacheBuffer: Math.max(0, scrollGrid.height)
             onMovementStarted: glide.stop()
         }

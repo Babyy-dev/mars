@@ -267,7 +267,13 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
   a double-click asks for a fit; the owner clamps through `ColumnFit`. `ScrollGrid` is the
   GridView twin of ScrollList; both give `itemAt(index)` (a made delegate or null), e.g. the
-  rect a Lightbox grows from.
+  rect a Lightbox grows from. Neither has the item view's own key cursor (`keyNavigationEnabled`
+  off): once a clicked row holds focus, keys reach the view before its owner, and the view's
+  Up/Down moved its hidden `currentIndex` and scrolled to it (the file browser jumped to the
+  top). The owner keeps the cursor and calls `reveal`. `WindowListPage` is `WindowPage`'s twin
+  for a page that is one long list (Dictation's history, 400 rows over 7 days): a ScrollList with
+  `header` and `footer`, so only the rows in view are made. As a WindowPage's Repeater it made
+  every row with its app icons on each open, +100 MB at the peak.
 
 ## Card frame, headers, empty and error states
 

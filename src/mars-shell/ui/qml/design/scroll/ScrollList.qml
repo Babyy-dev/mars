@@ -6,6 +6,9 @@ Item {
 
     property alias model: list.model
     property alias delegate: list.delegate
+    property alias header: list.header
+    property alias footer: list.footer
+    readonly property alias contentHeight: list.contentHeight
 
     function toTop(): void {
         glide.stop()
@@ -37,6 +40,7 @@ Item {
             height: scrollList.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            keyNavigationEnabled: false
             cacheBuffer: Math.max(0, scrollList.height)
             onMovementStarted: glide.stop()
         }
