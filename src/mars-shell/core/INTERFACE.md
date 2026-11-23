@@ -1532,6 +1532,32 @@ and shares first by name, internal partitions last.
 
 **Events**: none.
 
+### 3.1r `props` (2026-11-23)
+
+Properties window facts, a folder's size and permission changes. `files.details` stays the
+source of kind text, MIME, item count and image size; this adds what it doesn't. props/CONTEXT.md.
+
+- `props.details {paths: [abs]}` → `{details: [d]}` in order. `d = {path, owner: {uid, name|null},
+  group: {gid, name|null}, mode: "0644" (4 octal digits, special bits included), type_bits: n
+  (st_mode without permission bits), created: ms|null, accessed, modified, changed (ms),
+  link_target: s|null, mount: {top, fs, read_only}|null, free: bytes|null (local mounts only),
+  mine: b, groups: [{gid, name}]}`. A path that can't be read answers `{path, error:
+  not_found|denied|failed, message}`. Answered within 3 s or `unavailable`.
+- State `props.size/PATHS` (`PATHS` = absolute paths joined by NUL, one encoded segment): `{bytes,
+  on_disk, files, folders, unreadable, other_mounts, done, stalled}` every 250 ms while walking
+  and at the end. Hard links count once, links count as themselves, other mounts are not
+  entered. Unfollowing stops the walk; a finished result is kept 30 s.
+- `props.permissions {paths, mode?: "0640" | set?: {who: owner|group|other|all, read?, write?,
+  execute?}, group?: gid}` *acts* → `{changed, skipped, failed}`: the named items themselves,
+  changed at once. Only the user's own files (else `denied`); setuid/setgid/sticky in `mode` are
+  `bad_request` and existing ones are kept; links are skipped; `group` must be one of the
+  user's groups (else `denied`). When nothing changed and something failed the error is
+  `failed` with the counts in `detail`. No undo token: the window sets the old bits back.
+  `recursive` is `bad_request` here: a folder's contents change as a `fileops.permissions` job
+  (3.1s), which has the undo.
+- The window's rename is `files.rename` and its default app `handlers.set_default`; both
+  already refuse in observe mode.
+
 ### 3.1t `launch` (2026-11-23)
 
 The apps that were started from a desktop entry and have no window yet, for the launch

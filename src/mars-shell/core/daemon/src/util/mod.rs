@@ -1,3 +1,4 @@
+pub(super) mod accounts;
 pub(super) mod age;
 pub(super) mod bus_call;
 pub(super) mod charge;
@@ -25,6 +26,7 @@ pub(super) mod recently_used;
 pub(super) mod shell_words;
 pub(super) mod steam;
 pub(super) mod sysfs;
+pub(super) mod tree_walk;
 pub(super) mod uevent;
 pub(super) mod user_manager;
 pub(super) mod xdg;

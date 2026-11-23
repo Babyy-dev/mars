@@ -228,3 +228,15 @@ power keeps its own names (`capacity`, `low`, `critical`) over the same threshol
 keep-awake guard asks `is_low`. The ui words the rest (`Format.charge`) and colours it
 (`Tokens.batteryTone`).
 
+## Tree walks (tree_walk.rs)
+
+- The one read-only walk over a folder's contents, used by `props.size` and by fileops (the
+  scan's totals, recursive mode changes). Directory fds only, `O_NOFOLLOW` and
+  `AT_SYMLINK_NOFOLLOW`; each opened folder must match the dev+inode its `statat` gave, so a
+  folder swapped for a link mid-walk is unreadable, not followed.
+- `Mounts::StayOnDevice` never enters a folder on another device than the walk's start;
+  the visitor still sees that entry (`on_other_device`). `Mounts::Cross` enters.
+- The visitor decides per entry (`Descend::Into` / `Past`) and can stop with `Break`; `left`
+  runs after a folder it entered, for post-order work. Depth limits, hard-link counting and
+  ownership rules belong to the visitor.
+

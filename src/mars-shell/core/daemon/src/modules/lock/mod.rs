@@ -2,7 +2,6 @@ mod fingerprint;
 mod pam;
 
 use std::env;
-use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -22,6 +21,7 @@ use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
 use crate::module::Module;
+use crate::util::accounts::Accounts;
 
 const SERVICE: &str = "mars-lock";
 const CONFIG_DIR: &str = "MARS_PAM_DIR";
@@ -98,15 +98,9 @@ fn user_name() -> Option<String> {
     {
         return Some(name);
     }
-    let uid = rustix::process::getuid().as_raw().to_string();
-    fs::read_to_string("/etc/passwd")
-        .ok()?
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.split(':');
-            let name = fields.next()?;
-            (fields.nth(1)? == uid).then(|| name.to_string())
-        })
+    Accounts::read()
+        .user_name(rustix::process::getuid().as_raw())
+        .map(str::to_string)
 }
 
 fn refusal(notes: &[String]) -> CmdError {

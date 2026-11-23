@@ -1,0 +1,33 @@
+# props: details, folder size, permissions
+
+Interface: INTERFACE.md 3.1r. Names of users and groups come from `util::accounts` (passwd and
+group files read per call; ids only in other NSS sources show as numbers).
+
+## Size walk
+
+- One state topic per set of paths (`props.size/PATHS`, paths NUL-joined in one segment). A
+  blocking thread walks and bumps atomic counters; an async task beside it publishes every
+  250 ms and once at the end. `stalled` is "no new entry for 5 s", measured by that task, so a
+  walk stuck in a syscall still reports it.
+- Walked by `util::tree_walk` (fd-relative, `O_NOFOLLOW`, each opened folder checked against
+  the stat that named it, other devices never entered). A link counts as itself. Other devices
+  are counted in `other_mounts`. Hard links count once by (dev, ino) across all roots, only
+  when `st_nlink > 1`. Folders deeper than 256 count as unreadable. `bytes` is `st_size` of
+  non-folders; `on_disk` is `st_blocks * 512` of everything, folders included.
+- Dropping the last follower stops the walk (the files search pattern: `StopOnDrop`). A walk
+  that finished is kept 30 s after the last follower leaves, so reopening doesn't walk again.
+- Not done: the one-probe rule for fuse and network mounts (a walk there can block until the
+  mount answers; `stalled` tells the ui).
+
+## Permissions
+
+- A path is changed through an `O_PATH|O_NOFOLLOW` handle and `/proc/self/fd/N`, since Linux
+  cannot `fchmod` an `O_PATH` fd. Ownership and type are read from that same handle, so a link
+  swapped in later is never followed.
+- Only the caller's own files (`denied` for the whole call otherwise). Special bits are read
+  from the file and written back unchanged (chown clears setuid/setgid in the kernel, so the
+  mode is always written after a group change).
+- `props.permissions` changes only the named items. A folder's contents change as a
+  `fileops.permissions` job (fileops/changing_modes.rs), which uses `permissions::Handle`,
+  `roots`, `changed` and `Request` from here, so both apply the same rules. Undo exists only
+  for that job (a fileops token); a direct change has none.

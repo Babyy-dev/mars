@@ -32,6 +32,7 @@ mod osd;
 mod polkit;
 mod portal;
 mod power;
+mod props;
 mod record;
 mod session;
 mod settings;
