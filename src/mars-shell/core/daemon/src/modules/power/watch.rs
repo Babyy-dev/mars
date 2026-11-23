@@ -6,11 +6,10 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use thiserror::Error;
 
-use super::info::{
-    self, AC_PROFILE, CRITICAL_AT, Info, SAMPLE_EVERY, SAVER_AT, fmt_hours, sleep_drained,
-    sleep_rate,
-};
+use super::info::{self, AC_PROFILE, Info, SAMPLE_EVERY, sleep_drained, sleep_rate};
 use super::sys::Charger;
+use crate::util::age;
+use crate::util::charge::{self, LOW_AT};
 use crate::util::py;
 
 #[derive(Debug, Error)]
@@ -38,7 +37,7 @@ const RESUMED_AFTER_GAP: Duration = Duration::from_secs(1);
 const CHARGER_CHECK_AFTER: Duration = Duration::from_secs(5);
 const KEEPUP_WARN_AFTER: Duration = Duration::from_mins(1);
 const DUE_MARGIN: Duration = Duration::from_millis(100);
-const WARNINGS_REARM_ABOVE: i64 = SAVER_AT + 5;
+const WARNINGS_REARM_ABOVE: i64 = LOW_AT + 5;
 const SAVER_SCREEN_PERCENT: i64 = 40;
 const BRIGHTNESSCTL_PERCENT_FIELD: usize = 3;
 const BATTERY_MODE_DEFAULT: &str = "balanced";
@@ -270,7 +269,7 @@ fn sleep_report_title(lost: f64, hours: f64) -> String {
     if sleep_drained(lost, hours) {
         "Battery drained in sleep".to_string()
     } else {
-        format!("Slept {}", fmt_hours(hours))
+        format!("Slept {}", age::duration(hours * 3600.0))
     }
 }
 
@@ -289,7 +288,7 @@ fn report_sleep(w: &mut dyn World, sleep: &PendingSleep, after: &Info, deep_afte
         "{}% → {}% over {}",
         before.capacity,
         after.capacity,
-        fmt_hours(hours)
+        age::duration(hours * 3600.0)
     );
     if let Some(rate) = sleep_rate(lost, hours) {
         write!(body, " · {rate:.1}%/h").expect("writing to a String can't fail");
@@ -595,7 +594,7 @@ impl Daemon {
 
     fn warn_low(&mut self, w: &mut dyn World, info: &Info) {
         let capacity = info.capacity;
-        if capacity <= CRITICAL_AT && !self.warned.critical {
+        if charge::is_critical(capacity) && !self.warned.critical {
             self.warned.critical = true;
             let body = format!("{capacity}% left · plug in now");
             w.notify(&Notice {
@@ -604,7 +603,7 @@ impl Daemon {
                 ..notice("Battery critical", &body, "battery-level-10-symbolic")
             });
         }
-        if capacity <= SAVER_AT && !self.warned.saver {
+        if charge::is_low(capacity) && !self.warned.saver {
             self.battery_saver(w, info);
         }
     }

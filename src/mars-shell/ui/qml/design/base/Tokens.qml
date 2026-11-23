@@ -228,7 +228,7 @@ QtObject {
     readonly property int chevronWidth: 12
     readonly property int disclosureOverhang: 6
     readonly property int controlGap: 6
-    readonly property int dndChoiceGap: 4
+    readonly property int timedChoiceGap: 4
     readonly property int fieldGap: 8
     readonly property int navHeight: 38
     readonly property int subPageMinHeight: 80
@@ -837,6 +837,7 @@ QtObject {
     readonly property string glyphGoogle: "\u{F02AD}"
     readonly property string glyphCalendar: "\u{F00F1}"
     readonly property string glyphMoon: "\u{F0594}"
+    readonly property string glyphCoffee: "\u{F0176}"
     readonly property string glyphRecent: "\u{F0109}"
     readonly property string glyphEmoji: "\u{F0570}"
     readonly property string glyphLogout: "\u{F0343}"

@@ -9,6 +9,8 @@ use serde_json::{Map, Value};
 
 use super::info::{self, FIRMWARE_SWITCHES, Limit};
 use crate::util::py;
+use crate::util::sysfs;
+use crate::util::xdg;
 
 pub(super) const PROFILE: &str = "sys/firmware/acpi/platform_profile";
 const PROFILE_CHOICES: &str = "sys/firmware/acpi/platform_profile_choices";
@@ -67,11 +69,7 @@ fn non_empty_env(name: &str) -> Option<PathBuf> {
 }
 
 fn default_state_dir() -> PathBuf {
-    let base = env::var_os("XDG_STATE_HOME").map_or_else(
-        || PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state"),
-        PathBuf::from,
-    );
-    base.join("mars")
+    xdg::state().join("mars")
 }
 
 impl Sys {
@@ -95,23 +93,14 @@ impl Sys {
 }
 
 #[must_use]
-fn read(path: &Path) -> String {
-    fs::read(path)
-        .ok()
-        .and_then(|b| String::from_utf8(b).ok())
-        .map(|s| py::strip(&s).to_string())
-        .unwrap_or_default()
-}
-
-#[must_use]
 pub(super) fn num(path: &Path, default: i64) -> i64 {
-    py::int(&read(path)).unwrap_or(default)
+    sysfs::int(path).unwrap_or(default)
 }
 
 #[must_use]
 pub(super) fn battery_attributes(battery: &Path) -> Map<String, Value> {
     let mut attributes = Map::new();
-    for line in py::splitlines(&read(&battery.join("uevent"))) {
+    for line in py::splitlines(&sysfs::text(&battery.join("uevent")).unwrap_or_default()) {
         let (key, value) = line.split_once('=').unwrap_or((line, ""));
         attributes.insert(
             key.strip_prefix("POWER_SUPPLY_")
@@ -127,7 +116,12 @@ pub(super) fn battery_attributes(battery: &Path) -> Map<String, Value> {
         .iter()
         .map(|name| (name, battery.join(name)))
         .filter(|(_, path)| path.exists())
-        .map(|(name, path)| ((*name).to_string(), Value::String(read(&path))))
+        .map(|(name, path)| {
+            (
+                (*name).to_string(),
+                Value::String(sysfs::text(&path).unwrap_or_default()),
+            )
+        })
         .collect()
 }
 
@@ -188,17 +182,20 @@ impl Sys {
     pub(super) fn on_ac(&self) -> bool {
         entries_in_kernel_order(&self.path(POWER_SUPPLY))
             .iter()
-            .any(|(_, p)| read(&p.join("type")) == "Mains" && read(&p.join("online")) == "1")
+            .any(|(_, p)| {
+                sysfs::text(&p.join("type")).as_deref() == Some("Mains")
+                    && sysfs::text(&p.join("online")).as_deref() == Some("1")
+            })
     }
 
     #[must_use]
     pub(super) fn profile(&self) -> String {
-        read(&self.path(PROFILE))
+        sysfs::text(&self.path(PROFILE)).unwrap_or_default()
     }
 
     #[must_use]
     pub(super) fn profile_choices(&self) -> Vec<String> {
-        py::split(&read(&self.path(PROFILE_CHOICES)))
+        py::split(&sysfs::text(&self.path(PROFILE_CHOICES)).unwrap_or_default())
             .into_iter()
             .filter(|p| info::mode(p).is_some())
             .map(String::from)
@@ -220,7 +217,9 @@ impl Sys {
             .collect();
         ports.sort();
         let sinking = ports.into_iter().find(|(name, _, port)| {
-            read(&port.join("power_role")).contains("[sink]")
+            sysfs::text(&port.join("power_role"))
+                .unwrap_or_default()
+                .contains("[sink]")
                 && typec.join(format!("{name}-partner")).exists()
         });
         let Some((_, number, port)) = sinking else {
@@ -229,7 +228,7 @@ impl Sys {
                 label: "Adapter".to_string(),
             });
         };
-        let mode = read(&port.join("power_operation_mode"));
+        let mode = sysfs::text(&port.join("power_operation_mode")).unwrap_or_default();
         let power_delivery = mode == "usb_power_delivery";
         let kind = charger_kind(&mode);
         let amps = self.ucsi_supply_amps(number + 1);
@@ -261,7 +260,7 @@ impl Sys {
     pub(super) fn cpu_temp(&self) -> Option<f64> {
         let (_, coretemp) = entries_in_kernel_order(&self.path(HWMON))
             .into_iter()
-            .find(|(_, h)| read(&h.join("name")) == "coretemp")?;
+            .find(|(_, h)| sysfs::text(&h.join("name")).as_deref() == Some("coretemp"))?;
         let celsius = num(&coretemp.join("temp1_input"), 0) as f64 / 1000.0;
         (celsius != 0.0).then_some(celsius)
     }
@@ -274,7 +273,7 @@ impl Sys {
                 let p = self.path(FIRMWARE).join(switch.id).join("current_value");
                 p.exists().then(|| SwitchState {
                     id: switch.id,
-                    on: read(&p) == "1",
+                    on: sysfs::text(&p).as_deref() == Some("1"),
                 })
             })
             .collect()
@@ -282,7 +281,7 @@ impl Sys {
 
     #[must_use]
     pub(super) fn energy(&self) -> Option<EnergyCounter> {
-        let microjoules = py::int(&read(&self.path(RAPL).join("energy_uj")))?;
+        let microjoules = sysfs::int(&self.path(RAPL).join("energy_uj"))?;
         Some(EnergyCounter {
             microjoules,
             wraps_at: num(&self.path(RAPL).join("max_energy_range_uj"), 0),
@@ -297,7 +296,8 @@ impl Sys {
 
     #[must_use]
     pub(super) fn load(&self) -> Option<f64> {
-        read(&self.path(LOADAVG))
+        sysfs::text(&self.path(LOADAVG))
+            .unwrap_or_default()
             .split(' ')
             .next()
             .and_then(|w| w.parse().ok())

@@ -11,8 +11,6 @@ Popover {
 
     readonly property bool dnd: !!state.data.dnd
     readonly property real dndUntil: state.data.dnd_until ?? 0
-    readonly property list<int> dndHours: [1, 2, 4, 8]
-    property bool choosingDnd: false
     property var groups: []
     readonly property var surfaces: [toasts]
 
@@ -31,11 +29,11 @@ Popover {
 
     function logged(what: string): var { return Core.logged(`notifications: ${what}`) }
     function activate(note: var): void {
-        Core.call("notify.invoke", { id: note.id, key: "default" }, logged("invoke"))
+        Launch.call("notify.invoke", { id: note.id, key: "default" }, logged("invoke"))
         if (note["default"] && isOpen)
             close()
     }
-    function action(note: var, key: string): void { Core.call("notify.invoke", { id: note.id, key: key }, logged("invoke")) }
+    function action(note: var, key: string): void { Launch.call("notify.invoke", { id: note.id, key: key }, logged("invoke")) }
     function copyCode(note: var): void { Core.call("notify.copy_code", { id: note.id }, logged("copy")) }
     function dismiss(note: var): void {
         replyDrafts.drop(note.id)
@@ -49,22 +47,15 @@ Popover {
             Core.call("notify.clear_group", { group: group }, logged("clear"))
     }
     function setDnd(on: bool, hours: int): void {
-        choosingDnd = false
         const asked = { on: on, from: "center" }
         if (hours > 0)
             asked.for_s = hours * 3600
         Core.call("notify.dnd", asked, logged("dnd"))
     }
 
-    onDndChanged: choosingDnd = false
-    onIsOpenChanged: if (!isOpen) choosingDnd = false
-
     onKeyPressed: event => {
         if (event.key === Qt.Key_Delete && (event.modifiers & Qt.ControlModifier)) {
             center.clear()
-            event.accepted = true
-        } else if (event.key === Qt.Key_Escape && center.choosingDnd) {
-            center.choosingDnd = false
             event.accepted = true
         }
     }
@@ -86,62 +77,27 @@ Popover {
     }
 
     PanelCard {
+        id: card
         cardWidth: center.cardWidth
-
-        TapHandler {
-            enabled: center.choosingDnd
-            onTapped: center.choosingDnd = false
-        }
 
         Header {
             first: true
             role: "headline"
             text: "Notifications"
             trail: Component {
-                Row {
-                    spacing: Tokens.dndChoiceGap
-                    PillButton {
-                        objectName: "notifications.dnd"
-                        visible: !center.choosingDnd
-                        glyph: Tokens.glyphMoon
-                        text: center.dnd && center.dndUntil > 0 ? "Until " + Format.timeOfDay(new Date(center.dndUntil * 1000))
-                            : "Do Not Disturb"
-                        active: center.dnd
-                        tip: center.dnd ? "On: new ones arrive here quietly" : ""
-                        onClicked: {
-                            if (center.dnd)
-                                center.setDnd(false, 0)
-                            else
-                                center.choosingDnd = true
-                        }
-                    }
-                    Reveal {
-                        open: center.choosingDnd
-                        slideRight: false
-                        keepRoom: false
-                        onOpenChanged: if (open) wave.run()
-                        Row {
-                            id: hours
-                            spacing: Tokens.dndChoiceGap
-                            Repeater {
-                                model: center.dndHours
-                                PillButton {
-                                    required property int modelData
-                                    objectName: "notifications.dnd." + modelData
-                                    text: modelData + " h"
-                                    tip: modelData === 1 ? "Quiet for an hour" : `Quiet for ${modelData} hours`
-                                    onClicked: center.setDnd(true, modelData)
-                                }
-                            }
-                            PillButton {
-                                objectName: "notifications.dnd.always"
-                                text: "∞"
-                                tip: "Quiet until you turn it off"
-                                onClicked: center.setDnd(true, 0)
-                            }
-                        }
-                        PopIn { id: wave; row: hours }
-                    }
+                TimedPill {
+                    panel: center
+                    tapAwayArea: card
+                    name: "notifications.dnd"
+                    glyph: Tokens.glyphMoon
+                    text: "Do Not Disturb"
+                    on: center.dnd
+                    until: center.dndUntil
+                    onTip: "On: new ones arrive here quietly"
+                    hourTip: hours => hours === 1 ? "Quiet for an hour" : `Quiet for ${hours} hours`
+                    alwaysTip: "Quiet until you turn it off"
+                    onChose: hours => center.setDnd(true, hours)
+                    onTurnedOff: center.setDnd(false, 0)
                 }
             }
         }

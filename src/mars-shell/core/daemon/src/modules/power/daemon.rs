@@ -8,6 +8,7 @@ use std::time::Duration;
 use jiff::tz::TimeZone;
 use rustix::time::ClockId;
 use serde_json::{Map, Value, json};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::boost::Boost;
@@ -15,7 +16,7 @@ use super::info::{self, Eta, HISTORY_SPAN, Info, ReadTime};
 use super::sys::{self, Charger, Sys};
 use super::view;
 use super::watch::{Daemon, Notice, PerformanceFlag, Woke, World, WriteError};
-use crate::hub::Hub;
+use crate::hub::{Hub, Shown};
 use crate::util::{mono, now_s, sleep_until};
 
 const HISTORY: &str = "power-history.jsonl";
@@ -36,7 +37,7 @@ pub(super) struct Machine {
     eta: Eta,
     tz: TimeZone,
     effects: Effects,
-    panel_shown: bool,
+    shown: watch::Receiver<Shown>,
 }
 
 fn boot_seconds() -> f64 {
@@ -134,7 +135,7 @@ impl World for Machine {
         self.sys.deep_sleep_seconds()
     }
     fn panel_open(&mut self) -> bool {
-        self.panel_shown
+        self.shown.borrow().contains(super::PANEL)
     }
     fn write(&mut self, path: &Path, value: &str) -> Result<(), WriteError> {
         if self.acting().is_none() {
@@ -252,6 +253,7 @@ impl Background {
         sys: Arc<Sys>,
         effects: Effects,
         performance: PerformanceFlag,
+        shown: watch::Receiver<Shown>,
     ) -> anyhow::Result<Background> {
         let boost = Boost::new(Arc::clone(&sys), &effects);
         let mut machine = Machine {
@@ -259,7 +261,7 @@ impl Background {
             eta: Eta::default(),
             tz: TimeZone::try_system().unwrap_or(TimeZone::UTC),
             effects,
-            panel_shown: false,
+            shown,
         };
         let running = tokio::task::spawn_blocking(move || {
             let mut daemon = Daemon::new(&mut machine, performance);
@@ -294,8 +296,8 @@ impl Background {
         self.boost.follow(&profile).await;
     }
 
-    pub(super) async fn turn(&mut self, woke: Woke, panel_shown: bool) -> anyhow::Result<()> {
-        self.on_pool(panel_shown, move |daemon, machine| {
+    pub(super) async fn turn(&mut self, woke: Woke) -> anyhow::Result<()> {
+        self.on_pool(move |daemon, machine| {
             daemon.turn(machine, woke);
         })
         .await?;
@@ -306,15 +308,14 @@ impl Background {
     pub(super) async fn follow_performance_flag(
         &mut self,
         flag: PerformanceFlag,
-        panel_shown: bool,
     ) -> anyhow::Result<()> {
-        self.on_pool(panel_shown, move |daemon, machine| {
+        self.on_pool(move |daemon, machine| {
             daemon.follow_performance_flag(machine, flag);
         })
         .await
     }
 
-    async fn on_pool<F>(&mut self, panel_shown: bool, act: F) -> anyhow::Result<()>
+    async fn on_pool<F>(&mut self, act: F) -> anyhow::Result<()>
     where
         F: FnOnce(&mut Daemon, &mut Machine) + Send + 'static,
     {
@@ -322,7 +323,6 @@ impl Background {
             .running
             .take()
             .expect("the daemon's work is awaited one piece at a time");
-        machine.panel_shown = panel_shown;
         let running = tokio::task::spawn_blocking(move || {
             act(&mut daemon, &mut machine);
             (daemon, machine)

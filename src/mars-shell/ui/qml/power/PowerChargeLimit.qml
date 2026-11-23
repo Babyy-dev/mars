@@ -30,11 +30,11 @@ Column {
     }
 
     Divider { section: true }
-    Item {
-        width: parent.width
-        height: head.implicitHeight
-        Txt { id: head; role: "header"; text: "Charge Limit" }
-        Txt { x: parent.width - width; num: true; text: `${chargeLimit.shownLimit}%` }
+    Header {
+        first: true
+        inset: 0
+        text: "Charge Limit"
+        trail: Component { Txt { num: true; text: `${chargeLimit.shownLimit}%` } }
     }
     Slider {
         id: slider

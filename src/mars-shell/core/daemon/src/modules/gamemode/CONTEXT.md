@@ -36,7 +36,8 @@ and made the inbox ask about pausing chats.
 
 ## Keeping the screen awake
 
-A logind idle inhibitor (`Inhibit("idle", ..., "block")`), held as the file descriptor logind
+A logind idle inhibitor (`Inhibit("idle", ..., "block")`, `util/idle_inhibitor.rs`, shared
+with power's Stay Awake), held as the file descriptor logind
 hands back and released by closing it; it also goes when core dies. hypridle honours those
 ("systemd idle inhibit active"), and it stops every listener: dim, lock, screen off, sleep.
 A controller's buttons are no activity to the compositor, so without it a game played with one

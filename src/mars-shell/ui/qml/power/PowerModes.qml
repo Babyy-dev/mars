@@ -13,11 +13,11 @@ Column {
     Topic { id: cpu; name: modes.panel.inUse ? "power.cpu" : "" }
 
     Divider { section: true }
-    Item {
-        width: parent.width
-        height: modeHead.implicitHeight + Tokens.powerSmallGap
-        Txt { id: modeHead; role: "header"; text: "Power Mode" }
-        Txt { x: parent.width - width; role: "meta"; text: modes.panel.modeState.note ?? "" }
+    Header {
+        first: true
+        inset: 0
+        text: "Power Mode"
+        trail: Component { Txt { role: "meta"; text: modes.panel.modeState.note ?? "" } }
     }
     Row {
         id: tiles

@@ -312,3 +312,11 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   (a disabled Button, a blocked Tile) grabs shifted and clipped; at scale 1 it draws right.
 - `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items.
 - `PresetRows` is the shared save/forget/reorder logic of a named preset list (`prefix`, `run`, `menu`, `names`, `chosen`, `own`); `before` is left out when a preset moves to the end.
+
+## Timed switches
+
+Anything that can be on for a while (Do Not Disturb, Stay Awake) is a `TimedPill`: the pill turns
+into 1, 2, 4, 8 h and ∞, and while on it shows "Until 4:30 pm". Core keeps the end as wall-clock
+seconds, so the pill only formats it. The choices fold back on Esc, a tap elsewhere in the card,
+the switch changing, or the panel closing.
+

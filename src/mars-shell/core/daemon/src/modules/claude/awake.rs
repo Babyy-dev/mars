@@ -10,7 +10,9 @@ use tokio::time::Instant;
 
 use crate::module::Ctx;
 use crate::options::Profile;
+use crate::util::charge;
 use crate::util::spawn_detached;
+use crate::util::sysfs;
 
 pub(super) const SLEEP_DUE_FILE_NAME: &str = "sleep-due";
 pub(super) const LID_AWAKE_FILE_NAME: &str = "lid-awake";
@@ -19,7 +21,6 @@ const SLEEP_PROGRAM: &str = "mars-sleep";
 const GRACE: Duration = Duration::from_mins(1);
 const CHECK_EVERY: Duration = Duration::from_secs(30);
 const HOLD_AT_MOST: Duration = Duration::from_hours(3);
-const LOW_BATTERY_PERCENT: i64 = 15;
 const HOT_CELSIUS: f64 = 90.0;
 const HOT_CHECKS_IN_A_ROW: u32 = 3;
 const MILLIDEGREES_PER_DEGREE: f64 = 1000.0;
@@ -170,10 +171,6 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn read_trimmed(path: &Path) -> Option<String> {
-    Some(fs::read_to_string(path).ok()?.trim().to_string())
-}
-
 fn battery_low() -> bool {
     let Ok(supplies) = fs::read_dir(POWER_SUPPLIES) else {
         return false;
@@ -184,9 +181,9 @@ fn battery_low() -> bool {
         .any(|entry| {
             let battery = entry.path();
             let discharging =
-                read_trimmed(&battery.join("status")).is_some_and(|s| s == "Discharging");
-            let capacity = read_trimmed(&battery.join("capacity")).and_then(|c| c.parse().ok());
-            discharging && capacity.is_some_and(|c: i64| c < LOW_BATTERY_PERCENT)
+                sysfs::text(&battery.join("status")).is_some_and(|s| s == "Discharging");
+            let capacity = sysfs::text(&battery.join("capacity")).and_then(|c| c.parse().ok());
+            discharging && capacity.is_some_and(|c: i64| charge::is_low(c))
         })
 }
 
@@ -209,7 +206,7 @@ fn cpu_celsius() -> Option<f64> {
                 .to_string_lossy()
                 .starts_with("thermal_zone")
         })
-        .find(|zone| read_trimmed(&zone.path().join("type")).as_deref() == Some(CPU_PACKAGE_ZONE))
-        .and_then(|zone| read_trimmed(&zone.path().join("temp"))?.parse::<f64>().ok())
+        .find(|zone| sysfs::text(&zone.path().join("type")).as_deref() == Some(CPU_PACKAGE_ZONE))
+        .and_then(|zone| sysfs::text(&zone.path().join("temp"))?.parse::<f64>().ok())
         .map(|millidegrees| millidegrees / MILLIDEGREES_PER_DEGREE)
 }

@@ -6,12 +6,10 @@ use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
 use serde_json::{Map, Value, json};
 
-use super::info::{
-    self, CRITICAL_AT, FIRMWARE_SWITCHES, GLYPH_PLUGGED, GLYPHS, GLYPHS_CHARGING, Info, Limit,
-    SAVER_AT,
-};
+use super::info::{self, FIRMWARE_SWITCHES, GLYPH_PLUGGED, GLYPHS, GLYPHS_CHARGING, Info, Limit};
 use super::sys::SwitchState;
 use crate::util::py;
+use crate::util::{age, charge};
 
 const NO_ACCESS: &str = "No write access: run setup.sh to install the udev rule.";
 
@@ -52,12 +50,6 @@ pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str) -> Value 
     } else {
         "discharging"
     };
-    let low_on_battery = !ac && capacity <= SAVER_AT;
-    let tooltip = if mode_label.is_empty() {
-        i.detail.clone()
-    } else {
-        format!("{}\n{mode_label} mode", i.detail)
-    };
     let footer: Vec<String> = [
         i.health.map(|h| format!("Health {h}%")),
         (i.cycles != 0).then(|| format!("{} cycles", i.cycles)),
@@ -65,24 +57,26 @@ pub(super) fn battery(info: Option<&Info>, ac: bool, mode_label: &str) -> Value 
     .into_iter()
     .flatten()
     .collect();
-    json!({
+    let mut shown = charge::shown(Some(capacity), ac, i.seconds);
+    shown["charging"] = i.charging.into();
+    let mut out = json!({
         "present": true,
-        "capacity": capacity,
         "status": i.status,
         "ac": ac,
-        "charging": i.charging,
         "draining": i.draining,
+        "held": i.held,
         "limit": Value::from(i.limit),
-        "detail": i.detail,
+        "watts": i.average_watts,
+        "mode": mode_label,
         "glyph": bar_glyph,
         "panel_glyph": panel_glyph,
         "class": class,
-        "warning": low_on_battery && capacity > CRITICAL_AT,
-        "critical": low_on_battery && capacity <= CRITICAL_AT,
-        "low": i.status == "Discharging" && capacity <= SAVER_AT,
-        "tooltip": tooltip,
         "footer": if footer.is_empty() { "Details".to_string() } else { footer.join(" · ") },
-    })
+    });
+    out.as_object_mut()
+        .expect("an object")
+        .extend(shown.as_object().expect("an object").clone());
+    out
 }
 
 #[must_use]
@@ -238,7 +232,7 @@ pub(super) fn sleep_text(sleep: Option<&Value>, now: f64, tz: &TimeZone) -> Opti
     } else {
         "None lost".into()
     };
-    let mut text = format!("{lost_text} over {}", info::fmt_hours(hours));
+    let mut text = format!("{lost_text} over {}", age::duration(hours * 3600.0));
     if let Some(rate) = info::sleep_rate(lost, hours) {
         write!(text, " · {rate:.1}%/h").expect("writing to a String can't fail");
     }

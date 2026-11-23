@@ -5,7 +5,6 @@ use tokio::task::JoinError;
 use super::choices;
 use super::choices::Installed;
 use super::focus::Focused;
-use super::idle_inhibitor::IdleInhibitor;
 use super::processes;
 use super::steam_games::Rewritten;
 use super::steam_games::SteamGames;
@@ -16,9 +15,11 @@ use crate::modules::theme::settings_file::GAME_MODE;
 use crate::modules::theme::settings_file::GameModeSetting;
 use crate::modules::theme::trial::Mode;
 use crate::modules::theme::trial::SettingsFiles;
+use crate::util::idle_inhibitor::IdleInhibitor;
 
 pub(super) const TOPIC: &str = "gamemode";
 pub(super) const ACTIVE_WINDOW: &str = "hypr.active";
+const GAME_IS_PLAYED: &str = "A game is being played";
 
 pub(super) struct Playing {
     files: SettingsFiles,
@@ -146,7 +147,7 @@ impl Playing {
         if self.awake.is_some() {
             return;
         }
-        match IdleInhibitor::take().await {
+        match IdleInhibitor::take(GAME_IS_PLAYED).await {
             Ok(inhibitor) => self.awake = Some(inhibitor),
             Err(error) => log::warn!("gamemode: the screen may sleep during the game: {error}"),
         }

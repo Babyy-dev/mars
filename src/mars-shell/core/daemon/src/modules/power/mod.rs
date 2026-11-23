@@ -1,4 +1,5 @@
 mod apply;
+mod awake;
 mod boost;
 mod daemon;
 #[cfg(test)]
@@ -25,14 +26,16 @@ use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::py;
 use crate::util::uevent::Uevents;
-use crate::util::{mono, now_s, sleep_until};
+use crate::util::{mono, now_s, now_whole_s, sleep_until};
 use apply::ApplyError;
+use awake::{Awake, Ends};
 use daemon::{Background, Effects};
 use info::{Eta, FIRMWARE_SWITCHES, Info, Limit, ReadTime};
 use sys::{SwitchState, Sys};
 use view::{EnergyReading, EnergySample};
 use watch::{PerformanceFlag, Woke};
 
+const PANEL: &str = "power";
 const BAR_READ_EVERY: Duration = Duration::from_secs(30);
 const REREAD_AFTER_PLUG: Duration = Duration::from_secs(5);
 const PANEL_READ_EVERY: Duration = Duration::from_secs(2);
@@ -57,6 +60,7 @@ impl Module for Power {
             ("power.firmware".into(), Kind::List),
             ("power.details".into(), Kind::State),
             ("power.cpu".into(), Kind::State),
+            ("power.awake".into(), Kind::State),
         ]
     }
 
@@ -253,6 +257,7 @@ struct Watcher {
     mem: PanelMemory,
     last_mode_context: ModeContext,
     details: Option<bool>,
+    awake: Awake,
 }
 
 impl Watcher {
@@ -266,24 +271,19 @@ impl Watcher {
             mem: PanelMemory::default(),
             last_mode_context: ModeContext::default(),
             details: None,
+            awake: Awake::off(),
         }
     }
 
     async fn run(mut self) -> anyhow::Result<()> {
-        let uevents = Uevents::open()
-            .inspect_err(|e| {
-                log::warn!(
-                    "uevents: {e} (reads every {} s only)",
-                    BAR_READ_EVERY.as_secs()
-                );
-            })
-            .ok();
+        let uevents = open_uevents();
         let profile = profile::ProfileWatch::open(&self.sys.path(sys::PROFILE))
             .map_err(|e| log::info!("platform profile: {e}"))
             .ok();
         let mut shown_rx = self.ctx.shown();
-        self.shown = shown_rx.borrow().contains("power");
+        self.shown = shown_rx.borrow().contains(PANEL);
         self.first_read().await;
+        self.restore_awake().await;
         let mut game_mode = self.ctx.hub.follow(&[GAME_MODE_TOPIC]);
         let mut background = self.start_background().await?;
         let mut next = Some(Instant::now() + BAR_READ_EVERY);
@@ -293,7 +293,7 @@ impl Watcher {
                 biased;
                 changed = shown_rx.changed() => {
                     changed?;
-                    let shown = shown_rx.borrow().contains("power");
+                    let shown = shown_rx.borrow().contains(PANEL);
                     if shown != self.shown {
                         panel_at = self.panel_shown(shown).await;
                     }
@@ -301,12 +301,12 @@ impl Watcher {
                 r = power_event(uevents.as_ref()) => {
                     r?;
                     let woke = Woke { power_supply_event: true, ..Woke::default() };
-                    background.turn(woke, self.shown).await?;
+                    background.turn(woke).await?;
                     self.read(Reader::Bar).await;
                     next = Some(Instant::now() + REREAD_AFTER_PLUG);
                 }
                 () = tokio::time::sleep_until(background.due()) => {
-                    background.turn(Woke::default(), self.shown).await?;
+                    background.turn(Woke::default()).await?;
                 }
                 event = background.boost_event() => background.boosted(event).await,
                 () = sleep_until(next) => {
@@ -320,9 +320,10 @@ impl Watcher {
                 r = profile_changed(profile.as_ref()) => {
                     r?;
                     let woke = Woke { profile_notified: true, ..Woke::default() };
-                    background.turn(woke, self.shown).await?;
+                    background.turn(woke).await?;
                     self.publish_mode().await;
                 }
+                () = sleep_until(self.awake.next_check(now_whole_s())) => self.end_awake_if_due().await,
                 _ = game_mode.changed_topics() => self.follow_game_mode(&mut background).await?,
                 cmd = self.ctx.cmd() => self.command(cmd).await,
             }
@@ -335,12 +336,18 @@ impl Watcher {
             .acting()
             .map_or(Effects::LogOnly, |()| Effects::Act(self.ctx.hub.clone()));
         let performance = performance_flag(&self.ctx.hub);
-        Background::start(Arc::clone(&self.sys), effects, performance).await
+        Background::start(
+            Arc::clone(&self.sys),
+            effects,
+            performance,
+            self.ctx.shown(),
+        )
+        .await
     }
 
     async fn follow_game_mode(&self, background: &mut Background) -> anyhow::Result<()> {
         let flag = performance_flag(&self.ctx.hub);
-        background.follow_performance_flag(flag, self.shown).await
+        background.follow_performance_flag(flag).await
     }
 
     async fn first_read(&mut self) {
@@ -461,6 +468,7 @@ impl Watcher {
                 Some(on) => self.details_open(on).await,
                 None => Err(CmdError::bad_request("on: true or false".into())),
             },
+            "power.awake" => self.stay_awake(a).await,
             "power.cpu_now" => {
                 let sys = Arc::clone(&self.sys);
                 match tokio::task::spawn_blocking(move || (sys.load(), sys.cpu_temp())).await {
@@ -476,6 +484,40 @@ impl Watcher {
             other => Err(CmdError::unknown(format!("no command {other}"))),
         };
         cmd.reply.send(r);
+    }
+
+    async fn restore_awake(&mut self) {
+        if self.ctx.acting().is_ok() {
+            self.awake = Awake::restore(now_whole_s()).await;
+        }
+        self.ctx.state("power.awake", self.awake.topic());
+    }
+
+    async fn end_awake_if_due(&mut self) {
+        if self.awake.end_if_due(now_whole_s()).await {
+            self.ctx.state("power.awake", self.awake.topic());
+        }
+    }
+
+    async fn stay_awake(&mut self, args: &Value) -> Result<Value, CmdError> {
+        let Some(on) = args.get("on").and_then(Value::as_bool) else {
+            return Err(CmdError::bad_request(
+                "on: true or false; for_s: seconds, or none for until turned off".into(),
+            ));
+        };
+        let for_s = args.get("for_s").and_then(Value::as_u64).filter(|s| *s > 0);
+        self.ctx.acting()?;
+        let turned_on = if on {
+            let ends = for_s.map_or(Ends::WhenTurnedOff, |s| Ends::At(now_whole_s() + s));
+            self.awake.turn_on(ends).await
+        } else {
+            self.awake.turn_off().await;
+            Ok(())
+        };
+        self.ctx.state("power.awake", self.awake.topic());
+        turned_on
+            .map(|()| json!({}))
+            .map_err(|e| CmdError::new("failed", format!("Couldn't keep the screen awake: {e}")))
     }
 
     async fn details_open(&mut self, on: bool) -> Result<Value, CmdError> {
@@ -536,6 +578,17 @@ fn performance_flag(hub: &Hub) -> PerformanceFlag {
 
 fn firmware_usage() -> CmdError {
     CmdError::bad_request("id: usb_charging or power_on_lid_open; on: true or false".into())
+}
+
+fn open_uevents() -> Option<Uevents> {
+    Uevents::open()
+        .inspect_err(|e| {
+            log::warn!(
+                "uevents: {e} (reads every {} s only)",
+                BAR_READ_EVERY.as_secs()
+            );
+        })
+        .ok()
 }
 
 async fn power_event(u: Option<&Uevents>) -> io::Result<()> {

@@ -42,10 +42,7 @@ Column {
                 x: sw.width - width
                 y: sw.above + (sw.height - sw.above - height) / 2
                 checked: !!sw.row.on
-                onToggled: on => Core.call("power.firmware", { id: sw.row.id, on: on }, (ok, r) => {
-                    firmware.panel.reply("switch")(ok, r)
-                    toggle.checked = Qt.binding(() => !!sw.row.on)
-                })
+                act: (on, done) => Core.call("power.firmware", { id: sw.row.id, on: on }, (ok, r) => { firmware.panel.reply("switch")(ok, r); done(ok, r) })
             }
         }
     }

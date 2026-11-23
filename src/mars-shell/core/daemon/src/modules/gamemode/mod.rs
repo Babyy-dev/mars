@@ -1,6 +1,5 @@
 mod choices;
 mod focus;
-mod idle_inhibitor;
 mod launch_option_files;
 mod launch_options;
 mod local_config;

@@ -73,12 +73,13 @@ fn wait_for_first_read(core: &Core) {
 fn assert_recorded_topics(core: &Core) {
     wait_for_first_read(core);
     let b = snap(&core.socket(), "power.battery");
-    assert_eq!(b["capacity"], 79);
+    assert_eq!(b["battery"], 79);
     assert_eq!(b["ac"], true);
     assert_eq!(b["status"], "Charging");
-    assert_eq!(b["detail"], "Charging");
+    assert_eq!(b["charging"], true);
+    assert_eq!(b["low"], false);
     assert_eq!(b["class"], "charging");
-    assert_eq!(b["tooltip"], "Charging\nPerformance mode");
+    assert_eq!(b["mode"], "Performance");
     assert_eq!(b["footer"], "Health 82% · 562 cycles");
     let m = snap(&core.socket(), "power.mode");
     assert_eq!(m["current"], "performance");
@@ -280,6 +281,9 @@ fn a_mode_changed_elsewhere_pops_up_unless_the_panel_shows() {
     wait_for_first_read(&core);
     let mut ui = core.client(Role::Ui);
     ui.sub(&["osd"]).unwrap().unwrap();
+    ui.call("power.details_open", json!({"on": false}))
+        .unwrap()
+        .unwrap();
     fs::write(root.join(PROFILE), "balanced\n").unwrap();
     let popup = common::until(&mut ui, Duration::from_secs(3), |m| {
         matches!(m, mars_core_proto::FromCore::Ev { .. })
@@ -327,9 +331,14 @@ fn observe_mode_denies_every_write() {
         ("power.limit", json!({"value": 85})),
         ("power.full_once", json!({"on": true})),
         ("power.firmware", json!({"id": "usb_charging", "on": true})),
+        ("power.awake", json!({"on": true, "for_s": 3600})),
     ] {
         assert_eq!(refusal(&mut c, verb, args), "denied", "{verb}");
     }
+    assert_eq!(
+        snap(&core.socket(), "power.awake"),
+        json!({"on": false, "until": null})
+    );
     assert_eq!(file(&root, PROFILE), "performance\n", "nothing written");
     assert_eq!(file(&root, LIMIT_FILE), "80\n");
     fs::remove_dir_all(&base).unwrap();
@@ -358,7 +367,7 @@ fn the_panel_shown_reads_details_and_the_cpu_line() {
         d["last_sleep"]
             .as_str()
             .unwrap()
-            .starts_with("−4.5% over 7h 36m · 0.6%/h · 62% deep, "),
+            .starts_with("−4.5% over 7 h 36 min · 0.6%/h · 62% deep, "),
         "{d}"
     );
     eventually(Duration::from_secs(3), || {

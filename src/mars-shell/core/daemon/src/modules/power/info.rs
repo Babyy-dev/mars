@@ -70,8 +70,6 @@ pub(super) const FIRMWARE_SWITCHES: [FirmwareSwitch; 2] = [
 pub(super) const LIMIT_MIN: i64 = 50;
 pub(super) const LIMIT_STEP: i64 = 5;
 pub(super) const AC_PROFILE: &str = "performance";
-pub(super) const SAVER_AT: i64 = 20;
-pub(super) const CRITICAL_AT: i64 = 10;
 pub(super) const SAMPLE_EVERY: Duration = Duration::from_mins(2);
 pub(super) const HISTORY_SPAN: Duration = Duration::from_hours(24);
 pub(super) const DEEP_ENOUGH: f64 = 0.9;
@@ -114,24 +112,10 @@ pub(super) fn sleep_drained(lost: f64, hours: f64) -> bool {
 }
 
 #[must_use]
-pub(super) fn fmt_hours(hours: f64) -> String {
-    let minutes = py::round(hours * 60.0);
-    if minutes >= 60 {
-        format!(
-            "{}h {:02}m",
-            py::floordiv(minutes, 60),
-            py::modulo(minutes, 60)
-        )
-    } else {
-        format!("{minutes}m")
-    }
-}
-
-#[must_use]
-pub(super) fn fmt_eta(hours: f64) -> String {
+fn eta_seconds(hours: f64) -> i64 {
     let step_minutes = if hours < 1.0 { 5 } else { 10 };
     let minutes = (step_minutes * py::round(hours * 60.0 / step_minutes as f64)).max(step_minutes);
-    fmt_hours(minutes as f64 / 60.0)
+    minutes * 60
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -298,7 +282,9 @@ fn typical_drain(history: &[Value], full: i64) -> Option<f64> {
 pub(super) struct Info {
     pub capacity: i64,
     pub status: String,
-    pub detail: String,
+    pub seconds: Option<i64>,
+    pub average_watts: f64,
+    pub held: bool,
     pub limit: Limit,
     pub charging: bool,
     pub draining: bool,
@@ -314,7 +300,7 @@ impl Info {
     #[cfg(test)]
     pub(super) fn json(&self) -> Value {
         serde_json::json!({
-            "capacity": self.capacity, "status": self.status, "detail": self.detail, "limit": Value::from(self.limit),
+            "capacity": self.capacity, "status": self.status, "limit": Value::from(self.limit),
             "charging": self.charging, "draining": self.draining, "watts": self.watts, "now": self.now,
             "full": self.full, "design": self.design, "cycles": self.cycles, "health": self.health,
         })
@@ -369,18 +355,12 @@ fn info_from(sys: &Sys, attributes: &Map<String, Value>, eta: &mut Eta, at: Read
     let estimate = eta.estimate(draw, at.mono, || {
         typical_drain(&sys.load_history(HISTORY_SPAN * 2, at.wall), full)
     });
-    let shown = Shown {
-        status: &status,
-        capacity,
-        limit,
-        flow,
-        current,
-        watts: estimate.map_or(watts, |e| e.average_microamps * voltage as f64 / PICO),
-        hours_left: estimate.map(|e| e.hours),
-    };
+    let held = status == "Not charging" && capacity as f64 >= limit.percent() - HELD_MARGIN_PERCENT;
     Info {
         capacity,
-        detail: shown.detail(),
+        seconds: estimate.map(|e| eta_seconds(e.hours)),
+        average_watts: estimate.map_or(watts, |e| e.average_microamps * voltage as f64 / PICO),
+        held,
         status,
         limit,
         charging,
@@ -423,55 +403,4 @@ fn status_now(sys: &Sys, attributes: &Map<String, Value>) -> String {
         return "Discharging".into();
     }
     status.to_string()
-}
-
-struct Shown<'status> {
-    status: &'status str,
-    capacity: i64,
-    limit: Limit,
-    flow: Option<ChargeFlow>,
-    current: i64,
-    watts: f64,
-    hours_left: Option<f64>,
-}
-
-impl Shown<'_> {
-    fn detail(&self) -> String {
-        let limit = self.limit;
-        match (self.flow, self.hours_left) {
-            (Some(ChargeFlow::DrainingToLimit), Some(hours)) => {
-                format!("Plugged in · draining to {limit}% · {}", fmt_eta(hours))
-            }
-            (Some(ChargeFlow::DrainingToLimit), None) => {
-                format!("Plugged in · draining to {limit}%")
-            }
-            (Some(ChargeFlow::Discharging), Some(hours)) => {
-                format!("{:.1} W · {} left", self.watts, fmt_eta(hours))
-            }
-            (Some(ChargeFlow::Charging), Some(hours)) if self.current != 0 => {
-                format!(
-                    "Charging · {:.0} W · {} to {limit}%",
-                    self.watts,
-                    fmt_eta(hours)
-                )
-            }
-            (Some(ChargeFlow::Charging), None) if self.current != 0 => {
-                format!("Charging · {:.0} W", self.watts)
-            }
-            _ => self.idle_detail(),
-        }
-    }
-
-    fn idle_detail(&self) -> String {
-        match self.status {
-            "Not charging"
-                if self.capacity as f64 >= self.limit.percent() - HELD_MARGIN_PERCENT =>
-            {
-                format!("Plugged in · held at {}%", self.limit)
-            }
-            "Not charging" => "Plugged in · not charging".into(),
-            "Full" => "Plugged in · full".into(),
-            other => other.to_string(),
-        }
-    }
 }

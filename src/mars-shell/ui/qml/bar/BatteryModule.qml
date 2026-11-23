@@ -7,8 +7,8 @@ Item {
     required property Topic battery
     readonly property alias module: power
     readonly property var info: battery.data
-    readonly property bool shownNow: (info.present ?? false) && info.capacity !== undefined
-    readonly property color tone: info.critical ? Theme.red : info.warning ? Theme.yellow : Theme.fg
+    readonly property bool shownNow: (info.present ?? false) && info.battery !== undefined
+    readonly property color tone: Tokens.batteryTone(!!info.low, !!info.critical)
     readonly property real gapBefore: 4
 
     visible: shownNow
@@ -23,10 +23,10 @@ Item {
         iconShown: holder.shownNow
         glyph: holder.info.glyph ?? ""
         hasText: true
-        text: holder.info.capacity !== undefined ? holder.info.capacity + "%" : ""
+        text: holder.info.battery !== undefined ? holder.info.battery + "%" : ""
         glyphColor: holder.tone
         textColor: holder.tone
-        tooltip: holder.info.tooltip ?? ""
+        tooltip: Format.laptopTooltip(holder.info)
         leftClick: () => Shell.dispatch("toggle", "power")
     }
 }

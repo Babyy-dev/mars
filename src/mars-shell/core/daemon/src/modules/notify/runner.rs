@@ -11,7 +11,6 @@ use tokio::time::Instant as TokioInstant;
 
 use super::bus::{self, Bus, Request, Serving};
 use super::center::{Asking, Center, Out};
-use super::commands::now_whole_s;
 use super::dnd_file;
 use super::note::{self, Call, Note, NoteError, Parsed, Picture, Sound};
 use super::picture;
@@ -61,7 +60,7 @@ pub(super) struct Runner {
 
 impl Runner {
     pub(super) async fn start(ctx: Ctx) -> anyhow::Result<Runner> {
-        let (dnd, dnd_until) = dnd_file::load(now_whole_s());
+        let (dnd, dnd_until) = dnd_file::load(util::now_whole_s());
         ctx.state(
             "notify",
             json!({"dnd": dnd, "dnd_until": dnd_until, "server": ServerState::Starting.as_str(), "dnd_from": DND_AS_SAVED}),
@@ -188,12 +187,15 @@ impl Runner {
     }
 
     fn dnd_end_check(&self) -> Option<Instant> {
-        let left = self.dnd_until?.saturating_sub(now_whole_s());
+        let left = self.dnd_until?.saturating_sub(util::now_whole_s());
         Some(Instant::now() + Duration::from_secs(left).min(DND_END_RECHECK))
     }
 
     async fn end_timed_dnd(&mut self) {
-        if self.dnd_until.is_some_and(|until| until <= now_whole_s()) {
+        if self
+            .dnd_until
+            .is_some_and(|until| until <= util::now_whole_s())
+        {
             self.dnd_until = None;
             self.dnd_from.clear();
             let out = self.center.set_dnd(false);

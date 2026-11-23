@@ -1641,16 +1641,20 @@ placeholder. Nothing runs while the list is empty.
   reads while resting, 1.5 s hold), RAPL watts and coretemp (only while `power` is shown), history
   every 120 s, daily health, sleep reports, saver at 20 %, critical at 10 %, chargers, after-resume
   limit restore. Notifications through `notify.post`, OSD through `osd`.
-- State `power.battery {present: b, capacity: i, status, ac: b, charging: b, draining: b,
-  limit: i, detail: s, glyph: s, class: "charging"|"plugged"|"discharging", warning: b,
-  critical: b, tooltip: s, health: s?}` (ETA smoothing as `system.py:162-226`, shared by bar and
+- State `power.battery {present: b, battery: i, charging: b, low: b, critical: b, seconds: i?
+  (the shape of util/charge.rs `shown`; low 20 and critical 10, off AC only), status, ac: b,
+  draining: b, held: b, limit: i, watts: f, mode: s, glyph: s, panel_glyph: s,
+  class: "charging"|"plugged"|"discharging", footer: s}; the UI words detail and tooltip
+  (Format.laptopCharge, Format.laptopTooltip)` (ETA smoothing as `system.py:162-226`, shared by bar and
   panel). State `power.mode {profiles: [s], current: s, note: s, writable: b, error: s?}`.
   State `power.limit {supported: b, limit: i, once: b, hint: s}`. List `power.firmware {id, title,
   sub, glyph, on: b}`. State `power.details` (subscribed while details are open) `{history:
   [{t, c, ac, chg}], charger: s?, last_sleep: s?, capacity: s?}`. State `power.cpu` (while shown,
-  every 2 s) `{text: s}` ("CPU  4.2 W · 51 °C").
+  every 2 s) `{text: s}` ("CPU  4.2 W · 51 °C"). State `power.awake {on: b, until: i?}` (Stay
+  Awake; `until` in epoch seconds, null for until turned off).
 - Commands: `power.mode {name}`, `power.limit {value}` (50-100 step 5; ctl checks the range too),
-  `power.full_once {on}`, `power.firmware {id, on}`, `power.cpu_now` -> `{load, temp}` (bar tooltip).
+  `power.full_once {on}`, `power.firmware {id, on}`, `power.cpu_now` -> `{load, temp}` (bar tooltip),
+  `power.awake {on, for_s?}` (acting only; `failed` when logind refuses the inhibitor).
 - Files: `power.json`, `power-history.jsonl`, `power-health.jsonl` in `~/.local/state/mars`. The
   `power.lock` flock stays while the Python panel might still run; it can go after switch-over.
 - Root: `70-mars-power.rules` (exists), `/etc/mars/galaxybook` (exists). Covers power.md, bar

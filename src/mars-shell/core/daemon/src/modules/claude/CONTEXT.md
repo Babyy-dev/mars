@@ -97,7 +97,7 @@ dir), the same names the Python used, because scripts read them:
 - `sleep-due`: left by mars-idle-sleep (hypridle's last step) or mars-clamshell instead of
   sleeping while Claude works. Watched: once due and nothing works here, sleep 60 s later unless
   you came back (hypridle's on-resume removes the file). While due and working, every 30 s: a
-  battery under 15% discharging, 3 h held (the file's mtime), or with the lid shut the CPU
+  battery at or under 20% (`util::charge::LOW_AT`) discharging, 3 h held (the file's mtime), or with the lid shut the CPU
   package at 90 °C three checks running, sleeps anyway. Sleeping removes the file and starts
   `mars-sleep`; an observing core only logs it.
 - `lid-awake`: the lid toggle (`claude.lid_awake {on}`, shown as `claude.summary.lid_awake`).

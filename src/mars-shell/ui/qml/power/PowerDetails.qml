@@ -22,7 +22,7 @@ Reveal {
             history: details.panel.detailState.history ?? []
             hours: details.panel.historyHours
             gapAfter: 3 * details.panel.sampleEverySeconds
-            capacity: details.panel.batteryState.capacity ?? -1
+            capacity: details.panel.batteryState.battery ?? -1
             charging: !!details.panel.batteryState.charging
             limit: details.panel.batteryState.limit ?? 100
         }
@@ -30,7 +30,7 @@ Reveal {
             visible: parent.graph
             width: parent.width
             height: axis0.implicitHeight + Tokens.powerAxisGap
-            Txt { id: axis0; y: Tokens.powerAxisGap; role: "caption"; text: `${details.panel.historyHours}h ago` }
+            Txt { id: axis0; y: Tokens.powerAxisGap; role: "caption"; text: Format.ago(details.panel.historyHours * 3600) }
             Txt { y: Tokens.powerAxisGap; x: (parent.width - width) / 2; role: "caption"; text: `${details.panel.historyHours / 2}h` }
             Txt { y: Tokens.powerAxisGap; x: parent.width - width; role: "caption"; text: "now" }
         }

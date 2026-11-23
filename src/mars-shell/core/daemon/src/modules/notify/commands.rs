@@ -1,4 +1,4 @@
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -38,12 +38,6 @@ fn action_pairs(args: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-pub(super) fn now_whole_s() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
 fn nothing_to_say() -> Value {
     json!({})
 }
@@ -67,7 +61,7 @@ impl Runner {
                 self.dnd_from = args::lenient_text(args, "from")
                     .unwrap_or_default()
                     .to_string();
-                self.dnd_until = for_s.filter(|_| on).map(|s| now_whole_s() + s);
+                self.dnd_until = for_s.filter(|_| on).map(|s| util::now_whole_s() + s);
                 self.change(|center| center.set_dnd(on)).await
             }
             "notify.hold" => {

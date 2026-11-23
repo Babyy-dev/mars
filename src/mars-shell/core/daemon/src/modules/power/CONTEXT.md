@@ -84,10 +84,9 @@ read runs on the blocking pool.
 - The usual drain: pairs of history samples both on battery and no further apart than 2.5
   sampling intervals (120 s each); None under half an hour of it. A sample whose fields aren't
   numbers would make Python raise; here they count as 0.
-- `fmt_eta` is an estimate, so no false precision: 5 min steps under an hour, 10 min above.
+- The published `seconds` is an estimate, so no false precision: rounded to 5 min steps under an hour, 10 min above. The UI words it (Format.laptopCharge, Format.duration); `held` is "not charging within 2 % of the limit". `low`/`critical` come from `charge::shown` off AC only; `charging` is the real charging flag, not AC.
 - Battery glyphs are `GLYPHS[min(capacity // 10, 9)]`; a negative index counts from the end,
   as Python's.
-- "held at N%" when not charging within 2 % of the limit.
 - Sleep rate: %/h lost asleep, None when the loss is under three gauge steps (1 % each).
   "Drained" only if even the lowest rate the gauge allows is over 1.5 %/h.
 
@@ -133,9 +132,9 @@ notifications, no OSD, no boost). Notifications go to `notify.post` with the Pyt
 keys ("mars-power", "mars-power-sleep"), and plugging in after a low-battery warning takes
 the "mars-power" note back with `notify.withdraw` (not in the Python, so the goldens' world
 ignores it); the mode's OSD goes to `osd.show` unless `ui.shown`
-has `power` (the Python read the panel's `power.open` mark). The module's loop is `biased` with
-the `ui.shown` change first: a panel opened just before a mode change is heard before it, else
-the pick between two ready branches was random and the OSD showed over the open panel. Its battery reads keep their own
+has `power` (the Python read the panel's `power.open` mark). The daemon reads `ui.shown`'s
+watch at the moment it would show the OSD, not a copy taken when its turn started: a turn
+already running on the pool when the panel opened must not show the OSD over it. Its battery reads keep their own
 ETA average, apart from the bar's.
 
 Ported: the start (full-once cleared if unplugged, the limit kept, the mode for the power
@@ -158,7 +157,7 @@ one of the choices. Python's starting `last_sample` is the int -120, kept in the
 
 ## Game mode's hold (not in the Python)
 
-`gamemode.performance` (GAMEMODE.plan.md; no topic means down) is one more input to the mode the
+`gamemode.performance` (`gamemode`'s `performance`, INTERFACE.md 3.1e; no topic means down) is one more input to the mode the
 situation asks for: performance on AC, else performance while a game holds it, else the
 remembered battery mode. The flag is read at start, as the power source is, then followed; a
 change re-applies the mode only when it changes that answer, so on AC it does nothing, and an
@@ -188,3 +187,13 @@ whose hint isn't already "performance"; once boosted they are left alone until t
 out, and what queued meanwhile decides whether it holds on, so steady typing wakes core once
 per 1.5 s. A wake from the boost also counts as a wake for the daemon's sleep clock, as one
 loop did it in the Python.
+
+## Stay Awake (awake.rs; not in the Python)
+
+The panel's Stay Awake holds the same logind idle inhibitor game mode takes
+(`util/idle_inhibitor.rs`; why it stops every hypridle listener is in gamemode's CONTEXT). A
+closed lid still sleeps: only `idle` is blocked. The end is wall-clock, rechecked at least once
+a minute, so a suspend can't stretch a timed one (the same rule as notify's timed DND). It is
+kept in `power-awake.json` in core's runtime dir, so a core restart or redeploy takes it back,
+and a reboot forgets it: an "until turned off" left on must not keep the next boot from
+sleeping. Only a core that may act takes it or restores it.

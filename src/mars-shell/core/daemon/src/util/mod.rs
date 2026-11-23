@@ -1,5 +1,6 @@
 pub(super) mod age;
 pub(super) mod bus_call;
+pub(super) mod charge;
 pub(super) mod clipboard;
 pub(super) mod colour;
 pub(super) mod desktop;
@@ -10,6 +11,7 @@ pub(super) mod expiring;
 pub(super) mod file_chooser;
 pub(super) mod file_uri;
 pub(super) mod http;
+pub(super) mod idle_inhibitor;
 pub(super) mod inotify;
 pub(super) mod libinput;
 pub(super) mod lines;
