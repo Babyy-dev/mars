@@ -57,6 +57,8 @@ tesseract tesseract-data-eng tesseract-data-osd zbar translate-shell
 iwd
 # Wi-Fi power save on battery (root/etc/mars/wifi-power-save)
 iw
+# the regulatory database: the kernel needs it for any region but 00 on cards that use it (ath, mt76, rtw)
+wireless-regdb
 # Wi-Fi hotspot (mars-wifi's Hotspot page; root/etc/mars/hotspot runs them) and its QR code
 hostapd dnsmasq qrencode
 # Bluetooth (mars-bluetooth talks to bluetoothd over D-Bus; blueberry is no longer used)

@@ -90,7 +90,7 @@ DIRECT_PRIO = 5200              # the ip rule for "vpn": false, or just ahead of
 CT_DIRECT = "0x6d68"            # conntrack mark on those clients' connections (vpn-killswitch knows it)
 DOCKER = [["-i", AP, "-j", "ACCEPT"],
           ["-o", AP, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"]]
-COUNTRY = "IN"                  # fallback when the kernel's regdomain can't be read
+NO_REGION = ("00", "99")        # the world / intersection regdomains: no country
 START_S = 12                    # for hostapd to bring the AP up before that attempt counts as failed
 MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 STA = re.compile(r"AP-STA-(CONNECTED|DISCONNECTED) ([0-9a-fA-F:]{17})(?:.*\bkeyid=(\S+))?")
@@ -177,9 +177,64 @@ def channel(ifname: str) -> dict | None:
     return {"chan": chan, "freq": freq, "width": int(m[3] or 20), "center": int(m[4] or freq)}
 
 
-def country() -> str:
-    m = re.search(r"country ([A-Z]{2})", sh("iw", "reg", "get").stdout)
-    return m[1] if m and m[1] != "00" else COUNTRY
+def region_of(reg: str, phy: str | None) -> str | None:
+    """The country in `iw reg get` output for phy ("phy0"): its own phy#N block if it has one
+    (a self-managed card), else the global block. "00" and "99" come back as they are."""
+    own, glob, block = None, None, None
+    for line in reg.splitlines():
+        if line == "global" or line.startswith("phy#"):
+            block = line.split()[0]
+        elif m := re.match(r"country (\w\w):", line):
+            if block == "global":
+                glob = m[1]
+            elif phy and block == "phy#" + phy.removeprefix("phy"):
+                own = m[1]
+    return own or glob
+
+
+def beacon_country(dump: str) -> str | None:
+    """The Country IE of the associated BSS in `iw dev X scan dump` output."""
+    for bss in re.split(r"(?m)^(?=BSS )", dump):
+        if re.match(r"BSS \S+.*-- associated", bss):
+            m = re.search(r"^\s*Country: ([A-Z]{2})\b", bss, re.M)
+            return m[1] if m else None
+    return None
+
+
+def zone_country(zone: str | None, tab: str) -> str | None:
+    """The country of a tz zone name, from zone.tab's text (one country per zone)."""
+    if not zone or zone == "UTC" or zone.startswith("Etc/"):
+        return None
+    for line in tab.splitlines():
+        cols = line.split("\t")
+        if not line.startswith("#") and len(cols) >= 3 and cols[2] == zone:
+            return cols[0]
+    return None
+
+
+def timezone_country() -> str | None:
+    try:
+        target = os.readlink("/etc/localtime")
+        tab = Path("/usr/share/zoneinfo/zone.tab").read_text()
+    except OSError:
+        return None
+    return zone_country(target.partition("zoneinfo/")[2], tab)
+
+
+def current_region(phy: str) -> str | None:
+    return region_of(sh("iw", "reg", "get").stdout, phy)
+
+
+def region_choice(phy: str, ifname: str) -> tuple[str | None, str]:
+    """(country, where it came from): the card's own, else the network's, else the timezone's."""
+    own = current_region(phy)
+    if own and own not in NO_REGION:
+        return own, "phy"
+    if cc := beacon_country(sh("iw", "dev", ifname, "scan", "dump").stdout):
+        return cc, "beacon"
+    if cc := timezone_country():
+        return cc, "timezone"
+    return None, ""
 
 
 # ── settings ──
@@ -313,16 +368,18 @@ def attempts(where: dict, sae: bool = True) -> list[dict]:
     return unique
 
 
-def hostapd_conf(s: dict, where: dict, a: dict) -> str:
+def hostapd_conf(s: dict, where: dict, a: dict, cc: str | None = None) -> str:
     chan, freq = where["chan"], where["freq"]
     five = freq > 4000
     lines = [
         f"interface={AP}", "driver=nl80211", f"ctrl_interface={CTRL}", "ctrl_interface_group=0",
-        f"ssid2={s['name'].encode().hex()}", "utf8_ssid=1", f"country_code={country()}", "ieee80211d=1",
+        f"ssid2={s['name'].encode().hex()}", "utf8_ssid=1",
         f"hw_mode={'a' if five else 'g'}", f"channel={chan}", "wmm_enabled=1", "ieee80211n=1",
         "macaddr_acl=0", f"deny_mac_file={DENY}",
         "wpa=2", "rsn_pairwise=CCMP", f"wpa_passphrase={s['password']}", f"wpa_psk_file={PSKS}",
     ]
+    if cc:  # no country known: none claimed
+        lines += [f"country_code={cc}", "ieee80211d=1"]
     if s.get("link"):
         address = Path(f"/sys/class/net/{AP}/address").read_text().strip().replace(":", "")
         lines.append(f"vendor_elements={P2P_ELEMENT}{address}")
@@ -514,6 +571,10 @@ class Hotspot:
         self.good = {}              # freq -> the attempt that worked there (restarts go straight to it)
         self.deadline = 0.0
         self.failed_for = None      # (where, settings) that nothing worked for: don't loop on it
+        self.country = None         # region_step's answer, for hostapd's country_code
+        self.hinted = None          # the country last given to `iw reg set` (not again until a resume)
+        self.region_seen = None     # the phy's region as of the last regulatory event
+        self.resumed = False        # SIGUSR1 (the sleep hook, after a resume) came in
         self.state = {}
         self.next_docker = 0.0
         self.direct = None          # clients around the VPN (route() as applied)
@@ -660,7 +721,24 @@ class Hotspot:
             DENY.write_text("".join(f"{m}\n" for m in new["blocked"]))
         return changed
 
+    def region_step(self) -> None:
+        """Make the card's region a real country, from the first source that has one."""
+        cc, source = region_choice(self.phy, self.ifname)
+        self.country = cc
+        if source in ("beacon", "timezone") and cc != self.hinted:
+            self.hinted = cc
+            log(f"region is {current_region(self.phy)}; setting {cc} from the {source}")
+            sh("iw", "reg", "set", cc)
+        elif source == "phy":
+            self.hinted = None
+
+    def retry(self, why: str) -> None:
+        if self.failed_for:
+            log(f"trying the channel again: {why}")
+        self.failed_for = None
+
     def run(self) -> int:
+        signal.signal(signal.SIGUSR1, lambda *_: setattr(self, "resumed", True))
         RUN.mkdir(mode=0o755, exist_ok=True)
         os.chmod(RUN, 0o755)
         found = station()
@@ -692,6 +770,11 @@ class Hotspot:
                 self.tick()
                 for key, _ in self.sel.select(timeout=1.0):
                     key.data.readable()
+                if self.resumed:
+                    self.resumed = False
+                    self.hinted = None
+                    self.retry("resumed")
+                    self.region_step()
                 if self.until and time.monotonic() > self.until:
                     break
         finally:
@@ -793,6 +876,7 @@ class Hotspot:
         sae = not self.settings["passes"] and self.kind != "setup"
         if good and good["sae"] != sae:  # what worked was for the other security
             good = None
+        self.region_step()
         self.tries = ([good] if good else []) + [a for a in attempts(where, sae) if a != good]
         self.next_attempt()
 
@@ -805,10 +889,13 @@ class Hotspot:
             where = self.where
             self.failed_for = (where["freq"], where["width"], repr(self.settings))
             self.attempt = None
-            self.publish("error", f"Can't share channel {where['chan']}")
+            if current_region(self.phy) in (None, *NO_REGION):
+                self.publish("error", f"Wi-Fi region unknown (channel {where['chan']})")
+            else:
+                self.publish("error", f"Can't share channel {where['chan']}")
             return
         self.attempt = self.tries.pop(0)
-        write_private(CONF, hostapd_conf(self.settings, self.where, self.attempt))
+        write_private(CONF, hostapd_conf(self.settings, self.where, self.attempt, self.country))
         self.psk = psk_file(self.settings["passes"], self.bound, time.time())
         write_private(PSKS, self.psk)
         self.denied = set(self.settings["blocked"])
@@ -857,11 +944,22 @@ class Hotspot:
             log(f"hostapd: {line}")
 
     def on_event(self, line: str) -> None:
+        if "regulatory domain change" in line or "reg_change" in line:
+            log(f"regulatory event: {line}")  # temporary: how often and when the region changes
+            region = current_region(self.phy)
+            if region != self.region_seen:
+                self.region_seen = region
+                self.retry(f"region is now {region}")
+                self.region_step()
+            self.tick()
+            return
         if line.startswith(f"{self.ifname} ") and any(
                 w in line for w in ("disconnected", "connected", "ch_switch", "deauth")):
             if "disconnected" in line or "deauth" in line:
                 self.stop_ap()  # at once: free the channel for whatever the station joins next
                 self.publish("waiting", "Waiting for Wi-Fi to connect")
+            elif "connected" in line:
+                self.retry("the station connected")
             self.tick()
 
 

@@ -78,8 +78,29 @@ radios_back() {
   rm -rf $state
 }
 
+# TEMPORARY (wifi-region analysis, remove with the region log): the Wi-Fi region, global and per
+# phy, before sleep and after resume, one line each in /var/lib/mars/wifi-region.log
+log_region() {
+  log=/var/lib/mars/wifi-region.log
+  mkdir -p /var/lib/mars
+  line="$(date '+%F %T') $1 $(iw reg get 2>/dev/null | awk '
+    $1 == "global" { who = "global" } $1 ~ /^phy#/ { who = "phy" substr($1, 5) }
+    $1 == "country" && who { c = $2; sub(":", "", c); printf "%s%s=%s", sep, who, c; sep = " "; who = "" }')"
+  echo "$line" >> $log
+  if [ "$(wc -l < $log)" -gt 500 ]; then
+    tail -n 500 $log > $log.new && mv $log.new $log
+  fi
+  chmod 644 $log
+}
+
+# After a resume the direct Wi-Fi group and the hotspot try again (SIGUSR1 to the script itself,
+# not to hostapd and dnsmasq in the unit's group; units that aren't running are skipped)
+nudge_wifi() {
+  systemctl kill --kill-whom=main --signal=SIGUSR1 'mars-link-group@*.service' 'mars-hotspot@*.service' >/dev/null 2>&1
+}
+
 case $1 in
-  pre) log_sleep "$@"; radios_off ;;
-  post) radios_back; log_sleep "$@" ;;
+  pre) log_region "$1"; log_sleep "$@"; radios_off ;;
+  post) radios_back; log_sleep "$@"; log_region "$1"; nudge_wifi ;;
 esac
 exit 0
