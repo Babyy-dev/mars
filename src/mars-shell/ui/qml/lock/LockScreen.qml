@@ -273,6 +273,14 @@ QtObject {
         onObjectRemoved: (index, object) => lock.surfaces = Array.from(lock.surfaces).filter(s => s !== object)
     }
 
+    property Instantiator bareCovers: Instantiator {
+        model: Shell.bareOutputs
+        delegate: LockSurface {
+            required property string modelData
+            output: modelData
+        }
+    }
+
     property Instantiator veils: Instantiator {
         model: Shell.outputs
         delegate: LayerSurface {

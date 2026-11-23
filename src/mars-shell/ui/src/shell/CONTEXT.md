@@ -20,6 +20,18 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   frame (the overview's ends when its zoom arrives), and a window deleted there is used after
   free by the sync that follows afterAnimating (two mars-ui crashes, 2026-11-17).
 - A layer surface can't move to another output: a new output means a new window.
+- `Shell.outputs` are the outputs the shell dresses (bar, wallpaper, lock faces, veils);
+  `Shell.bareOutputs` the ones it leaves bare. The live profile leaves headless outputs bare
+  (`hyprctl output create headless NAME`, which other sessions' UI tests make and sometimes leave
+  behind: five of them once cost ~270 MB of CPU and ~300 MB of GPU memory). A headless output is
+  told by its wl_output make and model, which Hyprland 0.57 copies from Aquamarine's output and
+  which its headless backend never sets (`QScreen::manufacturer()` and `model()` both empty);
+  names are the tests' choice and mean nothing. A dev ui dresses every output, and one pinned with
+  `--output` only that one, headless or not, so the test rigs keep working. A bare output still
+  gets a black lock surface while locked: Hyprland sends `locked` only once every output has a
+  lock frame (else after 5 s), and a headless output can be captured. The lists change only when
+  a screen comes or goes, and then a trim follows, since each dressed output's windows and
+  pictures go with it.
 - `configure()` sets every layer-shell property each time: LayerShellQt's defaults (all
   anchors, keyboard on demand, activate on show) are wrong for a shell.
 - `takeKeyboard()` is for a keyboard-on-demand surface that must have the keys now (a reply
@@ -187,3 +199,5 @@ Each reload logs `qml: reloaded after <file>`.
   refused unless `misc:allow_session_lock_restore` is on (hypr's looknfeel.lua); with it, the
   next locker takes over, even from one still alive. A ui that starts while the compositor is
   locked (`session.compositor_locked`) locks at once (qml/lock).
+- By hand, from a tty: `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'` clears the
+  lock-died screen.

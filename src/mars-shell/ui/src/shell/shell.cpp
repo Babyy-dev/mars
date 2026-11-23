@@ -72,6 +72,7 @@ Shell::Shell(QObject *parent) : QObject(parent)
 void Shell::configure(const Options &options)
 {
     m_options = options;
+    screensChanged();
 }
 
 void Shell::log(const QString &message) const
@@ -91,18 +92,18 @@ double Shell::devicePixelRatio(QQuickItem *item) const
     return qGuiApp->devicePixelRatio();
 }
 
-QStringList Shell::outputs() const
+bool Shell::dresses(const QScreen *screen) const
 {
-    QStringList names;
-    for (QScreen *screen : QGuiApplication::screens())
-        if (m_options.output.isEmpty() || screen->name() == m_options.output)
-            names.append(screen->name());
-    return names;
+    if (!m_options.output.isEmpty())
+        return screen->name() == m_options.output;
+    const bool headless = screen->manufacturer().isEmpty() && screen->model().isEmpty();
+    return dev() || !headless;
 }
 
 QString Shell::focusedOutput() const
 {
-    return screenNamed(m_focusedOutput) ? m_focusedOutput : QString();
+    const bool usable = screenNamed(m_focusedOutput) && !m_bareOutputs.contains(m_focusedOutput);
+    return usable ? m_focusedOutput : QString();
 }
 
 QScreen *Shell::screenNamed(const QString &name)
@@ -127,6 +128,17 @@ void Shell::screensChanged()
 {
     for (LayerSurface *surface : std::as_const(m_surfaces))
         surface->screensChanged();
+    QStringList dressed, bare;
+    for (const QScreen *screen : QGuiApplication::screens()) {
+        if (dresses(screen))
+            dressed.append(screen->name());
+        else if (m_options.output.isEmpty())
+            bare.append(screen->name());
+    }
+    if (dressed == m_outputs && bare == m_bareOutputs)
+        return;
+    m_outputs = dressed;
+    m_bareOutputs = bare;
     Q_EMIT outputsChanged();
     scheduleTrim();
 }
