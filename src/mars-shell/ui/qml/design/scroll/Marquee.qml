@@ -99,9 +99,8 @@ Item {
         Txt {
             id: label
             x: -marquee.offset
-            width: marquee.scrolls ? implicitWidth : marquee.width
             height: marquee.height
-            elide: marquee.scrolls ? Text.ElideNone : Text.ElideRight
+            visible: marquee.scrolls
             text: marquee.text
             color: marquee.color
         }
@@ -113,5 +112,15 @@ Item {
             color: marquee.color
             font: label.font
         }
+    }
+
+    Txt {
+        width: marquee.width
+        height: marquee.height
+        visible: !marquee.scrolls
+        elide: Text.ElideRight
+        text: marquee.text
+        color: marquee.color
+        font: label.font
     }
 }
