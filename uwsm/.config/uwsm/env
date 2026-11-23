@@ -24,4 +24,15 @@ export OZONE_PLATFORM=wayland
 export GTK_USE_PORTAL=1
 export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 
+# Rust builds: sccache keeps compiled crates in one cache every build folder shares, so a
+# new folder doesn't compile every dependency again; mold links faster than the default.
+# Empty until installed (packages.txt), and cargo then runs without them.
+export RUSTC_WRAPPER=$(command -v sccache)
+export SCCACHE_CACHE_SIZE=40G
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=$(command -v mold >/dev/null && echo "-C link-arg=-fuse-ld=mold")
+# C++ builds (mars-ui): ccache hits across build folders, which agents make one each of
+export CCACHE_BASEDIR=$HOME
+export CCACHE_NOHASHDIR=1
+export CCACHE_MAXSIZE=20G
+
 # todo mise
