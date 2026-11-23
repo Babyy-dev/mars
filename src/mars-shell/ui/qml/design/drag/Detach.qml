@@ -42,15 +42,16 @@ QtObject {
     }
 
     function end(): void {
-        if (dragging && floating) {
-            presence.x = Math.round(presence.x + presence.shift.x)
-            bottomMargin = Math.round(bottomMargin - presence.shift.y)
-            presence.shift = Qt.point(0, 0)
-            popover.layer = LayerSurface.Top
-            relayout()
-        }
+        const dropped = dragging && floating
         dragging = false
         pressed = false
+        if (!dropped)
+            return
+        presence.x = Math.round(presence.x + presence.shift.x)
+        bottomMargin = Math.round(bottomMargin - presence.shift.y)
+        presence.shift = Qt.point(0, 0)
+        popover.layer = LayerSurface.Top
+        relayout()
     }
 
     function clamp(left: real, fromBottom: real, dx: real, dy: real): point {
