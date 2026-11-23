@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -22,6 +23,8 @@ pub struct Saved {
     pub owners: BTreeMap<String, String>,
     #[serde(default)]
     pub unclaimed: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub sound: BTreeSet<String>,
 }
 
 impl Saved {
@@ -75,6 +78,7 @@ impl Saved {
     pub fn forget(&mut self, device: &str) {
         self.tokens.remove(device);
         self.owners.retain(|_, owner| owner != device);
+        self.sound.remove(device);
     }
 }
 
@@ -139,6 +143,7 @@ mod tests {
         saved
             .owners
             .insert("AA:AA:AA:AA:AA:01".into(), "tab".into());
+        saved.sound.insert("tab".into());
         saved.save(&path).expect("saved");
         assert_eq!(Saved::load(&path), saved);
         saved.forget("tab");

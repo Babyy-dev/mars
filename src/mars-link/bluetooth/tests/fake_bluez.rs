@@ -57,6 +57,8 @@ struct Seen {
     adverts: Vec<Vec<String>>,
     agent: Vec<String>,
     removed: Vec<String>,
+    trusted: Vec<(String, bool)>,
+    hushed: Vec<(String, String)>,
 }
 
 type Shared = Arc<Mutex<Seen>>;
@@ -163,12 +165,32 @@ impl Adapter {
 }
 
 struct Device {
+    path: String,
     address: String,
     connected: bool,
+    trusted: bool,
+    shared: Shared,
 }
 
 #[interface(name = "org.bluez.Device1")]
 impl Device {
+    fn disconnect_profile(&self, uuid: String) {
+        seen(&self.shared).hushed.push((self.path.clone(), uuid));
+    }
+
+    #[zbus(property)]
+    fn trusted(&self) -> bool {
+        self.trusted
+    }
+
+    #[zbus(property)]
+    fn set_trusted(&mut self, trusted: bool) {
+        self.trusted = trusted;
+        seen(&self.shared)
+            .trusted
+            .push((self.path.clone(), trusted));
+    }
+
     #[zbus(property)]
     fn address(&self) -> String {
         self.address.clone()
@@ -182,6 +204,16 @@ impl Device {
     #[zbus(property)]
     fn bonded(&self) -> bool {
         true
+    }
+}
+
+struct Transport;
+
+#[interface(name = "org.bluez.MediaTransport1")]
+impl Transport {
+    #[zbus(property)]
+    fn state(&self) -> String {
+        "active".into()
     }
 }
 
@@ -233,16 +265,22 @@ async fn fake_bluez(address: &str, shared: &Shared) -> Connection {
         .serve_at(
             TAB,
             Device {
+                path: TAB.into(),
                 address: "AA:AA:AA:AA:AA:01".into(),
                 connected: true,
+                trusted: true,
+                shared: Arc::clone(shared),
             },
         )
         .expect("served")
         .serve_at(
             STRANGER,
             Device {
+                path: STRANGER.into(),
                 address: "AA:AA:AA:AA:AA:02".into(),
                 connected: true,
+                trusted: true,
+                shared: Arc::clone(shared),
             },
         )
         .expect("served")
@@ -446,6 +484,51 @@ async fn claim_the_tab(rig: &mut Rig) {
     );
 }
 
+fn last_trust(rig: &Rig) -> Option<bool> {
+    let seen = seen(&rig.shared);
+    assert!(seen.trusted.iter().all(|(path, _)| path == TAB));
+    seen.trusted.last().map(|(_, trusted)| *trusted)
+}
+
+async fn sound_plays_here_only_when_allowed(rig: &Rig) {
+    until("the claimed tab is untrusted", || {
+        (last_trust(rig) == Some(false)).then_some(())
+    })
+    .await;
+    assert!(!rig.bluetooth.allow_sound("phone", true));
+    assert!(rig.bluetooth.allow_sound("tab", true));
+    assert_eq!(rig.bluetooth.sound(), BTreeSet::from(["tab".to_owned()]));
+    until("the allowed tab is trusted", || {
+        (last_trust(rig) == Some(true)).then_some(())
+    })
+    .await;
+    assert!(rig.bluetooth.allow_sound("tab", false));
+    until("the refused tab is untrusted again", || {
+        (last_trust(rig) == Some(false)).then_some(())
+    })
+    .await;
+    let transport = format!("{TAB}/sep1/fd0");
+    rig.bluez
+        .object_server()
+        .at(transport.as_str(), Transport)
+        .await
+        .expect("served");
+    until("its sound is disconnected", || {
+        let seen = seen(&rig.shared);
+        let a2dp = (
+            TAB.to_owned(),
+            "0000110a-0000-1000-8000-00805f9b34fb".to_owned(),
+        );
+        seen.hushed.contains(&a2dp).then_some(())
+    })
+    .await;
+    rig.bluez
+        .object_server()
+        .remove::<Transport, _>(transport.as_str())
+        .await
+        .expect("removed");
+}
+
 fn mouse_move() -> Report {
     Report::Mouse(MouseReport {
         dx: 5,
@@ -548,6 +631,7 @@ async fn the_agent_confirms_only_the_asked_pairing(rig: &Rig) {
 async fn bluetooth_reports_reach_only_the_device_that_subscribed_and_claimed() {
     let mut rig = rig().await;
     claim_the_tab(&mut rig).await;
+    sound_plays_here_only_when_allowed(&rig).await;
     reports_go_to_its_sockets_until_one_hangs_up(&rig).await;
     a_remembered_mouse_is_reached_by_broadcast(&rig).await;
 

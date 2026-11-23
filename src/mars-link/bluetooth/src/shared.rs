@@ -34,6 +34,7 @@ pub(crate) struct DeviceSeen {
     pub(crate) address: String,
     pub(crate) connected: bool,
     pub(crate) bonded: bool,
+    pub(crate) trusted: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,6 +56,7 @@ pub(crate) struct Hub {
     pub(crate) adapter: Option<AdapterSeen>,
     pub(crate) registered: bool,
     pub(crate) greeted: BTreeSet<String>,
+    pub(crate) sounding: BTreeSet<String>,
 }
 
 impl Hub {
@@ -78,7 +80,28 @@ impl Hub {
         self.devices.insert(path.to_owned(), seen);
     }
 
+    pub(crate) fn device_of(&self, object: &str) -> Option<String> {
+        self.devices
+            .keys()
+            .find(|path| {
+                object
+                    .strip_prefix(path.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+            .cloned()
+    }
+
+    pub(crate) fn sound_allowed(&self, path: &str) -> bool {
+        self.devices
+            .get(path)
+            .and_then(|device| self.routes.owners().get(&device.address))
+            .is_none_or(|owner| self.saved.sound.contains(owner))
+    }
+
     pub(crate) fn device_gone(&mut self, path: &str) -> bool {
+        let prefix = format!("{path}/");
+        self.sounding
+            .retain(|transport| !transport.starts_with(&prefix));
         if let Some(device) = self.devices.remove(path) {
             self.routes.gone(&device.address);
             self.sockets
@@ -115,6 +138,7 @@ impl Hub {
         self.adapter = None;
         self.registered = false;
         self.greeted.clear();
+        self.sounding.clear();
     }
 }
 

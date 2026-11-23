@@ -9,6 +9,7 @@ use mars_link_bluetooth::Bluetooth;
 use mars_link_bluetooth::Options;
 use mars_link_bluetooth::Outgoing;
 use mars_link_bluetooth::Port;
+use mars_link_core::DeviceView;
 use mars_link_core::NodeHandle;
 use mars_link_pointer::report::Report;
 use mars_link_proto::PublicKey;
@@ -100,6 +101,14 @@ impl BluetoothRoute {
         self.bluetooth.paired().contains(device)
     }
 
+    pub(crate) fn sound(&self) -> BTreeSet<String> {
+        self.bluetooth.sound()
+    }
+
+    pub(crate) fn allow_sound(&self, device: &str, on: bool) -> bool {
+        self.bluetooth.allow_sound(device, on)
+    }
+
     pub(crate) fn on_linked(&self, peer: PublicKey) {
         self.hello(peer, false);
     }
@@ -160,7 +169,7 @@ async fn follow_reach(route: BluetoothRoute, bus: Connection, universal: Option<
         };
         let linked: BTreeSet<String> = devices
             .into_iter()
-            .filter(|device| device.via.is_some())
+            .filter(DeviceView::is_linked)
             .map(|device| device.key)
             .collect();
         route.bluetooth.linked(linked);

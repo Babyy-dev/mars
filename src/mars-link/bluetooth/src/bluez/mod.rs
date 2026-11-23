@@ -19,6 +19,17 @@ pub(crate) const DEVICE: &str = "org.bluez.Device1";
 pub(crate) const GATT_MANAGER: &str = "org.bluez.GattManager1";
 pub const ADVERTISING: &str = "org.bluez.LEAdvertisingManager1";
 pub(crate) const AGENT_MANAGER: &str = "org.bluez.AgentManager1";
+pub(crate) const TRANSPORT: &str = "org.bluez.MediaTransport1";
+pub(crate) const SOUND_PROFILES: &[&str] = &[
+    "0000110a-0000-1000-8000-00805f9b34fb",
+    "0000110b-0000-1000-8000-00805f9b34fb",
+    "0000110c-0000-1000-8000-00805f9b34fb",
+    "0000110e-0000-1000-8000-00805f9b34fb",
+    "00001108-0000-1000-8000-00805f9b34fb",
+    "00001112-0000-1000-8000-00805f9b34fb",
+    "0000111e-0000-1000-8000-00805f9b34fb",
+    "0000111f-0000-1000-8000-00805f9b34fb",
+];
 pub(crate) const APP_PATH: &str = "/org/mars/Link/hid";
 pub(crate) const ADVERT_PATH: &str = "/org/mars/Link/hid_advert";
 pub(crate) const AGENT_PATH: &str = "/org/mars/Link/bluetooth_agent";
@@ -108,7 +119,18 @@ pub(crate) fn device_seen(properties: &Properties, known: Option<&DeviceSeen>) -
     if let Some(bonded) = flag(properties, "Bonded").or_else(|| flag(properties, "Paired")) {
         seen.bonded = bonded;
     }
+    if let Some(trusted) = flag(properties, "Trusted") {
+        seen.trusted = trusted;
+    }
     seen
+}
+
+pub(crate) fn transports_of(objects: &Objects) -> Vec<String> {
+    objects
+        .iter()
+        .filter(|(_, interfaces)| interfaces.contains_key(TRANSPORT))
+        .map(|(path, _)| path.to_string())
+        .collect()
 }
 
 pub(crate) fn devices_of(objects: &Objects) -> Vec<(String, DeviceSeen)> {

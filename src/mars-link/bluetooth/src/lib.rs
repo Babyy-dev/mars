@@ -88,6 +88,33 @@ impl Bluetooth {
             .collect()
     }
 
+    #[must_use]
+    pub fn sound(&self) -> BTreeSet<String> {
+        self.shared.hub().saved.sound.clone()
+    }
+
+    #[must_use]
+    pub fn allow_sound(&self, device: &str, on: bool) -> bool {
+        let mut hub = self.shared.hub();
+        if !hub.routes.owners().values().any(|owner| owner == device) {
+            return false;
+        }
+        let changed = if on {
+            hub.saved.sound.insert(device.to_owned())
+        } else {
+            hub.saved.sound.remove(device)
+        };
+        if changed {
+            log::info!(
+                "{device}'s sound over Bluetooth is {}",
+                if on { "allowed" } else { "refused" }
+            );
+            self.shared.save(&mut hub);
+        }
+        self.shared.changed(&hub);
+        true
+    }
+
     pub fn linked(&self, devices: BTreeSet<String>) {
         let unseen: Vec<String> = {
             let mut hub = self.shared.hub();

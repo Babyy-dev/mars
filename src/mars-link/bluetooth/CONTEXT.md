@@ -6,8 +6,7 @@ route the pointer takes onto a device when no cable is plugged in. The daemon (`
 (`../daemon/src/universal/CONTEXT.md`). Android needs no app for the HID part; the mars-link app
 only bonds, claims, and tells what it sees.
 
-Lessons from the trials (PLAN.plan.md, "Laptop as a Bluetooth LE keyboard and mouse" and the
-edge-crossing runs) that bind this code:
+Lessons from the Bluetooth LE keyboard-and-mouse and edge-crossing trials that bind this code:
 
 - The GATT database is registered once per bluetoothd and stays identical, handles included:
   re-registering a changed database under a bonded tablet hung it at "Connecting…" and pairing
@@ -43,7 +42,8 @@ edge-crossing runs) that bind this code:
   claimed address is bonded here unless its last `mars.bluetooth.state` said `bonded: false`
   (it lost its side of the bond).
 - `state.rs`: `bluetooth.json` in the daemon's state folder (0600): a random 16-byte token per
-  device key, the owners, and the bonds waiting for a claim (BlueZ path → wall-clock deadline),
+  device key, the owners, `sound` (the device keys allowed to play their sound here, below),
+  and the bonds waiting for a claim (BlueZ path → wall-clock deadline),
   so a restart (of the daemon or bluetoothd) still removes a bond that never claimed; at start
   each gets what is left of its wait, at most 2 minutes. An entry goes when its bond claims,
   is removed, or disappears. Written through a rename.
@@ -71,6 +71,24 @@ edge-crossing runs) that bind this code:
   device's socket with `MSG_DONTWAIT`, or as a broadcast (the characteristic's `Value`
   changes, BlueZ notifies every subscriber), or nowhere (false: the crossing hands back).
   `here(device, bool)` sends `mars.pointer.here`.
+
+## A device's own sound stays on the device
+
+Android pairing over LE derives a classic bond as well (the tablet's bond is `LE` and `BREDR`
+both), and with it the phone sees the laptop's A2DP sink and HFP roles (PipeWire's) and sends
+its media and calls here, as to a speaker. Refused by default, allowed per device:
+
+- A bonded device that owns an address is kept `Trusted` = allowed (`Bluetooth::allow_sound`,
+  saved in `sound`). Untrusted, BlueZ asks the default agent before any incoming profile
+  connection, and there is none outside a pairing window (ours and the shell's refuse service
+  authorisation), so A2DP, AVRCP and HFP from it are turned away. The LE HID route needs no
+  authorisation. The shell's Bluetooth panel trusts what it pairs; that is how an earlier
+  classic-only bond of the S26 played its sound here.
+- A safety net for connections the laptop starts (the shell's Connect, WirePlumber): a
+  `MediaTransport1` object under such a device makes the loop call `DisconnectProfile` for every
+  audio profile (A2DP, AVRCP, HSP, HFP). Each trust change and disconnect is tried at most
+  once per 5 s while it is still wanted.
+- Devices nobody claimed (headphones, anything paired by hand) are never touched.
 
 ## Why broadcasts exist at all
 
@@ -136,5 +154,7 @@ registered objects and handles, a wrong claim refused and the right one accepted
 reaching only the sockets of the device that subscribed, a hung-up keyboard making it
 unreachable, a reconnect reaching the remembered mouse by broadcast, `mars.pointer.here` going
 out, the agent registered with the window, refusing a stranger's call, a wrong passkey and a
-second confirmation, and a forgotten device's bond removed. Nothing touches the real bluetoothd.
+second confirmation, a claimed device untrusted until its sound is allowed (the stranger never
+touched) and its audio profiles disconnected when a transport appears while refused, and a
+forgotten device's bond removed. Nothing touches the real bluetoothd.
 Addresses are logged only at debug.
