@@ -22,6 +22,10 @@ mars/.local/share/mars/plugins/mars-press.so
 src/mars-drag/mars-drag.so
 mars/.local/share/mars/plugins/mars-drag.so
 
+# built by src/mars-swipe/Makefile
+src/mars-swipe/mars-swipe.so
+mars/.local/share/mars/plugins/mars-swipe.so
+
 # built by setup.sh (make -C src/mars-overview/capture)
 src/mars-overview/capture/build/
 
