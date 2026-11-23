@@ -134,7 +134,7 @@ Facts the code can't show:
   two events, so the page names them (`typingEvents`).
 - Keys and Clicks never follow the theme, so they offer no "Default"; their "None" is the unset pick.
 - "Default" names and plays what following the theme gives, from `sounds.defaults`
-  (SOUNDS.plan.md, "UI asks of core"); without it, that choice has no name and no play button.
+  (INTERFACE.md 3.1c); without it, that choice has no name and no play button.
 - One preview is followed at a time (`previewing`, event and id): every play button for that sound
   spins until core answers, and a newer preview takes over (core plays only the latest).
 - The system sounds' two volumes (Notifications, System) live in the Sound panel, not here.

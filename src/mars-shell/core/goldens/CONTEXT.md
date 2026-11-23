@@ -67,7 +67,9 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   calendar's Google link (`GOOGLE_SETTINGS`, read from calendar/panel.py's source because that
   file imports GTK at the top), the bar's CPU click (btop in `$TERMINAL`, set and unset), a
   link, a desktop entry and an action of one, a plain command; each with uwsm-app installed and
-  without. Plus what `host.main()` takes out of the environment, read from host.py's source
+  without. core starts apps in its own scopes now, so tests compare only the uwsm-app cases: the
+  command after `uwsm-app --` is what core runs, in a scope. Plus what `host.main()` takes out
+  of the environment, read from host.py's source
   (running it would start GTK).
 - `record.jsonl`: the bar's Recording source reading pid and start files written to a temp
   dir, GLib's timers replaced by a recorder and `time.time()` frozen; the bar's pill shows the

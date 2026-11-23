@@ -17,7 +17,7 @@ Checked against source or system tonight:
 - Installed: hyprland 0.57.2, pipewire 1.6.11, wireplumber 0.5.19 (`Wp-0.5` typelib), iwd 3.12,
   bluez 5.88, qt6-base 6.12. Tools: `nc` (OpenBSD, has `-U`), `jq`, `dbus-daemon`,
   `varlinkctl`. Not installed: `socat`, `python-dbusmock`.
-- `mars-idle-sleep` checks the host is alive through `$XDG_RUNTIME_DIR/mars-shell.pid`.
+- `mars-idle-sleep` checks the host is alive through `$XDG_RUNTIME_DIR/mars-core.pid` (or the legacy shell's `mars-shell.pid`).
 
 ### Changes after building (2026-11-15, P2b)
 
@@ -648,7 +648,7 @@ A notification arrives (`notify-send` -> core's D-Bus server):
 <- {"t":"list","topic":"notify.list","seq":40,"ops":[{"op":"insert","at":0,"rows":[{"id":"7",
     "app":"Firefox","group":"firefox","icons":["firefox"],"picture":"/run/user/1000/mars/notify/7-1.png",
     "summary":"…","body":"…","actions":[["reply","Reply"]],"default":true,"urgency":1,
-    "code":null,"time":"now","ts":1763100000000}]}]}
+    "code":null,"ts":1763100000000}]}]}
 <- {"t":"list","topic":"notify.toasts","seq":9,"ops":[{"op":"insert","at":0,"rows":[{"id":"7"}]}]}
 (6 s later, core: toast expires) <- remove from notify.toasts
 -> {"t":"cmd","id":"c3","do":"notify.invoke","args":{"id":"7","key":"default","token":"<xdg-activation token>"}}
@@ -670,10 +670,11 @@ surface is in `ui.shown`. Files keep today's paths and formats unless a row says
 A module that names no root need uses none beyond what the user already has (`wheel` for iwd,
 BlueZ and the polkit rules; `input` for `/dev/input`; logind's session rights for brightness).
 
-Strings: core makes every user-facing string that depends on system data or on the clock (subtitles,
-error lines, "5m ago", "Joining NAME…", ETA). Clock-dependent strings are refreshed only while a
-surface showing them is shown, at today's cadence (1 s, 30 s, 60 s). The ui formats only the bar's
-clock and the numbers it draws while the user drags (seek times, percentages).
+Strings: core makes every user-facing string that depends on system data (subtitles, error
+lines, "Joining NAME…", ETA). Core never words an age: it publishes `ts` (ms since the epoch) and
+the ui words it with `Format.ago`, which a minute tick keeps fresh. The same goes for byte sizes
+and m:ss clocks that only the ui shows: core publishes the number, `Format.bytes` / `Format.clock`
+word it. The ui also formats the bar's clock and the numbers it draws while the user drags.
 
 Icons: core sends freedesktop icon names, or an ordered `icons: [s]` list of candidates, or an
 absolute path. The ui picks the first its icon theme has (today's `has_icon` / `find_icon` chain).
@@ -1448,8 +1449,10 @@ placeholder. Nothing runs while the list is empty.
 ### 3.2 `hypr`
 - Owns: Hyprland `.socket.sock` requests and `.socket2.sock` events (several readers are allowed,
   so a dev core can read beside the live shell).
-- Lists `hypr.monitors {id: connector, focused: b, x, y, width, height: i, scale: f,
-  active_ws: i}`, `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
+- Lists `hypr.monitors {id: connector, focused: b, x, y, width, height: i, transform: i,
+  scale: f, logical_width, logical_height: i, active_ws: i}` (`width`/`height` are Hyprland's
+  pixel mode; `logical_*` are the size in layout pixels, rotated and scaled, rounded as Hyprland
+  does), `hypr.workspaces {id: s(num), num: i, name: s, monitor: s, windows: i}` (special
   workspaces without an id skipped), `hypr.clients` (subscribed only while needed: launcher, claude
   jump) `{id: address, class, initial_class, title, pid: i, workspace: s, focus_history: i,
   fullscreen: i, mapped: b}`. State `hypr.active {window: address?, class, title, fullscreen: i, pid: i?}`.
@@ -1505,8 +1508,7 @@ placeholder. Nothing runs while the list is empty.
   `notifications` is shown, DND keeps all but critical away, opening the center clears toasts.
 - List `notify.list {id, app, group, icons: [s], picture: path?, summary, body (sanitised markup:
   b, i, u, a href kept; img removed; br and newlines to spaces), actions: [[key, label]] (first 3),
-  default: b, urgency: 0|1|2, critical: b, code: s?, resident: b, ts, time: s}`.
-  `time` ("now", "5m ago", "3h ago", "%a %H:%M") refreshed every 30 s while the center is shown.
+  default: b, urgency: 0|1|2, critical: b, code: s?, resident: b, ts}`.
   List `notify.toasts {id}` (ids into `notify.list`, plus transient notes that are not kept:
   those rows carry the full note). State `notify {dnd: b, server: "owned"|"lost"|"starting",
   dnd_from}` (`dnd_from`: the last `notify.dnd`'s `from`, "" for a key or the front door,
@@ -1563,12 +1565,12 @@ placeholder. Nothing runs while the list is empty.
   known: b, open: b, enterprise: b, bars: i, dbm: i?, joining: b, asking: b, error: s?, sub: s?,
   tooltip: s}`, in today's order (known first; strongest first; re-sorted only when the set of
   networks or the set with levels changes; joined one left out). List `wifi.saved` (**As built:**
-  was `wifi.known`) `{id, name, hidden: b, auto: b, sub: s}`. State `wifi.link` (subscribed on the details or main page; core
+  was `wifi.known`) `{id, name, hidden: b, auto: b, sub: s, kind: s, joined_at: ts?}` (`sub` has no age; the ui adds `Format.joined`). State `wifi.link` (subscribed on the details or main page; core
   polls every 2 s / 6 s as today, by the topic argument `wifi.link/details|main`) `{signal, band,
   speed, security, connected_for, ip4, ip6?, router, dns, bssid}` as display strings.
 - Commands: `wifi.power {on}` (Adapter first, then Device), `wifi.scan`, `wifi.join {network}`,
   `wifi.join_hidden {name, password}`, `wifi.disconnect`, `wifi.forget {known}`,
-  `wifi.autojoin {known, on}`, `wifi.wps {on}`, `wifi.signin` (forget the portal result, open
+  `wifi.autojoin {known, on}`, `wifi.wps {on}`, `wifi.signin {token?}` (forget the portal result, open
   `http://neverssl.com`). Error strings and per-row errors for 8 s as `wifi/actions.py:58-64`.
 - Prompts `wifi.passphrase`; wrong password re-asks with "That password didn't work. Try again."
 - Inside core it gives `vpn` the SSID (replacing `gdbus monitor` and `busctl`) and the launcher
@@ -1599,7 +1601,7 @@ placeholder. Nothing runs while the list is empty.
   matrices through `qrencode -t ASCII` (cache of 8).
 - State `hotspot {installed: b, state: "off"|"starting"|"stopping"|"on"|"waiting"|"error",
   subtitle: s, summary: s, error: s?, name, password, vpn: b, approve: b, pending: [{mac, name}],
-  clients: [{mac, name, ip, down, up, sub, tooltip, pass: b}], blocked: [mac], passes: [{id,
+  clients: [{mac, name, ip, down, up (bytes), tooltip, pass: b}], blocked: [mac], passes: [{id,
   password, used: b, device: s?, sub: s}]}`. Polling of clients only while the hotspot page is
   shown (2 s) or the main page (6 s), as today.
 - Commands: `hotspot.power {on}` (8 s "Couldn't start"), `hotspot.set {name?, password?, vpn?,
@@ -1685,7 +1687,7 @@ placeholder. Nothing runs while the list is empty.
   compressor and limiter); top level adds `own_presets`, `preset_order` (built-ins and own, as arranged), `bypassed`.
 - **As built (apps, 2026-11-17):** list `audio.recording` (apps using a mic, rows as
   `audio.streams`); stream rows add `balance` (-1 left .. 1 right) and `target` (the output or mic
-  the app was sent to, else null). Commands `audio.route {node, to?}` (no `to`: follow the
+  the app was sent to, else null) and `serial` (PipeWire's object serial). Commands `audio.route {node, to?}` (no `to`: follow the
   default), `audio.balance {node, balance}`.
 - It replaces `pactl subscribe` + `pactl list sink-inputs` for the media module's hidden sources
   (check parity: "running" from node state vs pulse "not corked").
@@ -1876,7 +1878,7 @@ placeholder. Nothing runs while the list is empty.
 ### 3.17 `record`
 - Owns: `/tmp/wf-recorder.pid` and `.start` (re-read on `send bar recording`, checked with
   `kill(pid, 0)` every 1 s only while recording).
-- State `record {on: b, since: ts?, text: s}` (`m:ss`, 1 s while on). **As built:** + `beat: b`
+- State `record {on: b, since: ts?, seconds: n}` (whole seconds, 1 s while on; the pill words it with Format.clock). **As built:** + `beat: b`
   (the glyph's dim half-second); `since` is float seconds as the pid file has it. Command `record.toggle`
   (runs `mars-toggle-screen-record`). Covers bar recording pill.
 
@@ -2134,7 +2136,7 @@ placeholder. Nothing runs while the list is empty.
     `thumb`, `poster` are the daemon's file paths (photos fetched by themselves by a core that may act).
   - list `inbox.status` (WhatsApp's Status strip, loaded while `messages` is shown): `{id:
     "SERVICE/SENDER", service, sender, me, name, picture, muted, unseen, latest, first_unseen, short,
-    tooltip, posts}`; a post is its message with `ago` and `unseen` (someone else's, not yet looked
+    tooltip, posts}`; a post is its message (`ts` in seconds, worded by the ui) with `unseen` (someone else's, not yet looked
     at: what `inbox.view_status` takes).
   - events `inbox`: `inbox.signal {service, name, args}` for every signal; Open also as `ui.open
     {panel: "inbox", args: [service, chat]}`.
@@ -2157,7 +2159,7 @@ placeholder. Nothing runs while the list is empty.
   bubble.py's words (golden-tested): `rich` (StyledText after the caption rules; inbox/CONTEXT.md),
   `stamp` ("★ edited 14:02", a channel's views first), `ticks` (`sending|sent|delivered|read|
   failed`, yours), `big`, `code`, `who` + `hue` (groups, theirs), `reaction_pills [{emoji, count,
-  mine}]`, `length` (voice, audio), `video_badge`, `moment` + `caption` (photos, videos),
+  mine}]`, `length_seconds` (voice, audio), `video_seconds` + `video_size` (bytes), `doc_size` (bytes), `moment` + `caption` (photos, videos),
   `progress` (an asked fetch: "0%".."100%", the stamp "Fetching…" meanwhile), cards' `wide`,
   `site`, `href`, `doc_kind`, `doc_line`, `contacts [{name, number, chat}]`, `place_line`,
   `map_tiles [{path, x, y}]` (OSM, cached in ~/.cache/mars/maps), a poll's `asks` + `total`, and
@@ -2193,7 +2195,7 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
   address, password}` -> SignIn (acting; `failed` carries the daemon's words; the password never
   reaches the command log). `inbox.chat/SVC/CHAT`'s `chat.kind` is "mail" for a Gmail thread;
   each `type: "msg"` row of its `inbox.thread/SVC/CHAT` also has `mail {subject, from, address,
-  to, cc, when, rich, attachments: [{index, name, size, glyph}], starred, original}`: `to` and
+  to, cc, when, rich, attachments: [{index, name, size (bytes), glyph}], starred, original}`: `to` and
   `cc` one line each of names ("me, Asha Verma, ravi@example.com": the name, else the address,
   "me" for the account's own; "" for none), `when` "18 Nov 2026, 14:02", `rich` Qt RichText (the
   daemon's cleaned html, else the plain text escaped with links and `<br>`), `size` "0.2 MB"
@@ -2250,7 +2252,7 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
   a `parent` (and no `origin`) goes to those replies and to the chat only with `in_chat`; a
   parent's Message updates the head. Deleted, Status, Progress, Activity and Presence go to the
   chat and all its open replies. `inbox.thread` rows: `replies {count, people: [{name,
-  picture}], last ("Last reply 2 h ago", "just now", "yesterday", "on Monday", "on 3 Nov"),
+  picture}], last_at (ms; the ui words "Last reply 2 h ago"),
   unread, following}` (null when the message's `replies` is 0, absent when it has none),
   `in_chat_line` ("replied to a thread: " and the parent's first 60 characters, or "replied to
   a thread" when the parent isn't loaded) on a reply shown in the chat, and `in_chat_rich`, the
