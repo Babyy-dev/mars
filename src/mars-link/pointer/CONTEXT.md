@@ -9,8 +9,12 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
 ## Shape
 
 - `display.rs`: the four numbers the pointer needs: pixels across and down as the screen is
-  turned now, rotation 0/90/180/270, density in dpi. Logical size is `px * 160 / density`, so
-  a turned tablet swaps its sides.
+  turned now, rotation 0/90/180/270, density in dpi. Sizes come in two `Units`: `Android`
+  (`px * 160 / density`, rounded, as `Configuration.screenWidthDp`) and `ExtendedOutput`
+  (`px * 120 / scale_steps`, the size of the Hyprland output an extended device gets, whole by
+  construction). A turned tablet swaps its sides. The whole-scale size lost as the general
+  logical size: for some screens the nearest whole scale is far off (a 2176x1812@420 fold is
+  829x690 dp but 1088x906 at scale 2), which would distort the arrangement.
 - `screen.rs`: the whole `mars.display` body (the contract is in the daemon's CONTEXT.md):
   the display plus `xdpi`/`ydpi`, corner radii, cutouts and folds, all in pixels of the
   current rotation. Bad width, height, rotation or density refuse the packet; the shape is
@@ -18,10 +22,10 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
   shorter side, cutouts and folds are clamped to the screen and dropped when empty, a hinge
   given as a zero-width line gets 1 px, an unknown fold orientation is read from its bounds,
   an unknown state is flat. Values are lower-cased, so `VERTICAL` and `HALF_OPENED` (Jetpack's
-  names) read too. `size_mm` and the `logical_*` views are what D-Bus shows.
-- `board.rs`: what the daemon knows per device: its screen, and where the shell placed it
-  (`Rect` in the compositor's logical layout, the whole set replaced on each placement).
-  `rows` lists linked devices that told their display, with the route input takes. A device
+  names) read too. `size_mm` and the `*_in(PointScale)` views are what D-Bus shows.
+- `board.rs`: where the shell placed each device (`Rect` in the compositor's logical layout,
+  the whole set replaced on each placement) and which are displaying. Screens live in the
+  daemon's registry, not here. A device
   used as a screen (`set_displaying`, `../display`) keeps its place but has no
   `pointer_place`: the pointer reaches it as a real output, so no barrier goes on its edges.
 - `edges.rs`: a placed device touches one or more screens (InputCapture zones). Hyprland
@@ -101,6 +105,17 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
   link, a stopped route or a failed send; the compositor ending the capture included).
 - Scroll: continuous scroll at 15 px per wheel step, discrete at 120 per step, summed; the
   driver passes one or the other for a frame, never both.
+
+## Not carried (later)
+
+- Touchpad gestures don't cross: InputCapture/libei carries motion, buttons, scroll and keys
+  only, and the device sees a mouse. Route: a HID multi-touch digitizer fed from the
+  touchpad's raw evdev contacts while captured (needs a udev read rule); check Hyprland's
+  gesture handling during a capture first.
+- Reverse direction (device keyboard/touchpad driving the laptop): an accessibility service
+  can filter hardware keys and, from API 34, observe mouse motion; the laptop injects through
+  a virtual pointer/keyboard.
+- Not done: dragging a held button across an edge, media keys (Consumer page HID).
 
 ## Tests
 

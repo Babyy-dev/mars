@@ -554,6 +554,13 @@ impl Open {
                 }
             });
         }
+        if current
+            && self.activations.deactivated(Some(activation))
+            && self.pending
+            && !self.rearm.waiting()
+        {
+            self.apply(capture).await?;
+        }
         Ok(())
     }
 
@@ -655,6 +662,19 @@ mod tests {
         assert!(activations.activated(Some(20)));
         assert!(activations.disabled());
         assert!(!activations.captured());
+    }
+
+    #[test]
+    fn our_release_ends_the_activation_without_a_deactivated_signal() {
+        let mut activations = Activations::default();
+        assert!(activations.activated(Some(15)));
+        let (released, current) = activations.release_id();
+        assert!(current);
+        assert!(activations.deactivated(Some(released)));
+        assert!(!activations.captured());
+        assert!(!activations.deactivated(Some(15)));
+        assert!(!activations.activated(Some(15)));
+        assert!(activations.activated(Some(20)));
     }
 
     #[test]

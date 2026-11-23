@@ -19,7 +19,14 @@ hear back through `Notice`s.
   commands. Handshake crypto runs inside the hub (a few Curve25519 operations); socket waits
   never do.
 - `carrier.rs`: a link runs over any byte stream (`Carrier`, a boxed `AsyncRead + AsyncWrite`):
-  TCP, or a USB cable the caller opened. `Via` is which kind (`Network` or `Cable`).
+  TCP, or a USB cable the caller opened. `Via` is which kind (`Network` or `Cable`), used to
+  pick lanes and links. `LinkKind` is what callers show: `Cable`, `Wifi` or `WifiDirect`
+  (`as_str`: "cable", "wifi", "wifi_direct"; `via()` maps it back). A network link records its
+  own end's address when it comes up and, from that, the local interface it runs over
+  (`networks::interface_of`). It is `WifiDirect` when that interface is the one the caller
+  named with `NodeHandle::set_direct_group_interface` (the laptop's daemon names `ap0` while
+  its group runs; nothing on a device does, so a device always says `Wifi`). Never decided
+  from an address range: the hotspot and setup network share the group's subnet.
 - `link_task.rs` carries one link: a reader and a writer around the session's opener and sealer,
   run side by side (a writer stuck on a full socket never stops the reading, so two transfers
   in opposite directions can't deadlock), flushing after each message (a USB writer only sends
@@ -52,7 +59,7 @@ hear back through `Notice`s.
   waits on the caller, and once the caller drops `Notices` everything is let go as before. `DevicesChanged` right after a waiting `DevicesChanged` is folded into
   it (the caller reads the state when it handles one), and a `PairingCodeChanged` right after a
   waiting one replaces its code; nothing else folds, and order is kept.
-- That back-pressure only holds for short stalls. A caller stuck for more than 20 s leaves the
+- That back-pressure only holds for short stalls. A caller stuck for more than 40 s leaves the
   peer facing a zero window, and the peer's `TCP_USER_TIMEOUT` (`connections.rs`) aborts the
   link; the message a reader held and its unread bytes go with it. "Never dropped" is about the
   queue, not about a stalled daemon.
@@ -60,12 +67,15 @@ hear back through `Notice`s.
   with readers parked on a full queue, two opposite transfers would then deadlock across the two
   machines. Use `node.send` (`try_send`) there and reserve lane room in a task of its own, as
   `files` does.
-- `DeviceView` (serde, camelCase): `key`, `name`, `via` (none when unlinked), `address`,
-  `presence` (the device's Bluetooth marker, see below), `directGroup` (on a device: its
-  laptop's group, from the pairing code).
+- `DeviceView`: `key`, `name`, `link` (`Option<LinkKind>`, none when unlinked; `is_linked()`,
+  `via()`), `address`, `presence` (the device's Bluetooth marker, see below), `direct_group` (on
+  a device: its laptop's group, from the pairing code). Its JSON (camelCase, read by the app)
+  keeps `via` (null, "network" or "cable") and has no `link`. `NodeHandle::device(key)` is the
+  one lookup of a single device; `devices()` lists them all.
 - State lives in the folder the caller gives, mode 0700: `identity` (the 32-byte private key)
   and `pairs.json` (each device's key, name, pair secret, last accepted handshake time, last
-  address, and on a device the laptop's direct group). Both are written with
+  address, and on a device the laptop's direct group), and `networks.json` (other subnets, see
+  "Other subnets" below). All are written with
   `write_private_atomic` (exported for the daemon too): 0600 into `NAME.new`, fsync, rename.
   `lock(&mutex)` (exported) takes a std mutex and uses a poisoned one as is.
 
@@ -74,7 +84,8 @@ hear back through `Notice`s.
 - Networks: every up, non-loopback interface with a private IPv4 address. The broadcast address
   is computed from the netmask: the hotspot's `ap0` reports its own address as broadcast. The
   core never watches for changes itself: callers call `networks_changed` (the daemon from
-  rtnetlink, the app from Android's network callbacks, since apps can't bind netlink).
+  rtnetlink) or `networks_changed_in(place)` (the app from Android's network callbacks, since
+  apps can't bind netlink, naming the Wi-Fi network it is on: see "Other subnets").
 - Joining a network restarts announcing: a beacon per pair without a network link to each
   network's broadcast address and the pair's last address, at that pair's beacon port, every 2 s
   doubling to 5 min, stopping once every pair has one (a cabled device still gets a network link,
@@ -82,18 +93,63 @@ hear back through `Notice`s.
 - A dead network link is noticed three ways. The stream ends or fails (the other side closed it,
   or its interface went away). A local network disappearing ends every network link to a peer
   inside it at once: the laptop's direct group restarting takes `ap0`'s address away, and
-  nothing else would tell that socket. TCP keepalive (30 s idle, 3 probes 10 s apart) and a
-  20 s limit on unacknowledged data catch the rest; without the limit, a send into a dead link
+  nothing else would tell that socket. TCP keepalive (25 s idle, 3 probes 5 s apart) and a
+  40 s limit on unacknowledged data catch the rest; without the limit, a send into a dead link
   waits out Linux's retransmits (about 15 minutes) and the link looks alive all along.
+  Linux lets that limit end keepalive too: once it has passed, the first unanswered probe ends
+  the link, whatever the probe count. So the three probes must all fit inside it (25 + 2 × 5 <
+  40): with 30 s idle and 20 s, a single lost probe ended a quiet link.
 - Receiving: one UDP socket per beacon port in use (each pair's ports for yesterday, today and
   tomorrow, so a midnight or a clock a little off never misses), redone at each UTC midnight.
-- On a valid beacon the side with the smaller public key dials the address it came from at the
-  port inside it; the other side answers an announce with a unicast answer beacon and waits.
+- Each node has one sending socket (an ephemeral port, also read: answers come back to it) and
+  the listening sockets. `Heard` says which one a datagram came in on.
+- On a valid beacon (`Sight::reaction` in `hub/discovery.rs`):
+  1. Heard on the sending socket: it answers a beacon of ours, so this side dials the address
+     it came from at the link port inside it ("dial toward whoever answered").
+  2. An announce from outside every local network: answered from the socket it was heard on to
+     its source address and port, whatever the keys, and this side waits to be dialed. A
+     stateful router lets that answer back as return traffic; a dial from here would be a new
+     connection the router may block (guest to main).
+  3. Otherwise, as on one network: the side with the smaller public key dials; the other
+     answers an announce with an answer beacon to the sender's beacon port and waits.
   A beacon from a device that is already linked still leads to a dial: it means the device lost
   the link, and the new handshake replaces the stale one.
-- The dialer redials every hour (rekey); a failed redial is retried a minute later.
+- The dialer redials every hour (rekey); a failed redial is retried a minute later. Across a
+  one-way router that is the side that can open connections, so rekeys keep working.
 - Everything listens inside `LINK_PORTS`, which `root/apply.sh` opens in the laptop's ufw to
   private addresses only.
+
+## Other subnets
+
+Broadcasts never cross subnets, so a device on a guest network never hears the laptop on the
+main one. Each side remembers that a subnet exists, never an address (DHCP moves those).
+
+- Telling: a core message `{"networks": {"subnets": ["192.168.2.0/24"]}}` on every link
+  opened and to every linked peer when the local networks change, both directions. It lists the
+  node's own subnets except the direct group's interface, only private IPv4 with a prefix from
+  /22 to /30 (`Subnet::worth_reaching`, `subnets.rs`).
+- Keeping (`KnownSubnets`, `networks.json`, 0600, never sent anywhere): per place, the subnets
+  peers said they were on, each with when it was last told (unix seconds), not counting this
+  node's own subnets; at most 8 per place (the oldest goes); refreshed at most once a day, so a
+  rekey doesn't rewrite the file; dropped after 60 days untold. A corrupt file is logged and
+  started empty.
+- The place (`place.rs`): what the caller named (`networks_changed_in`: the app sends
+  `"<subnet> via <gateway>"` of its Wi-Fi network), else, on Linux, the default route's gateway
+  from `/proc/net/route` and its hardware address from `/proc/net/arp`:
+  `"192.168.1.0/24 02:00:00:00:00:01"`, or `"192.168.1.0/24 via 192.168.1.1"` while the
+  gateway's address isn't resolved. No SSID: the core can't read it, and the gateway's hardware
+  address with the subnet already tells networks apart. No default route: no place, nothing
+  kept or reached.
+- Reaching: each announce round, with any pair unlinked, every host of the place's kept subnets
+  (skipping any overlapping a local network) gets each unlinked pair's sealed announce at that
+  pair's beacon port, from the sending socket, paced over about a second (`BeaconSockets::sweep`;
+  a new round cancels one still going). A /24 is 254 datagrams of ~100 bytes per pair. Same
+  schedule as broadcasts: 2 s doubling to 5 min, restarted on joining a network, a new place or
+  a lost link, stopped when all are linked.
+- Across a router that passes main to guest only: the laptop's announce reaches the device, the
+  device answers back from its listening socket (rule 2 above), the reply passes as return
+  traffic to the laptop's sending socket, and the laptop dials (rule 1). The device's own
+  sweeps into the main subnet are dropped by such a router and cost only those datagrams.
 
 ## Cables
 
@@ -154,7 +210,8 @@ Two halves, one per role; both end in the same `add_pair` (store, beacon ports, 
 
 A message whose first byte is 1 is the core's own (0 is a file chunk, 2 a display frame, 3 an
 audio record, `{` a caller's packet) and
-never reaches the caller: JSON after the byte, today only `{"directGroup": {name, passphrase}}`.
+never reaches the caller: JSON after the byte, `{"directGroup": {name, passphrase}}` or
+`{"networks": {"subnets": [...]}}` (above). One a side doesn't know is logged and dropped.
 A node with a group of its own (a laptop) sends it on every link it opens, as its first message;
 a node without one (a device) stores it on that pair, so a device paired while the code carried
 no group (or an older group) learns it on the next link and `DeviceView.directGroup` follows
@@ -169,7 +226,21 @@ live lane refuses at once, and the writer ends with the link after what was queu
 `notices.rs`: repeats in a row fold and nothing else does, a full queue holds a reader until the
 caller takes one, nothing waits once the caller is gone, a waiting caller hears a later notice. `pairing_window.rs`: the watch stays
 quiet while the device waits and fires when it closes. `private_file.rs`: whole, 0600, nothing
-left beside it.
+left beside it. `subnets.rs`: which subnets are worth reaching, hosts, learning per place,
+the 8-per-place cap, the once-a-day refresh, 60-day expiry, the file's JSON; `store.rs`: kept
+subnets survive a restart in a 0600 file. `place.rs`: the default route with the lowest metric,
+the gateway's hardware address only from a complete entry on its interface. `beacon_sockets.rs`:
+a sweep spreads over about a second (paused clock), and an answer sent from a listening socket
+to the source comes back on the sender's socket. `hub/discovery.rs`: the reaction table (same
+network unchanged, from elsewhere answered back, an answer to one's own beacon dials).
+
+`one_way_tests.rs` stands two nodes in for two subnets behind a router that passes one way only,
+without root: the "main" node has no listening sockets and refuses incoming connections (the
+router dropping guest to main), no local networks and a kept loopback subnet `127.0.0.0/30` for
+its place; the "guest" node's only local network is a made-up `127.0.2.0/24`, so main's beacons
+come from elsewhere. The link comes up only if main sweeps, the guest answers back to the
+source and main dials. Breaking the answer-back rule fails it. The rig (`hub::Rig`, set with
+`Node::rig` before `run`) exists only in test builds.
 
 `tests/two_nodes.rs` runs two nodes in one process: one opens pairing, the other joins from the
 code (and keeps the laptop's group and presence), both see the link come up, and messages go

@@ -13,6 +13,7 @@ use mars_link_proto::answer;
 use super::Hub;
 use super::Notice;
 use crate::carrier::Carrier;
+use crate::carrier::LinkKind;
 use crate::carrier::Route;
 use crate::carrier::Via;
 use crate::connections::Dial;
@@ -91,6 +92,10 @@ impl Hub {
                 last_accepted: pair.last_accepted,
             })
             .collect();
+        #[cfg(test)]
+        if self.rig.deaf {
+            return;
+        }
         let answered = match answer(&self.identity, &known, &message) {
             Ok(answered) => answered,
             Err(error) => {
@@ -103,8 +108,8 @@ impl Hub {
         };
         if let Some(pair) = self.pairs.iter_mut().find(|pair| pair.key == answered.peer) {
             pair.last_accepted = Some(answered.sent_at);
-            if let Route::Network(from) = route {
-                pair.last_address = Some(from.ip());
+            if let Route::Network { peer, .. } = route {
+                pair.last_address = Some(peer.ip());
             }
         }
         self.save_pairs();
@@ -137,7 +142,7 @@ impl Hub {
             }
             return;
         };
-        if let Route::Network(address) = route {
+        if let Route::Network { peer: address, .. } = route {
             self.dialing.remove(&peer);
             pair.last_address = Some(address.ip());
             self.save_pairs();
@@ -175,11 +180,12 @@ impl Hub {
             session: link.session,
             first_record: link.first_record,
         };
-        let before = self.linked_via(link.peer);
+        let before = self.link_kind(link.peer);
         let spawned = Link::spawn(start, self.events.clone(), self.notices.room());
         self.tell_direct_group(&spawned);
+        self.tell_networks(&spawned);
         self.links.insert((link.peer, via), spawned);
-        if self.linked_via(link.peer) != before {
+        if self.link_kind(link.peer) != before {
             self.notify(Notice::DevicesChanged);
         }
     }
@@ -203,6 +209,32 @@ impl Hub {
         [Via::Cable, Via::Network]
             .into_iter()
             .find(|&via| self.links.contains_key(&(peer, via)))
+    }
+
+    pub(super) fn link_kind(&self, peer: PublicKey) -> Option<LinkKind> {
+        let via = self.linked_via(peer)?;
+        if via == Via::Cable {
+            return Some(LinkKind::Cable);
+        }
+        let link = self.links.get(&(peer, via))?;
+        let through_group =
+            link.interface.is_some() && link.interface == self.direct_group_interface;
+        Some(if through_group {
+            LinkKind::WifiDirect
+        } else {
+            LinkKind::Wifi
+        })
+    }
+
+    pub(super) fn set_direct_group_interface(&mut self, interface: Option<String>) {
+        if self.direct_group_interface == interface {
+            return;
+        }
+        self.direct_group_interface = interface;
+        let changed = self.links.keys().any(|&(_, via)| via == Via::Network);
+        if changed {
+            self.notify(Notice::DevicesChanged);
+        }
     }
 
     pub(super) fn has_network_link(&self, peer: PublicKey) -> bool {
@@ -245,7 +277,9 @@ impl Hub {
             .links
             .iter_mut()
             .filter_map(|(&(peer, _), link)| match link.route {
-                Route::Network(address) if link.side == Side::Dialer && link.rekey_at <= now => {
+                Route::Network { peer: address, .. }
+                    if link.side == Side::Dialer && link.rekey_at <= now =>
+                {
                     link.rekey_at = now + REKEY_RETRY;
                     Some((peer, address))
                 }
@@ -272,9 +306,14 @@ impl Hub {
 
 fn runs_through(route: Route, networks: &[LocalNetwork]) -> bool {
     match route {
-        Route::Network(SocketAddr::V4(peer)) => {
-            networks.iter().any(|network| network.contains(*peer.ip()))
+        Route::Network {
+            peer: SocketAddr::V4(peer),
+            ..
+        } => networks.iter().any(|network| network.contains(*peer.ip())),
+        Route::Network {
+            peer: SocketAddr::V6(_),
+            ..
         }
-        Route::Network(SocketAddr::V6(_)) | Route::Cable => false,
+        | Route::Cable => false,
     }
 }

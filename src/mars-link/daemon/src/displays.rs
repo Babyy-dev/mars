@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use std::time::Instant;
 
+use mars_link_core::DeviceView;
 use mars_link_core::Lane;
 use mars_link_core::LaneBusy;
 use mars_link_core::NodeHandle;
@@ -37,6 +38,7 @@ use zbus::zvariant::Type;
 use crate::Radios;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
+use crate::devices::Devices;
 use crate::packet::Packet;
 use crate::pointers::Pointers;
 
@@ -64,10 +66,7 @@ enum Event {
         on: bool,
         reply: oneshot::Sender<Result<(), String>>,
     },
-    Capable {
-        device: String,
-        able: bool,
-    },
+    CapabilitiesTold,
     ScreenTold {
         device: String,
     },
@@ -105,7 +104,12 @@ struct Ack {
 }
 
 impl Displays {
-    pub(crate) fn start(node: NodeHandle, pointers: Pointers, radios: Radios) -> (Self, Pending) {
+    pub(crate) fn start(
+        node: NodeHandle,
+        pointers: Pointers,
+        radios: Radios,
+        devices: &Devices,
+    ) -> (Self, Pending) {
         let enabled = radios.on();
         let (events, heard) = mpsc::unbounded_channel();
         let rows = Arc::new(Mutex::new(Vec::new()));
@@ -124,12 +128,14 @@ impl Displays {
                     events,
                 },
                 sessions: HashMap::new(),
-                able: HashMap::new(),
+                devices: devices.clone(),
                 rows,
                 bus: None,
             },
             heard,
         };
+        let forgetting = displays.clone();
+        devices.on_forget(move |device| forgetting.forget(device));
         (displays, pending)
     }
 
@@ -153,15 +159,8 @@ impl Displays {
         lock(&self.rows).clone()
     }
 
-    pub(crate) fn capabilities(&self, peer: PublicKey, body: &Value) {
-        let able = body
-            .get("incomingCapabilities")
-            .and_then(Value::as_array)
-            .is_some_and(|kinds| kinds.iter().any(|kind| kind == packets::START));
-        self.tell(Event::Capable {
-            device: peer.to_string(),
-            able,
-        });
+    pub(crate) fn capabilities_told(&self) {
+        self.tell(Event::CapabilitiesTold);
     }
 
     pub(crate) fn screen_told(&self, peer: PublicKey) {
@@ -282,7 +281,7 @@ struct Actor {
     hyprland: Hyprland<Hyprctl>,
     streams: LaneStreams,
     sessions: HashMap<String, Session>,
-    able: HashMap<String, bool>,
+    devices: Devices,
     rows: Arc<Mutex<Vec<DisplayRow>>>,
     bus: Option<Connection>,
 }
@@ -331,9 +330,7 @@ impl Actor {
                 let answer = self.set(&device, on, now).await;
                 reply.send(answer).ok();
             }
-            Event::Capable { device, able } => {
-                self.able.insert(device, able);
-            }
+            Event::CapabilitiesTold | Event::ShutDown { .. } => {}
             Event::ScreenTold { device } => self.screen_told(&device, now).await,
             Event::Placed => self.placed(now).await,
             Event::Packet { device, kind, body } => self.packet(&device, &kind, body, now).await,
@@ -361,9 +358,7 @@ impl Actor {
                 if let Some(mut session) = self.sessions.remove(&device) {
                     session.stop(&self.kit(), now).await;
                 }
-                self.able.remove(&device);
             }
-            Event::ShutDown { .. } => {}
         }
     }
 
@@ -381,15 +376,14 @@ impl Actor {
         }
         let linked = self
             .node
-            .devices()
+            .device(device)
             .await
             .map_err(|_| "mars-link is stopping".to_owned())?
-            .into_iter()
-            .any(|view| view.key == device && view.via.is_some());
+            .is_some_and(|view| view.is_linked());
         if !linked {
             return Err(format!("{device} {NOT_LINKED}"));
         }
-        if !self.able.get(device).copied().unwrap_or_default() {
+        if !self.devices.supports(device, packets::START) {
             return Err(format!("{device} {TOO_OLD}"));
         }
         let (Some(display), place) = self.pointers.display_and_place(device) else {
@@ -491,7 +485,7 @@ impl Actor {
         for device in devices {
             let linked = views
                 .iter()
-                .any(|view| view.key == device && view.via.is_some());
+                .any(|view| view.key == device && view.is_linked());
             if linked {
                 self.refresh_lane(&device).await;
             }
@@ -557,7 +551,16 @@ impl Actor {
             .sessions
             .get(device)
             .is_some_and(|session| session.state() != State::Off);
-        self.pointers.set_displaying(device, displaying);
+        if !self.pointers.set_displaying(device, displaying) {
+            return;
+        }
+        let Some(bus) = &self.bus else {
+            return;
+        };
+        let emitter = SignalEmitter::new(bus, OBJECT_PATH).expect("the object path is valid");
+        if let Err(error) = LinkService::pointers_changed(&emitter).await {
+            log::debug!("PointersChanged was not sent: {error}");
+        }
     }
 
     async fn send(&self, device: &str, kind: &str) {
@@ -588,10 +591,10 @@ impl Actor {
         };
         let rows: Vec<DisplayRow> = views
             .into_iter()
-            .filter(|view| view.via.is_some())
+            .filter(DeviceView::is_linked)
             .filter(|view| self.pointers.display_and_place(&view.key).0.is_some())
             .map(|view| {
-                let able = self.able.get(&view.key).copied().unwrap_or_default();
+                let able = self.devices.supports(&view.key, packets::START);
                 let (state, detail) = self
                     .sessions
                     .get(&view.key)

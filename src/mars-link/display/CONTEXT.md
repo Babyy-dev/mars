@@ -148,6 +148,15 @@ commands and by the encoder's output), 50 ms tick.
   would land wherever it is). A stream that ends lets go of a held drag or mouse button there
   (`Gestures::stop`, then a frame).
 
+## Not built / not measured
+
+- Pen pressure, tilt and eraser don't reach the laptop: input is one zwlr_virtual_pointer
+  (a pen presses at once). A uinput pen tablet bound to the output was the planned route.
+- The cursor is drawn into the frames (paint_cursors). Agreed for later: the device draws it
+  from position + shape messages and shows touch/pen locally.
+- Not measured: glass to glass, the tablet's battery per hour while streaming, the picture
+  freeze when the cable is pulled mid-stream (link falls back to Wi-Fi).
+
 ## Live trial tools
 
 `examples/capture_probe.rs OUTPUT WxH DENSITY SECONDS FILE.h264` runs one stream against an

@@ -3,6 +3,7 @@ mod discovery;
 mod joining;
 mod linking;
 mod pairing;
+mod reach;
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -25,7 +26,9 @@ use tokio::time;
 pub use self::joining::JoinFailed;
 use self::joining::Joined;
 use crate::beacon_sockets::BeaconSockets;
+use crate::beacon_sockets::Heard;
 use crate::carrier::Carrier;
+use crate::carrier::LinkKind;
 use crate::carrier::Via;
 use crate::connections::Dialed;
 use crate::connections::Initiation;
@@ -41,14 +44,18 @@ use crate::pairing_window::PairingWindow;
 use crate::store::Group;
 use crate::store::Pair;
 use crate::store::Store;
+use crate::subnets::KnownSubnets;
 
 const IDLE_WAKE: Duration = Duration::from_hours(1);
 
 pub(crate) enum HubEvent {
-    NetworksChanged,
+    NetworksChanged {
+        place: Option<String>,
+    },
     Datagram {
         bytes: Vec<u8>,
         from: SocketAddr,
+        heard: Heard,
     },
     Initiation(Initiation),
     Dialed(Dialed),
@@ -108,6 +115,7 @@ pub(crate) enum Command {
         carrier: Carrier,
         reply: LinkReply,
     },
+    SetDirectGroupInterface(Option<String>),
 }
 
 #[derive(Debug)]
@@ -136,15 +144,51 @@ pub enum PairingUnavailable {
     NoPort(std::io::Error),
 }
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug)]
 pub struct DeviceView {
     pub key: String,
     pub name: String,
-    pub via: Option<Via>,
+    pub link: Option<LinkKind>,
     pub address: String,
     pub presence: String,
     pub direct_group: Option<Group>,
+}
+
+impl DeviceView {
+    #[must_use]
+    pub fn is_linked(&self) -> bool {
+        self.link.is_some()
+    }
+
+    #[must_use]
+    pub fn via(&self) -> Option<Via> {
+        self.link.map(LinkKind::via)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeviceJson<'a> {
+    key: &'a str,
+    name: &'a str,
+    via: Option<Via>,
+    address: &'a str,
+    presence: &'a str,
+    direct_group: Option<&'a Group>,
+}
+
+impl Serialize for DeviceView {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        DeviceJson {
+            key: &self.key,
+            name: &self.name,
+            via: self.via(),
+            address: &self.address,
+            presence: &self.presence,
+            direct_group: self.direct_group.as_ref(),
+        }
+        .serialize(serializer)
+    }
 }
 
 pub(crate) struct HubParts {
@@ -154,6 +198,7 @@ pub(crate) struct HubParts {
     pub(crate) pairs: Vec<Pair>,
     pub(crate) link_port: u16,
     pub(crate) beacon_sockets: BeaconSockets,
+    pub(crate) known_subnets: KnownSubnets,
     pub(crate) direct_group: Option<DirectGroup>,
     pub(crate) notices: NoticeSender,
     pub(crate) events: mpsc::Sender<HubEvent>,
@@ -171,11 +216,24 @@ pub(crate) struct Hub {
     beacon_sockets: BeaconSockets,
     link_port: u16,
     direct_group: Option<DirectGroup>,
+    direct_group_interface: Option<String>,
     networks: Vec<LocalNetwork>,
+    given_place: Option<String>,
+    known_subnets: KnownSubnets,
     announcing: discovery::Announcing,
     pairing: Option<PairingWindow>,
     notices: NoticeSender,
     events: mpsc::Sender<HubEvent>,
+    #[cfg(test)]
+    rig: Rig,
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct Rig {
+    pub(crate) networks: Option<Vec<LocalNetwork>>,
+    pub(crate) place: Option<String>,
+    pub(crate) deaf: bool,
 }
 
 impl Hub {
@@ -192,12 +250,24 @@ impl Hub {
             beacon_sockets: parts.beacon_sockets,
             link_port: parts.link_port,
             direct_group: parts.direct_group,
+            direct_group_interface: None,
             networks: Vec::new(),
+            given_place: None,
+            known_subnets: parts.known_subnets,
             announcing: discovery::Announcing::default(),
             pairing: None,
             notices: parts.notices,
             events: parts.events,
+            #[cfg(test)]
+            rig: Rig::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rig(&mut self, rig: Rig) {
+        self.given_place.clone_from(&rig.place);
+        self.rig = rig;
+        self.announcing.restart();
     }
 
     pub(crate) async fn run(mut self, mut events: mpsc::Receiver<HubEvent>) {
@@ -217,11 +287,15 @@ impl Hub {
 
     fn handle(&mut self, event: HubEvent) {
         match event {
-            HubEvent::NetworksChanged => {
+            HubEvent::NetworksChanged { place } => {
+                if place != self.given_place {
+                    self.given_place = place;
+                    self.announcing.restart();
+                }
                 self.refresh_networks();
                 self.refresh_pairing_code();
             }
-            HubEvent::Datagram { bytes, from } => self.on_datagram(&bytes, from),
+            HubEvent::Datagram { bytes, from, heard } => self.on_datagram(&bytes, from, heard),
             HubEvent::Initiation(initiation) => self.on_initiation(initiation),
             HubEvent::Dialed(dialed) => self.on_dialed(dialed),
             HubEvent::DialFailed { peer, via } => {
@@ -285,6 +359,9 @@ impl Hub {
                 carrier,
                 reply,
             } => self.open_cable(peer, carrier, reply),
+            Command::SetDirectGroupInterface(interface) => {
+                self.set_direct_group_interface(interface);
+            }
         }
     }
 
@@ -318,7 +395,7 @@ impl Hub {
         DeviceView {
             key: pair.key.to_string(),
             name: pair.name.clone(),
-            via: self.linked_via(pair.key),
+            link: self.link_kind(pair.key),
             address: pair
                 .last_address
                 .map(|address| address.to_string())
@@ -340,5 +417,37 @@ impl Hub {
 
     fn notify(&self, notice: Notice) {
         self.notices.send(notice);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(link: Option<LinkKind>) -> DeviceView {
+        DeviceView {
+            key: "key".to_owned(),
+            name: "Tab".to_owned(),
+            link,
+            address: String::new(),
+            presence: String::new(),
+            direct_group: None,
+        }
+    }
+
+    #[test]
+    fn the_app_still_reads_the_transport_as_via() {
+        let direct = serde_json::to_value(view(Some(LinkKind::WifiDirect))).unwrap();
+        assert_eq!(direct["via"], "network");
+        assert!(direct.get("link").is_none());
+        let cable = serde_json::to_value(view(Some(LinkKind::Cable))).unwrap();
+        assert_eq!(cable["via"], "cable");
+        assert!(serde_json::to_value(view(None)).unwrap()["via"].is_null());
+    }
+
+    #[test]
+    fn a_device_is_linked_whatever_the_kind() {
+        assert!(view(Some(LinkKind::Wifi)).is_linked());
+        assert!(!view(None).is_linked());
     }
 }

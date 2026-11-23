@@ -1,11 +1,9 @@
 use mars_link_pointer::Display;
+use mars_link_pointer::display::SCALE_STEPS_PER_UNIT;
 
 pub const REFRESH_HZ: u32 = 60;
-pub const SCALE_STEPS_PER_UNIT: u32 = 120;
-const SMALLEST_SCALE_STEPS: u32 = SCALE_STEPS_PER_UNIT;
-const LARGEST_SCALE_STEPS: u32 = 4 * SCALE_STEPS_PER_UNIT;
 pub const OUTPUT_PREFIX: &str = "MARSLINK-";
-pub const LARGEST_SIDE_PX: u32 = 4096;
+pub const ENCODER_LARGEST_SIDE_PX: u32 = 4096;
 const NAME_KEY_CHARS: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,13 +18,10 @@ impl OutputMode {
     pub fn for_display(display: &Display) -> Self {
         let width = display_px(display.width_px());
         let height = display_px(display.height_px());
-        let wanted =
-            display.density() * SCALE_STEPS_PER_UNIT / mars_link_pointer::display::BASELINE_DENSITY;
-        let wanted = wanted.clamp(SMALLEST_SCALE_STEPS, LARGEST_SCALE_STEPS);
         OutputMode {
             width,
             height,
-            scale_steps: nearest_whole_scale(width, height, wanted),
+            scale_steps: display.scale_steps(),
         }
     }
 
@@ -45,7 +40,7 @@ impl OutputMode {
 
     #[must_use]
     pub fn fits_the_encoder(&self) -> bool {
-        self.width <= LARGEST_SIDE_PX && self.height <= LARGEST_SIDE_PX
+        self.width <= ENCODER_LARGEST_SIDE_PX && self.height <= ENCODER_LARGEST_SIDE_PX
     }
 
     #[must_use]
@@ -66,21 +61,6 @@ fn display_px(px: f64) -> u32 {
     )]
     let whole = rounded as u32;
     whole
-}
-
-fn whole_logical(width: u32, height: u32, steps: u32) -> bool {
-    let width = u64::from(width) * u64::from(SCALE_STEPS_PER_UNIT);
-    let height = u64::from(height) * u64::from(SCALE_STEPS_PER_UNIT);
-    width % u64::from(steps) == 0 && height % u64::from(steps) == 0
-}
-
-fn nearest_whole_scale(width: u32, height: u32, wanted: u32) -> u32 {
-    (0..=LARGEST_SCALE_STEPS)
-        .flat_map(|distance| [wanted.checked_sub(distance), wanted.checked_add(distance)])
-        .flatten()
-        .filter(|steps| (SMALLEST_SCALE_STEPS..=LARGEST_SCALE_STEPS).contains(steps))
-        .find(|&steps| whole_logical(width, height, steps))
-        .unwrap_or(SMALLEST_SCALE_STEPS)
 }
 
 #[must_use]
@@ -113,31 +93,14 @@ mod tests {
     fn a_turned_tablet_swaps_its_mode() {
         let mode = OutputMode::for_display(&display(1752, 2800, 90, 320));
         assert_eq!(mode.mode_text(), "1752x2800@60");
-        assert_eq!(mode.logical_size(), (876, 1400));
+        assert!((mode.scale() - 2.0).abs() < f64::EPSILON);
     }
 
     #[test]
-    fn the_scale_moves_to_one_that_gives_whole_logical_pixels() {
-        let mode = OutputMode::for_display(&display(1440, 3120, 0, 560));
-        let (width, height) = mode.logical_size();
-        assert_eq!(
-            (width * mode.scale_steps, height * mode.scale_steps),
-            (1440 * SCALE_STEPS_PER_UNIT, 3120 * SCALE_STEPS_PER_UNIT)
-        );
-        assert!((mode.scale() - 3.5).abs() < 0.2, "{}", mode.scale());
-    }
-
-    #[test]
-    fn odd_sizes_fall_back_to_a_scale_that_divides_them() {
-        let mode = OutputMode::for_display(&display(1081, 2401, 0, 420));
-        assert!(whole_logical(1081, 2401, mode.scale_steps));
-        assert!(mode.scale() >= 1.0);
-    }
-
-    #[test]
-    fn low_and_high_densities_are_clamped() {
-        assert!((OutputMode::for_display(&display(800, 600, 0, 100)).scale() - 1.0).abs() < 1e-9);
-        assert!(OutputMode::for_display(&display(3840, 2400, 0, 900)).scale() <= 4.0);
+    fn a_phone_output_is_a_little_smaller_than_its_android_size() {
+        let phone = display(1080, 2400, 0, 420);
+        assert_eq!(OutputMode::for_display(&phone).logical_size(), (405, 900));
+        assert_eq!(phone.logical_size(), (411, 914));
     }
 
     #[test]

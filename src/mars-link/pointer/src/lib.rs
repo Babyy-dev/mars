@@ -10,13 +10,12 @@ pub mod screen;
 pub mod stall;
 
 pub use board::Board;
-pub use board::Linked;
-pub use board::PointerRow;
 pub use board::Route;
 pub use crossing::Crossing;
 pub use crossing::Event;
 pub use crossing::Why;
 pub use display::Display;
+pub use display::Units;
 pub use edges::Edge;
 pub use edges::Rect;
 pub use edges::Side;

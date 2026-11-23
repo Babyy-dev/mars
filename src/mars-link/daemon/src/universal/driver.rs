@@ -16,6 +16,8 @@ use mars_link_pointer::pilot::CaptureControl;
 use mars_link_pointer::pilot::HidSink;
 use mars_link_pointer::stall::StallGuard;
 
+use crate::universal::sharing::Sharing;
+
 pub(crate) const TICK: Duration = Duration::from_millis(50);
 pub(crate) const STRAY_RELEASE: Duration = Duration::from_millis(400);
 pub(crate) const STRAY_CLOSE: Duration = Duration::from_millis(1500);
@@ -51,7 +53,7 @@ pub(crate) enum Input {
     Read { session: u64, read: Read },
     Armed(Option<u64>),
     CaptureFailed,
-    Sharing(bool),
+    Sharing(Sharing),
     Stop,
 }
 
@@ -177,7 +179,7 @@ impl Stray {
 
 pub(crate) struct Driver<S, C> {
     pilot: Pilot<S, C>,
-    sharing: bool,
+    sharing: Sharing,
     wanted: Vec<(String, Rect)>,
     armed: Option<u64>,
     armed_since: Option<Instant>,
@@ -192,7 +194,7 @@ pub(crate) struct Driver<S, C> {
 impl<S: Sink, C: Capture> Driver<S, C> {
     pub(crate) fn new(
         pilot: Pilot<S, C>,
-        sharing: bool,
+        sharing: Sharing,
         cap_guard: Option<StallGuard>,
         now: Instant,
     ) -> Self {
@@ -237,14 +239,17 @@ impl<S: Sink, C: Capture> Driver<S, C> {
             }
             Input::Sharing(sharing) => {
                 self.sharing = sharing;
-                if !sharing {
+                if self
+                    .holder()
+                    .is_some_and(|device| !self.sharing.with(device))
+                {
                     self.feed(now, Event::Stop);
                 }
                 true
             }
             Input::Stop => {
                 self.feed(now, Event::Stop);
-                self.sharing = false;
+                self.sharing = Sharing::none();
                 false
             }
         };
@@ -357,14 +362,15 @@ impl<S: Sink, C: Capture> Driver<S, C> {
         if !waiting {
             self.retry_at = None;
         }
-        let mut ready: Vec<(String, Rect)> = if self.sharing && !waiting {
+        let mut ready: Vec<(String, Rect)> = if waiting {
+            Vec::new()
+        } else {
             self.pilot
                 .crossing()
                 .ready()
+                .filter(|(device, _)| self.sharing.with(device))
                 .map(|(device, place)| (device.to_owned(), place))
                 .collect()
-        } else {
-            Vec::new()
         };
         ready.sort_by(|a, b| a.0.cmp(&b.0));
         if ready != self.wanted {

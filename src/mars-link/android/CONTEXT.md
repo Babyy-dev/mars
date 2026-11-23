@@ -26,7 +26,7 @@ One class, `dev.marsian.link.LinkCore`, all static:
   `../audio/CONTEXT.md`), the whole message; null once the node has stopped. Clock pings are
   answered in Rust (below); microphone and pong records arriving here are dropped. Audio never
   reaches `nextNotice`. At most 32 wait; more are dropped. One thread of its own.
-- `boolean sendRecord(String device, byte[] record)`: one audio record (a microphone record)
+- `boolean sendRecord(String device, byte[] record)`: one record (a microphone record, or a camera record: kind 4)
   `try_send` on the device's live lane. False when the device isn't linked or the lane is full;
   never waits. The lane is cached per device and asked for again when it is gone or closed, so
   the first call after a link opens may take one trip through the node's task.
@@ -45,7 +45,10 @@ One class, `dev.marsian.link.LinkCore`, all static:
     app must not close it (one left open blocks every later plug until the process dies);
   - `send` (`device`, `message`: the packet as text), `forget` (`device`);
   - `networksChanged` (call it from the app's network callbacks, and when its Wi-Fi Direct group
-    comes or goes: apps can't watch netlink).
+    comes or goes: apps can't watch netlink), with `place`, optional: the Wi-Fi network it is
+    on as `"<subnet> via <gateway>"`, the key the core keeps other subnets under
+    (`../core/CONTEXT.md`, "Other subnets"); without it the core reads `/proc`, which Android
+    doesn't let apps read, so it keeps and reaches nothing.
   - files (`../files` runs them; descriptors from `ParcelFileDescriptor.detachFd()`, owned and
     closed by Rust from then on, even when the request fails): `sendFiles` (`device`, `files`:
     `[{name, size, mime, fd}]`, readable with `pread`) answers the transfer id; `acceptFiles`

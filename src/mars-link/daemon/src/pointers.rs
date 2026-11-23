@@ -1,30 +1,27 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 
 use mars_link_core::DeviceView;
+use mars_link_core::LinkKind;
 use mars_link_core::NodeHandle;
 use mars_link_core::Stopped;
-use mars_link_core::Via;
 use mars_link_core::lock;
 use mars_link_pointer::Board;
 use mars_link_pointer::Display;
 use mars_link_pointer::Event;
-use mars_link_pointer::Linked;
 use mars_link_pointer::Rect;
 use mars_link_pointer::Route;
 use mars_link_pointer::Screen;
-use mars_link_pointer::board::PointerRow as BoardRow;
+use mars_link_pointer::Units;
 use mars_link_pointer::screen::Bounds;
 use mars_link_pointer::screen::Fold;
 use serde::Deserialize;
 use serde::Serialize;
-use serde_json::Value;
 use zbus::zvariant::Type;
 
 use crate::bluetooth::BluetoothRoute;
-use crate::reach::linked_through_group;
+use crate::devices::Devices;
 use crate::universal::Universal;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Type)]
@@ -90,31 +87,6 @@ impl BluetoothState {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Link {
-    Cable,
-    WifiDirect,
-    Wifi,
-}
-
-impl Link {
-    pub(crate) fn of(device: &DeviceView) -> Self {
-        match device.via {
-            Some(Via::Cable) => Link::Cable,
-            _ if linked_through_group(device) => Link::WifiDirect,
-            _ => Link::Wifi,
-        }
-    }
-
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Link::Cable => "cable",
-            Link::WifiDirect => "wifi_direct",
-            Link::Wifi => "wifi",
-        }
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Type)]
 pub(crate) struct PlaceRow {
     pub(crate) device: String,
@@ -136,25 +108,38 @@ pub(crate) struct ScreenRow {
     pub(crate) folds: Vec<FoldRow>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub(crate) struct ScreenEntry {
+    key: String,
+    screen: ScreenRow,
+}
+
+#[derive(Clone)]
 pub(crate) struct Pointers {
     board: Arc<Mutex<Board>>,
+    devices: Devices,
     universal: Option<Universal>,
     bluetooth: Option<BluetoothRoute>,
 }
 
 impl Pointers {
-    pub(crate) fn new(universal: Option<Universal>) -> Self {
-        Pointers {
+    pub(crate) fn new(
+        universal: Option<Universal>,
+        bluetooth: Option<BluetoothRoute>,
+        devices: &Devices,
+    ) -> Self {
+        let pointers = Pointers {
             board: Arc::default(),
+            devices: devices.clone(),
             universal,
-            bluetooth: None,
+            bluetooth,
+        };
+        for (device, display) in devices.displays() {
+            pointers.display_told(&device, display);
         }
-    }
-
-    pub(crate) fn with_bluetooth(mut self, bluetooth: Option<BluetoothRoute>) -> Self {
-        self.bluetooth = bluetooth;
-        self
+        let forgetting = pointers.clone();
+        devices.on_forget(move |device| forgetting.forget(device));
+        pointers
     }
 
     pub(crate) fn bluetooth(&self) -> Option<&BluetoothRoute> {
@@ -175,62 +160,78 @@ impl Pointers {
         self.universal.as_ref().and_then(Universal::holder)
     }
 
-    pub(crate) fn sharing(&self) -> bool {
-        self.universal.as_ref().is_some_and(Universal::sharing)
+    pub(crate) fn shared_with(&self, paired: Vec<String>) -> Vec<String> {
+        let Some(sharing) = self.universal.as_ref().map(Universal::sharing) else {
+            return Vec::new();
+        };
+        paired
+            .into_iter()
+            .filter(|device| sharing.with(device))
+            .collect()
     }
 
-    pub(crate) fn set_sharing(&self, on: bool) {
+    pub(crate) fn set_sharing(&self, device: &str, on: bool) {
         if let Some(universal) = &self.universal {
-            universal.set_sharing(on);
+            universal.set_sharing(device, on);
         }
     }
 
-    pub(crate) fn display_told(&self, device: &str, body: Value) -> bool {
-        match serde_json::from_value::<Screen>(body) {
-            Ok(screen) => {
-                let display = screen.display;
-                let changed = self.board().set_screen(device, screen);
-                if changed {
-                    self.tell(Event::Display {
-                        device: device.to_owned(),
-                        display,
-                    });
-                }
-                changed
-            }
-            Err(error) => {
-                log::debug!("{device} told a display that doesn't add up: {error}");
-                false
-            }
-        }
+    pub(crate) fn display_told(&self, device: &str, display: Display) {
+        self.tell(Event::Display {
+            device: device.to_owned(),
+            display,
+        });
+    }
+
+    fn screen_row(&self, device: &str) -> Option<ScreenRow> {
+        let screen = self.devices.screen(device)?;
+        let units = if self.board().displaying(device) {
+            Units::ExtendedOutput
+        } else {
+            Units::Android
+        };
+        Some(screen_row(&screen, units))
+    }
+
+    pub(crate) fn screens(&self, paired: &[String]) -> Vec<ScreenEntry> {
+        paired
+            .iter()
+            .filter_map(|key| {
+                Some(ScreenEntry {
+                    key: key.clone(),
+                    screen: self.screen_row(key)?,
+                })
+            })
+            .collect()
     }
 
     pub(crate) async fn rows(&self, node: &NodeHandle) -> Result<Vec<PointerRow>, Stopped> {
-        let devices: Vec<DeviceView> = node
+        Ok(node
             .devices()
             .await?
             .into_iter()
-            .filter(|device| device.via.is_some())
-            .collect();
-        let links: HashMap<String, Link> = devices
-            .iter()
-            .map(|device| (device.key.clone(), Link::of(device)))
-            .collect();
-        let linked: Vec<Linked> = devices
-            .into_iter()
-            .map(|device| Linked {
-                route: route(device.via, self.bluetooth_reaches(&device.key)),
-                key: device.key,
-                name: device.name,
-            })
-            .collect();
-        let rows = self.board().rows(linked);
-        Ok(rows
-            .into_iter()
-            .map(|row| {
-                let state = self.bluetooth_state(&row.key);
-                let link = links.get(&row.key).copied().unwrap_or(Link::Wifi);
-                dbus_row(row, state, link)
+            .filter(DeviceView::is_linked)
+            .filter_map(|device| {
+                let screen = self.screen_row(&device.key)?;
+                let route = route(
+                    self.cable_reaches(&device.key),
+                    self.bluetooth_reaches(&device.key),
+                );
+                Some(PointerRow {
+                    route: Route::word(route).to_owned(),
+                    bluetooth: self.bluetooth_state(&device.key).word().to_owned(),
+                    link: device.link.map_or("", LinkKind::as_str).to_owned(),
+                    key: device.key,
+                    name: device.name,
+                    width: screen.width,
+                    height: screen.height,
+                    rotation: screen.rotation,
+                    width_mm: screen.width_mm,
+                    height_mm: screen.height_mm,
+                    corners: screen.corners,
+                    cutouts: screen.cutouts,
+                    folds: screen.folds,
+                })
             })
             .collect())
     }
@@ -263,15 +264,15 @@ impl Pointers {
     }
 
     pub(crate) fn display_and_place(&self, device: &str) -> (Option<Display>, Option<Rect>) {
-        let board = self.board();
-        (board.display(device), board.place(device))
+        let display = self.devices.screen(device).map(|screen| screen.display);
+        (display, self.board().place(device))
     }
 
-    pub(crate) fn set_displaying(&self, device: &str, displaying: bool) {
+    pub(crate) fn set_displaying(&self, device: &str, displaying: bool) -> bool {
         let place = {
             let mut board = self.board();
             if !board.set_displaying(device, displaying) {
-                return;
+                return false;
             }
             board.pointer_place(device)
         };
@@ -279,6 +280,7 @@ impl Pointers {
             device: device.to_owned(),
             place,
         });
+        true
     }
 
     fn bluetooth_state(&self, device: &str) -> BluetoothState {
@@ -288,6 +290,12 @@ impl Pointers {
                 BluetoothState::of(true, bluetooth.paired(device), bluetooth.reachable(device))
             }
         }
+    }
+
+    fn cable_reaches(&self, device: &str) -> bool {
+        self.universal
+            .as_ref()
+            .is_some_and(|universal| universal.takes_pointer_by_cable(device))
     }
 
     fn bluetooth_reaches(&self, device: &str) -> bool {
@@ -300,6 +308,9 @@ impl Pointers {
         if let Some(bluetooth) = &self.bluetooth {
             bluetooth.forget(device);
         }
+        if let Some(universal) = &self.universal {
+            universal.forget(device);
+        }
         self.board().forget(device);
         self.tell(Event::LinkLost {
             device: device.to_owned(),
@@ -311,11 +322,13 @@ impl Pointers {
     }
 }
 
-fn route(via: Option<Via>, bluetooth: bool) -> Option<Route> {
-    match via {
-        Some(Via::Cable) => Some(Route::Cable),
-        Some(Via::Network) | None if bluetooth => Some(Route::Bluetooth),
-        Some(Via::Network) | None => None,
+fn route(cable: bool, bluetooth: bool) -> Option<Route> {
+    if cable {
+        Some(Route::Cable)
+    } else if bluetooth {
+        Some(Route::Bluetooth)
+    } else {
+        None
     }
 }
 
@@ -339,8 +352,9 @@ fn fold_row(fold: Fold) -> FoldRow {
     }
 }
 
-pub(crate) fn screen_row(screen: &Screen) -> ScreenRow {
-    let (width, height) = screen.display.logical_size();
+pub(crate) fn screen_row(screen: &Screen, units: Units) -> ScreenRow {
+    let scale = screen.display.scale(units);
+    let (width, height) = screen.display.size(units);
     let (width_mm, height_mm) = screen.size_mm().unwrap_or_default();
     ScreenRow {
         width,
@@ -348,28 +362,9 @@ pub(crate) fn screen_row(screen: &Screen) -> ScreenRow {
         rotation: screen.display.rotation(),
         width_mm,
         height_mm,
-        corners: screen.logical_corners().map(Vec::from).unwrap_or_default(),
-        cutouts: screen.logical_cutouts().into_iter().map(edges).collect(),
-        folds: screen.logical_folds().into_iter().map(fold_row).collect(),
-    }
-}
-
-fn dbus_row(row: BoardRow, bluetooth: BluetoothState, link: Link) -> PointerRow {
-    let (width_mm, height_mm) = row.size_mm.unwrap_or_default();
-    PointerRow {
-        key: row.key,
-        name: row.name,
-        route: row.route.to_owned(),
-        width: row.width,
-        height: row.height,
-        rotation: row.rotation,
-        width_mm,
-        height_mm,
-        corners: row.corners.map(Vec::from).unwrap_or_default(),
-        cutouts: row.cutouts.into_iter().map(edges).collect(),
-        folds: row.folds.into_iter().map(fold_row).collect(),
-        bluetooth: bluetooth.word().to_owned(),
-        link: link.word().to_owned(),
+        corners: screen.corners_in(scale).map(Vec::from).unwrap_or_default(),
+        cutouts: screen.cutouts_in(scale).into_iter().map(edges).collect(),
+        folds: screen.folds_in(scale).into_iter().map(fold_row).collect(),
     }
 }
 
@@ -381,6 +376,14 @@ mod tests {
 
     type WireEdges = (i32, i32, i32, i32);
     type WireFold = (String, i32, i32, i32, i32, String);
+
+    #[test]
+    fn the_route_is_where_input_can_go_not_how_the_link_runs() {
+        assert_eq!(route(true, true), Some(Route::Cable));
+        assert_eq!(route(true, false), Some(Route::Cable));
+        assert_eq!(route(false, true), Some(Route::Bluetooth));
+        assert_eq!(route(false, false), None);
+    }
 
     #[test]
     fn rows_keep_the_tuple_signatures_clients_read() {
@@ -425,6 +428,24 @@ mod tests {
             PointerRow::SIGNATURE.to_string(),
             "(sssuuuddaua(iiii)a(siiiis)ss)"
         );
+        assert_eq!(
+            ScreenEntry::SIGNATURE.to_string(),
+            "(s(uuuddaua(iiii)a(siiiis)))"
+        );
+    }
+
+    #[test]
+    fn an_extended_screen_is_given_in_its_output_size() {
+        let screen: Screen = serde_json::from_value(serde_json::json!({
+            "width": 1080, "height": 2400, "rotation": 0, "density": 420,
+            "corners": [96, 96, 96, 96]
+        }))
+        .expect("valid");
+        let android = screen_row(&screen, Units::Android);
+        let extended = screen_row(&screen, Units::ExtendedOutput);
+        assert_eq!((android.width, android.height), (411, 914));
+        assert_eq!((extended.width, extended.height), (405, 900));
+        assert_eq!(extended.corners, vec![36, 36, 36, 36]);
     }
 
     #[test]

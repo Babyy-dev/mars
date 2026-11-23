@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::net::Ipv4Addr;
 
 use nix::ifaddrs;
@@ -15,6 +16,24 @@ impl LocalNetwork {
         let mask = self.netmask.to_bits();
         address.to_bits() & mask == self.address.to_bits() & mask
     }
+}
+
+#[must_use]
+pub(crate) fn interface_of(address: IpAddr) -> Option<String> {
+    let interfaces = ifaddrs::getifaddrs().ok()?;
+    interfaces
+        .filter(|interface| {
+            let held = interface.address.as_ref();
+            held.and_then(|held| held.as_sockaddr_in())
+                .map(|held| IpAddr::V4(held.ip()))
+                .or_else(|| {
+                    held.and_then(|held| held.as_sockaddr_in6())
+                        .map(|held| IpAddr::V6(held.ip()))
+                })
+                == Some(address)
+        })
+        .map(|interface| interface.interface_name)
+        .next()
 }
 
 #[must_use]

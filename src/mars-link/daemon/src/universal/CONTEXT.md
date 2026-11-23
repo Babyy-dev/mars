@@ -11,15 +11,20 @@ input, the HID route over the cable, and the safety nets.
   spawns the driver thread and the portal task and returns `Running` (`stop()` at daemon
   shutdown: hand back, close the session, wait up to 1 s). `Universal` is the cheap handle the
   rest of the daemon uses: `event` (board changes from `pointers.rs`), `cable_linked` /
-  `cable_unlinked` (from `cable.rs`), `holder`, `sharing` / `set_sharing`.
+  `cable_unlinked` (from `cable.rs`), `holder`, `sharing` / `set_sharing` / `forget`.
+- `sharing.rs`: which devices the pointer may cross to. `AllBut(withheld)` (the start: every
+  device, less the ones turned off) or `Only(shared)` (after a cut-short capture: none, plus the
+  ones turned on again). Kept as an exception list rather than a list of keys so a newly paired
+  device shares by default without this side knowing the paired set; `PointerSharing()` filters
+  the paired keys through it. Forgetting a device drops it from either list.
 - `driver.rs`: `Driver` owns the `Pilot` and runs on its own thread (`drive`): a std channel of
   `Input`s, a tick every 50 ms whatever arrives. It takes what is queued at once (up to 256),
   merges motion that follows motion, and handles each. Captured input carries the reader's
   receive time: older than `INPUT_LAG_LIMIT` (300 ms) when handled → `Event::FellBehind`
   (hand back). `Backlog` counts the reader's input in the queue: past 512 the reader drops
   motion and scroll, never keys or buttons. It decides what is armed: the devices that are
-  `Crossing::ready()` (display known, placed, route listening), sorted, while sharing is on and
-  no failure pause runs; a change sends `Capture::arm(ready)` (empty = close the session).
+  `Crossing::ready()` (display known, placed, route listening) that sharing covers, sorted,
+  while no failure pause runs; a change sends `Capture::arm(ready)` (empty = close the session).
   Generic over `Sink` (HID) and `Capture` (portal) so tests drive it with fakes.
 - `portal.rs`: the async side (ashpd 0.14, legacy `CreateSession`: xdph 1.5.0 is version 1).
   Idle until a non-empty `Arm`; then a session (keyboard + pointer), `ConnectToEIS`, the reader
@@ -29,7 +34,7 @@ input, the HID route over the cable, and the safety nets.
   (`Hyprland::screens`, enabled monitors in logical px) with `edges::valid_for_hyprland`: one
   Hyprland would refuse is skipped and logged once (asking it would be a protocol error that
   kills xdph's connection). Every barrier refused (a stale zone set) → zones asked again once.
-  A new placement while captured waits for `Deactivated`; `ZonesChanged` and `Disabled` re-arm
+  A new placement while captured waits for `Deactivated` or our own `Release` (xdph 1.5.0 sends no `Deactivated` after one); `ZonesChanged` and `Disabled` re-arm
   300 ms after the last of them (`Rearm`: the screens settle first). `Activations` follows the
   ids (Hyprland's only grow, by 5): an `Activated` at or below one seen or ended is stale and
   ignored, a `Deactivated` ends only an activation at or below its id. `Activated` maps its
@@ -57,14 +62,20 @@ input, the HID route over the cable, and the safety nets.
 
 ## The cable route
 
-- When a cable link is up (`cable.rs`, after `accept_cable`), the accessory mouse (HID 1) is
-  registered on that USB device; only then the device is `Listening`. Registration failing
-  leaves it unreachable for the pointer: no barrier on its edges.
+- When a cable link is up (`cable.rs`, after `accept_cable`), `cable_hid.rs` registers the
+  accessory mouse (HID 1) on that USB device in a task, asking again every 5 s while the device
+  refuses (it STALLs the request: logged once per distinct refusal, naming the request);
+  only once it takes is the device `Listening` and its route `cable`. Until then the cable
+  takes nothing: a Bluetooth port offered meanwhile is kept (`offer_port`), else no barrier.
+- The registration can't be done before the accessory switch: the switch re-enumerates, and
+  f_accessory's `acc_disconnect` drops every HID on a USB disconnect.
 - The keyboard (HID 2) is registered when the pointer arrives and unregistered when it leaves:
   Android hides the on-screen keyboard while a hardware keyboard is attached, and the user
   decided (2026-11-21) the keyboard is there only while the pointer is.
-- The link ending: `LinkLost` + not listening (hand back at once), the port dropped, both HIDs
-  unregistered (best effort; the device may be gone).
+- The link ending: the retrying task is stopped; only if the cable had taken the pointer,
+  `LinkLost` + not listening (hand back at once), the port dropped, both HIDs unregistered
+  (best effort; the device may be gone). A visit over Bluetooth outlives a cable drop.
+- Each cable route change emits `PointersChanged`.
 
 ## Hand-backs and safety nets
 
@@ -93,20 +104,24 @@ Two guards firing at once exit only once (`stop_everything` holds a flag).
 
 Stopping the daemon for 2, 4 or 5 writes `capture-stopped` (the reason) in the state folder and
 exits with 3: the bus connection closes, the portal closes the session, the compositor lets go.
-While that file exists, sharing starts off; `SetPointerSharing(true)` deletes it.
+While that file exists, sharing starts off for every device (`Sharing::Only` of none);
+`SetPointerSharing(KEY, true)` deletes it and turns that device on; the others stay off until
+turned on too.
 
 ## Switches
 
 - `MARS_LINK_CAPTURE=off`: nothing here starts (no HID registration, no portal).
-- `SetPointerSharing(b)` / `PointerSharing()` on D-Bus: arms nothing while off (memory only).
+- `SetPointerSharing(KEY, b)` / `PointerSharing()` on D-Bus, per device: a device turned off
+  gets no barrier, and one holding the pointer when turned off hands it back. Memory only, as
+  the single switch was: a restart shares with every device again (unless latched).
 - On by default, but nothing is armed until the shell places a listening device
   (`PlacePointers`).
 
 ## D-Bus
 
 `PointerOn() -> s` (the device key holding the pointer, "" for the laptop) and the signal
-`PointerMoved(s)` on each change; `PointerSharing() -> b`, `SetPointerSharing(b)`. The shell
-reads none of these yet.
+`PointerMoved(s)` on each change; `PointerSharing() -> as`, `SetPointerSharing(s, b)` (the
+shell's Devices panel has a Pointer tile per device).
 
 ## Not verified live
 
@@ -118,7 +133,8 @@ beside the bulk link on one accessory, and registering the keyboard per crossing
 
 ## Tests
 
-`driver_tests.rs` drives `Driver` with fakes: no barrier without a route, sharing off/on,
+`driver_tests.rs` drives `Driver` with fakes: no barrier without a route, sharing off/on, only
+the device turned off losing the pointer,
 keyboard only while visiting, each hand-back, reader silence with and without a visit, an old
 session's end ignored, the stray escalation, a short burst not counted, the visit limit, late
 input, the backlog, motion merging, the pause reset after a healthy arm, and the real `drive`

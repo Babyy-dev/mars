@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use crate::display::BadDisplay;
 use crate::display::Display;
+use crate::display::PointScale;
 
 pub const MM_PER_INCH: f64 = 25.4;
 pub const BELIEVABLE_DPI: RangeInclusive<f64> = 50.0..=2_000.0;
@@ -202,25 +203,25 @@ impl Screen {
     }
 
     #[must_use]
-    pub fn logical_corners(&self) -> Option<[u32; 4]> {
+    pub fn corners_in(&self, scale: PointScale) -> Option<[u32; 4]> {
         self.corners
-            .map(|corners| corners.map(|radius| self.display.logical(radius)))
+            .map(|corners| corners.map(|radius| scale.points(radius)))
     }
 
     #[must_use]
-    pub fn logical_cutouts(&self) -> Vec<Bounds> {
+    pub fn cutouts_in(&self, scale: PointScale) -> Vec<Bounds> {
         self.cutouts
             .iter()
-            .map(|cutout| cutout.scaled(|px| self.display.logical(px)))
+            .map(|cutout| cutout.scaled(|px| scale.points(px)))
             .collect()
     }
 
     #[must_use]
-    pub fn logical_folds(&self) -> Vec<Fold> {
+    pub fn folds_in(&self, scale: PointScale) -> Vec<Fold> {
         self.folds
             .iter()
             .map(|fold| Fold {
-                bounds: fold.bounds.scaled(|px| self.display.logical(px)),
+                bounds: fold.bounds.scaled(|px| scale.points(px)),
                 ..*fold
             })
             .collect()
@@ -230,6 +231,11 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::display::Units;
+
+    fn android(screen: &Screen) -> PointScale {
+        screen.display.scale(Units::Android)
+    }
 
     fn read(body: serde_json::Value) -> Result<Screen, serde_json::Error> {
         serde_json::from_value(body)
@@ -242,7 +248,7 @@ mod tests {
                 .expect("valid");
         assert_eq!(screen.display.logical_size(), (1400, 876));
         assert_eq!(screen.size_mm(), None);
-        assert_eq!(screen.logical_corners(), None);
+        assert_eq!(screen.corners_in(android(&screen)), None);
         assert!(screen.cutouts.is_empty() && screen.folds.is_empty());
     }
 
@@ -271,9 +277,9 @@ mod tests {
         let (width_mm, height_mm) = screen.size_mm().expect("dpi given");
         assert!((width_mm - 67.0).abs() < 0.1, "{width_mm}");
         assert!((height_mm - 144.9).abs() < 0.1, "{height_mm}");
-        assert_eq!(screen.logical_corners(), Some([40, 40, 40, 180]));
+        assert_eq!(screen.corners_in(android(&screen)), Some([40, 40, 40, 180]));
         assert_eq!(
-            screen.logical_cutouts(),
+            screen.cutouts_in(android(&screen)),
             vec![Bounds {
                 left: 170,
                 top: 10,
@@ -308,6 +314,6 @@ mod tests {
         assert_eq!(screen.folds[0].bounds.right, 1089);
         assert_eq!(screen.folds[1].line, FoldLine::Horizontal);
         assert_eq!(screen.folds[1].state, FoldState::Flat);
-        assert_eq!(screen.logical_folds()[0].bounds.left, 414);
+        assert_eq!(screen.folds_in(android(&screen))[0].bounds.left, 414);
     }
 }

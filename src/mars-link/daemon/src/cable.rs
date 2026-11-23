@@ -13,6 +13,7 @@ use tokio::time;
 
 use crate::accessory;
 use crate::accessory::Opened;
+use crate::devices::Devices;
 use crate::state_files::read_json;
 use crate::state_files::write_private_json;
 use crate::universal::Universal;
@@ -38,7 +39,14 @@ pub(crate) async fn watch(
     state_dir: PathBuf,
     mut plugged: mpsc::Receiver<()>,
     universal: Option<Universal>,
+    devices: Devices,
 ) {
+    let (forgetting, mut forgotten) = mpsc::unbounded_channel();
+    devices.on_forget(move |device| {
+        if let Ok(peer) = device.parse::<PublicKey>() {
+            forgetting.send(peer).ok();
+        }
+    });
     let mut hotplug = match nusb::watch_devices() {
         Ok(hotplug) => hotplug,
         Err(error) => {
@@ -63,6 +71,7 @@ pub(crate) async fn watch(
             },
             Some(()) = plugged.recv() => cables.on_plugged(),
             Some((serial, peer)) = on_linked.recv() => cables.remember(serial, peer),
+            Some(peer) = forgotten.recv() => cables.forget(peer),
         }
     }
 }
@@ -136,11 +145,10 @@ impl Cables {
         else {
             return false;
         };
-        let peer = peer.to_string();
         self.node
-            .devices()
+            .device(&peer.to_string())
             .await
-            .is_ok_and(|devices| devices.iter().any(|device| device.key == peer))
+            .is_ok_and(|device| device.is_some())
     }
 
     fn switch(&mut self, info: DeviceInfo) {
@@ -162,6 +170,18 @@ impl Cables {
             return;
         }
         self.known.insert(serial, peer);
+        self.save();
+    }
+
+    fn forget(&mut self, peer: PublicKey) {
+        let before = self.known.len();
+        self.known.retain(|_, known| *known != peer);
+        if self.known.len() != before {
+            self.save();
+        }
+    }
+
+    fn save(&self) {
         let stored: HashMap<&str, String> = self
             .known
             .iter()
@@ -200,7 +220,7 @@ async fn link(
                 }
                 let key = peer.to_string();
                 if let Some(universal) = &universal {
-                    universal.cable_linked(&key, device.clone()).await;
+                    universal.cable_linked(&key, device.clone());
                 }
                 released.await.ok();
                 if let Some(universal) = &universal {

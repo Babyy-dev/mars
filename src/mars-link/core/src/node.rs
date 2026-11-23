@@ -29,6 +29,7 @@ use crate::notices::notice_queue;
 use crate::ports::bind_in_link_ports;
 use crate::store::Store;
 use crate::store::StoreError;
+use crate::subnets::KnownSubnets;
 
 const EVENT_QUEUE: usize = 256;
 
@@ -69,6 +70,10 @@ impl Node {
         let store = Store::open(config.state_dir)?;
         let identity = store.identity()?;
         let pairs = store.pairs()?;
+        let known_subnets = store.known_subnets().unwrap_or_else(|error| {
+            log::warn!("starting with no networks devices were seen on: {error}");
+            KnownSubnets::default()
+        });
         let (events, queue) = mpsc::channel(EVENT_QUEUE);
         let (notices, noticed) = notice_queue();
         let listener = bind_in_link_ports().map_err(StartError::NoPort)?;
@@ -84,6 +89,7 @@ impl Node {
             pairs,
             link_port,
             beacon_sockets,
+            known_subnets,
             direct_group: config.direct_group,
             notices,
             events: events.clone(),
@@ -98,6 +104,11 @@ impl Node {
 
     pub async fn run(self) {
         self.hub.run(self.queue).await;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rig(&mut self, rig: crate::hub::Rig) {
+        self.hub.rig(rig);
     }
 }
 
@@ -114,6 +125,23 @@ impl NodeHandle {
 
     pub async fn devices(&self) -> Result<Vec<DeviceView>, Stopped> {
         self.ask(Command::Devices).await
+    }
+
+    pub async fn device(&self, key: &str) -> Result<Option<DeviceView>, Stopped> {
+        let devices = self.devices().await?;
+        Ok(devices.into_iter().find(|device| device.key == key))
+    }
+
+    pub async fn set_direct_group_interface(
+        &self,
+        interface: Option<String>,
+    ) -> Result<(), Stopped> {
+        self.events
+            .send(HubEvent::Command(Command::SetDirectGroupInterface(
+                interface,
+            )))
+            .await
+            .map_err(|_| Stopped)
     }
 
     pub async fn start_pairing(&self) -> Result<Result<String, PairingUnavailable>, Stopped> {
@@ -208,8 +236,12 @@ impl NodeHandle {
     }
 
     pub async fn networks_changed(&self) -> Result<(), Stopped> {
+        self.networks_changed_in(None).await
+    }
+
+    pub async fn networks_changed_in(&self, place: Option<String>) -> Result<(), Stopped> {
         self.events
-            .send(HubEvent::NetworksChanged)
+            .send(HubEvent::NetworksChanged { place })
             .await
             .map_err(|_| Stopped)
     }

@@ -1,27 +1,28 @@
 use std::future::Future;
-use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use mars_link_core::DeviceView;
+use mars_link_core::LinkKind;
 use mars_link_core::NodeHandle;
 use mars_link_core::Via;
 use tokio::sync::Mutex;
 use tokio::sync::mpsc;
 use tokio::time;
 
+use crate::group_state::GroupState;
+use crate::group_unit::GROUP_INTERFACE;
 use crate::group_unit::GroupUnit;
 use crate::marker::Marker;
 
 const RECHECK: Duration = Duration::from_secs(30);
 const WAKE_QUEUE: usize = 1;
-const GROUP_NETWORK: [u8; 3] = [10, 42, 0];
 
 #[derive(Clone)]
 pub(crate) struct Reach {
     group: Option<GroupUnit>,
+    group_state: GroupState,
     pairing: Arc<AtomicBool>,
     setup_running: Arc<Mutex<bool>>,
     wake: mpsc::Sender<()>,
@@ -32,11 +33,16 @@ impl Reach {
         let (wake, woken) = mpsc::channel(WAKE_QUEUE);
         let reach = Self {
             group,
+            group_state: GroupState::new(),
             pairing: Arc::new(AtomicBool::new(false)),
             setup_running: Arc::new(Mutex::new(false)),
             wake,
         };
         (reach, woken)
+    }
+
+    pub(crate) fn group_state(&self) -> &GroupState {
+        &self.group_state
     }
 
     pub(crate) fn devices_changed(&self) {
@@ -74,6 +80,7 @@ impl Reach {
         {
             log::warn!("the direct Wi-Fi group stays up: {error}");
         }
+        self.group_state.set_running(false);
     }
 
     pub(crate) fn pairing_ended(&self) {
@@ -95,14 +102,23 @@ pub(crate) async fn follow(
         let pairing = reach.pairing.load(Ordering::Relaxed);
         let unreached = devices
             .iter()
-            .any(|device| device.via != Some(Via::Network));
-        let through_group = devices.iter().any(linked_through_group);
+            .any(|device| device.via() != Some(Via::Network));
+        let through_group = devices
+            .iter()
+            .any(|device| device.link == Some(LinkKind::WifiDirect));
         let setup_running = reach.setup_running.lock().await;
         let group_wanted = !*setup_running && (pairing || unreached || through_group);
-        if let Some(group) = &reach.group
-            && let Err(error) = group.set(group_wanted).await
-        {
-            log::warn!("the direct Wi-Fi group: {error}");
+        let group_running = match &reach.group {
+            Some(group) => group.set(group_wanted).await.unwrap_or_else(|error| {
+                log::warn!("the direct Wi-Fi group: {error}");
+                false
+            }),
+            None => false,
+        };
+        reach.group_state.set_running(group_running);
+        let interface = group_running.then(|| GROUP_INTERFACE.to_owned());
+        if node.set_direct_group_interface(interface).await.is_err() {
+            return;
         }
         drop(setup_running);
         if let Some(marker) = &marker
@@ -115,12 +131,4 @@ pub(crate) async fn follow(
             () = time::sleep(RECHECK) => {}
         }
     }
-}
-
-pub(crate) fn linked_through_group(device: &DeviceView) -> bool {
-    device.via == Some(Via::Network)
-        && device
-            .address
-            .parse::<Ipv4Addr>()
-            .is_ok_and(|address| address.octets()[..3] == GROUP_NETWORK)
 }

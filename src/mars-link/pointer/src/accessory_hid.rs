@@ -134,16 +134,30 @@ fn registration(hid: AccessoryHid) -> io::Result<Vec<Request>> {
     Ok(requests)
 }
 
+fn refused(request: u8, index: u16, error: &io::Error) -> io::Error {
+    let step = if request == REGISTER_HID {
+        format!("REGISTER_HID ({REGISTER_HID})")
+    } else {
+        format!("SET_HID_REPORT_DESC ({SET_HID_REPORT_DESCRIPTOR}) at byte {index}")
+    };
+    io::Error::new(error.kind(), format!("{step}: {error}"))
+}
+
 pub async fn register(control: &impl VendorControl, hid: AccessoryHid) -> io::Result<()> {
     for (request, value, index, data) in registration(hid)? {
-        control.vendor_out(request, value, index, &data).await?;
+        control
+            .vendor_out(request, value, index, &data)
+            .await
+            .map_err(|error| refused(request, index, &error))?;
     }
     Ok(())
 }
 
 pub fn register_blocking(control: &impl BlockingControl, hid: AccessoryHid) -> io::Result<()> {
     for (request, value, index, data) in registration(hid)? {
-        control.vendor_out_blocking(request, value, index, &data)?;
+        control
+            .vendor_out_blocking(request, value, index, &data)
+            .map_err(|error| refused(request, index, &error))?;
     }
     Ok(())
 }
@@ -309,5 +323,28 @@ mod tests {
             ..FakeDevice::default()
         };
         assert!(register(&device, AccessoryHid::Keyboard).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_refusal_names_the_request_that_was_refused() {
+        let first = FakeDevice {
+            refuse: Some(REGISTER_HID),
+            ..FakeDevice::default()
+        };
+        let error = register(&first, AccessoryHid::Mouse)
+            .await
+            .expect_err("refused");
+        assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+        assert!(error.to_string().starts_with("REGISTER_HID (54): "));
+        let chunk = FakeDevice {
+            refuse: Some(SET_HID_REPORT_DESCRIPTOR),
+            ..FakeDevice::default()
+        };
+        let error = register_blocking(&chunk, AccessoryHid::Mouse).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .starts_with("SET_HID_REPORT_DESC (56) at byte 0: ")
+        );
     }
 }

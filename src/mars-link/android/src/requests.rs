@@ -50,7 +50,10 @@ enum Request {
     Forget {
         device: String,
     },
-    NetworksChanged,
+    NetworksChanged {
+        #[serde(default)]
+        place: Option<String>,
+    },
     SendFiles {
         device: String,
         files: Vec<OfferedFile>,
@@ -151,8 +154,8 @@ async fn answer_request(
             )
         }
         Request::Forget { device } => json!(node.forget(device_key(&device)?).await?),
-        Request::NetworksChanged => {
-            node.networks_changed().await?;
+        Request::NetworksChanged { place } => {
+            node.networks_changed_in(place).await?;
             Value::Null
         }
         Request::SendFiles {
@@ -183,10 +186,9 @@ async fn send_files(
     let opened = owned_files(&fds)?;
     let peer = device_key(device)?;
     let linked = node
-        .devices()
+        .device(device)
         .await?
-        .into_iter()
-        .any(|view| view.key == device && view.via.is_some());
+        .is_some_and(|view| view.is_linked());
     if !linked {
         return Err(Failed::NotLinked(device.to_owned()));
     }

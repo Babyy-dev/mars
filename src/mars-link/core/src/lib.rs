@@ -8,14 +8,19 @@ mod lock;
 mod networks;
 mod node;
 mod notices;
+#[cfg(test)]
+mod one_way_tests;
 mod pairing_window;
+mod place;
 mod ports;
 mod private_file;
 mod records_io;
 mod store;
+mod subnets;
 
 pub use carrier::Carrier;
 pub use carrier::Duplex;
+pub use carrier::LinkKind;
 pub use carrier::Via;
 pub use connections::LinkFailed;
 pub use hub::DeviceView;

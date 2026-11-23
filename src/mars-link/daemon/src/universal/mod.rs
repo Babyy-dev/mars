@@ -1,14 +1,19 @@
+mod cable_hid;
 mod driver;
 mod hid;
 mod portal;
 mod reader;
+mod sharing;
 
+use std::collections::HashMap;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
@@ -16,6 +21,7 @@ use std::thread;
 use std::time::Duration;
 use std::time::Instant;
 
+use mars_link_core::lock;
 use mars_link_pointer::Event;
 use mars_link_pointer::Pilot;
 use mars_link_pointer::Rect;
@@ -41,6 +47,7 @@ pub(crate) use crate::universal::hid::HidPort;
 use crate::universal::hid::HidPorts;
 use crate::universal::hid::HidSinks;
 use crate::universal::portal::Command;
+pub(crate) use crate::universal::sharing::Sharing;
 
 pub(crate) const CAPTURE_SWITCH: &str = "MARS_LINK_CAPTURE";
 pub(crate) const CAPTURE_LIMIT: &str = "MARS_LINK_CAPTURE_LIMIT";
@@ -58,8 +65,30 @@ pub(crate) struct Universal {
     inputs: mpsc::Sender<Input>,
     ports: HidPorts,
     holder: watch::Receiver<Option<String>>,
-    sharing: Arc<AtomicBool>,
+    sharing: Arc<Mutex<Sharing>>,
     latch: PathBuf,
+    cable: Arc<Cable>,
+}
+
+struct Cable {
+    hids: Mutex<CableHids>,
+    changed: watch::Sender<()>,
+}
+
+impl Default for Cable {
+    fn default() -> Self {
+        Cable {
+            hids: Mutex::default(),
+            changed: watch::Sender::new(()),
+        }
+    }
+}
+
+#[derive(Default)]
+struct CableHids {
+    registering: HashMap<String, (u64, JoinHandle<()>)>,
+    registered: HashSet<String>,
+    started: u64,
 }
 
 pub(crate) struct Running {
@@ -112,19 +141,24 @@ fn capture_limit() -> Option<Duration> {
     }
 }
 
+fn sharing_at_start(latch: &Path) -> Sharing {
+    if !latch.exists() {
+        return Sharing::default();
+    }
+    log::warn!(
+        "pointer sharing stays off: a capture was cut short ({}); SetPointerSharing(KEY, true) turns it on for that device",
+        latch.display()
+    );
+    Sharing::none()
+}
+
 pub(crate) fn start(state_dir: &Path) -> Option<Running> {
     if env::var(CAPTURE_SWITCH).is_ok_and(|switch| switch == SWITCHED_OFF) {
         log::info!("pointer sharing is off ({CAPTURE_SWITCH}={SWITCHED_OFF})");
         return None;
     }
     let latch = state_dir.join(LATCH_FILE);
-    let latched = latch.exists();
-    if latched {
-        log::warn!(
-            "pointer sharing stays off: a capture was cut short ({}); SetPointerSharing(true) turns it on",
-            latch.display()
-        );
-    }
+    let sharing = sharing_at_start(&latch);
     let limit = capture_limit();
     if let Some(limit) = limit {
         log::info!("each crossing ends after {} s", limit.as_secs());
@@ -149,7 +183,7 @@ pub(crate) fn start(state_dir: &Path) -> Option<Running> {
     };
     let mut pilot = Pilot::new(HidSinks::new(ports.clone()), capture, Some(stall));
     pilot.set_visit_limit(limit);
-    let driver = Driver::new(pilot, !latched, cap, Instant::now());
+    let driver = Driver::new(pilot, sharing.clone(), cap, Instant::now());
     let backlog = Backlog::default();
     let reading = backlog.clone();
     let driving = thread::Builder::new()
@@ -168,8 +202,9 @@ pub(crate) fn start(state_dir: &Path) -> Option<Running> {
         inputs,
         ports,
         holder,
-        sharing: Arc::new(AtomicBool::new(!latched)),
+        sharing: Arc::new(Mutex::new(sharing)),
         latch,
+        cable: Arc::default(),
     };
     Some(Running { universal, portal })
 }
@@ -187,6 +222,7 @@ pub(crate) async fn stop(running: Option<Running>) {
 pub(crate) fn signal_moves(universal: Option<&Universal>, bus: &Connection) {
     if let Some(universal) = universal {
         tokio::spawn(universal.clone().follow_moves(bus.clone()));
+        tokio::spawn(universal.clone().follow_cable_routes(bus.clone()));
     }
 }
 
@@ -199,32 +235,64 @@ impl Universal {
         self.holder.borrow().clone()
     }
 
-    pub(crate) fn sharing(&self) -> bool {
-        self.sharing.load(Ordering::Relaxed)
+    pub(crate) fn sharing(&self) -> Sharing {
+        lock(&self.sharing).clone()
     }
 
-    pub(crate) fn set_sharing(&self, on: bool) {
-        self.sharing.store(on, Ordering::Relaxed);
+    pub(crate) fn set_sharing(&self, device: &str, on: bool) {
         if on
             && self.latch.exists()
             && let Err(error) = fs::remove_file(&self.latch)
         {
             log::warn!("{}: {error}", self.latch.display());
         }
-        self.inputs.send(Input::Sharing(on)).ok();
+        self.change_sharing(|sharing| sharing.set(device, on));
     }
 
-    pub(crate) async fn cable_linked(&self, device: &str, usb: nusb::Device) {
-        if let Err(error) = accessory_hid::register(&usb, AccessoryHid::Mouse).await {
-            log::info!("{device} took no pointer over the cable: {error}");
-            return;
-        }
-        log::info!("{device} has the laptop's pointer over the cable");
-        self.ports.add(device, Arc::new(usb) as Arc<dyn HidPort>);
-        self.event(Event::Listening {
-            device: device.to_owned(),
-            listening: true,
+    pub(crate) fn forget(&self, device: &str) {
+        self.change_sharing(|sharing| sharing.forget(device));
+    }
+
+    fn change_sharing(&self, change: impl FnOnce(&mut Sharing)) {
+        let mut sharing = lock(&self.sharing);
+        change(&mut sharing);
+        self.inputs.send(Input::Sharing(sharing.clone())).ok();
+    }
+
+    pub(crate) fn cable_linked(&self, device: &str, usb: nusb::Device) {
+        let universal = self.clone();
+        let key = device.to_owned();
+        let mut cable = lock(&self.cable.hids);
+        cable.started += 1;
+        let attempt = cable.started;
+        let registering = tokio::spawn(async move {
+            cable_hid::register_until(&usb, &key, cable_hid::RETRY_EVERY).await;
+            {
+                let mut cable = lock(&universal.cable.hids);
+                if cable.registering.get(&key).map(|(at, _)| *at) != Some(attempt) {
+                    return;
+                }
+                cable.registering.remove(&key);
+                cable.registered.insert(key.clone());
+            }
+            log::info!("{key} has the laptop's pointer over the cable");
+            universal.cable.changed.send_replace(());
+            universal.ports.add(&key, Arc::new(usb) as Arc<dyn HidPort>);
+            universal.event(Event::Listening {
+                device: key,
+                listening: true,
+            });
         });
+        if let Some((_, earlier)) = cable
+            .registering
+            .insert(device.to_owned(), (attempt, registering))
+        {
+            earlier.abort();
+        }
+    }
+
+    pub(crate) fn takes_pointer_by_cable(&self, device: &str) -> bool {
+        lock(&self.cable.hids).registered.contains(device)
     }
 
     pub(crate) fn offer_port(&self, device: &str, port: Arc<dyn HidPort>) {
@@ -247,6 +315,17 @@ impl Universal {
     }
 
     pub(crate) async fn cable_unlinked(&self, device: &str, usb: &nusb::Device) {
+        let had_pointer = {
+            let mut cable = lock(&self.cable.hids);
+            if let Some((_, registering)) = cable.registering.remove(device) {
+                registering.abort();
+            }
+            cable.registered.remove(device)
+        };
+        if !had_pointer {
+            return;
+        }
+        self.cable.changed.send_replace(());
         self.event(Event::LinkLost {
             device: device.to_owned(),
         });
@@ -257,6 +336,16 @@ impl Universal {
         self.ports.remove(device);
         for hid in [AccessoryHid::Keyboard, AccessoryHid::Mouse] {
             accessory_hid::unregister(usb, hid).await.ok();
+        }
+    }
+
+    async fn follow_cable_routes(self, bus: Connection) {
+        let emitter = SignalEmitter::new(&bus, OBJECT_PATH).expect("the object path is valid");
+        let mut changed = self.cable.changed.subscribe();
+        while changed.changed().await.is_ok() {
+            if let Err(error) = LinkService::pointers_changed(&emitter).await {
+                log::debug!("a D-Bus signal was not sent: {error}");
+            }
         }
     }
 

@@ -4,7 +4,7 @@ use std::time::Instant;
 use mars_link_pointer::Display;
 use mars_link_pointer::Rect;
 
-use crate::mode::LARGEST_SIDE_PX;
+use crate::mode::ENCODER_LARGEST_SIDE_PX;
 use crate::mode::OutputMode;
 use crate::mode::output_name;
 use crate::placement;
@@ -161,7 +161,7 @@ impl Session {
         let mode = OutputMode::for_display(&self.display);
         if !mode.fits_the_encoder() {
             return Err(ScreenError::new(format!(
-                "its {}x{} px screen is larger than the encoder takes ({LARGEST_SIDE_PX} px a side)",
+                "its {}x{} px screen is larger than the encoder takes ({ENCODER_LARGEST_SIDE_PX} px a side)",
                 mode.width, mode.height
             )));
         }

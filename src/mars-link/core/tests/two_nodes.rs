@@ -121,7 +121,7 @@ async fn pair(laptop: &mut Side, device: &Side) -> DeviceView {
 async fn wait_until_via(side: &Side, via: Via) {
     for _ in 0..200 {
         let devices = side.handle.devices().await.unwrap();
-        if devices.iter().all(|device| device.via == Some(via)) {
+        if devices.iter().all(|device| device.via() == Some(via)) {
             return;
         }
         time::sleep(Duration::from_millis(50)).await;

@@ -12,6 +12,7 @@ use mars_link_pointer::keys::ESCAPE;
 use mars_link_pointer::report::Report;
 
 use super::*;
+use crate::universal::sharing::Sharing;
 
 const TABLET: &str = "tablet";
 const SESSION: u64 = 7;
@@ -97,6 +98,12 @@ struct Run {
     now: Instant,
 }
 
+fn shared_with(device: &str, on: bool) -> Sharing {
+    let mut sharing = Sharing::default();
+    sharing.set(device, on);
+    sharing
+}
+
 fn display() -> Display {
     Display::new(2800, 1752, 0, 320).expect("valid")
 }
@@ -107,7 +114,7 @@ impl Run {
         let now = Instant::now();
         let pilot = Pilot::new(fake.clone(), fake.clone(), None);
         Run {
-            driver: Driver::new(pilot, true, None, now),
+            driver: Driver::new(pilot, Sharing::default(), None, now),
             fake,
             now,
         }
@@ -197,14 +204,25 @@ fn no_barrier_is_armed_for_a_device_without_a_route() {
 #[test]
 fn unplacing_or_turning_sharing_off_disarms_and_on_rearms() {
     let mut run = Run::listening();
-    run.input(Input::Sharing(false));
+    run.input(Input::Sharing(shared_with(TABLET, false)));
     assert_eq!(run.fake.last_armed(), Some(vec![]));
-    run.input(Input::Sharing(true));
+    run.input(Input::Sharing(shared_with(TABLET, true)));
     assert_eq!(run.fake.last_armed(), Some(vec![TABLET.to_owned()]));
     run.pointer(Event::Placed {
         device: TABLET.into(),
         place: None,
     });
+    assert_eq!(run.fake.last_armed(), Some(vec![]));
+}
+
+#[test]
+fn only_the_device_turned_off_loses_the_pointer() {
+    let mut run = Run::visiting();
+    run.input(Input::Sharing(shared_with("phone", false)));
+    assert_eq!(run.driver.holder(), Some(TABLET));
+    assert_eq!(run.fake.last_armed(), Some(vec![TABLET.to_owned()]));
+    run.input(Input::Sharing(shared_with(TABLET, false)));
+    assert_eq!(run.driver.holder(), None);
     assert_eq!(run.fake.last_armed(), Some(vec![]));
 }
 
@@ -373,7 +391,7 @@ fn a_visit_limit_hands_back_while_the_user_keeps_moving() {
 fn a_stalled_reader_releases_within_its_limit_on_the_real_loop() {
     let fake = Fake::default();
     let pilot = Pilot::new(fake.clone(), fake.clone(), None);
-    let driver = Driver::new(pilot, true, None, Instant::now());
+    let driver = Driver::new(pilot, Sharing::default(), None, Instant::now());
     let (inputs, heard) = mpsc::channel();
     let moves = Arc::new(Mutex::new(Vec::new()));
     let told = Arc::clone(&moves);

@@ -1,4 +1,5 @@
 use std::io;
+use std::net::IpAddr;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use tokio::time;
 
 use crate::carrier::Carrier;
 use crate::carrier::Route;
+use crate::carrier::Via;
 use crate::hub::HubEvent;
 use crate::records_io::HANDSHAKE_TIMEOUT;
 use crate::records_io::exchange_greetings;
@@ -25,10 +27,10 @@ use crate::records_io::read_message_in_time;
 use crate::records_io::read_record;
 use crate::records_io::write_record;
 
-const KEEPALIVE_IDLE: Duration = Duration::from_secs(30);
-const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+const KEEPALIVE_IDLE: Duration = Duration::from_secs(25);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
 const KEEPALIVE_PROBES: u32 = 3;
-const UNACKNOWLEDGED_LIMIT: Duration = Duration::from_secs(20);
+const UNACKNOWLEDGED_LIMIT: Duration = Duration::from_secs(40);
 const UNSENT_LIMIT_BYTES: u32 = 128 * 1024;
 
 #[derive(Debug, thiserror::Error)]
@@ -56,10 +58,17 @@ pub(crate) fn spawn_listener(listener: TcpListener, events: mpsc::Sender<HubEven
         while let Ok((stream, from)) = listener.accept().await {
             let events = events.clone();
             tokio::spawn(async move {
+                let Ok(local) = stream.local_addr() else {
+                    return;
+                };
                 let Ok(carrier) = tcp_carrier(stream) else {
                     return;
                 };
-                let reading = read_network_initiation(carrier, from);
+                let route = Route::Network {
+                    peer: from,
+                    local: local.ip(),
+                };
+                let reading = read_network_initiation(carrier, route);
                 if let Ok(Ok(event)) = time::timeout(HANDSHAKE_TIMEOUT, reading).await {
                     events.send(event).await.ok();
                 }
@@ -68,13 +77,13 @@ pub(crate) fn spawn_listener(listener: TcpListener, events: mpsc::Sender<HubEven
     }))
 }
 
-async fn read_network_initiation(mut carrier: Carrier, from: SocketAddr) -> io::Result<HubEvent> {
+async fn read_network_initiation(mut carrier: Carrier, route: Route) -> io::Result<HubEvent> {
     let mut records = RecordReader::default();
     let message = read_record(&mut carrier, &mut records).await?;
     Ok(HubEvent::Initiation(Initiation {
         carrier,
         records,
-        route: Route::Network(from),
+        route,
         message,
         reply: None,
     }))
@@ -134,12 +143,17 @@ pub(crate) fn spawn_dial(dial: Dial, events: mpsc::Sender<HubEvent>) {
             initiation,
             reply,
         } = dial;
-        let route = match &path {
-            DialPath::Tcp(address) => Route::Network(*address),
-            DialPath::Ready(_) => Route::Cable,
+        let peer_address = match &path {
+            DialPath::Tcp(address) => Some(*address),
+            DialPath::Ready(_) => None,
         };
         let event = match dial_and_finish(path, dialing, &initiation).await {
-            Ok((carrier, records, session)) => HubEvent::Dialed(Dialed {
+            Ok(Finished {
+                carrier,
+                records,
+                session,
+                route,
+            }) => HubEvent::Dialed(Dialed {
                 peer,
                 route,
                 carrier,
@@ -148,42 +162,62 @@ pub(crate) fn spawn_dial(dial: Dial, events: mpsc::Sender<HubEvent>) {
                 reply,
             }),
             Err(error) => {
-                log::debug!("dialling {peer} over {route} failed: {error}");
+                let via = if let Some(address) = peer_address {
+                    log::debug!("dialling {peer} at {address} failed: {error}");
+                    Via::Network
+                } else {
+                    log::debug!("dialling {peer} over the cable failed: {error}");
+                    Via::Cable
+                };
                 if let Some(reply) = reply {
                     reply.send(Err(error)).ok();
                 }
-                HubEvent::DialFailed {
-                    peer,
-                    via: route.via(),
-                }
+                HubEvent::DialFailed { peer, via }
             }
         };
         events.send(event).await.ok();
     });
 }
 
+struct Finished {
+    carrier: Carrier,
+    records: RecordReader,
+    session: Session,
+    route: Route,
+}
+
 async fn dial_and_finish(
     path: DialPath,
     dialing: Dialing,
     initiation: &[u8],
-) -> Result<(Carrier, RecordReader, Session), LinkFailed> {
+) -> Result<Finished, LinkFailed> {
     let mut records = RecordReader::default();
-    let mut carrier = match path {
+    let (mut carrier, route) = match path {
         DialPath::Tcp(address) => {
             let stream = time::timeout(HANDSHAKE_TIMEOUT, TcpStream::connect(address))
                 .await
                 .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
-            tcp_carrier(stream)?
+            let local: IpAddr = stream.local_addr()?.ip();
+            let route = Route::Network {
+                peer: address,
+                local,
+            };
+            (tcp_carrier(stream)?, route)
         }
         DialPath::Ready(mut carrier) => {
             exchange_greetings(&mut carrier, &mut records).await?;
-            carrier
+            (carrier, Route::Cable)
         }
     };
     write_record(&mut carrier, initiation).await?;
     let reply = read_message_in_time(&mut carrier, &mut records).await?;
     let session = dialing.finish(&reply).map_err(|_| LinkFailed::Refused)?;
-    Ok((carrier, records, session))
+    Ok(Finished {
+        carrier,
+        records,
+        session,
+        route,
+    })
 }
 
 fn tcp_carrier(stream: TcpStream) -> io::Result<Carrier> {

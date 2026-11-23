@@ -5,6 +5,7 @@ use tokio::sync::OwnedSemaphorePermit;
 
 use super::Hub;
 use super::Notice;
+use super::reach::NetworksTold;
 use crate::link_task::Link;
 use crate::store::Group;
 
@@ -12,12 +13,13 @@ const CORE_MESSAGE: u8 = 1;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum CoreMessage {
+pub(super) enum CoreMessage {
     DirectGroup(Group),
+    Networks(NetworksTold),
 }
 
 impl CoreMessage {
-    fn to_bytes(&self) -> Vec<u8> {
+    pub(super) fn to_bytes(&self) -> Vec<u8> {
         let mut message = vec![CORE_MESSAGE];
         serde_json::to_writer(&mut message, self).expect("a core message always serializes");
         message
@@ -47,6 +49,7 @@ impl Hub {
     fn on_core_message(&mut self, peer: PublicKey, body: &[u8]) {
         match serde_json::from_slice::<CoreMessage>(body) {
             Ok(CoreMessage::DirectGroup(group)) => self.learn_direct_group(peer, group),
+            Ok(CoreMessage::Networks(told)) => self.learn_networks(peer, &told),
             Err(error) => log::debug!("{peer} sent a core message this side doesn't know: {error}"),
         }
     }

@@ -195,7 +195,7 @@ async fn paired(test: &str) -> (Side, Side) {
 async fn wait_until_via(side: &Side, via: Via) {
     for _ in 0..400 {
         let devices = side.handle.devices().await.unwrap();
-        if !devices.is_empty() && devices.iter().all(|device| device.via == Some(via)) {
+        if !devices.is_empty() && devices.iter().all(|device| device.via() == Some(via)) {
             return;
         }
         time::sleep(Duration::from_millis(25)).await;
