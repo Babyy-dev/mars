@@ -1,0 +1,334 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+
+use super::super::props::request::{Recursive, Request as PermissionsRequest};
+use super::helped::{self, Bridge, Started};
+use super::job::{Halt, JobId, JobKind, Phase, Request};
+use super::journal::{self, Journal};
+use super::progress::Progress;
+use super::tests::Scratch;
+use super::trashed::TrashedItem;
+use super::undo::{Fingerprint, UndoPlan, Undoable};
+use super::walking::Identity;
+use super::work::{End, Note};
+use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+use crate::util::jobs::StopOnDrop;
+
+fn copy_request(source: &Path, into: &Path) -> Request {
+    Request {
+        kind: JobKind::Copy,
+        sources: vec![source.to_path_buf()],
+        into: Some(into.to_path_buf()),
+        window: None,
+        on_clash: None,
+        retrying: false,
+        trashed: Vec::new(),
+        permissions: None,
+        edits: Vec::new(),
+    }
+}
+
+fn started(
+    request: &Request,
+    undoing: Option<&UndoPlan>,
+    owner: &StopOnDrop,
+    progress: &Arc<Progress>,
+) -> (Started, UnboundedReceiver<(JobId, Note)>) {
+    let (notes, noted) = unbounded_channel();
+    let bridge = Bridge {
+        id: JobId(7),
+        progress: Arc::clone(progress),
+        notes,
+        stop: owner.flag(),
+    };
+    (
+        helped::start(request, undoing, None, bridge).unwrap(),
+        noted,
+    )
+}
+
+async fn notes_until_ended(
+    noted: &mut UnboundedReceiver<(JobId, Note)>,
+    limit: Duration,
+) -> Vec<Note> {
+    let mut notes = Vec::new();
+    while let Ok(Some((_, note))) = tokio::time::timeout(limit, noted.recv()).await {
+        let ended = matches!(note, Note::Ended(_));
+        notes.push(note);
+        if ended {
+            break;
+        }
+    }
+    notes
+}
+
+#[tokio::test]
+async fn a_job_in_a_helper_copies_reports_progress_and_ends_like_one_in_a_thread() {
+    let scratch = Scratch::new("helped-copy");
+    let source = scratch.0.join("a.bin");
+    fs::write(&source, vec![7_u8; 3 * 1024 * 1024]).unwrap();
+    let into = scratch.dir("into");
+    let owner = StopOnDrop::default();
+    let progress = Arc::new(Progress::default());
+    let (_started, mut noted) = started(&copy_request(&source, &into), None, &owner, &progress);
+    let notes = notes_until_ended(&mut noted, Duration::from_secs(10)).await;
+    assert!(matches!(
+        notes.first(),
+        Some(Note::Entered(Phase::Scanning))
+    ));
+    assert!(
+        matches!(notes.last(), Some(Note::Ended(End::Done))),
+        "{notes:?}"
+    );
+    assert!(notes.iter().any(|note| matches!(note, Note::Undoable(_))));
+    assert_eq!(fs::read(into.join("a.bin")).unwrap().len(), 3 * 1024 * 1024);
+    assert_eq!(progress.snapshot(true).bytes_done, 3 * 1024 * 1024);
+}
+
+async fn cancel_kills_the_helper_of(request: &Request, undoing: Option<&UndoPlan>) {
+    assert!(helped::wants_helper(request, undoing));
+    let owner = StopOnDrop::default();
+    let progress = Arc::new(Progress::default());
+    let (started, mut noted) = started(request, undoing, &owner, &progress);
+    let pid = started.helped.pid();
+    let first = tokio::time::timeout(Duration::from_secs(5), noted.recv()).await;
+    assert!(
+        matches!(first, Ok(Some((_, Note::Entered(_))))),
+        "{first:?}"
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), noted.recv())
+            .await
+            .is_err()
+    );
+    owner.flag().set();
+    started.helped.cancel(false);
+    let notes = notes_until_ended(&mut noted, Duration::from_secs(6)).await;
+    assert!(
+        matches!(notes.last(), Some(Note::Ended(End::Halted(Halt::Canceled)))),
+        "{notes:?}"
+    );
+    assert!(notes.iter().any(|note| matches!(note, Note::Problem(_))));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!Path::new(&format!("/proc/{pid}")).exists());
+    assert_eq!(threads_stuck_in_the_kernel(), 0);
+}
+
+async fn ends_without_stalling(request: &Request) -> Vec<Note> {
+    assert!(helped::wants_helper(request, None));
+    let owner = StopOnDrop::default();
+    let progress = Arc::new(Progress::default());
+    let (_started, mut noted) = started(request, None, &owner, &progress);
+    let notes = notes_until_ended(&mut noted, Duration::from_secs(5)).await;
+    assert!(matches!(notes.last(), Some(Note::Ended(_))), "{notes:?}");
+    assert_eq!(threads_stuck_in_the_kernel(), 0);
+    notes
+}
+
+fn trash_request(kind: JobKind, trash: &Path) -> Request {
+    let item = TrashedItem {
+        trash: trash.to_path_buf(),
+        name: "gone.txt".into(),
+        identity: Identity {
+            device: 1,
+            inode: 2,
+        },
+    };
+    Request {
+        kind,
+        sources: vec![item.path()],
+        into: None,
+        window: None,
+        on_clash: None,
+        retrying: false,
+        trashed: vec![item],
+        permissions: None,
+        edits: Vec::new(),
+    }
+}
+
+fn dead_mount(scratch: &Scratch) -> Option<DeadMount> {
+    let mount = DeadMount::new(&scratch.0.join("mount")).ok();
+    if mount.is_none() {
+        eprintln!("no FUSE here, skipped");
+    }
+    mount
+}
+
+#[tokio::test]
+async fn a_job_stuck_on_a_dead_mount_is_killed_on_cancel_and_leaves_no_thread() {
+    let scratch = Scratch::new("helped-dead");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    let source = scratch.0.join("a.txt");
+    fs::write(&source, "hello").unwrap();
+    cancel_kills_the_helper_of(&copy_request(&source, &mount.path), None).await;
+}
+
+#[tokio::test]
+async fn an_undo_stuck_on_a_dead_mount_is_killed_on_cancel_and_leaves_no_thread() {
+    let scratch = Scratch::new("helped-undo-dead");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    let local = scratch.0.join("a.txt");
+    fs::write(&local, "hello").unwrap();
+    let made = mount.path.join("made.txt");
+    let plan = UndoPlan {
+        undoes: None,
+        items: vec![Undoable::Made {
+            path: made.clone(),
+            print: Fingerprint::read(&local).unwrap(),
+            folder: false,
+        }],
+    };
+    let request = undo_request(&plan);
+    cancel_kills_the_helper_of(&request, Some(&plan)).await;
+}
+
+#[tokio::test]
+async fn a_permission_change_stuck_on_a_dead_mount_is_killed_on_cancel_and_leaves_no_thread() {
+    let scratch = Scratch::new("helped-modes-dead");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    cancel_kills_the_helper_of(&permissions_request(&mount.path), None).await;
+}
+
+#[tokio::test]
+async fn restore_purge_and_empty_on_a_dead_mount_run_in_a_helper_and_end_without_a_stuck_thread() {
+    let scratch = Scratch::new("helped-trash-dead");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    let trash = mount.path.join("Trash");
+    for kind in [JobKind::Restore, JobKind::Purge] {
+        let notes = ends_without_stalling(&trash_request(kind, &trash)).await;
+        assert!(notes.iter().any(|note| matches!(note, Note::Problem(_))));
+    }
+    let mut empty = trash_request(JobKind::Empty, &trash);
+    empty.trashed.clear();
+    empty.sources = vec![trash];
+    ends_without_stalling(&empty).await;
+}
+
+fn undo_request(plan: &UndoPlan) -> Request {
+    Request {
+        kind: JobKind::Undo,
+        sources: plan
+            .items
+            .iter()
+            .map(|item| item.shown_path().to_path_buf())
+            .collect(),
+        into: None,
+        window: None,
+        on_clash: None,
+        retrying: false,
+        trashed: Vec::new(),
+        permissions: None,
+        edits: Vec::new(),
+    }
+}
+
+fn permissions_request(path: &Path) -> Request {
+    Request {
+        kind: JobKind::Permissions,
+        sources: vec![path.to_path_buf()],
+        into: None,
+        window: None,
+        on_clash: None,
+        retrying: false,
+        trashed: Vec::new(),
+        permissions: Some(PermissionsRequest {
+            paths: vec![path.to_path_buf()],
+            change: None,
+            group: None,
+            recursive: Some(Recursive {
+                files_mode: 0o644,
+                folders_mode: 0o755,
+            }),
+        }),
+        edits: Vec::new(),
+    }
+}
+
+#[test]
+fn jobs_on_local_disks_never_want_a_helper_whatever_their_kind() {
+    let scratch = Scratch::new("helped-local");
+    let folder = scratch.dir("here");
+    let file = folder.join("a.txt");
+    fs::write(&file, "x").unwrap();
+    let plan = UndoPlan {
+        undoes: None,
+        items: vec![Undoable::Made {
+            path: file.clone(),
+            print: Fingerprint::read(&file).unwrap(),
+            folder: false,
+        }],
+    };
+    assert!(!helped::wants_helper(&undo_request(&plan), Some(&plan)));
+    assert!(!helped::wants_helper(&permissions_request(&folder), None));
+    for kind in [JobKind::Restore, JobKind::Purge, JobKind::Empty] {
+        assert!(!helped::wants_helper(&trash_request(kind, &folder), None));
+    }
+    assert!(!helped::wants_helper(&copy_request(&file, &folder), None));
+}
+
+#[test]
+fn an_undo_plan_or_a_permission_change_that_reaches_a_mount_is_helped_even_when_the_request_paths_are_local()
+ {
+    let scratch = Scratch::new("helped-plan");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    let local = scratch.0.join("a.txt");
+    fs::write(&local, "x").unwrap();
+    let plan = UndoPlan {
+        undoes: Some(JobKind::Move),
+        items: vec![Undoable::Placed {
+            now_at: local.clone(),
+            came_from: mount.path.join("a.txt"),
+            print: Fingerprint::read(&local).unwrap(),
+        }],
+    };
+    assert!(helped::wants_helper(&undo_request(&plan), Some(&plan)));
+}
+
+#[tokio::test]
+async fn a_cut_off_job_on_a_dead_mount_leaves_its_parts_to_a_helper_and_start_does_not_wait() {
+    let scratch = Scratch::new("helped-cut-off");
+    let Ok(mount) = DeadMount::new(&scratch.0.join("mount")) else {
+        eprintln!("no FUSE here, skipped");
+        return;
+    };
+    let journals = scratch.0.join("journal");
+    let source = scratch.0.join("a.txt");
+    let request = copy_request(&source, &mount.path);
+    let mut journal = Journal::begin(&journals, JobId(7), &request, 1.0).unwrap();
+    journal.written().unwrap();
+    let reading = tokio::task::spawn_blocking(move || journal::cut_off_jobs(&journals));
+    let cut = tokio::time::timeout(Duration::from_secs(2), reading)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cut.len(), 1);
+    assert_eq!(cut[0].parts_on_mounts, vec![mount.path.clone()]);
+    assert_eq!(threads_stuck_in_the_kernel(), 0);
+}
+
+#[tokio::test]
+async fn a_helper_removes_a_cut_off_jobs_parts_and_only_those() {
+    let scratch = Scratch::new("helped-parts");
+    let folder = scratch.dir("into");
+    fs::write(folder.join(".a.txt.mars-part-7"), "half").unwrap();
+    fs::write(folder.join(".b.txt.mars-part-8"), "other job").unwrap();
+    let problems = helped::remove_parts(JobId(7), vec![folder.clone()]).await;
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(!folder.join(".a.txt.mars-part-7").exists());
+    assert!(folder.join(".b.txt.mars-part-8").exists());
+}

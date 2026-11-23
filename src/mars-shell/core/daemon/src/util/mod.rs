@@ -15,6 +15,8 @@ pub(super) mod exec_line;
 pub(super) mod expiring;
 pub(super) mod file_chooser;
 pub(super) mod file_uri;
+pub(super) mod helper;
+pub(super) mod helper_child;
 pub(super) mod http;
 pub(super) mod idle_inhibitor;
 pub(super) mod inotify;

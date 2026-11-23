@@ -26,3 +26,6 @@ three-finger swipes and registering the modules as panel anchors.
   place (`workspaces.py` shifted its edges by half the width change for the same reason).
 - A three-finger swipe moves the pill with the fingers on `TRACK`, and the pill keeps an active
   slot's width while it slides between the two slots' centres.
+- The file jobs icon (`FileJobsModule`) exists only while `fileops.summary` counts a job or one is
+  asking: a `RingedGlyph` with the overall fraction, orange while a job waits for an answer. Its
+  panel is `panels/fileops/FileJobs`, which follows `fileops.jobs` only while in use.

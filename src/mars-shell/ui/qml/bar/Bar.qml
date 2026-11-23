@@ -56,6 +56,7 @@ LayerSurface {
         Shell.registerIcon(output, "media", face.mediaIcon.module)
         Shell.registerIcon(output, "inbox", face.inboxIcon.module)
         Shell.registerIcon(output, "devices", face.devicesIcon)
+        Shell.registerIcon(output, "fileops", face.fileJobsIcon)
         Shell.registerIcon(output, "vpn", face.vpnIcon)
         Shell.registerIcon(output, "wifi", face.wifiIcon)
         Shell.registerIcon(output, "sound", face.soundIcon)

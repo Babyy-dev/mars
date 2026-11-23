@@ -1,0 +1,256 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use super::helped::{self, Helped};
+use super::job::{Answer, JobId, JobKind, Phase, Problem, Request};
+use super::lane::Lane;
+use super::progress::{Progress, Rate, Snapshot};
+use super::summary::Active;
+use super::undo::{UndoPlan, Undoable};
+use crate::util::arrivals::Arrival;
+use crate::util::jobs::{PauseGate, StopOnDrop};
+
+const SHOWN_SOURCES: usize = 3;
+const SHOWN_PROBLEMS: usize = 50;
+const STALLED_AFTER: Duration = Duration::from_secs(15);
+
+pub(super) struct Control {
+    pub owner: StopOnDrop,
+    pub pause: PauseGate,
+    pub answers: Option<Sender<Answer>>,
+    pub helper: Option<Helped>,
+}
+
+impl Control {
+    pub(super) fn cancel(&mut self, stalled: bool) {
+        self.owner.flag().set();
+        self.answers = None;
+        self.pause.wake();
+        if let Some(helper) = &self.helper {
+            helper.cancel(stalled);
+        }
+    }
+
+    pub(super) fn set_paused(&self, paused: bool) {
+        if paused {
+            self.pause.pause();
+        } else {
+            self.pause.resume();
+        }
+        if let Some(helper) = &self.helper {
+            helper.tell(json!({ "pause": paused }));
+        }
+    }
+
+    #[must_use]
+    pub(super) fn answer(&self, answer: Answer) -> bool {
+        match (&self.helper, &self.answers) {
+            (Some(helper), _) => {
+                helper.tell(json!({"answer": helped::answer_wire(&answer)}));
+                true
+            }
+            (None, Some(answers)) => answers.send(answer).is_ok(),
+            (None, None) => false,
+        }
+    }
+}
+
+pub(super) struct Job {
+    pub id: JobId,
+    pub request: Request,
+    pub lane: Option<Lane>,
+    pub phase: Phase,
+    pub paused: bool,
+    pub forced: bool,
+    pub waits_for: Option<JobId>,
+    pub progress: Arc<Progress>,
+    pub shown: Snapshot,
+    pub scanned: bool,
+    pub rate: Option<Rate>,
+    pub clashes: usize,
+    pub clash_msg: String,
+    pub clash_rows: Vec<Value>,
+    pub password_prompt: Option<(String, u64)>,
+    pub problems: Vec<Problem>,
+    pub left_in_both: Vec<PathBuf>,
+    pub started: f64,
+    pub ended: Option<f64>,
+    pub ended_at: Option<Instant>,
+    pub control: Option<Control>,
+    pub place: Option<PathBuf>,
+    pub undoable: Vec<Undoable>,
+    pub undoing: Option<Arc<UndoPlan>>,
+}
+
+impl Job {
+    #[must_use]
+    pub(super) fn new(id: JobId, request: Request, lane: Option<Lane>, started: f64) -> Job {
+        Job {
+            id,
+            request,
+            lane,
+            phase: Phase::Queued,
+            paused: false,
+            forced: false,
+            waits_for: None,
+            progress: Arc::default(),
+            shown: Snapshot::default(),
+            scanned: false,
+            rate: None,
+            clashes: 0,
+            clash_msg: String::new(),
+            clash_rows: Vec::new(),
+            password_prompt: None,
+            problems: Vec::new(),
+            left_in_both: Vec::new(),
+            started,
+            ended: None,
+            ended_at: None,
+            control: None,
+            place: None,
+            undoable: Vec::new(),
+            undoing: None,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn active(&self, now: Instant) -> Option<Active> {
+        if self.phase.is_over() {
+            return None;
+        }
+        let rate = self
+            .rate
+            .as_ref()
+            .filter(|_| self.shown_phase(now) == Phase::Running);
+        Some(Active {
+            into: self.into()?,
+            place: self.place.clone(),
+            bytes_done: self.shown.bytes_done,
+            bytes_total: self.shown.totals.map(|totals| totals.bytes),
+            fraction: self.shown.fraction(),
+            rate: rate.and_then(Rate::bytes_per_second),
+            asking: self.phase == Phase::Asking,
+        })
+    }
+
+    #[must_use]
+    pub(super) fn arrival(&self) -> Option<Arrival> {
+        self.control.as_ref()?;
+        let (arriving, fraction) = self.progress.arriving()?;
+        Some(Arrival {
+            folder: arriving.folder,
+            name: arriving.name,
+            job: self.id.to_string(),
+            fraction: (fraction * 100.0).round() / 100.0,
+            total: arriving.total,
+            merging: arriving.merging,
+        })
+    }
+
+    #[must_use]
+    pub(super) fn shown_phase(&self, now: Instant) -> Phase {
+        if self.phase.is_over() || matches!(self.phase, Phase::Queued | Phase::Asking) {
+            self.phase
+        } else if self.paused {
+            Phase::Paused
+        } else if self.phase == Phase::Running && self.is_stalled(now) {
+            Phase::Stalled
+        } else {
+            self.phase
+        }
+    }
+
+    fn is_stalled(&self, now: Instant) -> bool {
+        self.rate
+            .as_ref()
+            .is_some_and(|rate| rate.idle_for(now) >= STALLED_AFTER)
+    }
+
+    pub(super) fn refresh(&mut self, now: Instant) {
+        self.shown = self.progress.snapshot(self.scanned);
+        if !self.phase.moves_bytes() || self.paused {
+            return;
+        }
+        let bytes = self.shown.bytes_done;
+        self.rate
+            .get_or_insert_with(|| Rate::starting(now, bytes))
+            .note(bytes, now);
+    }
+
+    #[must_use]
+    pub(super) fn row(&self, now: Instant, undo: Option<&str>) -> Value {
+        let phase = self.shown_phase(now);
+        let totals = self.shown.totals;
+        let moving = phase == Phase::Running;
+        let rate = self.rate.as_ref().filter(|_| moving);
+        let eta = rate.zip(totals).and_then(|(rate, totals)| {
+            rate.eta(totals.bytes.saturating_sub(self.shown.bytes_done), now)
+        });
+        let ask = (phase == Phase::Asking)
+            .then(|| json!({"kind": "clashes", "count": self.clashes, "msg": self.clash_msg}));
+        json!({
+            "id": self.id.to_string(),
+            "kind": self.request.kind.as_str(),
+            "phase": phase.as_str(),
+            "window": self.request.window,
+            "from": self.request.sources.first().and_then(|source| source.parent()).map(|from| from.to_string_lossy()),
+            "into": self.into().map(|into| into.to_string_lossy().into_owned()),
+            "sources": self.request.sources.iter().take(SHOWN_SOURCES).map(|source| source.to_string_lossy()).collect::<Vec<_>>(),
+            "source_count": self.request.sources.len(),
+            "current": self.shown.current.as_ref().filter(|_| !phase.is_over()),
+            "items_done": self.shown.items_done,
+            "items_total": totals.map(|totals| totals.items),
+            "bytes_done": self.shown.bytes_done,
+            "bytes_total": totals.map(|totals| totals.bytes),
+            "fraction": self.shown.fraction(),
+            "rate": rate.and_then(Rate::bytes_per_second).map(f64::round),
+            "eta": eta.map(|eta| eta.as_secs_f64().round()),
+            "waits_for": self.waits_for.filter(|_| phase == Phase::Queued).map(|job| job.to_string()),
+            "ask": ask,
+            "problems": self.problems.iter().take(SHOWN_PROBLEMS).map(Problem::to_json).collect::<Vec<_>>(),
+            "problems_more": self.problems.len().saturating_sub(SHOWN_PROBLEMS),
+            "left_in_both": self.left_in_both.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+            "undo": undo,
+            "started": self.started,
+            "ended": self.ended,
+        })
+    }
+
+    fn into(&self) -> Option<PathBuf> {
+        self.request
+            .into
+            .clone()
+            .or_else(|| self.restoring_into())
+            .or_else(|| {
+                self.request
+                    .sources
+                    .first()
+                    .and_then(|source| source.parent())
+                    .map(PathBuf::from)
+            })
+    }
+
+    fn restoring_into(&self) -> Option<PathBuf> {
+        if self.request.kind != JobKind::Restore {
+            return None;
+        }
+        self.clash_rows
+            .iter()
+            .filter_map(|row| row["into_path"].as_str())
+            .filter_map(|path| Path::new(path).parent())
+            .map(Path::to_path_buf)
+            .reduce(|shared, folder| common_ancestor(&shared, &folder))
+    }
+}
+
+fn common_ancestor(a: &Path, b: &Path) -> PathBuf {
+    a.components()
+        .zip(b.components())
+        .take_while(|(x, y)| x == y)
+        .map(|(x, _)| x)
+        .collect()
+}

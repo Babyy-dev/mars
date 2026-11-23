@@ -38,6 +38,12 @@ const EXIT_FAILED: i32 = 1;
 const EXIT_BAD_USAGE: i32 = 2;
 
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == util::helper::SUBCOMMAND)
+    {
+        util::helper_child::serve(modules::helper_ops::run);
+    }
     let systemd = Systemd::take_from_env();
     let opts = options_or_exit();
     env_logger::Builder::from_env(env_logger::Env::new().filter_or("MARS_CORE_LOG", "info"))

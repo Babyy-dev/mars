@@ -38,3 +38,13 @@ The Python under `src/mars-legacy/mars_shell/panels/{wifi,vpn,claude,dictate}` i
 ## Devices (mars-link)
 
 The Devices panel, its bar icon and the drag-to-send shelf: `devices/CONTEXT.md`.
+
+## File jobs (fileops)
+
+`fileops/FileJobs` is the bar's panel of running copies, moves and deletes; `JobRow` and
+`JobList` are shared with the explorer's details menu, so a job reads the same in both. A row
+is a `SettingsRow` like the Devices panel's transfers: names, route, `ProgressLine`, amount and
+time left (`eta` from core, never guessed), and a close button that sends `fileops.cancel`.
+Rows come from the topic's `rows` model and a `shows` test hides the rest, so a row and its
+close button stay the same item while the counters tick (a filtered `list` would remake them
+every update and lose a press).

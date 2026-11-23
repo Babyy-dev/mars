@@ -1603,6 +1603,202 @@ source of kind text, MIME, item count and image size; this adds what it doesn't.
 - The window's rename is `files.rename` and its default app `handlers.set_default`; both
   already refuse in observe mode.
 
+### 3.1s `fileops` (2026-11-23)
+
+Copying, moving, duplicating, linking, trashing and deleting for the explorer, with progress,
+pause and cancel. Its own module (own mailbox), so a long copy never waits behind a folder
+read. The picker keeps `files.trash/delete/rename/mkdir`. fileops/CONTEXT.md has the safety
+rules (temp names, NOREPLACE, EXCHANGE for replace) and the facts behind them.
+
+*acts* rows answer `denied` in observe mode (dev profile). Job verbs reply at once with
+`{job}`; the work shows in `fileops.jobs`. Paths are absolute and name entries (as in 3.1l:
+`/a/b/` is `/a/b`; `.`/`..` endings are `bad_request`). `window` is an opaque token from
+the ui, given back in the row.
+
+**Topic** `fileops.jobs` (list, newest first):
+```
+{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions,
+ phase: queued|scanning|running|paused|asking|stalled|flushing|done|failed|canceled|interrupted,
+ window: s|null, from: folder|null, into: folder|null, sources: [s] (first 3), source_count,
+ current: name|null, items_done, items_total|null, bytes_done, bytes_total|null,
+ fraction: 0..1|null, rate: bytes/s|null, eta: s|null, waits_for: job|null,
+ ask: null|{kind: clashes, count, msg}, problems: [{path, code, msg}] (first 50),
+ problems_more, left_in_both: [s], undo: token|null, started: ts, ended: ts|null}
+```
+- Totals are null until the scan ends. Counters change at most every 250 ms; a phase change
+  shows at once. `rate` is a 3 s moving average; `eta` is null for the first 2 s of running
+  and in every phase but `running`.
+- `queued`: another job holds the same (source device, target device) pair (`waits_for`).
+  Same-device moves are renames and never queue.
+- `asking`: the scan found clashes (a name already in the target; folders merge, so only
+  files inside them count), or names a FAT32/exFAT target can't hold. Nothing is written
+  before the answer. `ask.msg` says which.
+
+**Topic family** `fileops.clashes/JOB` (list; follow it while the clash sheet shows; empty
+unless that job is `asking`), one row per clash, in scan order:
+```
+{id: n, reason: exists|bad_name, name: "Photos/2024/a.jpg" (relative to the source's folder),
+ into_path: s|null, source: {path, kind: file|folder|link|special, size, modified, mime, image},
+ target: {path, kind, size, modified, mime, image}|null, newer: source|target|same|null,
+ replaceable: b, proposed: s|null}
+```
+- `image` on each side is the same rule as the `image` of a listing row: a decodable type under 64 MiB.
+- A folder meeting a folder is never a row: folders merge and their clashing files are rows.
+- `replaceable` is false when a file meets a folder (or the reverse) and on `bad_name` rows.
+- `bad_name`: the target is FAT32 or exFAT (by `statfs`) and the name holds `" * : < > ? \ |`,
+  a control character, or ends in a dot or space. `proposed` swaps those characters for `_`
+  and drops the trailing dots and spaces; `target` is null. A renamed folder never merges.
+- `mime` is by name; thumbnails come from the `files` topics' `thumb` for `path`.
+- `stalled`: running with no progress for 15 s (a dead mount); cancel stays offered. A job
+  touching a `fuse.*`, gvfs or network mount runs in a helper process: cancel of a `stalled`
+  one ends it at once (`canceled`, with a `failed` problem saying unfinished pieces stay).
+  `flushing`: written, the removable/FUSE/network target is still taking it.
+- Ended rows go 10 min after `ended`, unless they hold `problems` or `left_in_both`
+  (then on `dismiss`).
+- Problem codes: `denied`, `gone`, `special` (socket or device, skipped), `too_big` (also a
+  file over 4 GiB bound for FAT32: refused before its first byte),
+  `failed`, `metadata` (data copied, some details not kept), `kept_both` (the name was
+  taken after the scan), `replaced_for_good` (a FUSE place without exchange), `no_trash`,
+  `changed` (a trash item's dev+inode differs from its row), `no_original` (a trash item
+  without a known or safe original path),
+  `no_space` and `read_only` (these two end the job `failed`).
+- `left_in_both`: a cross-device move item that hit a problem keeps its source. Each item's
+  files and folders are fsynced (one `syncfs` past 64 files or folders) before its source
+  goes; a sync error keeps the source too.
+- `undo`: set when the job ends having moved, copied, duplicated, linked, trashed or
+  changed the modes of something (at most 100 000 mode changes; past that no undo); lasts 10 min (at most 20 at once, newest kept), forgotten on a core restart.
+  Delete and undo jobs have none.
+- `interrupted`: the core stopped while the job ran. Its half-written pieces are already
+  removed; `problems` names each source that was cut off (`cut_off`). `continue` or
+  `discard`.
+- Problem codes from undo: `changed` (edited, replaced or gone since, so left as it is),
+  `exists` (the old name is taken now; nothing replaced).
+
+**Topic** `fileops.summary` (state, the bar icon and the sidebar rings): `{active, asking,
+fraction: 0..1|null, rate: bytes/s|null, eta: s|null, destinations: [{into, place:
+path|null, fraction, asking}]}`. `active` counts jobs not ended (queued included);
+`fraction` weighs jobs by bytes; `eta` is null while any job has no totals. `place` is the
+sidebar place holding `into` (longest match over Home, user folders, pinned, devices), so
+the ring goes on that row. Changes with the job rows; nothing ticks while nothing runs.
+
+**Arriving rows** (`files.folder/*` rows, 3.1l): every row carries `arriving:
+null|{job, fraction}`. While a copy (or a cross-device move) writes an item into a shown
+folder, its half-written file or folder is listed under its final name (`size` = the item's
+total) with `arriving` set, so the ui dims it and draws a bar; when it lands the same `id`
+updates to `arriving: null`. A folder being merged into carries `arriving` too.
+
+**Commands**
+- `fileops.copy|move {sources, into, window?, on_clash?: ask|keep_both|skip|replace}`
+  *acts* → `{job}`. `on_clash` answers the clash ask in advance.
+- `fileops.duplicate {sources, window?}` *acts* → `{job}`: beside each source, named
+  "NAME 2.ext", 3, ... (`.tar.gz` and similar stay whole).
+- `fileops.link {sources, into, window?, on_clash?}` *acts* → `{job}`: symlinks to the
+  absolute source paths.
+- `fileops.trash {paths, window?}` *acts* → `{job}`: a path whose device has no Trash is a
+  `no_trash` problem, never deleted instead.
+- `fileops.delete {paths, window?}` *acts* → `{job}`: for good, symlinks never followed. The
+  ui confirms first.
+- `fileops.restore {items: [{trash, trash_name, device, inode}], window?, on_clash?}` *acts*
+  → `{job}`, kind `restore`: each item goes back to its `original` (the info file is read
+  again when the job runs). A missing folder on the way is made again; a target on another
+  device is copied, synced, then removed from the Trash. Clashes are the one `clashes` ask
+  (folders merge). The info file goes only once its item has left the Trash, so a skipped or
+  partly merged item stays listed. Items without an original are `no_original` problems; the
+  ui offers "Restore to…" as `fileops.move`.
+- `fileops.purge {items: [...], window?}` *acts* → `{job}`, kind `purge`: those items
+  removed for good (links never followed), then their info files.
+  `fileops.purge {all: true}` or `{trash: path}` *acts* → `{job}`, kind `empty`: every entry of
+  every trash (or that one) and its info file, then info files left without an entry and
+  `directorysizes`. No undo; the ui confirms. Both refuse before a job exists:
+  `bad_request` when `trash` isn't a trash this user has (home, or a connected drive's,
+  found as 3.1n finds them) or a `trash_name` isn't one plain name; `not_found` when an item
+  is gone or its dev+inode differ. At run time the same checks are made again per item
+  (`gone`, `changed`).
+- `fileops.new_folder {folder, name?, window?}` *acts* → `{path, undo}` ("New folder", 2, ...
+  when no name). `fileops.new_file {folder, name, template?, window?}` *acts* → `{path, undo}`
+  (`template` an absolute file to start from). Taken name → `exists`. `undo` is a token
+  (10 minutes, 20 newest) for `fileops.undo`: a folder goes only while empty and the same
+  inode, a file goes to the Trash only while its size and times are unchanged; otherwise
+  `changed` (or `no_trash`, below).
+- `fileops.extract {sources, into, on_clash?, window?}` *acts* → `{job}`, kind `extract`:
+  `sources` are paths inside one archive folder (`/a/b.zip/dir/x`), or the archive itself
+  for everything. `fileops.copy` with sources inside an archive becomes this job; `move` of
+  them answers `read_only`. The entries are unpacked into a hidden
+  `.NAME.mars-part-JOB` folder in `into`, then placed like a move: clash scan, one ask,
+  NOREPLACE, folders merge. Everything from an archive whose top is not one folder lands in a
+  folder named after the archive (`photos.zip` → `photos`, numbered when taken). Problems:
+  `encrypted`, `bomb`, `unreadable`, `refused` (entries that would land outside, left out).
+  Undo sends what was placed to the Trash.
+- Edits inside an archive whose `archive.writable` is true are jobs of kind `archive_edit`
+  (`into` the archive, `sources` the added items): `fileops.copy`/`move` with `into` inside an
+  archive add the sources there (a move sends them to the Trash once the archive holds them),
+  `fileops.trash`/`delete` of entries remove them, `fileops.rename {path, name, window?}`
+  renames an entry, `fileops.new_folder {folder}` inside one answers `{job, path}`. Clashes
+  ask like a copy (`replace`, `keep_both`, `skip`). An encrypted archive uses the password it
+  was unlocked with, else asks through a `files.archive_password` prompt; added entries are
+  encrypted with it. Edits to one archive queued behind its running edit join one waiting job
+  (same `job` answered) unless they touch the same names. The archive is rebuilt beside
+  itself, exchanged in, and the old one goes to the Trash; undo puts it back. Other formats
+  (rar, iso, deb, rpm, cpio, cab) and archives on network or removable mounts answer
+  `read_only`. Problems: `gone`, `exists`, `changed` (the archive changed while it was
+  rewritten; it is left as it was), `encrypted`, `unreadable`, `no_space`, `left_in_both`.
+- `fileops.permissions {paths, recursive: {files_mode, folders_mode}, group?, window?}` *acts*
+  → `{job}`, kind `permissions`: every file and folder below each path, then the path itself
+  (children before their folder, so taking away a folder's own access can't stop the walk).
+  Modes are as in `props.permissions` (3.1r): no special bits, existing ones kept, a folder's
+  triple without read loses execute. Links and other mounts are passed; files that aren't the
+  user's are `denied` problems, an entry swapped mid-walk is `changed`; `items_*` count entries, `bytes_*` stay 0. Refused before a job
+  exists: a named path not the user's or a `group` not theirs (`denied`), a read-only mount
+  (`read_only`), no `recursive` (`bad_request`: one item is `props.permissions`). No lane: it
+  never queues. Not continued after a core restart.
+- `fileops.answer {job, all: ANSWER}` or `{job, each: [[id, ANSWER]]}` *acts* → `{}`, only
+  while `asking`; ANSWER is `replace|keep_both|skip`, the same words for both. `each` ticks
+  every row of `fileops.clashes/JOB` once (`bad_request` otherwise). `replace` sends the old
+  file to the Trash (deleted where there's none); a file meeting a folder can't be replaced
+  and is kept both. On `bad_name` rows `skip` leaves the item out and the others use
+  `proposed` (numbered if that name is taken).
+- `fileops.pause|resume|cancel|start_now|dismiss {job}` → `{}`. Cancel removes the
+  half-written item; finished items stay. `start_now` runs a queued job beside the one
+  holding its lane. `dismiss` only on ended jobs.
+- `fileops.retry {job}` *acts* → `{}`: reruns an ended job that failed or holds problems;
+  items already in place are skipped.
+- `fileops.undo {undo?, window?}` *acts* → `{job}`: a new `undo` job. With `undo` it uses
+  that token; with only `window` it uses the newest live token of jobs and new folders or
+  files tagged with that window (`not_found` "There is nothing to undo" if none). A move goes back by
+  rename (never over a taken name; across drives as a move job); copies, duplicates and
+  links go to the Trash; trashed items come back; a file a Replace answer sent to the Trash
+  is put back from it once the new one is out of the way (`exists` if its name is taken,
+  it then stays in the Trash). Copies that can't go to the Trash stay with a `no_trash`
+  problem and the ended undo job's row carries its own `undo` token: calling `fileops.undo`
+  with that token deletes those copies for good (never following links, same print check).
+  The ui asks first. Windowless-token rule: that token has no window, so Ctrl+Z never
+  picks it. Changed modes and groups are set back. Only items whose dev+inode still match
+  are touched (copies also need the same size and times); the rest are `changed` problems.
+  A used or expired token → `not_found`.
+- `fileops.continue {job}` *acts* → `{job}`: reruns an `interrupted` job under the same id;
+  sources that are gone are left out and names already in place are skipped.
+  `fileops.discard {job}` → `{}`: drops the row.
+- `fileops.clip {paths, cut?}` → `{types: {MIME: text}}`: the clipboard offer for a file
+  copy or cut, which the ui sets as one selection with every type. `x-special/gnome-copied-files`
+  (`copy|cut`, then one `file://` URI per line), `text/uri-list` (CRLF lines),
+  `application/x-kde-cutselection` `1` on a cut, `text/plain;charset=utf-8` (one path a line).
+  Entries inside an archive are offered as `text/plain;charset=utf-8` only: other apps can't
+  open those paths; pasting them in the explorer is a copy, which extracts.
+- `fileops.clipped {types: {MIME: text}}` → `{paths, cut}`: what a paste brings, from the
+  types the clipboard offers. Read in that order of preference: the copied-files list, the
+  URI list with the cut flag, then plain text (`text/plain;charset=utf-8` or `text/plain`) only
+  when every line is an absolute path or a `file://` URI; anything else is `{paths: []}`.
+  `smb://` and `sftp://` URIs become their `$XDG_RUNTIME_DIR/gvfs` paths (as 3.1q matches them),
+  else `not_mounted`; other hosts and schemes are `not_a_file`. Neither verb acts.
+
+**Refusals before a job exists** (nothing touched): `bad_request` (relative or empty paths);
+`not_found` (a source, or `into` isn't a folder); `into_itself` (`into` is a source folder or
+inside one, by dev+inode up to `/`, so symlinks and bind mounts can't hide it); `read_only`
+(read-only mount or no write access to `into`, or to a trashed/deleted path's folder);
+`unavailable` (the checks took over 2 s).
+
+**Events**: none.
+
 ### 3.1t `launch` (2026-11-23)
 
 The apps that were started from a desktop entry and have no window yet, for the launch

@@ -240,3 +240,32 @@ keep-awake guard asks `is_low`. The ui words the rest (`Format.charge`) and colo
   runs after a folder it entered, for post-order work. Depth limits, hard-link counting and
   ownership rules belong to the visitor.
 
+## Helper processes (helper.rs, helper_child.rs)
+
+Work that can hang on a dead mount or crash on hostile input runs in a child: the core's own
+binary as `mars-core helper` (`/proc/self/exe`, so the same build even after a deploy
+replaced the file), JSON lines on its stdin/stdout. A syscall stuck on FUSE or NFS can't be
+stopped in a thread but dies with a SIGKILL to the process (sent through a pidfd, so no
+pid-reuse race).
+
+- Ops are named `MODULE.VERB` and listed in `modules/helper_ops.rs`; each request runs on
+  its own thread in the child. Lines: `{"id","op","args"}` and `{"id","tell"}` down;
+  `{"id","note"}` (any number), then one `{"id","done"}` or `{"id","failed":{code,msg}}` up.
+  A request dropped without an answer answers `failed`.
+- Each child has one task in the core and nothing else. Its idle sleep exists only while
+  no call is open; when it fires, the child leaves its pool under the pool lock (a call that
+  raced in is still served), stdin closes, the child exits on EOF and is reaped. Nothing
+  polls on either side.
+- `answer_within` / `next_within` bound the silence between lines, not the whole call, so a
+  slow but live mount can stream a big folder.
+- Children are moved into background.slice right after spawn (a transient scope, best
+  effort: no bus leaves them in the core's cgroup) and get the parent-death signal, which
+  follows the forking thread: spawn only from async tasks, never inside `spawn_blocking`.
+- The child's stdout is the wire: nothing in a helper op may print.
+- Tests run the test binary itself as the child (`util::helper_child::tests::child`), which
+  prints libtest's banner first; the core ignores lines that aren't JSON. `dead_mount.rs`
+  mounts a FUSE file system (through the setuid fusermount3) that never answers. The test
+  process itself must never touch that path: any stat on it hangs the calling thread. Its
+  tests take turns (one dead mount at a time), so `threads_stuck_in_the_kernel` (tasks of
+  this process in `D` state) is the check that nothing in the core waits on it; counting
+  threads isn't, since other tests run beside it.

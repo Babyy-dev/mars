@@ -1,0 +1,472 @@
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use rustix::fs::{Mode, RenameFlags};
+use rustix::io::Errno;
+use serde_json::json;
+use tokio::runtime::Handle;
+
+use super::super::files::archive::Inside;
+use super::super::files::archive::path::{split, split_from_wire};
+use super::super::files::archive::unlocked::Identity;
+use super::super::files::archive::unpack::MOST_UNPACKED_PER_ARCHIVE_BYTE;
+use super::super::files::mime::MimeDb;
+use super::clash_list::{Answers, Clash};
+use super::job::{Halt, ItemError, Phase, Request};
+use super::lane::Lane;
+use super::mounts::{self, MountKind};
+use super::placing;
+use super::plan;
+use super::progress::Totals;
+use super::tree_copy::{Copier, Landed};
+use super::tree_move;
+use super::undo::Undoable;
+use super::walking::Folder;
+use super::work::Work;
+use crate::mailbox::CmdError;
+use crate::util::helper::{Call, Helper, HelperError, Reply, wire_path};
+
+const EXITS_WITH_THE_CALL: Duration = Duration::ZERO;
+const LOOK_AT_CANCEL_EVERY: Duration = Duration::from_millis(250);
+const SPLIT_LIMIT: Duration = Duration::from_secs(2);
+const STAGING_MODE: u32 = 0o700;
+const TAR_SUFFIX: &str = ".tar";
+
+struct Picked {
+    archive: PathBuf,
+    inner: Vec<String>,
+    strip: String,
+    identity: Option<Identity>,
+}
+
+impl Picked {
+    fn is_whole(&self) -> bool {
+        self.inner.iter().any(String::is_empty)
+    }
+
+    fn picks(&self) -> Vec<&str> {
+        if self.is_whole() {
+            return Vec::new();
+        }
+        self.inner.iter().map(String::as_str).collect()
+    }
+
+    fn bytes(&self) -> u64 {
+        self.identity.as_ref().map_or(0, Identity::size)
+    }
+}
+
+type Split = Option<(Inside, Option<Identity>)>;
+
+fn split_here(sources: &[PathBuf]) -> Vec<Split> {
+    let mime = MimeDb::load();
+    sources
+        .iter()
+        .map(|source| {
+            let inside = split(source, &mime)?;
+            let identity = Identity::of_file(&inside.archive).ok();
+            Some((inside, identity))
+        })
+        .collect()
+}
+
+fn split_in_helper(runtime: &Handle, sources: &[PathBuf]) -> Result<Vec<Split>, HelperError> {
+    let paths: Vec<_> = sources.iter().map(|source| wire_path(source)).collect();
+    let done = runtime.block_on(async {
+        Helper::spawn(EXITS_WITH_THE_CALL)?
+            .call("archives.split", json!({ "paths": paths }))?
+            .answer_within(SPLIT_LIMIT)
+            .await
+    })?;
+    Ok(done["found"]
+        .as_array()
+        .map(|found| found.iter().map(split_from_wire).collect())
+        .unwrap_or_default())
+}
+
+fn splits(work: &Work) -> Option<Vec<Split>> {
+    let sources = &work.request.sources;
+    let stallable = sources
+        .iter()
+        .any(|source| mounts::stallable_top(source).is_some());
+    let Some(runtime) = work.runtime.as_ref().filter(|_| stallable) else {
+        return Some(split_here(sources));
+    };
+    match split_in_helper(runtime, sources) {
+        Ok(found) => Some(found),
+        Err(error) => {
+            let msg = match error {
+                HelperError::TimedOut => "That place didn't answer in time".to_string(),
+                other => other.to_string(),
+            };
+            for source in sources {
+                work.problem(source, "failed", msg.clone());
+            }
+            None
+        }
+    }
+}
+
+fn picked(work: &Work) -> Option<Picked> {
+    let mut found: Option<Picked> = None;
+    let splits = splits(work)?;
+    for (source, split) in work.request.sources.iter().zip(splits) {
+        let Some((inside, identity)) = split else {
+            work.problem(source, "gone", "It isn't in the archive any more".into());
+            continue;
+        };
+        let strip = inside
+            .inner
+            .rsplit_once('/')
+            .map_or("", |(parent, _)| parent)
+            .to_string();
+        match &mut found {
+            None => {
+                found = Some(Picked {
+                    archive: inside.archive,
+                    inner: vec![inside.inner],
+                    strip,
+                    identity,
+                });
+            }
+            Some(picked) if picked.archive == inside.archive && picked.strip == strip => {
+                picked.inner.push(inside.inner);
+            }
+            Some(_) => work.problem(
+                source,
+                "failed",
+                "Items come out of one archive folder at a time".into(),
+            ),
+        }
+    }
+    found
+}
+
+pub(super) fn admitted(request: &Request) -> Result<Option<Lane>, CmdError> {
+    let into = request
+        .into
+        .as_deref()
+        .ok_or_else(|| CmdError::bad_request("into: a folder".into()))?;
+    let target = rustix::fs::stat(into)
+        .map_err(|_| CmdError::not_found(format!("{} isn't there", into.display())))?;
+    if !rustix::fs::FileType::from_raw_mode(target.st_mode).is_dir() {
+        return Err(CmdError::not_found(format!(
+            "{} isn't a folder",
+            into.display()
+        )));
+    }
+    let mime = MimeDb::load();
+    let source = request
+        .sources
+        .first()
+        .ok_or_else(|| CmdError::bad_request("sources: at least one".into()))?;
+    let inside = split(source, &mime)
+        .ok_or_else(|| CmdError::not_found(format!("{} isn't in an archive", source.display())))?;
+    let archive = rustix::fs::stat(&inside.archive)
+        .map_err(|_| CmdError::not_found(format!("{} isn't there", inside.archive.display())))?;
+    Ok(Some(Lane {
+        source_device: archive.st_dev,
+        target_device: target.st_dev,
+        archive: None,
+    }))
+}
+
+pub(super) fn refuse_changes_inside(request: &Request) -> Result<(), CmdError> {
+    match request
+        .sources
+        .iter()
+        .find(|source| is_inside_an_archive(source))
+    {
+        Some(source) => Err(CmdError::new(
+            "read_only",
+            format!(
+                "{} is inside an archive, which can't be changed",
+                source.display()
+            ),
+        )),
+        None => Ok(()),
+    }
+}
+
+#[must_use]
+pub(super) fn is_inside_an_archive(path: &Path) -> bool {
+    matches!(rustix::fs::lstat(path), Err(Errno::NOTDIR))
+}
+
+pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
+    work.enter(Phase::Scanning);
+    let Some(into_path) = work.request.into.clone() else {
+        return Ok(());
+    };
+    let into = match Folder::open(&into_path) {
+        Ok(into) => into,
+        Err(error) => return work.noted(&into_path, Err(ItemError::from(error))),
+    };
+    let Some(picked) = picked(work) else {
+        return Ok(());
+    };
+    let Some(archive_name) = picked.archive.file_name().map(OsStr::to_os_string) else {
+        return Ok(());
+    };
+    let mut copier = Copier::new(work, MountKind::of(&into_path));
+    let staging = copier.placer.temp_name(&archive_name);
+    work.journal_temp_folder(&into_path);
+    if let Err(error) = rustix::fs::mkdirat(&into, &staging, Mode::from_raw_mode(STAGING_MODE)) {
+        return work.noted(&into_path, Err(ItemError::from(error)));
+    }
+    copier.placer.track(&into, &staging);
+    let placed = unpacked(work, &picked, &into_path.join(&staging)).and_then(|unpacked| {
+        if !unpacked {
+            return Ok(());
+        }
+        let placing = placed_out(&mut copier, &picked, &into, &staging, &archive_name);
+        work.noted(&into_path, placing)
+    });
+    keep_undoable(&mut copier, &picked.archive);
+    let cleaned = copier.placer.clean_up();
+    placed.and_then(|()| work.noted(&into_path, cleaned))
+}
+
+fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> {
+    work.progress.set_totals(Totals {
+        items: picked.inner.len() as u64,
+        bytes: picked.bytes(),
+    });
+    work.enter(Phase::Running);
+    let Some(runtime) = work.runtime.as_ref() else {
+        work.problem(&picked.archive, "failed", "No helper can run here".into());
+        return Ok(false);
+    };
+    let mut password = picked
+        .identity
+        .and_then(|identity| work.unlocked.password_of(identity));
+    loop {
+        let args = json!({
+            "archive": wire_path(&picked.archive),
+            "into": wire_path(staging),
+            "picks": picked.picks(),
+            "strip": picked.strip,
+            "limit": picked.bytes().saturating_mul(MOST_UNPACKED_PER_ARCHIVE_BYTE),
+            "password": password,
+        });
+        let called = runtime.block_on(async {
+            Helper::spawn(EXITS_WITH_THE_CALL)
+                .and_then(|helper| helper.call("archives.extract", args))
+        });
+        let call = match called {
+            Ok(call) => call,
+            Err(error) => {
+                work.problem(&picked.archive, "failed", error.to_string());
+                return Ok(false);
+            }
+        };
+        let asked = password.is_some();
+        match followed(work, runtime, call, picked, asked)? {
+            Followed::Unpacked => return Ok(true),
+            Followed::Failed => return Ok(false),
+            Followed::Locked => {
+                let Some(text) = work.password(&picked.archive)? else {
+                    work.problem(&picked.archive, "encrypted", "It needs its password".into());
+                    return Ok(false);
+                };
+                password = Some(text);
+            }
+        }
+    }
+}
+
+enum Followed {
+    Unpacked,
+    Failed,
+    Locked,
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "a fraction of the archive's size, between 0 and 1"
+)]
+fn read_bytes(fraction: f64, archive_bytes: u64) -> u64 {
+    (fraction.clamp(0.0, 1.0) * archive_bytes as f64) as u64
+}
+
+fn followed(
+    work: &Work,
+    runtime: &Handle,
+    mut call: Call,
+    picked: &Picked,
+    asked: bool,
+) -> Result<Followed, Halt> {
+    let archive_bytes = picked.bytes();
+    let mut unlocking = asked;
+    loop {
+        if let Err(halt) = work.checkpoint() {
+            call.helper().kill();
+            return Err(halt);
+        }
+        let reply = runtime
+            .block_on(async { tokio::time::timeout(LOOK_AT_CANCEL_EVERY, call.next()).await });
+        if unlocking && !matches!(&reply, Err(_) | Ok(Reply::Failed(_))) {
+            unlocking = false;
+            work.password_taken();
+        }
+        match reply {
+            Err(_) => {}
+            Ok(Reply::Failed(failure)) if failure.code == "encrypted" => {
+                return Ok(Followed::Locked);
+            }
+            Ok(Reply::Note(note)) => {
+                let bytes = read_bytes(note["fraction"].as_f64().unwrap_or(0.0), archive_bytes);
+                work.progress.settle(Totals { items: 0, bytes });
+            }
+            Ok(Reply::Done(done)) => {
+                if let Some(refused) = done["refused"].as_u64().filter(|refused| *refused > 0) {
+                    work.problem(
+                        &picked.archive,
+                        "refused",
+                        format!("{refused} entries would have landed outside their folder and were left out"),
+                    );
+                }
+                return Ok(Followed::Unpacked);
+            }
+            Ok(Reply::Failed(failure)) => {
+                work.problem(&picked.archive, problem_code(&failure.code), failure.msg);
+                return Ok(Followed::Failed);
+            }
+            Ok(Reply::Gone) => {
+                work.problem(
+                    &picked.archive,
+                    "failed",
+                    "The archive reader stopped".into(),
+                );
+                return Ok(Followed::Failed);
+            }
+        }
+    }
+}
+
+fn problem_code(code: &str) -> &'static str {
+    match code {
+        "bomb" => "bomb",
+        "unreadable" => "unreadable",
+        _ => "failed",
+    }
+}
+
+fn placed_out(
+    copier: &mut Copier<'_>,
+    picked: &Picked,
+    into: &Folder,
+    staging_name: &OsStr,
+    archive_name: &OsStr,
+) -> Result<(), ItemError> {
+    let work = copier.work;
+    let staging = into.child(staging_name)?;
+    let names = staging.names()?;
+    let one_folder = names.len() == 1 && staging.child(&names[0]).is_ok();
+    if picked.is_whole() && !one_folder {
+        return wrapped(copier, into, staging_name, &stem_of(archive_name));
+    }
+    let mut clashes = Vec::new();
+    for name in &names {
+        clashes.extend(plan::clashes_on_return(work, &staging, name, into, name)?);
+    }
+    copier.answers = match work.request.on_clash {
+        None if !clashes.is_empty() => {
+            work.answer_shown(&clashes, &in_the_archive(&clashes, &staging, picked))?
+        }
+        answer => Answers::all(answer),
+    };
+    let answer = copier.answers.default;
+    for name in &names {
+        work.checkpoint()?;
+        tree_move::move_item(copier, &staging, name, into, answer)?;
+    }
+    work.progress.settle(Totals {
+        items: picked.inner.len() as u64,
+        bytes: picked.bytes(),
+    });
+    Ok(())
+}
+
+fn in_the_archive(clashes: &[Clash], staging: &Folder, picked: &Picked) -> Vec<Clash> {
+    let inner = picked.archive.join(&picked.strip);
+    clashes
+        .iter()
+        .map(|clash| {
+            let mut shown = clash.clone();
+            if let Ok(rest) = clash.source.path.strip_prefix(staging.path()) {
+                shown.source.path = inner.join(rest);
+            }
+            shown
+        })
+        .collect()
+}
+
+fn wrapped(
+    copier: &mut Copier<'_>,
+    into: &Folder,
+    staging_name: &OsStr,
+    stem: &OsStr,
+) -> Result<(), ItemError> {
+    let mut number = 1;
+    loop {
+        let target = if number == 1 {
+            stem.to_os_string()
+        } else {
+            placing::numbered(stem, number)
+        };
+        match rustix::fs::renameat_with(into, staging_name, into, &target, RenameFlags::NOREPLACE) {
+            Ok(()) => {
+                copier.note_landed(into, &target, &target);
+                return Ok(());
+            }
+            Err(Errno::EXIST) => number += 1,
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+fn stem_of(archive_name: &OsStr) -> OsString {
+    let name = archive_name.to_string_lossy();
+    let without_last = name
+        .rsplit_once('.')
+        .map_or(name.as_ref(), |(stem, _)| stem);
+    let stem = without_last
+        .strip_suffix(TAR_SUFFIX)
+        .unwrap_or(without_last);
+    if stem.is_empty() {
+        return archive_name.to_os_string();
+    }
+    OsString::from(stem)
+}
+
+fn keep_undoable(copier: &mut Copier<'_>, archive: &Path) {
+    for Landed { now_at, print, .. } in std::mem::take(&mut copier.landed) {
+        copier.work.undoable(Undoable::Placed {
+            now_at,
+            came_from: archive.to_path_buf(),
+            print,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wrapping_folder_drops_archive_suffixes() {
+        for (archive, stem) in [
+            ("photos.zip", "photos"),
+            ("src.tar.gz", "src"),
+            ("src.tgz", "src"),
+            ("v1.2.7z", "v1.2"),
+            (".zip", ".zip"),
+        ] {
+            assert_eq!(stem_of(OsStr::new(archive)), OsStr::new(stem), "{archive}");
+        }
+    }
+}

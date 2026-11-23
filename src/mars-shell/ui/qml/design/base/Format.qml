@@ -42,6 +42,9 @@ QtObject {
         const unit = byteUnit(count)
         return `${byteAmount(count, unit)} ${unit[0]}`
     }
+    function timeLeft(seconds: real): string {
+        return seconds < 60 ? `${Math.max(1, Math.round(seconds))} s left` : `about ${duration(seconds)} left`
+    }
     function bytesOf(done: real, total: real): string {
         const unit = byteUnit(total)
         return `${byteAmount(done, unit)} of ${byteAmount(total, unit)} ${unit[0]}`

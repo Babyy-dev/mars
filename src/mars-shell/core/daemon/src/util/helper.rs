@@ -1,0 +1,614 @@
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::hash::Hash;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use rustix::process::{Pid, PidfdFlags, Signal};
+use serde_json::{Value, json};
+use thiserror::Error;
+use tokio::io::{AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+
+use super::lines::read_line;
+use super::stop_with_core;
+use super::user_manager::UserManager;
+
+pub(crate) const SUBCOMMAND: &str = "helper";
+const SLICE: &str = "background.slice";
+
+#[derive(Debug)]
+pub(crate) enum Reply {
+    Note(Value),
+    Done(Value),
+    Failed(Failure),
+    Gone,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Failure {
+    pub code: String,
+    pub msg: String,
+}
+
+#[derive(Debug, Error)]
+pub(crate) enum HelperError {
+    #[error("starting a helper: {0}")]
+    Spawn(#[from] io::Error),
+    #[error("the helper stopped")]
+    Gone,
+    #[error("the helper didn't answer in time")]
+    TimedOut,
+    #[error("{}", .0.msg)]
+    Failed(Failure),
+}
+
+enum Op {
+    Call {
+        id: u64,
+        line: Vec<u8>,
+        replies: UnboundedSender<Reply>,
+    },
+    Tell(Vec<u8>),
+}
+
+#[derive(Clone)]
+pub(crate) struct Helper {
+    ops: UnboundedSender<Op>,
+    pidfd: Arc<OwnedFd>,
+    pid: u32,
+    ids: Arc<AtomicU64>,
+}
+
+pub(crate) struct Call {
+    id: u64,
+    replies: UnboundedReceiver<Reply>,
+    helper: Helper,
+}
+
+impl Helper {
+    pub(crate) fn spawn(idle: Duration) -> Result<Helper, HelperError> {
+        Helper::start(idle, None)
+    }
+
+    fn start(idle: Duration, home: Option<Box<dyn Home>>) -> Result<Helper, HelperError> {
+        let mut command = helper_command();
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        stop_with_core(&mut command);
+        let mut child = tokio::process::Command::from(command)
+            .kill_on_drop(true)
+            .spawn()?;
+        let pid = child.id().ok_or(HelperError::Gone)?;
+        let pidfd = opened_pidfd(pid)?;
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(HelperError::Gone);
+        };
+        let (ops, received) = mpsc::unbounded_channel();
+        let running = Running {
+            child,
+            stdin: Some(stdin),
+            lines: BufReader::new(stdout),
+            ops: received,
+            ops_open: true,
+            open: HashMap::new(),
+            idle,
+            home,
+        };
+        tokio::spawn(running.run(pid));
+        Ok(Helper {
+            ops,
+            pidfd: Arc::new(pidfd),
+            pid,
+            ids: Arc::new(AtomicU64::new(1)),
+        })
+    }
+
+    pub(crate) fn call(&self, op: &str, args: Value) -> Result<Call, HelperError> {
+        let id = self.ids.fetch_add(1, Ordering::Relaxed);
+        let (replies, received) = mpsc::unbounded_channel();
+        let mut message = json!({"id": id, "op": op});
+        message["args"] = args;
+        let line = encoded(&message);
+        self.ops
+            .send(Op::Call { id, line, replies })
+            .map_err(|_| HelperError::Gone)?;
+        Ok(Call {
+            id,
+            replies: received,
+            helper: self.clone(),
+        })
+    }
+
+    pub(crate) fn kill(&self) {
+        if let Err(error) = rustix::process::pidfd_send_signal(&*self.pidfd, Signal::KILL)
+            && error != rustix::io::Errno::SRCH
+        {
+            log::warn!("stopping helper {}: {error}", self.pid);
+        }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn is_gone(&self) -> bool {
+        self.ops.is_closed()
+    }
+}
+
+impl Call {
+    pub(crate) async fn next(&mut self) -> Reply {
+        self.replies.recv().await.unwrap_or(Reply::Gone)
+    }
+
+    pub(crate) async fn answer(mut self) -> Result<Value, HelperError> {
+        loop {
+            match self.next().await {
+                Reply::Note(_) => {}
+                Reply::Done(answer) => return Ok(answer),
+                Reply::Failed(failure) => return Err(HelperError::Failed(failure)),
+                Reply::Gone => return Err(HelperError::Gone),
+            }
+        }
+    }
+
+    pub(crate) async fn answer_within(mut self, quiet: Duration) -> Result<Value, HelperError> {
+        loop {
+            match self.next_within(quiet).await? {
+                Reply::Note(_) => {}
+                Reply::Done(answer) => return Ok(answer),
+                Reply::Failed(failure) => return Err(HelperError::Failed(failure)),
+                Reply::Gone => return Err(HelperError::Gone),
+            }
+        }
+    }
+
+    pub(crate) async fn next_within(&mut self, quiet: Duration) -> Result<Reply, HelperError> {
+        if let Ok(reply) = tokio::time::timeout(quiet, self.next()).await {
+            return Ok(reply);
+        }
+        self.helper.kill();
+        Err(HelperError::TimedOut)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tell(&self, body: Value) {
+        self.teller().tell(body);
+    }
+
+    #[must_use]
+    pub(crate) fn teller(&self) -> Teller {
+        Teller {
+            id: self.id,
+            helper: self.helper.clone(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn helper(&self) -> &Helper {
+        &self.helper
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Teller {
+    id: u64,
+    helper: Helper,
+}
+
+impl Teller {
+    pub(crate) fn tell(&self, body: Value) {
+        let mut message = json!({"id": self.id});
+        message["tell"] = body;
+        let line = encoded(&message);
+        self.helper.ops.send(Op::Tell(line)).ok();
+    }
+
+    #[must_use]
+    pub(crate) fn helper(&self) -> &Helper {
+        &self.helper
+    }
+}
+
+trait Home: Send {
+    fn leave(&self, pid: u32, close: &mut dyn FnMut());
+}
+
+type Members<K> = Mutex<HashMap<K, Helper>>;
+
+struct PoolHome<K> {
+    members: Weak<Members<K>>,
+    key: K,
+}
+
+impl<K: Eq + Hash + Send + Sync> Home for PoolHome<K> {
+    fn leave(&self, pid: u32, close: &mut dyn FnMut()) {
+        let Some(members) = self.members.upgrade() else {
+            close();
+            return;
+        };
+        let mut members = lock(&members);
+        if members
+            .get(&self.key)
+            .is_some_and(|helper| helper.pid == pid)
+        {
+            members.remove(&self.key);
+        }
+        close();
+    }
+}
+
+pub(crate) struct HelperPool<K> {
+    members: Arc<Members<K>>,
+    idle: Duration,
+}
+
+impl<K> Clone for HelperPool<K> {
+    fn clone(&self) -> HelperPool<K> {
+        HelperPool {
+            members: Arc::clone(&self.members),
+            idle: self.idle,
+        }
+    }
+}
+
+impl<K: Eq + Hash + Clone + Send + Sync + 'static> HelperPool<K> {
+    #[must_use]
+    pub(crate) fn new(idle: Duration) -> HelperPool<K> {
+        HelperPool {
+            members: Arc::new(Mutex::new(HashMap::new())),
+            idle,
+        }
+    }
+
+    pub(crate) fn call(&self, key: &K, op: &str, args: Value) -> Result<Call, HelperError> {
+        let mut members = lock(&self.members);
+        let helper = if let Some(helper) = members.get(key).filter(|helper| !helper.is_gone()) {
+            helper.clone()
+        } else {
+            let home = PoolHome {
+                members: Arc::downgrade(&self.members),
+                key: key.clone(),
+            };
+            let helper = Helper::start(self.idle, Some(Box::new(home)))?;
+            members.insert(key.clone(), helper.clone());
+            helper
+        };
+        drop(members);
+        helper.call(op, args)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn kill(&self, key: &K) {
+        if let Some(helper) = lock(&self.members).get(key) {
+            helper.kill();
+        }
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn len(&self) -> usize {
+        lock(&self.members).len()
+    }
+}
+
+fn lock<K>(members: &Members<K>) -> std::sync::MutexGuard<'_, HashMap<K, Helper>> {
+    members
+        .lock()
+        .expect("no code panics under the helper pool lock")
+}
+
+struct Running {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    lines: BufReader<ChildStdout>,
+    ops: UnboundedReceiver<Op>,
+    ops_open: bool,
+    open: HashMap<u64, UnboundedSender<Reply>>,
+    idle: Duration,
+    home: Option<Box<dyn Home>>,
+}
+
+impl Running {
+    async fn run(mut self, pid: u32) {
+        let mut placing = std::pin::pin!(placed_in_background(pid));
+        let mut placed = false;
+        let mut asked = false;
+        let mut line = Vec::new();
+        loop {
+            let resting = asked && self.open.is_empty();
+            let rest = tokio::time::sleep(self.idle);
+            tokio::select! {
+                () = &mut placing, if !placed => placed = true,
+                op = self.ops.recv(), if self.ops_open => match op {
+                    Some(op) => {
+                        asked = true;
+                        if self.sent(op).await.is_err() {
+                            break;
+                        }
+                    }
+                    None => self.ops_open = false,
+                },
+                read = read_line(&mut self.lines, &mut line) => match read {
+                    Ok(true) => {
+                        self.route(&line);
+                        line.clear();
+                    }
+                    Ok(false) | Err(_) => break,
+                },
+                () = rest, if resting && self.ops_open => {
+                    if self.retired(pid).await.is_err() {
+                        break;
+                    }
+                },
+            }
+            if !self.ops_open && self.open.is_empty() {
+                break;
+            }
+        }
+        self.end(pid).await;
+    }
+
+    async fn retired(&mut self, pid: u32) -> io::Result<()> {
+        let mut raced = Vec::new();
+        let ops = &mut self.ops;
+        let mut close = || {
+            ops.close();
+            while let Ok(op) = ops.try_recv() {
+                raced.push(op);
+            }
+        };
+        match &self.home {
+            Some(home) => home.leave(pid, &mut close),
+            None => close(),
+        }
+        self.ops_open = false;
+        for op in raced {
+            self.sent(op).await?;
+        }
+        Ok(())
+    }
+
+    async fn sent(&mut self, op: Op) -> io::Result<()> {
+        let line = match op {
+            Op::Call { id, line, replies } => {
+                self.open.insert(id, replies);
+                line
+            }
+            Op::Tell(line) => line,
+        };
+        let Some(stdin) = self.stdin.as_mut() else {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        };
+        stdin.write_all(&line).await
+    }
+
+    fn route(&mut self, line: &[u8]) {
+        let Ok(message) = serde_json::from_slice::<Value>(line) else {
+            log::debug!("a helper wrote a line that isn't JSON");
+            return;
+        };
+        let Some(id) = message.get("id").and_then(Value::as_u64) else {
+            return;
+        };
+        let reply = if let Some(note) = message.get("note") {
+            Reply::Note(note.clone())
+        } else if let Some(done) = message.get("done") {
+            Reply::Done(done.clone())
+        } else if let Some(failed) = message.get("failed") {
+            Reply::Failed(Failure {
+                code: text(failed, "code"),
+                msg: text(failed, "msg"),
+            })
+        } else {
+            return;
+        };
+        let ends = !matches!(reply, Reply::Note(_));
+        let replies = if ends {
+            self.open.remove(&id)
+        } else {
+            self.open.get(&id).cloned()
+        };
+        if let Some(replies) = replies {
+            replies.send(reply).ok();
+        }
+    }
+
+    async fn end(mut self, pid: u32) {
+        self.ops.close();
+        if let Some(home) = &self.home {
+            home.leave(pid, &mut || {});
+        }
+        for (_, replies) in self.open.drain() {
+            replies.send(Reply::Gone).ok();
+        }
+        drop(self.stdin.take());
+        if let Err(error) = self.child.wait().await {
+            log::warn!("reaping helper {pid}: {error}");
+        }
+    }
+}
+
+fn text(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[must_use]
+pub(crate) fn encoded(message: &Value) -> Vec<u8> {
+    let mut line = message.to_string().into_bytes();
+    line.push(b'\n');
+    line
+}
+
+fn opened_pidfd(pid: u32) -> io::Result<OwnedFd> {
+    let pid = Pid::from_raw(pid.cast_signed()).ok_or(io::ErrorKind::InvalidInput)?;
+    Ok(rustix::process::pidfd_open(pid, PidfdFlags::empty())?)
+}
+
+async fn placed_in_background(pid: u32) {
+    if cfg!(test) {
+        return;
+    }
+    let Ok(manager) = UserManager::shared().await else {
+        return;
+    };
+    let unit = format!("mars-core-helper-{pid}.scope");
+    if let Err(error) = manager.start_scope(&unit, SLICE, &[pid]).await {
+        log::debug!("helper {pid} stays in the core's cgroup: {error}");
+    }
+}
+
+#[cfg(not(test))]
+fn helper_command() -> std::process::Command {
+    use std::os::unix::process::CommandExt;
+    let mut command = std::process::Command::new("/proc/self/exe");
+    command.arg0("mars-core").arg(SUBCOMMAND);
+    command
+}
+
+#[cfg(test)]
+pub(crate) const TEST_CHILD: &str = "MARS_CORE_TEST_HELPER";
+
+#[cfg(test)]
+fn helper_command() -> std::process::Command {
+    let mut command = std::process::Command::new("/proc/self/exe");
+    command
+        .args([
+            "util::helper_child::tests::child",
+            "--exact",
+            "--nocapture",
+            "-q",
+        ])
+        .env(TEST_CHILD, "1");
+    command
+}
+
+#[must_use]
+pub(crate) fn wire_path(path: &Path) -> Value {
+    match path.to_str() {
+        Some(text) => Value::from(text),
+        None => json!({"b": path.as_os_str().as_bytes()}),
+    }
+}
+
+#[must_use]
+pub(crate) fn path_from_wire(value: &Value) -> Option<PathBuf> {
+    match value {
+        Value::String(text) => Some(PathBuf::from(text)),
+        Value::Object(_) => {
+            let bytes: Vec<u8> = serde_json::from_value(value.get("b")?.clone()).ok()?;
+            Some(PathBuf::from(OsString::from_vec(bytes)))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::util::dead_mount::{DeadMount, threads_stuck_in_the_kernel};
+
+    const SHORT_IDLE: Duration = Duration::from_millis(200);
+
+    fn is_running(pid: u32) -> bool {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+
+    async fn gone_within(pid: u32, limit: Duration) -> bool {
+        let until = Instant::now() + limit;
+        while Instant::now() < until {
+            if !is_running(pid) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn a_call_gets_notes_hears_tells_and_ends_with_its_answer() {
+        let helper = Helper::spawn(Duration::ZERO).unwrap();
+        let pid = helper.pid();
+        let mut call = helper.call("test.echo", json!({"a": 1})).unwrap();
+        drop(helper);
+        let Reply::Note(note) = call.next().await else {
+            panic!("a note first");
+        };
+        assert_eq!(note, json!({"step": 1}));
+        call.tell(json!("go"));
+        let answer = call.answer().await.unwrap();
+        assert_eq!(answer, json!({"args": {"a": 1}, "told": "go"}));
+        assert!(gone_within(pid, Duration::from_secs(2)).await);
+    }
+
+    #[tokio::test]
+    async fn a_crash_fails_only_its_calls_and_the_next_call_starts_a_new_helper() {
+        let pool = HelperPool::new(Duration::from_secs(30));
+        let crashed = pool.call(&1, "test.crash", Value::Null).unwrap();
+        let first = crashed.helper().pid();
+        assert!(matches!(crashed.answer().await, Err(HelperError::Gone)));
+        let unknown = pool.call(&1, "test.nothing", Value::Null).unwrap();
+        assert_ne!(unknown.helper().pid(), first);
+        let Err(HelperError::Failed(failure)) = unknown.answer().await else {
+            panic!("an unknown op fails");
+        };
+        assert_eq!(failure.code, "bad_request");
+        pool.kill(&1);
+    }
+
+    #[tokio::test]
+    async fn an_idle_helper_exits_and_leaves_nothing_behind() {
+        let pool = HelperPool::new(SHORT_IDLE);
+        let call = pool.call(&"a", "test.echo", json!({})).unwrap();
+        let pid = call.helper().pid();
+        call.helper().kill();
+        assert!(call.answer().await.is_err());
+        assert!(gone_within(pid, Duration::from_secs(2)).await);
+        let call = pool.call(&"a", "test.hang", json!({"path": "/"})).unwrap();
+        let pid = call.helper().pid();
+        assert!(call.answer().await.is_ok());
+        assert_eq!(pool.len(), 1);
+        assert!(gone_within(pid, SHORT_IDLE * 10).await);
+        assert_eq!(pool.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_dead_mount_times_out_and_its_helper_is_killed_without_a_stuck_thread() {
+        let folder = std::env::temp_dir().join(format!("mars-core-dead-{}", std::process::id()));
+        let Ok(mount) = DeadMount::new(&folder) else {
+            eprintln!("no FUSE here, skipped");
+            return;
+        };
+        let pool = HelperPool::new(SHORT_IDLE);
+        let path = mount.path.to_string_lossy().into_owned();
+        let started = Instant::now();
+        let call = pool.call(&0, "test.hang", json!({"path": path})).unwrap();
+        let pid = call.helper().pid();
+        let answered = call.answer_within(Duration::from_millis(500)).await;
+        assert!(matches!(answered, Err(HelperError::TimedOut)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(gone_within(pid, Duration::from_secs(2)).await);
+        assert_eq!(pool.len(), 0);
+        assert_eq!(threads_stuck_in_the_kernel(), 0);
+        drop(mount);
+        std::fs::remove_dir(&folder).ok();
+    }
+}

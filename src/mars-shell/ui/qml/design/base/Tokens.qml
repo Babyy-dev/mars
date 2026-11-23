@@ -498,6 +498,9 @@ QtObject {
     readonly property string glyphKeyboard: "\u{F030C}"
     readonly property string glyphTerminal: "\u{F018D}"
     readonly property string glyphCopy: "\u{F018F}"
+    readonly property string glyphMoveFile: "\u{F0AB9}"
+    readonly property string glyphArriving: "\u{F0045}"
+    readonly property string glyphEject: "\u{F01EA}"
     readonly property string glyphApps: "\u{F003B}"
     readonly property string glyphGame: "\u{F0297}"
     readonly property string glyphWindows: "\u{F05B2}"
@@ -812,6 +815,11 @@ QtObject {
     readonly property real ringedShrink: 0.78
     readonly property real finishedPop: 0.72
     readonly property int transferBar: 3
+    readonly property int progressLine: 2
+    readonly property int arrivingLineMost: 140
+    readonly property real arrivingCellLine: 0.7
+    readonly property int placeRing: 16
+    readonly property int jobDetailsWidth: 340
     readonly property string glyphTablet: "\u{F04F6}"
     readonly property string glyphTabletOutline: "\u{F04F7}"
     readonly property string glyphCable: "\u{F0553}"

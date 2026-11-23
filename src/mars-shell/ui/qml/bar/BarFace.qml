@@ -13,6 +13,7 @@ Rectangle {
     readonly property alias mediaIcon: mediaReveal
     readonly property alias inboxIcon: inboxReveal
     readonly property alias devicesIcon: devicesModule
+    readonly property alias fileJobsIcon: fileJobsModule
     readonly property alias vpnIcon: vpnModule
     readonly property alias wifiIcon: network
     readonly property alias soundIcon: sound
@@ -39,6 +40,7 @@ Rectangle {
     Topic { id: audio; name: face.has("audio") ? "audio" : "" }
     Topic { id: vpn; name: face.has("vpn") ? "vpn" : "" }
     Topic { id: linkBar; name: face.has("link.bar") ? "link.bar" : "" }
+    Topic { id: fileJobs; name: face.has("fileops.summary") ? "fileops.summary" : "" }
     Topic { id: inboxTopic; name: face.has("inbox.bar") ? "inbox.bar" : "" }
 
     HoverHandler {
@@ -107,6 +109,14 @@ Rectangle {
             id: inboxReveal
             anchors.verticalCenter: parent.verticalCenter
             inbox: inboxTopic
+        }
+
+        Loader {
+            id: fileJobsModule
+            anchors.verticalCenter: parent.verticalCenter
+            active: (fileJobs.data.active ?? 0) > 0 || !!fileJobs.data.asking
+            visible: active
+            sourceComponent: FileJobsModule { summary: fileJobs.data }
         }
 
         Loader {
