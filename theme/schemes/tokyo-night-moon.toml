@@ -1,6 +1,6 @@
 name = "Tokyo Night Moon"
 tags = ["nord", "cool", "pastel"]
-wallpapers = ["OldJobobo/omarchy-tokyo-night-bg-addon", "atraxsrc/cool-wallpapers/tokyonight"]
+wallpapers = ["yukazakiri/themed-wallpapers/tokyo-moon"]
 
 [colors]
 bg         = "#222436"

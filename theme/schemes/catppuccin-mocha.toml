@@ -1,6 +1,6 @@
 name = "Catppuccin Mocha"
 tags = ["pastel", "cool"]
-wallpapers = ["orangci/walls-catppuccin-mocha", "zhichaoh/catppuccin-wallpapers"]
+wallpapers = ["orangci/walls-catppuccin-mocha", "SleepyCatHey/CozyPixels/Catppuccin"]
 
 [colors]
 bg         = "#1E1E2E"

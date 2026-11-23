@@ -1,6 +1,6 @@
 name = "Iceberg"
 tags = ["nord", "cool", "muted"]
-wallpapers = ["linuxdotexe/nordic-wallpapers"]
+wallpapers = ["theistic/nordic-wallpapers", "linuxdotexe/nordic-wallpapers"]
 
 [colors]
 bg         = "#161821"

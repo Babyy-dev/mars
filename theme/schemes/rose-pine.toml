@@ -1,6 +1,6 @@
 name = "Rosé Pine"
 tags = ["pastel", "muted"]
-wallpapers = ["rose-pine/wallpapers"]
+wallpapers = ["archimedes64/rose-pine-wallpapers", "rose-pine/wallpapers"]
 
 [colors]
 bg         = "#191724"

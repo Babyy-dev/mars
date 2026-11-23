@@ -1,6 +1,6 @@
 name = "Dracula"
 tags = ["vivid"]
-wallpapers = ["dracula/wallpaper", "aynp/dracula-wallpapers"]
+wallpapers = ["yukazakiri/themed-wallpapers/dracula", "dharmx/walls/outrun"]
 
 [colors]
 bg         = "#282A36"

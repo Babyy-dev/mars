@@ -1,6 +1,6 @@
 name = "Catppuccin Macchiato"
 tags = ["pastel", "cool"]
-wallpapers = ["zhichaoh/catppuccin-wallpapers", "orangci/walls-catppuccin-mocha"]
+wallpapers = ["axax-loll/macchiato-wallpapers"]
 
 [colors]
 bg         = "#24273A"
