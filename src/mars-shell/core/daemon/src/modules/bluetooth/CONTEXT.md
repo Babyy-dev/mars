@@ -44,7 +44,7 @@ baseline.
   adapter. The bar's devices are every connected one, on any adapter.
 - The other devices keep their order until the set of them changes; then they are put in path
   order and sorted nearest first by RSSI with a stable sort, as Python's is (draw_lists).
-- The battery glyph's index is `(percent + 12) // 25`, capped at 4; a negative index counts
-  from the end, as a Python list index does.
+- A device's battery is a number (`battery`, as BlueZ last reported it) with the shared charge fields
+  (`util/charge.rs`); the ui draws the mark and the percent.
 - The details pages walk every paired device in path order; the rows put the connected ones
   first, so the goldens compare the pages by path.

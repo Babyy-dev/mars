@@ -741,11 +741,11 @@ fn shows_the_headset_until_it_goes(core: &Core, fakes: &Fakes) {
         .unwrap();
     assert_eq!(
         (
-            buds["value"].as_str(),
+            buds["battery"].as_i64(),
             buds["sub"].as_str(),
             buds["kind"].as_str()
         ),
-        (Some("\u{F241}  64%"), Some("Connected"), Some("Headset"))
+        (Some(64), Some("Connected"), Some("Headset"))
     );
     fakes.runtime.block_on(async {
         fakes

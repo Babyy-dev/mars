@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value, json};
 
 use crate::modules::media::unicode::casefold;
+use crate::util::charge;
 use crate::util::objmgr::Objects;
-use crate::util::py::{self, floordiv};
+use crate::util::py;
 
 pub(super) const BLUEZ: &str = "org.bluez";
 pub(crate) const ADAPTER: &str = "org.bluez.Adapter1";
@@ -16,8 +17,6 @@ const GLYPH_OFF: &str = "\u{F00B2}";
 const GLYPH_CONNECTED: &str = "\u{F00B1}";
 const GLYPH_DEVICE: &str = "\u{F00AF}";
 const BAR_ON: &str = "\u{F294}";
-const BATTERY_GLYPHS: [&str; 5] = ["\u{F244}", "\u{F243}", "\u{F242}", "\u{F241}", "\u{F240}"];
-const PERCENT_PER_BATTERY_GLYPH: i64 = 25;
 const NO_SIGNAL_RSSI: f64 = -999.0;
 
 const UNAVAILABLE_NOBLUEZ: &str = "The Bluetooth service (bluetoothd) isn't running.";
@@ -59,29 +58,13 @@ pub(crate) fn paired(objs: Option<&Objects>) -> Value {
     let devices: Vec<Value> = objs
         .iter()
         .filter_map(|(path, i)| i.get(DEVICE).map(|d| (path, d)))
-        .filter(|(_, d)| truthy(d.get("Paired")))
+        .filter(|(_, d)| py::truthy_opt(d.get("Paired")))
         .map(|(path, d)| {
             let name = alias_or_name(d).unwrap_or_else(|| "Device".into());
-            json!({"id": path, "name": name, "kind": icon_info(s_of(d.get("Icon")).as_deref()).0, "connected": truthy(d.get("Connected"))})
+            json!({"id": path, "name": name, "kind": icon_info(s_of(d.get("Icon")).as_deref()).0, "connected": py::truthy_opt(d.get("Connected"))})
         })
         .collect();
-    json!({"available": true, "powered": truthy(adapter.get("Powered")), "devices": devices})
-}
-
-pub(super) fn battery(percent: i64) -> String {
-    let glyphs = i64::try_from(BATTERY_GLYPHS.len()).expect("five glyphs fit in i64");
-    let step = floordiv(
-        percent + PERCENT_PER_BATTERY_GLYPH / 2,
-        PERCENT_PER_BATTERY_GLYPH,
-    )
-    .min(glyphs - 1);
-    let index = if step < 0 {
-        (glyphs + step).max(0)
-    } else {
-        step
-    };
-    let index = usize::try_from(index).expect("clamped into the glyphs' range");
-    format!("{}  {percent}%", BATTERY_GLYPHS[index])
+    json!({"available": true, "powered": py::truthy_opt(adapter.get("Powered")), "devices": devices})
 }
 
 fn s_of(v: Option<&Value>) -> Option<String> {
@@ -91,14 +74,10 @@ fn s_of(v: Option<&Value>) -> Option<String> {
     })
 }
 
-fn truthy(v: Option<&Value>) -> bool {
-    v.is_some_and(py::truthy)
-}
-
 fn alias_or_name(device: &Map<String, Value>) -> Option<String> {
     [device.get("Alias"), device.get("Name")]
         .into_iter()
-        .find(|v| truthy(*v))
+        .find(|v| py::truthy_opt(*v))
         .and_then(s_of)
 }
 
@@ -140,11 +119,11 @@ pub(super) fn read(objs: Option<&Objects>) -> Read {
     }
     let (apath, a) = adapters
         .iter()
-        .find(|(_, a)| truthy(a.get("Powered")))
+        .find(|(_, a)| py::truthy_opt(a.get("Powered")))
         .copied()
         .unwrap_or(adapters[0]);
     let power = s_of(a.get("PowerState")).unwrap_or_else(|| {
-        if truthy(a.get("Powered")) {
+        if py::truthy_opt(a.get("Powered")) {
             "on".into()
         } else {
             "off".into()
@@ -158,7 +137,7 @@ pub(super) fn read(objs: Option<&Objects>) -> Read {
         _ => "off",
     }
     .into();
-    s.discovering = truthy(a.get("Discovering"));
+    s.discovering = py::truthy_opt(a.get("Discovering"));
     s.adapter = Some(apath.clone());
     for (path, ifaces) in objs {
         let Some(d) = ifaces.get(DEVICE) else {
@@ -179,9 +158,9 @@ fn device_of(path: &str, d: &Map<String, Value>, battery: Option<&Map<String, Va
             .unwrap_or_else(|| s_of(d.get("Address")).unwrap_or_else(|| "?".into())),
         address: s_of(d.get("Address")).unwrap_or_default(),
         icon: s_of(d.get("Icon")),
-        paired: truthy(d.get("Paired")) || truthy(d.get("Bonded")),
-        connected: truthy(d.get("Connected")),
-        listed_when_found: named && !truthy(d.get("Blocked")),
+        paired: py::truthy_opt(d.get("Paired")) || py::truthy_opt(d.get("Bonded")),
+        connected: py::truthy_opt(d.get("Connected")),
+        listed_when_found: named && !py::truthy_opt(d.get("Blocked")),
         rssi: d.get("RSSI").and_then(Value::as_f64),
         battery: battery
             .and_then(|b| b.get("Percentage"))
@@ -282,15 +261,20 @@ pub(super) fn main(s: &Read, order: &mut Order) -> (Value, Vec<Value>) {
 
 fn device_row(d: &Dev, group: &str) -> Value {
     let (kind, glyph) = icon_info(d.icon.as_deref());
-    let value = d.battery.filter(|_| d.connected).map(battery);
-    json!({
+    let mut row = json!({
         "id": d.path, "group": group, "name": d.name, "glyph": glyph,
         "sub": if d.connected { Value::from("Connected") } else { Value::Null },
-        "value": value,
-        "value_tooltip": d.battery.filter(|_| d.connected).map(|b| format!("Battery {b}%")),
         "connected": d.connected, "paired": d.paired, "info": d.paired,
-        "kind": kind, "address": d.address, "battery": d.battery.map(|b| format!("{b}%")),
-    })
+        "kind": kind, "address": d.address,
+    });
+    let level = d.battery;
+    if let (Some(row), Some(shown)) = (
+        row.as_object_mut(),
+        charge::shown(level, false, None).as_object(),
+    ) {
+        row.extend(shown.clone());
+    }
+    row
 }
 
 #[must_use]
@@ -299,7 +283,7 @@ pub(super) fn connected_devices(objs: &Objects) -> BTreeSet<String> {
         .filter(|(_, ifaces)| {
             ifaces
                 .get(DEVICE)
-                .is_some_and(|d| truthy(d.get("Connected")))
+                .is_some_and(|d| py::truthy_opt(d.get("Connected")))
         })
         .map(|(path, _)| path.clone())
         .collect()
@@ -312,14 +296,14 @@ pub(super) fn bar(objs: Option<&Objects>) -> Value {
     let powered = objs
         .values()
         .filter_map(|i| i.get(ADAPTER))
-        .any(|a| truthy(a.get("Powered")));
+        .any(|a| py::truthy_opt(a.get("Powered")));
     if !powered {
         return bar_of("off", &[]);
     }
     let devices: Vec<String> = objs
         .values()
         .filter_map(|i| i.get(DEVICE))
-        .filter(|d| truthy(d.get("Connected")))
+        .filter(|d| py::truthy_opt(d.get("Connected")))
         .map(|d| alias_or_name(d).unwrap_or_else(|| "a device".into()))
         .collect();
     bar_of(

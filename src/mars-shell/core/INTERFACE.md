@@ -1477,7 +1477,7 @@ placeholder. Nothing runs while the list is empty.
 - State `bluetooth {state: "loading"|"nobluez"|"on"|"off"|"blocked"|"turning-on"|"turning-off"|
   "unavailable", reason: s?, discovering: b, subtitle: s, error: s?, bar: {glyph, tooltip}}`.
   List `bluetooth.devices {id: path, group: "mine"|"other", name, address, icon: s, glyph: s,
-  kind: s, connected: b, battery: i?, busy: "connecting"|"disconnecting"|"pairing"?, error: s?}`
+  kind: s, connected: b, battery: i?, charging: b, low: b, critical: b, seconds: i?, busy: "connecting"|"disconnecting"|"pairing"?, error: s?}`
   in today's order (mine: connected then name; others: RSSI, re-sorted only when the set changes;
   unnamed and blocked hidden). Errors shown 8 s.
 - Commands: `bluetooth.power {on}`, `.connect|.disconnect|.pair|.forget {device}`,

@@ -77,13 +77,11 @@ Popover {
     onKeyPressed: event => {
         if (event.key !== Qt.Key_Escape)
             return
-        if (ask || pairing)
+        if (ask || pairing) {
             cancelPairing()
-        else if (pages.current !== "main")
-            back()
-        else
-            return
-        event.accepted = true
+            event.accepted = true
+        } else
+            event.accepted = pages.stepBack()
     }
     onSelectedChanged: if (detail !== "" && (selected === null || !on)) back()
 
@@ -103,13 +101,13 @@ Popover {
         lead: device.glyph
         leadClass: device.connected ? "badge on" : "badge"
         sub: device.sub ?? ""
-        value: device.value ?? ""
-        valueNum: true
+        tip: device.connected && device.battery != null ? `Battery ${device.battery}%` : ""
+        extra: device.connected && device.battery != null ? batteryExtra : null
         clickable: true
         readonly property bool asking: !!bt.ask && bt.ask.device === device.id
         pending: !!device.busy
         busy: !!device.busy && !asking
-        subError: !!device.error && !device.busy
+        subTone: !!device.error && !device.busy ? "danger" : ""
         onClicked: bt.activate(device)
         below: asking ? askBox : null
         onAskingChanged: if (asking) bt.reveal(dr)
@@ -121,21 +119,33 @@ Popover {
                 onCancelled: bt.cancelPairing()
             }
         }
+        Component {
+            id: batteryExtra
+            Row {
+                spacing: Tokens.controlGap
+                BatteryMark {
+                    anchors.verticalCenter: parent.verticalCenter
+                    level: dr.device.battery
+                    low: !!dr.device.low
+                    critical: !!dr.device.critical
+                }
+                Txt { role: "meta"; num: true; text: dr.device.battery + "%" }
+            }
+        }
         trail: device.info ? infoButton : null
         Component {
             id: infoButton
-            Button { objectName: "bluetooth.info." + dr.device.name; kind: "icon"; glyph: "\u{F02FD}"; onClicked: bt.openDetails(dr.device) }
+            Button { objectName: "bluetooth.info." + dr.device.name; kind: "icon"; glyph: Tokens.glyphInfo; onClicked: bt.openDetails(dr.device) }
         }
     }
 
-    Glass {
-        padded: true
-        width: bt.cardWidth
-        height: pages.implicitHeight + 2 * Tokens.pad + 2
+    PanelCard {
+        id: card
+        cardWidth: bt.cardWidth
 
         Pages {
             id: pages
-            width: bt.cardWidth - 2 * Tokens.pad - 2
+            width: card.contentWidth
             backLabel: "Bluetooth"
             onBack: bt.back()
 
@@ -150,7 +160,7 @@ Popover {
                             size: "tall"
                             title: "Bluetooth"
                             titleStrong: true
-                            lead: bt.adapter.glyph ?? "\u{F00B2}"
+                            lead: bt.adapter.glyph ?? Tokens.glyphBlock
                             leadClass: bt.on ? "badge on" : "badge"
                             sub: bt.adapter.sub ?? ""
                             trail: Component {
@@ -158,7 +168,7 @@ Popover {
                                     objectName: "bluetooth.power"
                                     checked: !!bt.adapter["switch"]
                                     enabled: !!bt.adapter.switchable
-                                    onToggled: on => Core.call("bluetooth.power", { on: on }, bt.reply("power"))
+                                    act: (on, done) => Core.call("bluetooth.power", { on: on }, (ok, r) => { bt.reply("power")(ok, r); done(ok, r) })
                                 }
                             }
                         }
@@ -194,26 +204,14 @@ Popover {
                         }
                     }
 
-                    Column {
+                    EmptyState {
                         visible: !!bt.adapter.unavailable
-                        width: parent.width
-                        Txt {
-                            width: parent.width
-                            role: "empty"
-                            bottomPadding: 8
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
-                            text: "Bluetooth is unavailable"
-                        }
-                        Footer {
-                            horizontalAlignment: Text.AlignHCenter
-                            bottomPadding: 14
-                            text: bt.adapter.unavailable ?? ""
-                        }
+                        tone: "danger"
+                        text: bt.adapter.unavailable ? `Bluetooth is unavailable. ${bt.adapter.unavailable}` : ""
                     }
                     Footer {
                         visible: !!bt.adapter.error
-                        color: Theme.red
+                        tone: "danger"
                         text: bt.adapter.error ?? ""
                     }
                 }
@@ -238,7 +236,7 @@ Popover {
                     Group {
                         width: parent.width
                         SettingsRow { title: "Type"; value: bt.selected ? bt.selected.kind : ""; valueNum: true }
-                        SettingsRow { title: "Battery"; visible: !!bt.selected && !!bt.selected.battery; value: bt.selected && bt.selected.battery ? bt.selected.battery : ""; valueNum: true }
+                        SettingsRow { title: "Battery"; visible: !!bt.selected && bt.selected.battery != null; value: bt.selected && bt.selected.battery != null ? bt.selected.battery + "%" : ""; valueNum: true }
                         SettingsRow { title: "Address"; value: bt.selected ? bt.selected.address : ""; valueNum: true }
                     }
                     Item { width: 1; height: 14 }
@@ -250,15 +248,11 @@ Popover {
                             title: "Forget This Device"
                             titleColor: Theme.red
                             clickable: true
-                            held: menu.held === forget && menu.open
-                            onClicked: {
-                                menu.held = forget
-                                menu.popup(forget, forget.width / 2, forget.height, [["Forget", () => {
-                                    if (bt.selected)
-                                        Core.call("bluetooth.forget", { device: bt.selected.id }, bt.reply("forget"))
-                                    bt.back()
-                                }, "danger"]], "Forget this device?")
-                            }
+                            onClicked: menu.confirm(forget, "Forget", "Forget this device?", () => {
+                                if (bt.selected)
+                                    Core.call("bluetooth.forget", { device: bt.selected.id }, bt.reply("forget"))
+                                bt.back()
+                            })
                         }
                     }
                 }
