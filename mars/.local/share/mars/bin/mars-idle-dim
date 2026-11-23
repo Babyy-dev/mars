@@ -16,6 +16,7 @@ dim)
     playerctl -a status 2>/dev/null | grep -q Playing && exit 0
     mkdir -p "$STATE"
     [[ -e "$STATE/$device" ]] || brightnessctl -d "$device" g >"$STATE/$device"
+    (( $(<"$STATE/$device") > value )) || exit 0
     brightnessctl -q -d "$device" set "$value"
     ;;
 undim)
