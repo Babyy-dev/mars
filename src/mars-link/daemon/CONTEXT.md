@@ -5,6 +5,8 @@ session bus. One process per session, single instance through its D-Bus name. It
 what is laptop-specific: D-Bus, the network watch, the hostname, the packets it understands,
 and the three ways a device reaches the laptop beside a shared network: the USB cable, the
 direct Wi-Fi group, and the Bluetooth marker that tells a device to join the group.
+Subfolders keep their own CONTEXT.md: `setup/`, `files/` (with app updates), `media/`,
+`sound/`, `cameras/`, `universal/`.
 
 - `main.rs`: state in `~/.local/state/mars-link` (the root helper reads the group's settings
   from there, so no `XDG_STATE_HOME`); starts the node with the hostname as the name sent to
@@ -31,6 +33,26 @@ direct Wi-Fi group, and the Bluetooth marker that tells a device to join the gro
   its types there. `kdeconnect.ping`: the `Pinged` signal and a desktop notification
   (`desktop_notice.rs`: the device's name and "Ping", sent without auto-start so a test bus
   never starts a notification server). `mars.cable.plugged`: see the cable below.
+- `devices.rs`: the one registry of per-device facts. Kept across restarts in `devices.json`:
+  face, the last `mars.display` body, model, android, the last link (unix seconds, stamped
+  when the device links and when it unlinks, so a daemon that dies mid-link still has the
+  start) (and the pairing request's model and screen once that device is paired; an old
+  `faces/faces.json` moves in once). Live, cleared when the device unlinks: battery, charging,
+  temperature, storage, track. `sync` on every `DevicesChanged` applies
+  that and forgets any key the core no longer pairs. `forget` drops the record and pictures and
+  runs every hook a module registered from its constructor (`on_forget`: pointers and
+  Bluetooth, displays, sound, cameras, media watchers, the app-update ledger, `cables.json`), so
+  `Forget` is the registry's forget plus the core's, never a list. Capabilities (the device's
+  `incomingCapabilities`) are replaced on every `mars.capabilities`, before our answer goes
+  out, and kept through an unlink (sound keeps a briefly unlinked device's nodes) until
+  forgotten. `supports(key, kind)` is the only test: displays (`mars.display.start`), sound
+  (`mars.audio.speaker` / `.microphone`), `OpenUrl` (`mars.url.open`; a linked device without it
+  is refused "has an app that can't open links yet") and `AskDeviceInfo` (only devices listing
+  `mars.device.info.ask` are asked). The same test names the panel's controls a device's app
+  can't do (`unable` in `DeviceInfo`): sound (`mars.audio.speaker`), microphone
+  (`mars.audio.microphone`), webcam (`mars.camera.start`), extend (`mars.display.start`). The
+  pointer needs nothing from the app (the cable's accessory HID or the Bluetooth route), so it is
+  never listed. Before a link's `mars.capabilities` arrives every control is listed.
 - `state_files.rs`: JSON files in the state folder, written with core's `write_private_atomic`
   (0600, `NAME.new`, fsync, rename). Mutexes are taken with core's `lock` (a poisoned one is
   used as is).
@@ -78,58 +100,22 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   `StartPairing` answers at once and only wakes the check: the code goes out without the group's
   address, and once the group's `ap0` is up the core sends `PairingCodeChanged` with it (core
   CONTEXT.md, "Pairing"), passed on as the signal, so the QR code redraws.
+- Each check names `ap0` (`GROUP_INTERFACE`) to the core while the group's unit is up, `None`
+  otherwise; a link whose own end is on it is `wifi_direct`. The hotspot and setup share `ap0`
+  and its subnet, never with the group up (a hotspot start removes `ap0`, ending those links
+  first). A device linked through the group keeps it wanted.
+- `group_state.rs`: the group script's own state file, `/run/mars-link-group/state.json`
+  (`state` "starting", "on", "waiting" or "error", and `detail`; world-readable, replaced
+  atomically). It is followed with inotify, never polled, and only while the check finds the
+  group's unit up: the watch starts with it and ends (state and detail back to empty) with it. A
+  missing directory is waited for by watching `/run` for its creation. `GroupState() -> (ss)`
+  is `(state, detail)`, both "" while no group runs or the file is unreadable, and
+  `GroupStateChanged()` says to ask again. A group that sits in "error" is how a dead group
+  shows to the person (the shell's Phones & Tablets page).
 - `systemd.rs`: start, stop and "is it up" for system units, shared by the group and setup.
-
-## Installing the app from the laptop (`setup/`)
-
-A phone without the app joins a short-lived network the laptop opens and gets the app through
-Android's "Sign in to network" sheet. The root half is `/etc/mars/hotspot setup USER`
-(`mars-link-setup@USER.service`, see the helper's docstring for DNS and the nft table).
-
-- `network.rs`: each run's name "mars-link setup XXXXX" (5 random hex digits) and a 12-letter
-  passphrase, both fresh, so a phone that joined one never joins a stranger's on its own. They
-  go to root in `setup.json` (0600, with the page's port) and to the UI as the Wi-Fi QR text
-  (`WIFI:T:WPA;S:..;P:..;;`, `\ ; , : "` escaped).
-- `portal.rs`: the page and the APK over HTTP on 10.42.0.1 at a port inside `LINK_PORTS` (the
-  firewall already lets private addresses in; the nft table sends port 80 there). Bound with
-  IP_FREEBIND before `ap0` has the address. Any Host but 10.42.0.1 gets a 302 to
-  `http://10.42.0.1/` (that is what makes Android show the sheet); `/` is the page, `/mars-link.apk`
-  the app (attachment). One request per connection. The page is `portal.html`, a template with
-  `{{laptop}}`, `{{app}}`, `{{app_size}}` ("14.2 MB", or "" without the file) and
-  `{{pairing_link}}` (the current pairing code, a `mars-link:` link the app opens), swapped
-  whole when the page is redesigned. Plain HTML and CSS, nothing fetched, light or dark from
-  the phone's setting. The app's version isn't shown: nothing reads it from the APK.
-- The app is `$XDG_DATA_HOME/mars/link/mars-link.apk` (with `mars-link.apk.version` beside it);
-  `install.sh` copies both from `../app/`, where they are committed (`../app/CONTEXT.md`), so
-  every laptop has the app after a pull. Missing: `StartSetup` fails with "the app isn't
-  available on this laptop".
-- `mod.rs`: a run. `StartSetup` refuses while the user's hotspot runs, keeps or opens a pairing
-  window (and keeps one open for as long as setup runs: a window that ends without a new pair is
-  opened again, and the change goes out as `PairingCodeChanged`, not `PairingEnded`), then
-  starts the unit under reach's lock (it conflicts with the group's, which systemd stops first).
-  It ends when a device not paired at the start appears (paired), after 10 minutes (timeout),
-  on `StopSetup` (stopped), or when the unit is gone (failed: the helper's last words in
-  `detail`; the unit gets 20 s to come up). Ending stops the unit, deletes `setup.json`, gives
-  the card back to reach (the group returns if wanted) and closes a pairing setup opened. The
-  helper stops itself after 630 s and the unit after 11 min, for a daemon that is gone; a
-  daemon that starts stops a setup unit left running.
-- Progress comes from the helper's `/run/mars-link-setup/state.json` (read every second:
-  "on", its detail while not, `stations`) and from the page's sends. Logged: up, a phone
-  joined, the app downloaded, closed and why. Never addresses, names or user agents.
-
-## Updating the app (`files/app_update.rs`)
-
-The app tells its versionCode on every link: `appVersion` in its `mars.capabilities`. On each
-one the daemon reads `mars-link.apk.version` (`versionCode=`, `versionName=`, `sha256=` lines;
-read every time, so a new APK from a pull is pushed without a restart) and, when the device runs
-a lower versionCode, hashes the APK, and only if it matches the file, sends it as an app update
-(`../files` CONTEXT.md, "App updates": low priority, `app` on the offer, no notification or
-`Transfers` row here). Once per version per device per run: a done or refused one is not
-offered again until a newer build or a restart; a failed or canceled one is offered again on
-the next link. No `appVersion` (an app from before, or the old KDE-id app, which can't be
-updated to `dev.marsian.link` anyway), a version file missing or unreadable, an equal or newer
-app: nothing. An app update offered to the laptop is refused. Nothing on D-Bus yet: the
-`Devices` rows have no slot for it.
+- `app_log.rs`: `mars.debug.log` (`{lines: [...]}`) is the app's ring log of how it found and
+  joined the group, sent once per link with what is new; each line goes to the journal at info as
+  `<device> app: <line>` (at most 200 lines of 300 characters, control characters dropped).
 
 ## Clipboard (`clipboard.rs`)
 
@@ -147,59 +133,6 @@ side applies only if newer than its own change (0 means unknown and is ignored).
 - Android 10+ apps can't read the clipboard in the background, so the tablet sends its clipboard
   only when asked (the app's notification has "Send clipboard").
 
-## Media control (`media/`)
-
-Answers the tablet's "Multimedia control" screen (KDE Connect's MPRIS plugin) from the laptop's
-`org.mpris.MediaPlayer2.*` players on the session bus. Protocol facts, taken from the fork's
-`plugins/mpris/MprisPlugin.kt`:
-
-- `kdeconnect.mpris.request` fields: `requestPlayerList`, `player` + `requestNowPlaying` /
-  `requestVolume` (both get the same full status), `action` (Play, Pause, PlayPause, Next,
-  Previous, Stop), `Seek` (relative, **microseconds**), `SetPosition` (absolute, **milliseconds**),
-  `setVolume` (0-100), `setLoopStatus`, `setShuffle`, `albumArtUrl` (asks for the art, below).
-- `kdeconnect.mpris` carries `playerList` (+ `supportAlbumArtPayload`, true) or one player's
-  status: title, artist (artists joined), album, `isPlaying`, `can*`, `pos` and `length` in ms
-  (`length` -1 when unknown), `volume` (-1 when the player has none, which greys the slider),
-  `albumArtUrl` (always sent, "" for none: the app keeps the last value of a missing field),
-  `loopStatus` / `shuffle` only when the player has them, `url` only if http(s).
-- Album art (`art.rs`): an http(s) `mpris:artUrl` is passed on and the tablet fetches it itself.
-  A `file://` one (browsers, mpv: a temporary file) is passed on with `#mtime-size` added, so a
-  file rewritten in place is a new URL to the app's cache; other schemes become "". The app asks
-  for a file URL with `player` + `albumArtUrl`, and gets `transferringAlbumArt: true`,
-  `albumArtUrl` and `albumArt`: the file in base64 inline, since the link has no payloads. Only
-  the URL that player shows now is read, only up to 4 MiB, and only PNG, JPEG, GIF or WebP.
-- Player names are the MPRIS `Identity`; two with the same identity get " (2)" in bus name order.
-  The app keys everything on that string, so a list change looks like removal plus addition.
-  `playerctld` is left out: it mirrors another player under the same identity.
-- A device is pushed updates for the players it asked about, and the list on every change, once it
-  has sent any request (the app asks for the list as soon as the plugin loads). Only linked devices.
-- Position never signals `PropertiesChanged`; the app extrapolates from `pos` and `isPlaying`, so
-  only `Seeked` and property changes trigger a push, coalesced over 100 ms.
-- `SetPosition` needs the track's `mpris:trackid` (object path, some players send a string); with
-  none, the daemon seeks by the difference to `Position` instead.
-- Each request runs in its own task with a 3 s limit per player call, so a hung player stalls
-  nothing else. Titles and the like are never logged above debug.
-
-## Files (`files/`, `send_command.rs`)
-
-The daemon's side of `../files` (see its CONTEXT.md for the wire and flow control).
-
-- Every link message goes through `FileTransfers::on_message` first (features.rs). Offers are
-  accepted at once from any paired device, unless the download folder's filesystem lacks the
-  total plus 64 MiB: refused with the free bytes, and a notification says so.
-- Received files land in `$XDG_DOWNLOAD_DIR`, else `XDG_DOWNLOAD_DIR` from `user-dirs.dirs`,
-  else `~/Downloads`, in `mars-link/`. Each is written as `.mars-link-<transfer>-<index>.part`
-  and renamed with `RENAME_NOREPLACE` to its name, or "name (2).ext", "(3)" ...: never over
-  another file. Unfinished parts are deleted.
-- Notifications (`notices.rs`, no auto-start): a progress one (suppress-sound, `value` hint)
-  once a transfer has run 2 s, every 2 s, replaced by the end: "Sent 2 photos to Tab", "Saved
-  boarding-pass.pdf" with an Open default action (`xdg-open` the file, or the folder for
-  several), "Couldn't send ... " with why. Canceling here just closes it. Wording in `words.rs`.
-- `mars-link send [--to NAME] FILE...` (`send_command.rs`, the same binary): finds the one
-  linked device (or NAME, case-insensitive, or a key prefix), calls `SendFiles`, shows progress
-  on a terminal, prints the end; Ctrl+C cancels. Exit 0 sent, 1 not, 2 usage, 130 interrupted.
-  `mars/.local/share/mars/bin/mars-link` carries its `learn:` line.
-
 ## Pointer and keyboard on a device (`pointers.rs`)
 
 The board of `../pointer` (see its CONTEXT.md) behind D-Bus. `mars.display` comes from the
@@ -208,9 +141,18 @@ current rotation: `width`, `height`, `rotation` (0/90/180/270), `density` (dpi),
 `xdpi`, `ydpi` (physical dpi), `corners` ([top-left, top-right, bottom-right, bottom-left]
 radii), `cutouts` ([{left, top, right, bottom}]), `folds` ([{orientation, left, top, right,
 bottom, state}]). A body whose first four don't check out is dropped; the rest is cleaned
-(pointer CONTEXT.md). The latest per device is kept in memory; `Forget` drops it. A device's
-route is `cable` while its cable link is up, else `bluetooth` while the Bluetooth HID route
-reaches it (below). Display, placement and `Forget` changes go on to the pointer driver
+(pointer CONTEXT.md). The registry (`devices.rs`) is the one copy of each device's screen: it
+keeps the latest body (in `devices.json`) and its parsed `Screen`; the board holds only
+placements and which devices are displaying. `Pointers()`, `Screens()`, the display sessions
+(`display_and_place`) and the pointer driver all read it. The driver is told every valid
+`mars.display` (changed or not) and, at start, every kept screen, so it never misses one the
+registry has. While a device is extended (its display on), both rows give the size of the
+output Hyprland made for it (`Units::ExtendedOutput`: px over the whole-1/120 scale of
+`Display::scale_steps`, 1080x2400@420 -> 405x900), since that is what the pointer crosses;
+otherwise Android's logical size (`Units::Android`, 411x914). `set_displaying` changing sends
+`PointersChanged`. A device's
+route is `cable` while its cable accessory mouse is registered, else `bluetooth` while the
+Bluetooth HID route reaches it (below), else "" (a cable link alone is no route). Display, placement and `Forget` changes go on to the pointer driver
 (`universal/`, its own CONTEXT.md: the capture, the cable HID, the safety nets), which arms
 barriers only for placed devices whose HID route is registered.
 
@@ -237,30 +179,11 @@ daemon removes `MARSLINK-*` outputs a dead run left, and turns every display off
 actor swaps in the device's current lane every second and on `DevicesChanged`. A device whose
 display is on is unplaced for pointer sharing (`Pointers::set_displaying`).
 
-## Sound (`sound/`)
-
-A device's speaker and microphone as PipeWire nodes, and the together output (`../audio`, its
-CONTEXT.md has the contract, the node process, the sync and the measurements). `Sound` is a
-handle to one actor task that owns every device's `DeviceSound` (its two node processes, clock,
-speaker feed, live lane, microphone use) and the together output; `features.rs` hands it the
-capabilities, `mars.audio.state` and every audio record (before the JSON parse), `bus.rs` its
-three methods. The actor sleeps until the next ping, microphone release, node restart or
-unlinked device's end, so nothing ticks while nothing plays.
-
-- Nodes exist while the device is linked and its capabilities list the feature; a device that
-  drops its link keeps them 10 s (a link moving networks never blinks the outputs away, which
-  would pause players), then they go and its row with them.
-- `mars-link audio-node ...` (the same binary, `main.rs`) is the node process. Under `--state`
-  nothing touches PipeWire unless `MARS_LINK_PIPEWIRE` names a private PipeWire's runtime
-  folder (tests): then every node, the together child, `pw-dump` and `pw-metadata` get
-  `PIPEWIRE_RUNTIME_DIR` set to it and `PIPEWIRE_REMOTE` removed.
-- The together output's picks are `sound.json` in the state folder (0600), its config
-  `$XDG_RUNTIME_DIR/mars-link/together.conf`.
-
 ## D-Bus
 
 `org.mars.Link` on the session bus, object `/org/mars/Link`, interface `org.mars.Link1`:
-`Devices() -> a(ssss)` (key, name, via: "", "network" or "cable", last address),
+`Devices() -> a(ssss)` (key, name, link: "" (not linked), "cable", "wifi_direct" (the network
+link runs through the laptop's direct group) or "wifi" (any other network), last address),
 `StartPairing() -> s` (the pairing code text), `PairingClosesAt() -> t` (unix seconds the open
 window ends; 0 when none), `AnswerPairing(b) -> b` (false when no request is waiting),
 `CancelPairing()`, `Forget(s) -> b`, `Ping(s) -> b`; signals `DevicesChanged`,
@@ -272,28 +195,59 @@ code now, with new addresses or, during setup, a new window), `Pinged(s)`.
 
 Pointer: `Pointers() -> a(sssuuuddaua(iiii)a(siiiis)ss)`: linked devices that told their
 display, as (key, name, route: "cable", "bluetooth" or "" (linked, no input route now), width,
-height (the device's logical px as turned now), rotation, width_mm, height_mm (0 when no dpi),
+height (the device's logical px as turned now; while extended, the output's: see above), rotation, width_mm, height_mm (0 when no dpi),
 corners (logical px; empty when unknown), cutouts (left, top, right, bottom, logical px),
 folds (orientation "vertical"/"horizontal", left, top, right, bottom, state
 "flat"/"half_opened"), bluetooth: "off" (the Bluetooth route isn't running: it runs
 only with pointer sharing), "unpaired" (running, no bond has claimed
 for this device), "paired" (it owns an address but isn't reachable now) or "reachable"), link:
-how the link itself runs now, "cable", "wifi_direct" (a network link on the direct group's
-10.42.0.x) or "wifi" (any other network).
-`PointersChanged` on a new or changed display, on every `DevicesChanged`, when reachability
+the same kind `Devices()` gives (one value per link, `DeviceView::link` in the core).
+`PointersChanged` on a new or changed display, when a device's display turns on or off, on every `DevicesChanged`, when reachability
 changes and when the set of paired devices changes (checked on the route's 1 s tick). `PlacePointers(a(siiii))` (key, x, y, width, height in the
 compositor's logical layout) replaces every placement; the shell's arrangement module sends it
 at start, on each change, and when the service gets a new owner (kept in memory only).
 `PairBluetooth(s) -> b` asks the device to bond over Bluetooth now (false when the route is
-off). `PointerOn() -> s` (key of the device holding the pointer, "" for the laptop) and the signal
-`PointerMoved(s)`; `PointerSharing() -> b`, `SetPointerSharing(b)` (universal/CONTEXT.md).
+off). `BluetoothAudio() -> as` (devices whose own sound may play on the laptop over
+Bluetooth; empty while the route is off) and `SetBluetoothAudio(s device, b on) -> b` (false
+when the route is off or the device owns no Bluetooth address; sends `PointersChanged`); the
+rule behind it is in `../bluetooth/CONTEXT.md`. `PointerOn() -> s` (key of the device holding the pointer, "" for the laptop) and the signal
+`PointerMoved(s)`; `PointerSharing() -> as` (paired devices the pointer may cross to),
+`SetPointerSharing(s device, b on)` (sends `PointersChanged`; universal/CONTEXT.md).
 
 Displays: `SetDisplay(s device, b on)`, `Displays() -> a(sbss)` (key, able, state, detail) and
 the signal `DisplaysChanged`; the meanings are in `../display/CONTEXT.md`.
 
 Sound: `Sound() -> a(ssssss)`, `Together() -> (ass)`, `SetTogether(as sinks, s description)`
-(refused with words under `--state`) and the signal `SoundChanged`; the meanings are in
+(refused with words under `--state`), `SetSpeaker(s device, b on) -> b` (refused with words
+under `--state`, for an unknown or unlinked device), `MicrophoneSource() -> s`, `SetMicrophoneSource(s)` (under
+`--state` only kept, nothing aimed) and the signal `SoundChanged`; the meanings are in
 `../audio/CONTEXT.md`.
+
+Camera: `Cameras() -> a(sssas)` (key, state, detail, lenses), `CameraSource() -> (ss)` (key or
+"" for the laptop's own, lens), `SetCameraSource(s device, s lens)` (refused with words under
+`--state` without a test feed, when mars-camera isn't running, for a lens the device lacks) and
+the signal `CamerasChanged`; the meanings are in `../camera/CONTEXT.md`.
+
+Device info (`device_info.rs` reads it, the registry keeps it): `DeviceInfo() -> a(sa{sv})`
+(key; battery u 0-100, charging b, fullIn i (-1 = not charging), temperature d (the battery's,
+°C, from the packet's `batteryTemp` in tenths; apps before 2026-11-22 send none), storageFree t,
+storageTotal t, model s, android s, title s, artist s, playing b; a key missing = not told; a
+wrongly typed field drops the whole `mars.device.info` body), and from the registry lastLinked t
+(unix seconds; missing until the device first linked) and unable as (above). Every paired device
+the registry has a record of gets a row; an unlinked device's has only model, android,
+lastLinked and unable. This is the paired-but-unlinked listing with its last link: `Devices()`
+says which are linked, `DeviceInfo()` when each was last. `DeviceInfoChanged(s)` when it
+differs, when the device links or unlinks (the stamp) and when its capabilities change what it
+can't do; `AskDeviceInfo()` sends `mars.device.info.ask {}` to every linked device.
+
+Faces: `Faces() -> a(sass)` (key, up to three "#rrggbb" wallpaper colours, the saved picture's
+path or "") for paired devices, and the signal `FacesChanged`; `faces.rs`, the packets in
+`../app/CONTEXT.md`, "The device's face". Pictures sit in `faces/` in the state folder, named
+`KEY-HASH.jpg`, so a new one is a new path.
+
+Screens: `Screens() -> a(s(uuuddaua(iiii)a(siiiis)))` (key and the `PairingRequest` screen row,
+in the same units as that device's `Pointers()` row) for every paired device whose screen is
+known, linked or not, so an offline device can be drawn; `PointersChanged` covers it.
 
 Files: `SendFiles(s device, as paths) -> t` (absolute paths of regular files; refused with
 words when the device isn't linked or a path isn't a file), `CancelTransfer(t) -> b`,
@@ -301,6 +255,11 @@ words when the device isn't linked or a path isn't a file), `CancelTransfer(t) -
 transfer, device key, sending, state ("sending", "receiving", "done", "canceled", "refused",
 "failed"), done and total bytes, detail (at the end: the sentence for "done" when sending, the
 saved file or folder when receiving, why otherwise).
+
+`SendText(s device, s text) -> b` puts text on that device's clipboard (`kdeconnect.clipboard` with
+`announce: true`: the app says "Copied from <laptop>"; the laptop's clipboard is left alone);
+`OpenUrl(s device, s url) -> b` sends `mars.url.open {url}` (http/https with a host, at most 8 KiB);
+both refused with words otherwise or when it isn't linked (`open_url.rs`, `tests/send_to_device.rs`).
 
 Setup: `StartSetup() -> s` (the pairing code the page links to; refused with words: no app, no
 Wi-Fi radio, hotspot on), `StopSetup()`, `Setup() -> a{sv}` and the signal `SetupChanged(a{sv})`
@@ -313,13 +272,14 @@ app's size), `downloads` (u, finished), `closesAt` (t, unix seconds; 0 when off)
 ## Tests
 
 `tests/common/mod.rs` is the rig every test shares: the private `dbus-daemon` and daemon (`spawn`, torn
-down on drop), the bus proxy, pairing by code, and the device side of the link. Each test file keeps
+down on drop), the bus proxy, pairing by code, and the device side of the link
+(`announce_and_be_dialled` reads and checks the core's networks message, always the laptop's
+first, so tests see only their own packets). Each test file keeps
 only its own `start` (the daemon's env and its temp folder name).
 
-`tests/pairing_and_link.rs` runs the real binary on a private `dbus-daemon` and plays the device
-with `mars-link-proto` by hand: pairs from the code, sends one beacon, is dialled, pings both
-ways. It picks a device key larger than the laptop's so the laptop dials: the device side can't
-listen on the beacon port itself, because the daemon on the same machine holds it.
+`tests/pairing_and_link.rs` plays the device with `mars-link-proto` by hand: pairs from the code,
+sends one beacon, is dialled, pings both ways. Its device key is larger than the laptop's so the
+laptop dials: the daemon on the same machine holds the beacon port.
 
 A second test there sends a described pairing message: `PairingClosesAt` is 5 minutes out,
 `PairingRequest` carries the model and the screen in logical px, and the device dropping its
@@ -346,9 +306,15 @@ file, the once-per-version rules, the hash check.
 answer, `Pointers` lists it and follows a rotation with its size in mm and corners, a bad body
 is ignored, `Forget` drops it.
 
-`tests/sound.rs`: see `../audio/CONTEXT.md` ("Tests"); the private-PipeWire run is
-`#[ignore]`d.
+`tests/sound.rs`: see `../audio/CONTEXT.md` ("Tests"); its private-PipeWire run is ignored.
 
 `tests/displays.rs`: a device whose capabilities list `mars.display.start` and that told its
 screen is listed by `Displays` as able and off; the display packets are in the capabilities
 answer; `SetDisplay` is refused under `--state` (on and off); `Forget` drops the row.
+
+`tests/camera.rs`: a fake mars-camera monitor on a Unix socket (`MARS_LINK_CAMERA_FEED`) and the
+device by hand: its state brings the offer and a `ready` row, `SetCameraSource` sends `use` and
+keeps the lens, the monitor's `want` sends `start` with that lens, 15 records reach the monitor
+byte for byte and bring one `ack`, the monitor's `state` turns the row `on`, its `keyframe` and
+`want` off reach the device, and the device dropping its link sends `gone`. Without a feed under
+`--state`, `SetCameraSource` is refused.

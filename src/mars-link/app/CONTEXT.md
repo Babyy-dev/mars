@@ -1,8 +1,8 @@
 # The Android app, as laptops carry it
 
 `mars-link.apk` and `mars-link.apk.version` are the app every laptop serves on its setup network
-and pushes to linked phones and tablets (`../daemon/CONTEXT.md`, "Installing the app" and
-"Updating the app"). Both are committed, so a laptop without the Android SDK (Judy's) gets the
+and pushes to linked phones and tablets (`../daemon/src/setup/CONTEXT.md` and
+`../daemon/src/files/CONTEXT.md`, "Updating the app"). Both are committed, so a laptop without the Android SDK (Judy's) gets the
 app by `git pull`; `../install.sh` copies them to `$XDG_DATA_HOME/mars/link/`.
 
 ## Making a new one
@@ -59,6 +59,12 @@ writes the two files here: the APK, and
   `STATUS_PENDING_USER_ACTION` and the app posts a silent "Update ready" notification that opens
   the confirm screen; it never opens UI on its own. A declined confirm isn't asked again until
   the app restarts; a failed install drops that APK.
+- Settings › "Check for updates" (`AppUpdates.check`, state in `AppUpdates.checked`): sends
+  `mars.update.check` to every linked laptop and waits 10 s for `mars.update.latest`; newer →
+  "Downloading", else "Up to date", no answer → "The laptop didn't answer" (a laptop not yet on
+  this daemon). After a check the update installs with the screen on (still not during a file
+  transfer), and when Android wants a confirm it opens the confirm screen instead of the
+  notification. An update already waiting installs at once.
 - "Install unknown apps": the last of the pairing flow's asks (after background use) opens
   Settings for it when it isn't allowed, the welcome screen lists it, and Settings shows an
   "Allow updates from the laptop" row until it is.
@@ -156,3 +162,112 @@ activity of the app is visible. The service the boot receiver starts has none.
   low-latency mode only takes effect while the app is in the foreground with the screen on;
   with the screen off it behaves like a normal lock (not measured here).
 - Audio content is never logged.
+
+## Camera (`backends/mars/camera/`)
+
+The laptop uses this device as its webcam; the packets and the kind-4 record are in
+`../camera/CONTEXT.md`, "Contract". `Camera.kt` owns the state (one worker thread, like
+`Sound.kt`) and sends `mars.camera.state` on link and on every change; `CameraFlow.kt` is the
+pure state machine, `CameraCapture.kt` runs Camera2 straight into the H.264 encoder's input
+surface, `FrameGate.kt` drops frames, `CameraChoice.kt` picks size, rate and rotation.
+- The camera runs only between `mars.camera.start` and `stop` (from the laptop that started
+  it) and is released on link loss. Wi-Fi lock and a partial wake lock only while open.
+- While-in-use access: the microphone's Allow trampoline (`SoundAccess.Kind.Camera`); the
+  foreground service adds the `camera` type only with while-in-use and CAMERA granted.
+- Encoder: CBR (VBR when unsupported) 6 Mb/s on Wi-Fi, 12 on the cable (checked at start),
+  keyframe every 2 s, priority 0, latency 1, no B-frames, SPS/PPS before every keyframe.
+  Rotation goes in the record (clockwise to upright); the device never turns the picture.
+- Drops: a full live lane, or 45 frames beyond the last ack (only once acks arrive), drops
+  until the next keyframe and asks the encoder for one (at most every 15 frames).
+- Another app taking the camera or an error gives `busy` (policy gives `denied`); while busy
+  and still wanted it watches for the camera to free up and reopens.
+
+## The device's face (`backends/mars/Face.kt`)
+
+Laptops draw a linked device with its home-screen wallpaper: its colours always, its picture when
+the person allows it.
+- Colours: `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` needs no permission and works for
+  live wallpapers. `OnColorsChangedListener` (registered while the provider runs) is the only
+  change signal: `ACTION_WALLPAPER_CHANGED` isn't delivered to manifest receivers.
+- Picture: since Android 13 only system apps, or apps with "All files access"
+  (`MANAGE_EXTERNAL_STORAGE`), can read the wallpaper image; READ_WALLPAPER_INTERNAL is
+  signature-only. So Settings has "Show my wallpaper", off by default; turning it on opens the
+  system's All files access page, and it counts as on only while that is granted. A live
+  wallpaper has no file: colours only.
+- The picture is the whole wallpaper, uncropped, 960 px on its long side, JPEG 85 (about
+  60-150 KB); the laptop crops it to the shape it draws, so one picture serves both
+  orientations. Kept in `filesDir/face.jpg` with its hash in preferences, made again only when
+  the colours change, so a link opening costs nothing.
+- Packets: `mars.face` (device → laptop, on every link and colour change):
+  `{"colours": ["#rrggbb", ...up to 3], "picture": HASH}` (no `picture` when not shown). The
+  laptop answers `mars.face.ask {"picture": HASH}` only for a hash it hasn't saved, and the
+  device sends `mars.face.picture {"picture": HASH, "jpeg": base64}`. HASH is the first 8 bytes
+  of the JPEG's SHA-256, lowercase hex; the laptop refuses a picture over 512 KiB, not a JPEG,
+  or not matching the hash it was told.
+
+## Device info (`backends/mars/info/`)
+
+The laptop shows this device's battery, storage, model and Android version. Device → laptop
+`mars.device.info {battery 0-100, charging, fullIn (min or -1), batteryTemp? (tenths °C),
+storageFree, storageTotal, model, android, playing: {title, artist, playing}|null}`, always the
+full body; laptop → device `mars.device.info.ask {}`. The laptop's side: `../daemon/CONTEXT.md`
+(`DeviceInfo()`). `Info.kt` owns the state (one worker thread);
+`InfoPackets.kt` builds the body (pure, unit-tested in `InfoPacketsTest`).
+- `mars.device.info` (always the full body) goes to a laptop when its link opens and in answer
+  to its `mars.device.info.ask`, and to every linked laptop when the battery level or charging
+  state changes. `fullIn` or `batteryTemp` alone changing sends nothing.
+- Battery: the `ACTION_BATTERY_CHANGED` receiver is registered while at least one laptop is
+  linked and unregistered when the last link ends, so nothing runs unlinked. `charging` is
+  "plugged in" (`EXTRA_PLUGGED != 0`), level is `EXTRA_LEVEL * 100 / EXTRA_SCALE`, `fullIn` is
+  `computeChargeTimeRemaining()` in minutes, -1 when unknown or not plugged in. `batteryTemp`
+  is `EXTRA_TEMPERATURE` as Android gives it (tenths of °C), left out when the intent has none;
+  it rides along with the battery fields, never its own send. A link opening or an ask re-reads
+  the sticky intent.
+- Storage: `StatFs` on the data partition (`Environment.getDataDirectory()`, the same partition
+  as the primary shared storage), read only on link open and on ask; a battery change reuses it.
+- `model` = `Build.MODEL`, `android` = `Build.VERSION.RELEASE`.
+- `playing` is always null: the app has no route to other apps' media sessions (no notification
+  listener; the MPRIS plugin only publishes the laptop's media). Filling it needs that access
+  granted by the user first.
+
+## Links and text from the laptop (`backends/mars/OpenLink.kt`)
+
+- `mars.url.open {url}`: Android 10+ blocks activity starts from the background, so the app posts a
+  heads-up notification "Open link from <laptop>" (channel "Links from laptops") with the host;
+  tapping opens the link in its default app. Only http/https with a host, at most 8 KiB
+  (`OpenLinkTest`); anything else is dropped.
+- `kdeconnect.clipboard` with `announce: true` (the laptop's `SendText`) also shows a toast "Copied
+  from <laptop>"; ordinary clipboard sync stays silent.
+
+## Finding the laptop's group
+
+- `Presence` scans (LOW_POWER, filtered, a PendingIntent to `LaptopSeenReceiver`) for the
+  presence id of every laptop with a group and no network link, and joins on a sighting (once per
+  10 s). A failure comes back on the same intent as `EXTRA_ERROR_CODE`: the scan is started again
+  30 s later, doubling to 10 min until the next sighting. It is also started again after a failed
+  join, when Bluetooth comes back on, and on screen-on when it is older than 5 min.
+- `ScanGate` (`ScanBudget`, pure, `ScanBudgetTest`): Android refuses a 5th scan start inside 30 s
+  per app (SCAN_FAILED_SCANNING_TOO_FREQUENTLY), and an app that never looks at the error keeps a
+  dead scan forever. Every scan start goes through the gate: at most 4 per 30 s, and
+  `BluetoothHid`'s bonding scan only while 2 are left for `Presence`; a refused start is retried
+  when the window allows.
+- `DirectGroup.join` asks Android for the real group first (`requestGroupInfo`), so a stale
+  "connected" never blocks a join. `Rejoin` (pure, `RejoinTest`): in the laptop's group with no
+  link for 30 s, the app leaves the group and joins again, then 60 s, 120 s, ... up to 8 min
+  apart while it lasts; outside the group it stops after 3 tries (sightings take over). A link
+  starts it over.
+- `LinkLog`: a 200-line ring (in memory and `files/link.log`) of group changes with their
+  reasons, join failures, scan starts and failures, marker sightings (one a minute), link changes
+  and process starts. On every link the new lines go to the laptop as `mars.debug.log`
+  `{lines: [...]}`; after a restart the saved lines count as new. Only the laptop's own group is
+  named; any other is "another group", and no network or address is ever written.
+
+## The network it is on (`backends/mars/NetworkPlace.kt`)
+
+Every network change goes to the core through `Core.networksChanged()` (the provider's network
+callback, the group coming or going, joining a group while pairing), never a bare
+`networksChanged` request. It names the Wi-Fi network the device is on as `"<subnet> via
+<gateway>"` (the first Wi-Fi network's IPv4 address and default route, else the active one), so
+the core can remember the laptop's subnets per network and reach the laptop from a guest network
+(`../core/CONTEXT.md`, "Other subnets"). Only `ACCESS_NETWORK_STATE`; no SSID or BSSID, which
+would need location.

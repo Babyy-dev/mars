@@ -1075,6 +1075,7 @@ dependencies = [
  "log",
  "mars-link-audio",
  "mars-link-bluetooth",
+ "mars-link-camera",
  "mars-link-core",
  "mars-link-display",
  "mars-link-files",
@@ -1140,6 +1141,10 @@ dependencies = [
  "tokio",
  "zbus 5.19.0",
 ]
+
+[[package]]
+name = "mars-link-camera"
+version = "0.1.0"
 
 [[package]]
 name = "mars-link-core"

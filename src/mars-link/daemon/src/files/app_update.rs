@@ -22,11 +22,14 @@ use mars_link_proto::PublicKey;
 use sha2::Digest;
 use sha2::Sha256;
 
+use crate::devices::Devices;
+
 const VERSION_SUFFIX: &str = ".version";
 const APP_NAME: &str = "mars-link.apk";
 const APK_MIME: &str = "application/vnd.android.package-archive";
 const SHA256_HEX_LEN: usize = 64;
 const READ_BLOCK_BYTES: usize = 1024 * 1024;
+const RETRIES: u32 = 3;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct AppBuild {
@@ -63,10 +66,25 @@ impl AppBuild {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Retry {
+    pub(crate) peer: PublicKey,
+    pub(crate) on_device: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum UpdateEnded {
+    NotAnUpdate,
+    Over,
+    Retry(Retry),
+}
+
 #[derive(Default)]
 struct Ledger {
     claimed: HashMap<PublicKey, u64>,
     running: HashMap<TransferId, PublicKey>,
+    told: HashMap<PublicKey, u64>,
+    failures: HashMap<PublicKey, u32>,
 }
 
 impl Ledger {
@@ -74,6 +92,7 @@ impl Ledger {
         let Some(on_device) = on_device else {
             return false;
         };
+        self.told.insert(peer, on_device);
         let busy = self.running.values().any(|running| *running == peer);
         if build <= on_device || busy || self.claimed.get(&peer) == Some(&build) {
             return false;
@@ -82,18 +101,45 @@ impl Ledger {
         true
     }
 
+    fn forget(&mut self, peer: PublicKey) {
+        if !self.running.values().any(|running| *running == peer) {
+            self.claimed.remove(&peer);
+        }
+    }
+
+    fn forget_device(&mut self, peer: PublicKey) {
+        self.forget(peer);
+        self.told.remove(&peer);
+        self.failures.remove(&peer);
+    }
+
     fn release(&mut self, peer: PublicKey) {
         self.claimed.remove(&peer);
     }
 
-    fn ended(&mut self, transfer: TransferId, outcome: Outcome) -> bool {
+    fn ended(&mut self, transfer: TransferId, outcome: Outcome) -> UpdateEnded {
         let Some(peer) = self.running.remove(&transfer) else {
-            return false;
+            return UpdateEnded::NotAnUpdate;
         };
-        if matches!(outcome, Outcome::Failed(_) | Outcome::Canceled { .. }) {
-            self.claimed.remove(&peer);
+        match outcome {
+            Outcome::Failed(_) => {
+                self.claimed.remove(&peer);
+                let failures = self.failures.entry(peer).or_default();
+                *failures += 1;
+                let on_device = self.told.get(&peer).copied();
+                match on_device {
+                    Some(on_device) if *failures <= RETRIES => {
+                        UpdateEnded::Retry(Retry { peer, on_device })
+                    }
+                    _ => UpdateEnded::Over,
+                }
+            }
+            Outcome::Canceled { .. } => {
+                self.claimed.remove(&peer);
+                UpdateEnded::Over
+            }
+            _ => UpdateEnded::Over,
         }
-        true
     }
 }
 
@@ -104,11 +150,15 @@ pub(crate) struct AppUpdates {
 }
 
 impl AppUpdates {
-    pub(crate) fn new(app: PathBuf) -> Self {
-        Self {
-            app,
-            ledger: Arc::default(),
-        }
+    pub(crate) fn new(app: PathBuf, devices: &Devices) -> Self {
+        let ledger: Arc<Mutex<Ledger>> = Arc::default();
+        let forgetting = Arc::clone(&ledger);
+        devices.on_forget(move |device| {
+            if let Ok(peer) = device.parse::<PublicKey>() {
+                lock(&forgetting).forget_device(peer);
+            }
+        });
+        Self { app, ledger }
     }
 
     pub(crate) async fn offer(
@@ -154,12 +204,27 @@ impl AppUpdates {
         );
     }
 
-    pub(crate) fn ended(&self, transfer: TransferId, outcome: Outcome) -> bool {
-        let ours = self.ledger().ended(transfer, outcome);
-        if ours {
+    pub(crate) async fn check(
+        &self,
+        transfers: &Transfers,
+        peer: PublicKey,
+        on_device: Option<u64>,
+    ) -> Option<AppBuild> {
+        self.ledger().forget(peer);
+        self.offer(transfers, peer, on_device).await;
+        let app = self.app.clone();
+        tokio::task::spawn_blocking(move || read_build(&app))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    pub(crate) fn ended(&self, transfer: TransferId, outcome: Outcome) -> UpdateEnded {
+        let ended = self.ledger().ended(transfer, outcome);
+        if ended != UpdateEnded::NotAnUpdate {
             log::info!("the app update ended: {outcome:?}");
         }
-        ours
+        ended
     }
 
     fn ledger(&self) -> MutexGuard<'_, Ledger> {
@@ -264,7 +329,10 @@ mod tests {
         assert!(ledger.claim(phone, Some(9), 10));
         ledger.running.insert(TransferId(1), phone);
         assert!(!ledger.claim(phone, Some(9), 10));
-        assert!(ledger.ended(TransferId(1), Outcome::Done));
+        assert_eq!(
+            ledger.ended(TransferId(1), Outcome::Done),
+            UpdateEnded::Over
+        );
         assert!(!ledger.claim(phone, Some(9), 10));
         assert!(ledger.claim(phone, Some(9), 11));
         assert!(ledger.claim(key(2), Some(9), 11));
@@ -276,12 +344,59 @@ mod tests {
         let phone = key(1);
         assert!(ledger.claim(phone, Some(1), 2));
         ledger.running.insert(TransferId(1), phone);
-        assert!(ledger.ended(TransferId(1), Outcome::Failed(Failure::LinkLost)));
+        let retry = Retry {
+            peer: phone,
+            on_device: 1,
+        };
+        assert_eq!(
+            ledger.ended(TransferId(1), Outcome::Failed(Failure::LinkLost)),
+            UpdateEnded::Retry(retry)
+        );
         assert!(ledger.claim(phone, Some(1), 2));
         ledger.running.insert(TransferId(2), phone);
-        assert!(ledger.ended(TransferId(2), Outcome::Refused(Refusal::Declined)));
+        assert_eq!(
+            ledger.ended(TransferId(2), Outcome::Refused(Refusal::Declined)),
+            UpdateEnded::Over
+        );
         assert!(!ledger.claim(phone, Some(1), 2));
-        assert!(!ledger.ended(TransferId(3), Outcome::Done));
+        assert_eq!(
+            ledger.ended(TransferId(3), Outcome::Done),
+            UpdateEnded::NotAnUpdate
+        );
+    }
+
+    #[test]
+    fn a_failed_update_is_retried_a_few_times_only() {
+        let mut ledger = Ledger::default();
+        let phone = key(1);
+        for transfer in 1..=RETRIES + 1 {
+            assert!(ledger.claim(phone, Some(1), 2));
+            ledger
+                .running
+                .insert(TransferId(u64::from(transfer)), phone);
+            let ended = ledger.ended(
+                TransferId(u64::from(transfer)),
+                Outcome::Failed(Failure::NoAnswer),
+            );
+            assert_eq!(matches!(ended, UpdateEnded::Retry(_)), transfer <= RETRIES);
+        }
+    }
+
+    #[test]
+    fn a_check_offers_the_same_version_again_but_not_twice_at_once() {
+        let mut ledger = Ledger::default();
+        let phone = key(1);
+        assert!(ledger.claim(phone, Some(1), 2));
+        ledger.running.insert(TransferId(1), phone);
+        assert_eq!(
+            ledger.ended(TransferId(1), Outcome::Refused(Refusal::Declined)),
+            UpdateEnded::Over
+        );
+        ledger.forget(phone);
+        assert!(ledger.claim(phone, Some(1), 2));
+        ledger.running.insert(TransferId(2), phone);
+        ledger.forget(phone);
+        assert!(!ledger.claim(phone, Some(1), 2));
     }
 
     #[test]

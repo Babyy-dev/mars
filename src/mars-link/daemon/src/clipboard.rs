@@ -8,6 +8,7 @@ use std::time::UNIX_EPOCH;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use mars_link_core::DeviceView;
 use mars_link_core::NodeHandle;
 use mars_link_core::lock;
 use mars_link_proto::PublicKey;
@@ -138,12 +139,22 @@ impl Clipboard {
             return;
         };
         let packet = Packet::new(CLIPBOARD, json!({ "content": text })).to_bytes();
-        for device in devices.into_iter().filter(|device| device.via.is_some()) {
+        for device in devices.into_iter().filter(DeviceView::is_linked) {
             if let Ok(key) = device.key.parse() {
                 self.node.send(key, packet.clone()).await.ok();
             }
         }
     }
+}
+
+pub(crate) fn text_packet(text: &str) -> Result<Vec<u8>, String> {
+    if text.is_empty() {
+        return Err("there is no text to send".to_owned());
+    }
+    if text.len() > LONGEST_TEXT {
+        return Err("text over 1 MiB stays on the laptop".to_owned());
+    }
+    Ok(Packet::new(CLIPBOARD, json!({ "content": text, "announce": true })).to_bytes())
 }
 
 fn text_from(line: &str) -> Option<String> {

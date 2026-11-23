@@ -1,0 +1,36 @@
+# Installing the app from the laptop
+
+A phone without the app joins a short-lived network the laptop opens and gets the app through
+Android's "Sign in to network" sheet. The root half is `/etc/mars/hotspot setup USER`
+(`mars-link-setup@USER.service`, see the helper's docstring for DNS and the nft table).
+
+- `network.rs`: each run's name "mars-link setup XXXXX" (5 random hex digits) and a 12-letter
+  passphrase, both fresh, so a phone that joined one never joins a stranger's on its own. They
+  go to root in `setup.json` (0600, with the page's port) and to the UI as the Wi-Fi QR text
+  (`WIFI:T:WPA;S:..;P:..;;`, `\ ; , : "` escaped).
+- `portal.rs`: the page and the APK over HTTP on 10.42.0.1 at a port inside `LINK_PORTS` (the
+  firewall already lets private addresses in; the nft table sends port 80 there). Bound with
+  IP_FREEBIND before `ap0` has the address. Any Host but 10.42.0.1 gets a 302 to
+  `http://10.42.0.1/` (that is what makes Android show the sheet); `/` is the page, `/mars-link.apk`
+  the app (attachment). One request per connection. The page is `portal.html`, a template with
+  `{{laptop}}`, `{{app}}`, `{{app_size}}` ("14.2 MB", or "" without the file) and
+  `{{pairing_link}}` (the current pairing code, a `mars-link:` link the app opens), swapped
+  whole when the page is redesigned. Plain HTML and CSS, nothing fetched, light or dark from
+  the phone's setting. The app's version isn't shown: nothing reads it from the APK.
+- The app is `$XDG_DATA_HOME/mars/link/mars-link.apk` (with `mars-link.apk.version` beside it);
+  `install.sh` copies both from `../../../app/`, where they are committed (`../../../app/CONTEXT.md`), so
+  every laptop has the app after a pull. Missing: `StartSetup` fails with "the app isn't
+  available on this laptop".
+- `mod.rs`: a run. `StartSetup` refuses while the user's hotspot runs, keeps or opens a pairing
+  window (and keeps one open for as long as setup runs: a window that ends without a new pair is
+  opened again, and the change goes out as `PairingCodeChanged`, not `PairingEnded`), then
+  starts the unit under reach's lock (it conflicts with the group's, which systemd stops first).
+  It ends when a device not paired at the start appears (paired), after 10 minutes (timeout),
+  on `StopSetup` (stopped), or when the unit is gone (failed: the helper's last words in
+  `detail`; the unit gets 20 s to come up). Ending stops the unit, deletes `setup.json`, gives
+  the card back to reach (the group returns if wanted) and closes a pairing setup opened. The
+  helper stops itself after 630 s and the unit after 11 min, for a daemon that is gone; a
+  daemon that starts stops a setup unit left running.
+- Progress comes from the helper's `/run/mars-link-setup/state.json` (read every second:
+  "on", its detail while not, `stations`) and from the page's sends. Logged: up, a phone
+  joined, the app downloaded, closed and why. Never addresses, names or user agents.

@@ -161,7 +161,7 @@ fn pick(devices: &[DeviceRow], to: Option<&str>) -> anyhow::Result<(String, Stri
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let linked = |(_, _, via, _): &&DeviceRow| !via.is_empty();
+    let linked = |(_, _, link, _): &&DeviceRow| !link.is_empty();
     let Some(to) = to else {
         let linked: Vec<&DeviceRow> = devices.iter().filter(linked).collect();
         return match linked.as_slice() {
@@ -219,18 +219,18 @@ fn say(to: &mut impl Write, text: &str) {
 mod tests {
     use super::*;
 
-    fn row(key: &str, name: &str, via: &str) -> DeviceRow {
+    fn row(key: &str, name: &str, link: &str) -> DeviceRow {
         (
             key.to_owned(),
             name.to_owned(),
-            via.to_owned(),
+            link.to_owned(),
             String::new(),
         )
     }
 
     #[test]
     fn the_only_linked_device_is_picked() {
-        let devices = [row("k1", "Tab", "network"), row("k2", "Phone", "")];
+        let devices = [row("k1", "Tab", "wifi"), row("k2", "Phone", "")];
         assert_eq!(pick(&devices, None).unwrap().1, "Tab");
         assert_eq!(pick(&devices, Some("tab")).unwrap().0, "k1");
         assert!(pick(&devices, Some("Phone")).is_err());

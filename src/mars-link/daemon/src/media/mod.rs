@@ -9,6 +9,7 @@ use std::sync::MutexGuard;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
+use mars_link_core::DeviceView;
 use mars_link_core::NodeHandle;
 use mars_link_core::lock;
 use mars_link_proto::PublicKey;
@@ -25,6 +26,7 @@ use zbus::message::Type;
 use self::player::NAME_PREFIX;
 use self::player::OBJECT_PATH;
 use self::player::PlayerError;
+use crate::devices::Devices;
 use crate::packet::MPRIS;
 use crate::packet::Packet;
 
@@ -76,12 +78,18 @@ pub(crate) struct Media {
 }
 
 impl Media {
-    pub(crate) fn spawn(bus: Connection, node: NodeHandle) -> Self {
+    pub(crate) fn spawn(bus: Connection, node: NodeHandle, devices: &Devices) -> Self {
         let media = Self {
             bus,
             node,
             shared: Arc::default(),
         };
+        let forgetting = Arc::clone(&media.shared);
+        devices.on_forget(move |device| {
+            if let Ok(peer) = device.parse::<PublicKey>() {
+                lock(&forgetting.watching).remove(&peer);
+            }
+        });
         let following = media.clone();
         tokio::spawn(async move {
             if let Err(error) = following.follow().await {
@@ -342,7 +350,7 @@ impl Media {
         let watching = self.watchers();
         devices
             .into_iter()
-            .filter(|device| device.via.is_some())
+            .filter(DeviceView::is_linked)
             .filter_map(|device| device.key.parse::<PublicKey>().ok())
             .filter(|peer| {
                 watching

@@ -27,16 +27,21 @@ use tokio::sync::mpsc;
 use zbus::Connection;
 use zbus::object_server::SignalEmitter;
 
+use self::app_update::AppBuild;
 use self::app_update::AppUpdates;
+use self::app_update::Retry;
+use self::app_update::UpdateEnded;
 use self::downloads::DownloadSinks;
 use self::downloads::PathSources;
 use self::notices::Note;
 use self::notices::Notifier;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
+use crate::devices::Devices;
 
 const NOTE_AFTER: Duration = Duration::from_secs(2);
 const NOTE_EVERY: Duration = Duration::from_secs(2);
+const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 pub(crate) const SENDING: &str = "sending";
 pub(crate) const RECEIVING: &str = "receiving";
@@ -88,13 +93,16 @@ struct Job {
 }
 
 impl FileTransfers {
-    pub(crate) fn new(node: NodeHandle) -> (Self, mpsc::UnboundedReceiver<TransferEvent>) {
+    pub(crate) fn new(
+        node: NodeHandle,
+        devices: &Devices,
+    ) -> (Self, mpsc::UnboundedReceiver<TransferEvent>) {
         let (transfers, events) = Transfers::new(node.clone());
         let files = Self {
             transfers,
             node,
             jobs: Arc::default(),
-            updates: AppUpdates::new(crate::setup::app_path()),
+            updates: AppUpdates::new(crate::setup::app_path(), devices),
         };
         (files, events)
     }
@@ -111,16 +119,13 @@ impl FileTransfers {
         let peer: PublicKey = device
             .parse()
             .map_err(|_| SendRefused::NotADevice(device.to_owned()))?;
-        let devices = self
+        let view = self
             .node
-            .devices()
+            .device(device)
             .await
-            .map_err(|_| SendRefused::Stopping)?;
-        let view = devices
-            .into_iter()
-            .find(|view| view.key == device)
+            .map_err(|_| SendRefused::Stopping)?
             .ok_or(SendRefused::NotPaired)?;
-        if view.via.is_none() {
+        if !view.is_linked() {
             return Err(SendRefused::NotLinked(view.name));
         }
         if paths.is_empty() {
@@ -153,6 +158,32 @@ impl FileTransfers {
         let updates = self.updates.clone();
         let transfers = self.transfers.clone();
         tokio::spawn(async move { updates.offer(&transfers, peer, on_device).await });
+    }
+
+    pub(crate) async fn check_app_update(
+        &self,
+        peer: PublicKey,
+        on_device: Option<u64>,
+    ) -> Option<AppBuild> {
+        self.updates.check(&self.transfers, peer, on_device).await
+    }
+
+    fn retry_app_update(&self, retry: Retry) {
+        let files = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(RETRY_AFTER).await;
+            let linked = files
+                .node
+                .device(&retry.peer.to_string())
+                .await
+                .is_ok_and(|device| device.is_some_and(|device| device.is_linked()));
+            if linked {
+                files
+                    .updates
+                    .offer(&files.transfers, retry.peer, Some(retry.on_device))
+                    .await;
+            }
+        });
     }
 
     pub(crate) fn cancel(&self, transfer: u64) -> bool {
@@ -209,10 +240,13 @@ impl FileTransfers {
                     None
                 }
                 TransferEvent::Ended { transfer, outcome } => {
-                    if self.updates.ended(transfer, outcome) {
-                        None
-                    } else {
-                        self.ended(transfer, outcome, &notifier).await
+                    match self.updates.ended(transfer, outcome) {
+                        UpdateEnded::NotAnUpdate => self.ended(transfer, outcome, &notifier).await,
+                        UpdateEnded::Over => None,
+                        UpdateEnded::Retry(retry) => {
+                            self.retry_app_update(retry);
+                            None
+                        }
                     }
                 }
             };
@@ -353,12 +387,11 @@ impl FileTransfers {
     }
 
     async fn device_name(&self, peer: PublicKey) -> String {
-        let key = peer.to_string();
         self.node
-            .devices()
+            .device(&peer.to_string())
             .await
             .ok()
-            .and_then(|devices| devices.into_iter().find(|device| device.key == key))
+            .flatten()
             .map_or_else(|| words::UNKNOWN_DEVICE.to_owned(), |device| device.name)
     }
 

@@ -1,17 +1,24 @@
 mod accessory;
+mod app_log;
 mod bluetooth;
 mod bus;
 mod cable;
+mod cameras;
 mod clipboard;
 mod desktop_notice;
+mod device_info;
+mod devices;
 mod direct_group;
 mod displays;
+mod faces;
 mod features;
 mod files;
+mod group_state;
 mod group_unit;
 mod marker;
 mod media;
 mod network_events;
+mod open_url;
 mod packet;
 mod pairing_request;
 mod pointers;
@@ -41,7 +48,9 @@ use tokio::sync::mpsc;
 use crate::bus::BUS_NAME;
 use crate::bus::LinkService;
 use crate::bus::OBJECT_PATH;
+use crate::cameras::Cameras;
 use crate::clipboard::Clipboard;
+use crate::devices::Devices;
 use crate::displays::Displays;
 use crate::features::FeatureParts;
 use crate::features::Features;
@@ -143,10 +152,13 @@ async fn run(options: Options) -> anyhow::Result<()> {
     let universal = radios.on().then(|| universal::start(&state_dir)).flatten();
     let shared = universal.as_ref().map(|running| running.universal.clone());
     let bluetooth = bluetooth::start(shared.is_some(), system.as_ref(), &handle, &state_dir).await;
-    let pointers = Pointers::new(shared.clone()).with_bluetooth(bluetooth.clone());
-    let (files, file_events) = FileTransfers::new(handle.clone());
-    let (displays, displaying) = Displays::start(handle.clone(), pointers.clone(), radios);
-    let (sound, sounding) = Sound::start(handle.clone(), radios, &state_dir);
+    let devices = Devices::load(&state_dir);
+    let pointers = Pointers::new(shared.clone(), bluetooth.clone(), &devices);
+    let (files, file_events) = FileTransfers::new(handle.clone(), &devices);
+    let (displays, displaying) =
+        Displays::start(handle.clone(), pointers.clone(), radios, &devices);
+    let (sound, sounding) = Sound::start(handle.clone(), radios, &state_dir, &devices);
+    let (cameras, filming) = Cameras::start(handle.clone(), radios, &state_dir, &devices);
     let bus = claim_bus(LinkService {
         node: handle.clone(),
         reach: reach.clone(),
@@ -155,15 +167,22 @@ async fn run(options: Options) -> anyhow::Result<()> {
         files: files.clone(),
         displays: displays.clone(),
         sound: sound.clone(),
+        cameras: cameras.clone(),
+        devices: devices.clone(),
     })
     .await?;
     let _displays = displaying.run(bus.clone());
     let _sound = sounding.run(bus.clone());
+    let _cameras = filming.run(bus.clone());
     let _file_transfers = tokio::spawn(files.clone().follow(bus.clone(), file_events));
+    let _group_signalling = tokio::spawn(bus::signal_group(
+        bus.clone(),
+        reach.group_state().changes(),
+    ));
     let _setup_signalling = tokio::spawn(bus::signal_setup(bus.clone(), setup.status_changes()));
     universal::signal_moves(shared.as_ref(), &bus);
     bluetooth::follow(bluetooth.as_ref(), &bus, shared.clone());
-    let media = Media::spawn(bus.clone(), handle.clone());
+    let media = Media::spawn(bus.clone(), handle.clone(), &devices);
     let clipboard = watched_clipboard(radios, &handle);
     let (plugged, on_plugged) = mpsc::channel(PLUGGED_QUEUE);
     let features = Features::new(FeatureParts {
@@ -175,6 +194,8 @@ async fn run(options: Options) -> anyhow::Result<()> {
         files,
         displays: displays.clone(),
         sound: sound.clone(),
+        cameras,
+        devices: devices.clone(),
     });
     let _signalling = tokio::spawn(bus::signal_notices(
         bus,
@@ -184,7 +205,7 @@ async fn run(options: Options) -> anyhow::Result<()> {
         setup.clone(),
     ));
     let _radios = following.map(|following| following.spawn(reach.clone(), handle.clone()));
-    let cables = cable::watch(handle.clone(), state_dir, on_plugged, shared);
+    let cables = cable::watch(handle.clone(), state_dir, on_plugged, shared, devices);
     let _cables = radios.on().then(|| tokio::spawn(cables));
     let _watching = tokio::spawn(forward_network_changes(handle));
     run_until_stopped(node).await?;

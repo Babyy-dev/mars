@@ -33,7 +33,7 @@ done
 want=$(cd "$here" && find Cargo.toml Cargo.lock Makefile proto core files pointer bluetooth display audio daemon -type f -print0 |
   sort -z | xargs -0 sha1sum | sha1sum)
 if [ -x "$bin" ] && [ "$(cat "$cache/link.stamp" 2>/dev/null)" = "$want" ]; then
-  systemctl --user enable --now mars-link.service
+  feature_off devices 2>/dev/null || systemctl --user enable --now mars-link.service
   exit 0
 fi
 
@@ -47,6 +47,7 @@ echo "$want" >"$cache/link.stamp"
 
 # the running daemon holds the binary it started from
 systemctl --user daemon-reload
+feature_off devices 2>/dev/null && exit 0
 systemctl --user enable mars-link.service
 systemctl --user restart mars-link.service
 exit 0

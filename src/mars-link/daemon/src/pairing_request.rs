@@ -1,4 +1,5 @@
 use mars_link_pointer::Screen;
+use mars_link_pointer::Units;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -19,6 +20,7 @@ struct Description {
 pub(crate) struct Asker {
     pub(crate) model: String,
     pub(crate) screen: ScreenRow,
+    pub(crate) display: Option<Value>,
 }
 
 impl Asker {
@@ -26,11 +28,15 @@ impl Asker {
         let Ok(description) = serde_json::from_slice::<Description>(bytes) else {
             return Asker::default();
         };
-        let screen = description
-            .screen
-            .and_then(|screen| serde_json::from_value::<Screen>(screen).ok())
-            .map(|screen| screen_row(&screen))
+        let told = description.screen.and_then(|body| {
+            let screen = serde_json::from_value::<Screen>(body.clone()).ok()?;
+            Some((body, screen))
+        });
+        let screen = told
+            .as_ref()
+            .map(|(_, screen)| screen_row(screen, Units::Android))
             .unwrap_or_default();
+        let display = told.map(|(body, _)| body);
         Asker {
             model: description
                 .model
@@ -40,6 +46,7 @@ impl Asker {
                 .take(LONGEST_MODEL_CHARS)
                 .collect(),
             screen,
+            display,
         }
     }
 }

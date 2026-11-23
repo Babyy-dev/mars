@@ -12,6 +12,7 @@ mars-link-pointer.workspace = true
 mars-link-bluetooth.workspace = true
 mars-link-display = { workspace = true, features = ["laptop"] }
 mars-link-audio = { workspace = true, features = ["laptop"] }
+mars-link-camera.workspace = true
 anyhow.workspace = true
 log.workspace = true
 env_logger.workspace = true

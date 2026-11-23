@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["proto", "core", "files", "pointer", "bluetooth", "display", "audio", "daemon", "android"]
+members = ["proto", "core", "files", "pointer", "bluetooth", "display", "audio", "camera", "daemon", "android"]
 
 [workspace.package]
 edition = "2024"
@@ -21,6 +21,7 @@ mars-link-pointer = { path = "pointer" }
 mars-link-bluetooth = { path = "bluetooth" }
 mars-link-display = { path = "display", default-features = false }
 mars-link-audio = { path = "audio", default-features = false }
+mars-link-camera = { path = "camera" }
 anyhow = { version = "1", default-features = false, features = ["std"] }
 log = { version = "0.4", default-features = false }
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }

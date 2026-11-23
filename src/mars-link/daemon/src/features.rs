@@ -6,9 +6,12 @@ use tokio::sync::mpsc;
 use zbus::Connection;
 use zbus::object_server::SignalEmitter;
 
+use crate::app_log;
 use crate::bus::LinkService;
+use crate::cameras::Cameras;
 use crate::clipboard::Clipboard;
 use crate::desktop_notice;
+use crate::devices::Devices;
 use crate::displays::Displays;
 use crate::files::FileTransfers;
 use crate::media::Media;
@@ -16,12 +19,20 @@ use crate::packet::CABLE_PLUGGED;
 use crate::packet::CAPABILITIES;
 use crate::packet::CLIPBOARD;
 use crate::packet::CLIPBOARD_CONNECT;
+use crate::packet::DEBUG_LOG;
+use crate::packet::DEVICE_INFO;
 use crate::packet::DISPLAY;
+use crate::packet::FACE;
+use crate::packet::FACE_ASK;
+use crate::packet::FACE_PICTURE;
 use crate::packet::MPRIS_REQUEST;
 use crate::packet::PING;
 use crate::packet::Packet;
 use crate::packet::RECEIVED;
 use crate::packet::SENT;
+use crate::packet::UPDATE_CHECK;
+use crate::packet::UPDATE_LATEST;
+use crate::pairing_request::Asker;
 use crate::pointers::Pointers;
 use crate::sound::Sound;
 
@@ -37,6 +48,8 @@ pub(crate) struct FeatureParts {
     pub(crate) files: FileTransfers,
     pub(crate) displays: Displays,
     pub(crate) sound: Sound,
+    pub(crate) cameras: Cameras,
+    pub(crate) devices: Devices,
 }
 
 pub(crate) struct Features {
@@ -48,6 +61,8 @@ pub(crate) struct Features {
     files: FileTransfers,
     displays: Displays,
     sound: Sound,
+    cameras: Cameras,
+    devices: Devices,
 }
 
 impl Features {
@@ -61,12 +76,15 @@ impl Features {
             files: parts.files,
             displays: parts.displays,
             sound: parts.sound,
+            cameras: parts.cameras,
+            devices: parts.devices,
         }
     }
 
     pub(crate) fn devices_changed(&self) {
         self.displays.devices_changed();
         self.sound.devices_changed();
+        self.cameras.devices_changed();
     }
 
     pub(crate) async fn on_message(
@@ -75,7 +93,10 @@ impl Features {
         peer: PublicKey,
         message: &[u8],
     ) -> zbus::Result<()> {
-        if self.files.on_message(peer, message) || self.sound.on_record(peer, message) {
+        if self.files.on_message(peer, message)
+            || self.sound.on_record(peer, message)
+            || self.cameras.on_record(peer, message)
+        {
             return Ok(());
         }
         let Ok(packet) = serde_json::from_slice::<Packet>(message) else {
@@ -83,7 +104,7 @@ impl Features {
             return Ok(());
         };
         match packet.kind.as_str() {
-            CAPABILITIES => self.linked(peer, &packet.body).await,
+            CAPABILITIES => self.linked(emitter, peer, &packet.body).await?,
             PING => {
                 tokio::spawn(show_ping(
                     emitter.connection().clone(),
@@ -96,19 +117,30 @@ impl Features {
                 self.plugged.try_send(()).ok();
             }
             MPRIS_REQUEST => self.media.request(peer, packet.body),
+            UPDATE_CHECK => self.check_update(peer, &packet.body),
+            FACE => self.face_told(emitter, peer, &packet.body).await?,
+            FACE_PICTURE => {
+                if self.devices.picture_sent(&peer.to_string(), &packet.body) {
+                    LinkService::faces_changed(emitter).await?;
+                }
+            }
+            DEVICE_INFO => {
+                if self.devices.info_told(&peer.to_string(), &packet.body) {
+                    LinkService::device_info_changed(emitter, &peer.to_string()).await?;
+                }
+            }
             CLIPBOARD | CLIPBOARD_CONNECT => {
                 if let Some(clipboard) = &self.clipboard {
                     clipboard.on_packet(&packet);
                 }
             }
+            DEBUG_LOG => app_log::write(peer, &packet.body),
             DISPLAY => {
-                if self.pointers.display_told(&peer.to_string(), packet.body) {
-                    self.displays.screen_told(peer);
-                    LinkService::pointers_changed(emitter).await?;
-                }
+                self.display_told(emitter, peer, packet.body).await?;
             }
             kind if self.displays.on_packet(peer, kind, &packet.body) => {}
             kind if self.sound.on_packet(peer, kind, &packet.body) => {}
+            kind if self.cameras.on_packet(peer, kind, &packet.body) => {}
             kind if self.pointers.bluetooth().is_some_and(|bluetooth| {
                 bluetooth.on_packet(&peer.to_string(), kind, &packet.body)
             }) => {}
@@ -117,7 +149,49 @@ impl Features {
         Ok(())
     }
 
-    async fn linked(&self, peer: PublicKey, capabilities_told: &Value) {
+    pub(crate) async fn sync_devices(&self, emitter: &SignalEmitter<'_>) {
+        let Ok(views) = self.node.devices().await else {
+            return;
+        };
+        let synced = self.devices.sync(&views);
+        for key in &synced.info_changed {
+            LinkService::device_info_changed(emitter, key).await.ok();
+        }
+        if !synced.forgotten.is_empty() {
+            LinkService::faces_changed(emitter).await.ok();
+        }
+    }
+
+    pub(crate) fn described(&self, device: &str, asker: &Asker) {
+        self.devices.described(device, asker);
+    }
+
+    async fn display_told(
+        &self,
+        emitter: &SignalEmitter<'_>,
+        peer: PublicKey,
+        body: Value,
+    ) -> zbus::Result<()> {
+        let device = peer.to_string();
+        let Some(told) = self.devices.display_told(&device, body) else {
+            return Ok(());
+        };
+        self.pointers.display_told(&device, told.display);
+        if told.changed {
+            self.displays.screen_told(peer);
+            LinkService::pointers_changed(emitter).await?;
+        }
+        Ok(())
+    }
+
+    async fn linked(
+        &self,
+        emitter: &SignalEmitter<'_>,
+        peer: PublicKey,
+        capabilities_told: &Value,
+    ) -> zbus::Result<()> {
+        let device = peer.to_string();
+        let unable_changed = self.devices.capabilities_told(&device, capabilities_told);
         self.send(peer, &capabilities()).await;
         if let Some(clipboard) = &self.clipboard {
             clipboard.on_linked(peer).await;
@@ -127,8 +201,48 @@ impl Features {
         if let Some(bluetooth) = self.pointers.bluetooth() {
             bluetooth.on_linked(peer);
         }
-        self.displays.capabilities(peer, capabilities_told);
-        self.sound.capabilities(peer, capabilities_told);
+        self.displays.capabilities_told();
+        self.sound.capabilities_told();
+        if unable_changed {
+            LinkService::device_info_changed(emitter, &device).await?;
+        }
+        Ok(())
+    }
+
+    fn check_update(&self, peer: PublicKey, body: &Value) {
+        let version = body.get(APP_VERSION).and_then(Value::as_u64);
+        let files = self.files.clone();
+        let node = self.node.clone();
+        tokio::spawn(async move {
+            let latest = match files.check_app_update(peer, version).await {
+                Some(build) => json!({
+                    "versionCode": build.version_code,
+                    "versionName": build.version_name,
+                }),
+                None => json!({}),
+            };
+            let packet = Packet::new(UPDATE_LATEST, latest);
+            if node.send(peer, packet.to_bytes()).await.is_err() {
+                log::debug!("{UPDATE_LATEST} was not sent: mars-link is stopping");
+            }
+        });
+    }
+
+    async fn face_told(
+        &self,
+        emitter: &SignalEmitter<'_>,
+        peer: PublicKey,
+        body: &Value,
+    ) -> zbus::Result<()> {
+        let told = self.devices.face_told(&peer.to_string(), body);
+        if let Some(picture) = told.ask {
+            self.send(peer, &Packet::new(FACE_ASK, json!({ "picture": picture })))
+                .await;
+        }
+        if told.changed {
+            LinkService::faces_changed(emitter).await?;
+        }
+        Ok(())
     }
 
     async fn send(&self, peer: PublicKey, packet: &Packet) {
@@ -146,11 +260,7 @@ fn capabilities() -> Packet {
 }
 
 async fn show_ping(bus: Connection, node: NodeHandle, peer: PublicKey) {
-    let key = peer.to_string();
-    let Ok(devices) = node.devices().await else {
-        return;
-    };
-    let Some(device) = devices.into_iter().find(|device| device.key == key) else {
+    let Ok(Some(device)) = node.device(&peer.to_string()).await else {
         return;
     };
     if let Err(error) = desktop_notice::show(&bus, &device.name, PING_TEXT).await {

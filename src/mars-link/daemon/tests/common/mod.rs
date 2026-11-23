@@ -139,6 +139,8 @@ pub(crate) fn identity_dialled_by(laptop: &mars_link_proto::PublicKey) -> Identi
     }
 }
 
+const CORE_MESSAGE: u8 = 1;
+
 pub(crate) async fn announce_and_be_dialled(
     device: &Identity,
     code: &PairingCode,
@@ -174,14 +176,22 @@ pub(crate) async fn announce_and_be_dialled(
         .write_all(&frame_record(&answered.reply))
         .await
         .unwrap();
-    (stream, records, answered.session)
+    let mut session = answered.session;
+    let told = read_record(&mut stream, &mut records).await;
+    let networks = session.opener.open(&told).unwrap().unwrap();
+    assert_eq!(
+        networks.first(),
+        Some(&CORE_MESSAGE),
+        "the laptop's networks come first"
+    );
+    (stream, records, session)
 }
 
 pub(crate) async fn wait_until_linked(proxy: &Proxy<'_>) {
     for _ in 0..100 {
         let devices: Vec<(String, String, String, String)> =
             proxy.call("Devices", &()).await.unwrap();
-        if devices[0].2 == "network" {
+        if devices[0].2 == "wifi" {
             return;
         }
         time::sleep(Duration::from_millis(50)).await;

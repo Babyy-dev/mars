@@ -1,8 +1,8 @@
+use mars_link_core::LinkKind;
 use mars_link_core::NodeHandle;
 use mars_link_core::Notice;
 use mars_link_core::Notices;
 use mars_link_core::Stopped;
-use mars_link_core::Via;
 use mars_link_proto::PublicKey;
 use serde::Serialize;
 use std::time::Duration;
@@ -16,17 +16,29 @@ use zbus::interface;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::Type;
 
+use crate::cameras::CameraRow;
+use crate::cameras::Cameras;
+use crate::cameras::SourceRow;
+use crate::clipboard::text_packet;
+use crate::device_info;
+use crate::device_info::DeviceInfoRow;
+use crate::devices::Devices;
 use crate::displays::DisplayRow;
 use crate::displays::Displays;
+use crate::faces::FaceRow;
 use crate::features::Features;
 use crate::files::FileTransfers;
 use crate::files::TransferRow;
+use crate::group_state::GroupStatus;
+use crate::open_url::url_packet;
 use crate::packet::PING;
 use crate::packet::Packet;
+use crate::packet::URL_OPEN;
 use crate::pairing_request::Asker;
 use crate::pointers::PlaceRow;
 use crate::pointers::PointerRow;
 use crate::pointers::Pointers;
+use crate::pointers::ScreenEntry;
 use crate::pointers::ScreenRow;
 use crate::reach::Reach;
 use crate::setup::Setup;
@@ -37,13 +49,14 @@ use crate::sound::TogetherRow;
 
 pub(crate) const BUS_NAME: &str = "org.mars.Link";
 pub(crate) const OBJECT_PATH: &str = "/org/mars/Link";
+const CANT_OPEN_LINKS: &str = "has an app that can't open links yet";
 const SETUP_SIGNAL_GAP: Duration = Duration::from_millis(250);
 
 #[derive(Serialize, Type)]
 struct DeviceRow {
     key: String,
     name: String,
-    via: String,
+    link: String,
     address: String,
 }
 
@@ -55,6 +68,8 @@ pub(crate) struct LinkService {
     pub(crate) files: FileTransfers,
     pub(crate) displays: Displays,
     pub(crate) sound: Sound,
+    pub(crate) cameras: Cameras,
+    pub(crate) devices: Devices,
 }
 
 #[interface(name = "org.mars.Link1")]
@@ -63,14 +78,11 @@ impl LinkService {
         let devices = self.node.devices().await.map_err(stopping)?;
         Ok(devices
             .into_iter()
-            .map(|device| {
-                let via = device.via.map_or("", Via::as_str).to_owned();
-                DeviceRow {
-                    key: device.key,
-                    name: device.name,
-                    via,
-                    address: device.address,
-                }
+            .map(|device| DeviceRow {
+                link: device.link.map_or("", LinkKind::as_str).to_owned(),
+                key: device.key,
+                name: device.name,
+                address: device.address,
             })
             .collect())
     }
@@ -102,6 +114,10 @@ impl LinkService {
         self.setup.status()
     }
 
+    fn group_state(&self) -> GroupStatus {
+        self.reach.group_state().status()
+    }
+
     async fn answer_pairing(&self, accept: bool) -> fdo::Result<bool> {
         self.node.answer_pairing(accept).await.map_err(stopping)
     }
@@ -119,9 +135,7 @@ impl LinkService {
 
     async fn forget(&self, device: &str) -> fdo::Result<bool> {
         let key = device_key(device)?;
-        self.pointers.forget(device);
-        self.displays.forget(device);
-        self.sound.forget(key);
+        self.devices.forget(device);
         self.node.forget(key).await.map_err(stopping)
     }
 
@@ -133,9 +147,60 @@ impl LinkService {
             .is_some_and(|bluetooth| bluetooth.ask_to_pair(key)))
     }
 
+    fn bluetooth_audio(&self) -> Vec<String> {
+        self.pointers
+            .bluetooth()
+            .map(|bluetooth| bluetooth.sound().into_iter().collect())
+            .unwrap_or_default()
+    }
+
+    async fn set_bluetooth_audio(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<bool> {
+        device_key(device)?;
+        let done = self
+            .pointers
+            .bluetooth()
+            .is_some_and(|bluetooth| bluetooth.allow_sound(device, on));
+        if done {
+            LinkService::pointers_changed(&emitter).await?;
+        }
+        Ok(done)
+    }
+
     async fn pointers(&self) -> fdo::Result<Vec<PointerRow>> {
         self.pointers.rows(&self.node).await.map_err(stopping)
     }
+
+    async fn faces(&self) -> fdo::Result<Vec<FaceRow>> {
+        Ok(self.devices.faces(&self.paired().await?))
+    }
+
+    async fn screens(&self) -> fdo::Result<Vec<ScreenEntry>> {
+        Ok(self.pointers.screens(&self.paired().await?))
+    }
+
+    #[zbus(signal)]
+    pub(crate) async fn faces_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    async fn device_info(&self) -> fdo::Result<Vec<DeviceInfoRow>> {
+        Ok(self.devices.info(&self.paired().await?))
+    }
+
+    async fn ask_device_info(&self) -> fdo::Result<()> {
+        device_info::ask(&self.node, &self.devices)
+            .await
+            .map_err(stopping)
+    }
+
+    #[zbus(signal)]
+    pub(crate) async fn device_info_changed(
+        emitter: &SignalEmitter<'_>,
+        device: &str,
+    ) -> zbus::Result<()>;
 
     fn place_pointers(&self, places: Vec<PlaceRow>) {
         self.pointers.place(places);
@@ -172,19 +237,67 @@ impl LinkService {
             .map_err(fdo::Error::Failed)
     }
 
+    fn microphone_source(&self) -> String {
+        self.sound.microphone_source()
+    }
+
+    async fn set_microphone_source(&self, source: String) -> fdo::Result<()> {
+        self.sound
+            .set_microphone_source(source)
+            .await
+            .map_err(fdo::Error::Failed)
+    }
+
+    async fn set_speaker(&self, device: String, on: bool) -> fdo::Result<bool> {
+        self.sound
+            .set_speaker(device, on)
+            .await
+            .map(|()| true)
+            .map_err(fdo::Error::Failed)
+    }
+
     #[zbus(signal)]
     pub(crate) async fn sound_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    fn cameras(&self) -> Vec<CameraRow> {
+        self.cameras.rows()
+    }
+
+    fn camera_source(&self) -> SourceRow {
+        self.cameras.source()
+    }
+
+    async fn set_camera_source(&self, device: String, lens: String) -> fdo::Result<()> {
+        if !device.is_empty() {
+            device_key(&device)?;
+        }
+        self.cameras
+            .set_source(device, lens)
+            .await
+            .map_err(fdo::Error::Failed)
+    }
+
+    #[zbus(signal)]
+    pub(crate) async fn cameras_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     fn pointer_on(&self) -> String {
         self.pointers.holder().unwrap_or_default()
     }
 
-    fn pointer_sharing(&self) -> bool {
-        self.pointers.sharing()
+    async fn pointer_sharing(&self) -> fdo::Result<Vec<String>> {
+        Ok(self.pointers.shared_with(self.paired().await?))
     }
 
-    fn set_pointer_sharing(&self, on: bool) {
-        self.pointers.set_sharing(on);
+    async fn set_pointer_sharing(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<()> {
+        device_key(device)?;
+        self.pointers.set_sharing(device, on);
+        LinkService::pointers_changed(&emitter).await?;
+        Ok(())
     }
 
     async fn ping(&self, device: &str) -> fdo::Result<bool> {
@@ -193,6 +306,25 @@ impl LinkService {
             .send(device_key(device)?, packet.to_bytes())
             .await
             .map_err(stopping)
+    }
+
+    async fn send_text(&self, device: &str, text: &str) -> fdo::Result<bool> {
+        let packet = text_packet(text).map_err(fdo::Error::Failed)?;
+        self.send_to_linked(device, packet).await
+    }
+
+    async fn open_url(&self, device: &str, url: &str) -> fdo::Result<bool> {
+        let packet = url_packet(url).map_err(fdo::Error::Failed)?;
+        let linked = self
+            .node
+            .device(device)
+            .await
+            .map_err(stopping)?
+            .is_some_and(|view| view.is_linked());
+        if linked && !self.devices.supports(device, URL_OPEN) {
+            return Err(fdo::Error::Failed(format!("{device} {CANT_OPEN_LINKS}")));
+        }
+        self.send_to_linked(device, packet).await
     }
 
     async fn send_files(&self, device: &str, paths: Vec<String>) -> fdo::Result<u64> {
@@ -236,6 +368,9 @@ impl LinkService {
     async fn pairing_code_changed(emitter: &SignalEmitter<'_>, code: &str) -> zbus::Result<()>;
 
     #[zbus(signal)]
+    async fn group_state_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
     async fn setup_changed(emitter: &SignalEmitter<'_>, status: &SetupStatus) -> zbus::Result<()>;
 
     #[zbus(signal)]
@@ -262,6 +397,7 @@ pub(crate) async fn signal_notices(
     while let Some(notice) = notices.recv().await {
         let sent = match notice {
             Notice::DevicesChanged => {
+                features.sync_devices(&emitter).await;
                 reach.devices_changed();
                 features.devices_changed();
                 setup.devices_changed().await;
@@ -275,6 +411,7 @@ pub(crate) async fn signal_notices(
             } => {
                 let asker = Asker::described(&description);
                 let key = device.to_string();
+                features.described(&key, &asker);
                 LinkService::pairing_request(&emitter, &name, &key, &asker.model, &asker.screen)
                     .await
             }
@@ -299,6 +436,16 @@ pub(crate) async fn signal_notices(
     }
 }
 
+pub(crate) async fn signal_group(bus: Connection, mut changes: watch::Receiver<GroupStatus>) {
+    let emitter = SignalEmitter::new(&bus, OBJECT_PATH).expect("the object path is valid");
+    while changes.changed().await.is_ok() {
+        changes.borrow_and_update();
+        if let Err(error) = LinkService::group_state_changed(&emitter).await {
+            log::debug!("a D-Bus signal was not sent: {error}");
+        }
+    }
+}
+
 pub(crate) async fn signal_setup(bus: Connection, mut changes: watch::Receiver<SetupStatus>) {
     let emitter = SignalEmitter::new(&bus, OBJECT_PATH).expect("the object path is valid");
     while changes.changed().await.is_ok() {
@@ -307,6 +454,25 @@ pub(crate) async fn signal_setup(bus: Connection, mut changes: watch::Receiver<S
             log::debug!("a D-Bus signal was not sent: {error}");
         }
         time::sleep(SETUP_SIGNAL_GAP).await;
+    }
+}
+
+impl LinkService {
+    async fn paired(&self) -> fdo::Result<Vec<String>> {
+        let devices = self.node.devices().await.map_err(stopping)?;
+        Ok(devices.into_iter().map(|device| device.key).collect())
+    }
+
+    async fn send_to_linked(&self, device: &str, packet: Vec<u8>) -> fdo::Result<bool> {
+        let sent = self
+            .node
+            .send(device_key(device)?, packet)
+            .await
+            .map_err(stopping)?;
+        if !sent {
+            return Err(fdo::Error::Failed(format!("{device} isn't linked")));
+        }
+        Ok(true)
     }
 }
 
@@ -329,6 +495,10 @@ mod tests {
         assert_eq!(
             DeviceRow::SIGNATURE,
             <(String, String, String, String)>::SIGNATURE
+        );
+        assert_eq!(
+            FaceRow::SIGNATURE,
+            <(String, Vec<String>, String)>::SIGNATURE
         );
         assert_eq!(
             DisplayRow::SIGNATURE,

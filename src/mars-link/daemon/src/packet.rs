@@ -13,6 +13,15 @@ pub(crate) const MPRIS_REQUEST: &str = "kdeconnect.mpris.request";
 pub(crate) const CLIPBOARD: &str = "kdeconnect.clipboard";
 pub(crate) const CLIPBOARD_CONNECT: &str = "kdeconnect.clipboard.connect";
 pub(crate) const DISPLAY: &str = "mars.display";
+pub(crate) const UPDATE_CHECK: &str = "mars.update.check";
+pub(crate) const UPDATE_LATEST: &str = "mars.update.latest";
+pub(crate) const FACE: &str = "mars.face";
+pub(crate) const FACE_PICTURE: &str = "mars.face.picture";
+pub(crate) const FACE_ASK: &str = "mars.face.ask";
+pub(crate) const DEVICE_INFO: &str = "mars.device.info";
+pub(crate) const DEVICE_INFO_ASK: &str = "mars.device.info.ask";
+pub(crate) const URL_OPEN: &str = "mars.url.open";
+pub(crate) const DEBUG_LOG: &str = "mars.debug.log";
 const FILE_OFFER: &str = mars_link_files::OFFER;
 const FILE_ANSWER: &str = mars_link_files::ANSWER;
 const FILE_ACK: &str = mars_link_files::ACK;
@@ -30,6 +39,11 @@ const DISPLAY_STOP: &str = mars_link_display::packets::STOP;
 const AUDIO_SPEAKER: &str = mars_link_audio::packets::SPEAKER;
 const AUDIO_MICROPHONE: &str = mars_link_audio::packets::MICROPHONE;
 const AUDIO_STATE: &str = mars_link_audio::packets::STATE;
+const CAMERA_START: &str = mars_link_camera::packets::START;
+const CAMERA_STOP: &str = mars_link_camera::packets::STOP;
+const CAMERA_KEYFRAME: &str = mars_link_camera::packets::KEYFRAME;
+const CAMERA_ACK: &str = mars_link_camera::packets::ACK;
+const CAMERA_STATE: &str = mars_link_camera::packets::STATE;
 
 pub(crate) const RECEIVED: &[&str] = &[
     PING,
@@ -38,11 +52,17 @@ pub(crate) const RECEIVED: &[&str] = &[
     CLIPBOARD,
     CLIPBOARD_CONNECT,
     DISPLAY,
+    UPDATE_CHECK,
+    FACE,
+    FACE_PICTURE,
+    DEVICE_INFO,
+    DEBUG_LOG,
     DISPLAY_READY,
     DISPLAY_ACK,
     DISPLAY_ENDED,
     DISPLAY_INPUT,
     AUDIO_STATE,
+    CAMERA_STATE,
     BLUETOOTH_STATE,
     BLUETOOTH_PAIR,
     FILE_OFFER,
@@ -52,12 +72,20 @@ pub(crate) const RECEIVED: &[&str] = &[
 ];
 pub(crate) const SENT: &[&str] = &[
     PING,
+    UPDATE_LATEST,
+    FACE_ASK,
+    DEVICE_INFO_ASK,
+    URL_OPEN,
     BLUETOOTH_HELLO,
     POINTER_HERE,
     DISPLAY_START,
     DISPLAY_STOP,
     AUDIO_SPEAKER,
     AUDIO_MICROPHONE,
+    CAMERA_START,
+    CAMERA_STOP,
+    CAMERA_KEYFRAME,
+    CAMERA_ACK,
     MPRIS,
     CLIPBOARD,
     CLIPBOARD_CONNECT,
