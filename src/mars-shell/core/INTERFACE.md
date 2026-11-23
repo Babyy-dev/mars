@@ -188,6 +188,19 @@ are marked where they are in the text.
   mars-link's `Pointers`), `arrangement.place` also takes a device's id, new command
   `arrangement.device {id, pointer}`; core tells mars-link where they sit (`PlacePointers`).
 
+### Changes after building (2026-11-22, last-known screens)
+
+- 3.1h: `arrangement` has `paired` `[{id, screen, face}]`: every paired device whose screen
+  mars-link kept (`Screens()`), linked or not. A device's `detail` is gone: the UI words `link`
+  and `route`. `link.devices` takes `screen` and `face` from `paired` when the device has no
+  `devices` row.
+
+### Changes after building (2026-11-23, explorer)
+
+- 3.1q: the window process says `explorer.ready` once it follows the events channel (core can't
+  see a client's subscriptions), and `explorer.leaving` as it exits, so a request in between
+  starts a new process instead of reaching one that is going away.
+
 ### Changes after building (2026-11-22, files)
 
 - 3.1l differs from the first spec: `files.pick` takes `pick?: s` and `files.pick_cancel {pick}`
@@ -235,6 +248,16 @@ are marked where they are in the text.
   `arrangement.pair_bluetooth {id}` → `{}` once mars-link took `PairBluetooth`; `unknown_thing`
   for an id that is no shown device, `unavailable` when mars-link answers false, `failed` on a
   call error. Acting; nothing is saved.
+
+### Changes after building (2026-11-23, Bluetooth audio from a phone)
+
+- 3.1h: each `arrangement` device has `bluetooth_paired: b` (`bluetooth` is "paired" or
+  "reachable") and `bluetooth_audio: b` (mars-link's `BluetoothAudio()` lists the device; a
+  service without that method reads as none). `arrangement.device` also takes
+  `{id, bluetooth_audio: b}` (when `pointer` is absent) → `{}` once mars-link took
+  `SetBluetoothAudio`; `unknown_thing` for an id that is no shown device, `unavailable` when
+  mars-link answers false (no Bluetooth route running, or no bond claimed), `failed` on a call
+  error. Acting; the topic follows mars-link's `PointersChanged`.
 
 ### Changes after building (2026-11-20, installing the app from the laptop)
 

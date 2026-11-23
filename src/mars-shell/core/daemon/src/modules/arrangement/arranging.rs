@@ -20,7 +20,7 @@ use super::machine;
 use super::monitors_lua;
 use super::observed::observed;
 use super::output::{self, Output};
-use super::pointers::{Bluetooth, Display, PlaceRows, Pointer};
+use super::pointers::{Bluetooth, Display, Face, KnownScreen, PlaceRows, Pointer};
 use super::rules::{Lid, Purpose, WorkspaceOwners, rules_for};
 use super::smooth_at_login::SmoothAtLogin;
 use super::things::{self, Shown};
@@ -82,6 +82,9 @@ pub(super) struct Arranging {
     pub reconnect_at: Option<Instant>,
     pub pointers: Vec<Pointer>,
     pub displays: Vec<Display>,
+    pub faces: Vec<Face>,
+    pub bluetooth_audio: Vec<DeviceKey>,
+    pub known_screens: Vec<KnownScreen>,
     pub pair_asked: Vec<(DeviceKey, Bluetooth)>,
     pub place_rows: PlaceRows,
 }
@@ -172,6 +175,9 @@ impl Arranging {
             reconnect_at: Some(Instant::now()),
             pointers: Vec::new(),
             displays: Vec::new(),
+            faces: Vec::new(),
+            bluetooth_audio: Vec::new(),
+            known_screens: Vec::new(),
             pair_asked: Vec::new(),
             place_rows,
         })
@@ -203,6 +209,7 @@ impl Arranging {
             seconds_left: self.trial.as_ref().map(|trial| trial.seconds_left),
             smooth: &self.smooth,
             devices: self.devices_json(&placed),
+            paired: self.paired_json(),
         };
         self.ctx.state(things::TOPIC, things::state(&shown));
         self.send_places(&placed);

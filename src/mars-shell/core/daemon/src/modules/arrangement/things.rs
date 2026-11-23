@@ -2,14 +2,14 @@ use serde_json::{Value, json};
 
 use super::anchoring::Placed;
 use super::device_places::DevicePlace;
-use super::device_screen::shape_json;
 use super::identity::{self, Connected, ScreenId};
 use super::layout::Layout;
 use super::layout_file::Choices;
 use super::output::Output;
-use super::pointers::{Bluetooth, Display, Pointer, Route};
+use super::pointers::{Bluetooth, Display, Face, Pointer, Route};
 use super::screen::{Screen, Use};
 use super::smooth_at_login::SmoothAtLogin;
+use crate::modules::link::devices::Link;
 
 pub(super) const TOPIC: &str = "arrangement";
 const NO_ROUTE_NO_BLUETOOTH: &str = "Plug in the cable to share the pointer";
@@ -23,6 +23,7 @@ pub(super) struct Shown<'a> {
     pub seconds_left: Option<u64>,
     pub smooth: &'a SmoothAtLogin,
     pub devices: Vec<Value>,
+    pub paired: Vec<Value>,
 }
 
 #[must_use]
@@ -39,6 +40,7 @@ pub(super) fn state(shown: &Shown<'_>) -> Value {
     json!({
         "things": things,
         "devices": shown.devices,
+        "paired": shown.paired,
         "mirroring": shown.mirroring,
         "trying": shown.seconds_left.map(|left| json!({"left": left})),
         "choices": shown.choices.to_json(),
@@ -127,37 +129,39 @@ pub(super) fn device(
         "id": pointer.key.0,
         "name": pointer.name,
         "label": pointer.name,
-        "detail": link_detail(pointer),
         "route": pointer.route.as_str(),
         "link": pointer.link.as_str(),
         "x": placed.rect.at.x,
         "y": placed.rect.at.y,
         "width": placed.rect.size.width,
         "height": placed.rect.size.height,
-        "rotation": pointer.rotation,
         "beside": placed.beside.0,
         "pointer": place.pointer,
         "pointer_able": pointer.route != Route::NoInput,
         "pointer_note": pointer_note(pointer, asked),
         "bluetooth": pointer.bluetooth.as_str(),
         "can_pair": pointer.route == Route::NoInput && pointer.bluetooth.can_pair(),
+        "bluetooth_paired": pointer.bluetooth.is_paired(),
         "pair_asked": asked,
         "display": display,
-        "shape": shape_json(&pointer.shape, pointer.size),
+        "screen": pointer.screen.json(),
     })
 }
 
-fn link_detail(pointer: &Pointer) -> String {
-    let link = pointer.link.label();
-    match pointer.route {
-        Route::Bluetooth => format!("{link} · Pointer over Bluetooth"),
-        Route::Cable | Route::NoInput => link.to_owned(),
-    }
+#[must_use]
+pub(super) fn face(face: Option<&Face>) -> Value {
+    face.map_or(
+        Value::Null,
+        |face| json!({"colours": face.colours, "picture": face.picture}),
+    )
 }
 
 fn pointer_note(pointer: &Pointer, asked: bool) -> String {
     if pointer.route != Route::NoInput {
         return String::new();
+    }
+    if pointer.link == Link::Cable && pointer.bluetooth != Bluetooth::Unpaired {
+        return format!("Can't reach {} right now", pointer.name);
     }
     match (pointer.bluetooth, asked) {
         (Bluetooth::Off, _) => NO_ROUTE_NO_BLUETOOTH.into(),

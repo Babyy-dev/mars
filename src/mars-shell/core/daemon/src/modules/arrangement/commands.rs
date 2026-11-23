@@ -25,6 +25,7 @@ const PROFILE_TITLE: &str = "Colour profile";
 const PROFILE_FILTER: &str = "ICC profiles";
 const PROFILE_GLOBS: [&str; 2] = ["*.icc", "*.icm"];
 const NO_SUCH_DEVICE: &str = "That device isn't connected";
+const CANNOT_ROUTE_AUDIO: &str = "Bluetooth audio can't be changed for it right now";
 const CANNOT_PAIR: &str = "Bluetooth can't pair with it right now";
 const NOTHING_LIT: &str = "No screen is lit to sit beside";
 
@@ -176,18 +177,37 @@ impl Arranging {
             .and_then(Value::as_str)
             .map(|id| DeviceKey(id.into()))
             .ok_or_else(|| CmdError::bad_request("id: a device's id".into()))?;
-        let on = args
-            .get("pointer")
-            .and_then(Value::as_bool)
-            .ok_or_else(|| CmdError::bad_request("pointer: true or false".into()))?;
+        let pointer = args.get("pointer").and_then(Value::as_bool);
+        let bluetooth_audio = args.get("bluetooth_audio").and_then(Value::as_bool);
         let shown = self.placed_devices().iter().any(|device| device.key == key);
-        let place = self
-            .remembered
-            .as_mut()
-            .and_then(|remembered| remembered.devices.get_mut(&key))
-            .filter(|_| shown)
-            .ok_or_else(no_such_device)?;
-        place.pointer = on;
+        match (pointer, bluetooth_audio) {
+            (Some(on), _) => {
+                let place = self
+                    .remembered
+                    .as_mut()
+                    .and_then(|remembered| remembered.devices.get_mut(&key))
+                    .filter(|_| shown)
+                    .ok_or_else(no_such_device)?;
+                place.pointer = on;
+            }
+            (None, Some(on)) => {
+                if !shown {
+                    return Err(no_such_device());
+                }
+                let allowed = pointers::set_bluetooth_audio(&key.0, on)
+                    .await
+                    .map_err(|error| CmdError::new("failed", error.to_string()))?;
+                if !allowed {
+                    return Err(CmdError::unavailable(CANNOT_ROUTE_AUDIO.into()));
+                }
+                return Ok(());
+            }
+            (None, None) => {
+                return Err(CmdError::bad_request(
+                    "pointer or bluetooth_audio: true or false".into(),
+                ));
+            }
+        }
         let written = self.written().await;
         self.publish();
         written

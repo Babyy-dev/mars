@@ -1,33 +1,14 @@
-use std::time::Duration;
-
-use futures_util::StreamExt;
-use serde::Serialize;
 use tokio::sync::{mpsc, watch};
-use tokio::time;
-use zbus::match_rule::Builder as MatchRuleBuilder;
-use zbus::message::Type as MessageType;
-use zbus::names::BusName;
-use zbus::proxy::MethodFlags;
-use zbus::zvariant::{DynamicDeserialize, DynamicType};
-use zbus::{Connection, MatchRule, Message, MessageStream};
+use zbus::Connection;
 
 use super::device_places::DeviceKey;
 use super::device_screen::{DeviceScreen, EdgesRow, FoldRow};
-use super::geometry::Size;
 use crate::module::Ctx;
-use crate::util::bus_call::{self, CallError, Target};
-use crate::util::objmgr;
+use crate::modules::link::devices::Link;
+use crate::modules::link::service::{self, Heard, Said, Service, Signals};
+use crate::util::bus_call::CallError;
 
-const NAME: &str = "org.mars.Link";
-const PATH: &str = "/org/mars/Link";
-const INTERFACE: &str = "org.mars.Link1";
-const BUS: &str = "org.freedesktop.DBus";
-const CHANGED: &str = "PointersChanged";
-const DISPLAYS_CHANGED: &str = "DisplaysChanged";
-const ANSWER_LIMIT: Duration = Duration::from_secs(5);
-const QUEUED_SIGNALS: usize = 64;
-
-type Row = (
+pub(in crate::modules) type PointerRow = (
     String,
     String,
     String,
@@ -42,8 +23,9 @@ type Row = (
     String,
     String,
 );
-type DisplayRow = (String, bool, String, String);
-pub(super) type PlaceRow = (String, i32, i32, i32, i32);
+pub(in crate::modules) type DisplayRow = (String, bool, String, String);
+pub(in crate::modules) type FaceRow = (String, Vec<String>, String);
+pub(in crate::modules) type PlaceRow = (String, i32, i32, i32, i32);
 pub(super) type PlaceRows = watch::Sender<Option<Vec<PlaceRow>>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,9 +47,35 @@ impl Display {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Face {
+    pub key: DeviceKey,
+    pub colours: Vec<String>,
+    pub picture: String,
+}
+
+impl Face {
+    fn from_row((key, colours, picture): FaceRow) -> Face {
+        Face {
+            key: DeviceKey(key),
+            colours,
+            picture,
+        }
+    }
+}
+
 pub(super) enum Seen {
     Pointers(Vec<Pointer>),
+    Screens(Vec<KnownScreen>),
     Displays(Vec<Display>),
+    Faces(Vec<Face>),
+    BluetoothAudio(Vec<DeviceKey>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct KnownScreen {
+    pub key: DeviceKey,
+    pub screen: DeviceScreen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,41 +100,6 @@ impl Route {
             .into_iter()
             .find(|route| route.as_str() == word)
             .unwrap_or(Route::NoInput)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Link {
-    Cable,
-    WifiDirect,
-    Wifi,
-}
-
-impl Link {
-    fn named(word: &str) -> Link {
-        match word {
-            "cable" => Link::Cable,
-            "wifi_direct" => Link::WifiDirect,
-            _ => Link::Wifi,
-        }
-    }
-
-    #[must_use]
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Link::Cable => "cable",
-            Link::WifiDirect => "wifi_direct",
-            Link::Wifi => "wifi",
-        }
-    }
-
-    #[must_use]
-    pub(super) fn label(self) -> &'static str {
-        match self {
-            Link::Cable => "Cable",
-            Link::WifiDirect => "Wi-Fi Direct",
-            Link::Wifi => "Wi-Fi",
-        }
     }
 }
 
@@ -159,6 +132,11 @@ impl Bluetooth {
     #[must_use]
     pub(super) fn can_pair(self) -> bool {
         matches!(self, Bluetooth::Unpaired | Bluetooth::Paired)
+    }
+
+    #[must_use]
+    pub(super) fn is_paired(self) -> bool {
+        matches!(self, Bluetooth::Paired | Bluetooth::Reachable)
     }
 }
 
@@ -209,13 +187,11 @@ pub(super) struct Pointer {
     pub route: Route,
     pub bluetooth: Bluetooth,
     pub link: Link,
-    pub size: Size,
-    pub rotation: u32,
-    pub shape: Shape,
+    pub screen: DeviceScreen,
 }
 
 impl Pointer {
-    fn from_row(row: Row) -> Option<Pointer> {
+    fn from_row(row: PointerRow) -> Option<Pointer> {
         let (
             key,
             name,
@@ -240,115 +216,13 @@ impl Pointer {
             route: Route::named(&route),
             bluetooth: Bluetooth::named(&bluetooth),
             link: Link::named(&link),
-            size: screen.size,
-            rotation: screen.rotation,
-            shape: screen.shape,
+            screen,
         })
     }
 }
 
-enum Heard {
-    Owner(Option<String>),
-    PointersChanged { sender: String },
-    DisplaysChanged { sender: String },
-}
-
-struct Signals {
-    owners: MessageStream,
-    changed: MessageStream,
-    displays: MessageStream,
-}
-
-impl Signals {
-    async fn listen(connection: &Connection) -> zbus::Result<Signals> {
-        let owners = MatchRule::builder()
-            .msg_type(MessageType::Signal)
-            .sender(BUS)?
-            .interface(BUS)?
-            .member("NameOwnerChanged")?
-            .arg(0, NAME)
-            .map(MatchRuleBuilder::build)?;
-        let changed = MatchRule::builder()
-            .msg_type(MessageType::Signal)
-            .interface(INTERFACE)?
-            .member(CHANGED)?
-            .path(PATH)
-            .map(MatchRuleBuilder::build)?;
-        let displays = MatchRule::builder()
-            .msg_type(MessageType::Signal)
-            .interface(INTERFACE)?
-            .member(DISPLAYS_CHANGED)?
-            .path(PATH)
-            .map(MatchRuleBuilder::build)?;
-        Ok(Signals {
-            owners: MessageStream::for_match_rule(owners, connection, Some(QUEUED_SIGNALS)).await?,
-            changed: MessageStream::for_match_rule(changed, connection, Some(QUEUED_SIGNALS))
-                .await?,
-            displays: MessageStream::for_match_rule(displays, connection, Some(QUEUED_SIGNALS))
-                .await?,
-        })
-    }
-
-    async fn next(&mut self) -> Option<Heard> {
-        loop {
-            let heard = tokio::select! {
-                Some(message) = self.owners.next() => message.ok().and_then(|m| owner_changed(&m)),
-                Some(message) = self.changed.next() => message.ok().map(|m| pointers_changed(&m)),
-                Some(message) = self.displays.next() => message.ok().map(|m| displays_changed(&m)),
-                else => return None,
-            };
-            if let Some(heard) = heard {
-                return Some(heard);
-            }
-        }
-    }
-}
-
-fn owner_changed(message: &Message) -> Option<Heard> {
-    let (_name, _old, new) = message
-        .body()
-        .deserialize::<(String, String, String)>()
-        .ok()?;
-    Some(Heard::Owner((!new.is_empty()).then_some(new)))
-}
-
-fn pointers_changed(message: &Message) -> Heard {
-    let header = message.header();
-    Heard::PointersChanged {
-        sender: header.sender().map(ToString::to_string).unwrap_or_default(),
-    }
-}
-
-fn displays_changed(message: &Message) -> Heard {
-    let header = message.header();
-    Heard::DisplaysChanged {
-        sender: header.sender().map(ToString::to_string).unwrap_or_default(),
-    }
-}
-
-async fn owner(connection: &Connection) -> Option<String> {
-    let bus = zbus::fdo::DBusProxy::new(connection).await.ok()?;
-    let owner = bus
-        .get_name_owner(BusName::from_static_str(NAME).ok()?)
-        .await;
-    owner.ok().map(|owner| owner.to_string())
-}
-
-async fn call<B, R>(service: &zbus::Proxy<'_>, method: &str, body: &B) -> Result<R, CallError>
-where
-    B: Serialize + DynamicType,
-    R: for<'d> DynamicDeserialize<'d> + Default,
-{
-    let flags = MethodFlags::NoAutoStart.into();
-    let answer = service.call_with_flags::<_, B, R>(method, flags, body);
-    let reply = time::timeout(ANSWER_LIMIT, answer)
-        .await
-        .map_err(|_| CallError::TimedOut(ANSWER_LIMIT))??;
-    Ok(reply.unwrap_or_default())
-}
-
-async fn pointers_now(service: &zbus::Proxy<'_>) -> Vec<Pointer> {
-    match call::<_, Vec<Row>>(service, "Pointers", &()).await {
+async fn pointers_now(service: &Service) -> Vec<Pointer> {
+    match service.pointers().await {
         Ok(rows) => rows.into_iter().filter_map(Pointer::from_row).collect(),
         Err(error) => {
             log::debug!("arrangement: mars-link's Pointers: {error}");
@@ -357,8 +231,26 @@ async fn pointers_now(service: &zbus::Proxy<'_>) -> Vec<Pointer> {
     }
 }
 
-async fn displays_now(service: &zbus::Proxy<'_>) -> Vec<Display> {
-    match call::<_, Vec<DisplayRow>>(service, "Displays", &()).await {
+async fn screens_now(service: &Service) -> Vec<KnownScreen> {
+    match service.screens().await {
+        Ok(rows) => rows
+            .into_iter()
+            .filter_map(|(key, row)| {
+                Some(KnownScreen {
+                    key: DeviceKey(key),
+                    screen: DeviceScreen::from_row(row)?,
+                })
+            })
+            .collect(),
+        Err(error) => {
+            log::debug!("arrangement: mars-link's Screens: {error}");
+            Vec::new()
+        }
+    }
+}
+
+async fn displays_now(service: &Service) -> Vec<Display> {
+    match service.displays().await {
         Ok(rows) => rows.into_iter().map(Display::from_row).collect(),
         Err(error) => {
             log::debug!("arrangement: mars-link's Displays: {error}");
@@ -367,10 +259,50 @@ async fn displays_now(service: &zbus::Proxy<'_>) -> Vec<Display> {
     }
 }
 
-async fn place_pointers(service: &zbus::Proxy<'_>, rows: &[PlaceRow]) {
-    if let Err(error) = call::<_, ()>(service, "PlacePointers", &(rows,)).await {
+async fn faces_now(service: &Service) -> Vec<Face> {
+    match service.faces().await {
+        Ok(rows) => rows.into_iter().map(Face::from_row).collect(),
+        Err(error) => {
+            log::debug!("arrangement: mars-link's Faces: {error}");
+            Vec::new()
+        }
+    }
+}
+
+async fn bluetooth_audio_now(service: &Service) -> Vec<DeviceKey> {
+    match service.bluetooth_audio().await {
+        Ok(keys) => keys.into_iter().map(DeviceKey).collect(),
+        Err(error) => {
+            log::debug!("arrangement: mars-link's BluetoothAudio: {error}");
+            Vec::new()
+        }
+    }
+}
+
+async fn place_pointers(service: &Service, rows: &[PlaceRow]) {
+    if let Err(error) = service.place_pointers(rows).await {
         log::debug!("arrangement: mars-link's PlacePointers: {error}");
     }
+}
+
+#[derive(Clone, Copy)]
+struct Stale {
+    pointers: bool,
+    displays: bool,
+    faces: bool,
+}
+
+impl Stale {
+    const ALL: Stale = Stale {
+        pointers: true,
+        displays: true,
+        faces: true,
+    };
+    const NONE: Stale = Stale {
+        pointers: false,
+        displays: false,
+        faces: false,
+    };
 }
 
 struct Follower {
@@ -380,51 +312,90 @@ struct Follower {
 }
 
 impl Follower {
+    async fn caught_up(
+        &mut self,
+        service: &Service,
+        owned: bool,
+        stale: Stale,
+        replace: bool,
+    ) -> bool {
+        let mut seen = Vec::new();
+        if stale.pointers {
+            seen.push(Seen::Pointers(if owned {
+                pointers_now(service).await
+            } else {
+                Vec::new()
+            }));
+            seen.push(Seen::Screens(if owned {
+                screens_now(service).await
+            } else {
+                Vec::new()
+            }));
+            seen.push(Seen::BluetoothAudio(if owned {
+                bluetooth_audio_now(service).await
+            } else {
+                Vec::new()
+            }));
+        }
+        if stale.displays {
+            seen.push(Seen::Displays(if owned {
+                displays_now(service).await
+            } else {
+                Vec::new()
+            }));
+        }
+        if stale.faces {
+            seen.push(Seen::Faces(if owned {
+                faces_now(service).await
+            } else {
+                Vec::new()
+            }));
+        }
+        if seen.into_iter().any(|news| self.seen.send(news).is_err()) {
+            return false;
+        }
+        if replace && owned && self.may_place {
+            let rows = self.places.borrow_and_update().clone();
+            if let Some(rows) = rows {
+                place_pointers(service, &rows).await;
+            }
+        }
+        true
+    }
+
     async fn followed(mut self) -> zbus::Result<()> {
         let connection = Connection::session().await?;
         let mut signals = Signals::listen(&connection).await?;
-        let service = objmgr::plain(&connection, NAME, PATH, INTERFACE).await?;
-        let mut owner = owner(&connection).await;
-        let (mut reread, mut replace, mut reread_displays) = (true, true, true);
+        let service = Service::new(&connection).await?;
+        let mut owner = service::owner(&connection).await;
+        let mut stale = Stale::ALL;
+        let mut replace = true;
         loop {
-            if reread {
-                let pointers = match owner {
-                    Some(_) => pointers_now(&service).await,
-                    None => Vec::new(),
-                };
-                if self.seen.send(Seen::Pointers(pointers)).is_err() {
-                    return Ok(());
-                }
+            if !self
+                .caught_up(&service, owner.is_some(), stale, replace)
+                .await
+            {
+                return Ok(());
             }
-            if reread_displays {
-                let displays = match owner {
-                    Some(_) => displays_now(&service).await,
-                    None => Vec::new(),
-                };
-                if self.seen.send(Seen::Displays(displays)).is_err() {
-                    return Ok(());
-                }
-            }
-            if replace && owner.is_some() && self.may_place {
-                let rows = self.places.borrow_and_update().clone();
-                if let Some(rows) = rows {
-                    place_pointers(&service, &rows).await;
-                }
-            }
-            (reread, replace, reread_displays) = (false, false, false);
+            stale = Stale::NONE;
+            replace = false;
             tokio::select! {
                 heard = signals.next() => match heard {
                     None => return Ok(()),
                     Some(Heard::Owner(new)) => {
                         owner = new;
-                        (reread, replace, reread_displays) = (true, true, true);
+                        stale = Stale::ALL;
+                        replace = true;
                     }
-                    Some(Heard::PointersChanged { sender }) => {
-                        reread = owner.as_ref() == Some(&sender);
+                    Some(Heard::Said { sender, said }) if owner.as_ref() == Some(&sender) => {
+                        match said {
+                            Said::PointersChanged => stale.pointers = true,
+                            Said::DisplaysChanged => stale.displays = true,
+                            Said::FacesChanged => stale.faces = true,
+                            _ => {}
+                        }
                     }
-                    Some(Heard::DisplaysChanged { sender }) => {
-                        reread_displays = owner.as_ref() == Some(&sender);
-                    }
+                    Some(Heard::Said { .. }) => {}
                 },
                 changed = self.places.changed() => {
                     if changed.is_err() {
@@ -439,18 +410,20 @@ impl Follower {
 
 pub(super) async fn set_display(key: &str, on: bool) -> Result<(), CallError> {
     let connection = Connection::session().await?;
-    let target = Target {
-        service: NAME,
-        path: PATH,
-        interface: INTERFACE,
-    };
-    bus_call::call(&connection, &target, "SetDisplay", &(key, on), ANSWER_LIMIT).await
+    Service::new(&connection).await?.set_display(key, on).await
+}
+
+pub(super) async fn set_bluetooth_audio(key: &str, on: bool) -> Result<bool, CallError> {
+    let connection = Connection::session().await?;
+    Service::new(&connection)
+        .await?
+        .set_bluetooth_audio(key, on)
+        .await
 }
 
 pub(super) async fn pair_bluetooth(key: &str) -> Result<bool, CallError> {
     let connection = Connection::session().await?;
-    let service = objmgr::plain(&connection, NAME, PATH, INTERFACE).await?;
-    call::<_, bool>(&service, "PairBluetooth", &(key,)).await
+    Service::new(&connection).await?.pair_bluetooth(key).await
 }
 
 #[must_use]

@@ -14,7 +14,8 @@ Item {
     property bool dimmed: false
     property bool shown: true
     property bool device: false
-    property var shape: null
+    property var screen: null
+    property var face: null
     readonly property real corner: device ? outline.corner : Tokens.small
     readonly property real pictureWidth: Tokens.tilePicture
     readonly property real pictureHeight: Math.round(Tokens.tilePicture / aspect)
@@ -66,7 +67,8 @@ Item {
                 id: outline
                 anchors.fill: parent
                 visible: tile.device
-                shape: tile.shape
+                screen: tile.screen
+                face: tile.face
                 label: tile.name
             }
             WallpaperPicture {

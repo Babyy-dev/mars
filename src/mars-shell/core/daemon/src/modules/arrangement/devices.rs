@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::anchoring::{self, Density, Placed, ShownDevice};
 use super::arranging::Arranging;
@@ -11,8 +11,8 @@ use super::things;
 fn shown_device(pointer: &Pointer) -> ShownDevice {
     ShownDevice {
         key: pointer.key.clone(),
-        logical: pointer.size,
-        physical: pointer.shape.physical,
+        logical: pointer.screen.size,
+        physical: pointer.screen.shape.physical,
     }
 }
 
@@ -65,13 +65,24 @@ impl Arranging {
                 let pointer = self.pointer(&device.key)?;
                 let place = self.place_of(&device.key)?;
                 let asked = self.pair_asked.iter().any(|(key, _)| *key == device.key);
-                Some(things::device(
-                    pointer,
-                    device,
-                    place,
-                    self.display(&device.key),
-                    asked,
-                ))
+                let mut shown =
+                    things::device(pointer, device, place, self.display(&device.key), asked);
+                shown["bluetooth_audio"] = json!(self.bluetooth_audio.contains(&device.key));
+                shown["face"] = things::face(self.faces.iter().find(|face| face.key == device.key));
+                Some(shown)
+            })
+            .collect()
+    }
+
+    pub(super) fn paired_json(&self) -> Vec<Value> {
+        self.known_screens
+            .iter()
+            .map(|known| {
+                json!({
+                    "id": known.key.0,
+                    "screen": known.screen.json(),
+                    "face": things::face(self.faces.iter().find(|face| face.key == known.key)),
+                })
             })
             .collect()
     }
@@ -86,6 +97,18 @@ impl Arranging {
             Seen::Pointers(pointers) => self.pointers_seen(pointers).await,
             Seen::Displays(displays) => {
                 self.displays = displays;
+                self.publish();
+            }
+            Seen::Screens(known) => {
+                self.known_screens = known;
+                self.publish();
+            }
+            Seen::Faces(faces) => {
+                self.faces = faces;
+                self.publish();
+            }
+            Seen::BluetoothAudio(keys) => {
+                self.bluetooth_audio = keys;
                 self.publish();
             }
         }

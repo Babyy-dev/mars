@@ -278,14 +278,15 @@ Item {
                     dimmed: spot.thing.use === "mirror"
                     shown: spot.isLit
                     device: spot.isDevice
-                    shape: spot.isDevice ? spot.thing.shape ?? null : null
+                    screen: spot.isDevice ? spot.thing.screen ?? null : null
+                    face: spot.isDevice ? spot.thing.face ?? null : null
                 }
 
                 MouseArea {
                     anchors.fill: parent
                     enabled: spot.isLit
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
+                    cursorShape: enabled ? Qt.PointingHandCursor : undefined
                     onPressed: mouse => {
                         stage.chose(spot.thingId)
                         if (!spot.movable)
@@ -315,7 +316,7 @@ Item {
                     height: Tokens.barStripGrab
                     enabled: spot.isMain && stage.screensSeveral
                     preventStealing: true
-                    cursorShape: Qt.PointingHandCursor
+                    cursorShape: enabled ? Qt.PointingHandCursor : undefined
                     onPressed: mouse => {
                         const at = mapToItem(stage, mouse.x, mouse.y)
                         stage.barFrom = spot.thingId

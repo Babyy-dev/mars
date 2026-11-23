@@ -136,19 +136,25 @@ fn a_linked_tablet_sits_beside_the_screen_and_turns() {
     let tablet = device(&core, TABLET);
     assert_eq!(rect(&tablet), (1800, 1125 - 876, 1400, 876));
     assert_eq!(tablet["route"], "cable");
-    assert_eq!(tablet["detail"], "Cable");
     assert_eq!(tablet["link"], "cable");
     assert_eq!(tablet["beside"], PANEL);
     assert_eq!(tablet["pointer"], true);
-    assert_eq!(tablet["rotation"], 0);
+    assert_eq!(tablet["screen"]["rotation"], 0);
     eventually(LONG_WAIT, || {
         last_placed(&fake) == Some(vec![(TABLET.into(), 1800, 249, 1400, 876)])
     });
     assert!(arranged(&screens).contains("[devices.tablet-key]\nname = \"Tablet\""));
 
     rt.block_on(fake.set_pointers(vec![portrait_tablet()]));
-    eventually(LONG_WAIT, || device(&core, TABLET)["rotation"] == 90);
+    eventually(LONG_WAIT, || {
+        device(&core, TABLET)["screen"]["rotation"] == 90
+    });
     assert_eq!(rect(&device(&core, TABLET)), (1800, 249, 876, 1400));
+    assert_eq!(
+        device(&core, TABLET)["screen"],
+        json!({"width": 876, "height": 1400, "rotation": 90, "shape": {
+            "width_mm": null, "height_mm": null, "corners": null, "cutouts": [], "folds": []}})
+    );
     eventually(LONG_WAIT, || {
         last_placed(&fake) == Some(vec![(TABLET.into(), 1800, 249, 876, 1400)])
     });
@@ -156,11 +162,11 @@ fn a_linked_tablet_sits_beside_the_screen_and_turns() {
     rt.block_on(fake.set_pointers(vec![portrait_tablet(), phone_row("")]));
     eventually(LONG_WAIT, || !device(&core, PHONE).is_null());
     assert_eq!(device(&core, PHONE)["route"], "");
-    assert_eq!(device(&core, PHONE)["detail"], "Wi-Fi");
+    assert_eq!(device(&core, PHONE)["link"], "wifi");
     let mut direct = phone_row("");
     direct.12 = "wifi_direct".into();
     rt.block_on(fake.set_pointers(vec![portrait_tablet(), direct]));
-    eventually(LONG_WAIT, || device(&core, PHONE)["detail"] == "Wi-Fi Direct");
+    eventually(LONG_WAIT, || device(&core, PHONE)["link"] == "wifi_direct");
     rt.block_on(fake.set_pointers(vec![portrait_tablet()]));
     eventually(LONG_WAIT, || device(&core, PHONE).is_null());
     assert!(arranged(&screens).contains("[devices.phone-key]"));
@@ -187,7 +193,10 @@ fn a_dropped_tablet_keeps_its_spot_and_its_switch() {
     rt.block_on(fake.set_pointers(vec![portrait_tablet(), phone_row("bluetooth")]));
     eventually(LONG_WAIT, || !device(&core, PHONE).is_null());
     let (phone, tablet) = (device(&core, PHONE), device(&core, TABLET));
-    assert_eq!(phone["detail"], "Wi-Fi · Pointer over Bluetooth");
+    assert_eq!(
+        (&phone["link"], &phone["route"]),
+        (&json!("wifi"), &json!("bluetooth"))
+    );
     assert_eq!(rect(&tablet), (200, 1125, 876, 1400));
     let (x, y, width, height) = rect(&phone);
     assert!(
@@ -299,7 +308,7 @@ fn a_tablet_with_its_millimetres_takes_its_real_size_and_shape() {
     assert!(near(size_of("height"), side(167.0)), "{shown}");
     assert!(near(size_of("x"), 1800.0), "{shown}");
     assert!(near(size_of("y"), 1125.0 - side(167.0)), "{shown}");
-    let shape = device(&core, TABLET)["shape"].clone();
+    let shape = device(&core, TABLET)["screen"]["shape"].clone();
     assert_eq!(shape["width_mm"], 267.0);
     assert_eq!(
         shape["corners"],
@@ -563,6 +572,106 @@ fn pairing_over_bluetooth_asks_mars_link_and_waits_for_the_state_to_change() {
 }
 
 #[test]
+fn a_paired_device_can_be_allowed_to_play_its_sound_on_the_laptop() {
+    let Linked {
+        screens: _screens,
+        rt: _rt,
+        fake,
+        core,
+    } = linked(
+        "devices-bluetooth-audio",
+        vec![with_bluetooth(phone_row(""), "paired"), landscape_tablet()],
+    );
+    {
+        let mut state = fake.state.lock().unwrap();
+        state.bluetooth_audio = Some(Vec::new());
+        state.bluetooth_audio_claimed = vec![PHONE.into()];
+    }
+    eventually(LONG_WAIT, || {
+        device(&core, PHONE)["bluetooth_paired"] == true
+    });
+    assert_eq!(device(&core, PHONE)["bluetooth_audio"], false);
+    assert_eq!(device(&core, TABLET)["bluetooth_paired"], false);
+
+    let mut ui = core.client(Role::Ui);
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": PHONE, "bluetooth_audio": true}),
+    )
+    .unwrap();
+    assert!(
+        fake.calls()
+            .contains(&format!("SetBluetoothAudio {PHONE} true"))
+    );
+    eventually(LONG_WAIT, || {
+        device(&core, PHONE)["bluetooth_audio"] == true
+    });
+
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": PHONE, "bluetooth_audio": false}),
+    )
+    .unwrap();
+    eventually(LONG_WAIT, || {
+        device(&core, PHONE)["bluetooth_audio"] == false
+    });
+}
+
+#[test]
+fn bluetooth_audio_is_refused_for_what_mars_link_has_no_bond_for() {
+    let Linked {
+        screens: _screens,
+        rt: _rt,
+        fake,
+        core,
+    } = linked(
+        "devices-bluetooth-audio-refused",
+        vec![with_bluetooth(phone_row(""), "paired"), landscape_tablet()],
+    );
+    fake.state.lock().unwrap().bluetooth_audio = Some(Vec::new());
+    let mut ui = core.client(Role::Ui);
+    assert_eq!(
+        ask(
+            &mut ui,
+            "arrangement.device",
+            json!({"id": TABLET, "bluetooth_audio": true}),
+        ),
+        Err("unavailable".into())
+    );
+    assert_eq!(
+        ask(
+            &mut ui,
+            "arrangement.device",
+            json!({"id": "nobody", "bluetooth_audio": true}),
+        ),
+        Err("unknown_thing".into())
+    );
+    assert_eq!(
+        ask(&mut ui, "arrangement.device", json!({"id": PHONE})),
+        Err("bad_request".into())
+    );
+}
+
+#[test]
+fn an_older_mars_link_without_bluetooth_audio_shows_the_field_off() {
+    let Linked {
+        screens: _screens,
+        rt: _rt,
+        fake: _fake,
+        core,
+    } = linked(
+        "devices-bluetooth-audio-old",
+        vec![with_bluetooth(phone_row(""), "paired"), landscape_tablet()],
+    );
+    eventually(LONG_WAIT, || {
+        device(&core, PHONE)["bluetooth_paired"] == true
+    });
+    assert_eq!(device(&core, PHONE)["bluetooth_audio"], false);
+}
+
+#[test]
 fn an_observing_core_does_not_pair_over_bluetooth() {
     let screens = Screens::new("devices-pair-observe", "laptop.json");
     let rt = runtime();
@@ -581,4 +690,39 @@ fn an_observing_core_does_not_pair_over_bluetooth() {
         Err("denied".into())
     );
     assert!(fake.bluetooth_asked().is_empty());
+}
+
+#[test]
+fn a_paired_device_that_is_away_keeps_its_last_known_screen() {
+    let Linked {
+        screens: _bus,
+        rt,
+        fake,
+        core,
+    } = linked("devices-away", vec![landscape_tablet()]);
+    assert_eq!(arrangement(&core)["paired"], json!([]));
+    let away = (
+        412,
+        915,
+        0,
+        70.0,
+        155.0,
+        vec![40, 40, 40, 40],
+        vec![],
+        vec![],
+    );
+    rt.block_on(fake.set_screens(vec![("away-key".into(), away)]));
+    eventually(LONG_WAIT, || {
+        arrangement(&core)["paired"][0]["id"] == "away-key"
+    });
+    let paired = arrangement(&core)["paired"][0].clone();
+    assert_eq!(
+        (
+            &paired["screen"]["width"],
+            &paired["screen"]["shape"]["height_mm"]
+        ),
+        (&json!(412), &json!(155.0))
+    );
+    assert_eq!(paired["face"], Value::Null);
+    assert!(device(&core, "away-key").is_null());
 }

@@ -3,8 +3,7 @@ use std::path::PathBuf;
 use super::density::{self, Distance, Sizes};
 use super::geometry::{Point, Rect, Size};
 use super::output::{self, Mode, Output};
-
-const SMALLEST_SCALE: f64 = 0.25;
+use crate::modules::hypr::monitor;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Use {
@@ -72,10 +71,6 @@ impl Rotation {
     #[must_use]
     pub(super) fn from_transform(transform: u8) -> Rotation {
         Rotation::ALL[usize::from(transform % 4)]
-    }
-
-    fn sideways(self) -> bool {
-        matches!(self, Rotation::Right | Rotation::Left)
     }
 }
 
@@ -230,21 +225,17 @@ impl Screen {
     }
 
     #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "a mode is a few thousand pixels across, and the scale at least a quarter"
-    )]
     pub(super) fn logical_size(&self) -> Size {
-        let scale = self.scale.max(SMALLEST_SCALE);
-        let width = (f64::from(self.mode.resolution.width) / scale).round() as i32;
-        let height = (f64::from(self.mode.resolution.height) / scale).round() as i32;
-        if self.rotation.sideways() {
-            Size {
-                width: height,
-                height: width,
-            }
-        } else {
-            Size { width, height }
+        let resolution = self.mode.resolution;
+        let logical = monitor::logical_size(
+            resolution.width,
+            resolution.height,
+            self.scale,
+            self.rotation.transform(),
+        );
+        Size {
+            width: logical.width,
+            height: logical.height,
         }
     }
 

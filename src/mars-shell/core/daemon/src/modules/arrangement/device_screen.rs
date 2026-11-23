@@ -3,8 +3,8 @@ use serde_json::{Value, json};
 use super::geometry::Size;
 use super::pointers::{Edges, Fold, Physical, Shape};
 
-pub(super) type EdgesRow = (i32, i32, i32, i32);
-pub(super) type FoldRow = (String, i32, i32, i32, i32, String);
+pub(in crate::modules) type EdgesRow = (i32, i32, i32, i32);
+pub(in crate::modules) type FoldRow = (String, i32, i32, i32, i32, String);
 pub(in crate::modules) type ScreenRow = (
     u32,
     u32,
@@ -16,6 +16,7 @@ pub(in crate::modules) type ScreenRow = (
     Vec<FoldRow>,
 );
 
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct DeviceScreen {
     pub size: Size,
     pub rotation: u32,
@@ -51,16 +52,19 @@ impl DeviceScreen {
             },
         })
     }
+
+    pub(super) fn json(&self) -> Value {
+        json!({
+            "width": self.size.width,
+            "height": self.size.height,
+            "rotation": self.rotation,
+            "shape": shape_json(&self.shape, self.size),
+        })
+    }
 }
 
 pub(in crate::modules) fn screen_json(row: ScreenRow) -> Option<Value> {
-    let screen = DeviceScreen::from_row(row)?;
-    Some(json!({
-        "width": screen.size.width,
-        "height": screen.size.height,
-        "rotation": screen.rotation,
-        "shape": shape_json(&screen.shape, screen.size),
-    }))
+    DeviceScreen::from_row(row).as_ref().map(DeviceScreen::json)
 }
 
 fn fractions_of(edges: Edges, size: Size) -> Value {
@@ -74,7 +78,7 @@ fn fractions_of(edges: Edges, size: Size) -> Value {
     })
 }
 
-pub(super) fn shape_json(shape: &Shape, size: Size) -> Value {
+fn shape_json(shape: &Shape, size: Size) -> Value {
     let shorter = f64::from(size.width.min(size.height));
     let corners: Option<Vec<f64>> = (shape.corners.len() == 4).then(|| {
         shape

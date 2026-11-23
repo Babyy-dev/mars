@@ -229,7 +229,9 @@ Facts the code can't show:
   state of the row and `Switch`) while core says `pointer_able` is false, keeps showing the saved
   `pointer`, and `pointer_note` is its sub line. A "Bluetooth" row with the pair button shows
   when `can_pair` (`arrangement.pair_bluetooth`; the button reads "Ask again" while
-  `pair_asked`). All wording comes from core.
+  `pair_asked`). A "Play its sound on this laptop" switch follows it when `bluetooth_paired`
+  (`arrangement.device {id, bluetooth_audio}`, shows `bluetooth_audio`). All wording comes from
+  core.
 
 ## Phones & Tablets
 

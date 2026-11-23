@@ -22,7 +22,7 @@ mod machine;
 mod monitors_lua;
 mod observed;
 mod output;
-mod pointers;
+pub(in crate::modules) mod pointers;
 mod rules;
 mod screen;
 mod smooth_at_login;

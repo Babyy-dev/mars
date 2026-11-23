@@ -127,13 +127,14 @@ note left alone leaves it extended.
 
 - mars-link (`org.mars.Link`, object `/org/mars/Link`, interface `org.mars.Link1`) lists the
   linked devices that told the laptop their display: `Pointers()` rows `(key, name, route,
-  width, height, rotation, width_mm, height_mm, corners, cutouts, folds, bluetooth)`, sizes as the device
+  width, height, rotation, width_mm, height_mm, corners, cutouts, folds, bluetooth, link)`, sizes as the device
   is turned now (logical px; mm 0 when it reported no density), and `PointersChanged()` on any
   change, every rotation included. `PlacePointers(a(siiii))` hands it where each device sits in
   Hyprland's layout, for the pointer barrier; it keeps that in memory only, so core sends the
   whole set at start, on every change and again for each new owner of the name. The service
   may be missing or older (`UnknownMethod`): then there are no devices. Calls carry
-  NO_AUTO_START. This is followed here, not in the `link` module, so the placements and the
+  NO_AUTO_START, through the `link` module's one client (`link/service.rs`). This is followed
+  here, not in the `link` module, so the placements and the
   layout they hang on have one owner; signals count only from the name's current owner. A dev
   core reads but never calls `PlacePointers` (the real core owns the barriers).
 - Displays: `Displays()` rows `(key, able, state, detail)`, state `off`, `starting`, `on` or
@@ -142,6 +143,16 @@ note left alone leaves it extended.
   false and `off` without one. `arrangement.display {id, on}` calls `SetDisplay(id, on)` from a
   spawned call so the loop isn't held; its refusal words become the `failed` error. Never
   saved; a dev core refuses it like every acting command.
+- Faces: `Faces()` rows `(key, colours, picture)` and `FacesChanged()`, followed like
+  `Displays`. Each device's `face` is `{colours, picture}` (picture an absolute path or "") or
+  null; the UI draws it in `DeviceOutline`.
+- Screens: `Screens()` rows `(key, screen)` (the `Pointers` row's shape part) for every paired
+  device whose screen mars-link has kept, linked or not. Read with `Pointers` on every
+  `PointersChanged`, which also fires when a device's display turns on or off (then both give
+  the size of the output Hyprland made for it). They go out as `paired`
+  `[{id, screen, face}]` beside `devices`, so a device that is away is still drawn with its
+  own shape and face; `paired` never joins the picture. An older mars-link without `Screens`
+  (`UnknownMethod`) leaves it empty.
 - `bluetooth` is `off` (the laptop's Bluetooth pointer isn't running), `unpaired` (no bond has
   claimed for the device), `paired` (bonded, not reachable now) or `reachable`; an unknown word
   reads as `off`. A device with no route can't take the pointer: `pointer_able` false and
@@ -152,15 +163,25 @@ note left alone leaves it extended.
   request on NAME" (`unpaired`) or "Waiting for NAME to connect" (`paired`), until the state
   or the route changes or the device goes. A false answer is `unavailable`. The saved
   `pointer` choice is never touched by a missing route; mars-link simply has no way to arm it.
+- `bluetooth_paired` is true for `paired` and `reachable`. `bluetooth_audio` is true when
+  mars-link's `BluetoothAudio()` (read wherever `Pointers()` is) lists the device; an old service
+  without the method reads as empty. `arrangement.device {id, bluetooth_audio}` calls
+  `SetBluetoothAudio` inline and publishes nothing itself: mars-link's `PointersChanged` brings
+  the new list. A false answer is `unavailable`. `pointer` and `bluetooth_audio` are separate
+  asks; `pointer` wins when both come.
+- A device's second line is the UI's (`Format.linkName(link)`, plus "Pointer over Bluetooth"
+  for that `route`); core sends `link` and `route`, never words for them.
 - Every row is shown, with or without a route (user, 2026-11-21: a linked device nearby belongs
   in the picture; it leaves when mars-link drops it). `devices` never join `things`: a device is
   no screen to Hyprland.
 - Size: its millimetres at the logical px per mm of the screen its anchor names (that screen's
   logical diagonal over its EDID diagonal), so a tablet is drawn as big as it is beside the
   laptop; its own logical size when either is unknown. mars-link maps the pointer through
-  whatever rect it is sent, so the size only has to be the one shown. The shape (corners,
-  camera cutouts, folds) is published as fractions of the device's size, so any drawing size
-  works.
+  whatever rect it is sent, so the size only has to be the one shown. The device's own screen
+  goes out as `screen` (`DeviceScreen::json`): logical size and rotation as held now, and the
+  shape (corners, camera cutouts, folds) as fractions of that size, so any drawing size works.
+  The same record is the pairing's `asking.screen` and `link.devices`' `screen`: one builder,
+  so no surface can draw a device turned differently.
 - A place is an anchor, not a point: the screen it sits against, the side, and `along` (the
   offset of its leading edge from the screen's), saved under `[devices."KEY"]` (with the name,
   for a person reading the file, and `pointer`), not per set of screens. The rect is worked out
