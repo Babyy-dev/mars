@@ -63,6 +63,7 @@ Popover {
     property int stripPos: 0
     property var byBase: ({})
     property var kaoNames: ({})
+    property string shownSections: ""
 
     function ask(): void {
         gen += 1
@@ -75,6 +76,14 @@ Popover {
         const r = results.data
         if (!r || r.gen !== gen)
             return
+        const asked = JSON.stringify(r.sections ?? [])
+        if (asked === shownSections) {
+            stripFor = -1
+            sel = Math.min(keep, Math.max(0, flat.length - 1))
+            grid.toTop()
+            return
+        }
+        shownSections = asked
         const built = layout.build(r.sections ?? [], byBase, kaoNames)
         stripFor = -1
         rows = built.rows
@@ -187,11 +196,6 @@ Popover {
         tab = "all"
         query = ""
         search.text = ""
-        rows = []
-        flat = []
-        lineTops = [0]
-        byBase = ({})
-        kaoNames = ({})
         Qt.callLater(() => gc())
         if (then)
             then()
@@ -214,6 +218,7 @@ Popover {
         const glyph = stripPos ? c.tones[stripPos - 1] : c.key
         const keep = stripFor
         stripFor = -1
+        shownSections = ""
         flat[keep].text = glyph
         sel = keep
         choose(add, copy)
@@ -290,8 +295,8 @@ Popover {
     }
 
     Topic { id: results; name: "emoji.results" }
-    Topic { id: table; name: picker.inUse ? "emoji.table" : "" }
-    Topic { id: kaomoji; name: picker.inUse ? "emoji.kaomoji" : "" }
+    Topic { id: table; name: "emoji.table" }
+    Topic { id: kaomoji; name: "emoji.kaomoji" }
     Topic { id: kitchen; name: "emoji.kitchen" }
     Topic { id: mixes; name: picker.inUse && picker.base !== "" ? "emoji.mixes/" + encodeURIComponent(picker.base) : "" }
     readonly property bool mixesReady: mixes.ready
@@ -316,15 +321,16 @@ Popover {
     }
     Connections {
         target: table.rows
-        function onCountChanged() { picker.index() }
-        function onModelReset() { picker.index() }
-        function onDataChanged() { picker.index() }
+        function onCountChanged() { Qt.callLater(picker.index) }
+        function onModelReset() { Qt.callLater(picker.index) }
+        function onDataChanged() { Qt.callLater(picker.index) }
     }
     Connections {
         target: kaomoji.rows
         function onCountChanged() { picker.indexKao() }
     }
     function index(): void {
+        shownSections = ""
         const m = {}
         for (const r of (table.rows ? table.rows.all() : []))
             m[r.id] = r
