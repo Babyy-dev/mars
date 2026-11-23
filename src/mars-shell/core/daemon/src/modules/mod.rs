@@ -18,6 +18,7 @@ mod gamemode;
 mod gesture;
 mod hypr;
 mod inbox;
+mod launch;
 pub(super) mod launcher;
 mod lens;
 mod link;
@@ -93,6 +94,7 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(windows::Windows),
         Arc::new(session::Session),
         Arc::new(lock::Lock),
+        Arc::new(launch::Launch),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
         Arc::new(files::Files),

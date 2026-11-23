@@ -24,6 +24,13 @@ pub(crate) fn now_s() -> f64 {
 }
 
 #[must_use]
+pub(crate) fn now_whole_s() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+#[must_use]
 pub(crate) fn mono() -> f64 {
     static BASE: OnceLock<Instant> = OnceLock::new();
     BASE.get_or_init(Instant::now).elapsed().as_secs_f64()

@@ -76,7 +76,7 @@ Popover {
         const args = { gen: gen, row: r.id, alt: alt }
         if (rev !== Tokens.noSeq)
             args.rev = rev
-        Core.call("launcher.activate", args, (ok, res) => {
+        Launch.call("launcher.activate", args, (ok, res) => {
             if (!ok) {
                 Core.logged(`launcher: ${r.id}`)(ok, res)
                 return

@@ -27,7 +27,7 @@ Column {
                     large: true
                     text: modelData[0] ?? ""
                     tip: url
-                    onClicked: url !== "" ? Core.call("spawn.open", { uri: url }, Core.logged("inbox: open a button's link"))
+                    onClicked: url !== "" ? Launch.call("spawn.open", { uri: url }, Core.logged("inbox: open a button's link"))
                                           : keys.pressed(line.index, key.index)
                 }
             }

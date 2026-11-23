@@ -11,6 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 
+use common::user_manager::FakeUserManager;
 use common::{Core, LONG_WAIT, calls, eventually, logging_script};
 use jiff::tz::TimeZone;
 use mars_core_proto::FromCore;
@@ -46,7 +47,7 @@ fn fake_tools(bin: &Path) {
         "for last; do :; done\ncase \"$last\" in\n*bad*) printf 'hello200';;\n*down*) echo 'curl: (6) no host' >&2; exit 6;;\n*) printf '%s200' '{SERVED}';;\nesac\n"
     );
     logging_script(bin, "curl", &curl);
-    logging_script(bin, "uwsm-app", "");
+    logging_script(bin, "xdg-open", "");
 }
 
 fn write_work_calendar(config: &Path, cache: &Path, day: jiff::civil::Date) {
@@ -173,7 +174,7 @@ fn joining_opens_the_meeting_as_an_app(client: &mut Client, bin: &Path, topic: &
         )
         .unwrap()
         .unwrap();
-    let opened = format!("uwsm-app -- xdg-open {MEETING}");
+    let opened = format!("xdg-open {MEETING}");
     eventually(LONG_WAIT, || calls(bin).contains(&opened));
     assert_eq!(
         refusal(
@@ -198,12 +199,17 @@ fn add_remove_and_join_act_as_the_panel_did() {
         .unwrap();
     fake_tools(&bin);
     write_work_calendar(&config, &cache, tomorrow);
+    let no_apps = config.join("no-apps");
+    let user_manager = FakeUserManager::start();
     let core = Core::start_with(
         &["--modules", "calendar"],
         &[
             ("PATH", bin.to_str().unwrap()),
             ("XDG_CONFIG_HOME", config.to_str().unwrap()),
             ("XDG_CACHE_HOME", cache.to_str().unwrap()),
+            ("XDG_DATA_HOME", no_apps.to_str().unwrap()),
+            ("XDG_DATA_DIRS", no_apps.to_str().unwrap()),
+            ("DBUS_SESSION_BUS_ADDRESS", user_manager.address()),
         ],
     );
     let mut ui = core.client(Role::Ui);

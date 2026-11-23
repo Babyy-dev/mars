@@ -19,6 +19,7 @@ use std::time::Instant;
 use common::Core;
 use common::next;
 use common::remove_dir_if_present;
+use common::user_manager::FakeUserManager;
 use mars_core_proto::Role;
 use mars_core_proto::client::Client;
 use mars_core_proto::mirror::Mirror;
@@ -190,6 +191,23 @@ fn typing_gives_ranked_rows_for_its_generation() {
         .call("launcher.query", json!({"gen": 3, "text": "files"}))
         .unwrap();
     assert!(replied.is_ok());
+    remove_dir_if_present(&dir);
+}
+
+#[test]
+fn the_activity_row_answers_activity_and_task_manager() {
+    let (core, dir) = start("activity", "0", &[]);
+    let mut results = Results::follow(&core);
+    let mut ui = core.client(Role::Ui);
+    for (generation, text) in [(1, "activity"), (2, "task manager")] {
+        ui.fire("launcher.query", json!({"gen": generation, "text": text}))
+            .unwrap();
+        let shown = results.until(5, |shown| shown["gen"] == generation);
+        assert!(
+            row(&shown, "thing:settings:activity").is_some(),
+            "{text}: {shown}"
+        );
+    }
     remove_dir_if_present(&dir);
 }
 
@@ -370,10 +388,27 @@ fn enter_on_first_row(
     activate(ui, json!({"gen": generation, "row": id}))
 }
 
+const STARTED_PROGRAMS: [&str; 3] = ["sh ", "ghostty ", "xdg-open "];
+
 fn launched(bin: &Path) -> Vec<String> {
     common::calls(bin)
         .into_iter()
-        .filter(|call| call.starts_with("uwsm-app"))
+        .filter(|call| {
+            STARTED_PROGRAMS
+                .iter()
+                .any(|program| call.starts_with(program))
+        })
+        .collect()
+}
+
+fn scoped_apps(user_manager: &FakeUserManager) -> Vec<String> {
+    user_manager
+        .scopes()
+        .into_iter()
+        .map(|scope| {
+            let app = scope.unit.strip_prefix("app-Hyprland-").unwrap();
+            app.rsplit_once('-').unwrap().0.to_string()
+        })
         .collect()
 }
 
@@ -398,8 +433,15 @@ fn an_app_starts_through_spawn_and_counts_as_used() {
     )
     .unwrap();
     let bin = dir.join("bin");
-    common::logging_script(&bin, "uwsm-app", "");
-    common::logging_script(&bin, "htop", "");
+    for program in ["htop", "sh", "ghostty"] {
+        common::logging_script(&bin, program, "");
+    }
+    let user_manager = FakeUserManager::start();
+    variables.push((
+        "DBUS_SESSION_BUS_ADDRESS".into(),
+        user_manager.address().into(),
+    ));
+    variables.push(("XDG_CURRENT_DESKTOP".into(), "Hyprland".into()));
     let core = start_core("launcher,spawn", &variables, &[]);
     let mut results = Results::follow(&core);
     let mut ui = core.client(Role::Ui);
@@ -412,14 +454,12 @@ fn an_app_starts_through_spawn_and_counts_as_used() {
     enter_on_first_row(&mut ui, &mut results, 2, "private window");
     enter_on_first_row(&mut ui, &mut results, 3, "htop");
     common::eventually(Duration::from_secs(3), || launched(&bin).len() == 3);
-    assert_eq!(
-        launched(&bin),
-        [
-            "uwsm-app -- firefox.desktop",
-            "uwsm-app -- firefox.desktop:new-window",
-            "uwsm-app -- ghostty -e htop"
-        ]
-    );
+    let mut started = launched(&bin);
+    started.sort();
+    assert_eq!(started, ["ghostty -e htop", "sh ", "sh "]);
+    let mut scoped = scoped_apps(&user_manager);
+    scoped.sort();
+    assert_eq!(scoped, ["firefox", "firefox", "ghostty"]);
     common::eventually(Duration::from_secs(3), || {
         (
             uses_of(&core, "firefox.desktop"),
@@ -606,13 +646,10 @@ fn copy_web_and_shell_rows_act(ui: &mut Client, results: &mut Results, bin: &Pat
     activate(ui, json!({"gen": 4, "row": "color", "alt": true}));
     enter_on_first_row(ui, results, 5, "?rust & go");
     enter_on_first_row(ui, results, 6, ":sh ls -la");
-    common::eventually(Duration::from_secs(3), || launched(bin).len() == 2);
+    common::eventually(Duration::from_secs(3), || launched(bin).len() == 1);
     assert_eq!(
         launched(bin),
-        [
-            "uwsm-app -- xdg-open https://www.google.com/search?q=rust+%26+go",
-            "uwsm-app -- /bin/sh -c ls -la",
-        ]
+        ["xdg-open https://www.google.com/search?q=rust+%26+go"]
     );
     common::eventually(Duration::from_secs(3), || {
         programs_run(bin, "wl-copy").len() == 4
@@ -726,7 +763,7 @@ fn copy_web_shell_and_timer_rows_act() {
     variables.push(("SHELL".into(), "/bin/sh".into()));
     let bin = dir.join("bin");
     for program in [
-        "uwsm-app",
+        "xdg-open",
         "wl-copy",
         "systemd-run",
         "pw-play",
@@ -742,10 +779,22 @@ fn copy_web_shell_and_timer_rows_act() {
         "MARS_DOTFILES".into(),
         dir.join("dotfiles").display().to_string(),
     ));
+    let user_manager = FakeUserManager::start();
+    variables.push((
+        "DBUS_SESSION_BUS_ADDRESS".into(),
+        user_manager.address().into(),
+    ));
+    variables.push(("XDG_CURRENT_DESKTOP".into(), "Hyprland".into()));
     let mut core = start_core("launcher,clipboard,spawn,sounds", &variables, &[]);
     let mut results = Results::follow(&core);
     let mut ui = core.client(Role::Ui);
     copy_web_and_shell_rows_act(&mut ui, &mut results, &bin);
+    common::eventually(Duration::from_secs(3), || {
+        scoped_apps(&user_manager).len() == 2
+    });
+    let mut scoped = scoped_apps(&user_manager);
+    scoped.sort();
+    assert_eq!(scoped, ["sh", "xdg\\x2dopen"]);
     a_timer_is_set_through_systemd(&core, &mut ui, &mut results, &bin);
     ringing_takes_it_off_sounds_and_notifies(&core, &mut ui, &bin);
     snooze_and_cancel(&core, &mut ui, &bin);

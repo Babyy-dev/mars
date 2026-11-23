@@ -24,6 +24,15 @@ gvfs gvfs-mtp gvfs-smb adw-gtk-theme
 adwaita-cursors
 # clipboard, notifications
 cliphist wl-clipboard libnotify
+# opening a link or file when no app is set for it: the xdg-open shim and mars-core run the
+# real xdg-open then
+xdg-utils
+# the file explorer's Devices: USB drives and SD cards mount and eject through UDisks2;
+# its search and the picker's ask localsearch's file index
+udisks2 localsearch
+# archives in the file explorer: libarchive reads every format; 7z opens encrypted 7z and
+# edits zip/7z in place
+libarchive 7zip
 # volume/brightness keys (mars-osd) and the Sound panel
 wireplumber brightnessctl
 # the Sound panel's effects (PipeWire runs them): compressor, limiter, gate, bass and treble

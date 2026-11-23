@@ -12,7 +12,7 @@ Gradle) are busy or fill RAM. No topics, no commands.
   boost ends. The slices above get the same, since a child's protection is capped by its
   parent's. `app.slice` carries 2G of static MemoryLow for this (mars/.config/systemd/user/
   app.slice.d), so two apps boosted at once (one lingering) share it. Never a raw write to cgroupfs: systemd rewrites those on a reload.
-- Only scopes under `app.slice` are apps (what `uwsm-app` starts). Services there (mars-ui,
+- Only scopes under `app.slice` are apps (what core's spawn and `mars-app` start). Services there (mars-ui,
   mars-core, portals) carry static weights of their own; `session.slice` (Hyprland) and
   `background.slice` are never touched. A window whose process is anywhere else gets nothing.
 - 500 stays under the shell's 1000 (mars-ui.service, mars-core.service), so the shell still

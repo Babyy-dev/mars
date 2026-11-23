@@ -33,7 +33,12 @@ pub mod common;
 `common::logging_script(dir, NAME, body)` writes a shell script that appends `NAME ARGS...` to
 `dir/calls` and then runs `body`; `common::calls(dir)` reads the lines back. A test that lets core
 act puts such a folder first on PATH (or alone, when the scripts use only builtins), so wpctl,
-brightnessctl, wtype, wl-copy, uwsm-app and the like are never run for real.
+brightnessctl, wtype, wl-copy, xdg-open and the like are never run for real. A test whose core
+starts apps (spawn, handlers, launcher, calendar, gamemode) also gives it a private session bus
+with `common::user_manager::FakeUserManager`, a fake systemd StartTransientUnit that records each
+scope (and the held child's `/proc/PID/exe`, still mars-core's) and sends `JobRemoved`: on the
+real bus core would make real scopes, and a test PATH with `/usr/bin` on it would start real
+programs on the desktop (it did once, 2026-11-23). Units named with `refused` are refused.
 
 ## Timeouts
 
@@ -135,8 +140,8 @@ private session bus, as gamemode_notify.rs.
 A `Desk` with a made-up Steam under `XDG_DATA_HOME/Steam` (two games, two accounts' localconfig
 files) and a made-up `/proc` (`MARS_SYSROOT`) where a test puts a process named `steam` or one
 under a `SteamLaunch`. PATH holds only logging fakes: `steam -shutdown` turns the fake Steam
-process's `comm` into another name (as Steam's exit would take it away), and `uwsm-app` runs
-the rest of its command line, so a restart logs both. Not tested: Steam not closing within
+process's `comm` into another name (as Steam's exit would take it away), and the restart's
+`steam -silent` runs in a scope of the fake user manager. Not tested: Steam not closing within
 30 s (`steam_busy`), which would make a test wait that long.
 
 ## gamemode_notify.rs, gamemode_clicks.rs
@@ -195,7 +200,7 @@ setup.sh and mars-dictate drive them (datagrams of words). PATH is an empty dire
   the mars-nightlight daemon keeps while the night light is on.
 
 `copy_web_shell_and_timer_rows_act` runs launcher, clipboard and spawn acting with every
-program they start (uwsm-app, wl-copy, systemd-run, systemctl, pw-play, notify-send) a logging
+program they start (xdg-open, wl-copy, systemd-run, systemctl, pw-play, notify-send) a logging
 script; `SHELL=/bin/sh`. notify-send prints nothing, which is Dismiss, so the ring's shell ends
 without starting mars-core-ctl. A timer systemd forgot is put in the core's own state dir and
 the core restarted, which is when it sets them again.
@@ -268,7 +273,8 @@ taken, and a slow (debug) build lost that race.
 
 Test cores whose PATH holds only fake programs: shell scripts (builtins only) that write how
 they were started to `LOG/NAME.PID` and end, so no real app is ever started. The tests prove
-what each command runs (through the fake uwsm-app or not), in a session of its own, on
+what each command runs (held until the fake user manager's scope holds it, or as it is), in a
+session of its own, on
 /dev/null, in which folder, with which environment, reaped by core (gone from the process
 table: a zombie would stay until its parent waits); that observe mode starts nothing; and the
 Sound panel's `settings` flag following PATH (looked at again when the panel shows, as

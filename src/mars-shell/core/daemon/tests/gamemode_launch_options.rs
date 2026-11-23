@@ -15,6 +15,7 @@ use common::eventually;
 use common::game::Desk;
 use common::logging_script;
 use common::snap;
+use common::user_manager::FakeUserManager;
 use mars_core_proto::Role;
 use serde_json::Value;
 use serde_json::json;
@@ -30,6 +31,7 @@ struct Gamer {
     steam: PathBuf,
     bin: PathBuf,
     proc: PathBuf,
+    user_manager: FakeUserManager,
 }
 
 impl Gamer {
@@ -49,12 +51,12 @@ impl Gamer {
                 steam_comm.display()
             ),
         );
-        logging_script(&bin, "uwsm-app", "shift\nexec \"$@\"\n");
         Gamer {
             desk,
             steam,
             bin,
             proc,
+            user_manager: FakeUserManager::start(),
         }
     }
 
@@ -114,6 +116,7 @@ impl Gamer {
                 ("XDG_DATA_HOME", data.to_str().unwrap()),
                 ("MARS_SYSROOT", sysroot.to_str().unwrap()),
                 ("PATH", self.bin.to_str().unwrap()),
+                ("DBUS_SESSION_BUS_ADDRESS", self.user_manager.address()),
             ],
         )
     }
@@ -190,15 +193,12 @@ fn a_running_steam_is_closed_for_the_change_and_started_again() {
         Ok(json!({"games": 2, "changed": 2}))
     );
     assert_eq!(steam_state(&core)["with_mars_game"], 2);
-    eventually(SOON, || calls(&gamer.bin).len() == 3);
-    assert_eq!(
-        calls(&gamer.bin),
-        [
-            "steam -shutdown",
-            "uwsm-app -- steam -silent",
-            "steam -silent"
-        ]
-    );
+    eventually(SOON, || calls(&gamer.bin).len() == 2);
+    assert_eq!(calls(&gamer.bin), ["steam -shutdown", "steam -silent"]);
+    let scopes = gamer.user_manager.scopes();
+    assert_eq!(scopes.len(), 1);
+    assert!(scopes[0].unit.starts_with("app-"), "{}", scopes[0].unit);
+    assert!(scopes[0].unit.contains("-steam-"), "{}", scopes[0].unit);
 }
 
 #[test]

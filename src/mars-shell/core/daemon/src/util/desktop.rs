@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use thiserror::Error;
+
+use super::exec_line;
+use super::exec_line::EntryFields;
+use super::exec_line::ExecError;
+use super::shell_words::shell_argv;
+
 pub(crate) const VSCODE_DESKTOP_IDS: [&str; 4] = [
     "com.microsoft.VSCode.desktop",
     "code.desktop",
@@ -38,9 +45,12 @@ impl App {
 
 #[derive(Debug, Default)]
 pub(crate) struct AppIndex {
+    entries: Vec<Entry>,
+    exact_ids: HashMap<String, usize>,
     ids: HashMap<String, App>,
     window_classes: HashMap<String, App>,
     short_names: HashMap<String, App>,
+    programs: HashMap<String, App>,
 }
 
 impl AppIndex {
@@ -50,7 +60,10 @@ impl AppIndex {
         let (shown, hidden): (Vec<&Entry>, Vec<&Entry>) = entries
             .iter()
             .partition(|entry| entry.should_show(&desktops));
-        let mut index = AppIndex::default();
+        let mut index = AppIndex {
+            programs: programs_of_one_app(&shown),
+            ..AppIndex::default()
+        };
         for entry in shown.into_iter().chain(hidden) {
             let id = identity_key(&entry.id);
             index
@@ -65,7 +78,23 @@ impl AppIndex {
             }
             index.ids.entry(id).or_insert_with(|| App::of(entry));
         }
+        index.exact_ids = entries
+            .iter()
+            .enumerate()
+            .map(|(at, entry)| (entry.id.clone(), at))
+            .collect();
+        index.entries = entries.to_vec();
         index
+    }
+
+    #[must_use]
+    pub(crate) fn entry(&self, id: &str) -> Option<&Entry> {
+        self.exact_ids.get(id).map(|&at| &self.entries[at])
+    }
+
+    #[must_use]
+    pub(crate) fn entries(&self) -> &[Entry] {
+        &self.entries
     }
 
     #[must_use]
@@ -92,7 +121,33 @@ impl AppIndex {
             .or_else(|| self.window_classes.get(name))
             .or_else(|| self.short_names.get(name))
             .or_else(|| self.ids.get(last_dotted_part(name)))
+            .or_else(|| self.programs.get(name))
     }
+}
+
+fn programs_of_one_app(shown: &[&Entry]) -> HashMap<String, App> {
+    let mut starters: HashMap<String, Vec<&Entry>> = HashMap::new();
+    for entry in shown {
+        let program = program_name(&entry.executable);
+        if !program.is_empty() {
+            starters.entry(program).or_default().push(entry);
+        }
+    }
+    starters
+        .into_iter()
+        .filter_map(|(program, entries)| match entries.as_slice() {
+            [only] => Some((program, App::of(only))),
+            _ => None,
+        })
+        .collect()
+}
+
+fn program_name(executable: &str) -> String {
+    executable
+        .rsplit('/')
+        .next()
+        .unwrap_or(executable)
+        .to_lowercase()
 }
 
 fn identity_key(identifier: &str) -> String {
@@ -160,7 +215,26 @@ pub(crate) struct Entry {
     pub no_display: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
-    pub actions: Vec<(String, String)>,
+    pub actions: Vec<Action>,
+    pub mime_types: Vec<String>,
+    pub data_dir: PathBuf,
+    pub file: PathBuf,
+    pub working_dir: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Action {
+    pub id: String,
+    pub label: String,
+    pub exec: String,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub(crate) enum StartError {
+    #[error("{entry} has no action {action}")]
+    NoAction { entry: String, action: String },
+    #[error("{entry}: {reason}")]
+    Exec { entry: String, reason: ExecError },
 }
 
 impl Entry {
@@ -177,6 +251,68 @@ impl Entry {
         !desktops
             .iter()
             .any(|desktop| self.not_show_in.contains(desktop))
+    }
+
+    pub(crate) fn command_lines(
+        &self,
+        action: Option<&str>,
+        files: &[String],
+    ) -> Result<Vec<Vec<String>>, StartError> {
+        let exec = match action {
+            None => &self.exec,
+            Some(action) => {
+                &self
+                    .actions
+                    .iter()
+                    .find(|listed| listed.id == action)
+                    .ok_or_else(|| StartError::NoAction {
+                        entry: self.id.clone(),
+                        action: action.to_string(),
+                    })?
+                    .exec
+            }
+        };
+        let fields = EntryFields {
+            name: &self.name,
+            icon: self.icon.as_deref(),
+            file: &self.file,
+        };
+        exec_line::command_lines(exec, fields, files).map_err(|reason| StartError::Exec {
+            entry: self.id.clone(),
+            reason,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn description(&self) -> String {
+        if self.generic_name.is_empty() || self.generic_name == self.name {
+            return self.name.clone();
+        }
+        format!("{} - {}", self.name, self.generic_name)
+    }
+
+    #[must_use]
+    pub(crate) fn window_classes(&self) -> Vec<String> {
+        let id = identity_key(&self.id);
+        let program = program_name(&self.executable);
+        let without_bin = program
+            .strip_suffix(BINARY_PACKAGE_SUFFIX)
+            .unwrap_or(&program)
+            .to_string();
+        let mut classes: Vec<String> = Vec::new();
+        let named = self.wm_class.iter().map(|class| class.to_lowercase());
+        let guesses = [
+            id.clone(),
+            last_dotted_part(&id).to_string(),
+            program,
+            without_bin,
+        ];
+        for class in named.chain(guesses) {
+            if !class.is_empty() && !classes.contains(&class) {
+                classes.push(class);
+            }
+        }
+        classes
     }
 }
 
@@ -207,7 +343,11 @@ pub(crate) fn all(dirs: &[PathBuf], langs: &[String], path: &[PathBuf]) -> Vec<E
                 .ok()
                 .and_then(|text| entry(&id, &text, langs, path))
             {
-                out.push(found);
+                out.push(Entry {
+                    data_dir: dir.clone(),
+                    file,
+                    ..found
+                });
             }
         }
     }
@@ -245,7 +385,7 @@ fn entry(id: &str, text: &str, langs: &[String], path: &[PathBuf]) -> Option<Ent
         return None;
     }
     if let Some(exec) = field("Exec").filter(|exec| !exec.is_empty()) {
-        let program = first_word(exec)?;
+        let program = shell_argv(exec)?.into_iter().next()?;
         if !installed(&program, path) {
             return None;
         }
@@ -271,16 +411,25 @@ fn entry(id: &str, text: &str, langs: &[String], path: &[PathBuf]) -> Option<Ent
         only_show_in: semicolon_list(field("OnlyShowIn")),
         not_show_in: semicolon_list(field("NotShowIn")),
         actions: actions(text, field("Actions"), langs),
+        mime_types: semicolon_list(field("MimeType")),
+        data_dir: PathBuf::new(),
+        file: PathBuf::new(),
+        working_dir: field("Path")
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from),
     })
 }
 
-fn actions(text: &str, listed: Option<&str>, langs: &[String]) -> Vec<(String, String)> {
+fn actions(text: &str, listed: Option<&str>, langs: &[String]) -> Vec<Action> {
     semicolon_list(listed)
         .into_iter()
-        .map(|action| {
-            let fields = group(text, &format!("Desktop Action {action}"));
-            let label = localized(&fields, "Name", langs).unwrap_or_default();
-            (action, label)
+        .map(|id| {
+            let fields = group(text, &format!("Desktop Action {id}"));
+            Action {
+                label: localized(&fields, "Name", langs).unwrap_or_default(),
+                exec: fields.get("Exec").cloned().unwrap_or_default(),
+                id,
+            }
         })
         .collect()
 }
@@ -508,58 +657,6 @@ fn is_executable(path: &Path) -> bool {
     })
 }
 
-fn first_word(exec: &str) -> Option<String> {
-    let mut out = String::new();
-    let mut chars = exec
-        .trim_start_matches([' ', '\t', '\n'])
-        .chars()
-        .peekable();
-    let mut started = false;
-    while let Some(c) = chars.next() {
-        match c {
-            ' ' | '\t' | '\n' if started => break,
-            '\'' => {
-                started = true;
-                loop {
-                    match chars.next()? {
-                        '\'' => break,
-                        x => out.push(x),
-                    }
-                }
-            }
-            '"' => {
-                started = true;
-                loop {
-                    match chars.next()? {
-                        '"' => break,
-                        '\\' => match chars.next()? {
-                            x @ ('"' | '\\' | '$' | '`') => out.push(x),
-                            '\n' => {}
-                            x => {
-                                out.push('\\');
-                                out.push(x);
-                            }
-                        },
-                        x => out.push(x),
-                    }
-                }
-            }
-            '\\' => {
-                started = true;
-                match chars.next() {
-                    Some('\n') | None => {}
-                    Some(x) => out.push(x),
-                }
-            }
-            x => {
-                started = true;
-                out.push(x);
-            }
-        }
-    }
-    (!out.is_empty()).then_some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +679,19 @@ mod tests {
             wm_class: wm_class.map(String::from),
             ..Entry::default()
         }
+    }
+
+    #[test]
+    fn window_classes_start_with_the_startup_class_then_the_names_a_window_may_have() {
+        let mut zen = listed("zen.desktop", "Zen Browser", Some("zen"));
+        zen.executable = "/opt/zen-browser-bin/zen-bin".into();
+        assert_eq!(zen.window_classes(), ["zen", "zen-bin"]);
+        let mut ghostty = listed("com.mitchellh.ghostty.desktop", "Ghostty", None);
+        ghostty.executable = "/usr/bin/ghostty".into();
+        assert_eq!(
+            ghostty.window_classes(),
+            ["com.mitchellh.ghostty", "ghostty"]
+        );
     }
 
     fn name_for(index: &AppIndex, identifier: &str) -> Option<String> {
@@ -610,6 +720,36 @@ mod tests {
         assert_eq!(name_for(&index, "spotify-bin").as_deref(), Some("Spotify"));
         assert_eq!(name_for(&index, "com.spotify.Client").as_deref(), None);
         assert_eq!(name_for(&index, "").as_deref(), None);
+    }
+
+    #[test]
+    fn a_program_names_the_one_shown_app_it_starts() {
+        let starting = |id: &str, name: &str, executable: &str, no_display: bool| Entry {
+            executable: executable.into(),
+            no_display,
+            ..listed(id, name, None)
+        };
+        let index = AppIndex::of(&[
+            starting(
+                "com.microsoft.VSCode.desktop",
+                "Visual Studio Code",
+                "code",
+                false,
+            ),
+            starting(
+                "com.microsoft.VSCode.UrlHandler.desktop",
+                "URL Handler",
+                "code",
+                true,
+            ),
+            starting("one.desktop", "One", "/usr/bin/env", false),
+            starting("two.desktop", "Two", "env", false),
+        ]);
+        assert_eq!(
+            name_for(&index, "code").as_deref(),
+            Some("Visual Studio Code")
+        );
+        assert_eq!(name_for(&index, "env").as_deref(), None);
     }
 
     #[test]

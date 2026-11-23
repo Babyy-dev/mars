@@ -45,7 +45,9 @@ The one answer to "which app is this?" for a window class, app id, desktop id, n
 `desktop-entry` or stream name. Lowercased, `.desktop` dropped, then tried as is and without a
 `-bin` suffix (Zen's binary is `zen-bin`); each try asks, in order: a desktop id, a
 `StartupWMClass`, an id's last dotted part (`com.mitchellh.ghostty` answers `ghostty`), and the
-identifier's own last dotted part as an id (`org.mozilla.firefox` finds `firefox.desktop`). An
+identifier's own last dotted part as an id (`org.mozilla.firefox` finds `firefox.desktop`), and
+last the program its `Exec` starts (`code` finds `com.microsoft.VSCode.desktop`), counted only
+when exactly one shown entry starts it (`env`, `sh` and `flatpak` start many apps). An
 entry shown in this desktop wins a shared class or short name over a `NoDisplay` one.
 `installed_apps()` keeps one index for the whole core and reads it again only when an
 `applications` folder's mtime changes (no watch, so it costs nothing while nobody asks; an edit
@@ -54,6 +56,48 @@ labels) and `display_name` (`X-GNOME-FullName`, as notifications and the camera 
 `find` is the older lookup by exact desktop ids (with dash-as-folder variants); only claude still
 uses it.
 - `should_show` is GLib's: not NoDisplay, and shown in `XDG_CURRENT_DESKTOP`.
+- `AppIndex` also keeps every `Entry` by its exact id (`entry`, `entries`, in data-dir order),
+  with `mime_types` (`MimeType=`) and `data_dir` (where the winning file was): the handlers
+  module resolves file associations from them instead of a second `.desktop` reader.
+
+### Exec lines (exec_line.rs, shell_words.rs)
+
+An Exec line splits as GLib's `g_shell_parse_argv` splits it (shell_words.rs: single and double
+quotes, backslashes), which is laxer than the spec's double-quotes-only rule, so entries GLib
+starts also start here. Field codes are expanded per word after splitting, as uwsm did:
+`%f`/`%u` take one file (`%u` as a `file://` URI) and mean one start per file, `%F`/`%U` take
+them all and must be words of their own, `%i` is `--icon ICON`, `%c` the name, `%k` the entry
+file, `%%` a percent sign; deprecated and unknown codes drop. A word that was only a code and
+expands to nothing drops; a literal `""` stays. Files given to an entry with no file code are
+refused (uwsm's "does not support arguments").
+
+## App scopes (app_scope.rs, user_manager.rs)
+
+A launched app goes into its own transient scope before it can run a line of its own code. std's
+`Command::spawn` returns only after exec, so a `pre_exec` that waits would block the spawn that
+should hand back the pid. The child instead tells its own pid: over a CLOEXEC socketpair it
+writes `getpid()` from `pre_exec` and blocks reading one byte, while `spawn` waits in
+`spawn_blocking`. Core then calls StartTransientUnit with `PIDs=[pid]` and waits for that job's
+`JobRemoved` (`done`): the method reply only queues the job, and the scope's pids move when it
+runs. Then it writes the byte and the child execs, already inside. On a refusal core drops its
+end; the child reads EOF, `pre_exec` fails, and nothing ever runs (the child closed its copy of
+core's end first, or the EOF would never come). The pid stays ours (unreaped) the whole time, so
+it can't be reused. systemd sends `JobRemoved` to the job's requester without a `Subscribe()`;
+the signal stream is opened before the call, so a fast job is never missed. A process the app
+forks later is in the scope from birth. `UserManager::shared()` is the one connection spawning and launch cancelling use;
+`stop()` is `StopUnit(unit, "replace")` and reads systemd's `NoSuchUnit` as already gone.
+Rejected: moving the pid after exec (settings/watched.rs
+still does this for mars-ui windows; anything forked first stays outside), and running
+`systemd-run --scope` as a wrapper (a process per launch, and its own pid in front of the app's).
+A process another program forked and holds (`spawn.adopt`, GLib's helper waiting for the
+answer before it execs) gets the same scope by `AppScope::properties(pid)` alone: it is the
+caller's child, held by the caller, so the same before-exec guarantee holds without the pair.
+
+Every scope core starts (`started_scope`, `start_scope`, whichever connection) is noted in
+`UNITS_MADE_HERE` before StartTransientUnit and dropped if the call fails; launch's watcher takes
+the name out when its `UnitNew` arrives, so it can tell its own scopes from other launchers'.
+`desktop_id_of_unit` reads the convention back (systemd.special's `app-[LAUNCHER-]ID-RANDOM.scope`,
+`\xNN` unescaped); it needs the ID escaped, which uwsm, flatpak and this file do.
 
 ## Steam's files (steam/)
 

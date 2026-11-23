@@ -4,6 +4,7 @@ pub mod game;
 pub mod link;
 pub mod mpris;
 pub mod screens;
+pub mod user_manager;
 
 use std::env;
 use std::fs;
@@ -35,6 +36,8 @@ const STARTUP_POLL: Duration = Duration::from_millis(10);
 const STOP_LIMIT: Duration = Duration::from_secs(3);
 const STOP_POLL: Duration = Duration::from_millis(5);
 const EVENTUALLY_POLL: Duration = Duration::from_millis(20);
+const DEAD_BUS: &str = "unix:path=/nonexistent";
+const NO_DISPLAY: &str = "mars-core-test-no-display";
 
 static NEXT_CORE_NUMBER: AtomicU32 = AtomicU32::new(0);
 
@@ -81,6 +84,9 @@ impl Core {
             .arg(&self.dir)
             .args(&self.args)
             .env("MARS_CORE_LOG", "info")
+            .env("DBUS_SESSION_BUS_ADDRESS", DEAD_BUS)
+            .env("WAYLAND_DISPLAY", NO_DISPLAY)
+            .env_remove("DISPLAY")
             .envs(self.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())

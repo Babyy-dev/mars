@@ -13,10 +13,11 @@ use tokio::time;
 use super::boosts::Boosts;
 use super::leftovers;
 use super::user_manager::Boost;
-use super::user_manager::UserManager;
 use super::window::Window;
+use crate::util::user_manager::UserManager;
 
 const PROC: &str = "/proc";
+const WORK_SLICE: &str = "app.slice";
 const OFF_SWITCH: &str = "mars/focus-off";
 const PUT_BACK_WITHIN: Duration = Duration::from_secs(2);
 
@@ -80,14 +81,22 @@ impl Focusing {
         let to_put_back: Vec<String> = self.boosted.difference(wanted).cloned().collect();
         for unit in to_put_back {
             self.boosted.remove(&unit);
-            match self.manager.set_boost(&unit, Boost::Off).await {
+            match self
+                .manager
+                .set_properties(&unit, Boost::Off.properties())
+                .await
+            {
                 Ok(()) => log::info!("{unit}: boost ended"),
                 Err(error) => log::debug!("{unit}: boost not put back: {error}"),
             }
         }
         let to_boost: Vec<String> = wanted.difference(&self.boosted).cloned().collect();
         for unit in to_boost {
-            match self.manager.set_boost(&unit, Boost::On).await {
+            match self
+                .manager
+                .set_properties(&unit, Boost::On.properties())
+                .await
+            {
                 Ok(()) => {
                     log::info!(
                         "{unit}: boosted, CPU weight {}, {} MiB kept in memory",
@@ -112,7 +121,11 @@ impl Focusing {
             return Ok(());
         };
         let work_scope = app.work_scope(first_pid);
-        match self.manager.start_work_scope(&work_scope, &pids).await {
+        match self
+            .manager
+            .start_scope(&work_scope, WORK_SLICE, &pids)
+            .await
+        {
             Ok(()) => log::info!("{}: moved {pids:?} out to {work_scope}", app.scope),
             Err(error) => log::debug!("{}: {pids:?} not moved out: {error}", app.scope),
         }
@@ -124,7 +137,7 @@ pub(super) async fn put_back_leftovers(manager: &UserManager) -> Result<(), Join
     let units =
         task::spawn_blocking(|| leftovers::boosted_units_under(&leftovers::apps_slice())).await?;
     for unit in units {
-        match manager.set_boost(&unit, Boost::Off).await {
+        match manager.set_properties(&unit, Boost::Off.properties()).await {
             Ok(()) => log::info!("{unit}: left over boost put back"),
             Err(error) => log::warn!("{unit}: left over boost not put back: {error}"),
         }

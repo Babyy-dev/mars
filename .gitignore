@@ -40,6 +40,13 @@ src/mars-overview/capture/build/
 # built by setup.sh (make -C src/mars-shell-send)
 src/mars-shell-send/mars-shell-send
 
+# built by setup.sh (make -C src/mars-gio-launch)
+src/mars-gio-launch/mars-gio-launch
+mars/.local/share/mars/libexec/mars-gio-launch
+
+# Qt's compiled QML cache, written beside a .qml file by a stray qml run
+*.qmlc
+
 # build trees under src/mars-shell (setup.sh's and the checks' live in ~/.cache/mars; these
 # are a stray cargo or cmake run's)
 src/mars-shell/**/target/

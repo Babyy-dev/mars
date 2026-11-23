@@ -214,6 +214,9 @@ build "mars-caret failed to build" make -s -C src/mars-caret install
 # mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share
 # the socket)
 build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
+# mars-gio-launch: apps GLib starts (GTK apps opening links and files, the desktop portal)
+# get a scope of their own and a launch card; uwsm/env points GIO_LAUNCH_DESKTOP at it
+build "mars-gio-launch failed to build" make -s -C src/mars-gio-launch install
 # mars-nightlight: the night light, fading the screen warmer on a schedule
 build "mars-nightlight failed to build" make -s -C src/mars-nightlight install
 # mars-camera: the camera every app sees, on only while one reads it

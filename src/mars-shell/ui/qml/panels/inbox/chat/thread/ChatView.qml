@@ -177,7 +177,7 @@ FocusScope {
         if (link.startsWith("mention:"))
             openMention(message, Number(link.slice("mention:".length)))
         else
-            Core.call("spawn.open", { uri: link }, Core.logged("inbox: open a link"))
+            Launch.call("spawn.open", { uri: link }, Core.logged("inbox: open a link"))
     }
     function openMention(message: var, index: int): void {
         const ids = message.mention_ids ?? []

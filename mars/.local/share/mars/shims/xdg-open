@@ -1,0 +1,34 @@
+#!/bin/bash
+# Opens through mars-core (spawn.open), so the app starts in its own scope with a launch
+# placeholder. The xdg-open past this folder on PATH runs instead when the arguments aren't one
+# link or path, when the core isn't running, or when the core can't find what to open (it prints
+# the error itself). mars-core skips this folder too, so neither ever calls back into the other.
+here=$(cd "${0%/*}" && pwd -P)
+IFS=: read -ra dirs <<<"$PATH"
+PATH=
+for dir in "${dirs[@]}"; do
+  [[ -n $dir && $(cd "$dir" 2>/dev/null && pwd -P) == "$here" ]] && continue
+  PATH+=${PATH:+:}$dir
+done
+export PATH
+
+[[ $# -eq 1 && -n $1 && $1 != -* ]] || exec xdg-open "$@"
+
+uri=$1
+if [[ $uri != /* ]] && { [[ -e $uri ]] || [[ ! $uri =~ ^[[:alpha:]][[:alnum:]+.-]*: ]]; }; then
+  uri=$PWD/$uri
+fi
+
+request=$(jq -cn --arg uri "$uri" --arg token "${XDG_ACTIVATION_TOKEN:-}" \
+  '{uri: $uri} + (if $token == "" then {} else {token: $token} end)' 2>/dev/null) ||
+  exec xdg-open "$@"
+refusal=$(mars-core-ctl call spawn.open "$request" 2>&1 >/dev/null)
+case $? in
+  0) exit 0 ;;
+  1)
+    [[ $refusal == *"spawn.open: not_found"* ]] && exec xdg-open "$@"
+    echo "xdg-open: ${refusal#mars-core-ctl: spawn.open: }" >&2
+    exit 4
+    ;;
+  *) exec xdg-open "$@" ;;
+esac

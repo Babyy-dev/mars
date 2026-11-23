@@ -24,6 +24,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
+use crate::args;
+use crate::hub::Hub;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::module::BoxFuture;
@@ -517,19 +519,26 @@ impl CalendarTask {
                     .err(CmdError::bad_request("url: a calendar link".into())),
             },
             "calendar.remove" => removing(text("id").to_string(), cmd),
-            "calendar.join" => {
-                let answer = self.view.meeting_link(text("id")).and_then(|link| {
-                    spawn::open_as_app(link)?;
-                    Ok(json!({}))
-                });
-                cmd.reply.send(answer);
-            }
+            "calendar.join" => match self.view.meeting_link(text("id")) {
+                Ok(link) => match args::activation_token(&cmd.args) {
+                    Ok(token) => joining(self.ctx.hub.clone(), link.to_string(), token, cmd),
+                    Err(error) => cmd.reply.err(error),
+                },
+                Err(error) => cmd.reply.err(error),
+            },
             other => {
                 let unknown = format!("no command {other}");
                 cmd.reply.err(CmdError::unknown(unknown));
             }
         }
     }
+}
+
+fn joining(hub: Hub, link: String, token: Option<String>, cmd: Cmd) {
+    tokio::spawn(async move {
+        let opened = spawn::open_as_app(&hub, &link, token).await;
+        cmd.reply.send(opened.map(|()| json!({})));
+    });
 }
 
 fn adding(url: String, cmd: Cmd) {

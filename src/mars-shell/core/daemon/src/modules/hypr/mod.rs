@@ -8,6 +8,7 @@ mod key_combo;
 pub(super) mod monitor;
 mod overview;
 mod rows;
+mod slots;
 pub(super) mod socket;
 
 use std::collections::BTreeSet;
@@ -19,6 +20,7 @@ use serde_json::Value;
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
+use super::launch::WindowEvent;
 use crate::mailbox::Cmd;
 use crate::module::BoxFuture;
 use crate::module::Ctx;
@@ -27,6 +29,7 @@ use crate::util::lines::read_line;
 
 use drag::{Drag, DragEvent};
 pub(super) use key_combo::KeyCombo;
+use slots::Slots;
 pub(super) use socket::query;
 
 const RECONNECT_AFTER: Duration = Duration::from_secs(2);
@@ -122,13 +125,14 @@ impl Module for Hypr {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Changed {
     layout: bool,
     active_window: bool,
     drag_started: Option<DragEvent>,
     drag_moved: Option<DragEvent>,
     drag_ended: bool,
+    window_events: Vec<WindowEvent>,
 }
 
 impl Changed {
@@ -138,6 +142,7 @@ impl Changed {
         drag_started: None,
         drag_moved: None,
         drag_ended: true,
+        window_events: Vec::new(),
     };
 
     fn add_event(&mut self, line: &[u8]) {
@@ -145,6 +150,10 @@ impl Changed {
         let name = str::from_utf8(name).unwrap_or("");
         self.layout |= LAYOUT_EVENTS.contains(&name);
         self.active_window |= ACTIVE_WINDOW_EVENTS.contains(&name);
+        if let Some(event) = WindowEvent::heard(line) {
+            self.layout |= event.changes_slots();
+            self.window_events.push(event);
+        }
         match DragEvent::heard(line) {
             Some(DragEvent::Ended) => self.drag_ended = true,
             Some(moved @ DragEvent::Moved(_)) => self.drag_moved = Some(moved),
@@ -163,6 +172,7 @@ struct Layout {
     monitors: Value,
     bars: BTreeSet<String>,
     drag: Drag,
+    slots: Slots,
 }
 
 impl Layout {
@@ -216,6 +226,9 @@ impl Layout {
     }
 
     async fn refresh(&mut self, ctx: &Ctx, changed: Changed) {
+        for event in &changed.window_events {
+            event.tell(&ctx.hub);
+        }
         let drag_before = self.drag;
         for event in [changed.drag_started, changed.drag_moved]
             .into_iter()
@@ -232,6 +245,8 @@ impl Layout {
         if changed.layout {
             match tokio::join!(query("workspaces"), query("monitors")) {
                 (Ok(workspaces), Ok(monitors)) => {
+                    self.slots.apply(&changed.window_events, &monitors);
+                    let workspaces = self.slots.without_slots(workspaces);
                     ctx.list("hypr.workspaces", rows::workspaces(&workspaces));
                     ctx.list("hypr.monitors", rows::monitors(&monitors));
                     self.workspaces = workspaces;

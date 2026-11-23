@@ -28,7 +28,7 @@ Column {
                 size: Tokens.secondary
                 rich: true
                 shown: step.modelData
-                onLinkActivated: link => Core.call("spawn.open", { uri: link }, Core.logged("inbox: open a link"))
+                onLinkActivated: link => Launch.call("spawn.open", { uri: link }, Core.logged("inbox: open a link"))
             }
         }
     }

@@ -33,7 +33,7 @@ def copy_image(image: Image.Image) -> None:
 
 
 def open_url(url: str) -> None:
-    jobs.spawn(["uwsm-app", "--", "xdg-open", url])
+    jobs.spawn(["mars-app", "--", "xdg-open", url])
 
 
 def web_search(text: str) -> None:

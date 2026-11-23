@@ -1,0 +1,25 @@
+#pragma once
+
+#include <QJSValue>
+#include <QObject>
+#include <QString>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+class QJSEngine;
+class QQmlEngine;
+
+class Launch : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+public:
+    static Launch *create(QQmlEngine *, QJSEngine *);
+
+    Q_INVOKABLE void call(const QString &verb, const QVariantMap &args,
+                          const QJSValue &onReply = QJSValue());
+
+private:
+    explicit Launch(QObject *parent = nullptr) : QObject(parent) {}
+};

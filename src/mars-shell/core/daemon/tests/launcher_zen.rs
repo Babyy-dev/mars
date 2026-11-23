@@ -26,6 +26,7 @@ use std::time::UNIX_EPOCH;
 use common::Core;
 use common::next;
 use common::remove_dir_if_present;
+use common::user_manager::FakeUserManager;
 use mars_core_proto::Role;
 use mars_core_proto::client::Client;
 use mars_core_proto::mirror::Mirror;
@@ -216,6 +217,7 @@ struct World {
     bin: PathBuf,
     places: PathBuf,
     variables: Vec<(String, String)>,
+    _user_manager: FakeUserManager,
 }
 
 fn world(name: &str) -> World {
@@ -227,7 +229,8 @@ fn world(name: &str) -> World {
     fs::write(apps.join("zen.desktop"), ZEN_ENTRY).unwrap();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).unwrap();
-    common::logging_script(&bin, "uwsm-app", "");
+    common::logging_script(&bin, "zen-browser", "");
+    let user_manager = FakeUserManager::start();
     let zen = dir.join("zen");
     for profile in [PROFILE, OTHER_PROFILE] {
         fs::create_dir_all(zen.join(profile)).unwrap();
@@ -244,12 +247,17 @@ fn world(name: &str) -> World {
         ),
         ("PATH".to_string(), format!("{}:/usr/bin", bin.display())),
         ("MARS_CORE_ZEN_HOME".to_string(), path_in("zen")),
+        (
+            "DBUS_SESSION_BUS_ADDRESS".to_string(),
+            user_manager.address().to_string(),
+        ),
     ];
     World {
         places: zen.join(PROFILE).join("places.sqlite"),
         dir,
         bin,
         variables,
+        _user_manager: user_manager,
     }
 }
 
@@ -434,10 +442,7 @@ fn enter_opens_the_page_in_zen(ui: &mut Client, results: &mut Results, bin: &Pat
         .unwrap();
     assert_eq!(reply["close"], true);
     common::eventually(Duration::from_secs(3), || !common::calls(bin).is_empty());
-    assert_eq!(
-        common::calls(bin),
-        ["uwsm-app -- zen-browser https://www.example.org/"]
-    );
+    assert_eq!(common::calls(bin), ["zen-browser https://www.example.org/"]);
 }
 
 #[test]

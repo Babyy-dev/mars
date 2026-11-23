@@ -410,10 +410,16 @@ impl Watcher {
     }
 
     fn sign_in(&mut self, cmd: Cmd) {
+        let token = match args::activation_token(&cmd.args) {
+            Ok(token) => token,
+            Err(error) => return cmd.reply.err(error),
+        };
         self.portal_for = None;
-        self.ctx
-            .hub
-            .tell("spawn", "spawn.open", json!({"uri": SIGN_IN_URL}));
+        self.ctx.hub.tell(
+            "spawn",
+            "spawn.open",
+            json!({"uri": SIGN_IN_URL, "token": token}),
+        );
         cmd.reply.ok(json!({}));
     }
 

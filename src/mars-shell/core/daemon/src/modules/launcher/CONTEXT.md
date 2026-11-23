@@ -88,7 +88,7 @@ without a window opens with `spawn.cmd {argv: [code, PATH], app: true}` (a remot
 An app's Enter is `spawn.app {desktop_id}` (an action's `{desktop_id, action}`); a running app's
 Shift+Enter opens another the same way. An entry with `Terminal=true` runs in `$TERMINAL -e`
 (`spawn.cmd {argv, terminal: true}`) with its Exec line split as GLib's g_shell_parse_argv
-splits it (`shell_words.rs`; field codes like `%F` dropped). An Exec line that doesn't split
+splits it (util/shell_words.rs; field codes like `%F` dropped). An Exec line that doesn't split
 (an open quote) falls back to `spawn.app`, as apps.py did. Each opening counts as a use in
 `launcher.json` (frecency.py's `record`: 20 stamps kept per app, written through a `.tmp`).
 Going to a window (a window's row, a running app's or open project's Enter) is
@@ -99,7 +99,7 @@ doesn't (apps.py's go_to vs focus).
 
 - Copy rows (the calculator's plain digits, a colour's hex or Shift+Enter rgb(), a symbol) are
   `clipboard.copy {text}`, which is spawn.py's copy(): `wl-copy -- TEXT`.
-- Web rows are `spawn.open {uri}` (xdg-open as an app), the query quoted as `quote_plus`.
+- Web rows are `spawn.open {uri}` (the default browser, as an app), the query quoted as `quote_plus`.
 - `:sh CMD` is `spawn.cmd {argv: [$SHELL, -c, CMD], app: true}`; Shift+Enter runs
   `CMD; exec $SHELL` in `$TERMINAL`. `$SHELL` is core's own (systemd gives user services the
   login shell), else `/bin/sh`.
@@ -296,6 +296,9 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   notifications, media, session, inbox, panels); `live::TOPICS` maps topics to them, and the
   hotspot belongs to the power source as in settings.py. A source that answers None gives no
   rows, as settings.py did when the bar's client was missing.
+- "Activity" (panels.rs) is not in settings.py: its Thing runs `settings.open {page: "activity"}`
+  through the act runner, and the goldens' world leaves it out (`settings::things` under test).
+  "quit <app>" is not offered: the launcher has no verb on a running app besides focusing it.
 - Power modes and their glyphs are `power/system.py` MODES; the session rows are
   `panels/session.py` ACTIONS. Lock and Sleep act at once; the rest end what's running and
   confirm first.
@@ -339,7 +342,7 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   `&index=`) shows once, its best-ranked visit. A leading unread count ("(19) ") is dropped
   from titles first.
 - A row: the title (else the address), the site without `www.` below it, history adds "visited
-  3 h ago" (`ago.rs`, shared with projects' "used …"); caption Bookmark or History; Zen's icon.
+  3 h ago" (`util/age.rs`, shared with projects' "used …"); caption Bookmark or History; Zen's icon.
   Enter is `spawn.cmd {argv: [zen-browser, URL], app: true}`: a running Zen opens it in its
   window.
 - Not here: open tabs (they need a browser extension).

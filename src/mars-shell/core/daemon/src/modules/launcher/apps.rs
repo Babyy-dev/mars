@@ -11,11 +11,11 @@ use serde_json::json;
 
 use super::act::Act;
 use super::row::Row;
-use super::shell_words::shell_argv;
 use super::text;
 use super::text::Letters;
 use super::text::Text;
 use crate::util::desktop::Entry;
+use crate::util::shell_words::shell_argv;
 
 const USED_WEIGHT: f64 = 12.0;
 const USED_MAX: f64 = 25.0;
@@ -151,11 +151,11 @@ impl App {
         let actions = entry
             .actions
             .iter()
-            .map(|(id, label)| AppAction {
-                id: id.clone(),
-                label: label.clone(),
-                label_text: Text::new(label),
-                fields: vec![(Text::new(label), 1.0), (Text::new(&name), 0.9)],
+            .map(|action| AppAction {
+                id: action.id.clone(),
+                label: action.label.clone(),
+                label_text: Text::new(&action.label),
+                fields: vec![(Text::new(&action.label), 1.0), (Text::new(&name), 0.9)],
             })
             .collect();
         App {

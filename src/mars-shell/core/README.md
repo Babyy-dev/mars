@@ -63,7 +63,8 @@ Status, a passthrough for reads; only the daemons' reads are ever called, and Me
 that may act: bridge.rs's gate), `gesture` (three-finger swipes from the touchpad through libinput, replaying Hyprland's
 rules, for the bar's pill), `session` (read-only: locked from Hyprland's lock notifier or a locker
 of core's, sleep and resume from logind's signal), `spawn` (starting programs for the ui as today's
-launch() does: `spawn.cmd`, `spawn.open`, `spawn.app`; through uwsm-app, setsid; it acts, so a dev core
+launch() does: `spawn.cmd`, `spawn.open`, `spawn.app`; an app in a systemd scope of its own that core
+makes itself (no uwsm-app), setsid; it acts, so a dev core
 refuses it unless `--allow spawn`), and in the test profile `test`/`test2`.
 
 A dev or test core keeps its own XDG_STATE_HOME and XDG_CACHE_HOME (options.rs); the readers
@@ -94,7 +95,9 @@ edit rebuilds in seconds, and nobody runs those binaries for speed.
 The tests start their own cores (`--profile test`, each in a temp directory, killed with the
 test) and touch nothing of the session; the notify tests run their own `dbus-daemon` with a
 minimal config; `tests/spawn.rs`'s cores have a PATH of fake programs only, so no real app is
-ever started. Regenerate the goldens after a change to the Python:
+ever started. A test core that starts apps (spawn, handlers, launcher, calendar, gamemode) gets a
+private session bus with `tests/common/user_manager.rs`'s fake systemd manager: on the real bus it
+would make real scopes, and with `/usr/bin` on its PATH start real programs on the desktop. Regenerate the goldens after a change to the Python:
 `python3 -I goldens/make_claude.py` (and the other `make_*.py`).
 Side by side for the read-only modules of round seven (each starts its own test-profile core,
 so a dev core someone else runs is never touched; nothing is printed of the user's contents):

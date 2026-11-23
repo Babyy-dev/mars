@@ -35,4 +35,13 @@ export CCACHE_BASEDIR=$HOME
 export CCACHE_NOHASHDIR=1
 export CCACHE_MAXSIZE=20G
 
+# GLib (GTK apps opening links and files, the desktop portal, gio open) starts every app
+# through this helper, which asks the shell's core for the app's own scope and launch card,
+# then runs GLib's own helper. Set only when built: GLib runs whatever this names, so a
+# missing file would fail every launch. Indented so setup.sh doesn't push it into the
+# running session: the portal and running apps read it once, at login.
+if [ -x "$MARS_PATH/libexec/mars-gio-launch" ]; then
+  export GIO_LAUNCH_DESKTOP=$MARS_PATH/libexec/mars-gio-launch
+fi
+
 # todo mise

@@ -51,7 +51,7 @@ Page {
                 titleColor: Theme.accent
                 clickable: true
                 onClicked: {
-                    Core.call("wifi.signin", {}, page.panel.reply("signin"))
+                    Launch.call("wifi.signin", {}, page.panel.reply("signin"))
                     page.panel.close()
                 }
             }

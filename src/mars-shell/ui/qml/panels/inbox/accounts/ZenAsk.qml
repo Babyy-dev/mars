@@ -46,7 +46,7 @@ Column {
             objectName: "inbox.zen.open"
             kind: "primary"
             text: "Open Slack in Zen"
-            onClicked: Core.call("spawn.open", { uri: ask.slackAddress }, Core.logged("inbox: open Slack"))
+            onClicked: Launch.call("spawn.open", { uri: ask.slackAddress }, Core.logged("inbox: open Slack"))
         }
     }
 }

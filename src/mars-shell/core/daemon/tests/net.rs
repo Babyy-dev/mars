@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::user_manager::FakeUserManager;
 use common::{Bus, BusKind, Core, LONG_WAIT, eventually, snap};
 use mars_core_proto::client::{CallError, Client};
 use mars_core_proto::{Role, ToCore};
@@ -1205,13 +1206,17 @@ fn hidden_networks_wps_and_sign_in_reach_their_fakes() {
     )
     .unwrap();
     let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap());
-    let session = Bus::start(BusKind::Session);
+    let no_apps = bin.join("no-apps").display().to_string();
+    let session = FakeUserManager::start();
     let core = Core::start_with(
         &["--modules", "wifi,spawn"],
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", &bus.address),
-            ("DBUS_SESSION_BUS_ADDRESS", &session.address),
+            ("DBUS_SESSION_BUS_ADDRESS", session.address()),
             ("PATH", &path),
+            ("XDG_DATA_HOME", &no_apps),
+            ("XDG_DATA_DIRS", &no_apps),
+            ("XDG_CONFIG_HOME", &no_apps),
         ],
     );
     let mut ui = core.client(Role::Ui);

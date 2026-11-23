@@ -11,10 +11,13 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use common::{Core, LONG_WAIT, eventually};
+use common::user_manager::{FakeUserManager, ScopeStart};
+use common::{Bus, BusKind, Core, LONG_WAIT, eventually};
 use mars_core_proto::Role;
 use mars_core_proto::client::Client;
 use serde_json::json;
+
+const APP_SLICE: &str = "app-graphical.slice";
 
 fn scratch(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("mars-core-spawn-{}-{name}", std::process::id()));
@@ -101,13 +104,6 @@ fn reaped(pid: &str) {
     eventually(LONG_WAIT, || !Path::new(&format!("/proc/{pid}")).exists());
 }
 
-struct Dirs {
-    home: PathBuf,
-    user_state: PathBuf,
-    log: PathBuf,
-    work: PathBuf,
-}
-
 fn session_of(core: &Core) -> String {
     let pid = std::fs::read_to_string(core.dir.join("core.pid")).unwrap();
     std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()))
@@ -118,57 +114,171 @@ fn session_of(core: &Core) -> String {
         .to_string()
 }
 
-#[test]
-fn what_each_command_starts_and_how() {
-    let dirs = Dirs {
-        home: scratch("home"),
-        user_state: scratch("user-state"),
-        log: scratch("log"),
-        work: scratch("work"),
-    };
-    let bin = scratch("bin");
-    for name in ["uwsm-app", "ghostty", "plain-tool"] {
-        fake(&bin, &dirs.log, name);
+const FIREFOX_ENTRY: &str = "[Desktop Entry]
+Type=Application
+Name=Firefox
+GenericName=Web Browser
+Exec=firefox %u
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=firefox --new-window
+";
+
+const BTOP_ENTRY: &str = "[Desktop Entry]
+Type=Application
+Name=btop++
+Exec=btop
+Terminal=true
+";
+
+struct Dirs {
+    home: PathBuf,
+    user_state: PathBuf,
+    log: PathBuf,
+    work: PathBuf,
+    data: PathBuf,
+}
+
+struct Table {
+    dirs: Dirs,
+    bin: PathBuf,
+    core: Core,
+    manager: FakeUserManager,
+}
+
+impl Table {
+    fn new() -> Table {
+        let dirs = Dirs {
+            home: scratch("home"),
+            user_state: scratch("user-state"),
+            log: scratch("log"),
+            work: scratch("work"),
+            data: scratch("data"),
+        };
+        let bin = scratch("bin");
+        for name in [
+            "ghostty",
+            "plain-tool",
+            "pavucontrol",
+            "xdg-open",
+            "firefox",
+            "btop",
+            "refused-tool",
+        ] {
+            fake(&bin, &dirs.log, name);
+        }
+        let applications = dirs.data.join("applications");
+        std::fs::create_dir_all(&applications).unwrap();
+        std::fs::write(applications.join("firefox.desktop"), FIREFOX_ENTRY).unwrap();
+        std::fs::write(applications.join("btop.desktop"), BTOP_ENTRY).unwrap();
+        let manager = FakeUserManager::start();
+        let core = Core::start_with(
+            &["--modules", "spawn"],
+            &[
+                ("PATH", bin.to_str().unwrap()),
+                ("HOME", dirs.home.to_str().unwrap()),
+                ("TERMINAL", "ghostty"),
+                ("XDG_CURRENT_DESKTOP", "Hyprland"),
+                ("XDG_DATA_HOME", dirs.home.join("no-data").to_str().unwrap()),
+                ("XDG_DATA_DIRS", dirs.data.to_str().unwrap()),
+                ("DBUS_SESSION_BUS_ADDRESS", manager.address()),
+                ("LD_PRELOAD", ""),
+                ("PYTHONPATH", "/somewhere/python"),
+                ("XDG_ACTIVATION_TOKEN", "stale"),
+                ("DESKTOP_STARTUP_ID", "stale"),
+                ("XDG_STATE_HOME", dirs.user_state.to_str().unwrap()),
+            ],
+        );
+        Table {
+            dirs,
+            bin,
+            core,
+            manager,
+        }
     }
-    let core = Core::start_with(
-        &["--modules", "spawn"],
-        &[
-            ("PATH", bin.to_str().unwrap()),
-            ("HOME", dirs.home.to_str().unwrap()),
-            ("TERMINAL", "ghostty"),
-            ("LD_PRELOAD", ""),
-            ("PYTHONPATH", "/somewhere/python"),
-            ("XDG_ACTIVATION_TOKEN", "stale"),
-            ("DESKTOP_STARTUP_ID", "stale"),
-            ("XDG_STATE_HOME", dirs.user_state.to_str().unwrap()),
-        ],
-    );
-    let mut ui = core.client(Role::Ui);
-    an_app_goes_through_uwsm_in_a_session_of_its_own(&mut ui, &dirs, &session_of(&core));
-    links_open_through_xdg_open_as_apps(&mut ui, &dirs);
-    terminals_and_app_actions_go_through_uwsm(&mut ui, &dirs);
-    a_plain_tool_runs_as_it_is_in_its_folder(&mut ui, &dirs);
-    what_cant_start_is_refused(&mut ui);
-    thread::sleep(Duration::from_millis(200));
-    assert!(
-        starts(&dirs.log).is_empty(),
-        "nothing else started: {:?}",
-        starts(&dirs.log)
-    );
-    drop(core);
-    for dir in [dirs.home, dirs.user_state, dirs.log, bin, dirs.work] {
-        common::remove_dir_if_present(&dir);
+
+    fn scopes(&self) -> Vec<ScopeStart> {
+        self.manager.scopes()
+    }
+
+    #[track_caller]
+    fn scope_of(&self, start: &BTreeMap<String, String>) -> ScopeStart {
+        let pid: u32 = start["pid"].parse().unwrap();
+        self.scopes()
+            .into_iter()
+            .find(|scope| scope.pid == pid)
+            .unwrap_or_else(|| panic!("no scope holds pid {pid}: {:?}", self.scopes()))
     }
 }
 
-fn an_app_goes_through_uwsm_in_a_session_of_its_own(ui: &mut Client, dirs: &Dirs, core_sid: &str) {
+impl Drop for Table {
+    fn drop(&mut self) {
+        for dir in [
+            &self.dirs.home,
+            &self.dirs.user_state,
+            &self.dirs.log,
+            &self.dirs.work,
+            &self.dirs.data,
+            &self.bin,
+        ] {
+            common::remove_dir_if_present(dir);
+        }
+    }
+}
+
+#[track_caller]
+fn assert_unit(scope: &ScopeStart, app: &str) {
+    let random = scope
+        .unit
+        .strip_prefix(&format!("app-Hyprland-{app}-"))
+        .and_then(|rest| rest.strip_suffix(".scope"))
+        .unwrap_or_else(|| panic!("{} isn't a scope of {app}", scope.unit));
+    assert!(
+        random.len() == 8 && random.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{}",
+        scope.unit
+    );
+    assert_eq!(scope.slice, APP_SLICE);
+}
+
+#[test]
+fn what_each_command_starts_and_how() {
+    let table = Table::new();
+    let mut ui = table.core.client(Role::Ui);
+    an_app_is_held_until_its_own_scope_holds_it(&mut ui, &table, &session_of(&table.core));
+    links_open_through_xdg_open_as_apps(&mut ui, &table);
+    terminals_start_as_apps(&mut ui, &table);
+    entries_start_their_exec_lines(&mut ui, &table);
+    a_plain_tool_runs_as_it_is_in_its_folder(&mut ui, &table);
+    what_cant_start_is_refused(&mut ui, &table);
+    thread::sleep(Duration::from_millis(200));
+    assert!(
+        starts(&table.dirs.log).is_empty(),
+        "nothing else started: {:?}",
+        starts(&table.dirs.log)
+    );
+}
+
+fn an_app_is_held_until_its_own_scope_holds_it(ui: &mut Client, table: &Table, core_sid: &str) {
+    let dirs = &table.dirs;
     assert_eq!(
         ui.call("spawn.cmd", json!({"argv": ["pavucontrol"], "app": true}))
             .unwrap()
             .unwrap(),
         json!({})
     );
-    let start = started(&dirs.log, "uwsm-app", &["--", "pavucontrol"]);
+    let start = started(&dirs.log, "pavucontrol", &[]);
+    let scope = table.scope_of(&start);
+    assert_unit(&scope, "pavucontrol");
+    assert_eq!(scope.description, "pavucontrol");
+    assert_eq!(scope.source_path, None);
+    assert_eq!(
+        std::fs::canonicalize(&scope.exe_while_held).unwrap(),
+        std::fs::canonicalize(env!("CARGO_BIN_EXE_mars-core")).unwrap(),
+        "not yet exec'd while the scope was made"
+    );
     assert_eq!(start["stdio"], "null null null");
     assert_eq!(start["sid"], start["pid"], "a session of its own (setsid)");
     assert_ne!(start["sid"], core_sid);
@@ -200,18 +310,16 @@ fn an_app_goes_through_uwsm_in_a_session_of_its_own(ui: &mut Client, dirs: &Dirs
     reaped(&start["pid"]);
 }
 
-fn links_open_through_xdg_open_as_apps(ui: &mut Client, dirs: &Dirs) {
+fn links_open_through_xdg_open_as_apps(ui: &mut Client, table: &Table) {
+    let log = &table.dirs.log;
     ui.call(
         "spawn.cmd",
         json!({"argv": ["xdg-open", "https://example.org/a?b=c&d"], "app": true}),
     )
     .unwrap()
     .unwrap();
-    started(
-        &dirs.log,
-        "uwsm-app",
-        &["--", "xdg-open", "https://example.org/a?b=c&d"],
-    );
+    let start = started(log, "xdg-open", &["https://example.org/a?b=c&d"]);
+    assert_unit(&table.scope_of(&start), "xdg\\x2dopen");
     ui.call(
         "spawn.open",
         json!({"uri": "https://calendar.google.com/calendar/r/settings", "token": "tok-1"}),
@@ -219,48 +327,84 @@ fn links_open_through_xdg_open_as_apps(ui: &mut Client, dirs: &Dirs) {
     .unwrap()
     .unwrap();
     let start = started(
-        &dirs.log,
-        "uwsm-app",
-        &[
-            "--",
-            "xdg-open",
-            "https://calendar.google.com/calendar/r/settings",
-        ],
+        log,
+        "xdg-open",
+        &["https://calendar.google.com/calendar/r/settings"],
     );
     assert_eq!(start["XDG_ACTIVATION_TOKEN"], "tok-1", "the ui's token");
+    table.scope_of(&start);
 }
 
-fn terminals_and_app_actions_go_through_uwsm(ui: &mut Client, dirs: &Dirs) {
+fn terminals_start_as_apps(ui: &mut Client, table: &Table) {
     ui.call("spawn.cmd", json!({"argv": ["btop"], "terminal": true}))
         .unwrap()
         .unwrap();
-    started(&dirs.log, "uwsm-app", &["--", "ghostty", "-e", "btop"]);
+    let start = started(&table.dirs.log, "ghostty", &["-e", "btop"]);
+    assert_unit(&table.scope_of(&start), "ghostty");
+}
+
+fn entries_start_their_exec_lines(ui: &mut Client, table: &Table) {
+    let log = &table.dirs.log;
     ui.call(
         "spawn.app",
         json!({"desktop_id": "firefox.desktop", "action": "new-window"}),
     )
     .unwrap()
     .unwrap();
-    started(&dirs.log, "uwsm-app", &["--", "firefox.desktop:new-window"]);
-}
-
-fn a_plain_tool_runs_as_it_is_in_its_folder(ui: &mut Client, dirs: &Dirs) {
+    let start = started(log, "firefox", &["--new-window"]);
+    let scope = table.scope_of(&start);
+    assert_unit(&scope, "firefox");
+    assert_eq!(scope.description, "Firefox - Web Browser");
+    let entry = table.dirs.data.join("applications/firefox.desktop");
+    assert_eq!(scope.source_path.as_deref(), entry.to_str());
     ui.call(
-        "spawn.cmd",
-        json!({"argv": ["plain-tool", "a b", ""], "cwd": dirs.work.to_str().unwrap()}),
+        "spawn.app",
+        json!({"desktop_id": "firefox.desktop", "files": ["/t/a b.html"]}),
     )
     .unwrap()
     .unwrap();
-    let start = started(&dirs.log, "plain-tool", &["a b", ""]);
+    started(log, "firefox", &["file:///t/a%20b.html"]);
+    ui.call("spawn.app", json!({"desktop_id": "btop.desktop"}))
+        .unwrap()
+        .unwrap();
+    let start = started(log, "ghostty", &["-e", "btop"]);
+    let scope = table.scope_of(&start);
+    assert_unit(&scope, "btop");
+    assert_eq!(scope.description, "btop++");
+}
+
+fn a_plain_tool_runs_as_it_is_in_its_folder(ui: &mut Client, table: &Table) {
+    let work = &table.dirs.work;
+    ui.call(
+        "spawn.cmd",
+        json!({"argv": ["plain-tool", "a b", ""], "cwd": work.to_str().unwrap()}),
+    )
+    .unwrap()
+    .unwrap();
+    let start = started(&table.dirs.log, "plain-tool", &["a b", ""]);
     assert_eq!(
         start["cwd"],
-        std::fs::canonicalize(&dirs.work).unwrap().to_str().unwrap()
+        std::fs::canonicalize(work).unwrap().to_str().unwrap()
     );
     assert_eq!(start["sid"], start["pid"]);
+    let pid: u32 = start["pid"].parse().unwrap();
+    assert!(
+        table.scopes().iter().all(|scope| scope.pid != pid),
+        "no scope of its own"
+    );
     reaped(&start["pid"]);
 }
 
-fn what_cant_start_is_refused(ui: &mut Client) {
+fn what_cant_start_is_refused(ui: &mut Client, table: &Table) {
+    let error = ui
+        .call("spawn.cmd", json!({"argv": ["refused-tool"], "app": true}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(error.code, "failed");
+    assert!(error.msg.starts_with("refused-tool: "), "{}", error.msg);
+    let held = table.manager.refused_pids();
+    assert_eq!(held.len(), 1);
+    reaped(&held[0].to_string());
     let error = ui
         .call("spawn.cmd", json!({"argv": ["not-there"]}))
         .unwrap()
@@ -277,6 +421,26 @@ fn what_cant_start_is_refused(ui: &mut Client) {
         .unwrap()
         .unwrap_err();
     assert_eq!(error.code, "bad_request");
+    for (args, code) in [
+        (json!({"desktop_id": "nothing.desktop"}), "not_found"),
+        (
+            json!({"desktop_id": "firefox.desktop", "action": "print"}),
+            "not_found",
+        ),
+        (
+            json!({"desktop_id": "btop.desktop", "files": ["/a"]}),
+            "failed",
+        ),
+    ] {
+        assert_eq!(
+            ui.call("spawn.app", args.clone())
+                .unwrap()
+                .unwrap_err()
+                .code,
+            code,
+            "{args}"
+        );
+    }
     assert_eq!(
         ui.call("spawn.cmd", json!({"argv": []}))
             .unwrap()
@@ -287,40 +451,28 @@ fn what_cant_start_is_refused(ui: &mut Client) {
 }
 
 #[test]
-fn without_uwsm_app_programs_start_as_they_are() {
-    let home = scratch("home2");
+fn without_a_user_manager_an_app_is_refused_and_never_runs() {
     let log = scratch("log2");
     let bin = scratch("bin2");
-    for name in ["pavucontrol", "my-term", "xdg-open"] {
-        fake(&bin, &log, name);
-    }
+    fake(&bin, &log, "pavucontrol");
+    let bus = Bus::start(BusKind::Session);
     let core = Core::start_with(
         &["--modules", "spawn"],
         &[
             ("PATH", bin.to_str().unwrap()),
-            ("HOME", home.to_str().unwrap()),
-            ("TERMINAL", "my-term"),
+            ("DBUS_SESSION_BUS_ADDRESS", bus.address.as_str()),
         ],
     );
     let mut ui = core.client(Role::Ui);
-    ui.call("spawn.cmd", json!({"argv": ["pavucontrol"], "app": true}))
+    let error = ui
+        .call("spawn.cmd", json!({"argv": ["pavucontrol"], "app": true}))
         .unwrap()
-        .unwrap();
-    let m = started(&log, "pavucontrol", &[]);
-    assert_eq!(
-        (m["stdio"].as_str(), m["sid"].as_str()),
-        ("null null null", m["pid"].as_str())
-    );
-    ui.call("spawn.cmd", json!({"argv": ["btop"], "terminal": true}))
-        .unwrap()
-        .unwrap();
-    started(&log, "my-term", &["-e", "btop"]);
-    ui.call("spawn.open", json!({"uri": "file:///tmp/x y"}))
-        .unwrap()
-        .unwrap();
-    started(&log, "xdg-open", &["file:///tmp/x y"]);
+        .unwrap_err();
+    assert_eq!(error.code, "failed");
+    thread::sleep(Duration::from_millis(300));
+    assert!(starts(&log).is_empty(), "{:?}", starts(&log));
     drop(core);
-    for d in [home, log, bin] {
+    for d in [log, bin] {
         common::remove_dir_if_present(&d);
     }
 }
@@ -329,7 +481,7 @@ fn without_uwsm_app_programs_start_as_they_are() {
 fn observe_mode_starts_nothing() {
     let log = scratch("log3");
     let bin = scratch("bin3");
-    for name in ["uwsm-app", "pavucontrol", "ghostty", "xdg-open"] {
+    for name in ["pavucontrol", "ghostty", "xdg-open"] {
         fake(&bin, &log, name);
     }
     let core = Core::start_with(

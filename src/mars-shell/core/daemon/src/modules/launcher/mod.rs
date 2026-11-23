@@ -16,7 +16,6 @@ mod projects;
 mod query;
 mod row;
 mod settings;
-mod shell_words;
 mod shortcuts;
 mod shown_results;
 mod steam;
@@ -50,6 +49,7 @@ use tokio::task;
 use tokio::time;
 use tokio::time::Instant;
 
+use crate::args;
 use crate::hub::Follower;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
@@ -576,6 +576,7 @@ impl Runner {
             .and_then(Value::as_str)
             .ok_or_else(|| CmdError::bad_request("row: a row's id".into()))?;
         let shifted = args.get("alt").and_then(Value::as_bool).unwrap_or(false);
+        let token = args::activation_token(args)?;
         let asked = match args.get("rev").and_then(Value::as_i64) {
             Some(rev) => Asked::Rev(rev),
             None => Asked::Generation(
@@ -611,7 +612,7 @@ impl Runner {
         if let Some(app_id) = row.app_used {
             self.record_use(app_id);
         }
-        act_runner::run_act(&self.ctx, &act);
+        act_runner::run_act(&self.ctx, &act, token.as_deref());
         Ok(json!({"close": true, "do": act.wire()}))
     }
 }

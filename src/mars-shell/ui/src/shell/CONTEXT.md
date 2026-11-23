@@ -61,6 +61,23 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
   The manager global may arrive after a surface: a layer asks for its object on its first frame
   with a BlurArea. `BackgroundEffect` is the one place for this, used by both surfaces.
 
+## Launch tokens (Launch, xdg-activation-v1)
+
+- Every core call that starts or hands something to an app goes through `Launch.call` (same
+  arguments as `Core.call`): `spawn.*`, `handlers.open`, `notify.invoke`, `launcher.activate`,
+  `calendar.join`, `wifi.signin`, `link.reveal`. It asks Hyprland for an xdg-activation token
+  with the last input serial and seat (the click or key that led here) and the surface that
+  input went to, then sends the call with `token`. Core gives it to the app as
+  `XDG_ACTIVATION_TOKEN`, so a running app taking the hand-off (Zen opening a link, VS Code)
+  comes forward with focus instead of only turning urgent.
+- Our own binding, not Qt's `requestXdgActivationToken`: that one works per window kind
+  (LayerShellQt's and Qt's xdg-shell each have their own), and when the global is missing it
+  answers nothing. Ours is one path for every surface and sends `set_app_id` never: no ui path
+  knows the desktop id before core resolves it, and Hyprland 0.57.2 stores it unread.
+- Hyprland answers `done` inside the commit, so a token costs one roundtrip; after 100 ms the
+  call goes without one. Without the global it goes at once. A token from an old serial is
+  "urgent-only" in Hyprland, never refused.
+
 ## Frame pacing (FramePacer, P3b2)
 
 - Qt's threaded loop asks for its next frame right after the previous sync, while the render

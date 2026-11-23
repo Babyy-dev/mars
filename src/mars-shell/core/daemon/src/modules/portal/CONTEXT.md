@@ -33,7 +33,7 @@ side by side (both fail with `spawn = false` on the interface).
 - `modal` and `parent_window` are ignored: the picker is a window centred on the focused output.
 - The pick's `pick` field is the handle path: `files.pick_cancel {pick}` names it on `Close`.
 - `app`: `{id}`, xdg-desktop-portal's `app_id` (1.22 fills it for host apps from the systemd
-  scope that uwsm-app makes), left out when empty; `files` names it (INTERFACE 3.1l).
+  scope core's spawn makes, as uwsm-app's did), left out when empty; `files` names it (INTERFACE 3.1l).
 - The args and answer are `util::file_chooser::PickArgs` / `PickAnswer`, the one shape every
   caller of `files.pick` sends.
 - Results: `uris` (`file_uri::uri_of_path` of each path), `current_filter` the chosen filter as

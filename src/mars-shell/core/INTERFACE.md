@@ -61,6 +61,8 @@ are marked where they are in the text.
 
 - 3.0: `spawn` is a module of its own (`--allow spawn` lifts observe mode for it alone); `spawn.cmd` takes
   `app?: b` (through uwsm-app, as the Python's launch(app=True)) and `token?`; `terminal` implies `app`.
+  2026-11-23: core starts apps in their own scope itself; uwsm-app is no longer on its launch path
+  (see "As built (core small items)").
 - 3.9: `audio` had `settings: b` (Sound Settings…: pavucontrol); gone 2026-11-17, the panel does its work.
 - 3.22: `emoji.table` rows have `mix: b` (the ⌃K hint); `emoji.mixes/GLYPH` rows are `{id, partner, name,
   path?}`; `emoji.place {width, height, typed?}` -> `{monitor, x, y, origin: [x, y]}` (read-only, so a dev
@@ -194,6 +196,27 @@ are marked where they are in the text.
   a device scan hit its limit; prompt rows carry `order` and `hidden`; `save_many` paths are
   joined by core; start folder order is `file`, remembered, `folder`, Downloads/Documents, Home;
   `choices` answer as `[[id, value]]`; place `glyph` is a word.
+
+### Changes after building (2026-11-23, GLib launches)
+
+- 3.0: new command `spawn.adopt {pid, desktop_file}` (see 3.0 "As built").
+
+### Changes after building (2026-11-23, handlers)
+
+- 3.1o is new. `spawn.app` takes `files: [absolute path]`, appended after the id.
+
+### Changes after building (2026-11-23, drives)
+
+- 3.1p differs from the explorer spec: internal drives' `HintSystem` doesn't hide them (UDisks2
+  sets it on every non-removable drive); system partitions are told by mount point and
+  partition type. Eject also locks unlocked LUKS partitions before power-off. `needs_login`
+  carries `{asks, again}`. Glyphs `card` and `disc` are new words.
+
+### Changes after building (2026-11-22, the Devices panel redesign)
+
+- 3.1k: `link.devices` lists paired devices out of reach after the linked ones; each device has
+  `reachable`, `seen`, `temperature`, `hot`, `pointer` and `blocked`; the top-level
+  `pointer_sharing` is gone; `link.pointer` takes `{key, on}`.
 
 ### Changes after building (2026-11-21, a device as a display)
 
@@ -633,7 +656,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   loop thread), the dev profile switch, `$XDG_RUNTIME_DIR/mars-core.pid`.
 - Shared services used by modules (not topics): `apps` (desktop entries index, display names, icon
   candidates, `by_class`; inotify on the application dirs instead of `Gio.AppInfoMonitor`),
-  `spawn` (launch through `uwsm-app --` in its own scope with `LD_PRELOAD`/`PYTHONPATH` removed;
+  `spawn` (launch in its own systemd scope with `LD_PRELOAD`/`PYTHONPATH` removed;
   `$TERMINAL` default `ghostty`; `XDG_ACTIVATION_TOKEN` when the ui gave one), `http` (ureq with
   User-Agent, timeout, 8 MB cap, replay dir for tests), `files` (atomic write via tmp+rename with a
   mode, `flock`), `bus` (session and system connections).
@@ -642,24 +665,51 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   restarts: i, error: s?}`. List `prompts` (2.9). State `ui.prefs {key: value}`.
 - Commands: `core.ping`, `ui.shown {surfaces}`, `ui.pref.set {key, value}`, `prompt.answer {id,
   text?, ok?}`, `prompt.cancel {id}`, `spawn.app {desktop_id, action?, token?}`,
-  `spawn.open {uri, token?}` (xdg-open), `spawn.cmd {argv: [s], terminal?: b, cwd?: path}`.
+  `spawn.open {uri, token?}` (its default app), `spawn.cmd {argv: [s], terminal?: b, cwd?: path}`.
   The ui never forks.
   **As built (core small items):** the spawn commands are a module `spawn` of their own (so `--allow
   spawn` lifts observe mode for them alone; in observe mode every one answers `denied` before its
-  arguments are looked at). `spawn.cmd {argv, app?: b, terminal?: b, cwd?: path, token?: s}`: `app`
-  runs it as `uwsm-app -- ARGV` when uwsm-app is on PATH (today's launch(app=True)), else as it is;
+  arguments are looked at). `spawn.cmd {argv, app?: b, slice?: s, terminal?: b, cwd?: path, token?: s}`: `app`
+  runs ARGV in a new scope `app-DESKTOP-PROGRAM-HEX8.scope` (today's launch(app=True), which went
+  through uwsm-app; `slice` puts it in that slice, a name ending `.slice`, instead of app-graphical), else as it is;
   `terminal` runs `$TERMINAL` (default `ghostty`) `-e ARGV` as an app (every terminal launch today is
   one), and with an empty argv just the terminal. `folder` (only with `terminal`, absolute) puts
   `--working-directory=FOLDER` after the terminal's name (the launcher's project in a terminal,
-  projects.py terminal_in: `{argv: [], terminal: true, folder: PATH}`). `spawn.open {uri, token?}` = `xdg-open URI` as an app.
-  `spawn.app {desktop_id, action?, token?}` = `uwsm-app -- ID[:ACTION]` (launcher/apps.py; a
-  Terminal=true entry is the launcher's to turn into `spawn.cmd {terminal}`, it parses the Exec line).
+  projects.py terminal_in: `{argv: [], terminal: true, folder: PATH}`). `spawn.open {uri, token?}`
+  (2026-11-23) opens URI in its default app, found as `handlers` finds it (3.1o): an absolute path
+  or a local `file://` URI by the file's type (`inode/directory` for a folder), any other
+  `SCHEME:` URI by `x-scheme-handler/SCHEME` (scheme lowercased). That app starts exactly as
+  `spawn.app {desktop_id, files: [PATH or URI]}` would (scope named after the entry, launch
+  placeholder). A path that doesn't exist is `not_found`. With no default app (or a relative path,
+  or text that is no URI) `xdg-open URI` runs as an app, as before, found on PATH past
+  `~/.local/share/mars/shims` (no xdg-open there is `failed`), because the shim there asks this
+  command. The `xdg-open` shim
+  (mars/.local/share/mars/shims, first on every app's PATH) sends `spawn.open` for one link or path
+  (relative paths made absolute, `XDG_ACTIVATION_TOKEN` as `token`) and runs the xdg-open past
+  its own folder when the core is down, answers `not_found`, or the arguments aren't one link or
+  path; a core refusal other than `not_found` is exit 4 with the reason, as xdg-open's "action
+  failed".
+  `spawn.app {desktop_id, action?, files?, token?}` runs the entry's (or the action's) Exec line
+  with its field codes expanded (one start per file for `%f`/`%u`), inside `$TERMINAL -e` for a
+  Terminal=true entry, in its `Path`, in a scope `app-DESKTOP-ID-HEX8.scope` described as
+  "Name - GenericName" with `SourcePath` the entry file, as `uwsm-app -- ID[:ACTION] FILE...` did.
+  `not_found` for no such entry or action; `failed` for an Exec line that can't take the files.
+  Every scope is in `app-graphical.slice`, made over D-Bus (StartTransientUnit) while the program
+  is held before exec, so it never runs outside it; a refused scope is `failed` and nothing runs.
   Every start: setsid, stdio on /dev/null, cwd `cwd` or $HOME, no `LD_PRELOAD`/`PYTHONPATH`, no
   inherited `XDG_ACTIVATION_TOKEN`/`DESKTOP_STARTUP_ID` (the ui's `token` becomes
   `XDG_ACTIVATION_TOKEN`), a dev/test core's scratch XDG_STATE_HOME/XDG_CACHE_HOME given back as the
   user's; no parent-death signal; reaped by core. Reply `{}` once exec'd; a program that isn't there
-  is `failed` "NAME: No such file or directory". Not `systemd-run`: today's Python doesn't use it to
-  launch either (uwsm-app makes the scope).
+  is `failed` "NAME: No such file or directory". `mars-app` (mars/bin) is the same launch from a
+  key binding or a script.
+  `spawn.adopt {pid, desktop_file: absolute path}` (2026-11-23) moves a running process that is
+  about to exec an app into a new scope named after the installed entry whose file is
+  `desktop_file` (the same unit, slice, description and `SourcePath` `spawn.app` gives it) and
+  starts a launch for it (3.1t), as if core had started it. Core never runs, signals or reaps
+  that process. `not_found` when no installed entry has that file; `failed` when the process is
+  gone or the scope is refused. Reply `{}` once the scope's job is done. `mars-gio-launch`
+  (src/mars-gio-launch, `GIO_LAUNCH_DESKTOP` for the session) sends it for every app GLib starts,
+  with its own pid, then execs GLib's own helper.
 - Events (`ui` channel, active ui only): `ui.toggle|ui.open|ui.close {panel, args: [s]}`,
   `ui.send {panel, args}`.
 - Covers: host.md 3 (front door), 4.2 (marks), 2.1 (watchdog), system.md 6 "host / shared".
@@ -772,7 +822,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   written), acting, timeout 60 s. `playing` "Close the game first" while a Steam game runs;
   `unavailable` without Steam; `busy` while one already runs. A running Steam is closed
   (`steam -shutdown`, waited for up to 30 s, else `steam_busy` and nothing changed) and started
-  again afterwards (`uwsm-app -- steam -silent`, or `steam -silent`). On: options with the word
+  again afterwards (`steam -silent` in an app scope of its own). On: options with the word
   `mars-game` stay; else `mars-game ` goes before the first `%command%`; empty options become
   `mars-game %command%`; other options follow it (`mars-game %command% OLD`); a game with no
   block gets one. Off: `mars-game %command%` becomes `%command%`, and options that are then
@@ -1204,6 +1254,46 @@ topic. Answered with `prompt.answer {id, paths, filter?, choices?, folder, width
 {id, folder?, width?, height?}`. Core checks an answer before ending the pick: open paths
 exist and match; a save name has no `problem` and its folder is writable; otherwise
 `bad_request` and the row stays. One pick shows at a time; later ones wait in the list.
+
+**Events**: none.
+
+### 3.1t `launch` (2026-11-23)
+
+The apps that were started from a desktop entry and have no window yet, for the launch
+placeholder. Nothing runs while the list is empty.
+
+- List `launch`: empty when idle. Row `{id, desktop_id, name, started_at_ms, pid, mars,
+  class_hint, icon_path, phase}`:
+  - `id`: the launch's token (16 hex digits), the one the plugin is told and answers with.
+  - `name`: the entry's `Name`. `started_at_ms`: Unix time. `pid`: the started process.
+  - `mars`: our own window (desktop id or `StartupWMClass` under `dev.marsian.`, or a program
+    named `mars-*`); it never reaches `starting`.
+  - `class_hint`: `StartupWMClass`, else the desktop id without `.desktop`, lowercased.
+  - `icon_path`: an absolute PNG (about 128 px) or SVG file, else null.
+  - `phase`: `waiting`, then `starting` after 3 s (not `mars`), `gave_up` at 12 s, and the row
+    goes 1.6 s after that.
+- No row appears when a window of the app is open already (a class from the entry's
+  `window_classes` matches a mapped client) or when the entry is unknown.
+- A row ends (is removed) when a window of the app opens, when `hyprskeleton>>claimed,TOKEN,ADDR`
+  arrives, or when the process has exited and no window came within 2 s (that one goes to
+  `gave_up` first); at the exit itself a window already there ends it at once.
+- `hyprskeleton>>cancelled,TOKEN` (the user closed the card with the close-window binding while
+  it held focus) ends the row and stops the app: its scope is stopped (systemd `StopUnit`, mode
+  `replace`), which ends every process in it, children included. Not stopped when a mapped
+  window's process is in that scope; a scope already gone (the app handed off and exited) is
+  just forgotten.
+- Commands `launch.started`, `launch.exited`, `launch.window_opened`, `launch.claimed`,
+  `launch.slot_released`, `launch.cancelled` are internal (core's own modules tell them; a
+  client's call is `unknown`). `spawn` starts a launch for every `spawn.app`, `handlers.open`
+  and `spawn.open` that found a default app, with the scope it made; `hypr` passes on
+  `openwindow` and the `hyprskeleton>>claimed`, `released` and `cancelled` lines.
+- Apps other launchers start (2026-11-23): a new `.scope` unit in the user manager named as the
+  XDG app-unit convention names one, `app-[LAUNCHER-]ID-RANDOM.scope` or
+  `app-[LAUNCHER-]ID@RANDOM.scope` (ID systemd-escaped, RANDOM letters and digits), whose ID is
+  an installed desktop entry, starts a launch too once its start job is done: the scope's first
+  process is its pid, the scope its unit (so a cancel stops it). Scopes core made itself
+  (`spawn`, the settings and explorer windows) are skipped. Not followed by a dev core in
+  observe mode.
 
 **Events**: none.
 
@@ -1688,7 +1778,8 @@ exist and match; a save name has no `problem` and its folder is writable; otherw
   results then come again with `keep: true`). `launcher.results {gen, rev, pending, keep, armed:
   [row id], rows}`: `rev` goes up whenever the rows change. `launcher.things` -> `{things: [{title,
   kind, sub, glyph, key, verbs, stated, weight, level, takes_level, confirm, act}]}` (reads).
-  `launcher.activate {gen, row, alt?: b, rev?: i}` (`denied` in observe mode, before anything):
+  `launcher.activate {gen, row, alt?: b, rev?: i, token?}` (`denied` in observe mode, before anything):
+  `token` goes on to the row's `spawn.*` steps;
   the row is looked up in the results of `rev` (else the newest of `gen`; gone: `not_found`).
   **A confirm row (Restart, Shut down, Log out, Hibernate, a timer's cancel) is armed by the first
   activate: reply `{close: false, armed: true, title: CONFIRM}` and its id in `armed`; a second
@@ -1749,7 +1840,7 @@ exist and match; a save name has no `problem` and its folder is writable; otherw
   a focused surface) and passed as `url`.
 - Covers calendar.md events.py and timers in the agenda.
 - **As built (acting, 2026-11-16):** `calendar.add {url}`, `calendar.remove {id}` and
-  `calendar.join {id}` act (`--allow calendar`); add's errors come back as code `failed` with
+  `calendar.join {id, token?}` act (`--allow calendar`); add's errors come back as code `failed` with
   the panel's words; join opens the gathered event's own link (the ui's `link` is ignored) as
   `spawn.open` does. `calendar.refresh` downloads every calendar now (code `failed` only when all fail); while
   `calendar` is in `ui.shown` the same download runs on showing and every 10 min, only on a
@@ -2160,7 +2251,7 @@ LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for 
 | 5 mars-inbox, mars-dictate, mars-lockcanvas, mars-overview, mars-lens, mars-caret, mars-press | see above and 6 |
 | 6 bar rows | `hypr`, `wifi`, `bluetooth`, `vpn`, `power`, `audio`, `media`, `session`, `gesture`, `claude`, `inbox`, `record`; clicks are ui |
 | 6 launcher, session, power, osd, sound, media, notifications, polkit, wifi, bluetooth, vpn, clipboard, emoji, calendar, claude, dictate, inbox, setup | the module of the same name (3.4-3.25) |
-| 6 host/shared: colours, Hyprland sockets, watchdog, `login1.SetBrightness`, `uwsm-app` | `theme`, `hypr`, `core`, `display`, `core.spawn` |
+| 6 host/shared: colours, Hyprland sockets, watchdog, `login1.SetBrightness`, app scopes | `theme`, `hypr`, `core`, `display`, `core.spawn` |
 | 7 lock screen: canvas server | retired; the locker subscribes to `media.*`, `claude.summary`, `theme` |
 | 7 claude-busy label | `claude.summary.busy_text` (file kept for `mars-idle-sleep`) |
 | 8 packaging | section 8 and the switch-over notes |

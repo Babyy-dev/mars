@@ -24,6 +24,12 @@ pub(super) fn optional_text<'a>(args: &'a Value, key: &str) -> Result<Option<&'a
     }
 }
 
+pub(super) fn activation_token(args: &Value) -> Result<Option<String>, CmdError> {
+    Ok(optional_text(args, "token")?
+        .filter(|token| !token.is_empty())
+        .map(String::from))
+}
+
 #[must_use]
 pub(super) fn lenient_text<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
@@ -48,6 +54,17 @@ mod tests {
         let args = json!({"a": "  x ", "b": "  "});
         assert_eq!(filled_text(&args, "a").unwrap(), "x");
         assert!(filled_text(&args, "b").is_err());
+    }
+
+    #[test]
+    fn an_empty_activation_token_is_no_token() {
+        assert_eq!(
+            activation_token(&json!({"token": "t"})).unwrap(),
+            Some("t".into())
+        );
+        assert_eq!(activation_token(&json!({"token": ""})).unwrap(), None);
+        assert_eq!(activation_token(&json!({})).unwrap(), None);
+        assert!(activation_token(&json!({"token": 1})).is_err());
     }
 
     #[test]

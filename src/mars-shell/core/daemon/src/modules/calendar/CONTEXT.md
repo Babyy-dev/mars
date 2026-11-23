@@ -46,7 +46,7 @@ As events.py's add() and remove() and the panel's join(); `denied` on an observi
 - `calendar.remove {id}` (the cache name, as in `calendar.list`): the file written again
   without it, its cache deleted. The ui's arm-then-confirm stays in the ui.
 - `calendar.join {id}` (an agenda row's id): the event's own link, found in what was gathered
-  (the ui's `link` is not trusted), opened as `spawn.open` does (`uwsm-app -- xdg-open`).
+  (the ui's `link` is not trusted), opened as `spawn.open` does (its default app, in an app scope).
 - The watched folders bring the new list and events, as the panel's reread() did.
 
 - Refresh (as events.py's REFRESH_S and the panel's gather()): while `calendar` is in

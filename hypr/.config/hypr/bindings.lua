@@ -10,7 +10,7 @@ hl.bind("SUPER + RETURN", hl.dsp.exec_cmd(terminal), { description = "Terminal",
 hl.bind("SUPER + F", hl.dsp.exec_cmd(fileManager), { description = "File manager", demo = "open-files" })
 hl.bind("SUPER + B", hl.dsp.exec_cmd(browser), { description = "Web browser", demo = "open-browser" })
 hl.bind("SUPER + C", hl.dsp.exec_cmd("mars-shell open messages"), { description = "Inbox", demo = "open-chat" })
-hl.bind("SUPER + X", hl.dsp.exec_cmd("uwsm-app -- bitwarden-desktop"), { description = "Bitwarden", demo = "open-vault" })
+hl.bind("SUPER + X", hl.dsp.exec_cmd("mars-app bitwarden"), { description = "Bitwarden", demo = "open-vault" })
 
 -- hl.bind("SUPER + M", hl.dsp.exec_cmd(music), { description = "Music player" })
 -- hl.bind("SUPER + N", hl.dsp.exec_cmd(terminal .. " -e nvim"), { description = "Neovim" })

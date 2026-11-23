@@ -168,8 +168,12 @@ Starting programs for the ui, which never forks; a module of its own so `--allow
 observe mode for it alone. Every command acts: `denied` in observe mode before anything is
 looked up. As `shared/spawn.py`'s `launch()` starts them:
 
-- an app (`app: true`, `spawn.open`, `spawn.app`) goes through `uwsm-app --` when uwsm-app is on
-  PATH (its own systemd scope), else as it is;
+- an app (`app: true`, `spawn.open`, `spawn.app`) runs in a systemd scope of its own that core
+  makes (util/app_scope.rs; uwsm-app made it before, and the unit names are still uwsm's:
+  `app-<first XDG_CURRENT_DESKTOP>-<entry id or program>-<8 hex>.scope` in `app-graphical.slice`,
+  Description "Name - GenericName", SourcePath the entry file), because activity, focus and the
+  `app-.scope.d` drop-in read those names. No fallback: no user manager, or a refused scope, is
+  `failed` and nothing runs;
 - in a session of its own (setsid), stdio on /dev/null, reaped by core, no parent-death signal
   (it outlives core, which runs with KillMode=process);
 - without `LD_PRELOAD` and `PYTHONPATH` (host.main() takes them out), without a stale activation
@@ -180,14 +184,104 @@ looked up. As `shared/spawn.py`'s `launch()` starts them:
 - in `cwd` when given (absolute, a directory), else `$HOME`: what a user service has, and where
   today's host was started from.
 
-`spawn.cmd {argv, app?, terminal?, folder?, cwd?, token?}`: `terminal` runs `$TERMINAL`
+`spawn.cmd {argv, app?, slice?, terminal?, folder?, cwd?, token?}`: `terminal` runs `$TERMINAL`
 (default ghostty; set but empty stays empty and fails, as `os.environ.get` does) with `-e argv`
 as an app (every terminal launch of today's Python is one); an empty argv opens just the
-terminal; `folder` gives `--working-directory`. `spawn.open {uri}` is `xdg-open URI`.
-`spawn.app {desktop_id, action?}` is `uwsm-app -- ID[:ACTION]` (an entry with Terminal=true is
-the launcher's to turn into `spawn.cmd {terminal}`). Each answers once the program has been
+terminal; `folder` gives `--working-directory`. `slice` (with `app`) names the slice the scope goes in, a name ending `.slice` (autostart's feature daemons: `mars-app -s SLICE --`).
+`spawn.app {desktop_id, action?, files?}` runs the entry's Exec line expanded (util/exec_line.rs:
+field codes, one start per file for `%f`/`%u`; the entry's `Path` wins over `cwd`, as uwsm's did).
+A Terminal=true entry runs inside `$TERMINAL -e`, not inside the terminal's own entry Exec as uwsm
+did: ghostty's is `--gtk-single-instance=true`, which hands the command to the running ghostty,
+outside the new scope. The launcher still sends Terminal=true entries as `spawn.cmd {terminal}`.
+The environment is `child_env()`'s only: uwsm-app ran systemd-run in its caller's environment
+(it drops `DESKTOP_ENTRY_*` only from its own daemon's). Each answers once the program has been
 exec'd (a missing program is `failed` "NAME: No such file or directory", as `launch()`'s False),
-not when it ends.
+not when it ends. `mars-app` (mars/bin) asks for the same launch from key bindings and scripts.
+
+`spawn.open {uri}` (and `open_as_app`, calendar's and link's) asks `handlers::default_opening`
+for the URI's default app (handlers/uri_opener.rs: a file's type, or `x-scheme-handler/SCHEME`)
+and starts it as `spawn.app {files: [URI]}`, so a link or file gets the entry's scope and a
+launch placeholder. Only without a default it runs `xdg-open URI` as an app, the first one on
+PATH outside `~/.local/share/mars/shims` (`util::which_outside`, folders compared canonically):
+core's PATH starts with that folder, whose `xdg-open` sends `spawn.open` back here. The shim
+strips its own folder from PATH the same way before handing anything over (options, no core,
+`not_found`), so neither calls back into the other. Not an absolute `/usr/bin/xdg-open`: tests put
+a logging `xdg-open` first on PATH, and an absolute path would run the real one there.
+Tests that open a link must give the core empty data dirs (`XDG_DATA_DIRS`, `XDG_DATA_HOME`):
+with the user's, `https` resolves to the real browser's entry, which then really starts.
+
+`spawn.adopt {pid, desktop_file}` is for apps GLib starts (GTK apps opening links and files, the
+desktop portal's OpenURI, `gio open`). GLib 2.90 makes no scope of its own: it runs
+`$GIO_LAUNCH_DESKTOP ARGV...` (stock `/usr/lib/gio-launch-desktop`, which only sets
+`GIO_LAUNCHED_DESKTOP_FILE_PID`, points stdout/stderr at the journal, and execs ARGV) with
+`GIO_LAUNCHED_DESKTOP_FILE` set, and reports that helper's pid as the app's. So
+`src/mars-gio-launch` sends its own pid here and execs the stock helper after the answer: the
+pid, environment (activation token, display), passed fds and journal stream stay what GLib
+gave, and only the cgroup changes. Starting the argv from core instead would lose all of those
+and make GLib see its "app" exit at once. The entry is found by file, not id, because GLib
+passes only the path; no entry is `not_found` and the helper goes on unplaced. The process is
+followed by pidfd (it stays GLib's child). DBusActivatable entries never reach the helper:
+GLib calls `Activate`/`Open` on the bus and the app's D-Bus service starts it.
+
+## launch (launch/, INTERFACE 3.1t)
+
+Which started apps are still waiting for their first window. `spawn` tells it of every desktop
+entry it starts (`spawn.app`, `spawn.open` with a default app, and `handlers.open` through
+`start_app_with_files`) or adopts (`spawn.adopt`, GLib's launches) and when that process exits (`tell_started`); `hypr` tells it of
+`openwindow` and `hyprskeleton>>claimed` lines. Programs started without an entry (`spawn.cmd`,
+`spawn.open` falling back to xdg-open, terminal launches) are not tracked: there is no name, icon
+or class to show.
+
+- Other launchers (`launched_elsewhere.rs`): core subscribes to the user manager's signals
+  (`Subscribe`; systemd sends `UnitNew` only to subscribers) and reads `UnitNew`, `JobRemoved`
+  and `UnitRemoved` in one ordered stream. A new `.scope` named by the XDG app-unit convention
+  (`app_scope::desktop_id_of_unit`: `app-[LAUNCHER-]ID(-|@)RANDOM.scope`, the ID escaped, so
+  exactly one or two dash-separated parts before RANDOM; the same split xdg-desktop-portal uses
+  to find an app id) waits for its start job; when that is `done` and the entry is installed,
+  the scope's first process (`GetUnitProcesses`) is followed through a pidfd for its exit.
+  Units core starts itself are noted before `StartTransientUnit` (user_manager.rs
+  `UNITS_MADE_HERE`, taken out by their `UnitNew`), so spawn's own launches never count twice.
+  Seen on this machine: ghostty's `app-ghostty-transient-PID.scope` per terminal (entry
+  `transient` doesn't exist, ignored), VS Code's nested `app-ID-PID-work-PID.scope` (too many
+  parts), flatpak's `app-flatpak-ID-PID.scope` follows the convention. GLib 2.90 makes no scope
+  at all (libgio has no StartTransientUnit): an app a GTK app or the portal's OpenURI starts stays
+  in the caller's or xdg-desktop-portal.service's cgroup and is not seen here.
+- A dev core in observe mode doesn't follow other launchers: it would reserve cards on the live
+  plugin.
+
+- A window matches by class: the lowercased `StartupWMClass`, id, id's last dotted part and
+  exec basename (also without `-bin`), as `Entry::window_classes` lists them; both `class` and
+  `initialClass` of a mapped client count.
+- The started process is the app's own (core holds it before exec until its scope exists), so
+  its exit is the app's. A single-instance app that hands over to a running copy exits at once (Zen, Ghostty
+  with `--gtk-single-instance`); that case never gets a row, because a window of it is open.
+  A wrapper that forks and exits would give up after the 2 s grace while the real app is still
+  loading.
+- The mars-hyprskeleton plugin (`skeleton.rs`): `started()` sends one eval per launch that is
+  not `mars` (`hl.plugin.mars_hyprskeleton` checked inside it, `reserve` then `claim_next` with
+  the classes as an anchored, case-blind regex: plain `(?i)` does not exist in ECMAScript).
+  Success is the answer `ok`; the Lua `error()`s on a missing plugin or a refusal, and then the
+  row is never reserved, so no caption or release follows. `Board` returns `Effect`s (caption on
+  a phase change, release on removal) and the loop sends them; a claimed row sends nothing (the
+  plugin consumed the slot). The eval answer `ok` for success is assumed from `windows.rs`'s
+  `dofile` and not yet seen against the real plugin. Names are used as the entry gives them.
+- Cancel (`cancelling.rs`): the plugin sends `released` then `cancelled` for a card closed with
+  the close-window binding, so the slot is already free when the cancel comes; a release is
+  sent only if the row still holds one. `spawn` names the scope before starting the app and
+  passes its unit with `launch.started`, so the scope stopped is the one this launch made.
+  Every mapped client's pid is checked first (`/proc/PID/cgroup`, a path component equal to the
+  unit): a window there means the scope is not only this launch's, and nothing is stopped. When
+  the clients can't be read, nothing is stopped either. `NoSuchUnit` (the scope was collected
+  after an app handed off and exited) is the normal quiet case.
+- `icon_path` repeats the ui's lookup (`ui/src/design/icons.cpp`: the GTK icon theme from
+  gtk-4.0/settings.ini, its `Inherits`, hicolor, then pixmaps) so the plugin can load a file;
+  change one and change the other.
+  Per theme folder the file comes from GTK's `icon-theme.cache` (`launch/theme_cache.rs`, read
+  once and kept until the cache's mtime or size changes; checked by two stats per lookup, no
+  watcher) when the cache is not older than the theme folder, else from walking the folders.
+  Both feed the same `best_of`, so the choice is identical; only size/context folders two deep
+  count in either path. Cache flags: svg = 2, png = 4 (xpm = 1). Icons are the only lookup in
+  core that reads the cache; `launch/icon_file.rs` is the one resolver.
 
 ## lens (lens/, its own CONTEXT.md)
 

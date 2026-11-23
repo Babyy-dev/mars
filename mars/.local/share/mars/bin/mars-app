@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# learn: Everyday: Start an app in a systemd scope of its own, as the launcher does
+#   mars-app ID[.desktop][:ACTION] [FILE...]   an installed app (its desktop entry), an action of
+#                                              it, opening files
+#   mars-app [-s SLICE] -- COMMAND ARGS...     any command, as an app, in SLICE (default
+#                                              app-graphical.slice; a name ending .slice)
+# mars-core starts it (spawn.app / spawn.cmd), so it is tracked, gets its scope
+# (app-Hyprland-ID-RANDOM.scope in app-graphical.slice) and focus boost like any launch. With
+# no mars-core running it falls back to systemd-run, so starting apps never needs the shell.
+# An XDG_ACTIVATION_TOKEN it was started with goes on to the app, so the app may take focus.
+set -u
+
+slice=app-graphical.slice
+custom_slice=
+terminal=${TERMINAL:-ghostty}
+token=${XDG_ACTIVATION_TOKEN:-}
+
+usage() {
+  echo "usage: mars-app ID[.desktop][:ACTION] [FILE...] | mars-app [-s SLICE] -- COMMAND ARGS..." >&2
+  exit 2
+}
+
+failed() {
+  echo "mars-app: $1" >&2
+  if [ ! -t 2 ] && command -v notify-send >/dev/null; then
+    notify-send -a mars-app -u critical "Couldn't start it" "$1"
+  fi
+  exit 1
+}
+
+absolute() {
+  case $1 in
+    /*) printf '%s\n' "$1" ;;
+    *) printf '%s/%s\n' "$PWD" "$1" ;;
+  esac
+}
+
+ask_core() {
+  local answer status
+  answer=$(mars-core-ctl call "$1" "$2" 2>&1 >/dev/null)
+  status=$?
+  [ $status -eq 0 ] && exit 0
+  [ $status -eq 3 ] || [ $status -eq 127 ] && return 0
+  failed "${answer#mars-core-ctl: }"
+}
+
+unit_for() {
+  local desktop=${XDG_CURRENT_DESKTOP:-mars}
+  local random
+  random=$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')
+  printf 'app-%s-%s-%s.scope' "$(systemd-escape -- "${desktop%%:*}")" "$(systemd-escape -- "$1")" "$random"
+}
+
+in_scope() {
+  local app=$1 description=$2 source=$3 folder=$4
+  shift 4
+  local properties=(--description="$description")
+  [ -n "$source" ] && properties+=(--property=SourcePath="$source")
+  if [ -n "$folder" ]; then properties+=(--working-directory="$folder"); else properties+=(--same-dir); fi
+  exec systemd-run --user --scope --quiet --collect --slice="$slice" \
+    --unit="$(unit_for "$app")" "${properties[@]}" -- "$@"
+}
+
+entry_file() {
+  local dir
+  local IFS=:
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share}; do
+    [ -f "$dir/applications/$1" ] && { printf '%s\n' "$dir/applications/$1"; return; }
+  done
+  return 1
+}
+
+entry_launch() {
+  python3 -I - "$@" <<'PY'
+import shlex, sys, urllib.parse
+from configparser import ConfigParser
+
+path, action, *files = sys.argv[1:]
+entry = ConfigParser(interpolation=None, strict=False)
+entry.optionxform = str
+entry.read(path, encoding="utf-8")
+main = entry["Desktop Entry"]
+group = entry[f"Desktop Action {action}"] if action else main
+name, generic = main.get("Name", ""), main.get("GenericName", "")
+argv = []
+for word in shlex.split(group["Exec"].replace("\\\\", "\\")):
+    if word in ("%f", "%F"):
+        argv += files
+    elif word in ("%u", "%U"):
+        argv += [f if "://" in f else "file://" + urllib.parse.quote(f) for f in files]
+    elif word == "%i":
+        argv += ["--icon", main["Icon"]] if main.get("Icon") else []
+    elif word.startswith("%") and len(word) == 2 and word != "%%":
+        argv += {"%c": [name], "%k": [path]}.get(word, [])
+    else:
+        argv.append(word.replace("%%", "%"))
+description = f"{name} - {generic}" if generic and generic != name else name
+terminal = "1" if main.get("Terminal") == "true" else ""
+sys.stdout.write("\0".join([description, main.get("Path", ""), terminal, *argv]) + "\0")
+PY
+}
+
+[ $# -ge 1 ] || usage
+
+if [ "$1" = -s ]; then
+  [ $# -ge 3 ] && [ "$3" = -- ] || usage
+  case $2 in
+    *.slice) ;;
+    *) failed "-s: a slice name ending .slice" ;;
+  esac
+  slice=$2
+  custom_slice=1
+  shift 2
+fi
+
+if [ "$1" = -- ]; then
+  shift
+  [ $# -ge 1 ] || usage
+  ask_core spawn.cmd "$(jq -cn --arg cwd "$PWD" --arg slice "${custom_slice:+$slice}" --arg token "$token" \
+    '{argv: $ARGS.positional, app: true, cwd: $cwd, token: $token} + (if $slice == "" then {} else {slice: $slice} end)' \
+    --args -- "$@")"
+  in_scope "$(basename -- "$1")" "$(basename -- "$1")" "" "" "$@"
+fi
+
+id=${1%%:*}
+action=
+[ "$id" != "$1" ] && action=${1#*:}
+id=${id%.desktop}.desktop
+shift
+files=()
+for file in "$@"; do files+=("$(absolute "$file")"); done
+
+ask_core spawn.app "$(jq -cn --arg id "$id" --arg action "$action" --arg cwd "$PWD" --arg token "$token" \
+  '{desktop_id: $id, files: $ARGS.positional, cwd: $cwd, token: $token} + (if $action == "" then {} else {action: $action} end)' \
+  --args -- "${files[@]}")"
+
+source=$(entry_file "$id") || failed "no app $id"
+mapfile -d '' launch < <(entry_launch "$source" "$action" "${files[@]}")
+[ ${#launch[@]} -ge 4 ] || failed "$id: no Exec line to start"
+description=${launch[0]} folder=${launch[1]} in_terminal=${launch[2]}
+argv=("${launch[@]:3}")
+[ -n "$in_terminal" ] && argv=("$terminal" -e "${argv[@]}")
+in_scope "${id%.desktop}" "$description" "$source" "$folder" "${argv[@]}"

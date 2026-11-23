@@ -84,7 +84,7 @@ Popover {
 
     function reply(what: string): var { return Core.logged(`calendar: ${what}`) }
     function join(item: var): void {
-        Core.call("calendar.join", { id: item.id, link: item.link }, reply("join"))
+        Launch.call("calendar.join", { id: item.id, link: item.link }, reply("join"))
         close()
     }
     function cancelTimer(item: Item, id: string, title: string): void {
@@ -128,7 +128,7 @@ Popover {
             listPage.adder.text = clipboardLink()
     }
     function getLink(): void {
-        Core.call("spawn.cmd", { argv: ["xdg-open", googleSettings], app: true }, reply("google"))
+        Launch.call("spawn.cmd", { argv: ["xdg-open", googleSettings], app: true }, reply("google"))
         awaitingLink = true
         close()
     }

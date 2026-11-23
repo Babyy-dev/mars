@@ -1,15 +1,27 @@
 use std::env;
 use std::io;
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::handlers;
+use super::handlers::AppOpening;
+use super::launch;
 use crate::args;
+use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options;
 use crate::util;
+use crate::util::Spawned;
+use crate::util::app_scope;
+use crate::util::app_scope::{APP_SLICE, AppScope, AppStartError};
+use crate::util::desktop;
+use crate::util::desktop::{AppIndex, Entry, StartError};
+use crate::util::user_manager::UserManager;
 use crate::util::xdg;
 
 pub(super) struct Spawn;
@@ -29,14 +41,81 @@ impl Module for Spawn {
     }
 }
 
+const TERMINAL: &str = "ghostty";
+const TERMINAL_RUNS: &str = "-e";
+const DESKTOP_ENTRY_SUFFIX: &str = ".desktop";
+const NO_DESKTOP: &str = "mars";
+const XDG_OPEN: &str = "xdg-open";
+const SHIMS: &str = ".local/share/mars/shims";
+
 #[derive(Debug, Clone, PartialEq)]
-struct Launch {
-    pub argv: Vec<String>,
-    pub cwd: Option<PathBuf>,
-    pub token: Option<String>,
+enum Asked {
+    Start(Request),
+    Open { uri: String, token: Option<String> },
+    Adopt(Adoption),
 }
 
-const TERMINAL: &str = "ghostty";
+#[derive(Debug, Clone, PartialEq)]
+struct Adoption {
+    pid: u32,
+    desktop_file: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Program {
+    Command {
+        argv: Vec<String>,
+        started: Started,
+    },
+    Entry {
+        id: String,
+        action: Option<String>,
+        files: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Started {
+    InScope { slice: String },
+    AsItIs,
+}
+
+impl Started {
+    fn as_app() -> Started {
+        Started::InScope {
+            slice: APP_SLICE.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Request {
+    program: Program,
+    cwd: Option<PathBuf>,
+    token: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ScopeFor {
+    app: String,
+    slice: String,
+    description: String,
+    source_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Launch {
+    argv: Vec<String>,
+    cwd: Option<PathBuf>,
+    token: Option<String>,
+    desktop_id: Option<String>,
+    scope: Option<ScopeFor>,
+}
+
+struct Running {
+    spawned: Spawned,
+    unit: Option<String>,
+}
 
 struct Args<'args>(&'args Value);
 
@@ -68,45 +147,64 @@ impl Args<'_> {
             .map(|item| item.as_str().map(String::from).ok_or_else(wrong))
             .collect()
     }
+
+    fn process_id(&self, key: &str) -> Result<u32, CmdError> {
+        self.0
+            .get(key)
+            .and_then(Value::as_u64)
+            .and_then(|pid| u32::try_from(pid).ok())
+            .filter(|&pid| pid > 0)
+            .ok_or_else(|| CmdError::bad_request(format!("{key}: a process id")))
+    }
+
+    fn absolute_path(&self, key: &str) -> Result<PathBuf, CmdError> {
+        self.non_empty_text(key)?
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or_else(|| CmdError::bad_request(format!("{key}: an absolute path")))
+    }
+
+    fn absolute_paths(&self, key: &str) -> Result<Vec<String>, CmdError> {
+        if matches!(self.0.get(key), None | Some(Value::Null)) {
+            return Ok(Vec::new());
+        }
+        let paths = self.strings(key)?;
+        if paths.iter().any(|path| !path.starts_with('/')) {
+            return Err(CmdError::bad_request(format!("{key}: absolute paths")));
+        }
+        Ok(paths)
+    }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Started {
-    AsApp,
-    AsItIs,
-}
-
-fn plan(
-    verb: &str,
-    args: &Value,
-    env: &dyn Fn(&str) -> Option<String>,
-    have: &dyn Fn(&str) -> bool,
-) -> Result<Launch, CmdError> {
+fn plan(verb: &str, args: &Value, env: &dyn Fn(&str) -> Option<String>) -> Result<Asked, CmdError> {
     let args = Args(args);
     let token = args.non_empty_text("token")?;
-    let (mut argv, started) = match verb {
-        "spawn.cmd" => command_argv(&args, env)?,
+    let program = match verb {
+        "spawn.cmd" => command_program(&args, env)?,
         "spawn.open" => {
             let uri = args
                 .non_empty_text("uri")?
                 .ok_or_else(|| CmdError::bad_request("uri: a string".into()))?;
-            (vec!["xdg-open".to_string(), uri], Started::AsApp)
+            return Ok(Asked::Open { uri, token });
+        }
+        "spawn.adopt" => {
+            return Ok(Asked::Adopt(Adoption {
+                pid: args.process_id("pid")?,
+                desktop_file: args.absolute_path("desktop_file")?,
+            }));
         }
         "spawn.app" => {
             let id = args
                 .non_empty_text("desktop_id")?
                 .ok_or_else(|| CmdError::bad_request("desktop_id: a string".into()))?;
-            let id = match args.non_empty_text("action")? {
-                Some(action) => format!("{id}:{action}"),
-                None => id,
-            };
-            (vec![id], Started::AsApp)
+            Program::Entry {
+                id,
+                action: args.non_empty_text("action")?,
+                files: args.absolute_paths("files")?,
+            }
         }
         other => return Err(CmdError::unknown(format!("no command {other}"))),
     };
-    if started == Started::AsApp && have("uwsm-app") {
-        argv.splice(0..0, ["uwsm-app".to_string(), "--".to_string()]);
-    }
     let cwd = match args.text("cwd")? {
         None => None,
         Some(cwd) => {
@@ -117,13 +215,17 @@ fn plan(
             Some(cwd)
         }
     };
-    Ok(Launch { argv, cwd, token })
+    Ok(Asked::Start(Request {
+        program,
+        cwd,
+        token,
+    }))
 }
 
-fn command_argv(
+fn command_program(
     args: &Args<'_>,
     env: &dyn Fn(&str) -> Option<String>,
-) -> Result<(Vec<String>, Started), CmdError> {
+) -> Result<Program, CmdError> {
     let argv = args.strings("argv")?;
     let terminal = args.flag("terminal")?;
     if argv.is_empty() && !terminal {
@@ -134,14 +236,23 @@ fn command_argv(
         if folder.is_some() {
             return Err(CmdError::bad_request("folder: only with terminal".into()));
         }
+        let slice = args.non_empty_text("slice")?;
         let started = if args.flag("app")? {
-            Started::AsApp
+            match slice {
+                Some(slice) if slice.strip_suffix(".slice").is_some() && !slice.contains('/') => {
+                    Started::InScope { slice }
+                }
+                Some(_) => return Err(CmdError::bad_request("slice: a name ending .slice".into())),
+                None => Started::as_app(),
+            }
+        } else if slice.is_some() {
+            return Err(CmdError::bad_request("slice: only with app".into()));
         } else {
             Started::AsItIs
         };
-        return Ok((argv, started));
+        return Ok(Program::Command { argv, started });
     }
-    let mut in_terminal = vec![env("TERMINAL").unwrap_or_else(|| TERMINAL.to_string())];
+    let mut in_terminal = vec![terminal_program(env)];
     if let Some(folder) = folder {
         if !folder.starts_with('/') {
             return Err(CmdError::bad_request("folder: an absolute path".into()));
@@ -149,10 +260,99 @@ fn command_argv(
         in_terminal.push(format!("--working-directory={folder}"));
     }
     if !argv.is_empty() {
-        in_terminal.push("-e".into());
+        in_terminal.push(TERMINAL_RUNS.into());
     }
     in_terminal.extend(argv);
-    Ok((in_terminal, Started::AsApp))
+    Ok(Program::Command {
+        argv: in_terminal,
+        started: Started::as_app(),
+    })
+}
+
+fn terminal_program(env: &dyn Fn(&str) -> Option<String>) -> String {
+    env("TERMINAL").unwrap_or_else(|| TERMINAL.to_string())
+}
+
+fn launches(
+    request: Request,
+    apps: &AppIndex,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<Launch>, CmdError> {
+    let Request {
+        program,
+        cwd,
+        token,
+    } = request;
+    let (id, action, files) = match program {
+        Program::Command { argv, started } => {
+            let scope = match started {
+                Started::AsItIs => None,
+                Started::InScope { slice } => Some(command_scope(&argv[0], slice)),
+            };
+            return Ok(vec![Launch {
+                argv,
+                cwd,
+                token,
+                desktop_id: None,
+                scope,
+            }]);
+        }
+        Program::Entry { id, action, files } => (id, action, files),
+    };
+    let entry = apps
+        .entry(&id)
+        .ok_or_else(|| CmdError::not_found(format!("no app {id}")))?;
+    let lines = entry
+        .command_lines(action.as_deref(), &files)
+        .map_err(|error| match error {
+            StartError::NoAction { .. } => CmdError::not_found(error.to_string()),
+            StartError::Exec { .. } => CmdError::new("failed", error.to_string()),
+        })?;
+    let scope = entry_scope(entry);
+    let cwd = entry.working_dir.clone().or(cwd);
+    Ok(lines
+        .into_iter()
+        .map(|line| Launch {
+            argv: if entry.terminal {
+                [terminal_program(env), TERMINAL_RUNS.to_string()]
+                    .into_iter()
+                    .chain(line)
+                    .collect()
+            } else {
+                line
+            },
+            cwd: cwd.clone(),
+            token: token.clone(),
+            desktop_id: Some(id.clone()),
+            scope: Some(scope.clone()),
+        })
+        .collect())
+}
+
+fn entry_scope(entry: &Entry) -> ScopeFor {
+    ScopeFor {
+        app: entry
+            .id
+            .strip_suffix(DESKTOP_ENTRY_SUFFIX)
+            .unwrap_or(&entry.id)
+            .to_string(),
+        slice: APP_SLICE.to_string(),
+        description: entry.description(),
+        source_path: Some(entry.file.clone()),
+    }
+}
+
+fn command_scope(program: &str, slice: String) -> ScopeFor {
+    let name = Path::new(program).file_name().map_or_else(
+        || program.to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    ScopeFor {
+        app: name.clone(),
+        slice,
+        description: name,
+        source_path: None,
+    }
 }
 
 fn handle(ctx: &Ctx, cmd: Cmd) {
@@ -165,49 +365,170 @@ fn handle(ctx: &Ctx, cmd: Cmd) {
     if let Err(error) = ctx.acting() {
         return cmd.reply.err(error);
     }
-    let planned = plan(
-        &cmd.verb,
-        &cmd.args,
-        &|name| env::var(name).ok(),
-        &|program| util::which(program).is_some(),
-    );
-    let launch = match planned {
-        Ok(launch) => launch,
+    let asked = match plan(&cmd.verb, &cmd.args, &|name| env::var(name).ok()) {
+        Ok(asked) => asked,
         Err(error) => return cmd.reply.err(error),
     };
-    if let Some(cwd) = &launch.cwd
+    let hub = ctx.hub.clone();
+    ctx.spawn(async move {
+        let started = match asked {
+            Asked::Start(request) => start_all(&hub, request).await,
+            Asked::Open { uri, token } => open(&hub, uri, token).await,
+            Asked::Adopt(adoption) => adopt(&hub, adoption).await,
+        };
+        cmd.reply.send(started.map(|()| json!({})));
+    });
+}
+
+async fn open(hub: &Hub, uri: String, token: Option<String>) -> Result<(), CmdError> {
+    let asked_uri = uri.clone();
+    let opening = tokio::task::spawn_blocking(move || handlers::default_opening(&asked_uri))
+        .await
+        .map_err(|error| CmdError::new("failed", error.to_string()))??;
+    let request = Request {
+        program: opening_program(uri, opening, real_xdg_open)?,
+        cwd: None,
+        token,
+    };
+    start_all(hub, request).await
+}
+
+fn real_xdg_open() -> Option<PathBuf> {
+    util::which_outside(XDG_OPEN, &xdg::home().join(SHIMS))
+}
+
+fn opening_program(
+    uri: String,
+    opening: Option<AppOpening>,
+    xdg_open: impl FnOnce() -> Option<PathBuf>,
+) -> Result<Program, CmdError> {
+    if let Some(AppOpening { app, argument }) = opening {
+        return Ok(Program::Entry {
+            id: app,
+            action: None,
+            files: vec![argument],
+        });
+    }
+    let xdg_open = xdg_open()
+        .ok_or_else(|| CmdError::new("failed", format!("{XDG_OPEN}: No such file or directory")))?;
+    Ok(Program::Command {
+        argv: vec![xdg_open.to_string_lossy().into_owned(), uri],
+        started: Started::as_app(),
+    })
+}
+
+async fn adopt(hub: &Hub, adoption: Adoption) -> Result<(), CmdError> {
+    let Adoption { pid, desktop_file } = adoption;
+    let apps = installed_apps().await?;
+    let entry = apps
+        .entries()
+        .iter()
+        .find(|entry| entry.file == desktop_file)
+        .ok_or_else(|| CmdError::not_found(format!("no app in {}", desktop_file.display())))?;
+    let exit = util::process_exit(pid)
+        .map_err(|error| CmdError::new("failed", format!("process {pid}: {}", io_text(&error))))?;
+    let app_scope = app_scope_of(&entry_scope(entry));
+    let manager = UserManager::shared()
+        .await
+        .map_err(|error| CmdError::new("failed", error.to_string()))?;
+    manager
+        .started_scope(&app_scope.unit, app_scope.properties(pid))
+        .await
+        .map_err(|error| CmdError::new("failed", error.to_string()))?;
+    log::info!("{} adopted process {pid} in {}", entry.id, app_scope.unit);
+    launch::tell_started(
+        hub,
+        entry.id.clone(),
+        pid,
+        Some(app_scope.unit),
+        async move {
+            let _exited = exit.readable().await;
+        },
+    );
+    Ok(())
+}
+
+async fn installed_apps() -> Result<Arc<AppIndex>, CmdError> {
+    tokio::task::spawn_blocking(desktop::installed_apps)
+        .await
+        .map_err(|error| CmdError::new("failed", error.to_string()))
+}
+
+async fn start_all(hub: &Hub, request: Request) -> Result<(), CmdError> {
+    let apps = if matches!(request.program, Program::Entry { .. }) {
+        installed_apps().await?
+    } else {
+        Arc::default()
+    };
+    let launches = launches(request, &apps, &|name| env::var(name).ok())?;
+    if let Some(cwd) = launches.iter().find_map(|launch| launch.cwd.as_ref())
         && !cwd.is_dir()
     {
-        return cmd.reply.err(CmdError::bad_request(format!(
+        return Err(CmdError::bad_request(format!(
             "cwd: {} isn't a folder",
             cwd.display()
         )));
     }
-    log::info!("starting {:?}", launch.argv);
-    cmd.reply.send(start(&launch).map(|()| json!({})));
+    for launch in &launches {
+        log::info!("starting {:?}", launch.argv);
+        let running = start(launch).await?;
+        announce(hub, launch, running);
+    }
+    Ok(())
 }
 
-pub(super) fn open_as_app(uri: &str) -> Result<(), CmdError> {
-    let launch = plan(
-        "spawn.open",
-        &json!({"uri": uri}),
-        &|name| env::var(name).ok(),
-        &|program| util::which(program).is_some(),
-    )?;
-    start(&launch)
+pub(super) async fn open_as_app(
+    hub: &Hub,
+    uri: &str,
+    token: Option<String>,
+) -> Result<(), CmdError> {
+    open(hub, uri.to_string(), token).await
 }
 
-pub(super) fn start_as_app(argv: &[&str]) -> Result<(), CmdError> {
-    let launch = plan(
-        "spawn.cmd",
-        &json!({"argv": argv, "app": true}),
-        &|name| env::var(name).ok(),
-        &|program| util::which(program).is_some(),
-    )?;
-    start(&launch)
+pub(super) async fn start_app_with_files(
+    hub: &Hub,
+    desktop_id: &str,
+    files: &[String],
+    token: Option<&str>,
+) -> Result<(), CmdError> {
+    let request = Request {
+        program: Program::Entry {
+            id: desktop_id.to_string(),
+            action: None,
+            files: files.to_vec(),
+        },
+        cwd: None,
+        token: token.map(String::from),
+    };
+    start_all(hub, request).await
 }
 
-fn start(launch: &Launch) -> Result<(), CmdError> {
+pub(super) async fn start_as_app(argv: &[&str], slice: Option<&str>) -> Result<(), CmdError> {
+    let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
+    let launch = Launch {
+        scope: Some(command_scope(
+            &argv[0],
+            slice.unwrap_or(APP_SLICE).to_string(),
+        )),
+        argv,
+        cwd: None,
+        token: None,
+        desktop_id: None,
+    };
+    start(&launch).await.map(drop)
+}
+
+fn announce(hub: &Hub, launch: &Launch, running: Running) {
+    let Running { spawned, unit } = running;
+    let (Some(desktop_id), Some(pid)) = (&launch.desktop_id, spawned.pid) else {
+        return;
+    };
+    launch::tell_started(hub, desktop_id.clone(), pid, unit, async move {
+        spawned.exited.await.ok();
+    });
+}
+
+async fn start(launch: &Launch) -> Result<Running, CmdError> {
     let mut command = Command::new(&launch.argv[0]);
     command
         .args(&launch.argv[1..])
@@ -218,11 +539,43 @@ fn start(launch: &Launch) -> Result<(), CmdError> {
     if let Some(dir) = launch.cwd.clone().or_else(home_dir) {
         command.current_dir(dir);
     }
-    util::spawn_detached(command).map_err(|error| {
-        let name = &launch.argv[0];
-        log::warn!("{name}: {error}");
-        CmdError::new("failed", format!("{name}: {}", io_text(&error)))
-    })
+    let app_scope = launch.scope.as_ref().map(app_scope_of);
+    let spawned = match &app_scope {
+        None => util::spawn_detached_watched(command).map_err(AppStartError::from),
+        Some(app_scope) => in_new_scope(command, app_scope).await,
+    };
+    let unit = app_scope.map(|app_scope| app_scope.unit);
+    spawned
+        .map(|spawned| Running { spawned, unit })
+        .map_err(|error| {
+            let name = &launch.argv[0];
+            log::warn!("{name}: {error}");
+            let reason = match &error {
+                AppStartError::Start(error) => io_text(error),
+                AppStartError::Scope(error) => error.to_string(),
+            };
+            CmdError::new("failed", format!("{name}: {reason}"))
+        })
+}
+
+fn app_scope_of(scope: &ScopeFor) -> AppScope {
+    let desktop = desktop::current_desktops()
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| NO_DESKTOP.to_string());
+    AppScope {
+        unit: app_scope::unit_name(&desktop, &scope.app, &util::random_hex()),
+        slice: scope.slice.clone(),
+        description: scope.description.clone(),
+        source_path: scope.source_path.clone(),
+    }
+}
+
+async fn in_new_scope(command: Command, app_scope: &AppScope) -> Result<Spawned, AppStartError> {
+    let manager = UserManager::shared()
+        .await
+        .map_err(|error| AppStartError::Scope(error.into()))?;
+    app_scope::spawn_in_new_scope(command, app_scope, manager).await
 }
 
 fn home_dir() -> Option<PathBuf> {
@@ -266,11 +619,55 @@ pub(super) fn child_env(command: &mut Command, token: Option<&str>) {
 #[cfg(test)]
 mod goldens {
     use super::*;
+    use crate::util::desktop::{Action, Entry};
 
     const GOLDENS: &str = include_str!("../../../goldens/spawn.jsonl");
 
+    fn no_env(_: &str) -> Option<String> {
+        None
+    }
+
+    fn request_of(asked: Asked) -> Request {
+        let Asked::Start(request) = asked else {
+            panic!("{asked:?} opens a URI");
+        };
+        request
+    }
+
+    fn as_uwsm_ran_it(asked: &Asked) -> Vec<String> {
+        let through_uwsm = ["uwsm-app".to_string(), "--".to_string()];
+        let request = match asked {
+            Asked::Open { uri, .. } => {
+                return through_uwsm
+                    .into_iter()
+                    .chain(["xdg-open".to_string(), uri.clone()])
+                    .collect();
+            }
+            Asked::Start(request) => request,
+            Asked::Adopt(adoption) => panic!("{adoption:?} starts nothing"),
+        };
+        match &request.program {
+            Program::Command {
+                argv,
+                started: Started::AsItIs,
+            } => argv.clone(),
+            Program::Command { argv, .. } => through_uwsm.into_iter().chain(argv.clone()).collect(),
+            Program::Entry { id, action, files } => {
+                let id = match action {
+                    Some(action) => format!("{id}:{action}"),
+                    None => id.clone(),
+                };
+                through_uwsm
+                    .into_iter()
+                    .chain([id])
+                    .chain(files.clone())
+                    .collect()
+            }
+        }
+    }
+
     #[test]
-    fn the_ui_commands_run_what_launch_ran() {
+    fn the_ui_commands_start_what_launch_started_through_uwsm() {
         let mut n = 0;
         for line in GOLDENS.lines() {
             let c: Value = serde_json::from_str(line).unwrap();
@@ -281,6 +678,9 @@ mod goldens {
                     ["LD_PRELOAD", "PYTHONPATH"],
                     "host.main() changed: update child_env()"
                 );
+                continue;
+            }
+            if c["uwsm"] == false {
                 continue;
             }
             let py = &c["py"];
@@ -300,24 +700,39 @@ mod goldens {
                 "{c}"
             );
             let terminal = c["terminal"].as_str().map(String::from);
-            let uwsm = c["uwsm"].as_bool().unwrap();
-            let got = plan(
-                c["ui"]["do"].as_str().unwrap(),
-                &c["ui"]["args"],
-                &|k| (k == "TERMINAL").then(|| terminal.clone()).flatten(),
-                &|p| uwsm && p == "uwsm-app",
-            )
+            let got = plan(c["ui"]["do"].as_str().unwrap(), &c["ui"]["args"], &|k| {
+                (k == "TERMINAL").then(|| terminal.clone()).flatten()
+            })
             .unwrap();
-            assert_eq!(json!(got.argv), py["argv"], "{}", c["name"]);
+            assert_eq!(json!(as_uwsm_ran_it(&got)), py["argv"], "{}", c["name"]);
             n += 1;
         }
-        assert_eq!(n, 24);
+        assert_eq!(n, 12);
+    }
+
+    #[test]
+    fn a_command_can_name_its_slice() {
+        let request = request_of(
+            plan(
+                "spawn.cmd",
+                &json!({"argv": ["a"], "app": true, "slice": "app-mars\\x2dlaptop.slice"}),
+                &|_| None,
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            request.program,
+            Program::Command {
+                argv: vec!["a".into()],
+                started: Started::InScope {
+                    slice: "app-mars\\x2dlaptop.slice".into()
+                },
+            }
+        );
     }
 
     #[test]
     fn bad_commands_are_refused_before_anything_runs() {
-        let none = |_: &str| None;
-        let no = |_: &str| false;
         for (verb, args) in [
             ("spawn.cmd", json!({})),
             ("spawn.cmd", json!({"argv": []})),
@@ -326,6 +741,11 @@ mod goldens {
             ("spawn.cmd", json!({"argv": ["a"], "app": "yes"})),
             ("spawn.cmd", json!({"argv": ["a"], "cwd": "relative/dir"})),
             ("spawn.cmd", json!({"argv": ["a"], "folder": "/tmp"})),
+            ("spawn.cmd", json!({"argv": ["a"], "slice": "x.slice"})),
+            (
+                "spawn.cmd",
+                json!({"argv": ["a"], "app": true, "slice": "x"}),
+            ),
             (
                 "spawn.cmd",
                 json!({"argv": [], "terminal": true, "folder": "tmp"}),
@@ -333,39 +753,255 @@ mod goldens {
             ("spawn.open", json!({})),
             ("spawn.open", json!({"uri": ""})),
             ("spawn.app", json!({"desktop_id": 3})),
+            (
+                "spawn.app",
+                json!({"desktop_id": "a.desktop", "files": "/t/a"}),
+            ),
+            (
+                "spawn.app",
+                json!({"desktop_id": "a.desktop", "files": ["-rf"]}),
+            ),
         ] {
             assert_eq!(
-                plan(verb, &args, &none, &no).unwrap_err().code,
+                plan(verb, &args, &no_env).unwrap_err().code,
                 "bad_request",
                 "{verb} {args}"
             );
         }
         assert_eq!(
-            plan("spawn.fork", &json!({}), &none, &no).unwrap_err().code,
+            plan("spawn.fork", &json!({}), &no_env).unwrap_err().code,
             "unknown"
         );
         let t = plan(
             "spawn.cmd",
-            &json!({"argv": [], "terminal": true}),
-            &none,
-            &|p| p == "uwsm-app",
-        )
-        .unwrap();
-        assert_eq!(t.argv, ["uwsm-app", "--", "ghostty"]);
-        let t = plan(
-            "spawn.cmd",
             &json!({"argv": ["x"], "cwd": "/tmp", "token": "abc"}),
-            &none,
-            &no,
+            &no_env,
         )
         .unwrap();
         assert_eq!(
             t,
-            Launch {
-                argv: vec!["x".into()],
+            Asked::Start(Request {
+                program: Program::Command {
+                    argv: vec!["x".into()],
+                    started: Started::AsItIs,
+                },
                 cwd: Some("/tmp".into()),
-                token: Some("abc".into())
+                token: Some("abc".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn an_open_keeps_its_uri_and_token_until_the_default_app_is_known() {
+        assert_eq!(
+            plan(
+                "spawn.open",
+                &json!({"uri": "https://example.org/", "token": "abc"}),
+                &no_env
+            )
+            .unwrap(),
+            Asked::Open {
+                uri: "https://example.org/".into(),
+                token: Some("abc".into()),
             }
+        );
+    }
+
+    #[test]
+    fn a_uri_opens_in_its_default_app_or_else_through_the_xdg_open_past_the_shim() {
+        let opening = AppOpening {
+            app: "zen.desktop".into(),
+            argument: "https://example.org/".into(),
+        };
+        let no_xdg_open = || None;
+        assert_eq!(
+            opening_program("https://example.org/".into(), Some(opening), no_xdg_open).unwrap(),
+            Program::Entry {
+                id: "zen.desktop".into(),
+                action: None,
+                files: vec!["https://example.org/".into()],
+            }
+        );
+        assert_eq!(
+            opening_program("weird:thing".into(), None, || Some("/bin/xdg-open".into())).unwrap(),
+            Program::Command {
+                argv: vec!["/bin/xdg-open".into(), "weird:thing".into()],
+                started: Started::as_app(),
+            }
+        );
+        assert_eq!(
+            opening_program("weird:thing".into(), None, no_xdg_open)
+                .unwrap_err()
+                .code,
+            "failed"
+        );
+    }
+
+    fn launched(verb: &str, args: &Value, apps: &AppIndex) -> Result<Vec<Launch>, CmdError> {
+        launches(request_of(plan(verb, args, &no_env)?), apps, &no_env)
+    }
+
+    #[test]
+    fn a_command_as_an_app_gets_a_scope_named_after_its_program() {
+        let started = launched(
+            "spawn.cmd",
+            &json!({"argv": ["/usr/bin/pavucontrol", "-t", "3"], "app": true}),
+            &AppIndex::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            started,
+            [Launch {
+                argv: vec!["/usr/bin/pavucontrol".into(), "-t".into(), "3".into()],
+                cwd: None,
+                token: None,
+                desktop_id: None,
+                scope: Some(ScopeFor {
+                    app: "pavucontrol".into(),
+                    slice: APP_SLICE.into(),
+                    description: "pavucontrol".into(),
+                    source_path: None,
+                }),
+            }]
+        );
+        let terminal = launched(
+            "spawn.cmd",
+            &json!({"argv": [], "terminal": true}),
+            &AppIndex::default(),
+        )
+        .unwrap();
+        assert_eq!(terminal[0].argv, ["ghostty"]);
+        assert_eq!(terminal[0].scope.as_ref().unwrap().app, "ghostty");
+        let plain = launched("spawn.cmd", &json!({"argv": ["x"]}), &AppIndex::default()).unwrap();
+        assert_eq!(plain[0].scope, None);
+    }
+
+    fn installed() -> AppIndex {
+        let editor = Entry {
+            id: "org.gnome.TextEditor.desktop".into(),
+            name: "Text Editor".into(),
+            generic_name: "Editor".into(),
+            exec: "gnome-text-editor %U".into(),
+            file: "/usr/share/applications/org.gnome.TextEditor.desktop".into(),
+            actions: vec![Action {
+                id: "new-window".into(),
+                label: "New Window".into(),
+                exec: "gnome-text-editor --new-window".into(),
+            }],
+            ..Entry::default()
+        };
+        let viewer = Entry {
+            id: "viewer.desktop".into(),
+            name: "Viewer".into(),
+            exec: "viewer %f".into(),
+            working_dir: Some("/srv/pictures".into()),
+            ..Entry::default()
+        };
+        let top = Entry {
+            id: "btop.desktop".into(),
+            name: "btop++".into(),
+            generic_name: "btop++".into(),
+            exec: "btop".into(),
+            terminal: true,
+            ..Entry::default()
+        };
+        AppIndex::of(&[editor, viewer, top])
+    }
+
+    #[test]
+    fn an_app_starts_its_expanded_exec_line_in_a_scope_named_after_its_entry() {
+        let started = launched(
+            "spawn.app",
+            &json!({"desktop_id": "org.gnome.TextEditor.desktop", "files": ["/t/a b.txt"], "token": "tok"}),
+            &installed(),
+        )
+        .unwrap();
+        assert_eq!(
+            started,
+            [Launch {
+                argv: vec!["gnome-text-editor".into(), "file:///t/a%20b.txt".into()],
+                cwd: None,
+                token: Some("tok".into()),
+                desktop_id: Some("org.gnome.TextEditor.desktop".into()),
+                scope: Some(ScopeFor {
+                    app: "org.gnome.TextEditor".into(),
+                    slice: APP_SLICE.into(),
+                    description: "Text Editor - Editor".into(),
+                    source_path: Some(
+                        "/usr/share/applications/org.gnome.TextEditor.desktop".into()
+                    ),
+                }),
+            }]
+        );
+        let action = launched(
+            "spawn.app",
+            &json!({"desktop_id": "org.gnome.TextEditor.desktop", "action": "new-window"}),
+            &installed(),
+        )
+        .unwrap();
+        assert_eq!(action[0].argv, ["gnome-text-editor", "--new-window"]);
+        assert_eq!(
+            action[0].desktop_id.as_deref(),
+            Some("org.gnome.TextEditor.desktop")
+        );
+    }
+
+    #[test]
+    fn one_file_apps_start_once_per_file_in_their_own_folder() {
+        let started = launched(
+            "spawn.app",
+            &json!({"desktop_id": "viewer.desktop", "files": ["/a.png", "/b.png"]}),
+            &installed(),
+        )
+        .unwrap();
+        let argvs: Vec<&[String]> = started.iter().map(|launch| &launch.argv[..]).collect();
+        assert_eq!(argvs, [["viewer", "/a.png"], ["viewer", "/b.png"]]);
+        assert!(
+            started
+                .iter()
+                .all(|launch| launch.cwd.as_deref() == Some(Path::new("/srv/pictures")))
+        );
+        let asked = |desktop_id: &str| {
+            launched(
+                "spawn.app",
+                &json!({"desktop_id": desktop_id, "cwd": "/tmp"}),
+                &installed(),
+            )
+            .unwrap()
+            .remove(0)
+            .cwd
+        };
+        assert_eq!(asked("viewer.desktop"), Some("/srv/pictures".into()));
+        assert_eq!(asked("btop.desktop"), Some("/tmp".into()));
+    }
+
+    #[test]
+    fn a_terminal_app_runs_inside_the_terminal() {
+        let started = launched(
+            "spawn.app",
+            &json!({"desktop_id": "btop.desktop"}),
+            &installed(),
+        )
+        .unwrap();
+        assert_eq!(started[0].argv, ["ghostty", "-e", "btop"]);
+        let scope = started[0].scope.as_ref().unwrap();
+        assert_eq!(
+            (scope.app.as_str(), scope.description.as_str()),
+            ("btop", "btop++")
+        );
+    }
+
+    #[test]
+    fn what_an_entry_cant_start_is_refused() {
+        let code = |args: Value| launched("spawn.app", &args, &installed()).unwrap_err().code;
+        assert_eq!(code(json!({"desktop_id": "nothing.desktop"})), "not_found");
+        assert_eq!(
+            code(json!({"desktop_id": "viewer.desktop", "action": "print"})),
+            "not_found"
+        );
+        assert_eq!(
+            code(json!({"desktop_id": "btop.desktop", "files": ["/a"]})),
+            "failed"
         );
     }
 }
