@@ -55,3 +55,4 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 opt-level = "s"
 lto = "thin"
 strip = true
+incremental = true

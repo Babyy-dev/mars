@@ -37,6 +37,11 @@ rusqlite = { version = "0.42.0", default-features = false }
 [profile.release]
 lto = "thin"
 strip = true
+incremental = true
+
+[profile.quick]
+inherits = "release"
+lto = false
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

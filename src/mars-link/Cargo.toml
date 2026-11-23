@@ -69,6 +69,7 @@ rc_buffer = "warn"
 opt-level = "s"
 lto = "thin"
 strip = true
+incremental = true
 
 [profile.release.package.chacha20]
 opt-level = 3

@@ -81,11 +81,15 @@ The build tree lives outside the repo, in `~/.cache/mars/core-target`:
 ```sh
 cd src/mars-shell/core
 make                     # cargo build --release --locked, into ~/.cache/mars/core-target
-make test                # cargo test --release (one tree: release only, to save disk)
+make test                # cargo test --profile quick
 # or by hand:
 export CARGO_TARGET_DIR=$HOME/.cache/mars/core-target
-cargo build --release && cargo test --release
+cargo build --release && cargo test --profile quick
 ```
+
+`release` is what gets installed: thin LTO, and incremental, so a one-file edit rebuilds in
+about a quarter of the time. `quick` is release without LTO, for tests and lints: a one-file
+edit rebuilds in seconds, and nobody runs those binaries for speed.
 
 The tests start their own cores (`--profile test`, each in a temp directory, killed with the
 test) and touch nothing of the session; the notify tests run their own `dbus-daemon` with a
