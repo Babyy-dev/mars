@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Media
+Exec=true %F
+MimeType=video/mp4;video/x-matroska;audio/mpeg;audio/x-flac;audio/ogg;application/x-iso9660-image;

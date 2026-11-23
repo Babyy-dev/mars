@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Web viewer
+Exec=true %F
+MimeType=text/html;application/xml;application/json;application/pdf;image/svg+xml;image/png;image/jpeg;image/gif;image/webp;audio/flac;audio/ogg;

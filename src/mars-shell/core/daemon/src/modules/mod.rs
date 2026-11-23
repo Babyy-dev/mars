@@ -17,6 +17,7 @@ mod focus;
 mod fonts;
 mod gamemode;
 mod gesture;
+mod handlers;
 mod hypr;
 mod inbox;
 mod launch;

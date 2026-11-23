@@ -1,0 +1,26 @@
+[MIME Cache]
+application/gzip=archives.desktop;
+application/javascript=editor.desktop;
+application/json=web-viewer.desktop;
+application/pdf=browser.desktop;web-viewer.desktop;
+application/x-7z-compressed=archives.desktop;
+application/x-iso9660-image=media.desktop;
+application/x-shellscript=terminal-open.desktop;
+application/x-tar=archives.desktop;
+application/xml=browser.desktop;web-viewer.desktop;
+application/zip=archives.desktop;
+audio/flac=player.desktop;web-viewer.desktop;
+audio/mpeg=media.desktop;player.desktop;
+audio/ogg=media.desktop;player.desktop;web-viewer.desktop;
+audio/x-flac=media.desktop;
+image/gif=browser.desktop;photos.desktop;web-viewer.desktop;
+image/jpeg=browser.desktop;photos.desktop;web-viewer.desktop;
+image/png=browser.desktop;photos.desktop;web-viewer.desktop;
+image/svg+xml=web-viewer.desktop;
+image/webp=browser.desktop;photos.desktop;web-viewer.desktop;
+inode/directory=archives.desktop;folders.desktop;terminal-open.desktop;
+text/html=browser.desktop;web-viewer.desktop;
+text/plain=editor.desktop;
+text/x-csrc=editor.desktop;
+video/mp4=media.desktop;player.desktop;
+video/x-matroska=media.desktop;player.desktop;

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=true %F
+MimeType=text/html;application/xml;application/pdf;image/png;image/jpeg;image/gif;image/webp;

@@ -1,0 +1,35 @@
+text/plain	editor.desktop	editor.desktop
+text/x-python3	editor.desktop	
+text/x-python	editor.desktop	
+text/markdown	web-viewer.desktop	
+text/html	browser.desktop	browser.desktop,web-viewer.desktop
+text/css	editor.desktop	
+text/csv	editor.desktop	
+application/json	web-viewer.desktop	web-viewer.desktop
+application/xml	web-viewer.desktop	browser.desktop,web-viewer.desktop
+application/pdf	browser.desktop	browser.desktop,web-viewer.desktop
+application/zip	archives.desktop	archives.desktop
+application/x-tar	archives.desktop	archives.desktop
+application/gzip	archives.desktop	archives.desktop
+application/x-7z-compressed	archives.desktop	archives.desktop
+application/epub+zip	archives.desktop	
+application/x-desktop	editor.desktop	
+application/x-shellscript	terminal-open.desktop	terminal-open.desktop
+application/x-executable		
+application/vnd.oasis.opendocument.text	archives.desktop	
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet	archives.desktop	
+image/png	photos.desktop	photos.desktop,browser.desktop,web-viewer.desktop
+image/jpeg	photos.desktop	browser.desktop,photos.desktop,web-viewer.desktop
+image/svg+xml	web-viewer.desktop	web-viewer.desktop
+image/gif	photos.desktop	photos.desktop,web-viewer.desktop
+image/webp	photos.desktop	browser.desktop,photos.desktop,web-viewer.desktop
+video/mp4	player.desktop	media.desktop,player.desktop
+video/x-matroska	player.desktop	media.desktop,player.desktop
+audio/mpeg	media.desktop	media.desktop,player.desktop
+audio/flac	player.desktop	player.desktop,web-viewer.desktop,media.desktop
+audio/ogg	player.desktop	media.desktop,player.desktop
+inode/directory	terminal-open.desktop	archives.desktop,folders.desktop,terminal-open.desktop
+application/x-iso9660-image	media.desktop	media.desktop
+font/ttf	editor.desktop	editor.desktop
+text/x-csrc	editor.desktop	editor.desktop
+application/javascript	editor.desktop	editor.desktop

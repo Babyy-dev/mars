@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Hidden
+Exec=true %F
+MimeType=text/plain;
+Hidden=true

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Player
+Exec=true %F
+MimeType=video/mp4;video/x-matroska;audio/mpeg;audio/flac;audio/ogg;

@@ -1,0 +1,30 @@
+[Default Applications]
+text/plain=editor.desktop;
+text/html=browser.desktop;
+application/json=web-viewer.desktop;
+application/pdf=browser.desktop;
+image/png=photos.desktop;
+image/jpeg=photos.desktop;
+image/gif=photos.desktop;
+image/webp=photos.desktop;
+video/mp4=player.desktop;
+video/x-matroska=player.desktop;
+audio/flac=player.desktop;
+audio/ogg=player.desktop;
+application/zip=archives.desktop;
+application/x-tar=archives.desktop;
+application/gzip=archives.desktop;
+application/x-7z-compressed=archives.desktop;
+application/epub+zip=archives.desktop;
+application/x-shellscript=terminal-open.desktop;
+inode/directory=terminal-open.desktop;
+application/x-iso9660-image=media.desktop;
+
+[Added Associations]
+text/plain=editor.desktop;
+text/x-csrc=editor.desktop;
+image/png=photos.desktop;browser.desktop;
+
+[Removed Associations]
+audio/ogg=web-viewer.desktop;
+image/gif=browser.desktop;

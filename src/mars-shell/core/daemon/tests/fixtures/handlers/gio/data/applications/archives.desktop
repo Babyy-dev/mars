@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Archives
+Exec=true %F
+MimeType=application/zip;application/x-tar;application/gzip;application/x-7z-compressed;inode/directory;

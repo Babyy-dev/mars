@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Editor
+Exec=true %F
+MimeType=text/plain;text/x-csrc;application/javascript;

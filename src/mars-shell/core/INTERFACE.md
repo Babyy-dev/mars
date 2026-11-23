@@ -1463,6 +1463,34 @@ facts behind it.
 
 No commands.
 
+### 3.1o `handlers` (2026-11-23)
+
+Which apps open a type, opening files with them, and the user's default per type. No topics:
+every command reads the mimeapps.list files, the MIME database and `installed_apps()` fresh
+(nothing watched, nothing kept). handlers/CONTEXT.md has the lookup order and its sources.
+
+`app = {id, name, icon, terminal: b}`, `id` the desktop id (`org.gnome.TextEditor.desktop`).
+Offered apps take files (`%f %F %u %U` in Exec) and are shown in this desktop (not NoDisplay,
+OnlyShowIn/NotShowIn), except a NoDisplay app the user named as default or added one.
+
+- `handlers.list {mime}` → `{mime, default: app|null, recommended: [app], related: [app]}`.
+  `mime` is the type the answer is for: a type that would run (`.desktop` entries, scripts,
+  executables) answers for its first text type (`application/x-desktop` → `text/plain`); one
+  with no text type (an ELF executable) answers `default: null`. `related` are apps for its
+  parent types (`text/x-python` → `text/plain`).
+- `handlers.all {}` → `{apps: [app]}`: every offered app, by name, for "Other app…".
+- `handlers.open {paths: [s], app?: id, token?, remember?: b}` *acts* → `{launched: [{app,
+  count}]}`. Without `app` each path opens with its type's default (as `list` answers), grouped
+  per app; types without one fail the whole call with `no_app`, `detail: {mimes: [s]}`.
+  `remember` (only with `app`) puts the app first in `[Added Associations]` for the paths'
+  types. Starts it as `spawn.app {desktop_id: ID, files: PATHS}` does (core expands the field codes). `phone://` paths are
+  `bad_request` for now; a missing path is `not_found`.
+- `handlers.set_default {mime, app}` *acts* → `{}`. Writes `$XDG_CONFIG_HOME/mimeapps.list`
+  (and a `{desktop}-mimeapps.list` there that sets the same type); system files are never
+  touched. Unknown app → `not_found`; an app that takes no files → `bad_request`.
+- `spawn.open {uri}` (3.0) asks the same lookup for one path or URI: a file's type, or
+  `x-scheme-handler/SCHEME` for a link; the default it answers is the app that opens it.
+
 ### 3.1t `launch` (2026-11-23)
 
 The apps that were started from a desktop entry and have no window yet, for the launch

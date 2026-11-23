@@ -1,0 +1,5 @@
+[Default Applications]
+application/vnd.oasis.opendocument.text=archives.desktop;
+
+[Added Associations]
+font/ttf=editor.desktop;

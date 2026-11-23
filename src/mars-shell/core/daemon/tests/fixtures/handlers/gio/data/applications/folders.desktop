@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Folders
+Exec=true %F
+MimeType=inode/directory;
