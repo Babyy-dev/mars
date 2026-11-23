@@ -74,6 +74,7 @@ Item {
         visible: source.toString() !== "" && (picture.frontIsA ? picture.ready : picture.fading)
         radius: picture.radius
         bare: true
+        shared: true
         colours: picture.colours
         recolour: picture.recolour
         strength: picture.strength
@@ -87,6 +88,7 @@ Item {
         visible: source.toString() !== "" && (picture.frontIsA ? picture.fading : picture.ready)
         radius: picture.radius
         bare: true
+        shared: true
         colours: picture.colours
         recolour: picture.recolour
         strength: picture.strength

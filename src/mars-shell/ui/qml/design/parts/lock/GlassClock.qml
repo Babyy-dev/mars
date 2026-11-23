@@ -23,6 +23,7 @@ Item {
     readonly property real rimShare: 0.005
     readonly property vector3d rimLight: Qt.vector3d(0.3, 0.14, 0.08)
     readonly property real meltBlurShare: 0.07
+    readonly property real meltResolution: 0.5
     readonly property real shadowBlurShare: 0.12
     readonly property real shadowDropShare: 0.035
     readonly property real shadowDepth: 0.28
@@ -111,11 +112,17 @@ Item {
             }
         }
 
+        onChangingChanged: if (changing) meltCopy.active = true
+
         Loader {
+            id: meltCopy
             anchors.fill: ink
-            active: slot.changing
+            active: false
             sourceComponent: BlurredCopy {
                 source: ink
+                visible: slot.changing
+                hidesSource: slot.changing
+                shrink: glassClock.density * glassClock.meltResolution
                 sigma: Math.max(0.01, glassClock.melt * glassClock.size * glassClock.meltBlurShare)
             }
         }
@@ -165,7 +172,6 @@ Item {
         property vector3d sheen: glassClock.sheen
         property real rimPx: Math.max(1, glassClock.size * glassClock.rimShare)
         property vector3d rimLight: glassClock.rimLight
-        property real melt: glassClock.melt
         property real solid: glassClock.solid
         property color solidColor: glassClock.solidColor
         fragmentShader: "qrc:/shaders/glassdigits.frag.qsb"

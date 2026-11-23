@@ -94,6 +94,9 @@ QtObject {
     property Timer preload: Timer {
         interval: Tokens.warmAfterMs
         running: slot.keptWarm
-        onTriggered: slot.make()
+        onTriggered: {
+            slot.make()
+            Shell.scheduleTrim()
+        }
     }
 }

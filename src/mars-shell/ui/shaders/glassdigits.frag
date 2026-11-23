@@ -14,7 +14,6 @@ layout(std140, binding = 0) uniform buf {
     vec3 sheen;
     float rimPx;
     vec3 rimLight;
-    float melt;
     float solid;
     vec4 solidColor;
 };
@@ -22,18 +21,17 @@ layout(std140, binding = 0) uniform buf {
 layout(binding = 1) uniform sampler2D mask;
 layout(binding = 2) uniform sampler2D wall;
 
-const float meltLow = 0.36;
-const float meltHigh = 0.52;
+const float meltEdge = 0.44;
 
-float coverAt(vec2 uv)
+float coverAt(vec2 uv, float edge)
 {
     float alpha = texture(mask, uv).a;
-    return mix(alpha, smoothstep(meltLow, meltHigh, alpha), melt);
+    return smoothstep(meltEdge - edge, meltEdge + edge, alpha);
 }
 
-float rim(vec2 uv, vec2 shift)
+float rim(vec2 uv, vec2 shift, float edge)
 {
-    return coverAt(uv) * (1.0 - coverAt(uv - shift * texel * rimPx));
+    return coverAt(uv, edge) * (1.0 - coverAt(uv - shift * texel * rimPx, edge));
 }
 
 vec4 over(vec4 top, vec4 under)
@@ -44,7 +42,8 @@ vec4 over(vec4 top, vec4 under)
 void main()
 {
     vec2 uv = qt_TexCoord0;
-    float cover = coverAt(uv);
+    float edge = max(fwidth(texture(mask, uv).a), 1e-3);
+    float cover = coverAt(uv, edge);
     if (cover <= 0.0) {
         fragColor = vec4(0.0);
         return;
@@ -59,9 +58,9 @@ void main()
                                    : mix(sheen.y, sheen.z, (down - 0.45) / 0.55);
     color = over(vec4(vec3(sheenLevel), sheenLevel), color);
 
-    float top = rim(uv, vec2(0.0, 1.0)) * rimLight.x;
-    float left = rim(uv, vec2(1.4, 0.0)) * rimLight.y;
-    float lower = rim(uv, vec2(-1.0, -0.8)) * rimLight.z;
+    float top = rim(uv, vec2(0.0, 1.0), edge) * rimLight.x;
+    float left = rim(uv, vec2(1.4, 0.0), edge) * rimLight.y;
+    float lower = rim(uv, vec2(-1.0, -0.8), edge) * rimLight.z;
     color = over(vec4(vec3(top), top), color);
     color = over(vec4(vec3(0.59, 0.88, 1.0) * left, left), color);
     color = over(vec4(vec3(lower), lower), color);

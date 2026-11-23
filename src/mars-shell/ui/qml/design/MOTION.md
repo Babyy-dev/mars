@@ -19,7 +19,9 @@ what `main.panels[name]` holds.
   graph) stays while closed, the surface goes. Window creation is most of an open's time: ~5 ms to
   mapped instead of ~25, for ~9.5 MB. The notification center keeps its items but not its window.
   Keeping every cold panel's window too would open each ~20 ms sooner for ~4.7 MB each; not chosen.
-- After items are let go the JS heap is collected and malloc_trim gives it back.
+- After items are let go the JS heap is collected and malloc_trim gives it back. Making the warm
+  panels is followed by one trim too: without it the startup heap (~20 MB) waited for the first
+  window to close.
   `MARS_UI_ALL_COLD=1` and `MARS_UI_RELEASE_MS` test the policy.
 
 ## Elastic and gestures

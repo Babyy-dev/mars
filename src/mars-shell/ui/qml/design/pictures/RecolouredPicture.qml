@@ -13,6 +13,7 @@ Item {
     property real radius: Tokens.control
     property bool fit: false
     property bool bare: false
+    property bool shared: false
     readonly property int status: image.status
     readonly property size natural: Qt.size(image.implicitWidth, image.implicitHeight)
     readonly property real ratio: Shell.devicePixelRatio(picture)
@@ -32,7 +33,7 @@ Item {
         source: picture.load ? picture.source : ""
         sourceSize: Qt.size(Math.ceil(picture.width * picture.ratio), picture.fit ? 0 : Math.ceil(picture.height * picture.ratio))
         fillMode: picture.fit ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-        cache: false
+        cache: picture.shared
         asynchronous: true
         smooth: true
     }

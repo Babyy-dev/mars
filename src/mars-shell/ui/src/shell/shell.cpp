@@ -128,6 +128,7 @@ void Shell::screensChanged()
     for (LayerSurface *surface : std::as_const(m_surfaces))
         surface->screensChanged();
     Q_EMIT outputsChanged();
+    scheduleTrim();
 }
 
 QStringList Shell::shownList() const
