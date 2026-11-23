@@ -9,6 +9,7 @@ PartOf=pipewire.service
 ConditionPathExists=%S/mars/sound/%i.conf
 
 [Service]
+Slice=app-mars\x2dsounds.slice
 Type=simple
 ExecStart=/usr/bin/pipewire -c %S/mars/sound/%i.conf
 Restart=on-failure

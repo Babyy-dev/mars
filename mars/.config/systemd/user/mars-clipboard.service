@@ -1,0 +1,18 @@
+[Unit]
+Description=Clipboard history: wl-paste feeds cliphist
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Slice=app-mars\x2dclipboard.slice
+Type=simple
+# the history is wiped once per login (the runtime dir goes with the last session), not on a
+# crash restart of the watcher
+ExecStartPre=/bin/sh -c '[ -e "%t/mars/clipboard-wiped" ] || { cliphist wipe && mkdir -p "%t/mars" && : >"%t/mars/clipboard-wiped"; }'
+ExecStart=/usr/bin/wl-paste --watch cliphist store
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

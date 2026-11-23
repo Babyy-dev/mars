@@ -1,35 +1,27 @@
--- Runs once, at login (hyprlang's exec-once). setup.sh starts mars daemons added here since
--- login: it looks for lines of the form hl.exec_cmd("uwsm-app -- mars-...").
+-- Runs once, at login (hyprlang's exec-once). Only what needs Hyprland's own process or runs
+-- once per login stays here. Every daemon is a systemd user unit instead
+-- (mars/.config/systemd/user, enabled by setup.sh, in its feature's slice, restarted on a crash;
+-- the catalog is mars/.local/share/mars/features.toml): a new daemon is a unit, not a line here.
+-- settings.toml's [features] off lists the machine's switched-off features.
+local function feature_off(id)
+    local file = io.open((os.getenv("HOME") or "") .. "/.config/mars/settings.toml")
+    if not file then return false end
+    local text = file:read("a")
+    file:close()
+    local section = text:match("%[features%]\n(.-)\n%[") or text:match("%[features%]\n(.*)")
+    return section ~= nil and section:find('"' .. id .. '"', 1, true) ~= nil
+end
+
 hl.on("hyprland.start", function()
     hl.exec_cmd("zsh")
 
-    hl.exec_cmd("uwsm-app -- hypridle")
+    -- Held for as long as this Hyprland runs: logind leaves the keys to its own bindings
     hl.exec_cmd('systemd-inhibit --what=handle-power-key --who=Hyprland --why="Power key bound in bindings/media.lua" sleep infinity')
     hl.exec_cmd('systemd-inhibit --what=handle-lid-switch --who=Hyprland --why="Lid handled by mars-clamshell" sleep infinity')
-    hl.exec_cmd("uwsm-app -- mars-clamshell watch")
-    -- The bar and the panels (src/mars-shell) aren't started here: they're systemd user
-    -- services (mars-core.service, mars-ui.service), restarted if they crash or hang
-    -- Lets apps report their text caret, so mars-emoji opens under it (src/mars-caret)
-    hl.exec_cmd("uwsm-app -- mars-caret")
-    -- hl.exec_cmd("uwsm app -- kidex")
-    -- The night light (src/mars-nightlight)
-    hl.exec_cmd("uwsm-app -- mars-nightlight --daemon")
-    -- hl.exec_cmd("uwsm-app -- wispr-flow")
 
-    hl.exec_cmd("systemctl enable --user app-com.mitchellh.ghostty.service")
-
-    hl.exec_cmd("cliphist wipe; wl-paste --watch cliphist store")
-    -- DISABLED 2026-08-03 (fix-hangs): `hyprpm update` runs `sudo make installheaders`
-    -- at login. Hyprland's process group is a *background* group on tty1, so sudo's
-    -- password read triggers SIGTTIN -> the whole session freezes (the "1-in-3" hang).
-    -- No hyprpm plugins are installed, so these did nothing but freeze the machine.
-    -- If you ever add plugins, run `hyprpm update && hyprpm reload` MANUALLY from a
-    -- real terminal after Hyprland/kernel upgrades -- never from autostart.
-    -- hl.exec_cmd("hyprpm reload")
-    -- hl.exec_cmd("hyprpm update")
-
-
-    -- (the polkit authentication agent, password/fingerprint prompts, is mars-shell's:
-    -- mars-core's polkit module)
-    -- hl.exec_cmd("uwsm-app -- elephant")
+    -- With the clipboard history off, mars-clipboard.service doesn't run (and so can't clear
+    -- what an earlier session stored): clear it here, once per login
+    if feature_off("clipboard") then
+        hl.exec_cmd("cliphist wipe")
+    end
 end)

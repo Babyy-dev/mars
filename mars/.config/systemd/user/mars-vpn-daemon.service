@@ -6,6 +6,7 @@ After=graphical-session-pre.target
 PartOf=graphical-session.target
 
 [Service]
+Slice=app-mars\x2dvpn.slice
 Type=simple
 ExecCondition=%h/.local/share/mars/bin/mars-shell-switch is legacy
 Restart=always

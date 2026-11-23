@@ -254,6 +254,15 @@ changed() {
 }
 theme=~/.config/mars/theme
 
+# feature_off ID: true when the machine's settings.toml lists the Mars feature ID under
+# [features] off (the catalog is mars/.local/share/mars/features.toml). Nothing of an off
+# feature is enabled or restarted below, or core's switch would be undone by every run.
+feature_off() {
+  awk '/^\[/ { in_features = ($0 == "[features]") } in_features' ~/.config/mars/settings.toml 2>/dev/null |
+    grep -qF "\"$1\""
+}
+export -f feature_off
+
 # mars-shell (src/mars-shell): mars-core (Rust) and mars-ui (Qt Quick), installed into
 # ~/.local/bin, only when their source changed (or they aren't there). Several minutes the
 # first time, build trees in ~/.cache/mars; meanwhile the legacy shell runs, as the new one
@@ -367,9 +376,6 @@ for f in rules or [["", "preferred", "auto", "auto"]]:
 EOF
 fi
 stow -R hypr
-if changed hypridle ~/.config/hypr/hypridle.conf || ! pgrep -x hypridle >/dev/null; then
-  mars-restart-app hypridle
-fi
 
 stow -R mars
 # A service deleted upstream leaves its enable link (absolute, into this repo) dangling:
@@ -397,8 +403,35 @@ systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.serv
 # (mars-dictate.service waits for its install.sh to finish: it starts it then; the power
 # and VPN daemons run only with the legacy shell, as mars-core does their work)
 systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-fn-keys.service mars-vpn-daemon.service mars-core.service \
-  mars-ui.service mars-legacy.service mars-swaybg.service mars-dictate.service
+  mars-fn-keys.service mars-core.service mars-ui.service mars-legacy.service mars-swaybg.service
+feature_off vpn || systemctl --user enable --now mars-vpn-daemon.service
+# The session's helpers are user units (they used to be lines in hypr/autostart.lua): started
+# with graphical-session.target, in their feature's slice, restarted if they crash. A copy an
+# older login started outside its unit would hold the lock, socket or screen colour against
+# the unit: stop it first.
+unit_takes_over() { # unit_takes_over UNIT PROCESS-NAME [ARGUMENT]: stop a copy an older login started outside the unit
+  systemctl --user -q is-active "$1" && return
+  local pid
+  for pid in $(pgrep -x -u "$USER" "$2"); do
+    if [[ "$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" == *"${3:-}"* ]]; then
+      kill "$pid"
+    fi
+  done
+}
+unit_takes_over hypridle.service hypridle
+unit_takes_over mars-clamshell.service python3 'mars-clamshell watch'
+unit_takes_over mars-caret.service mars-caret
+feature_off nightlight || unit_takes_over mars-nightlight.service mars-nightlight '--daemon'
+feature_off clipboard || unit_takes_over mars-clipboard.service wl-paste 'cliphist store'
+# hypridle's unit is the package's (/usr/lib/systemd/user); the rest are in this repo
+systemctl --user enable --now hypridle.service mars-clamshell.service mars-caret.service
+feature_off nightlight || systemctl --user enable --now mars-nightlight.service
+feature_off clipboard || systemctl --user enable --now mars-clipboard.service
+# Ghostty runs as a service per window group: enable it, but don't start a window
+systemctl --user enable app-com.mitchellh.ghostty.service 2>/dev/null
+# hypridle reads its config at start
+changed hypridle ~/.config/hypr/hypridle.conf && systemctl --user try-restart hypridle.service
+feature_off dictation || systemctl --user enable --now mars-dictate.service
 # the night light reads its schedule again on SIGHUP
 changed mars-nightlight-conf ~/.config/mars/nightlight.conf && pkill -HUP -x mars-nightlight
 # it reads its key table at start
@@ -417,11 +450,33 @@ if [ -e ~/.config/systemd/user/camera-relay.service ]; then
   rm -f ~/.config/systemd/user/camera-relay.service
   systemctl --user daemon-reload
 fi
-systemctl --user enable --now mars-camera.service
+feature_off camera || systemctl --user enable --now mars-camera.service
 # WirePlumber reads its rules at start: which cameras apps are offered (50-mars-camera.conf)
 changed wireplumber-conf ~/.config/wireplumber && systemctl --user restart wireplumber.service
 # the dictation daemon holds its code from when it started
-changed mars-dictate src/mars-dictate/mars_dictate && systemctl --user try-restart mars-dictate.service
+changed mars-dictate src/mars-dictate/mars_dictate && ! feature_off dictation &&
+  systemctl --user try-restart mars-dictate.service
+# Every feature's service lives in its own slice (app-mars\x2dFEATURE.slice beside its unit
+# file). A running service moves into a new slice only when it restarts: do that once, when its
+# unit file or its slice file changed (the daemon-reload above has read them).
+units=mars/.config/systemd/user
+moved_to_slice() { # moved_to_slice FEATURE UNIT_FILE UNIT...
+  local feature=$1 file=$2
+  shift 2
+  changed "slice-$feature-$file" "$units/$file" "$units/app-mars\\x2d$feature.slice" &&
+    ! feature_off "$feature" && systemctl --user try-restart "$@"
+}
+moved_to_slice dictation mars-dictate.service mars-dictate.service
+moved_to_slice devices mars-link.service mars-link.service
+moved_to_slice camera mars-camera.service mars-camera.service
+moved_to_slice microphone mars-microphone.service mars-microphone.service
+moved_to_slice sounds mars-sound-chain@.service 'mars-sound-chain@*.service'
+moved_to_slice laptop mars-fn-keys.service mars-fn-keys.service
+moved_to_slice laptop mars-kbd-backlight-hotkey.service mars-kbd-backlight-hotkey.service
+moved_to_slice laptop mars-clamshell.service mars-clamshell.service
+moved_to_slice laptop mars-caret.service mars-caret.service
+moved_to_slice nightlight mars-nightlight.service mars-nightlight.service
+moved_to_slice clipboard mars-clipboard.service mars-clipboard.service
 # mars-core's portal module makes running GTK 4 apps take up new theme colours:
 # xdg-desktop-portal asks it for settings (mars/.config/xdg-desktop-portal), but reads which
 # backends to ask only when it starts. (A screen share running right then stops.)
@@ -432,8 +487,8 @@ fi
 systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
-systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-vpn-daemon.service
+systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service
+feature_off vpn || systemctl --user try-restart mars-vpn-daemon.service
 
 # localsearch (Nautilus's indexer) defaults to all of $HOME, which pulls in ~/dev's
 # source trees: a 1.7 GB index and 1+ GB of RAM. Index only the personal folders;
@@ -541,12 +596,15 @@ if [ ${#build_pids[@]} -gt 0 ]; then
 fi
 # The camera's monitor holds its code from when it started (a stream starts each time from
 # the new file): restart it on a new one, which turns off a camera in use for a second
-changed mars-camera ~/.local/bin/mars-camera && systemctl --user try-restart mars-camera.service
+changed mars-camera ~/.local/bin/mars-camera && ! feature_off camera &&
+  systemctl --user try-restart mars-camera.service
 # A rebuilt mars-caret or mars-nightlight replaces the file the running one was started from:
-# stop that one, and the autostart loop below starts the new one.
-for pid in $(pgrep -x 'mars-caret|mars-nightlight'); do
-  case $(readlink "/proc/$pid/exe") in *" (deleted)") kill "$pid" ;; esac
-done
+# restart its unit on the new one.
+changed mars-caret ~/.local/bin/mars-caret && systemctl --user try-restart mars-caret.service
+changed mars-nightlight ~/.local/bin/mars-nightlight && ! feature_off nightlight &&
+  systemctl --user try-restart mars-nightlight.service
+changed mars-clamshell mars/.local/share/mars/bin/mars-clamshell &&
+  systemctl --user try-restart mars-clamshell.service
 
 # Right after an update the session still runs the old Hyprland (the notification above
 # says to log out): don't hand it a config written for the new one.
@@ -590,16 +648,6 @@ if [ "$running" = "$installed" ]; then
   # hyprsunset was the night light before mars-nightlight, and the first one to hold the
   # screen's colour keeps it
   pkill -x hyprsunset
-  # autostart.lua only runs at login, so start mars daemons it gained since then.
-  # "--daemon" launchers are single-instance; others are checked first.
-  grep -oP '^\s*hl\.exec_cmd\("uwsm-app -- \Kmars-[^"]*' hypr/.config/hypr/autostart.lua | while read -r cmd; do
-    name=${cmd%% *}
-    case $cmd in
-      *--daemon*) ;;
-      *) pgrep -f "(^|/)$name( |\$)" >/dev/null && continue ;;
-    esac
-    hyprctl dispatch "hl.dsp.exec_cmd('uwsm-app -- $cmd')" >/dev/null
-  done
 fi
 
 # The chosen shell, the other stopped: the first time, that's the new one taking over from

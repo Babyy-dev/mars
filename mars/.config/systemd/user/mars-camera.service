@@ -3,6 +3,7 @@ Description=The laptop camera for every app (src/mars-camera)
 ConditionPathExists=/sys/module/v4l2loopback
 
 [Service]
+Slice=app-mars\x2dcamera.slice
 Environment=LD_LIBRARY_PATH=%h/.local/opt/mars-camera/lib
 Environment=GST_PLUGIN_PATH=%h/.local/opt/mars-camera/lib/gstreamer-1.0
 Environment=CAMERA_CFG_PATH=%h/.local/opt/mars-camera/etc/camera/ipu7x/

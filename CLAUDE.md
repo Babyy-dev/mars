@@ -25,8 +25,12 @@ Samsung 940XHA, same Arch). Hers gets every change by **`git pull` + SUPER+SHIFT
   those files changed since the last run), so a run with nothing new doesn't blink the
   screens or close panels. Slow builds go through `build` (parallel, waited on before the
   reload) or run detached if nothing needs them right away.
-- **New autostart daemon** → `hl.exec_cmd("uwsm-app -- mars-...")` in autostart.lua.
-  `setup.sh` starts ones added since login. Make `--daemon` launchers single-instance.
+- **New autostart daemon** → a user unit in `mars/.config/systemd/user/` (copy
+  `mars-nightlight.service`: `PartOf`/`After`/`WantedBy=graphical-session.target`,
+  `Slice=app-mars\x2d<feature>.slice`, `Restart=on-failure`), enabled in `setup.sh`
+  (`feature_off FEATURE ||` for a switchable one) and listed under its feature's `units` in
+  `features.toml`, so Settings > Activity can switch it. Not `hl.exec_cmd`: that is only for
+  what needs Hyprland's own process or runs once per login (`autostart.lua`).
 - **Per-machine files stay untracked**: `hypr/.config/hypr/monitors.lua`.
   Anything else that must differ per machine works the same way: gitignore it, and
   have `setup.sh` create a default.

@@ -1,0 +1,17 @@
+[Unit]
+Description=Tells apps' text caret position to mars-emoji (src/mars-caret)
+# graphical-session.target, not -pre: only then has uwsm exported WAYLAND_DISPLAY and
+# HYPRLAND_INSTANCE_SIGNATURE
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Slice=app-mars\x2dlaptop.slice
+Type=simple
+ExecStart=%h/.local/bin/mars-caret
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,159 @@
+# The Mars features: what belongs to each. Read by mars-core, setup.sh and hypr/autostart.lua (the clipboard wipe).
+# A machine's switched-off features: ~/.config/mars/settings.toml, [features] off.
+
+[[feature]]
+id = "dictation"
+name = "Dictation"
+glyph = "transcript"
+slice = "app-mars\\x2ddictation.slice"
+weight = 1000
+units = ["mars-dictate.service"]
+system_units = []
+start = []
+core_modules = []
+requires = ["microphone"]
+switch = true
+
+[[feature]]
+id = "devices"
+name = "Devices"
+glyph = "phones"
+page = "phones"
+slice = "app-mars\\x2ddevices.slice"
+weight = 100
+units = ["mars-link.service"]
+system_units = ["mars-link-group@*.service", "mars-link-setup@*.service"]
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "inbox"
+name = "Inbox"
+glyph = "inbox"
+slice = "app-mars\\x2dinbox.slice"
+weight = 100
+units = ["mars-inbox@*.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+children = "instances"
+
+[[feature]]
+id = "camera"
+name = "Camera"
+glyph = "camera"
+page = "camera"
+slice = "app-mars\\x2dcamera.slice"
+weight = 100
+units = ["mars-camera.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "microphone"
+name = "Microphone"
+glyph = "mic"
+slice = "app-mars\\x2dmicrophone.slice"
+weight = 100
+units = ["mars-microphone.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "sounds"
+name = "Sound effects"
+glyph = "sound"
+slice = "app-mars\\x2dsounds.slice"
+weight = 100
+units = ["mars-sound-chain@*.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "vpn"
+name = "VPN"
+glyph = "locked"
+slice = "app-mars\\x2dvpn.slice"
+weight = 100
+units = ["mars-vpn-daemon.service"]
+system_units = ["mars-vpn-killswitch@*.service"]
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "power"
+name = "Power"
+glyph = "bolt"
+slice = "app-mars\\x2dpower.slice"
+weight = 100
+units = ["mars-power-daemon.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = false
+
+[[feature]]
+id = "nightlight"
+name = "Night light"
+glyph = "moon"
+slice = "app-mars\\x2dnightlight.slice"
+weight = 100
+units = ["mars-nightlight.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "clipboard"
+name = "Clipboard history"
+glyph = "clipboard"
+slice = "app-mars\\x2dclipboard.slice"
+weight = 100
+units = ["mars-clipboard.service"]
+system_units = []
+start = []
+core_modules = []
+requires = []
+switch = true
+
+[[feature]]
+id = "focus"
+name = "Focus boost"
+glyph = "cpu"
+units = []
+system_units = []
+start = []
+core_modules = ["focus"]
+requires = []
+switch = true
+
+[[feature]]
+id = "laptop"
+name = "Laptop support"
+glyph = "laptop"
+slice = "app-mars\\x2dlaptop.slice"
+weight = 100
+units = ["mars-fn-keys.service", "mars-kbd-backlight-hotkey.service", "mars-clamshell.service", "mars-caret.service"]
+system_units = ["mars-galaxybook.service"]
+start = []
+core_modules = []
+requires = []
+switch = false

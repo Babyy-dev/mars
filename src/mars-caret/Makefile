@@ -1,5 +1,5 @@
 # mars-caret: where the text caret is, for mars-emoji (see main.c and plugin.cpp).
-#   mars-caret      tiny input method that makes apps report their caret (~/.local/bin, hypr autostart.lua)
+#   mars-caret      tiny input method that makes apps report their caret (~/.local/bin, mars-caret.service)
 #   mars-caret.so   Hyprland plugin: `hyprctl marscaret` (~/.local/share/mars/plugins, hypr mars-caret.lua)
 # Build:   make
 # Install: make install   (safe while loaded)

@@ -82,7 +82,9 @@ touch "$data/ready"
 # The service waits for "ready". One already running restarts if it's on an old venv's
 # libraries, or a model changed under it: setup.sh restarts it for new code at once, and
 # that code may want a model this run only now made.
-if [ $rebuilt = 1 ] || [ $converted = 1 ]; then
+if feature_off dictation 2>/dev/null; then
+  :
+elif [ $rebuilt = 1 ] || [ $converted = 1 ]; then
   systemctl --user restart mars-dictate.service
 else
   systemctl --user start mars-dictate.service

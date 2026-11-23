@@ -1,0 +1,17 @@
+# The one microphone apps record from ("Microphone", node mars.microphone): a loopback whose
+# input mars-link aims at the laptop's own mic or a linked device's (src/mars-link/audio/CONTEXT.md).
+# Its own process, so it stays while mars-link restarts; PartOf: it restarts with PipeWire.
+[Unit]
+Description=The one microphone
+After=pipewire.service wireplumber.service
+PartOf=pipewire.service
+
+[Service]
+Slice=app-mars\x2dmicrophone.slice
+Type=simple
+ExecStart=/usr/bin/pipewire -c %h/.config/pipewire/mars-microphone.conf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=pipewire.service
