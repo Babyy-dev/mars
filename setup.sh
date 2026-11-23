@@ -251,6 +251,24 @@ if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || 
     "$stamps/mars-shell-src"
 fi
 
+# Scratch build trees agents leave in ~/.cache/mars (one per task, 1-15 GB each): a cargo or
+# CMake tree nothing has built in for 3 days is removed, also one level into a task's folder
+# of trees. The trees the Makefiles and tools/check build in stay.
+(
+  cd "${XDG_CACHE_HOME:-$HOME/.cache}/mars" 2>/dev/null || exit
+  for tree in *-target* *-build* *-lint* */*/; do
+    tree=${tree%/}
+    case ${tree%%/*} in
+      core-target | link-target | inbox-target | shell-core-target | shell-ui-build | ui-build | link-android-target) continue ;;
+      *-target* | *-build* | *-lint*) ;;
+      *) continue ;;
+    esac
+    [ -e "$tree/CACHEDIR.TAG" ] || [ -e "$tree/build.ninja" ] || continue
+    recent=$(find "$tree" -maxdepth 3 -mtime -3 -print -quit) || continue
+    [ -n "$recent" ] || rm -rf "$tree"
+  done
+) &
+
 # The terminal's shell (zsh/.zshrc). Oh My Zsh and the plugins .zshrc loads aren't in the
 # repos: cloned once, where Oh My Zsh looks for them. Before stow, which links
 # zsh/.oh-my-zsh/custom into the clone; with no ~/.oh-my-zsh yet it would make that a link
