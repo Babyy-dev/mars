@@ -20,6 +20,7 @@ Nudge {
     pressed: sinks && usable && tap.pressed
     opacity: usable ? 1 : Tokens.disabledAlpha
     layer.enabled: !usable
+    PixelSnap.active: layer.enabled
     activeFocusOnTab: true
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

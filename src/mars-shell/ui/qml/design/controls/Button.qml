@@ -22,6 +22,7 @@ Nudge {
     hovered: hover.hovered
     opacity: enabled ? 1 : (kind === "primary" ? Tokens.disabledAlpha : 0.5)
     layer.enabled: !enabled
+    PixelSnap.active: layer.enabled
     activeFocusOnTab: true
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {

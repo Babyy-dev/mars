@@ -34,6 +34,7 @@ Item {
     implicitHeight: troughY + knobBelowTrough + (marks.length ? tickGap + tickHeight + markLabel.implicitHeight : 0)
     opacity: enabled ? 1 : disabledOpacity
     layer.enabled: !enabled
+    PixelSnap.active: layer.enabled
 
     function moveByHand(v: real): void {
         const clamped = Math.max(from, Math.min(to, v))

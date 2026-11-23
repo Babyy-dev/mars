@@ -94,6 +94,7 @@ qt_add_qml_module(mars-ui
         src/design/columnfit.h src/design/columnfit.cpp
         src/design/columnmath.h src/design/columnmath.cpp
         src/design/rowchoice.h src/design/rowchoice.cpp
+        src/design/pixelsnap.h src/design/pixelsnap.cpp
         src/motion/zoom.h src/motion/zoom.cpp
         src/overview/dmabufplanes.h
         src/overview/capturesession.h src/overview/capturesession.cpp

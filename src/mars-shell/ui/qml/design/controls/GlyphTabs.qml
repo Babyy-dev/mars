@@ -39,6 +39,7 @@ Item {
                     anchors.fill: parent
                     opacity: tab.active ? 1 : tabs.restingOpacity
                     layer.enabled: !tab.active
+                    PixelSnap.active: layer.enabled
                     layer.effect: ShaderEffect {
                         fragmentShader: "qrc:/shaders/grey.frag.qsb"
                     }

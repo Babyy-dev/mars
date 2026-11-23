@@ -65,3 +65,14 @@ Python shell draws; the numbers in them are that source's, so check the source b
 A new palette from core's `theme` topic is not swapped in: `Theme` mixes every role from the old
 colours to the new on one GLIDE spring, stepped by one 8 ms timer that emits `changed()`, so
 every window of the process (the shell's panels too) blends at once with no animation of its own.
+
+## PixelSnap
+
+An item drawn through `layer.enabled` is a texture sampled nearest, 1:1 with device pixels.
+When its left or top edge lands exactly half a device pixel off the grid (scale 1.6 makes that
+common: the bar's title sat at device x 346.5), every pixel centre falls on a texel border and
+rounding picks texels unevenly: doubled and dropped columns. Plain text never shows it, since
+glyphs snap. `PixelSnap.active` on the layered item moves it by the leftover fraction through
+a transform (layout untouched), checked each drawn frame and after each swap, so it follows
+moves of its parents and costs nothing while nothing draws. `layer.smooth` was the other
+answer and blurred the text. An item with its own `transform` list or a scale doesn't use it.

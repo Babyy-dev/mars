@@ -11,6 +11,7 @@ Item {
         id: holder
         anchors.fill: parent
         layer.enabled: edges.fade > 0
+        PixelSnap.active: layer.enabled
         layer.effect: ShaderEffect {
             property real span: edges.height
             property real fade: edges.fade

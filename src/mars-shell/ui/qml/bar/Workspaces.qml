@@ -260,6 +260,7 @@ Item {
     ShaderEffect {
         anchors.fill: parent
         visible: strip.active !== "" && strip.placed
+        PixelSnap.active: visible
         property variant source: labelMask
         property vector4d pill: Qt.vector4d(strip.cx + leftEdge.value, Tokens.workspaceMargin,
                                             strip.cx + rightEdge.value, strip.height - Tokens.workspaceMargin)

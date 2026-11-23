@@ -13,6 +13,7 @@ Item {
     implicitHeight: Tokens.switchKnob + 2 * knobInset
     opacity: enabled ? 1 : 0.5
     layer.enabled: !enabled
+    PixelSnap.active: layer.enabled
 
     readonly property real knobInset: 2
     readonly property real dragFromPx: 4

@@ -29,6 +29,7 @@ Item {
         height: spoken.rowHeight
         clip: true
         layer.enabled: true
+        PixelSnap.active: true
         layer.effect: ShaderEffect {
             readonly property real slidBy: Math.max(0, spoken.slid)
             property real span: wordsBox.width

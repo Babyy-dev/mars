@@ -88,6 +88,7 @@ Item {
         width: marquee.width
         height: marquee.height
         layer.enabled: marquee.scrolls
+        PixelSnap.active: layer.enabled
         layer.effect: ShaderEffect {
             property real fade: marquee.fadePx
             property real span: marquee.width
