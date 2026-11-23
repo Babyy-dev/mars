@@ -7,6 +7,10 @@ Facts the code can't show:
   not the page's. A page's own state or call goes through `run()`.
 - A section's page is made the first time it is shown and kept until the window closes, so a
   theme being tried keeps its page (and the Save bar) while another section shows.
+- The window opens on the page named by the `settings.page` topic (`{page, opens}`, set by every
+  `settings.open`) and follows it while open, so "open on Activity" works for a window that
+  doesn't exist yet and for one that does. An unknown key is ignored. A topic, not an event: the
+  window isn't subscribed yet when core starts it, and events are not replayed.
 - Shortcuts lists `hypr.bindings` (hypr/CONTEXT.md, "Bindings"), read once when the page is made.
   Search filters by every word in the description or the key names; every row stays made and only
   hides, so typing never remakes the list. Escape clears a search first.

@@ -18,7 +18,10 @@ the Settings window's process (`mars-ui --app settings`): it starts it, and whil
 (core's child, or someone holds the flock on `settings.pid` beside the socket, which finds a
 window started before a core restart) it raises or closes it through `settings.events`. The
 settings process says hello as `ctl`: a second `ui` would replace the shell's. Opening a window
-changes nothing on the system, so a dev core does it too.
+changes nothing on the system, so a dev core does it too. `settings.open {page}` reaches the
+window as the `settings.page` state topic, not an event: a window core is only starting is not
+subscribed yet, and events are not replayed. Every open rewrites it (`opens` counts them, so
+the same page asked twice still changes the topic).
 
 A tried choice must never outlive the window that made it (theme/CONTEXT.md, "Trying before
 saving"). core.service is `KillMode=process`, so a Settings window survives a core restart and
@@ -28,6 +31,15 @@ Settings process (start, open, toggle, close; a dead child or adopted pid counts
 reverts a trial first, and tells `arrangement.revert` and `link.cancel` (a pairing code
 open in Settings > Phones & Tablets). The live miss this covers: `make install` restarted core while Settings
 was open; the window closed unwatched and its trial stayed in effect.
+
+The window is started as core's child (so the pid stays the `mars-ui` process that `settings.pid`
+and the pidfd watch), then moved right away into its own transient scope
+`app-mars\x2d<app>-<pid>.scope` in `app.slice` (`settings::watched::Watched::started`, which the
+explorer's `files` process goes through too) with `StartTransientUnit` (`util::user_manager`,
+shared with the focus module). Without that it would count as mars-core.service's cgroup, and
+Activity would bill the window to Mars core. The scope is an app scope like any other: focus
+boosts it to 500 while it has focus. A failed move is logged and the window still works. The
+scope's weight is left at the default (it ran inside mars-core's 1000 before).
 
 `settings.commands` lists the terminal commands worth learning (the Learn > Commands page). A
 command is listed only when its own file says so, so its words live beside it and nothing else

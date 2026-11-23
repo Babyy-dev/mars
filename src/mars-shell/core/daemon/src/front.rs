@@ -66,8 +66,12 @@ fn route(hub: &Hub, words: &[String]) -> String {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words.as_slice() {
         [] | ["" | "ping" | "--daemon"] => "nothing".into(),
-        [verb @ ("toggle" | "open" | "close"), "settings", ..] => {
-            if hub.tell("settings", &format!("settings.{verb}"), json!({})) {
+        [verb @ ("toggle" | "open" | "close"), "settings", rest @ ..] => {
+            let args = match rest {
+                [page, ..] => json!({ "page": page }),
+                [] => json!({}),
+            };
+            if hub.tell("settings", &format!("settings.{verb}"), args) {
                 "settings".into()
             } else {
                 log::info!("front door: no settings module here");

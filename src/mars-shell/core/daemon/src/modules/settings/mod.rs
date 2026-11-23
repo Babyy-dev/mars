@@ -1,8 +1,5 @@
 mod commands;
-mod watched;
-
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+pub(super) mod watched;
 
 use mars_core_proto::Kind;
 use serde_json::{Value, json};
@@ -10,14 +7,12 @@ use serde_json::{Value, json};
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::modules::theme::trial::SettingsFiles;
-use crate::options::Profile;
-use crate::util::{self, xdg};
 use watched::Watched;
 
-const PROGRAM: &str = "mars-ui";
 const APP_ID: &str = "dev.marsian.settings";
 const LOCK_FILE: &str = "settings.pid";
 const EVENTS: &str = "settings.events";
+const PAGE: &str = "settings.page";
 const RAISE: &str = "settings.raise";
 const CLOSE: &str = "settings.close";
 
@@ -29,7 +24,7 @@ impl Module for Settings {
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
-        vec![(EVENTS.into(), Kind::Events)]
+        vec![(EVENTS.into(), Kind::Events), (PAGE.into(), Kind::State)]
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
@@ -55,6 +50,7 @@ impl Module for Settings {
 #[derive(Default)]
 struct Window {
     watched: Option<Watched>,
+    opens: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +77,7 @@ impl Window {
             self.watched = None;
         }
         if self.watched.is_none() {
-            self.watched = Watched::adopted(&lock_path(ctx));
+            self.watched = Watched::adopted(&watched::lock_path(ctx, LOCK_FILE));
         }
         self.watched.is_some()
     }
@@ -98,6 +94,9 @@ impl Window {
                 return cmd.reply.err(error);
             }
         };
+        if wanted == Wanted::Open {
+            self.name_page(ctx, &cmd.args);
+        }
         let running = self.running(ctx);
         if !running {
             end_what_the_window_held(ctx, "no settings window is open");
@@ -122,26 +121,15 @@ impl Window {
         cmd.reply.send(answer.map(|()| json!({})));
     }
 
+    fn name_page(&mut self, ctx: &Ctx, args: &Value) {
+        self.opens += 1;
+        let page = args.get("page").and_then(Value::as_str).unwrap_or_default();
+        ctx.hub
+            .set_state(PAGE, json!({ "page": page, "opens": self.opens }));
+    }
+
     fn started(&mut self, ctx: &Ctx) -> Result<(), CmdError> {
-        let profile = match ctx.opts.profile {
-            Profile::Live => "live",
-            Profile::Dev | Profile::Test => "dev",
-        };
-        let mut command = Command::new(PROGRAM);
-        command
-            .args(["--app", "settings", "--profile", profile, "--socket"])
-            .arg(&ctx.opts.socket)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .current_dir(xdg::home());
-        super::spawn::child_env(&mut command, None);
-        let child = util::spawn_in_own_session(command).map_err(|error| {
-            log::warn!("{PROGRAM}: {error}");
-            CmdError::new("failed", format!("{PROGRAM}: {error}"))
-        })?;
-        log::info!("settings started (pid {:?})", child.id());
-        self.watched = Some(Watched::Child(child));
+        self.watched = Some(Watched::started(ctx, "settings", None)?);
         Ok(())
     }
 }
@@ -154,11 +142,6 @@ fn answer_commands(ctx: &Ctx, cmd: Cmd) {
             .map_err(|error| CmdError::new("failed", format!("commands: {error}")));
         cmd.reply.send(answer);
     });
-}
-
-fn lock_path(ctx: &Ctx) -> PathBuf {
-    let folder = ctx.opts.socket.parent().unwrap_or(&ctx.opts.dir);
-    folder.join(LOCK_FILE)
 }
 
 fn end_what_the_window_held(ctx: &Ctx, why: &str) {

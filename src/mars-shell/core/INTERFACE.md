@@ -741,7 +741,10 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   until it moves into the modules' CONTEXT.md.
 - `settings.open|close|toggle {}` and the front door's `open|close|toggle settings`: core starts
   `mars-ui --app settings` (it says hello as `ctl`) or sends it `settings.raise` /
-  `settings.close` on the `settings.events` channel.
+  `settings.close` on the `settings.events` channel. `settings.open {page?}` names a page key
+  (`"activity"`, `"game"`, ...): core sets the state topic `settings.page {page, opens}` before
+  it starts or raises the window, and the window shows that page (an unknown key changes
+  nothing; no `page` leaves the window where it was or on its first page).
 - `settings.commands {}` → `{groups: [{name, commands: [{name, summary, runs, usages: [{usage,
   description}]}]}]}`, reading: the terminal commands for the Learn > Commands page, read each
   time from the scripts in `$XDG_DATA_HOME/mars/bin` and the aliases in

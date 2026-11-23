@@ -33,6 +33,14 @@ AppWindow {
     Topic { id: themeTopic; name: "theme" }
     Topic { id: schemesTopic; name: "theme.schemes" }
     Topic {
+        name: "settings.page"
+        onChanged: {
+            const key = data.page ?? ""
+            if (app.sections.some(section => section.key === key))
+                app.current = key
+        }
+    }
+    Topic {
         name: "settings.events"
         onEvent: name => {
             if (name === "settings.raise")
