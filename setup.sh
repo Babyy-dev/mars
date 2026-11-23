@@ -172,12 +172,16 @@ fi
 # They need the packages above (Hyprland's headers), and only the reload at the end needs
 # them done, so everything up to there runs meanwhile. Each build's output is kept for
 # the report if it fails.
+# Each runs in background.slice like every build, so the desktop stays smooth, in a scope
+# of its own weighted 4x the others there (agents' scratch builds): this run waits on them.
+first=(systemd-run --user --scope --quiet --collect --slice=background.slice -p CPUWeight=400 --)
+[ -S "${XDG_RUNTIME_DIR:-/run/user/$UID}/bus" ] || first=()
 build_pids=() build_msgs=() build_logs=()
 build() { # build "FAILURE MESSAGE" CMD...
   local msg=$1
   shift
   build_logs+=("$tmp/build${#build_pids[@]}.log")
-  "$@" >"${build_logs[-1]}" 2>&1 &
+  "${first[@]}" "$@" >"${build_logs[-1]}" 2>&1 &
   build_pids+=($!)
   build_msgs+=("$msg")
 }
@@ -206,15 +210,15 @@ setsid -f src/mars-dictate/install.sh >/dev/null 2>&1 </dev/null
 # when its source didn't change. Detached; it reports its own failures and moves running
 # daemons onto the new binary. No unit is enabled here: adding an account in the Inbox
 # window enables that service's (mars-inbox@.service), so one nobody uses never runs.
-setsid -f src/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
+setsid -f "${first[@]}" src/mars-inbox/install.sh >/dev/null 2>&1 </dev/null
 # The phones-and-tablets link (src/mars-link, Rust): a few minutes the first time, nothing
 # when its source didn't change. Detached; it reports its own failures, then runs the daemon
 # (mars-link.service) on what it built.
-setsid -f src/mars-link/install.sh >/dev/null 2>&1 </dev/null
+setsid -f "${first[@]}" src/mars-link/install.sh >/dev/null 2>&1 </dev/null
 # Intel's camera stack, where there's an IPU7 (a few minutes the first time). Detached; it
 # reports its own failures and restarts mars-camera onto it. Until it's there, the camera
 # runs on libcamera.
-[ -d /sys/module/intel_ipu7 ] && setsid -f src/mars-camera/intel.sh >/dev/null 2>&1 </dev/null
+[ -d /sys/module/intel_ipu7 ] && setsid -f "${first[@]}" src/mars-camera/intel.sh >/dev/null 2>&1 </dev/null
 
 # ── Changed since the last run? ──
 # changed NAME PATH...: true when the contents of PATH (files, or dirs, through symlinks)
@@ -243,7 +247,7 @@ shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell
   src/mars-shell/ui/qml src/mars-shell/ui/shaders)
 if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || [ ! -x ~/.local/bin/mars-core ] ||
   [ ! -x ~/.local/bin/mars-recolour ]; then
-  build "mars-shell failed to build" sh -c 'nice -n 15 make -s -C src/mars-shell install || { rm -f "$0"; exit 1; }' \
+  build "mars-shell failed to build" sh -c 'make -s -C src/mars-shell install || { rm -f "$0"; exit 1; }' \
     "$stamps/mars-shell-src"
 fi
 
