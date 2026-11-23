@@ -6,7 +6,7 @@ Item {
 
     property real radius: Tokens.control
     readonly property real band: 0.08
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool mapped: OnScreen.shown
 
     clip: true
 

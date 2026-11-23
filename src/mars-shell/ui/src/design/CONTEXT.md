@@ -76,3 +76,17 @@ glyphs snap. `PixelSnap.active` on the layered item moves it by the leftover fra
 a transform (layout untouched), checked each drawn frame and after each swap, so it follows
 moves of its parents and costs nothing while nothing draws. `layer.smooth` was the other
 answer and blurred the text. An item with its own `transform` list or a scale doesn't use it.
+
+## OnScreen
+
+`visible` and `Window.visible` stay true for a window on a Hyprland workspace that isn't shown,
+so a loop gated on them kept running there: a GIF in the explorer's preview cost ~1% CPU and
+~17 wake-ups a second with nothing drawn. QtWayland 6.12 calls such a window not exposed:
+Hyprland adds the xdg_toplevel `suspended` state to its configure when the workspace is hidden
+(and drops it when shown), and a frame callback that doesn't arrive within 100 ms also counts.
+Each change reaches the QWindow as a `QEvent::Expose` (QWindow has no signal for it), which
+`OnScreen` watches through an event filter. `OnScreen.shown` is the item's `visible` and its
+window's `isVisible() && isExposed()`; a window that shows without focus stays shown. Loops
+(spinners, shimmer, the marquee, the lens wash, the shortcut demo, animated pictures) run on it.
+One-shot motion that picks animate-or-jump keeps the plain `visible` check: a window isn't
+exposed until its first configure, and a late frame callback would make it jump.

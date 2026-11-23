@@ -11,7 +11,7 @@ Item {
     property int size: 21
     property color color: Theme.alpha(Theme.fg, 0.55)
     property int index: start
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool mapped: OnScreen.shown
 
     implicitWidth: size
     implicitHeight: size

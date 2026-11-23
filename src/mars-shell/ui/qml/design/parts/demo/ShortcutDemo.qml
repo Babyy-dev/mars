@@ -14,7 +14,7 @@ Item {
     readonly property list<string> keyCaps: gesture ? caps.slice(0, fingersAt) : caps
     readonly property int mods: gesture ? keyCaps.length : Math.max(0, caps.length - 1)
     readonly property var script: Scripts.script(binding.demo ?? "")
-    readonly property bool playing: visible && Window.window !== null && Window.window.visible
+    readonly property bool playing: OnScreen.shown
     readonly property url wallpaper: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/mars/theme/wallpaper"
     readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
 

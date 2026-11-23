@@ -19,7 +19,7 @@ Item {
     readonly property real textWidth: label.implicitWidth
     readonly property bool overflows: textWidth > maxWidth
     readonly property bool scrolls: overflows && !Tokens.reducedMotion
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool mapped: OnScreen.shown
     readonly property real loopLength: textWidth + loopGap
     readonly property real distanceFromRest: Math.min(offset, loopLength - offset)
     property real offset: 0

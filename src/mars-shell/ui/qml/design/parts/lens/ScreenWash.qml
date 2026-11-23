@@ -6,7 +6,7 @@ ShaderEffect {
 
     property real strength: 1
     property real time: Shell.now()
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool mapped: OnScreen.shown
     property color green: Theme.green
     property color teal: Theme.teal
     property color deep: Theme.accentDim

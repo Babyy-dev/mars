@@ -47,7 +47,7 @@ Item {
             asynchronous: true
             cache: false
             fillMode: Image.PreserveAspectFit
-            playing: picture.visible && (picture.Window.window?.visible ?? false)
+            playing: picture.OnScreen.shown
         }
     }
     Glyph {

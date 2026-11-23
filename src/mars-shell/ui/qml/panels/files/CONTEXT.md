@@ -47,7 +47,7 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   Look's picture starts from the pane's decode (`heldSize` at the pane's size, which the pane
   keeps in the image cache with `shared`) and swaps to its own sharper one when ready; while a
   picture is still loading no glyph shows, so nothing flashes. Animated GIF/WebP/PNG
-  (`details.animated`) play through `AnimatedImage` while visible in a visible window.
+  (`details.animated`) play through `AnimatedImage` while on screen (`OnScreen.shown`).
 - Video and audio: `MediaLook` imports QtMultimedia and is made only by `FileShow`'s
   `Loader.setSource` (a url, not a type, so the module and FFmpeg load at the first media
   preview, never before). It is unloaded when the file changes, the pane hides, the window

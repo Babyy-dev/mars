@@ -7,7 +7,7 @@ Item {
     property bool spinning: false
     property color color: Theme.alpha(Theme.fg, 0.55)
     readonly property real turnS: 0.9
-    readonly property bool mapped: visible && Window.window !== null && Window.window.visible
+    readonly property bool mapped: OnScreen.shown
 
     implicitWidth: 14
     implicitHeight: 14

@@ -92,7 +92,8 @@ and this file gets fixed.
 - Ends don't wait for tails: an arrival is done once it's within half a pixel and slow
   (`Presence._inPlace`), a leave once opacity is under 0.02 or `LEAVE_LIMIT_MS` passed.
 - Nothing ticks at rest. No `Timer` that steps a visual each tick (the `Marquee`'s whole-pixel
-  step is the one exception, documented there). Loops run only while mapped.
+  step is the one exception, documented there). Loops run only while on screen
+  (`OnScreen.shown`), not merely visible.
 
 ## 4. Interruption
 

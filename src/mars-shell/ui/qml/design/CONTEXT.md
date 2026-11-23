@@ -275,7 +275,7 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   Not cached unless `shared` (one picture another will ask for at the same size); `heldSize`
   shows that cached decode until its own is ready. No glyph while a picture is loading, only
   when there is none or it failed. A `large` one with `animated` plays an `AnimatedImage`
-  (made only then) while it and its window are visible.
+  (made only then) while it is on screen (`OnScreen.shown`).
   `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
   `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
