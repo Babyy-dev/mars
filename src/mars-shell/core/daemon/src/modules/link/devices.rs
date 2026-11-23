@@ -1,68 +1,67 @@
 use serde_json::{Value, json};
 
-pub(super) type Row = (String, String, String, String);
+pub(in crate::modules) type Row = (String, String, String, String);
 
 const UNNAMED: &str = "Unnamed device";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Via {
+pub(in crate::modules) enum Link {
     NotLinked,
-    Network,
     Cable,
+    Wifi,
+    WifiDirect,
 }
 
-impl Via {
-    fn of(word: &str) -> Via {
+impl Link {
+    pub(in crate::modules) fn named(word: &str) -> Link {
         match word {
-            "" => Via::NotLinked,
-            "cable" => Via::Cable,
-            _ => Via::Network,
+            "" => Link::NotLinked,
+            "cable" => Link::Cable,
+            "wifi_direct" => Link::WifiDirect,
+            _ => Link::Wifi,
         }
     }
 
-    fn word(self) -> &'static str {
+    #[must_use]
+    pub(in crate::modules) fn as_str(self) -> &'static str {
         match self {
-            Via::NotLinked => "",
-            Via::Network => "network",
-            Via::Cable => "cable",
-        }
-    }
-
-    fn state(self) -> &'static str {
-        match self {
-            Via::NotLinked => "Not nearby",
-            Via::Network => "Connected over Wi-Fi",
-            Via::Cable => "Connected by cable",
+            Link::NotLinked => "",
+            Link::Cable => "cable",
+            Link::Wifi => "wifi",
+            Link::WifiDirect => "wifi_direct",
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Device {
-    pub id: String,
+    pub key: String,
     pub name: String,
-    via: Via,
+    link: Link,
 }
 
 impl Device {
-    fn from_row((id, name, via, _last_address): Row) -> Device {
+    fn from_row((key, name, link, _last_address): Row) -> Device {
         let name = match name.trim() {
             "" => UNNAMED.to_string(),
             trimmed => trimmed.to_string(),
         };
         Device {
-            id,
+            key,
             name,
-            via: Via::of(&via),
+            link: Link::named(&link),
         }
+    }
+
+    pub(super) fn is_linked(&self) -> bool {
+        self.link != Link::NotLinked
     }
 
     pub(super) fn json(&self) -> Value {
         json!({
-            "id": self.id,
+            "key": self.key,
             "name": self.name,
-            "via": self.via.word(),
-            "state": self.via.state(),
+            "link": self.link.as_str(),
         })
     }
 }
@@ -75,34 +74,52 @@ pub(super) fn listed(rows: Vec<Row>) -> Vec<Device> {
 mod tests {
     use super::*;
 
-    fn row(id: &str, name: &str, via: &str) -> Row {
-        (id.into(), name.into(), via.into(), "192.0.2.7".into())
+    fn row(key: &str, name: &str, link: &str) -> Row {
+        (key.into(), name.into(), link.into(), "192.0.2.7".into())
     }
 
     #[test]
-    fn each_way_of_being_linked_has_its_own_words_and_the_newest_pair_comes_first() {
+    fn a_device_is_its_key_name_and_link_and_the_newest_pair_comes_first() {
         let devices = listed(vec![
-            row("c", "Tablet", ""),
-            row("b", "Phone", "network"),
+            row("d", "Tablet", ""),
+            row("c", "Pad", "wifi_direct"),
+            row("b", "Phone", "wifi"),
             row("a", "phone", "cable"),
         ]);
         let shown: Vec<Value> = devices.iter().map(Device::json).collect();
         assert_eq!(
             shown,
             vec![
-                json!({"id": "a", "name": "phone", "via": "cable", "state": "Connected by cable"}),
-                json!({"id": "b", "name": "Phone", "via": "network", "state": "Connected over Wi-Fi"}),
-                json!({"id": "c", "name": "Tablet", "via": "", "state": "Not nearby"}),
+                json!({"key": "a", "name": "phone", "link": "cable"}),
+                json!({"key": "b", "name": "Phone", "link": "wifi"}),
+                json!({"key": "c", "name": "Pad", "link": "wifi_direct"}),
+                json!({"key": "d", "name": "Tablet", "link": ""}),
             ]
         );
     }
 
     #[test]
-    fn a_way_not_known_yet_still_counts_as_connected() {
+    fn only_a_device_with_a_link_is_linked() {
+        let devices = listed(vec![row("a", "A", ""), row("b", "B", "wifi")]);
+        assert_eq!(
+            devices.iter().map(Device::is_linked).collect::<Vec<_>>(),
+            [true, false]
+        );
+    }
+
+    #[test]
+    fn a_way_not_known_yet_counts_as_wifi_and_a_blank_name_is_unnamed() {
         let devices = listed(vec![row("a", "  ", "radio")]);
         assert_eq!(
             devices[0].json(),
-            json!({"id": "a", "name": UNNAMED, "via": "network", "state": "Connected over Wi-Fi"})
+            json!({"key": "a", "name": UNNAMED, "link": "wifi"})
         );
+    }
+
+    #[test]
+    fn every_link_names_itself_the_way_it_is_read() {
+        for link in [Link::NotLinked, Link::Cable, Link::Wifi, Link::WifiDirect] {
+            assert_eq!(Link::named(link.as_str()), link);
+        }
     }
 }

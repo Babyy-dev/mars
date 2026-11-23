@@ -34,7 +34,7 @@ fn three_devices() -> State {
         devices: vec![
             device("tablet-key", "Tablet", ""),
             device("phone-key", "phone", "cable"),
-            device("watch-key", "Watch", "network"),
+            device("watch-key", "Watch", "wifi"),
         ],
         ..State::default()
     }
@@ -69,20 +69,16 @@ fn paired_devices_are_listed_and_follow_the_service() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|d| (d["name"].as_str().unwrap(), d["state"].as_str().unwrap()))
+        .map(|d| (d["name"].as_str().unwrap(), d["link"].as_str().unwrap()))
         .collect();
     assert_eq!(
         shown,
-        [
-            ("Watch", "Connected over Wi-Fi"),
-            ("phone", "Connected by cable"),
-            ("Tablet", "Not nearby")
-        ]
+        [("Watch", "wifi"), ("phone", "cable"), ("Tablet", "")]
     );
 
-    rt.block_on(fake.set_via("tablet-key", "network"));
+    rt.block_on(fake.set_via("tablet-key", "wifi_direct"));
     eventually(LONG_WAIT, || {
-        link(&core)["devices"][2]["state"] == "Connected over Wi-Fi"
+        link(&core)["devices"][2]["link"] == "wifi_direct"
     });
 
     drop(rt.block_on(async { fake.conn.close().await }));
@@ -117,12 +113,13 @@ fn pairing_shows_the_code_asks_and_ends() {
     let asking = link(&core)["pairing"]["asking"].clone();
     assert_eq!(asking["answered"], false);
     assert_eq!(asking["model"], "SM-X820");
+    let screen = &asking["screen"];
     assert_eq!(
-        (&asking["width"], &asking["height"]),
+        (&screen["width"], &screen["height"]),
         (&json!(1400), &json!(880))
     );
-    assert_eq!(asking["shape"]["corners"], json!([0.05, 0.05, 0.05, 0.05]));
-    assert_eq!(asking["shape"]["width_mm"], 266.0);
+    assert_eq!(screen["shape"]["corners"], json!([0.05, 0.05, 0.05, 0.05]));
+    assert_eq!(screen["shape"]["width_mm"], 266.0);
 
     ui.call("link.answer", json!({"accept": true}))
         .unwrap()
@@ -179,7 +176,7 @@ fn a_code_that_runs_out_or_a_device_that_leaves_says_why_and_an_old_service_stil
     });
     let asking = link(&core)["pairing"]["asking"].clone();
     assert_eq!(
-        (&asking["model"], &asking["shape"]),
+        (&asking["model"], &asking["screen"]),
         (&json!(""), &Value::Null)
     );
 
@@ -236,11 +233,11 @@ fn a_device_can_be_pinged_and_forgotten() {
     });
     let mut ui = core.client(Role::Ui);
 
-    ui.call("link.ping", json!({"id": "phone-key"}))
+    ui.call("link.ping", json!({"key": "phone-key"}))
         .unwrap()
         .unwrap();
     let refused = ui
-        .call("link.ping", json!({"id": "tablet-key"}))
+        .call("link.ping", json!({"key": "tablet-key"}))
         .unwrap()
         .unwrap_err();
     assert_eq!(
@@ -248,12 +245,12 @@ fn a_device_can_be_pinged_and_forgotten() {
         ("failed", "Tablet isn't connected")
     );
     let refused = ui
-        .call("link.forget", json!({"id": "nobody"}))
+        .call("link.forget", json!({"key": "nobody"}))
         .unwrap()
         .unwrap_err();
     assert_eq!(refused.code, "not_found");
 
-    ui.call("link.forget", json!({"id": "tablet-key"}))
+    ui.call("link.forget", json!({"key": "tablet-key"}))
         .unwrap()
         .unwrap();
     let names: Vec<Value> = link(&core)["devices"]
@@ -287,8 +284,8 @@ fn an_observing_core_changes_nothing() {
     for (verb, args) in [
         ("link.pair", json!({})),
         ("link.setup", json!({})),
-        ("link.forget", json!({"id": "phone-key"})),
-        ("link.ping", json!({"id": "phone-key"})),
+        ("link.forget", json!({"key": "phone-key"})),
+        ("link.ping", json!({"key": "phone-key"})),
         (
             "link.together",
             json!({"sinks": ["a", "b"], "description": "A + B"}),
@@ -459,6 +456,31 @@ fn setup_shows_its_network_redraws_the_code_and_closes_with_the_window() {
     let mut calls = fake.calls();
     calls.sort();
     assert_eq!(calls, ["CancelPairing", "StartSetup", "StopSetup"]);
+}
+
+#[test]
+fn a_dead_direct_group_is_reported_and_a_healthy_or_stopped_one_is_not() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(
+        &bus.address,
+        State {
+            group: ("on".into(), String::new()),
+            ..State::default()
+        },
+    ));
+    let core = link_core(&bus);
+    eventually(LONG_WAIT, || link(&core)["group"]["state"] == "on");
+
+    rt.block_on(fake.report_group("error", "Wi-Fi region unknown (channel 149)"));
+    eventually(LONG_WAIT, || link(&core)["group"]["state"] == "error");
+    assert_eq!(
+        link(&core)["group"]["detail"],
+        "Wi-Fi region unknown (channel 149)"
+    );
+
+    rt.block_on(fake.report_group("", ""));
+    eventually(LONG_WAIT, || link(&core)["group"].is_null());
 }
 
 #[test]

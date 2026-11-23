@@ -1,18 +1,37 @@
-mod devices;
+mod bar;
+mod device_kind;
+pub(in crate::modules) mod devices;
+mod group;
+mod info;
 mod linking;
 mod pairing;
-mod service;
+mod panel;
+mod reach;
+mod send;
+pub(in crate::modules) mod service;
 mod setup;
 mod sound;
+mod switches;
+mod transfers;
+
+use std::future;
+use std::time::Duration;
 
 use anyhow::Context;
 use mars_core_proto::Kind;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::module::{BoxFuture, Ctx, Module};
+use crate::hub::Follower;
+use crate::module::{BoxFuture, Ctx, DEFAULT_COMMAND_TIMEOUT, Module};
+use bar::BAR_TOPIC;
 use linking::{Linking, SOUND_TOPIC, TOPIC};
+use panel::DEVICES_TOPIC;
+use reach::Reach;
 use service::{Service, Signals};
+
+const ARRANGEMENT: &str = "arrangement";
+const WAITS_ON_A_PERSON: [&str; 1] = ["link.send"];
 
 pub(super) struct Link;
 
@@ -25,7 +44,13 @@ impl Module for Link {
         vec![
             (TOPIC.into(), Kind::State),
             (SOUND_TOPIC.into(), Kind::State),
+            (BAR_TOPIC.into(), Kind::State),
+            (DEVICES_TOPIC.into(), Kind::State),
         ]
+    }
+
+    fn timeout(&self, verb: &str) -> Option<Duration> {
+        (!WAITS_ON_A_PERSON.contains(&verb)).then_some(DEFAULT_COMMAND_TIMEOUT)
     }
 
     fn latest_key(&self, _verb: &str, _args: &Value) -> Option<String> {
@@ -38,15 +63,41 @@ impl Module for Link {
             let mut signals = Signals::listen(&connection).await?;
             let service = Service::new(&connection).await?;
             let (came_tx, mut came) = mpsc::unbounded_channel();
+            let (reach_tx, mut reach_came) = mpsc::unbounded_channel();
             let owner = service::owner(&connection).await;
-            let mut linking = Linking::new(ctx.clone(), service, came_tx, owner);
+            let mut linking = Linking::new(ctx.clone(), service, came_tx, reach_tx, owner);
+            let mut shown = ctx.shown();
+            let mut arrangement: Option<Follower> = None;
+            linking
+                .reach()
+                .shown_changed(Reach::surfaces_show_it(&shown.borrow()));
             loop {
                 tokio::select! {
                     heard = signals.next() => linking.heard(heard.context("link: the session bus went away")?),
                     Some(came) = came.recv() => linking.came(came),
+                    Some(came) = reach_came.recv() => linking.reach().came(came),
                     cmd = ctx.cmd() => linking.command(cmd),
+                    changed = shown.changed() => {
+                        changed.context("link: the hub went away")?;
+                        let showing = Reach::surfaces_show_it(&shown.borrow_and_update());
+                        linking.reach().shown_changed(showing);
+                    }
+                    () = arrangement_changed(arrangement.as_mut()) => linking.reach().arrangement_changed(),
+                }
+                let wanted = linking.reach().wants_arrangement();
+                if wanted != arrangement.is_some() {
+                    arrangement = wanted.then(|| ctx.hub.follow(&[ARRANGEMENT]));
                 }
             }
         })
+    }
+}
+
+async fn arrangement_changed(follower: Option<&mut Follower>) {
+    match follower {
+        Some(follower) => {
+            follower.changed_topics().await;
+        }
+        None => future::pending().await,
     }
 }

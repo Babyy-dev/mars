@@ -1,0 +1,192 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test stops at the first value it didn't expect, at the line that met it"
+)]
+
+pub mod common;
+
+use common::link::{Fake, SENT_ID, State, device};
+use common::{Bus, BusKind, Core, LONG_WAIT, eventually, snap};
+use mars_core_proto::Role;
+use serde_json::{Value, json};
+
+fn link_core(bus: &Bus) -> Core {
+    Core::start_with(
+        &["--modules", "link"],
+        &[("DBUS_SESSION_BUS_ADDRESS", &bus.address)],
+    )
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+fn phone_and_tablet(phone_via: &str) -> State {
+    State {
+        devices: vec![
+            device("tab-key", "Tab", ""),
+            device("phone-key", "Phone", phone_via),
+        ],
+        ..State::default()
+    }
+}
+
+#[test]
+fn the_bar_icon_shows_only_while_a_device_is_linked_and_follows_transfers() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, phone_and_tablet("cable")));
+    let core = link_core(&bus);
+    let bar = || snap(&core.socket(), "link.bar");
+    eventually(LONG_WAIT, || bar()["glyph"] == "phone");
+    assert_eq!(bar()["tooltip"], "Phone");
+    assert_eq!(bar()["progress"], -1.0);
+    rt.block_on(fake.report_transfer(&(
+        5,
+        "phone-key".into(),
+        true,
+        "sending".into(),
+        25,
+        100,
+        String::new(),
+    )));
+    eventually(LONG_WAIT, || bar()["progress"] == 0.25);
+    rt.block_on(fake.report_transfer(&(
+        5,
+        "phone-key".into(),
+        true,
+        "done".into(),
+        100,
+        100,
+        String::new(),
+    )));
+    eventually(LONG_WAIT, || bar()["finished"] == 1);
+    assert_eq!(bar()["progress"], -1.0);
+    rt.block_on(fake.set_via("phone-key", ""));
+    eventually(LONG_WAIT, || bar() == Value::Null);
+}
+
+#[test]
+fn the_panels_commands_become_the_services_calls() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, phone_and_tablet("wifi")));
+    let core = link_core(&bus);
+    eventually(LONG_WAIT, || {
+        snap(&core.socket(), "link.bar")["glyph"] == "phone"
+    });
+    let mut ui = core.client(Role::Ui);
+    let mut call = |verb: &str, args: Value| ui.call(verb, args).unwrap();
+    call(
+        "link.send",
+        json!({"key": "phone-key", "urls": ["file:///tmp/a%20b.txt", "https://example.org/"], "text": "hi"}),
+    )
+    .unwrap();
+    call("link.sound", json!({"key": "phone-key", "on": true})).unwrap();
+    call("link.webcam", json!({"key": "phone-key", "on": true})).unwrap();
+    call("link.webcam", json!({"key": "phone-key", "on": false})).unwrap();
+    call("link.microphone", json!({"key": "phone-key", "on": true})).unwrap();
+    call("link.pointer", json!({"key": "phone-key", "on": true})).unwrap();
+    assert_eq!(
+        fake.calls(),
+        [
+            "SendFiles phone-key /tmp/a b.txt",
+            "OpenUrl phone-key https://example.org/",
+            "SendText phone-key hi",
+            "SetSpeaker phone-key true",
+            "SetCameraSource phone-key|",
+            "SetCameraSource |",
+            "SetMicrophoneSource phone-key|",
+            "SetPointerSharing phone-key true",
+        ]
+    );
+    let unknown = call("link.sound", json!({"key": "nobody", "on": true}));
+    assert_eq!(unknown.unwrap_err().code, "not_found");
+    let not_running = call("link.cancel_transfer", json!({"id": SENT_ID}));
+    assert_eq!(not_running.unwrap_err().code, "not_found");
+    rt.block_on(fake.report_transfer(&(
+        SENT_ID,
+        "phone-key".into(),
+        true,
+        "sending".into(),
+        1,
+        9,
+        String::new(),
+    )));
+    eventually(LONG_WAIT, || {
+        snap(&core.socket(), "link.bar")["progress"] != -1.0
+    });
+    call("link.cancel_transfer", json!({"id": SENT_ID})).unwrap();
+    assert_eq!(
+        fake.calls().last().unwrap(),
+        &format!("CancelTransfer {SENT_ID}")
+    );
+}
+
+#[test]
+fn the_devices_topic_is_built_only_while_the_panel_or_shelf_shows() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, phone_and_tablet("wifi")));
+    let core = link_core(&bus);
+    let devices = || snap(&core.socket(), "link.devices");
+    eventually(LONG_WAIT, || {
+        snap(&core.socket(), "link.bar")["glyph"] == "phone"
+    });
+    assert!(devices()["devices"].is_null());
+    let mut ui = core.client(Role::Ui);
+    ui.call("ui.shown", json!({"surfaces": ["bar", "devices.shelf"]}))
+        .unwrap()
+        .unwrap();
+    eventually(LONG_WAIT, || devices()["devices"][0]["key"] == "phone-key");
+    assert_eq!(devices()["devices"][0]["reachable"], true);
+    assert_eq!(
+        (
+            &devices()["devices"][1]["key"],
+            &devices()["devices"][1]["reachable"]
+        ),
+        (&json!("tab-key"), &json!(false))
+    );
+    assert!(devices()["pointer_sharing"].is_null());
+    ui.call("link.pointer", json!({"key": "phone-key", "on": true}))
+        .unwrap()
+        .unwrap();
+    eventually(LONG_WAIT, || devices()["devices"][0]["pointer"] == true);
+    ui.call("link.send", json!({"key": "phone-key", "text": "x"}))
+        .unwrap()
+        .unwrap();
+    rt.block_on(fake.report_transfer(&(
+        SENT_ID,
+        "phone-key".into(),
+        true,
+        "done".into(),
+        3,
+        3,
+        String::new(),
+    )));
+    eventually(LONG_WAIT, || devices()["transfers"][0]["state"] == "done");
+    assert_eq!(devices()["transfers"][0]["device"], "Phone");
+    assert_eq!(devices()["devices"][0]["link"], "wifi");
+    ui.call("link.clear_transfers", json!({})).unwrap().unwrap();
+    eventually(LONG_WAIT, || devices()["transfers"] == json!([]));
+    ui.call("ui.shown", json!({"surfaces": ["bar"]}))
+        .unwrap()
+        .unwrap();
+    rt.block_on(fake.report_transfer(&(
+        7,
+        "phone-key".into(),
+        true,
+        "sending".into(),
+        0,
+        9,
+        String::new(),
+    )));
+    eventually(LONG_WAIT, || {
+        snap(&core.socket(), "link.bar")["progress"] == 0.0
+    });
+    assert_eq!(devices()["transfers"], json!([]));
+}

@@ -20,7 +20,7 @@ Item {
                                  : gettingApp ? (phoneJoined ? "joined" : "join")
                                  : "code"
     readonly property int secondsLeft: Math.max(0, Math.round((pairing.closes_at ?? 0) - now))
-    readonly property string countdown: `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
+    readonly property string countdown: Format.clock(secondsLeft)
     readonly property string name: asking?.name ?? ""
     readonly property string about: asking && asking.model ? `${asking.model}. ` : ""
     readonly property int downloaded: setup && setup.total > 0 ? Math.round(100 * setup.sent / setup.total) : 0
@@ -60,7 +60,7 @@ Item {
                 QrTile {
                     anchors.centerIn: parent
                     paper: true
-                    fits: Tokens.pairStage
+                    box: Tokens.pairStage
                     rows: card.pairing.rows ?? []
                     over: card.ended === "expired" ? "Expired" : ""
                     overGlyph: Tokens.glyphClose
@@ -72,7 +72,7 @@ Item {
                 QrTile {
                     anchors.centerIn: parent
                     paper: true
-                    fits: Tokens.pairStage
+                    box: Tokens.pairStage
                     rows: card.setup?.rows ?? []
                     over: card.phoneJoined ? "A phone joined" : ""
                     overGlyph: Tokens.glyphCheck
@@ -83,9 +83,7 @@ Item {
                 current: card.face === "device"
                 DevicePortrait {
                     anchors.fill: parent
-                    deviceWidth: card.asking?.width ?? 0
-                    deviceHeight: card.asking?.height ?? 0
-                    shape: card.asking?.shape ?? null
+                    screen: card.asking?.screen ?? null
                     mark: card.mode === "pairing" ? "busy" : card.mode === "paired" ? "done"
                         : card.mode === "declined" || card.mode === "failed" ? card.mode : ""
                 }
@@ -142,7 +140,7 @@ Item {
                           + ((card.pairing.closes_at ?? 0) > 0 ? ` The code works for ${card.countdown} more.` : ""),
                     join: card.setup?.state === "starting" ? (card.setup.detail || "Opening the setup network…")
                         : "A page opens on the phone with mars-link to install."
-                          + (card.setupMinutes > 0 ? ` The network closes after pairing, or in ${card.setupMinutes} min.` : ""),
+                          + (card.setupMinutes > 0 ? ` The network closes after pairing, or in ${Format.duration(card.setupMinutes * 60)}.` : ""),
                     joined: `Downloading mars-link · ${card.downloaded}%`,
                     confirm: `${card.about}Pair only a device you have in hand.`,
                     pairing: `${card.about}Pair only a device you have in hand.`,
@@ -197,6 +195,7 @@ Item {
                 }
                 Button {
                     objectName: "link.pairing.cancel"
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: card.mode !== "pairing" && card.mode !== "paired"
                     kind: "plain"
                     filled: true
@@ -205,6 +204,7 @@ Item {
                 }
                 Button {
                     objectName: "link.pairing.pair"
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: card.mode === "confirm"
                     kind: "primary"
                     text: "Pair"
@@ -212,6 +212,7 @@ Item {
                 }
                 Button {
                     objectName: "link.pairing.again"
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: card.mode === "declined" || card.mode === "expired" || card.mode === "failed"
                     kind: "primary"
                     text: "New Code"

@@ -72,5 +72,16 @@ Column {
                 }
             }
         }
+        SettingsRow {
+            visible: !!device.thing.bluetooth_paired
+            title: "Play its sound on this laptop"
+            sub: "Music and calls from it come out of these speakers"
+            trail: Component {
+                Switch {
+                    checked: !!device.thing.bluetooth_audio
+                    act: (on, done) => device.act("arrangement.device", { id: device.thing.id, bluetooth_audio: on }, done)
+                }
+            }
+        }
     }
 }

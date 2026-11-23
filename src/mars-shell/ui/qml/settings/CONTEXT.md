@@ -236,6 +236,10 @@ Facts the code can't show:
 - Everything follows core's `link` topic (core/INTERFACE.md 3.1j; mars-link is the service).
   Core publishes before it replies, so the page keeps no copy of its own. A refused call (a dev
   core's `denied`, mars-link not running) shows in the line under the title.
+- `link.group` (the direct Wi-Fi group's state from mars-link's `GroupState`) shows one quiet row
+  above "Pair a Phone or Tablet…", "Direct Wi-Fi link is off" with the helper's words under it,
+  only while `group.state` is "error". "starting" and "waiting" (Wi-Fi not connected yet) say
+  nothing, and the Devices panel never shows it.
 - Pairing is a card that grows open under "Pair a Phone or Tablet…" (the row's `detail`, no
   chevron), once core's code is in; it stays made while it folds, drawing the last pairing it
   showed. Left a stage (`pairStage`) with three faces that blur into each other (`BlurFade`):

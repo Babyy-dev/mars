@@ -1,4 +1,4 @@
-# link (INTERFACE 3.1j)
+# link (INTERFACE 3.1j, 3.1k)
 
 The core half of Settings > Phones & Tablets: the devices paired with mars-link
 (`src/mars-link`) and pairing a new one. The page only shows the `link` state and sends
@@ -10,9 +10,17 @@ commands.
   by the user unit `mars-link.service` (Type=dbus, not bus-activated). Every call carries
   NO_AUTO_START. It may not be installed at all (a fresh machine before setup.sh built it):
   `present` is false and the acting commands answer `unavailable`.
-- `Devices()` rows are `(key, name, via, last address)`. The key is the device's public key
-  (base64url, 43 characters): it is the row's `id` and is never shown. `via` is "", "network"
-  or "cable"; a word this module doesn't know yet counts as connected.
+- `Devices()` rows are `(key, name, link, last address)`. The key is the device's public key
+  (base64url, 43 characters), never shown. `link` is "" (not linked), "cable", "wifi" or
+  "wifi_direct"; a word this module doesn't know yet counts as "wifi". `Pointers()` rows use the
+  same `link` words, and `devices::Link` is the one type for both.
+- One client of the service: `service.rs` (`Service` for the calls, `Signals` for the owner and
+  every signal) serves this module and `arrangement`, which reads `Pointers`, `Displays` and
+  `Faces` and calls `PlacePointers`, `PairBluetooth` and `SetDisplay` through it.
+- Every topic that shows a device builds it from `Device::json`: `{key, name, link}`;
+  `link.devices` adds the per-device fields. Field names are snake_case, `key` is the device's
+  key everywhere (commands take `key` too), and the wording of a link ("Wi-Fi Direct") is the
+  UI's (`Format.linkName`).
 - `StartPairing()` answers at once with the text the QR code holds (`mars-link:1:...`, ~175
   characters, version 9 at level M); the phone's camera opens the Android app with it. It also
   raises the laptop's Wi-Fi Direct group, and when that is up (seconds later) the service sends
@@ -24,12 +32,15 @@ commands.
   `src/mars-link/daemon/CONTEXT.md` ("D-Bus") and arrive as `setup.rs`'s `SetupStatus`. The
   service keeps that pairing open while setup runs: a window that ends is opened again and
   comes as `PairingCodeChanged`, not `PairingEnded`.
+- `group` in the `link` state is `GroupState() -> (ss)` (state, detail) of the direct Wi-Fi group,
+  read at start, on every `GroupStateChanged` and on a new owner (which empties it); null while
+  state is "" (no group running). The Settings page shows it only for "error". A service from
+  before 2026-11-23 has no such method: the read fails, is logged and `group` stays null.
 - After the code is scanned the service sends `PairingRequest(name, key, model, screen)` and
   waits for `AnswerPairing(b)`; `PairingEnded` follows any end (paired, declined, timed out,
   cancelled, the device gone). `screen` is the `Pointers` row's shape part, as a struct
-  `(uuuddaua(iiii)a(siiiis))`, all zero from an app that sent none; it becomes `asking`'s
-  size and shape through arrangement's `device_screen` (the same conversion as 3.1h's
-  devices). A service from before 2026-11-21 sends `(ss)`: both are read.
+  `(uuuddaua(iiii)a(siiiis))`, all zero from an app that sent none; it becomes `asking.screen`
+  through arrangement's `device_screen`, the same record as 3.1h's devices carry. A service from before 2026-11-21 sends `(ss)`: both are read.
   `PairingClosesAt() -> t` (unix seconds) gives the countdown, asked with every new code: a
   setup's window that ends is opened again, so the time moves with it.
 - Why a pairing ended is worked out here, since the service only says that it ended: our own
@@ -84,6 +95,48 @@ has no bus at all.
   dev profile and observe mode) and shows what the service then reports. The service keeps the
   list; the panel keeps the person's own picks while its page is open, because one pick is no
   together output and the service drops it.
+
+## Devices: bar icon, panel, shelf (reach.rs)
+
+`link.bar`, `link.devices` and the commands behind the Devices panel and the drop shelf (INTERFACE
+3.1k). `Reach` owns that state; `Linking` hands it the device list, the speakers that are on
+and the service's owner, and passes on the signals and verbs that are its.
+
+- Nothing costs while unused: `link.bar` is null while no device is linked, and the arrangement
+  topic is followed only while a device is linked or the panel shows. `link.devices` is built only
+  while `ui.shown` has the surface `devices` (the panel) or `devices.shelf` (the shelf): either
+  one keeps it live, so closing one doesn't starve the other. Becoming shown publishes at once
+  from what is held, then sends `AskDeviceInfo` and reads `DeviceInfo`, `CameraSource`,
+  `MicrophoneSource` and `PointerSharing`; while hidden their signals are dropped. The hot
+  battery line is `util::charge::HOT_AT_CELSIUS` (40 °C), beside the low and critical levels. The panel's
+  value stays as last built while hidden (no flash of empty rows on open).
+- Screen, face, kind and the Extend Display state come from the `arrangement` topic, which
+  already reads `Pointers`, `Displays` and `Faces` (`modules/arrangement`): one reader of each.
+  `screen` and `face` are copied from it untouched, so every surface gets the one record
+  `device_screen` builds (the drawing rules are in ui/qml/design/CONTEXT.md). `kind` (only the
+  bar glyph's) is read from that `screen`. A device that never told its screen has no
+  arrangement row, so it is a phone with no screen, no face and no Extend. A device with no
+  `devices` row there is drawn from its `paired` row (last-known screen and face, from
+  `Screens()`), with no Extend.
+- Devices out of reach (paired, not linked) follow the linked ones, drawn from their kept
+  screen and face with only `seen`. `seen` is mars-link's `lastLinked` and `blocked`'s "app"
+  its `unable`, both in the `DeviceInfo` rows (src/mars-link/daemon/CONTEXT.md, "D-Bus"), which
+  mars-link marks changed when a device links, unlinks or tells new capabilities. Extend is also
+  "app" while the device has no `display` in `arrangement` (it never told its screen), so
+  `extend.able` is always `blocked.extend == null`. The pointer has no app gate; it is
+  "route" while its `arrangement` row says `pointer_able` false (no cable or Bluetooth way in).
+- `PointerSharing()` gives the keys the pointer may cross to (per device): read when shown, on
+  `PointersChanged` while shown (mars-link sends it after `SetPointerSharing`) and set from our
+  own call's success, so the reply never waits on the signal.
+- Transfers: `Transfers()` at start and on a new owner, then `TransferChanged`. Rows only carry
+  ids and bytes, so a file's name comes from what `link.send` sent (the reply's id may arrive
+  after the first row: names wait for their row) or, received, from the saved path. Rows the
+  service no longer lists after a restart turn "failed". Finished rows stay until
+  `link.clear_transfers`. `used` (last send or transfer per device) is memory only.
+- `link.send`: a picture URL is fetched only over https (`util::download`), into
+  `$XDG_CACHE_HOME/mars/link-send/<random>/`; whether the drop was a picture comes from the
+  `drag` topic's `image`, which the hypr module keeps after the drag ends. Those files are not
+  cleaned up yet. No urls and no text opens the portal file chooser (no command timeout).
 
 ## Tests
 

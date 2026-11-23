@@ -1,0 +1,68 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: line
+
+    property string glyph
+    property string text
+    property bool open: false
+    signal toggled()
+
+    implicitWidth: words.implicitWidth
+    implicitHeight: words.implicitHeight
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            event.accepted = true
+            line.toggled()
+        }
+    }
+
+    Tint {
+        id: ground
+        x: -Tokens.disclosureOverhang
+        width: Math.min(line.width, words.implicitWidth) + 2 * Tokens.disclosureOverhang
+        height: line.height
+        radius: Tokens.small
+        level: hover.hovered ? Tokens.hoverBare : 0
+    }
+
+    Row {
+        id: words
+        width: line.width
+        spacing: Tokens.controlGap
+        Glyph {
+            id: lead
+            visible: line.glyph !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            text: line.glyph
+            font.pixelSize: Tokens.secondary
+            color: Theme.alpha(Theme.fg, Tokens.secondaryAlpha)
+        }
+        Txt {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, line.width - (lead.visible ? lead.width + words.spacing : 0) - chevron.width - words.spacing)
+            role: "meta"
+            num: true
+            elide: Text.ElideRight
+            text: line.text
+        }
+        TurnChevron {
+            id: chevron
+            anchors.verticalCenter: parent.verticalCenter
+            height: label.height
+            open: line.open
+        }
+    }
+
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: line.toggled() }
+
+    FocusRing {
+        visible: line.activeFocus
+        around: ground
+        cornerRadius: Tokens.small
+    }
+}

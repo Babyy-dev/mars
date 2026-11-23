@@ -58,18 +58,11 @@ impl Asking {
         }
     }
 
-    fn json(&self) -> Value {
-        let screen = |key: &str| {
-            self.screen
-                .as_ref()
-                .map_or(Value::Null, |screen| screen[key].clone())
-        };
+    pub(super) fn json(&self) -> Value {
         json!({
             "name": self.name,
             "model": self.model,
-            "width": screen("width"),
-            "height": screen("height"),
-            "shape": screen("shape"),
+            "screen": self.screen,
             "answered": self.answer == Some(true),
         })
     }

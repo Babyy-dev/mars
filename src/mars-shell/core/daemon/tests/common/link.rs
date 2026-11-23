@@ -26,6 +26,8 @@ pub type SoundRow = (String, String, String, String, String, String);
 pub type TogetherRow = (Vec<String>, String);
 
 pub type DisplayRow = (String, bool, String, String);
+pub type TransferRow = (u64, String, bool, String, u64, u64, String);
+pub const SENT_ID: u64 = 41;
 
 pub type PointerRow = (
     String,
@@ -51,19 +53,30 @@ pub struct State {
     pub waiting: bool,
     pub app: bool,
     pub setup: Option<SetupReport>,
+    pub group: (String, String),
     pub pointers: Vec<PointerRow>,
+    pub screens: Vec<(String, ScreenRow)>,
     pub placed: Vec<Vec<PlaceRow>>,
     pub displays: Option<Vec<DisplayRow>>,
     pub refuse_display: Option<String>,
     pub displayed: Vec<(String, bool)>,
     pub bluetooth_pairable: Vec<String>,
     pub bluetooth_asked: Vec<String>,
+    pub bluetooth_audio: Option<Vec<String>>,
+    pub bluetooth_audio_claimed: Vec<String>,
     pub sound: Vec<SoundRow>,
     pub together: TogetherRow,
+    pub transfers: Vec<TransferRow>,
 }
 
 struct LinkIface {
     state: Arc<Mutex<State>>,
+}
+
+impl LinkIface {
+    fn called(&self, call: String) {
+        self.state.lock().unwrap().calls.push(call);
+    }
 }
 
 #[derive(Clone, Default, SerializeDict, Type)]
@@ -105,6 +118,13 @@ impl LinkIface {
             ..SetupReport::default()
         })
     }
+
+    fn group_state(&self) -> (String, String) {
+        self.state.lock().unwrap().group.clone()
+    }
+
+    #[zbus(signal)]
+    async fn group_state_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn setup_changed(emitter: &SignalEmitter<'_>, status: &SetupReport) -> zbus::Result<()>;
@@ -188,6 +208,54 @@ impl LinkIface {
             .any(|row| row.0 == device && !row.2.is_empty())
     }
 
+    fn transfers(&self) -> Vec<TransferRow> {
+        self.state.lock().unwrap().transfers.clone()
+    }
+
+    fn send_files(&self, device: &str, paths: Vec<String>) -> u64 {
+        let listed = paths
+            .into_iter()
+            .reduce(|all, path| format!("{all} {path}"))
+            .unwrap_or_default();
+        self.called(format!("SendFiles {device} {listed}"));
+        SENT_ID
+    }
+
+    fn send_text(&self, device: &str, text: &str) -> bool {
+        self.called(format!("SendText {device} {text}"));
+        true
+    }
+
+    fn open_url(&self, device: &str, url: &str) -> bool {
+        self.called(format!("OpenUrl {device} {url}"));
+        true
+    }
+
+    fn cancel_transfer(&self, transfer: u64) -> bool {
+        self.called(format!("CancelTransfer {transfer}"));
+        true
+    }
+
+    fn set_speaker(&self, device: &str, on: bool) -> bool {
+        self.called(format!("SetSpeaker {device} {on}"));
+        true
+    }
+
+    fn set_camera_source(&self, device: &str, lens: &str) {
+        self.called(format!("SetCameraSource {device}|{lens}"));
+    }
+
+    fn set_microphone_source(&self, device: &str) {
+        self.called(format!("SetMicrophoneSource {device}|"));
+    }
+
+    fn set_pointer_sharing(&self, device: &str, on: bool) {
+        self.called(format!("SetPointerSharing {device} {on}"));
+    }
+
+    #[zbus(signal)]
+    async fn transfer_changed(emitter: &SignalEmitter<'_>, row: &TransferRow) -> zbus::Result<()>;
+
     fn sound(&self) -> Vec<SoundRow> {
         self.state.lock().unwrap().sound.clone()
     }
@@ -223,6 +291,10 @@ impl LinkIface {
         self.state.lock().unwrap().pointers.clone()
     }
 
+    fn screens(&self) -> Vec<(String, ScreenRow)> {
+        self.state.lock().unwrap().screens.clone()
+    }
+
     fn place_pointers(&self, places: Vec<PlaceRow>) {
         self.state.lock().unwrap().placed.push(places);
     }
@@ -250,6 +322,41 @@ impl LinkIface {
             return false;
         }
         state.bluetooth_asked.push(device.into());
+        true
+    }
+
+    fn bluetooth_audio(&self) -> fdo::Result<Vec<String>> {
+        self.state
+            .lock()
+            .unwrap()
+            .bluetooth_audio
+            .clone()
+            .ok_or_else(|| fdo::Error::UnknownMethod("no BluetoothAudio here".into()))
+    }
+
+    async fn set_bluetooth_audio(
+        &self,
+        device: &str,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> bool {
+        {
+            let mut state = self.state.lock().unwrap();
+            state.calls.push(format!("SetBluetoothAudio {device} {on}"));
+            if !state
+                .bluetooth_audio_claimed
+                .iter()
+                .any(|key| key == device)
+            {
+                return false;
+            }
+            let allowed = state.bluetooth_audio.get_or_insert_with(Vec::new);
+            allowed.retain(|key| key != device);
+            if on {
+                allowed.push(device.into());
+            }
+        }
+        Self::pointers_changed(&emitter).await.unwrap();
         true
     }
 
@@ -337,6 +444,13 @@ impl Fake {
             .unwrap();
     }
 
+    pub async fn report_group(&self, state: &str, detail: &str) {
+        self.state.lock().unwrap().group = (state.into(), detail.into());
+        LinkIface::group_state_changed(&self.emitter())
+            .await
+            .unwrap();
+    }
+
     pub async fn change_code(&self, code: &str) {
         LinkIface::pairing_code_changed(&self.emitter(), code)
             .await
@@ -367,6 +481,11 @@ impl Fake {
         LinkIface::pointers_changed(&self.emitter()).await.unwrap();
     }
 
+    pub async fn set_screens(&self, screens: Vec<(String, ScreenRow)>) {
+        self.state.lock().unwrap().screens = screens;
+        LinkIface::pointers_changed(&self.emitter()).await.unwrap();
+    }
+
     pub async fn set_displays(&self, displays: Vec<DisplayRow>) {
         self.state.lock().unwrap().displays = Some(displays);
         LinkIface::displays_changed(&self.emitter()).await.unwrap();
@@ -385,6 +504,12 @@ impl Fake {
     #[must_use]
     pub fn placed(&self) -> Vec<Vec<PlaceRow>> {
         self.state.lock().unwrap().placed.clone()
+    }
+
+    pub async fn report_transfer(&self, row: &TransferRow) {
+        LinkIface::transfer_changed(&self.emitter(), row)
+            .await
+            .unwrap();
     }
 
     #[must_use]

@@ -4,10 +4,11 @@ use super::service::Service;
 use crate::mailbox::CmdError;
 use crate::util::bus_call::CallError;
 
-pub(super) type Row = (String, String, String, String, String, String);
-pub(super) type Together = (Vec<String>, String);
+pub(in crate::modules) type Row = (String, String, String, String, String, String);
+pub(in crate::modules) type Together = (Vec<String>, String);
 
 const MIN_TOGETHER: usize = 2;
+const SPEAKER_OFF: &str = "off";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Sound {
@@ -18,6 +19,16 @@ pub(super) struct Sound {
 impl Sound {
     pub(super) fn new(rows: Vec<Row>, together: Together) -> Sound {
         Sound { rows, together }
+    }
+
+    pub(super) fn speakers_on(&self) -> Vec<String> {
+        self.rows
+            .iter()
+            .filter(|(_, _, _, speaker_state, _, _)| {
+                !matches!(speaker_state.as_str(), "" | SPEAKER_OFF)
+            })
+            .map(|(key, ..)| key.clone())
+            .collect()
     }
 
     pub(super) fn json(&self) -> Value {

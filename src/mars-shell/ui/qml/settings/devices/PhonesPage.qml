@@ -10,6 +10,7 @@ SettingsPage {
     readonly property var devices: link.devices ?? []
     readonly property var pairing: link.pairing ?? null
     readonly property var setup: link.setup ?? null
+    readonly property bool groupDead: present && link.group?.state === "error"
     readonly property bool cardOpen: pairing !== null && ((pairing.rows ?? []).length > 0 || pairing.asking !== null || pairing.ended !== "")
     property var shownPairing: ({})
     property bool askedForSetup: false
@@ -87,6 +88,19 @@ SettingsPage {
         horizontalAlignment: Text.AlignHCenter
         role: "empty"
         text: "No phones or tablets yet"
+    }
+    Gap { visible: page.groupDead }
+    SettingsGroup {
+        x: page.inset
+        width: page.contentWidth
+        visible: page.groupDead
+        SettingsRow {
+            objectName: "link.group"
+            lead: Tokens.glyphWifi
+            title: "Direct Wi-Fi link is off"
+            sub: page.link.group?.detail ?? ""
+            subTone: "attention"
+        }
     }
     Gap { visible: page.present }
     SettingsGroup {

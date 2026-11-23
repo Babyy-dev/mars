@@ -242,6 +242,12 @@ are marked where they are in the text.
   new code; new `setup` in the state, commands `link.setup` and `link.setup_stop`;
   `link.cancel` also closes a setup network this core opened.
 
+### Changes after building (2026-11-23, a dead direct group)
+
+- 3.1j: `link` gains `group`: null while no group runs, else `{state, detail}` from mars-link's
+  `GroupState()` ("starting", "on", "waiting", "error"; `detail` is the group script's words,
+  e.g. "Can't share channel 149"), following its `GroupStateChanged` signal.
+
 ### Changes after building (2026-11-21, camera capture)
 
 - 3.1g: commands `camera.snap` (a photo, answers `{path}`) and `camera.record {on, keep?}` (a
@@ -998,17 +1004,20 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `mirroring` and `choices.quiet_while_mirroring` are both true.
 - Devices (2026-11-20): `devices: [Device]` beside `things`, every device mars-link (3.1j's
   service) has linked and that told it its display, with or without a way for input to reach
-  it, sorted by id. Device `{id, name, label, detail, route: "cable"|"bluetooth"|"", link:
+  it, sorted by id. Device `{id, name, label, route: "cable"|"bluetooth"|"", link:
   "cable"|"wifi_direct"|"wifi", x, y,
-  width, height, rotation: 0|90|180|270, beside, pointer: b, shape: {width_mm: n?, height_mm:
-  n?, corners: [n, n, n, n]?, cutouts: [{x, y, w, h}], folds: [{x, y, w, h, line:
+  width, height, beside, pointer: b, screen: Screen, face: {colours: [s], picture: s}?}`, and
+  `Screen` (the one device screen record; also `link.pairing.asking.screen` and
+  `link.devices[].screen`) `{width, height, rotation: 0|90|180|270, shape: {width_mm: n?,
+  height_mm: n?, corners: [n, n, n, n]?, cutouts: [{x, y, w, h}], folds: [{x, y, w, h, line:
   "vertical"|"horizontal", state: "flat"|"half_opened"}]}}`: `id` is the device key (as
-  `link`'s ids); `link` how the link itself runs now; `detail` its name ("Cable", "Wi-Fi
-  Direct", "Wi-Fi"), with " · Pointer over Bluetooth" added while the pointer goes that way; `width, height` its
+  `link`'s ids); `link` how the link itself runs now (the UI names it with `Format.linkName`); `width, height` its
   physical size at the px per mm of the screen it sits beside (else its own logical size), as
   it is turned now; `x, y` in the things' space (may be negative); `beside` the id of the lit
-  screen it touches; `pointer` the "Share pointer and keyboard" switch (default on). In
-  `shape`, mm are null when unknown; corners (top-left, top-right, bottom-right, bottom-left)
+  screen it touches; `pointer` the "Share pointer and keyboard" switch (default on).
+  `screen.width, height` are the device's logical size as it is held now (turned: swapped) and
+  `rotation` how it is turned; everything in `shape` is in that same turned frame, so a drawing
+  takes the record's aspect and needs no turning of its own. In `shape`, mm are null when unknown; corners (top-left, top-right, bottom-right, bottom-left)
   are fractions of the shorter side, null when unknown; cutouts and folds are fractions of
   the width and height. A device
   always touches a lit screen with at least a fifth of the shorter edge shared and never
@@ -1045,22 +1054,25 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   login keeps the choices.
 
 ### 3.1j `link` (2026-11-20)
+- Every topic that shows a device (`link`, `link.devices`, the pairing's `asking`) uses snake_case
+  fields, `key` for its identifier and `link` (""|"cable"|"wifi"|"wifi_direct") for how it is
+  reached; the wording of a link is the UI's.
 - Phones and tablets paired with mars-link (`src/mars-link`, session bus `org.mars.Link`): the
   core of Settings > Phones & Tablets. link/CONTEXT.md has the service's facts.
-- State `link {present: b, devices: [{id, name, via: ""|"network"|"cable", state}], pairing:
-  {rows: [s], closes_at, asking: {name, model, width?, height?, shape?, answered: b}?, ended:
+- State `link {present: b, devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct"}], pairing:
+  {rows: [s], closes_at, asking: {name, model, screen: Screen?, answered: b}?, ended:
   ""|"paired"|"declined"|"expired"|"failed"}?, setup: {state, closed, detail, ssid, password,
   rows: [s], phones, sent, total, downloads, closes_at}?}`. `present`: the service has an owner
-  on the bus; while false `devices` is empty and `pairing` and `setup` null. `id` is the device's key (never
-  shown); `name` is "Unnamed device" when the device gave none; `state` is "Connected by
-  cable", "Connected over Wi-Fi" or "Not nearby". Devices come newest pair first (the
+  on the bus; while false `devices` is empty and `pairing` and `setup` null. `key` is the device's key (never
+  shown); `name` is "Unnamed device" when the device gave none; `link` is how it is linked now
+  ("" when not nearby; the UI words it, `Format.linkName`). Devices come newest pair first (the
   service lists them in the order they were paired). `pairing` is null unless
   this core opened one: `rows` is the QR code's modules (`#` dark, one string per row, no
   margin), empty while the service is still making the code; `closes_at` is when the code
   stops working (unix seconds, from the service; 0 when it can't say or once ended);
   `asking` is the device that scanned it and waits for an answer: `model` as the device
-  gave it ("" from an app that predates it), `width, height` its logical size as held now and
-  `shape` in 3.1h's form (all null when the device told none: draw a rounded rectangle),
+  gave it ("" from an app that predates it), `screen` 3.1h's Screen record (null when the
+  device told none: draw the fallback phone shape),
   `answered` once Pair was pressed (until the service answers). `ended` says why a pairing
   this core opened is over; it stays shown (rows and asking kept) until `link.cancel` or
   `link.pair`: "paired"; "declined" (`link.answer` false); "expired" (the window ran out with
@@ -1098,10 +1110,66 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     is paired.
   - `link.setup_stop {}`: closes the setup network, whoever opened it; not acting (like
     `link.cancel`). The pairing stays open.
-  - `link.forget {id}`: unpairs; the reply follows the re-read list. `not_found` for an id not
+  - `link.forget {key}`: unpairs; the reply follows the re-read list. `not_found` for a key not
     in `devices`.
-  - `link.ping {id}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
+  - `link.ping {key}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
     connected" when it can't be reached.
+
+### 3.1k `link.bar`, `link.devices`, `drag` (2026-11-22)
+- The Devices bar icon, its panel and the drop shelf (link/CONTEXT.md, "Devices").
+- State `link.bar`: null while no device is linked (the icon and its QML don't exist). Else
+  `{glyph: "phone"|"tablet"|"devices", tooltip, progress, finished}`: `glyph` is the one linked
+  device's kind (tablet when its `screen`'s short side is ≥ 600 logical px), "devices" for
+  several; `tooltip` their names, ", "-joined; `progress` 0..1 over
+  the running transfers' bytes, -1 when none runs; `finished` counts transfers that ended done
+  since core started (the icon pops when it grows).
+- State `link.devices`, built only while `ui.shown` has `devices` (panel) or `devices.shelf`
+  (shelf); either keeps it live. On becoming shown it asks every device for fresh info.
+  `{devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct", reachable: b, seen: unix s?,
+  screen: Screen?, battery: i?, charging: b, low: b, critical: b, seconds: i? (to full while
+  charging), storage_free: i?, storage_total: i?, model, android, temperature: f?, hot: b,
+  playing: {title, artist, playing: b}?, face: {colours: [s], picture: s}?, extend: {able: b,
+  on: b, state: "off"|"starting"|"on"|"paused"}, sound: b, webcam: b, microphone: b, pointer: b,
+  blocked: {sound: s?, webcam: s?, microphone: s?, pointer: s?, extend: s?}, used: unix s?}],
+  transfers: [{id: i, key, device, sending: b,
+  state: "sending"|"receiving"|"done"|"canceled"|"refused"|"failed", done, total (bytes),
+  sized: b, name, detail}]}`. Devices: the linked ones (`reachable` true), last used first
+  (`used`: last send or transfer, memory only), then the paired ones out of reach, last seen
+  first: those have `link` "", every info field null (as never told), and no `extend`, `sound`,
+  `webcam`, `microphone`, `pointer`, `blocked` or `used`. `seen`: unix seconds the device was
+  last linked or unlinked (mars-link keeps it across restarts; null when never). `temperature`:
+  the battery's, °C, one decimal; `hot` from 40 °C (`util::charge::HOT_AT_CELSIUS`).
+  `pointer`: the pointer may cross to this device (`PointerSharing`). `blocked`: per control,
+  null when it can be used, else why not: `"app"` (the device's Mars Link is too old to do it;
+  for `extend` also a device that never told its screen), `"route"` (pointer only: neither a
+  cable nor Bluetooth carries input to it, `arrangement`'s `pointer_able` false). The ui words every code, naming the
+  device. `extend.able` is `blocked.extend == null`. `screen`, `face` and `extend.state` come
+  from `arrangement`, `screen` and `face` copied as they are (null screen and face / off extend
+  for a device that never told its screen). `?` fields are null until the device tells them. Transfers newest first, finished
+  ones kept until `link.clear_transfers`; `name` is the file ("a.jpg and 2 more"), "" while a
+  received one is running; `detail` is the second line without its size: "To Tab", "From Tab",
+  "Cancelled", "Tab said no", "Failed · <why>"; when `sized` the ui appends the size
+  (`Format.bytes(total)` once done, else `Format.bytesOf(done, total)`).
+- State `drag {active: b, sendable: b, what: "files"|"url"|"text"|null, image: b, x: f?, y: f?}`
+  (hypr module, from the mars-drag plugin; nothing happens between drags). `x, y`: the pointer
+  in the global layout's logical px from `marsdrag>>move` (null until the first move of this
+  drag; moves only count while active, at most one publish per batch of events). The end sets
+  only `active` false.
+- Commands; all acting but `link.clear_transfers`, `unavailable` while mars-link has no owner,
+  `not_found` for a key that isn't a paired device:
+  - `link.send {key, urls?: [s], text?: s}`: file:// URLs go in one `SendFiles`; an https URL
+    while `drag.image` is true is downloaded (50 MB cap) and sent as a file; other http(s) URLs
+    go to `OpenUrl`; `text` to `SendText`. Neither urls nor text: the portal file chooser
+    (several files) and `SendFiles` of the pick; `{}` when cancelled. `bad_request` when nothing
+    in it can be sent; `failed` "NAME isn't connected" or the service's words. No timeout.
+  - `link.extend {key, on}` (`SetDisplay`), `link.sound {key, on}` (`SetSpeaker`),
+    `link.webcam {key, on}` (`SetCameraSource(key or "", "")`), `link.microphone {key, on}`
+    (`SetMicrophoneSource(key or "")`), `link.pointer {key, on}` (`SetPointerSharing`, per
+    device; was `{on}` for every device).
+  - `link.cancel_transfer {id}`: `CancelTransfer`; `not_found` unless it is running.
+  - `link.clear_transfers {}`: drops finished rows.
+  - `link.reveal {id, token?}`: opens the folder of a received file (the folder itself when one was
+    received); `not_found` for anything else.
 
 ### 3.1l `files` (2026-11-22)
 

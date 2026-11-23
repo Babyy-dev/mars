@@ -2,7 +2,9 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::devices::{self, Device};
+use super::group::GroupState;
 use super::pairing::{Asking, Ending, Pairing};
+use super::reach::{self, Reach};
 use super::service::{Heard, Said, Service};
 use super::setup::{Setup, SetupStatus};
 use super::sound::{self, Sound};
@@ -13,11 +15,11 @@ use crate::util::{qr, send_if_listening};
 
 pub(super) const TOPIC: &str = "link";
 pub(super) const SOUND_TOPIC: &str = "link.sound";
-const NOT_RUNNING: &str = "mars-link isn't running";
+pub(super) const NOT_RUNNING: &str = "mars-link isn't running";
 const NO_ANSWER: &str = "mars-link didn't answer";
 const NO_QR: &str = "Couldn't make the QR code";
 const NOTHING_WAITS: &str = "No device is waiting to pair";
-const UNKNOWN_DEVICE: &str = "No paired device has that id";
+const UNKNOWN_DEVICE: &str = "No paired device has that key";
 
 pub(super) enum Came {
     Devices {
@@ -48,6 +50,7 @@ pub(super) enum Came {
         reply: Reply,
     },
     SetupRead(Result<SetupStatus, CallError>),
+    Group(Result<GroupState, CallError>),
     Sound {
         asked: u64,
         sound: Result<Sound, CallError>,
@@ -76,12 +79,14 @@ pub(super) struct Linking {
     pairing: Pairing,
     setup: Option<Setup>,
     setup_owned: bool,
+    group: GroupState,
     generation: u64,
     devices_asked: u64,
     devices_shown: u64,
     sound: Sound,
     sound_asked: u64,
     sound_shown: u64,
+    reach: Reach,
 }
 
 impl Linking {
@@ -89,17 +94,21 @@ impl Linking {
         ctx: Ctx,
         service: Service,
         came: UnboundedSender<Came>,
+        reach_came: UnboundedSender<reach::Came>,
         owner: Option<String>,
     ) -> Linking {
+        let reach = Reach::new(ctx.clone(), service.clone(), reach_came);
         let mut linking = Linking {
             ctx,
             service,
             came,
+            reach,
             owner: None,
             devices: Vec::new(),
             pairing: Pairing::Closed,
             setup: None,
             setup_owned: false,
+            group: GroupState::default(),
             generation: 0,
             devices_asked: 0,
             devices_shown: 0,
@@ -120,14 +129,20 @@ impl Linking {
                 "devices": devices,
                 "pairing": self.pairing.json(),
                 "setup": self.setup.as_ref().map(Setup::json),
+                "group": self.group.json(),
             }),
         );
     }
 
-    fn publish_sound(&self) {
+    fn publish_sound(&mut self) {
         let mut shown = self.sound.json();
         shown["present"] = Value::Bool(self.owner.is_some());
         self.ctx.state(SOUND_TOPIC, shown);
+        self.reach.sound_changed(self.sound.speakers_on());
+    }
+
+    pub(super) fn reach(&mut self) -> &mut Reach {
+        &mut self.reach
     }
 
     fn ask_sound(&mut self) {
@@ -160,10 +175,14 @@ impl Linking {
         self.sound_shown = self.sound_asked;
         self.setup = None;
         self.setup_owned = false;
+        self.group = GroupState::default();
         self.owner = owner;
+        self.reach.owner_changed(self.owner.is_some());
+        self.reach.devices_changed(&self.devices);
         if self.owner.is_some() {
             self.ask_devices();
             self.ask_setup();
+            self.ask_group();
             self.ask_sound();
         }
         self.publish();
@@ -179,6 +198,9 @@ impl Linking {
         match said {
             Said::DevicesChanged => self.ask_devices(),
             Said::SoundChanged => self.ask_sound(),
+            Said::TransferChanged(row) => self.reach.transfer_changed(row),
+            Said::DeviceInfoChanged => self.reach.info_changed(),
+            Said::CamerasChanged => self.reach.cameras_changed(),
             Said::PairingRequest {
                 name,
                 model,
@@ -192,11 +214,16 @@ impl Linking {
             Said::PairingEnded => self.service_ended_pairing(),
             Said::PairingCodeChanged { code } => self.recode(code),
             Said::SetupChanged(status) => self.setup_changed(status),
-            Said::Other => {}
+            Said::GroupStateChanged => self.ask_group(),
+            Said::PointersChanged => self.reach.pointers_changed(),
+            Said::DisplaysChanged | Said::FacesChanged | Said::Other => {}
         }
     }
 
     pub(super) fn command(&mut self, cmd: Cmd) {
+        if Reach::takes(&cmd.verb, &cmd.args) {
+            return self.reach.command(cmd);
+        }
         if cmd.verb == "link.cancel" {
             self.stop_owned_setup();
             return self.cancel(cmd.reply);
@@ -227,7 +254,7 @@ impl Linking {
                 Err(error) => cmd.reply.err(error),
             },
             "link.forget" => match self.device_named_in(&cmd.args) {
-                Ok(device) => self.forget(device.id, cmd.reply),
+                Ok(device) => self.forget(device.key, cmd.reply),
                 Err(error) => cmd.reply.err(error),
             },
             "link.ping" => match self.device_named_in(&cmd.args) {
@@ -241,12 +268,12 @@ impl Linking {
     }
 
     fn device_named_in(&self, args: &Value) -> Result<Device, CmdError> {
-        let Some(id) = args.get("id").and_then(Value::as_str) else {
-            return Err(CmdError::bad_request("id: a device's id".into()));
+        let Some(key) = args.get("key").and_then(Value::as_str) else {
+            return Err(CmdError::bad_request("key: a device's key".into()));
         };
         self.devices
             .iter()
-            .find(|device| device.id == id)
+            .find(|device| device.key == key)
             .cloned()
             .ok_or_else(|| CmdError::not_found(UNKNOWN_DEVICE.into()))
     }
@@ -336,10 +363,10 @@ impl Linking {
         });
     }
 
-    fn forget(&self, id: String, reply: Reply) {
+    fn forget(&self, key: String, reply: Reply) {
         let (service, came) = (self.service.clone(), self.came.clone());
         self.ctx.spawn(async move {
-            let answer = forgotten(&service, &id).await;
+            let answer = forgotten(&service, &key).await;
             send_if_listening(&came, Came::Forgotten { answer, reply });
         });
     }
@@ -357,7 +384,7 @@ impl Linking {
     fn ping(&self, device: Device, reply: Reply) {
         let service = self.service.clone();
         self.ctx.spawn(async move {
-            let answer = match service.ping(&device.id).await {
+            let answer = match service.ping(&device.key).await {
                 Ok(true) => Ok(json!({})),
                 Ok(false) => Err(CmdError::new(
                     "failed",
@@ -391,6 +418,14 @@ impl Linking {
             Came::SetupRead(status) => match status {
                 Ok(status) => self.setup_changed(status),
                 Err(error) => log::info!("link: reading the setup network: {error}"),
+            },
+            Came::Group(group) => match group {
+                Ok(group) if group != self.group => {
+                    self.group = group;
+                    self.publish();
+                }
+                Ok(_) => {}
+                Err(error) => log::info!("link: reading the direct group's state: {error}"),
             },
             Came::SetupQr { text, rows } => {
                 if let (Some(setup), Some(rows)) = (&mut self.setup, rows) {
@@ -448,6 +483,7 @@ impl Linking {
 
     fn show_devices(&mut self, rows: Vec<devices::Row>) {
         self.devices = devices::listed(rows);
+        self.reach.devices_changed(&self.devices);
         self.publish();
     }
 
@@ -505,6 +541,13 @@ impl Linking {
         let (service, came) = (self.service.clone(), self.came.clone());
         self.ctx.spawn(async move {
             send_if_listening(&came, Came::SetupRead(service.setup().await));
+        });
+    }
+
+    fn ask_group(&self) {
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            send_if_listening(&came, Came::Group(service.group_state().await));
         });
     }
 
@@ -683,14 +726,14 @@ async fn opened(service: &Service) -> Result<ShownCode, CmdError> {
     Err(CmdError::new("failed", NO_QR.into()))
 }
 
-async fn forgotten(service: &Service, id: &str) -> Result<Vec<devices::Row>, CmdError> {
-    if !service.forget(id).await.map_err(|e| refused(&e))? {
+async fn forgotten(service: &Service, key: &str) -> Result<Vec<devices::Row>, CmdError> {
+    if !service.forget(key).await.map_err(|e| refused(&e))? {
         return Err(CmdError::not_found(UNKNOWN_DEVICE.into()));
     }
     service.devices().await.map_err(|e| refused(&e))
 }
 
-fn refused(error: &CallError) -> CmdError {
+pub(super) fn refused(error: &CallError) -> CmdError {
     match error {
         CallError::Remote { .. }
             if ["ServiceUnknown", "NameHasNoOwner"].contains(&error.short_name()) =>

@@ -7,24 +7,24 @@ Rectangle {
     property int times: 1
     property bool paper: false
     property int target: 160
-    property int fits: 0
+    property int box: 0
     property string over
     property string overGlyph
     readonly property int quiet: Math.max(Tokens.qrPad * times, Tokens.qrQuietModules * code.cell)
     readonly property bool covered: over !== ""
     readonly property real coveredAlpha: 0.18
     signal clicked()
-    width: code.width + 2 * quiet
+    width: box > 0 ? box : code.width + 2 * quiet
     height: width
     radius: Tokens.inner * times
     color: paper ? "white" : Theme.fg
     QrCode {
         id: code
-        x: tile.quiet
+        x: Math.round((tile.width - width) / 2)
         y: x
         rows: tile.rows
         times: tile.times
-        target: tile.fits > 0 && n > 0 ? Math.floor(tile.fits / (n + 2 * Tokens.qrQuietModules)) * n : tile.target
+        target: tile.box > 0 && n > 0 ? Math.floor(tile.box / (n + 2 * Tokens.qrQuietModules)) * n : tile.target
         color: tile.paper ? "black" : Theme.bg
         opacity: tile.covered ? tile.coveredAlpha : 1
         Behavior on opacity { NumberAnimation { duration: Tokens.stateMs } }

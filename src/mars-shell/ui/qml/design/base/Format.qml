@@ -87,6 +87,8 @@ QtObject {
         const device = deviceCalled(name)
         if (code === "app")
             return `Update Mars Link on the ${device} to ${doing}.`
+        if (code === "route")
+            return `Plug in the ${device}'s cable or connect it over Bluetooth to ${doing}.`
         return `The ${device} can't do this right now.`
     }
     function degrees(celsius: real): string {

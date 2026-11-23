@@ -12,6 +12,7 @@ Rectangle {
     readonly property alias clockIcon: clock
     readonly property alias mediaIcon: mediaReveal
     readonly property alias inboxIcon: inboxReveal
+    readonly property alias devicesIcon: devicesModule
     readonly property alias vpnIcon: vpnModule
     readonly property alias wifiIcon: network
     readonly property alias soundIcon: sound
@@ -37,6 +38,7 @@ Rectangle {
     Topic { id: recordTopic; name: "record" }
     Topic { id: audio; name: face.has("audio") ? "audio" : "" }
     Topic { id: vpn; name: face.has("vpn") ? "vpn" : "" }
+    Topic { id: linkBar; name: face.has("link.bar") ? "link.bar" : "" }
     Topic { id: inboxTopic; name: face.has("inbox.bar") ? "inbox.bar" : "" }
 
     HoverHandler {
@@ -107,6 +109,14 @@ Rectangle {
             inbox: inboxTopic
         }
 
+        Loader {
+            id: devicesModule
+            anchors.verticalCenter: parent.verticalCenter
+            active: linkBar.data.glyph !== undefined
+            visible: active
+            sourceComponent: DevicesModule { link: linkBar.data }
+        }
+
         BarModule {
             id: vpnModule
             anchors.verticalCenter: parent.verticalCenter
@@ -158,7 +168,7 @@ Rectangle {
                     cpu.tooltip = data.text ?? ""
             })
             onExited: cpu.tooltip = ""
-            leftClick: () => Core.call("spawn.cmd", { argv: ["btop"], terminal: true })
+            leftClick: () => Launch.call("spawn.cmd", { argv: ["btop"], terminal: true })
         }
 
         BatteryModule {
