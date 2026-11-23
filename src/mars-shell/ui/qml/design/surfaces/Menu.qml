@@ -281,6 +281,7 @@ Item {
                     id: headingText
                     visible: menu.heading !== ""
                     leftPadding: menu.rowInset
+                    rightPadding: menu.rowInset
                     topPadding: menu.headingPadY
                     bottomPadding: menu.headingPadY
                     text: menu.heading

@@ -8,6 +8,9 @@ Item {
     readonly property Menu menu: menuItem
 
     function choicesFor(file: var): list<var> {
+        const custom = browser.menuChoices
+        if (custom)
+            return custom(file)
         if (!file)
             return browser.canChange ? [[["", "New folder", "", "", ["Ctrl", "Shift", "N"]], () => browser.newFolder()]] : []
         return opening(file).concat([null], changing(file), [null], removing())

@@ -172,6 +172,7 @@ QtObject {
     readonly property int pickerJustNowMost: 6
     readonly property int pickerPreviewPicture: 150
     readonly property int pickerQuickLook: 360
+    readonly property int previewPlay: 44
     readonly property int pickerFanned: 96
     readonly property int pickerFanDegrees: 6
     readonly property int pickerColumnLeast: 150
@@ -213,6 +214,14 @@ QtObject {
     readonly property string glyphFileArchive: "\u{F07B9}"
     readonly property string glyphFileBroken: "\u{F0DC7}"
     readonly property string glyphClock: "\u{F0150}"
+    readonly property string glyphFolderDownload: "\u{F024D}"
+    readonly property string glyphFolderMusic: "\u{F1359}"
+    readonly property string glyphFolderImage: "\u{F024F}"
+    readonly property string glyphFolderPlay: "\u{F19FA}"
+    readonly property string glyphFolderText: "\u{F0C82}"
+    readonly property string glyphFolderFile: "\u{F19F6}"
+    readonly property string glyphFolderAccount: "\u{F024C}"
+    readonly property string glyphFolderWrench: "\u{F19FC}"
     readonly property int textIndent: 48
     readonly property string glyphNext: "\u{F0142}"
     readonly property string glyphBack: "\u{F0141}"
@@ -929,10 +938,17 @@ QtObject {
                   slides: glyphFileSlides, text: glyphFileText, code: glyphFileCode,
                   archive: glyphFileArchive })[kind] ?? glyphFileOutline
     }
+    function folderGlyph(special: string): string {
+        return ({ desktop: glyphDesktop, download: glyphFolderDownload, templates: glyphFolderFile,
+                  publicshare: glyphFolderAccount, documents: glyphFolderText, music: glyphFolderMusic,
+                  pictures: glyphFolderImage, videos: glyphFolderPlay, projects: glyphFolderWrench })[special]
+               ?? glyphFolder
+    }
     function placeGlyph(name: string): string {
         return ({ recent: glyphClock, home: glyphHome, desktop: glyphDesktop, documents: glyphFileDocument,
                   downloads: glyphDownloads, music: glyphMusic, pictures: glyphPictures, videos: glyphVideos,
-                  drive: glyphDrive, network: glyphNetworkFolder, phone: glyphPhone })[name]
+                  drive: glyphDrive, network: glyphNetworkFolder, phone: glyphPhone, trash: glyphDelete,
+                  archive: glyphFileArchive })[name]
                ?? glyphFolderOutline
     }
 

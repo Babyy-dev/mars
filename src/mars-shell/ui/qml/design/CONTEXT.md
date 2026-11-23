@@ -267,7 +267,16 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   changes its own size after mapping: its card grows inside the fixed box (the file picker),
   because Hyprland's resize stretches the old buffer and a min/max change re-centres it.
 - `FilePicture`: a file's thumbnail, else the image itself when core says `image`, decoded
-  off-thread at the cell's pixel size and never cached; else the kind's glyph.
+  off-thread at the cell's pixel size and never cached; else the kind's glyph; a folder row with `special` draws `Tokens.folderGlyph(special)`.
+  A `large` one (Quick Look, preview, Properties) decodes the image itself even when a
+  thumbnail exists: the shared cache's sizes stop at 512 px and Quick Look is wider, while one
+  open item costs one decode. Rows and cells keep the thumbnail: decoding 48 full screenshots
+  for an 18 px lead cost ~1.5 s of CPU and ~25 MB more to open the folder.
+  Not cached unless `shared` (one picture another will ask for at the same size); `heldSize`
+  shows that cached decode until its own is ready. No glyph while a picture is loading, only
+  when there is none or it failed. A `large` one with `animated` plays an `AnimatedImage`
+  (made only then) while it and its window are visible.
+  `PlayControls`: play/pause, a `SeekBar` and the time left, for any player (seconds).
   `ResizeGrip` starts the compositor's interactive resize on press. `ColumnGrip` sits at the
   foot of a column's divider: a drag asks for `size` plus the drag (`all` while Alt is held),
   a double-click asks for a fit; the owner clamps through `ColumnFit`. `ScrollGrid` is the

@@ -1,0 +1,40 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+Item {
+    id: carry
+
+    required property FileBrowser browser
+    property var file: null
+    property string into: ""
+    readonly property bool hot: target.containsDrag
+    readonly property list<string> paths: !file || !browser.carries ? [] : browser.isChosen(file.path) ? browser.chosen : [file.path]
+    readonly property bool packed: browser.inArchive && (file?.path ?? "").startsWith(browser.archive.path + "/")
+
+    enabled: browser.carries
+    Drag.dragType: Drag.Automatic
+    Drag.supportedActions: packed ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
+    Drag.proposedAction: packed ? Qt.CopyAction : Qt.LinkAction
+    Drag.mimeData: ({ "text/uri-list": paths.map(path => Shell.fileUrl(path).toString()).join("\r\n") })
+    Drag.active: lift.active
+
+    DragHandler {
+        id: lift
+        target: null
+        enabled: carry.file !== null && carry.browser.renaming !== carry.file.path
+        onActiveChanged: {
+            if (active && !carry.browser.isChosen(carry.file.path))
+                carry.browser.chosen = [carry.file.path]
+        }
+    }
+    DropArea {
+        id: target
+        anchors.fill: parent
+        enabled: carry.into !== ""
+        keys: ["text/uri-list"]
+        onEntered: drag => carry.browser.dropHovered(carry.into, drag, carry)
+        onPositionChanged: drag => carry.browser.dropHovered(carry.into, drag, carry)
+        onExited: carry.browser.dropLeft(carry)
+        onDropped: drop => carry.browser.droppedOn(carry.into, drop)
+    }
+}

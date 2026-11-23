@@ -1,25 +1,28 @@
+pub(crate) mod archive;
 mod bookmarks;
-mod commands;
+pub(crate) mod commands;
 mod details;
 mod filter;
 mod folders;
+pub(crate) mod helped;
 mod index;
-mod jobs;
-mod listing;
+pub(crate) mod listing;
 mod memory;
-mod mime;
-mod moving;
-mod naming;
-mod order;
+pub(crate) mod mime;
+pub(crate) mod moving;
+pub(crate) mod naming;
+pub(crate) mod order;
 mod pages;
 mod picks;
-mod places;
-mod recent;
+pub(crate) mod places;
+pub(crate) mod recent;
 mod search;
 mod serving;
-mod thumbs;
-mod trash;
-mod watching;
+mod sniff;
+pub(crate) mod special;
+pub(crate) mod thumbs;
+pub(crate) mod trash;
+pub(crate) mod watching;
 
 use std::io;
 use std::path::PathBuf;
@@ -30,6 +33,8 @@ use serde_json::Value;
 
 use crate::mailbox::{CmdError, Reply};
 use crate::module::{BoxFuture, Ctx, Module};
+use crate::util::arrivals::ArrivalBoard;
+use archive::unlocked::Unlocked;
 use commands::{TrashFailure, Untrashed};
 use folders::PlaceFacts;
 use listing::{Entry, Listing};
@@ -37,7 +42,10 @@ use recent::{DeviceFinds, Found};
 use serving::Serving;
 use trash::Trashed;
 
-pub(super) struct Files;
+pub(super) struct Files {
+    pub arrivals: ArrivalBoard,
+    pub unlocked: Unlocked,
+}
 
 const FAMILIES: &[(&str, Kind)] = &[
     ("files.places/*", Kind::State),
@@ -75,7 +83,8 @@ impl Module for Files {
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
-        Box::pin(async move { Serving::new(ctx).run().await })
+        let (arrivals, unlocked) = (self.arrivals.clone(), self.unlocked.clone());
+        Box::pin(async move { Serving::new(ctx, arrivals, unlocked).run().await })
     }
 }
 
@@ -91,6 +100,21 @@ enum Done {
         generation: u64,
         entries: Vec<(String, Option<Entry>)>,
         facts: PlaceFacts,
+    },
+    InArchive {
+        path: PathBuf,
+        generation: u64,
+        inside: archive::Inside,
+    },
+    ArchiveStep {
+        archive: PathBuf,
+        generation: u64,
+        step: archive::Step,
+    },
+    Unpacked {
+        path: PathBuf,
+        reply: Reply,
+        result: Result<Value, CmdError>,
     },
     Sidebar {
         topic: String,
@@ -129,12 +153,16 @@ mod tests {
     #[test]
     fn only_remembered_choices_replace_a_queued_one() {
         let args = json!({"path": "/a"});
+        let files = Files {
+            arrivals: ArrivalBoard::default(),
+            unlocked: Unlocked::default(),
+        };
         assert_eq!(
-            Files.latest_key("files.view", &args).as_deref(),
+            files.latest_key("files.view", &args).as_deref(),
             Some("files.view /a")
         );
         assert_eq!(
-            Files.latest_key("files.order", &args).as_deref(),
+            files.latest_key("files.order", &args).as_deref(),
             Some("files.order")
         );
         for verb in [
@@ -144,7 +172,7 @@ mod tests {
             "files.pick",
             "prompt.answer",
         ] {
-            assert_eq!(Files.latest_key(verb, &args), None, "{verb}");
+            assert_eq!(files.latest_key(verb, &args), None, "{verb}");
         }
     }
 }

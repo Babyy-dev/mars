@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use crate::util::desktop;
 
-pub(super) const FOLDER: &str = "inode/directory";
+pub(crate) const FOLDER: &str = "inode/directory";
 pub(super) const BROKEN_LINK: &str = "inode/symlink";
-const UNKNOWN: &str = "application/octet-stream";
+pub(super) const UNKNOWN: &str = "application/octet-stream";
 const NO_GLOBS: &str = "__NOGLOBS__";
 
 #[derive(Clone, Copy)]
@@ -34,7 +34,7 @@ struct Pattern {
 }
 
 #[derive(Default)]
-pub(super) struct MimeDb {
+pub(crate) struct MimeDb {
     literals: HashMap<String, Match>,
     suffixes: HashMap<String, Match>,
     case_sensitive_suffixes: HashMap<String, Match>,
@@ -46,7 +46,7 @@ pub(super) struct MimeDb {
 
 impl MimeDb {
     #[must_use]
-    pub(super) fn load() -> MimeDb {
+    pub(crate) fn load() -> MimeDb {
         let folders: Vec<PathBuf> = desktop::data_dirs()
             .into_iter()
             .map(|dir| dir.join("mime"))
@@ -55,7 +55,7 @@ impl MimeDb {
         MimeDb::from_folders(folders)
     }
 
-    fn from_folders(folders: Vec<PathBuf>) -> MimeDb {
+    pub(crate) fn from_folders(folders: Vec<PathBuf>) -> MimeDb {
         let mut db = MimeDb::default();
         for folder in &folders {
             if let Ok(text) = fs::read_to_string(folder.join("globs2")) {
@@ -145,7 +145,7 @@ impl MimeDb {
     }
 
     #[must_use]
-    pub(super) fn by_name(&self, name: &str) -> &str {
+    pub(crate) fn by_name(&self, name: &str) -> &str {
         let lower = name.to_lowercase();
         if let Some(found) = self.literals.get(&lower) {
             return &found.mime;
@@ -190,7 +190,7 @@ impl MimeDb {
     }
 
     #[must_use]
-    fn canonical<'db>(&'db self, mime: &'db str) -> &'db str {
+    pub(crate) fn canonical<'db>(&'db self, mime: &'db str) -> &'db str {
         self.aliases.get(mime).map_or(mime, String::as_str)
     }
 
@@ -206,7 +206,7 @@ impl MimeDb {
         self.lineage(mime).contains(&wanted)
     }
 
-    fn lineage<'db>(&'db self, mime: &'db str) -> Vec<&'db str> {
+    pub(crate) fn lineage<'db>(&'db self, mime: &'db str) -> Vec<&'db str> {
         let mut seen = vec![self.canonical(mime)];
         let mut at = 0;
         while at < seen.len() {
@@ -223,6 +223,20 @@ impl MimeDb {
     #[must_use]
     pub(super) fn kind(&self, mime: &str) -> Kind {
         Kind::of(&self.lineage(mime))
+    }
+
+    #[must_use]
+    pub(crate) fn is_textual(&self, mime: &str) -> bool {
+        let lineage = self.lineage(mime);
+        !matches!(
+            Kind::of(&lineage),
+            Kind::Folder | Kind::Image | Kind::Video | Kind::Audio | Kind::Pdf
+        ) && lineage.iter().any(|known| known.starts_with("text/"))
+    }
+
+    #[must_use]
+    pub(super) fn folders(&self) -> &[PathBuf] {
+        &self.folders
     }
 
     #[must_use]
@@ -250,7 +264,7 @@ fn unescape_xml(text: &str) -> String {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     Folder,
     Image,
     Video,
@@ -328,6 +342,7 @@ impl Kind {
         match top {
             "image" => return Kind::Image,
             "video" => return Kind::Video,
+            _ if mime == "application/x-matroska" => return Kind::Video,
             "audio" => return Kind::Audio,
             _ => {}
         }
@@ -364,11 +379,6 @@ impl Kind {
     #[must_use]
     pub(super) fn has_thumbnail(self) -> bool {
         matches!(self, Kind::Image | Kind::Video | Kind::Pdf)
-    }
-
-    #[must_use]
-    pub(super) fn is_readable_text(self) -> bool {
-        matches!(self, Kind::Text | Kind::Code)
     }
 }
 
@@ -467,8 +477,13 @@ mod tests {
         assert_eq!(kind("a.json"), "code");
         assert_eq!(kind("a.md"), "text");
         assert_eq!(kind("a.xlsx"), "spreadsheet");
+        assert_eq!(db.kind("application/x-matroska").as_str(), "video");
         assert!(db.is_a("application/json", "text/plain"));
         assert!(db.is_a("image/png", "image/*"));
+        let textual = |name: &str| db.is_textual(db.by_name(name));
+        assert!(textual("a.log") && textual("a.csv") && textual("a.json") && textual("a.sh"));
+        assert!(textual("a.xml") && textual("Makefile") && textual("a.rs"));
+        assert!(!textual("a.svg") && !textual("a.png") && !textual("a.pdf") && !textual("a.zip"));
     }
 
     #[test]

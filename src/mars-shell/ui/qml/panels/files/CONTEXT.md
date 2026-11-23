@@ -30,18 +30,44 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   (C++). A row chosen from outside the shown folder (Just now) is kept by `chooseRow`, so the
   preview and accept still see it. `FileLook` asks `files.details`/`files.peek`/`files.page` once
   for the previewed or quick-looked file; both panes read it (`pictured` swaps a PDF's
-  first page in as its picture). Non-matching rows stay
+  first page in as its picture). Text-ness is core's: a peek is asked for a row's `textual`
+  at once and for `details.textual` (unknown types) when it comes; `details.kind` (by
+  contents) wins over the row's, so a video named `.log` plays. Non-matching rows stay
   listed, dimmed, and can't be activated. The chosen tint is the neutral `selected`.
+- One chosen row shows only the tint. `ticking` (multiple, 2+ chosen) swaps every matching
+  row's picture for a `RoundCheck`, and a tap on it toggles the row. Touch: a long press
+  toggles a row, and while ticking a tap anywhere on it toggles. No tick on hover.
 - Space (and the menu's Preview) opens `QuickLook`, a `Lightbox` over the output with the
   first chosen file large, its name, kind, size and dimensions; Space, Escape, a click or
   focus moving to a window that isn't the shell's (`FocusAway`) closes it. It grows from the
   centre, not from the row: the picker is an ordinary window, and Wayland never tells a client
   where its window sits, so a row's place on the output can't be known. It reads `showing`,
   not `isOpen`, so the content stays put while it fades out. The preview pane stays; it shows one file, a fan of several, or a hint.
+- `FileShow` is what both show for one file: the picture, the peek, or `MediaLook`. Quick
+  Look's picture starts from the pane's decode (`heldSize` at the pane's size, which the pane
+  keeps in the image cache with `shared`) and swaps to its own sharper one when ready; while a
+  picture is still loading no glyph shows, so nothing flashes. Animated GIF/WebP/PNG
+  (`details.animated`) play through `AnimatedImage` while visible in a visible window.
+- Video and audio: `MediaLook` imports QtMultimedia and is made only by `FileShow`'s
+  `Loader.setSource` (a url, not a type, so the module and FFmpeg load at the first media
+  preview, never before). It is unloaded when the file changes, the pane hides, the window
+  hides or Quick Look closes. The pane shows the paused first frame with a play button and
+  plays on click; Quick Look plays at once with `PlayControls`. Not inside archives (no unpack).
+- Lightbox's layer takes keys `OnDemand`, so a click in another window (another output too)
+  moves focus and `FocusAway` closes Quick Look; `Exclusive` held the keyboard and it stayed.
+- The columns view always shows the preview as its last column (`inColumns` keeps
+  `FileLook.wanted`); the explorer's Preview pane toggle is for list and grid only.
 - Place glyphs are words from core (`Tokens.placeGlyph`); timestamps are ms (`Format.modified`,
   `Format.dayGroup`, `Format.since`).
 - The Just now strip shows the `fresh` rows of `files.recent/FILTER` above an open-mode list
   or grid; it is the same topic Recents uses.
+- Arriving rows (`row.arriving`, a copy still writing it): the row's picture, name and columns
+  dim to `disabledAlpha` and a `ProgressLine` (a `Loader`, made only for arriving rows) sits under the name; the modified column says
+  Copying, or Waiting before its first byte. A tap still chooses the row and also asks
+  `progressAsked(line, job, "")`. The ring by a place comes from `arrivals` (the explorer feeds
+  `fileops.summary`'s `destinations`; the picker leaves it empty and follows nothing): a place
+  whose `place` matches gets a `RingButton` with the mean of their fractions, and a tap asks
+  `progressAsked(ring, "", place)`. Who shows the details is the window's business.
 
 ## picker/
 
@@ -70,3 +96,29 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   line, so fading it out moves nothing.
 - One footer for every mode, at the drawn card's bottom edge: in save mode it rides the card's
   springs. The Shift+Delete confirm replaces its buttons; Escape takes it back first.
+
+## Zoom
+
+- The window holds a `TextZoomKeys` (explorer window; the picker does not). A browser's row
+  height, picture, tick, grid cell, detail columns, column limits and Just Now tile go through
+  `FileBrowser.zoomed(size)`, so they follow `TextZoom.factor` with the text. `FilePicture`'s
+  default size follows it too. The side column, path bar and preview pane keep their sizes.
+- Per window, gone when it closes (as the preview pane's state), not remembered.
+
+## Archives
+
+- A row with `browsable` (a zip, 7z, tar.* ... file, not a link) opens as a folder where the
+  browser has `entersArchives` (the explorer; the picker leaves it off, so it never answers a
+  path inside an archive): double-click, Enter and the columns' one click `goTo` its path, and
+  the columns view gives it the folder chevron. Only "Extract here" / "Extract to…" unpack it.
+- Inside, `files.place.archive` is set (`inArchive`), `writable` is false (so `canChange` is),
+  rename and trash refuse, folder rows take no drops, and rows drag with Copy only (a copy out
+  becomes an extract job in core). The path bar gives the archive's crumb the archive glyph.
+- `loading` is the folder's or the archive's; while it lasts with no rows, `FolderState` (the
+  views' one empty state) shows, after `Pending`'s delay, a `ProgressRing` with the archive's
+  `fraction`, or a `Spinner` when there is none (big folders). Archive errors are its failures
+  in the danger tone.
+- `FileLook` (`packed`) asks `files.unpack {preview: true}` before details, peek and page, and
+  only for `image`, `textual` and PDF rows (core refuses past 64 MB): the rest show the row's
+  facts without unpacking. `pictured`
+  hands the pictures the unpacked path. `unpacked(paths, then)` is the same step for opening.

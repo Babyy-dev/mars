@@ -1,5 +1,4 @@
 use std::fs;
-use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -7,7 +6,7 @@ use serde_json::{Value, json};
 use super::bookmarks;
 use super::moving::{self, MoveError};
 use super::naming;
-use super::trash::{self, RestoreError, TrashPlace, Trashed};
+use super::trash::{self, RestoreError, Trashed};
 use crate::args;
 use crate::mailbox::CmdError;
 use crate::util::xdg;
@@ -21,7 +20,7 @@ fn failed(doing: &str, path: &Path, error: &dyn std::fmt::Display) -> CmdError {
     )
 }
 
-pub(super) fn absolute(args: &Value, key: &str) -> Result<PathBuf, CmdError> {
+pub(crate) fn absolute(args: &Value, key: &str) -> Result<PathBuf, CmdError> {
     let path = PathBuf::from(args::text(args, key)?);
     if path.is_absolute() {
         Ok(path)
@@ -40,7 +39,7 @@ fn entry(args: &Value, key: &str) -> Result<PathBuf, CmdError> {
         .ok_or_else(|| CmdError::bad_request(format!("{key}: a path that names an entry")))
 }
 
-pub(super) fn entries(args: &Value, key: &str) -> Result<Vec<PathBuf>, CmdError> {
+pub(crate) fn entries(args: &Value, key: &str) -> Result<Vec<PathBuf>, CmdError> {
     absolute_list(args, key)?
         .iter()
         .map(|path| {
@@ -213,24 +212,22 @@ pub(super) fn trash(paths: &[PathBuf]) -> Result<Vec<Trashed>, TrashFailure> {
     let mounts = trash::mount_table();
     let mut planned = Vec::new();
     for path in paths {
-        let place = trash::place_for(path, &mounts);
-        let usable = match &place {
-            TrashPlace::None { why } => Err(io::Error::other(*why)),
-            _ if trash::holds_its_trash(path, &place) => {
-                Err(io::Error::other("the Trash is inside it"))
+        let place = match trash::usable_place(path, &mounts) {
+            Ok(place) => place,
+            Err(why) => {
+                let name = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy())
+                    .unwrap_or_default();
+                return Err(TrashFailure {
+                    error: CmdError::new(
+                        "no_trash",
+                        format!("{name} can't go to the Trash: {why}"),
+                    ),
+                    moved: Vec::new(),
+                });
             }
-            TrashPlace::Home | TrashPlace::Drive { .. } => trash::trash_folder(&place).map(|_| ()),
         };
-        if let Err(why) = usable {
-            let name = path
-                .file_name()
-                .map(|name| name.to_string_lossy())
-                .unwrap_or_default();
-            return Err(TrashFailure {
-                error: CmdError::new("no_trash", format!("{name} can't go to the Trash: {why}")),
-                moved: Vec::new(),
-            });
-        }
         planned.push((path, place));
     }
     let mut moved = Vec::new();

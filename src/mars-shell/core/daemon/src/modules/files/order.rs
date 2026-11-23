@@ -13,7 +13,7 @@ enum SortKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Order {
+pub(crate) struct Order {
     key: SortKey,
     descending: bool,
 }
@@ -39,12 +39,20 @@ impl FromStr for Order {
 
 impl Order {
     pub(super) fn sort(self, entries: &mut [&Entry]) {
-        entries.sort_by(|a, b| {
-            b.is_folder()
-                .cmp(&a.is_folder())
-                .then_with(|| self.directed(self.by_key(a, b)))
-                .then_with(|| naming::natural_order(&a.name, &b.name))
-        });
+        entries.sort_by(|a, b| self.compare(a, b));
+    }
+
+    #[must_use]
+    pub(super) fn is_default(self) -> bool {
+        self.key == SortKey::Name && !self.descending
+    }
+
+    #[must_use]
+    pub(crate) fn compare(self, a: &Entry, b: &Entry) -> Ordering {
+        b.is_folder()
+            .cmp(&a.is_folder())
+            .then_with(|| self.directed(self.by_key(a, b)))
+            .then_with(|| naming::natural_order(&a.name, &b.name))
     }
 
     fn by_key(self, a: &Entry, b: &Entry) -> Ordering {

@@ -7,14 +7,17 @@ use serde_json::{Value, json};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
-use super::listing::Readers;
-use super::mime::{Kind, MimeDb};
+use super::listing::{Contents, Entry, Readers};
+use super::mime::{self, Kind, MimeDb};
+use super::sniff;
 use super::thumbs::ThumbnailCache;
 
 const MOST_COUNTED_ITEMS: usize = 10_000;
 const PEEK_BYTES: usize = 4096;
+const SNIFF_BYTES: u64 = 32 * 1024;
 const IMAGE_HEADER_BYTES: u64 = 256 * 1024;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const GIF_LOOPING: &[u8] = b"NETSCAPE2.0";
 
 pub(super) fn details(path: &Path, mime: &MimeDb) -> io::Result<Value> {
     let folder = path.parent().unwrap_or(path);
@@ -28,9 +31,17 @@ pub(super) fn details(path: &Path, mime: &MimeDb) -> io::Result<Value> {
         thumbs: &thumbs,
     }
     .entry(folder, &name)?;
+    let (shown_mime, textual) = by_contents(path, &entry, mime);
+    let kind = if shown_mime == entry.mime {
+        entry.kind
+    } else {
+        mime.kind(&shown_mime)
+    };
     let mut details = json!({
-        "kind_text": mime.description(&entry.mime),
-        "mime": entry.mime,
+        "kind_text": mime.description(&shown_mime),
+        "mime": shown_mime,
+        "kind": kind.as_str(),
+        "textual": textual,
         "size": entry.size,
         "modified": crate::util::ms_since_epoch(entry.modified),
         "items": null,
@@ -42,26 +53,93 @@ pub(super) fn details(path: &Path, mime: &MimeDb) -> io::Result<Value> {
         details["items_more"] = json!(counted > MOST_COUNTED_ITEMS);
     }
     if entry.kind == Kind::Image
-        && let Some((width, height)) = image_size(path, &entry.mime)
+        && let Some(head) = image_head(path)
     {
-        details["width"] = json!(width);
-        details["height"] = json!(height);
+        if let Some((width, height)) = image_size(&head, &entry.mime) {
+            details["width"] = json!(width);
+            details["height"] = json!(height);
+        }
+        details["animated"] = json!(is_animated(&head, &entry.mime));
     }
     Ok(details)
 }
 
-fn image_size(path: &Path, mime: &str) -> Option<(usize, usize)> {
+fn by_contents(path: &Path, entry: &Entry, mime: &MimeDb) -> (String, bool) {
+    let textual = entry.contents == Contents::Text;
+    if !textual && entry.mime != mime::UNKNOWN {
+        return (entry.mime.clone(), false);
+    }
+    let Ok(head) = file_contents(path).and_then(|file| {
+        let mut head = Vec::new();
+        file.take(SNIFF_BYTES).read_to_end(&mut head)?;
+        Ok(head)
+    }) else {
+        return (entry.mime.clone(), false);
+    };
+    if text_of(head.clone()).is_some() {
+        let named = if textual {
+            entry.mime.as_str()
+        } else {
+            "text/plain"
+        };
+        return (named.to_string(), true);
+    }
+    let found = sniff::sniffed(mime.folders(), &head);
+    (found.unwrap_or_else(|| entry.mime.clone()), false)
+}
+
+fn image_head(path: &Path) -> Option<Vec<u8>> {
     let mut head = Vec::new();
     file_contents(path)
         .ok()?
         .take(IMAGE_HEADER_BYTES)
         .read_to_end(&mut head)
         .ok()?;
+    Some(head)
+}
+
+fn is_animated(head: &[u8], mime: &str) -> bool {
     match mime {
-        "image/png" => png_size(&head),
+        "image/gif" => gif_frames_beyond_one(head),
+        "image/webp" => {
+            head.get(12..16) == Some(b"VP8X") && head.get(20).is_some_and(|flags| flags & 0x02 != 0)
+        }
+        "image/png" | "image/apng" => png_has_animation(head),
+        _ => false,
+    }
+}
+
+fn png_has_animation(head: &[u8]) -> bool {
+    let mut at = PNG_SIGNATURE.len();
+    while let Some(header) = head.get(at..at + 8) {
+        let length = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+        match &header[4..8] {
+            b"acTL" => return true,
+            b"IDAT" => return false,
+            _ => {}
+        }
+        at = at
+            .saturating_add(12)
+            .saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
+    }
+    false
+}
+
+fn gif_frames_beyond_one(head: &[u8]) -> bool {
+    head.windows(GIF_LOOPING.len())
+        .any(|window| window == GIF_LOOPING)
+        || head
+            .windows(2)
+            .filter(|window| window == b"\x21\xf9")
+            .nth(1)
+            .is_some()
+}
+
+fn image_size(head: &[u8], mime: &str) -> Option<(usize, usize)> {
+    match mime {
+        "image/png" => png_size(head),
         "image/jpeg" => {
-            let mut decoder =
-                JpegDecoder::new_with_options(head.as_slice(), DecoderOptions::default());
+            let mut decoder = JpegDecoder::new_with_options(head, DecoderOptions::default());
             decoder.decode_headers().ok()?;
             decoder.dimensions()
         }
@@ -105,7 +183,8 @@ pub(super) fn peek(path: &Path, mime: &MimeDb) -> Result<Value, PeekError> {
         .file_name()
         .map(|name| name.to_string_lossy())
         .unwrap_or_default();
-    if !mime.kind(mime.by_name(&name)).is_readable_text() || path.is_dir() {
+    let by_name = mime.by_name(&name);
+    if !(mime.is_textual(by_name) || by_name == mime::UNKNOWN) || path.is_dir() {
         return Err(PeekError::NotText);
     }
     let mut head = Vec::with_capacity(PEEK_BYTES + 1);
@@ -113,15 +192,91 @@ pub(super) fn peek(path: &Path, mime: &MimeDb) -> Result<Value, PeekError> {
     file_contents(path)?.take(limit).read_to_end(&mut head)?;
     let more = head.len() > PEEK_BYTES;
     head.truncate(PEEK_BYTES);
-    let text = match String::from_utf8(head) {
-        Ok(text) => text,
-        Err(error) if error.utf8_error().error_len().is_some() => return Err(PeekError::NotText),
+    let text = text_of(head).ok_or(PeekError::NotText)?;
+    Ok(json!({"text": text, "more": more}))
+}
+
+fn text_of(head: Vec<u8>) -> Option<String> {
+    if head.contains(&0) {
+        return None;
+    }
+    match String::from_utf8(head) {
+        Ok(text) => Some(text),
+        Err(error) if error.utf8_error().error_len().is_some() => None,
         Err(error) => {
             let valid = error.utf8_error().valid_up_to();
             let mut bytes = error.into_bytes();
             bytes.truncate(valid);
-            String::from_utf8(bytes).map_err(|_| PeekError::NotText)?
+            String::from_utf8(bytes).ok()
         }
-    };
-    Ok(json!({"text": text, "more": more}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mars-details-{name}-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).unwrap();
+        }
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn system_types() -> MimeDb {
+        MimeDb::from_folders(vec![PathBuf::from("/usr/share/mime")])
+    }
+
+    #[test]
+    fn a_text_name_over_other_contents_takes_the_contents_type() {
+        let dir = scratch("sniff");
+        let types = system_types();
+        let log = dir.join("app.log");
+        fs::write(&log, "started\nready\n").unwrap();
+        let disguised = dir.join("film.log");
+        fs::write(&disguised, b"\x1aE\xdf\xa3\xa3B\x86\x81\x01B\xf7\x81\x01B\xf2\x81\x04B\xf3\x81\x08B\x82\x88matroska").unwrap();
+        let unnamed = dir.join("NOTES");
+        fs::write(&unnamed, "plain words").unwrap();
+        let said = details(&log, &types).unwrap();
+        assert_eq!(
+            (said["kind"].as_str(), said["textual"].as_bool()),
+            (Some("code"), Some(true))
+        );
+        let said = details(&disguised, &types).unwrap();
+        assert_eq!(
+            (said["kind"].as_str(), said["textual"].as_bool()),
+            (Some("video"), Some(false))
+        );
+        assert!(peek(&disguised, &types).is_err());
+        let said = details(&unnamed, &types).unwrap();
+        assert_eq!(
+            (said["mime"].as_str(), said["textual"].as_bool()),
+            (Some("text/plain"), Some(true))
+        );
+        assert_eq!(peek(&unnamed, &types).unwrap()["text"], "plain words");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn animated_pictures_are_told_apart() {
+        let looping = b"GIF89a\x01\x00\x01\x00\x00\x00\x00!\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00";
+        assert!(is_animated(looping, "image/gif"));
+        assert!(!is_animated(
+            b"GIF89a\x01\x00\x01\x00\x00\x00\x00!\xf9\x04",
+            "image/gif"
+        ));
+        let mut png = PNG_SIGNATURE.to_vec();
+        png.extend_from_slice(b"\0\0\0\x0dIHDR0123456789abcCRC!\0\0\0\x08acTL");
+        assert!(is_animated(&png, "image/png"));
+        let mut still = PNG_SIGNATURE.to_vec();
+        still.extend_from_slice(b"\0\0\0\x0dIHDR0123456789abcCRC!\0\0\0\x00IDAT");
+        assert!(!is_animated(&still, "image/png"));
+        let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0".to_vec();
+        webp.push(0x02);
+        assert!(is_animated(&webp, "image/webp"));
+    }
 }

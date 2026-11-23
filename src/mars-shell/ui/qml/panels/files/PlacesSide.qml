@@ -6,10 +6,14 @@ Item {
 
     required property FileBrowser browser
     property var sections: []
+    property list<string> skipped: []
+    default property alias tail: tailHolder.data
+    property alias foot: bottomHolder.data
 
     ScrollBox {
         anchors.fill: parent
         anchors.margins: Tokens.pad
+        anchors.bottomMargin: Tokens.pad + bottomHolder.height
 
         Item {
             visible: asking.name !== ""
@@ -24,16 +28,17 @@ Item {
         }
 
         Repeater {
-            model: side.sections
+            model: side.sections.filter(section => side.skipped.indexOf(section.kind) < 0)
             Column {
                 id: section
                 required property var modelData
                 required property int index
                 readonly property bool pinned: modelData.kind === "pinned"
+                readonly property bool dropShown: pinned && !side.browser.carries
                 width: side.width - 2 * Tokens.pad
 
                 Header {
-                    visible: section.modelData.title !== ""
+                    visible: section.modelData.title !== "" && (section.modelData.places.length > 0 || section.dropShown)
                     height: visible ? implicitHeight : 0
                     first: section.index === 0
                     inset: Tokens.small
@@ -44,17 +49,29 @@ Item {
                     ListRow {
                         id: placeRow
                         required property var modelData
+                        readonly property var arrivals: side.browser.arrivals.filter(each => each.place === (modelData.path ?? ""))
+                        readonly property real arriving: arrivals.length === 0 ? -1
+                            : arrivals.reduce((sum, each) => sum + (each.fraction ?? 0), 0) / arrivals.length
                         padX: Tokens.small
-                        selected: (modelData.path ?? "") === side.browser.folder && !side.browser.searching
+                        selected: placeDrop.hot || (modelData.path ?? "") === side.browser.folder && !side.browser.searching && !side.browser.elsewhere
                         onClicked: side.browser.goTo(modelData.path ?? "")
-                        Row {
-                            spacing: Tokens.iconGap
-                            Glyph { width: Tokens.iconSize; text: Tokens.placeGlyph(placeRow.modelData.glyph); font.pixelSize: Tokens.iconSize }
-                            Txt {
-                                text: placeRow.modelData.name
-                                width: Math.min(implicitWidth, side.width - 4 * Tokens.pad - Tokens.iconSize)
-                                elide: Text.ElideRight
+                        SideLabel {
+                            glyph: Tokens.placeGlyph(placeRow.modelData.glyph)
+                            text: placeRow.modelData.name
+                            strong: placeRow.selected
+                            RingButton {
+                                id: placeRing
+                                visible: placeRow.arriving >= 0
+                                progress: placeRow.arriving
+                                onClicked: side.browser.progressAsked(placeRing, "", placeRow.modelData.path ?? "")
                             }
+                        }
+                        FileCarry {
+                            id: placeDrop
+                            parent: placeRow
+                            anchors.fill: parent
+                            browser: side.browser
+                            into: placeRow.modelData.path ?? ""
                         }
                         TapHandler {
                             acceptedButtons: Qt.RightButton
@@ -66,12 +83,24 @@ Item {
                     }
                 }
                 DropZone {
-                    visible: section.pinned
+                    visible: section.dropShown
                     width: section.width
                     text: "Drag a folder here to keep it one click away"
                     onDropped: path => side.browser.pin(path)
                 }
             }
         }
+        Column {
+            id: tailHolder
+            width: side.width - 2 * Tokens.pad
+        }
+    }
+    Item {
+        id: bottomHolder
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Tokens.pad
+        x: Tokens.pad
+        width: side.width - 2 * Tokens.pad
+        height: childrenRect.height
     }
 }

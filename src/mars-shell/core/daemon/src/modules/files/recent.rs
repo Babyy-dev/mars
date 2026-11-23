@@ -6,10 +6,11 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 
 use super::filter::RowFilter;
-use super::jobs::StopFlag;
 use super::listing::{Entry, Readers};
 use super::mime::MimeDb;
+use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
+use crate::util::jobs::StopFlag;
 use crate::util::xdg;
 
 pub(super) const MOST_RECENTS: usize = 60;
@@ -40,7 +41,7 @@ pub(super) struct Found {
 }
 
 #[must_use]
-pub(super) fn where_text(folder: &Path) -> String {
+pub(crate) fn where_text(folder: &Path) -> String {
     match folder.strip_prefix(xdg::home()) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_string(),
         Ok(rest) => format!("~/{}", rest.display()),
@@ -182,11 +183,13 @@ pub(super) fn rows(
 ) -> Vec<Value> {
     let all = newest(local.iter().chain(devices).cloned().collect());
     let now = SystemTime::now();
+    let special = SpecialDirs::read();
     let mut fresh_left = MOST_FRESH;
     let mut rows: Vec<Value> = all
         .iter()
         .map(|found| {
             let mut row = found.row(filter, mime);
+            special.mark(&mut row);
             let recent = now
                 .duration_since(found.entry.modified)
                 .is_ok_and(|age| age < FRESH_FOR);
@@ -206,8 +209,8 @@ pub(super) fn rows(
 
 #[cfg(test)]
 mod tests {
-    use super::super::jobs::StopOnDrop;
     use super::*;
+    use crate::util::jobs::StopOnDrop;
 
     #[test]
     fn a_scan_keeps_only_the_newest_while_it_reads() {

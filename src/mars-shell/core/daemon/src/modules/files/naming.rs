@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 const LONGEST_NAME_BYTES: usize = 255;
-const NEW_FOLDER: &str = "New folder";
+pub(crate) const NEW_FOLDER: &str = "New folder";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum NameProblem {
+pub(crate) enum NameProblem {
     Empty,
     Slash,
     Dot,
@@ -17,7 +17,7 @@ pub(super) enum NameProblem {
 
 impl NameProblem {
     #[must_use]
-    pub(super) fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             NameProblem::Empty => "empty",
             NameProblem::Slash => "slash",
@@ -28,7 +28,7 @@ impl NameProblem {
 }
 
 #[must_use]
-pub(super) fn problem(name: &str) -> Option<NameProblem> {
+pub(crate) fn problem(name: &str) -> Option<NameProblem> {
     if name.trim().is_empty() {
         return Some(NameProblem::Empty);
     }
@@ -42,7 +42,7 @@ pub(super) fn problem(name: &str) -> Option<NameProblem> {
 }
 
 #[must_use]
-pub(super) fn extension(name: &str) -> &str {
+pub(crate) fn extension(name: &str) -> &str {
     match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => extension,
         _ => "",
@@ -64,7 +64,7 @@ pub(super) fn name_check(folder: &Path, name: &str, original: Option<&str>) -> V
     })
 }
 
-pub(super) fn made_new_folder(folder: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn made_new_folder(folder: &Path) -> std::io::Result<PathBuf> {
     let mut number = 1;
     loop {
         let name = if number == 1 {

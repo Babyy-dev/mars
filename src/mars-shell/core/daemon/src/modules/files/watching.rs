@@ -23,13 +23,13 @@ struct Watched {
     users: usize,
 }
 
-pub(super) struct Change {
+pub(crate) struct Change {
     pub path: PathBuf,
     pub name: Option<String>,
 }
 
 #[derive(Default)]
-pub(super) struct Watches {
+pub(crate) struct Watches {
     inotify: Option<Inotify>,
     watched: HashMap<PathBuf, Watched>,
 }
@@ -56,7 +56,7 @@ fn gone(flags: Happened) -> bool {
 }
 
 impl Watches {
-    pub(super) fn hold(&mut self, path: &Path) {
+    pub(crate) fn hold(&mut self, path: &Path) {
         if let Some(watched) = self.watched.get_mut(path) {
             watched.users += 1;
             return;
@@ -124,7 +124,7 @@ impl Watches {
         }
     }
 
-    pub(super) fn release(&mut self, path: &Path) {
+    pub(crate) fn release(&mut self, path: &Path) {
         let Some(watched) = self.watched.get_mut(path) else {
             return;
         };
@@ -140,14 +140,14 @@ impl Watches {
         }
     }
 
-    pub(super) async fn events(&self) -> io::Result<Vec<Event>> {
+    pub(crate) async fn events(&self) -> io::Result<Vec<Event>> {
         let Some(inotify) = &self.inotify else {
             return std::future::pending().await;
         };
         inotify.events().await
     }
 
-    pub(super) fn changes(&mut self, events: Vec<Event>) -> Vec<Change> {
+    pub(crate) fn changes(&mut self, events: Vec<Event>) -> Vec<Change> {
         let mut changes = Vec::new();
         for event in events {
             let all = event.wd == OVERFLOW;

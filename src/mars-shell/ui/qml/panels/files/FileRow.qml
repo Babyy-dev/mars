@@ -13,12 +13,15 @@ Item {
     property bool chosenHere: browser.isChosen(file.path)
     property bool picks: false
     readonly property bool hovered: hover.hovered
-    readonly property bool ticking: browser.multiple && !ancestor && file.matches === true && (hovered || chosenHere)
+    readonly property int lead: browser.zoomed(Tokens.pickerLead)
+    readonly property int tick: browser.zoomed(Tokens.pickerTick)
+    readonly property var arriving: file.arriving ?? null
+    readonly property bool ticking: browser.ticking && !ancestor && file.matches === true
     signal picked()
 
-    function tap(modifiers: int, x: real): void {
+    function tap(modifiers: int, x: real, touch: bool): void {
         forceActiveFocus()
-        if (ticking && x < Tokens.small + Tokens.pickerLead)
+        if (ticking && (touch || x < Tokens.small + line.lead))
             browser.toggle(index)
         else if (picks && !(modifiers & (Qt.ControlModifier | Qt.ShiftModifier)))
             picked()
@@ -28,13 +31,13 @@ Item {
             browser.choose(index, modifiers)
     }
 
-    height: compact ? Tokens.pickerColumnRow : Tokens.pickerRow
+    height: browser.zoomed(compact ? Tokens.pickerColumnRow : Tokens.pickerRow)
     opacity: file.matches ? 1 : Tokens.disabledAlpha
 
     ChoiceTint {
         anchors.fill: parent
         chosen: line.chosenHere
-        hovered: line.hovered
+        hovered: line.hovered || rowCarry.hot
         cursor: !line.ancestor && line.browser.cursor === line.index
     }
 
@@ -44,6 +47,7 @@ Item {
         width: line.width - 2 * Tokens.small
         height: line.height
         spacing: Tokens.control
+        opacity: line.arriving ? Tokens.disabledAlpha : 1
 
         Item {
             id: nameCell
@@ -54,17 +58,20 @@ Item {
             FilePicture {
                 anchors.verticalCenter: parent.verticalCenter
                 file: line.file
+                size: line.lead
                 visible: !line.ticking
             }
             RoundCheck {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Tokens.pickerTick
-                height: Tokens.pickerTick
+                x: (line.lead - line.tick) / 2
+                width: line.tick
+                height: line.tick
                 visible: line.ticking
                 chosen: line.chosenHere
             }
             Txt {
-                x: Tokens.pickerLead + Tokens.iconGap
+                id: nameText
+                x: line.lead + Tokens.iconGap
                 width: nameCell.width - x
                 anchors.verticalCenter: parent.verticalCenter
                 visible: line.browser.renaming !== line.file.path
@@ -72,7 +79,7 @@ Item {
                 elide: Text.ElideMiddle
             }
             Field {
-                x: Tokens.pickerLead + Tokens.iconGap
+                x: line.lead + Tokens.iconGap
                 width: nameCell.width - x
                 anchors.verticalCenter: parent.verticalCenter
                 kind: "inline"
@@ -102,7 +109,7 @@ Item {
             role: "sub"
             num: true
             elide: Text.ElideRight
-            text: Format.modified(line.file.modified)
+            text: !line.arriving ? Format.modified(line.file.modified) : line.arriving.fraction > 0 ? "Copying" : "Waiting"
         }
         Txt {
             width: line.widths[2] ?? 0
@@ -123,7 +130,7 @@ Item {
         }
         Glyph {
             id: chevron
-            visible: line.compact && line.file.kind === "folder"
+            visible: line.compact && line.browser.opensAsFolder(line.file)
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.iconSize
             text: Tokens.glyphNext
@@ -132,16 +139,43 @@ Item {
         }
     }
 
+    Loader {
+        id: arrivingLine
+        active: line.arriving !== null
+        x: cells.x + nameText.x
+        y: (line.height + nameText.height) / 2
+        width: Math.min(nameText.width, Tokens.arrivingLineMost)
+        sourceComponent: ProgressLine {
+            width: arrivingLine.width
+            progress: line.arriving?.fraction ?? 0
+        }
+    }
+
+    FileCarry {
+        id: rowCarry
+        anchors.fill: parent
+        browser: line.browser
+        file: line.ancestor ? null : line.file
+        into: line.file.kind === "folder" && !line.browser.inArchive ? line.file.path : ""
+    }
     HoverHandler { id: hover }
     TapHandler {
         id: leftTap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.LeftButton
-        onTapped: (point, button) => line.tap(leftTap.point.modifiers, point.position.x)
+        onTapped: (point, button) => {
+            line.tap(leftTap.point.modifiers, point.position.x, point.device.type === PointerDevice.TouchScreen)
+            if (line.arriving)
+                line.browser.progressAsked(arrivingLine, line.arriving.job, "")
+        }
+        onLongPressed: {
+            if (leftTap.point.device.type === PointerDevice.TouchScreen && !line.ancestor && line.browser.multiple)
+                line.browser.toggle(line.index)
+        }
         onDoubleTapped: {
             if (!line.picks && !line.ancestor)
                 line.browser.open(line.index)
-            else if (line.picks && line.file.kind !== "folder" && line.file.matches)
+            else if (line.picks && !line.browser.opensAsFolder(line.file) && line.file.matches)
                 line.browser.activated(line.file.path)
         }
     }

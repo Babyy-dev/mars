@@ -6,7 +6,8 @@ Column {
 
     required property FileBrowser browser
     property bool following: false
-    readonly property int tilesFitting: Math.floor((width - leftPadding) / Tokens.pickerJustNowTile)
+    readonly property int tileWidth: browser.zoomed(Tokens.pickerJustNowTile)
+    readonly property int tilesFitting: Math.floor((width - leftPadding) / tileWidth)
     readonly property var fresh: recent.list.filter(file => file.fresh).slice(0, Math.min(Tokens.pickerJustNowMost, tilesFitting))
 
     height: following && fresh.length > 0 ? implicitHeight : 0
@@ -23,7 +24,7 @@ Column {
             Item {
                 id: tile
                 required property var modelData
-                width: Tokens.pickerJustNowTile
+                width: strip.tileWidth
                 height: column.implicitHeight + 2 * Tokens.small
                 ChoiceTint {
                     anchors.fill: parent
@@ -38,7 +39,7 @@ Column {
                     spacing: Tokens.small
                     FilePicture {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        size: Tokens.pickerJustNowPicture
+                        size: strip.browser.zoomed(Tokens.pickerJustNowPicture)
                         file: tile.modelData
                     }
                     Txt {

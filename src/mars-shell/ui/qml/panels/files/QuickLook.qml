@@ -8,7 +8,6 @@ Lightbox {
     property var file: ({})
     readonly property bool lookedHere: showing && looked.path === (file.path ?? "")
     readonly property var details: lookedHere ? looked.details : null
-    readonly property string peek: lookedHere ? looked.peek : ""
     readonly property string facts: [details?.kind_text ?? Format.fileKind(file.kind ?? ""),
                                      file.size === null || file.size === undefined ? "" : Format.bytes(file.size),
                                      lookedHere ? looked.dimensions : ""]
@@ -21,24 +20,14 @@ Lightbox {
         open(source)
     }
 
-    FilePicture {
-        id: picture
+    FileShow {
         anchors.horizontalCenter: parent.horizontalCenter
-        visible: look.peek === ""
-        size: Tokens.pickerQuickLook
-        large: true
-        file: look.looked.pictured(look.file)
-    }
-    Txt {
-        anchors.horizontalCenter: parent.horizontalCenter
-        visible: look.peek !== ""
         width: Tokens.pickerQuickLook
-        mono: true
-        role: "sub"
-        wrapMode: Text.WrapAnywhere
-        maximumLineCount: Tokens.pickerPeekLines
-        elide: Text.ElideRight
-        text: look.peek
+        looked: look.looked
+        file: look.file
+        size: Tokens.pickerQuickLook
+        quick: true
+        live: look.showing
     }
     Row {
         anchors.horizontalCenter: parent.horizontalCenter

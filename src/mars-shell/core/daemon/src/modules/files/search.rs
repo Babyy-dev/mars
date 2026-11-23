@@ -8,12 +8,13 @@ use serde_json::{Value, json};
 
 use super::filter::RowFilter;
 use super::index::{Index, IndexError, SessionBus};
-use super::jobs::StopFlag;
 use super::listing::Readers;
 use super::mime::MimeDb;
 use super::recent::Found;
+use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
 use crate::hub::Hub;
+use crate::util::jobs::StopFlag;
 
 pub(super) const MOST_RESULTS: usize = 200;
 const MOST_ENTRIES_READ: usize = 20_000;
@@ -39,7 +40,15 @@ pub(super) fn ordered_rows(found: &mut [Found], filter: &RowFilter, mime: &MimeD
             .cmp(&a.entry.is_folder())
             .then_with(|| b.entry.modified.cmp(&a.entry.modified))
     });
-    found.iter().map(|found| found.row(filter, mime)).collect()
+    let special = SpecialDirs::read();
+    found
+        .iter()
+        .map(|found| {
+            let mut row = found.row(filter, mime);
+            special.mark(&mut row);
+            row
+        })
+        .collect()
 }
 
 struct Progress {
@@ -194,9 +203,9 @@ impl Search {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::super::jobs::StopOnDrop;
     use super::*;
     use crate::options::{Options, Profile};
+    use crate::util::jobs::StopOnDrop;
 
     fn search(root: &Path) -> Search {
         let hub = Hub::new(&Options {

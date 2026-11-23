@@ -124,6 +124,8 @@ fn a_place_says_where_it_is_and_what_is_wrong() {
     let state = watcher.until(&place, SHORT_WAIT, |state| state["loading"] == false);
     assert_eq!(state["count"], 1);
     assert_eq!(state["trash"], "home");
+    let free = state["free"].as_u64().unwrap();
+    assert!(free <= state["total"].as_u64().unwrap());
     assert_eq!(state["view"], "list");
     assert_eq!(state["crumbs"][0]["name"], "~");
     assert_eq!(state["crumbs"][2]["name"], "Work");
@@ -132,6 +134,8 @@ fn a_place_says_where_it_is_and_what_is_wrong() {
     let state = watcher.until(&missing, SHORT_WAIT, |state| state["loading"] == false);
     assert_eq!(state["error"], "missing");
     assert_eq!(state["exists"], false);
+    assert!(state["free"].is_null());
+    assert!(state["total"].is_null());
 }
 
 #[test]
@@ -159,10 +163,7 @@ fn places_list_the_user_dirs_and_pins() {
         .iter()
         .map(|p| p["glyph"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        first,
-        ["recent", "home", "documents", "downloads", "pictures"]
-    );
+    assert_eq!(first, ["recent", "home", "documents", "downloads"]);
     assert_eq!(places["sections"][0]["kind"], "places");
     assert_eq!(places["sections"][1]["kind"], "pinned");
     let homes: Vec<bool> = places["sections"][0]["places"]
@@ -171,7 +172,7 @@ fn places_list_the_user_dirs_and_pins() {
         .iter()
         .map(|p| p["home"].as_bool().unwrap())
         .collect();
-    assert_eq!(homes, [false, true, false, false, false]);
+    assert_eq!(homes, [false, true, false, false]);
     assert_eq!(places["sections"][1]["title"], "Pinned");
     assert_eq!(places["sections"][1]["places"][0]["name"], "Code");
     assert_eq!(places["sections"][1]["places"].as_array().unwrap().len(), 1);
@@ -488,4 +489,47 @@ fn a_big_folder_lists_and_changes_in_time() {
     println!(
         "20,000 entries: snapshot {listed:?}, one change {changed:?} (150 ms of it coalescing)"
     );
+}
+
+#[test]
+fn standard_home_folders_lead_in_the_default_order_and_carry_their_key() {
+    let tree = Tree::new("special");
+    for name in ["Alpha", "Zebra", "Pictures"] {
+        fs::create_dir_all(tree.home.join(name)).unwrap();
+    }
+    fs::write(tree.home.join("aaa.txt"), "x").unwrap();
+    let core = tree.core(&[]);
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    let by_name = folder_topic("name", "hidden", "all", &tree.home);
+    watcher.follow(&by_name);
+    let rows = watcher.until(&by_name, SHORT_WAIT, |rows| {
+        rows.as_array().is_some_and(|rows| rows.len() >= 6)
+    });
+    let names: Vec<_> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names[..6],
+        [
+            "Documents",
+            "Downloads",
+            "Pictures",
+            "Alpha",
+            "Zebra",
+            "aaa.txt"
+        ][..]
+    );
+    assert_eq!(rows[0]["special"], "documents");
+    assert_eq!(rows[2]["special"], "pictures");
+    assert!(rows[3].get("special").is_none());
+    let by_size = folder_topic("size", "hidden", "all", &tree.home);
+    watcher.follow(&by_size);
+    let rows = watcher.until(&by_size, SHORT_WAIT, |rows| {
+        rows.as_array().is_some_and(|rows| rows.len() >= 6)
+    });
+    assert_eq!(rows[0]["name"], "Alpha");
+    assert_eq!(rows[1]["special"], "documents");
 }

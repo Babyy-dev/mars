@@ -6,8 +6,10 @@ Item {
 
     required property FileBrowser browser
     readonly property var home: browser.allPlaces.find(entry => entry.glyph === "home") ?? null
-    readonly property var crumbs: browser.folder === "" ? [{ name: "Recents", path: "", glyph: "recent" }]
-                                  : (browser.placeState.crumbs ?? []).map(crumb => crumb.path === home?.path ? { name: home.name, path: crumb.path, glyph: "home" } : crumb)
+    readonly property var crumbs: browser.elsewhere ? [{ name: browser.elsewhere.name, path: "", glyph: browser.elsewhere.glyph }]
+                                  : browser.folder === "" ? [{ name: "Recents", path: "", glyph: "recent" }]
+                                  : (browser.placeState.crumbs ?? []).map(crumb => crumb.path === home?.path ? { name: home.name, path: crumb.path, glyph: "home" }
+                                                                          : crumb.path === browser.archive?.path ? Object.assign({ glyph: "archive" }, crumb) : crumb)
     readonly property var ellipsis: { "name": "…", "path": null }
     property int foldCount: 0
     readonly property var folded: crumbs.slice(1, 1 + foldCount)
@@ -117,9 +119,12 @@ Item {
                         glyph: crumb.modelData.glyph ? Tokens.placeGlyph(crumb.modelData.glyph) : ""
                         checked: crumb.here
                         most: crumb.here ? bar.hereRoom : Tokens.pickerCrumbMost
-                        onClicked: crumb.modelData.path === null
-                                   ? bar.browser.menu.under(crumbButton, bar.folded.map(folder => [folder.name, () => bar.browser.goTo(folder.path)]), "")
-                                   : bar.browser.goTo(crumb.modelData.path)
+                        onClicked: {
+                            if (crumb.modelData.path === null)
+                                bar.browser.menu.under(crumbButton, bar.folded.map(folder => [folder.name, () => bar.browser.goTo(folder.path)]), "")
+                            else if (!crumb.here)
+                                bar.browser.goTo(crumb.modelData.path)
+                        }
                     }
                 }
             }
@@ -148,6 +153,16 @@ Item {
                         enabled: bar.browser.folder !== "" || modelData.key !== "columns"
                         onClicked: bar.browser.setView(modelData.key)
                     }
+                }
+            }
+            GlyphButton {
+                id: moreButton
+                visible: bar.browser.moreChoices !== null
+                glyph: Tokens.glyphMore
+                tip: "More"
+                onClicked: {
+                    const more = bar.browser.moreChoices
+                    bar.browser.menu.under(moreButton, more(), "")
                 }
             }
             GlyphButton {

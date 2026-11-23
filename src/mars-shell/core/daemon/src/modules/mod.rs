@@ -52,6 +52,8 @@ use std::sync::Arc;
 use crate::module::Module;
 
 use crate::options::{Options, Profile};
+use crate::util::arrivals::ArrivalBoard;
+use files::archive::unlocked::Unlocked;
 pub(super) use notify::Quieters;
 
 pub(super) async fn put_back_before_exit(opts: &Options) {
@@ -60,8 +62,10 @@ pub(super) async fn put_back_before_exit(opts: &Options) {
     }
 }
 
-pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>> {
-    let mut all: Vec<Arc<dyn Module>> = vec![
+fn every_module() -> Vec<Arc<dyn Module>> {
+    let arrivals = ArrivalBoard::default();
+    let unlocked = Unlocked::default();
+    vec![
         Arc::new(theme::Theme),
         Arc::new(portal::Portal),
         Arc::new(wallpaper::Wallpaper),
@@ -103,8 +107,21 @@ pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>
         Arc::new(launch::Launch),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
-        Arc::new(files::Files),
-    ];
+        Arc::new(files::Files {
+            arrivals: arrivals.clone(),
+            unlocked: unlocked.clone(),
+        }),
+        Arc::new(trash::Trash),
+        Arc::new(fileops::FileOps { arrivals, unlocked }),
+        Arc::new(handlers::Handlers),
+        Arc::new(drives::Drives),
+        Arc::new(explorer::Explorer),
+        Arc::new(props::Props),
+    ]
+}
+
+pub(super) fn for_profile(opts: &Options) -> anyhow::Result<Vec<Arc<dyn Module>>> {
+    let mut all = every_module();
     if opts.profile == Profile::Test {
         all.push(Arc::new(test::Test::new("test")));
         all.push(Arc::new(test::Test::new("test2")));

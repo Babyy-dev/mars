@@ -5,6 +5,7 @@ Item {
     id: grow
 
     property bool open: true
+    property point feel: Feels.glide
     default property alias content: holder.data
     readonly property real natural: open ? holder.childrenRect.height : 0
     readonly property bool mapped: visible && Window.window !== null && Window.window.visible
@@ -18,7 +19,7 @@ Item {
 
     function settle(): void { h.jump(h.target) }
 
-    Spring { id: h; feel: Feels.glide }
+    Spring { id: h; feel: grow.feel }
     property CardFollows follows: CardFollows { item: grow; moving: h.running }
 
     Item {

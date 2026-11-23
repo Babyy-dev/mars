@@ -12,11 +12,6 @@ const USER_DIRS_IN_ORDER: &[(&str, &str)] = &[
     ("DESKTOP", "desktop"),
     ("DOCUMENTS", "documents"),
     ("DOWNLOAD", "downloads"),
-    ("MUSIC", "music"),
-    ("PICTURES", "pictures"),
-    ("VIDEOS", "videos"),
-    ("TEMPLATES", "templates"),
-    ("PUBLICSHARE", "public"),
 ];
 const MOST_RECENT_FOLDERS: usize = 5;
 pub(super) const RECENT_ID: &str = "recent";
@@ -43,7 +38,7 @@ impl FromStr for Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum DeviceKind {
+pub(crate) enum DeviceKind {
     Drive,
     Network,
     Phone,
@@ -60,20 +55,20 @@ impl DeviceKind {
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct Device {
+pub(crate) struct Device {
     pub name: String,
     pub path: PathBuf,
     pub kind: DeviceKind,
 }
 
 #[must_use]
-pub(super) fn drives_folder() -> Option<PathBuf> {
+pub(crate) fn drives_folder() -> Option<PathBuf> {
     let user = env::var("USER").ok().filter(|user| !user.is_empty())?;
     Some(PathBuf::from("/run/media").join(user))
 }
 
 #[must_use]
-pub(super) fn gvfs_folder() -> PathBuf {
+pub(crate) fn gvfs_folder() -> PathBuf {
     xdg::runtime().join("gvfs")
 }
 
@@ -116,7 +111,7 @@ fn folder_names(folder: &Path) -> Vec<(String, PathBuf)> {
     names
 }
 
-fn gvfs_device(mount: &str, path: PathBuf) -> Device {
+pub(crate) fn gvfs_device(mount: &str, path: PathBuf) -> Device {
     let (scheme, settings) = mount.split_once(':').unwrap_or((mount, ""));
     let setting = |key: &str| {
         settings
@@ -207,6 +202,18 @@ fn pinned_places() -> Vec<Value> {
             folder_place(&bookmark.path, &name, "folder", false)
         })
         .collect()
+}
+
+#[must_use]
+pub(crate) fn place_holding(path: &Path) -> Option<PathBuf> {
+    let mut places = vec![xdg::home()];
+    places.extend(xdg::user_dirs().into_iter().map(|dir| dir.path));
+    places.extend(bookmarks::read().into_iter().map(|bookmark| bookmark.path));
+    places.extend(devices().into_iter().map(|device| device.path));
+    places
+        .into_iter()
+        .filter(|place| path.starts_with(place))
+        .max_by_key(|place| place.components().count())
 }
 
 #[must_use]

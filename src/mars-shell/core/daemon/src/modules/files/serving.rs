@@ -4,15 +4,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+use super::archive::unlocked::Unlocked;
+use super::archive::{self, Archives};
 use super::commands;
 use super::details;
 use super::filter::{FilterName, RowFilter};
 use super::folders::{FolderView, Folders, Publishing};
 use super::index::SessionBus;
-use super::jobs::{StopFlag, StopOnDrop};
+use super::listing;
 use super::memory::{self, Memory};
 use super::mime::MimeDb;
 use super::pages;
@@ -25,7 +28,9 @@ use super::{Done, answered};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::options::Profile;
+use crate::util::arrivals::ArrivalBoard;
 use crate::util::file_chooser::PickArgs;
+use crate::util::jobs::{StopFlag, StopOnDrop};
 use crate::util::{random_hex, sleep_until, xdg};
 
 const NO_UI_FOR: Duration = Duration::from_secs(10);
@@ -51,6 +56,7 @@ struct Undo {
 pub(super) struct Serving {
     ctx: Ctx,
     folders: Folders,
+    archives: Archives,
     recents: HashMap<String, Recents>,
     searches: HashMap<String, StopOnDrop>,
     picks: Picks,
@@ -60,6 +66,8 @@ pub(super) struct Serving {
     drop_tables_at: Option<Instant>,
     undo: HashMap<String, Undo>,
     bus: Option<SessionBus>,
+    arrivals: ArrivalBoard,
+    arrivals_changed: watch::Receiver<()>,
 }
 
 fn topic_args(topic: &str) -> Vec<String> {
@@ -69,7 +77,7 @@ fn topic_args(topic: &str) -> Vec<String> {
 }
 
 impl Serving {
-    pub(super) fn new(ctx: Ctx) -> Serving {
+    pub(super) fn new(ctx: Ctx, arrivals: ArrivalBoard, unlocked: Unlocked) -> Serving {
         let no_ui_for = if ctx.opts.profile == Profile::Test {
             NO_UI_FOR_IN_TESTS
         } else {
@@ -77,8 +85,15 @@ impl Serving {
         };
         let picks = Picks::new(ctx.hub.clone(), ctx.id, no_ui_for);
         Serving {
-            ctx,
             folders: Folders::default(),
+            archives: Archives::new(
+                archive::password::Prompter {
+                    hub: ctx.hub.clone(),
+                    owner: ctx.id,
+                },
+                archive::unpack::copies_root(&ctx.opts),
+                unlocked,
+            ),
             recents: HashMap::new(),
             searches: HashMap::new(),
             picks,
@@ -88,6 +103,9 @@ impl Serving {
             drop_tables_at: None,
             undo: HashMap::new(),
             bus: None,
+            arrivals_changed: arrivals.subscribe(),
+            arrivals,
+            ctx,
         }
     }
 
@@ -100,12 +118,16 @@ impl Serving {
                 () = sleep_until(self.folders.flush_at()) => {
                     let mime = self.mime().await;
                     self.folders.flush(&mut self.jobs, &mime);
+                    for archive in self.folders.take_touched_archives() {
+                        self.archives.reread(&archive, &mut self.jobs);
+                    }
                 }
                 Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
                     if let Ok(done) = done {
                         self.finished(done).await;
                     }
                 }
+                Ok(()) = self.arrivals_changed.changed() => self.publish_all_folders(),
                 () = self.picks.ui_changed() => self.picks.note_ui(),
                 () = sleep_until(give_up_at) => self.picks.give_up(),
                 () = sleep_until(self.drop_tables_at) => {
@@ -202,6 +224,7 @@ impl Serving {
             mime,
             memory,
             filter: &filter,
+            arrivals: &self.arrivals,
         });
     }
 
@@ -227,6 +250,12 @@ impl Serving {
                     self.publish_folder(&path);
                 }
             }
+            Done::InArchive { .. } | Done::ArchiveStep { .. } => self.archive_finished(done).await,
+            Done::Unpacked {
+                path,
+                reply,
+                result,
+            } => self.unpack_finished(path, reply, result),
             Done::Sidebar { topic, value } => {
                 if self.folders.is_sidebar(&topic) {
                     self.ctx.state(&topic, value);
@@ -252,6 +281,131 @@ impl Serving {
         }
     }
 
+    async fn archive_finished(&mut self, done: Done) {
+        let archive = match done {
+            Done::InArchive {
+                path,
+                generation,
+                inside,
+            } => {
+                let archive = inside.archive.clone();
+                self.archives
+                    .follow(path, generation, inside, &mut self.jobs);
+                archive
+            }
+            Done::ArchiveStep {
+                archive,
+                generation,
+                step,
+            } => {
+                if !self
+                    .archives
+                    .stepped(archive.clone(), generation, step, &mut self.jobs)
+                {
+                    return;
+                }
+                archive
+            }
+            _ => return,
+        };
+        self.show_archive(&archive).await;
+    }
+
+    async fn show_archive(&mut self, archive: &Path) {
+        let mime = self.mime().await;
+        for (folder, generation, shown) in self.archives.shown(archive, &mime) {
+            if self.folders.show_archive_folder(&folder, generation, shown) {
+                self.publish_folder(&folder);
+            }
+        }
+        self.folders.watch_archives(&self.archives.archives());
+    }
+
+    fn drop_closed_archives(&mut self) {
+        let dropped = self
+            .archives
+            .keep_only(|folder| self.folders.is_open(folder));
+        if dropped.is_empty() {
+            return;
+        }
+        self.folders.watch_archives(&self.archives.archives());
+        let copies = self.archives.copies().to_path_buf();
+        self.jobs.spawn_blocking(move || {
+            for archive in &dropped {
+                archive::unpack::forget_copies(&copies, archive);
+            }
+            Done::Finished
+        });
+    }
+
+    async fn answer_unpack(&mut self, cmd: Cmd) {
+        let path = match commands::absolute(&cmd.args, "path") {
+            Ok(path) => path,
+            Err(error) => return cmd.reply.err(error),
+        };
+        let most = cmd.args["preview"]
+            .as_bool()
+            .unwrap_or(false)
+            .then_some(listing::LARGEST_PREVIEWED_BYTES);
+        self.unpack(path, most, cmd.reply).await;
+    }
+
+    async fn unpack(&mut self, path: PathBuf, most: Option<u64>, reply: Reply) {
+        let mime = self.mime().await;
+        let asked = archive::unpack::Unpacking {
+            password: self.archives.password_for(&path),
+            copies: self.archives.copies().to_path_buf(),
+            path: path.clone(),
+            most,
+        };
+        self.jobs.spawn(async move {
+            Done::Unpacked {
+                result: archive::unpack::unpacked(asked, mime).await,
+                path,
+                reply,
+            }
+        });
+    }
+
+    fn unpack_finished(&mut self, path: PathBuf, reply: Reply, result: Result<Value, CmdError>) {
+        match result {
+            Err(error) if error.code == "encrypted" => {
+                self.archives.wait_for_password(path, reply);
+            }
+            result => {
+                if result.is_ok() {
+                    self.archives.unpacked(&path);
+                }
+                reply.send(result);
+            }
+        }
+    }
+
+    async fn answer_password(&mut self, cmd: Cmd) {
+        let Cmd { args, reply, .. } = cmd;
+        let prompt = args["id"].as_str().unwrap_or_default().to_string();
+        let Some(text) = args["text"].as_str().map(str::to_string) else {
+            return reply.err(CmdError::bad_request("text: the password".into()));
+        };
+        let waiting = self.archives.answered(&prompt, text, &mut self.jobs);
+        reply.ok(json!({}));
+        for archive::password::Waiting { path, reply } in waiting {
+            self.unpack(path, None, reply).await;
+        }
+    }
+
+    fn cancel_password(&mut self, cmd: Cmd) {
+        let prompt = cmd.args["id"].as_str().unwrap_or_default();
+        self.archives.canceled(prompt);
+        cmd.reply.ok(json!({}));
+    }
+
+    fn asks_for_password(&self, cmd: &Cmd) -> bool {
+        cmd.args["id"]
+            .as_str()
+            .is_some_and(|prompt| self.archives.asks_in(prompt))
+    }
+
     async fn publish_recents(&mut self, topic: &str) {
         let mime = self.mime().await;
         let Some(recents) = self.recents.get(topic) else {
@@ -274,6 +428,8 @@ impl Serving {
             "topic.close" => self.close_topic(&cmd.args),
             "files.pick" => self.start_pick(cmd).await,
             "files.pick_cancel" => self.cancel_pick(cmd),
+            "prompt.answer" if self.asks_for_password(&cmd) => self.answer_password(cmd).await,
+            "prompt.cancel" if self.asks_for_password(&cmd) => self.cancel_password(cmd),
             "prompt.answer" => self.answer_pick(cmd).await,
             "prompt.cancel" => self.end_pick_unanswered(cmd).await,
             "files.view" | "files.order" | "files.hidden" => self.remember_choice(cmd).await,
@@ -282,6 +438,7 @@ impl Serving {
             "files.details" => self.answer_details(cmd).await,
             "files.peek" => self.answer_peek(cmd).await,
             "files.page" => self.answer_page(cmd).await,
+            "files.unpack" => self.answer_unpack(cmd).await,
             "files.mkdir" | "files.rename" | "files.delete" | "files.pin" | "files.unpin"
             | "files.trash" | "files.untrash" => self.act(cmd),
             verb => cmd
@@ -564,6 +721,7 @@ impl Serving {
         self.recents.remove(topic);
         self.searches.remove(topic);
         self.folders.close(topic);
+        self.drop_closed_archives();
     }
 
     async fn start_pick(&mut self, cmd: Cmd) {

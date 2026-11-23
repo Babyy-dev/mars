@@ -36,6 +36,12 @@ Item {
             onPicked: column.picked(row)
         }
     }
+    FolderState {
+        x: Tokens.small
+        width: scroller.width
+        visible: column.current && listing.rows.count === 0 && due
+        browser: column.browser
+    }
     Hairline {
         x: column.width - 1
         vertical: true

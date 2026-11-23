@@ -610,8 +610,11 @@ Topic `prompts` (list). A row never contains a secret.
 
 Kinds: `auth` (polkit), `wifi.passphrase` (`network`, `name`, `note`), `bt.confirm` (`device`,
 `name`, `code`), `bt.pin`, `bt.passkey`, `bt.passkey_shown` (`code`, `entered`), `bt.pin_shown`
-(`code`). The `*_shown` kinds are display-only; they end when BlueZ says so. The ui shakes on a
-rising `failed`.
+(`code`), `files.archive_password` (`archive`, `name`; owned by `files` while browsing or
+unpacking, by `fileops` for an extract job, then with the job's `window`; `phase` asking/checking,
+`error` and `failed` after a wrong password; `prompt.cancel` leaves the archive `encrypted`; an
+extract from an archive unlocked while browsing doesn't ask again). The `*_shown` kinds are
+display-only; they end when BlueZ says so. The ui shakes on a rising `failed`.
 
 What happens when there is no ui, or it goes away:
 
@@ -1238,19 +1241,33 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 **A file row** (every list below):
 ```
 {id: name, name, path, kind, mime, size: int|null, modified: ts, link: bool,
- broken: bool, matches: bool, image: bool, thumb: "/abs.png"|null, where?: "~/Documents"}
+ broken: bool, matches: bool, image: bool, thumb: "/abs.png"|null, browsable: bool,
+ textual: bool, where?: "~/Documents", special?: KEY}
 ```
 - `id` is the name: unique within a folder. A rename is a remove and an insert. In
   `files.recent` and `files.search` rows `id` is the file's full path instead (names repeat
   across folders).
 - `kind`: `folder image video audio pdf document spreadsheet slides text code archive other`
   (from the MIME type; the ui maps each to a glyph). `size` is null for folders.
+- `special`: only on a folder that is one of the user's standard folders from
+  `~/.config/user-dirs.dirs` (`desktop download templates publicshare documents music
+  pictures videos projects`, the key lowercased, any other key as written), wherever the row
+  appears (folder, recents, search). A key whose path is `$HOME` is disabled and never
+  marked. The ui draws the matching folder glyph. In `files.folder` rows for `$HOME` sorted
+  by plain `name` (ascending), the special folders come first, in name order; any other
+  `ORDER` sorts as for every folder.
 - `matches`: the file passes FILTER (folders always do; under `folders` only folders do).
   Rows that don't are dimmed and can't be chosen, never hidden.
 - `image`: a JPEG, PNG, WebP, GIF or BMP under 64 MB: the ui may decode the file itself.
-- `thumb`: a fresh thumbnail from the shared cache (`user_cache()/thumbnails/{large,normal}/`
-  `md5(file URI).png`, newer than the file), looked up for image, video and pdf kinds only.
+- `thumb`: a fresh thumbnail from the shared cache (`user_cache()/thumbnails/SIZE/`
+  `md5(file URI).png`, newer than the file; SIZE tried in the order `large`, `x-large`,
+  `xx-large`, `normal`), looked up for image, video and pdf kinds only.
   Core never writes thumbnails in v1.
+- `browsable`: a regular file (not a link) whose type is a multi-file archive, so its path
+  can be opened as a folder (`files.place` below). False inside archives.
+- `textual`: the type is `text/*` or inherits from one (logs, configs, scripts, JSON, XML,
+  CSV, source, any unknown `text/*`), and isn't an image, video, audio or PDF type. Said by
+  name only; `files.details` checks the contents.
 - Names that aren't valid UTF-8 are not listed; the place counts them (`skipped`).
 - `where` only in recents and search rows: the parent folder, `~` for home.
 
@@ -1263,8 +1280,8 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   desktop documents downloads music pictures videos templates public folder drive network
   phone`. Sections in order, each left out while empty except Pinned: recent (save and folder
   only: the 5 newest folders picks were answered in that still exist), places (Recents only for
-  `open`; Home and the XDG user dirs that
-  exist and aren't Home, from `user-dirs.dirs`), pinned (`~/.config/gtk-3.0/bookmarks`,
+  `open`; Home, then Desktop, Documents and Downloads from `user-dirs.dirs` when they exist and
+  aren't Home; Music, Pictures, Videos and the others are reached by pinning), pinned (`~/.config/gtk-3.0/bookmarks`,
   `file://` lines only, in file order; label after the space, else the folder name; missing
   folders left out; always sent, empty or not), devices (mounted drives under
   `/run/media/$USER/` and gvfs mounts under `$XDG_RUNTIME_DIR/gvfs/`, named from the gvfs
@@ -1273,16 +1290,39 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   watched while it is followed (a mount folder that doesn't exist yet is waited for through its
   nearest existing parent, as is a followed folder that is deleted or not made yet).
 - State family `files.place/PATH`: `{path, name, crumbs: [{name, path}], exists, readable,
-  writable, trash: "home"|"drive"|"none", view: "list"|"grid"|"columns", loading, count,
-  skipped, truncated: bool, error: null|"missing"|"denied"|"failed"}`. `crumbs` start at `~`
+  writable, trash: "home"|"drive"|"none", free: int|null, total: int|null, view: "list"|"grid"|"columns", loading, count,
+  skipped, truncated: bool, error: null|"missing"|"denied"|"failed", archive}`. `crumbs` start at `~`
   for paths under home, else `/`. `view` is the remembered one (default list). `trash` says
-  where a trashed file would go (files/CONTEXT.md).
+  where a trashed file would go (files/CONTEXT.md). `free` and `total` are the bytes available
+  to the user and the size of the file system holding PATH (`statvfs`), null when it can't be
+  read; measured with each read of the folder and each coalesced change, never on a timer.
+- Archives browse as folders: PATH may continue below an archive file (`/a/b.zip/dir`; the
+  archive is the first regular file on the path whose type is a multi-file archive). Then
+  `archive` is `{path, format: string|null, writable: bool, loading: bool, fraction:
+  float|null, encrypted: bool, skipped: int, error: null|"unreadable"|"encrypted"|"missing"}`
+  (null outside archives; `archive.writable` true for zip, 7z and tar.* once read), `writable`
+  false, `trash` `none`, `free`/`total` null. Rows inside
+  have the same shape (`link` true for symlink entries, `thumb` null). The index is read in a
+  helper process when the first folder inside the archive is followed and dropped with the
+  last (files/archive/CONTEXT.md); while it reads, `loading` is true with `fraction`, and
+  the rows read so far are already listed (they grow as the read goes on; a folder not met
+  yet has no rows until it is, and is `missing` only once the read is done).
+- `files.unpack {path}` → `{path}`: copies one entry of an archive to a read-only file under
+  `$XDG_RUNTIME_DIR/mars/files/archives/` (a dev or test core: its `--dir`), for opening in
+  an app, previews and Quick Look. An encrypted entry waits on a `files.archive_password` prompt
+  and answers once it opens (`encrypted` when the prompt is canceled or the archive closes);
+  `bomb` when it unpacks to over 1000x the archive. Encrypted 7z needs the `7z` tool.
+  `{path, preview: true}` (previews) refuses an entry past 64 MB with `too_big`, the same
+  bound as `image` (not kept across a password prompt). A refused or failed unpack leaves no
+  partial file.
 - List family `files.folder/ORDER/HIDDEN/FILTER/PATH`: the folder's rows, sorted. One
   snapshot, then list diffs from inotify (`dir_changes()` plus `ATTRIB`), coalesced for
   150 ms. Listing runs in `spawn_blocking`; folders past 2,000 entries publish the first sorted
   snapshot when the read is done, with `loading` true in `files.place` until then. At most
   100,000 rows (`truncated`). A watch exists per PATH while any of the two families on it is
-  followed, so the columns view watches each visible column and nothing else.
+  followed, so the columns view watches each visible column and nothing else. Folders on
+  `fuse.*`, gvfs and network mounts are read by a helper process instead and get no watch
+  (their rows refresh on the next follow); one silent for 2 s answers `error: "failed"`.
 - List family `files.recent/FILTER`: the 60 newest files (not folders) in the user dirs
   (Desktop, Downloads, Documents, Pictures, Videos, Music, top level) and one level below
   Pictures and Videos (Screenshots, Recordings…), newest first; extra field `fresh: bool` on
@@ -1333,12 +1373,17 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   path|null, folders: [{name, path}]}`: the deepest existing folder, the unmatched rest, an
   exact case-insensitive match for the whole text, and up to 6 folders in `folder` starting
   with `rest` (case-insensitive, hidden ones only when `rest` starts with a dot).
-- `files.details {path}` → `{kind_text, mime, size, modified, items: int|null,
-  items_more: bool, width?, height?}`. `kind_text` is the `<comment>` of
+- `files.details {path}` → `{kind_text, mime, kind, textual: bool, size, modified, items:
+  int|null, items_more: bool, width?, height?, animated?}`. `kind_text` is the `<comment>` of
   `/usr/share/mime/TYPE/SUB.xml` (no `xml:lang`). `items` counts a folder's entries up to
-  10,000. `width`/`height` from a PNG or JPEG header.
-- `files.peek {path}` → `{text, more: bool}`: the first 4 KiB of a text or code file, cut at a
-  character boundary; `failed` for anything else.
+  10,000. `width`/`height` from a PNG or JPEG header; `animated` (images only) when a GIF,
+  WebP or PNG header says it has frames. For a `textual` row and a file of no known type, the
+  first 32 KiB are read: text (UTF-8, no NUL) keeps `textual` (an unknown type becomes
+  `text/plain`); anything else is typed by its contents through shared-mime-info's `magic`
+  (`mime`, `kind`, `kind_text` follow it, so a video named `.log` is `kind` video).
+- `files.peek {path}` → `{text, more: bool}`: the first 4 KiB of a `textual` file or one of
+  no known type, cut at a character boundary; reads only those bytes. `failed` for anything
+  else and for contents that aren't text.
 - `files.page {path}` → `{picture}`: a PNG of a PDF's first page, longest side 1024 px, made by
   `pdftoppm` (10 s limit) into `$XDG_CACHE_HOME/mars/files/pages/MD5(uri).png` and reused while
   newer than the PDF; pages unused for 30 days are removed when another is made. `bad_request`

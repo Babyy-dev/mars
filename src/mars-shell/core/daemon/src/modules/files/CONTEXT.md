@@ -64,6 +64,23 @@ folder and the answer's checks run under a 2 s limit (`timeout` on expiry); rece
 Local recents read at most 5,000 entries per folder and keep only the newest 240 while
 reading.
 
+Folders on `fuse.*`, gvfs and network mounts (`fileops::mounts::stallable_top`, by the
+path's text) are read by a helper process (`helped.rs`, `util/helper.rs`), one per mount
+top, living 15 s after its last read: their stat facts come back in batches of 500, and 2 s
+without a line kills the helper and answers the read with `error: failed`. MIME, kind and
+thumbnails are still worked out in the core from those facts. Such folders get no inotify
+watch (adding one walks the path, which can hang the task itself). Pick checks, recents and
+listing the devices still use blocking jobs under their limits.
+
+## Thumbnails
+
+- `thumb` is read from the shared cache other programs fill (`~/.cache/thumbnails`), never
+  made here. The file manager most installs carry writes only `x-large` (512 px) today, so
+  `large` and `normal` alone found none on this laptop and every picture was decoded from the
+  full file in the ui (48 screenshots: 1.5-2.8 s of CPU and ~25 MB more to open the folder).
+- Sizes are tried `large`, `x-large`, `xx-large`, `normal`: the smallest one that is sharp in
+  Quick Look and the preview pane first, a 1024 px one only before a blurry 128 px one.
+
 ## MIME types
 
 - Suffixes are lowercased on their own (`name[at + 1..].to_lowercase()`), never sliced out of
@@ -75,6 +92,12 @@ reading.
   match. Core doesn't sniff for listings; the golden table (`daemon/tests/fixtures/files/
   gio_content_types.tsv`) records gio's answers and the test lists the names where gio's
   sniff differs and is accepted: `noext`, `.bashrc`, `libx.so.1`.
+- Only `files.details` sniffs, and only for one file: a `textual` name whose first 32 KiB
+  aren't text, or a name of no known type (`sniff.rs` reads each folder's `magic` file then
+  and drops it; nothing is kept). Found in the wild: a 110 MB Matroska video named `.log`.
+  `magic` only knows `application/x-matroska`, which `Kind` counts as video.
+- Row `textual` is by name (`MimeDb::is_textual`: a `text/*` lineage, not image, video, audio,
+  PDF or folder). `Kind` stays one word per row; CSV is `spreadsheet` and still `textual`.
 - Unit tests that load MIME must use `/usr/share/mime` only (`system_types()`), not the
   user's data dir.
 
@@ -104,6 +127,13 @@ reading.
   byte for byte GLib's `g_filename_to_uri` (`;` is `%3B`; raw non-UTF-8 bytes kept).
 - The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders.
 
+## Standard folders
+
+`special.rs` reads `user-dirs.dirs` once per published batch of rows (folder, recents, search;
+never trash rows) and marks folder rows whose path equals a configured dir. The Home listing
+puts them first only for the default order (`name`, ascending): a stable sort after the normal
+one, so they stay in name order among themselves.
+
 ## Test traps
 
 - Only `files.view`/`order`/`hidden` are latest-wins (`latest_key`); acting and pick verbs
@@ -111,3 +141,15 @@ reading.
 - The test Mirror caches: wait for `prompts` to empty before reading the next pick's row.
 - Test outputs under `daemon/tests/common/files.rs`; the dev profile answers every acting verb
   `denied`.
+
+## Archives
+
+Paths may continue below an archive file; `archive/` (its own CONTEXT.md) splits them, keeps
+one index per archive built from a helper child's notes, and fills folder listings from it.
+
+## Devices: two lists for now
+
+The Devices section here still reads `/run/media/$USER` and the gvfs folder itself. The
+`drives` module (INTERFACE 3.1p) lists the same devices from UDisks2 with mount and eject; this
+section moves onto `drives.list` after the picker's column work. `gvfs_device`, `gvfs_folder`
+and `drives_folder` are `pub(crate)` for it.

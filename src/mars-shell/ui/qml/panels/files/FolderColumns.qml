@@ -5,7 +5,7 @@ FolderView {
     id: columns
 
     readonly property var crumbs: browser.placeState.crumbs ?? []
-    readonly property bool previewing: browser.previewShown && browser.chosen.length > 0
+    readonly property bool previewing: browser.chosen.length > 0
     property var held: ({ column: "", folder: "" })
     property var ownWidths: ({})
     property real shownWidth: 0
@@ -30,7 +30,7 @@ FolderView {
     }
 
     function pick(path: string, row: var): void {
-        if (row.kind === "folder") {
+        if (browser.opensAsFolder(row)) {
             held = { column: path, folder: row.path }
             browser.goTo(row.path)
             return
@@ -135,9 +135,9 @@ FolderView {
     }
     ColumnFit {
         id: fit
-        least: Tokens.pickerColumnLeast
+        least: columns.browser.zoomed(Tokens.pickerColumnLeast)
         most: Tokens.pickerColumnMost
-        rowRoom: Tokens.pickerColumnRowRoom
+        rowRoom: columns.browser.zoomed(Tokens.pickerColumnRowRoom)
         font: nameFont.font
     }
     Txt { id: nameFont; visible: false }

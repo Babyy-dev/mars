@@ -70,7 +70,7 @@ Item {
         layer: LayerSurface.Overlay
         anchors: LayerSurface.AnchorTop | LayerSurface.AnchorBottom | LayerSurface.AnchorLeft | LayerSurface.AnchorRight
         exclusiveZone: -1
-        keyboard: LayerSurface.KeyboardExclusive
+        keyboard: LayerSurface.KeyboardOnDemand
 
         FocusScope {
             width: boxLayer.width

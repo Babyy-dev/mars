@@ -11,22 +11,22 @@ use super::moving::{self, MoveError};
 use crate::util::http::{self, Quoting};
 use crate::util::xdg;
 
-const MOUNT_TABLE: &str = "/proc/self/mountinfo";
-const GVFS_FILE_SYSTEM: &str = "fuse.gvfsd-fuse";
+pub(crate) const MOUNT_TABLE: &str = "/proc/self/mountinfo";
+pub(crate) const GVFS_FILE_SYSTEM: &str = "fuse.gvfsd-fuse";
 const STICKY: u32 = 0o1000;
 const PRIVATE: u32 = 0o700;
 const LONGEST_NAME_BYTES: usize = 255;
-const INFO_SUFFIX: &str = ".trashinfo";
+pub(crate) const INFO_SUFFIX: &str = ".trashinfo";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Mount {
+pub(crate) struct Mount {
     pub top: PathBuf,
     pub file_system: String,
     pub read_only: bool,
 }
 
 #[must_use]
-pub(super) fn mounts(table: &str) -> Vec<Mount> {
+pub(crate) fn mounts(table: &str) -> Vec<Mount> {
     table
         .lines()
         .filter_map(|line| {
@@ -65,7 +65,7 @@ fn unescape_octal(text: &str) -> String {
 }
 
 #[must_use]
-pub(super) fn mount_of<'table>(mounts: &'table [Mount], path: &Path) -> Option<&'table Mount> {
+pub(crate) fn mount_of<'table>(mounts: &'table [Mount], path: &Path) -> Option<&'table Mount> {
     mounts
         .iter()
         .filter(|mount| path.starts_with(&mount.top))
@@ -73,7 +73,7 @@ pub(super) fn mount_of<'table>(mounts: &'table [Mount], path: &Path) -> Option<&
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum TrashPlace {
+pub(crate) enum TrashPlace {
     Home,
     Drive { top: PathBuf },
     None { why: &'static str },
@@ -90,7 +90,7 @@ impl TrashPlace {
     }
 }
 
-fn home_trash() -> PathBuf {
+pub(crate) fn home_trash() -> PathBuf {
     xdg::data().join("Trash")
 }
 
@@ -101,7 +101,7 @@ fn device_of_nearest(path: &Path) -> Option<u64> {
 }
 
 #[must_use]
-pub(super) fn place_for(path: &Path, mounts: &[Mount]) -> TrashPlace {
+pub(crate) fn place_for(path: &Path, mounts: &[Mount]) -> TrashPlace {
     let device = device_of_nearest(path);
     if device.is_some() && device == device_of_nearest(&home_trash()) {
         return TrashPlace::Home;
@@ -126,7 +126,7 @@ pub(super) fn place_for(path: &Path, mounts: &[Mount]) -> TrashPlace {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Identity {
     device: u64,
     inode: u64,
@@ -142,8 +142,8 @@ impl Identity {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Trashed {
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Trashed {
     pub trash: PathBuf,
     pub name: String,
     pub original: PathBuf,
@@ -166,6 +166,10 @@ fn private_dir(path: &Path, parents: Parents) -> io::Result<()> {
     {
         return Err(error);
     }
+    own_dir(path)
+}
+
+fn own_dir(path: &Path) -> io::Result<()> {
     let metadata = path.symlink_metadata()?;
     let ours = metadata.uid() == rustix::process::getuid().as_raw();
     if metadata.file_type().is_dir() && ours {
@@ -178,19 +182,43 @@ fn private_dir(path: &Path, parents: Parents) -> io::Result<()> {
     }
 }
 
-fn drive_trash(top: &Path) -> io::Result<PathBuf> {
-    let uid = rustix::process::getuid().as_raw();
-    let shared = top.join(".Trash");
-    let usable_shared = shared
-        .symlink_metadata()
-        .is_ok_and(|metadata| metadata.file_type().is_dir() && metadata.mode() & STICKY != 0);
-    let in_shared = shared.join(uid.to_string());
-    if usable_shared && private_dir(&in_shared, Parents::MustExist).is_ok() {
-        return Ok(in_shared);
+struct DriveTrashes {
+    in_shared: Option<PathBuf>,
+    own: PathBuf,
+}
+
+impl DriveTrashes {
+    fn of(top: &Path) -> DriveTrashes {
+        let uid = rustix::process::getuid().as_raw();
+        let shared = top.join(".Trash");
+        let usable_shared = shared
+            .symlink_metadata()
+            .is_ok_and(|metadata| metadata.file_type().is_dir() && metadata.mode() & STICKY != 0);
+        DriveTrashes {
+            in_shared: usable_shared.then(|| shared.join(uid.to_string())),
+            own: own_drive_trash(top),
+        }
     }
-    let own = top.join(format!(".Trash-{uid}"));
-    private_dir(&own, Parents::MustExist)?;
-    Ok(own)
+
+    fn chosen(self, usable: impl Fn(&Path) -> io::Result<()>) -> io::Result<PathBuf> {
+        if let Some(in_shared) = self.in_shared
+            && usable(&in_shared).is_ok()
+        {
+            return Ok(in_shared);
+        }
+        usable(&self.own)?;
+        Ok(self.own)
+    }
+}
+
+fn drive_trash(top: &Path) -> io::Result<PathBuf> {
+    DriveTrashes::of(top).chosen(|path| private_dir(path, Parents::MustExist))
+}
+
+#[must_use]
+pub(crate) fn own_drive_trash(top: &Path) -> PathBuf {
+    let uid = rustix::process::getuid().as_raw();
+    top.join(format!(".Trash-{uid}"))
 }
 
 pub(super) fn trash_folder(place: &TrashPlace) -> io::Result<PathBuf> {
@@ -206,6 +234,31 @@ pub(super) fn trash_folder(place: &TrashPlace) -> io::Result<PathBuf> {
     private_dir(&trash.join("files"), Parents::MustExist)?;
     private_dir(&trash.join("info"), Parents::MustExist)?;
     Ok(trash)
+}
+
+#[must_use]
+pub(crate) fn trash_folder_if_present(place: &TrashPlace) -> Option<PathBuf> {
+    let trash = match place {
+        TrashPlace::Home => {
+            let trash = home_trash();
+            own_dir(&trash).ok()?;
+            trash
+        }
+        TrashPlace::Drive { top } => DriveTrashes::of(top).chosen(own_dir).ok()?,
+        TrashPlace::None { .. } => return None,
+    };
+    own_dir(&trash.join("files")).ok()?;
+    own_dir(&trash.join("info")).ok()?;
+    Some(trash)
+}
+
+pub(crate) fn usable_place(path: &Path, mounts: &[Mount]) -> io::Result<TrashPlace> {
+    let place = place_for(path, mounts);
+    match &place {
+        TrashPlace::None { why } => Err(io::Error::other(*why)),
+        _ if holds_its_trash(path, &place) => Err(io::Error::other("the Trash is inside it")),
+        TrashPlace::Home | TrashPlace::Drive { .. } => trash_folder(&place).map(|_| place),
+    }
 }
 
 #[must_use]
@@ -257,7 +310,15 @@ fn trash_name(name: &str, number: u32) -> String {
     format!("{}{suffix}", &name[..end])
 }
 
-pub(super) fn trashed(original: &Path, place: &TrashPlace) -> io::Result<Trashed> {
+pub(crate) fn trashed(original: &Path, place: &TrashPlace) -> io::Result<Trashed> {
+    trashed_as(original, original, place)
+}
+
+pub(crate) fn trashed_as(
+    current: &Path,
+    original: &Path,
+    place: &TrashPlace,
+) -> io::Result<Trashed> {
     let trash = trash_folder(place)?;
     let info = trash.join("info");
     let name = original
@@ -276,7 +337,7 @@ pub(super) fn trashed(original: &Path, place: &TrashPlace) -> io::Result<Trashed
         let written = file.write_all(info_text(original, place).as_bytes());
         let moved = written
             .map_err(MoveError::Failed)
-            .and_then(|()| moving::moved_without_replacing(original, &inside));
+            .and_then(|()| moving::moved_without_replacing(current, &inside));
         match moved {
             Ok(()) => {
                 return Ok(Trashed {
@@ -299,14 +360,14 @@ pub(super) fn trashed(original: &Path, place: &TrashPlace) -> io::Result<Trashed
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(super) enum RestoreError {
+pub(crate) enum RestoreError {
     #[error("it is no longer in the Trash")]
     Gone,
     #[error("{0}")]
     Move(#[from] MoveError),
 }
 
-pub(super) fn restored(trashed: &Trashed) -> Result<(), RestoreError> {
+pub(crate) fn restored(trashed: &Trashed) -> Result<(), RestoreError> {
     let inside = trashed.trash.join("files").join(&trashed.name);
     if Identity::of(&inside).ok() != Some(trashed.identity) {
         return Err(RestoreError::Gone);
@@ -320,7 +381,7 @@ pub(super) fn restored(trashed: &Trashed) -> Result<(), RestoreError> {
 }
 
 #[must_use]
-pub(super) fn mount_table() -> Vec<Mount> {
+pub(crate) fn mount_table() -> Vec<Mount> {
     mounts(&fs::read_to_string(MOUNT_TABLE).unwrap_or_default())
 }
 

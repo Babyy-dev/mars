@@ -1,5 +1,7 @@
 pub(super) mod accounts;
 pub(super) mod age;
+pub(super) mod app_scope;
+pub(super) mod arrivals;
 pub(super) mod bus_call;
 pub(super) mod charge;
 pub(super) mod clipboard;
@@ -16,6 +18,8 @@ pub(super) mod file_uri;
 pub(super) mod http;
 pub(super) mod idle_inhibitor;
 pub(super) mod inotify;
+pub(super) mod jobs;
+pub(super) mod libarchive;
 pub(super) mod libinput;
 pub(super) mod lines;
 pub(super) mod name_owner;

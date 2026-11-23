@@ -10,20 +10,31 @@ FocusScope {
     property bool multiple: false
     property var asker: ({})
     property alias chosen: choice.chosen
+    readonly property bool ticking: multiple && chosen.length > 1
     property string order: "name"
     property bool hiddenShown: false
     property bool previewShown: true
     property real columnWidth: Tokens.pickerColumn
+    property var elsewhere: null
+    property bool justNowShown: true
+    property bool carries: false
+    property var menuChoices: null
+    property var moreChoices: null
+    property var arrivals: []
+    property alias side: side
     default property alias footer: footerHolder.data
     readonly property string view: chosenView !== "" ? chosenView : place.data.view ?? "list"
+    readonly property bool inColumns: view === "columns" && !searching && folder !== ""
+    readonly property real zoom: TextZoom.factor
     readonly property list<var> chosenFiles: choice.chosenRows
     readonly property FileLook looked: FileLook {
         file: quickLookItem.showing ? quickLookItem.file : fileBrowser.chosenFiles.length === 1 ? fileBrowser.chosenFiles[0] : null
-        wanted: quickLookItem.showing || fileBrowser.previewShown
+        wanted: quickLookItem.showing || fileBrowser.previewShown || fileBrowser.inColumns
+        packed: fileBrowser.inArchive
     }
     readonly property bool pickable: chosen.length > 0 && chosenFiles.every(row => row.matches)
     readonly property bool searching: query !== ""
-    readonly property RowModel rows: searching ? found.rows : folder === "" ? recent.rows : listing.rows
+    readonly property RowModel rows: searching ? found.rows : elsewhere ? other.rows : folder === "" ? recent.rows : listing.rows
     readonly property int rowCount: rows?.count ?? 0
     readonly property int fileCount: rowCount > 0 && rows.get(rowCount - 1).id === "" ? rowCount - 1 : rowCount
     readonly property string endNote: fileCount === rowCount ? ""
@@ -36,36 +47,68 @@ FocusScope {
                                                    .reduce((paths, section) => paths.concat(section.places.map(entry => entry.path)), [])
     readonly property string searchRoot: folder !== "" ? folder
                                          : allPlaces.find(entry => entry.glyph === "home")?.path ?? "/"
-    readonly property bool canChange: folder !== "" && (place.data.writable ?? false)
+    readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
+    property bool entersArchives: false
+    readonly property var archive: folder !== "" ? place.data.archive ?? null : null
+    readonly property bool inArchive: archive !== null
+    readonly property bool archiveWritable: inArchive && archive.writable === true && !archive.loading
+    readonly property bool loading: (place.data.loading ?? false) || (archive?.loading ?? false)
+    readonly property real loadingFraction: archive?.loading ? archive.fraction ?? -1 : -1
+    readonly property bool waiting: loading && fileCount === 0 && !searching && pendingRows.shown
+    readonly property string failure: {
+        const archived = { unreadable: "This archive couldn't be read", encrypted: "This archive is locked",
+                           missing: "This archive isn't there any more" }[archive?.error ?? ""]
+        const plain = { missing: "This folder isn't there any more", denied: "You can't open this folder",
+                        failed: "This folder couldn't be read" }[place.data.error ?? ""]
+        return archived ?? plain ?? ""
+    }
+    readonly property string emptyTone: failure !== "" ? "danger" : "empty"
     readonly property FileMenu fileMenu: fileMenuItem
     readonly property Menu menu: fileMenuItem.menu
     readonly property string emptyText: {
-        const failure = { missing: "This folder isn't there any more", denied: "You can't open this folder",
-                          failed: "This folder couldn't be read" }[place.data.error ?? ""]
-        if (failure)
+        if (failure !== "")
             return failure
         if (searching)
             return found.ready ? "Nothing here matches that name" : ""
+        if (elsewhere)
+            return other.ready ? elsewhere.empty : ""
         if (folder === "")
             return recent.ready ? "No recent files" : ""
-        return listing.ready && !(place.data.loading ?? false) ? "This folder is empty" : ""
+        return listing.ready && !loading ? "This folder is empty" : ""
     }
     signal activated(string path)
     signal trashed(string undo, int count)
     signal askedToDelete(list<string> paths)
+    signal dropHovered(string into, var drag, Item over)
+    signal dropLeft(Item over)
+    signal droppedOn(string into, var drop)
+    signal progressAsked(Item from, string job, string place)
 
     property string chosenView: ""
     property string query: ""
     property alias cursor: choice.cursor
     property string renaming: ""
     property string notice: ""
+    property string newFolderVerb: "files.mkdir"
+    property string windowTag: ""
     readonly property string placesMode: mode === "folder" ? "folder" : mode.startsWith("save") ? "save" : "open"
 
+    function zoomed(size: real): int { return Math.round(size * zoom) }
     function goTo(path: string): void {
-        if (path === folder)
+        if (path === folder && !elsewhere)
             return
+        elsewhere = null
         folder = path
         chosenView = view === "columns" ? view : ""
+        clearSearch()
+        choice.clear()
+        notice = ""
+        content.forceActiveFocus()
+    }
+    function goElsewhere(place: var): void {
+        elsewhere = place
+        folder = ""
+        chosenView = ""
         clearSearch()
         choice.clear()
         notice = ""
@@ -103,11 +146,12 @@ FocusScope {
     function chooseFile(row: var): void { choice.chooseRow(row) }
     function toggle(index: int): void { choice.toggle(index) }
     function rangeOf(from: int, to: int): list<string> { return choice.range(from, to) }
+    function opensAsFolder(row: var): bool { return row.kind === "folder" || (entersArchives && row.browsable === true) }
     function open(index: int): void {
         const row = rowAt(index)
         if (!row)
             return
-        if (row.kind === "folder")
+        if (opensAsFolder(row))
             goTo(row.path)
         else if (row.matches)
             activated(row.path)
@@ -134,25 +178,45 @@ FocusScope {
                 then(reply)
         })
     }
+    function unpacked(paths: list<string>, then: var): void {
+        if (!inArchive) {
+            then(paths)
+            return
+        }
+        const out = []
+        for (const path of paths)
+            run("files.unpack", { path: path }, reply => {
+                out.push(reply.path)
+                if (out.length === paths.length)
+                    then(out)
+            })
+    }
     function newFolder(): void {
         if (!canChange)
             return
-        run("files.mkdir", { folder: folder }, reply => {
+        run(newFolderVerb, windowTag !== "" ? { folder: folder, window: windowTag } : { folder: folder }, reply => {
             fileBrowser.chosen = [reply.path]
             fileBrowser.renaming = reply.path
         })
     }
     function startRename(): void {
-        if (chosen.length === 1 && searching === false && folder !== "")
+        if (chosen.length === 1 && searching === false && folder !== "" && (!inArchive || archiveWritable))
             renaming = chosen[0]
     }
     function rename(path: string, name: string): void {
         renaming = ""
-        run("files.rename", { path: path, name: name }, reply => fileBrowser.chosen = [reply.path])
+        if (inArchive)
+            run("fileops.rename", windowTag !== "" ? { path: path, name: name, window: windowTag } : { path: path, name: name }, null)
+        else
+            run("files.rename", { path: path, name: name }, reply => fileBrowser.chosen = [reply.path])
     }
     function trashChosen(): void {
-        if (chosen.length === 0)
+        if (chosen.length === 0 || (inArchive && !archiveWritable))
             return
+        if (inArchive) {
+            run("fileops.trash", windowTag !== "" ? { paths: chosen, window: windowTag } : { paths: chosen }, () => fileBrowser.chosen = [])
+            return
+        }
         run("files.trash", { paths: chosen }, reply => {
             fileBrowser.chosen = []
             fileBrowser.trashed(reply.undo, reply.count)
@@ -169,12 +233,15 @@ FocusScope {
     Topic { id: places; name: `files.places/${fileBrowser.placesMode}` }
     Topic { id: place; name: fileBrowser.folder !== "" ? `files.place/${Core.segment(fileBrowser.folder)}` : "" }
     Topic { id: listing; name: fileBrowser.folder !== "" && !fileBrowser.searching ? fileBrowser.folderTopic(fileBrowser.folder) : "" }
-    Topic { id: recent; name: fileBrowser.folder === "" && !fileBrowser.searching ? `files.recent/${fileBrowser.filter}` : "" }
+    Topic { id: recent; name: fileBrowser.folder === "" && !fileBrowser.elsewhere && !fileBrowser.searching ? `files.recent/${fileBrowser.filter}` : "" }
+    Topic { id: other; name: fileBrowser.elsewhere && !fileBrowser.searching ? fileBrowser.elsewhere.topic : "" }
     Topic { id: found; name: fileBrowser.searching ? `files.search/${fileBrowser.filter}/${Core.segment(fileBrowser.searchRoot)}/${Core.segment(fileBrowser.query)}` : "" }
 
     function folderTopic(path: string): string {
         return `files.folder/${order}/${hiddenShown ? "shown" : "hidden"}/${filter}/${Core.segment(path)}`
     }
+
+    Pending { id: pendingRows; active: fileBrowser.loading && fileBrowser.fileCount === 0 }
 
     RowChoice {
         id: choice

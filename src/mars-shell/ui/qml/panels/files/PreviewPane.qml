@@ -11,7 +11,6 @@ Item {
     readonly property FileLook looked: browser.looked
     readonly property bool lookedHere: file !== null && looked.path === file.path
     readonly property var details: lookedHere ? looked.details : null
-    readonly property string peek: lookedHere ? looked.peek : ""
     readonly property int nameLines: 3
     readonly property real valueShare: 0.7
 
@@ -84,26 +83,17 @@ Item {
         width: pane.width - 2 * Tokens.cardPad
         spacing: Tokens.inner
 
-        FilePicture {
-            anchors.horizontalCenter: parent.horizontalCenter
-            visible: pane.peek === ""
-            size: Tokens.pickerPreviewPicture
-            large: true
-            file: pane.looked.pictured(pane.file) ?? ({})
-        }
-        Txt {
+        FileShow {
             width: parent.width
-            visible: pane.peek !== ""
-            mono: true
-            role: "sub"
-            wrapMode: Text.WrapAnywhere
-            maximumLineCount: Tokens.pickerPeekLines
-            elide: Text.ElideRight
-            text: pane.peek
+            looked: pane.looked
+            file: pane.file
+            size: Tokens.pickerPreviewPicture
+            live: pane.visible && (pane.Window.window?.visible ?? false)
         }
         Txt {
             width: parent.width
             role: "strong"
+            horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAnywhere
             maximumLineCount: pane.nameLines
             elide: Text.ElideMiddle

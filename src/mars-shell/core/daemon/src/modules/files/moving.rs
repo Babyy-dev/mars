@@ -4,7 +4,7 @@ use rustix::fs::{CWD, RenameFlags};
 use rustix::io::Errno;
 
 #[derive(Debug, thiserror::Error)]
-pub(super) enum MoveError {
+pub(crate) enum MoveError {
     #[error("the name is taken")]
     Taken,
     #[error("this place can't move without risking another file")]

@@ -11,10 +11,10 @@ FolderView {
         { key: "kind", name: "Kind" },
     ]
     readonly property bool grouped: browser.folder === "" && !browser.searching
-    readonly property list<int> detailWidths: [Tokens.pickerModifiedColumn, Tokens.pickerSizeColumn, Tokens.pickerKindColumn]
+    readonly property list<int> detailWidths: [browser.zoomed(Tokens.pickerModifiedColumn), browser.zoomed(Tokens.pickerSizeColumn), browser.zoomed(Tokens.pickerKindColumn)]
     readonly property real cellsWidth: width - 2 * Tokens.pad - 2 * Tokens.small
     readonly property int details: {
-        let room = cellsWidth - Tokens.pickerColumnLeast
+        let room = cellsWidth - browser.zoomed(Tokens.pickerColumnLeast)
         let fitting = 0
         while (fitting < detailWidths.length && room >= detailWidths[fitting] + Tokens.control) {
             room -= detailWidths[fitting] + Tokens.control
@@ -37,7 +37,7 @@ FolderView {
     Row {
         id: heading
         x: Tokens.pad + Tokens.small
-        height: Tokens.pickerRow
+        height: folderList.browser.zoomed(Tokens.pickerRow)
         spacing: Tokens.control
         visible: !folderList.grouped
         Repeater {
@@ -96,10 +96,9 @@ FolderView {
         }
     }
 
-    EmptyState {
+    FolderState {
         anchors.centerIn: parent
-        visible: folderList.browser.fileCount === 0 && text !== ""
-        text: folderList.browser.emptyText
-        tone: (folderList.browser.placeState.error ?? null) !== null ? "error" : "empty"
+        visible: folderList.browser.fileCount === 0 && due
+        browser: folderList.browser
     }
 }

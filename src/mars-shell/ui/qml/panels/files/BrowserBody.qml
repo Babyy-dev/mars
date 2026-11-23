@@ -6,9 +6,9 @@ FocusScope {
 
     required property FileBrowser browser
     required property FileKeys keys
-    readonly property bool columns: browser.view === "columns" && !browser.searching && browser.folder !== ""
+    readonly property bool columns: browser.inColumns
     readonly property bool grid: browser.view === "grid" && !columns
-    readonly property bool justNow: browser.placesMode === "open" && browser.folder !== "" && !browser.searching && !columns
+    readonly property bool justNow: browser.justNowShown && browser.placesMode === "open" && browser.folder !== "" && !browser.searching && !columns
     readonly property real paneWidth: browser.previewShown && !columns ? Tokens.pickerPreview : 0
 
     function reveal(index: int): void { (shown.item as FolderView)?.reveal(index) }
@@ -36,6 +36,11 @@ FocusScope {
         }
     }
 
+    FileCarry {
+        anchors.fill: listSide
+        browser: body.browser
+        into: body.browser.canChange ? body.browser.folder : ""
+    }
     Column {
         id: listSide
         width: body.width - body.paneWidth - (body.paneWidth > 0 ? 1 : 0)
