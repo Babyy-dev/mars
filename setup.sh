@@ -207,6 +207,8 @@ build "mars-drag failed to build" make -s -C src/mars-drag install
 build "mars-glide failed to build" make -s -C src/mars-glide install
 # mars-swipe Hyprland plugin: the workspace swipe follows the fingers; must exist before the reload below
 build "mars-swipe failed to build" make -s -C src/mars-swipe install
+# mars-hyprskeleton Hyprland plugin: the glass card where a launched app will open; must exist before the reload below
+build "mars-hyprskeleton failed to build" make -s -C src/mars-hyprskeleton install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 build "mars-caret failed to build" make -s -C src/mars-caret install
 # mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share
@@ -555,6 +557,14 @@ if [ "$running" = "$installed" ]; then
   # screens can blink. New theme colours alone just run looknfeel.lua again (as mars-theme does).
   if changed hyprland ~/.config/hypr ~/.local/share/mars/plugins/*.so; then
     step "Reloading Hyprland"
+    # A reload neither swaps a rebuilt plugin nor loads one it already listed: swap them here, before it
+    hypr_pid=$(pidof Hyprland)
+    for so in ~/.local/share/mars/plugins/*.so; do
+      if grep -qF "/${so##*/} (deleted)" "/proc/$hypr_pid/maps" 2>/dev/null; then
+        hyprctl plugin unload "$so" >/dev/null
+        hyprctl plugin load "$so" >/dev/null
+      fi
+    done
     hyprctl reload >/dev/null
     changed hyprland-colors "$theme/hypr.lua" # (the reload applied them: note it)
   elif changed hyprland-colors "$theme/hypr.lua"; then

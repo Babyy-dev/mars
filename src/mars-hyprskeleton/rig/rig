@@ -1,0 +1,80 @@
+#!/bin/bash
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+RT=/tmp/hsk-$(id -u)
+PLUGIN=$(realpath "$HERE/../mars-hyprskeleton.so")
+SHIM=$HERE/aqrender.so
+
+sig() { basename "$(command ls -d "$RT"/hypr/*/ 2>/dev/null | head -1)"; }
+h() { env -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$RT" HYPRLAND_INSTANCE_SIGNATURE="$(sig)" hyprctl "$@"; }
+CLIENT=(env -i HOME="$HOME" PATH=/usr/bin XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY=wayland-1 LANG=C.UTF-8)
+track() { echo "$1" >> "$RT/clients.pids"; }
+
+stop() {
+    [ -d "$RT" ] || return 0
+    [ -f "$RT/clients.pids" ] && while read -r p; do kill "$p" 2>/dev/null; done < "$RT/clients.pids"
+    rm -f "$RT/clients.pids"
+    if [ -f "$RT/hl.pid" ]; then
+        local p
+        p=$(cat "$RT/hl.pid")
+        kill "$p" 2>/dev/null
+        for _ in $(seq 30); do kill -0 "$p" 2>/dev/null || break; sleep 0.2; done
+        kill -0 "$p" 2>/dev/null && kill -9 "$p"
+        rm -f "$RT/hl.pid"
+    fi
+}
+
+start() {
+    stop
+    [ "$SHIM" -nt "$HERE/aqrender.c" ] || cc -shared -fPIC -O2 -o "$SHIM" "$HERE/aqrender.c" || exit 1
+    mkdir -p -m 700 "$RT"
+    rm -rf "${RT:?}/hypr"
+    : > "$RT/s2.log"
+    env -i HOME="$HOME" PATH=/usr/bin XDG_RUNTIME_DIR="$RT" LD_PRELOAD="$SHIM" LIBSEAT_BACKEND=disabled-for-test \
+        AQ_DRM_DEVICES=/nonexistent-drm HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 LANG=C.UTF-8 \
+        RIG_SLOW="${RIG_SLOW:-1}" RIG_ANIM="${RIG_ANIM:-1}" \
+        setsid /usr/bin/Hyprland --config "$HERE/hyprland.lua" > "$RT/hl.log" 2>&1 < /dev/null &
+    echo $! > "$RT/hl.pid"
+    for _ in $(seq 50); do command ls "$RT"/hypr/*/.socket2.sock >/dev/null 2>&1 && break; sleep 0.2; done
+    for _ in $(seq 50); do h version >/dev/null 2>&1 && break; sleep 0.2; done
+    h output create headless HEADLESS-1 >/dev/null
+    python3 -I "$HERE/s2.py" "$RT/hypr/$(sig)/.socket2.sock" "$RT/s2.log" > /dev/null 2>&1 &
+    track $!
+    local wall=${RIG_WALLPAPER:-$HOME/.config/mars/theme/wallpaper}
+    if [ -e "$wall" ]; then
+        "${CLIENT[@]}" setsid swaybg -o '*' -m fill -i "$wall" > /dev/null 2>&1 < /dev/null &
+        track $!
+    fi
+    sleep 0.5
+    h dismissnotify >/dev/null
+    [ "${1:-}" = noplugin ] || h plugin load "$PLUGIN"
+}
+
+kitty() {
+    "${CLIENT[@]}" KITTY_DISABLE_WAYLAND=0 setsid kitty --config NONE -o linux_display_server=wayland -o update_check_interval=0 \
+        -o background=#2d353b -o foreground=#d3c6aa --class "$1" sleep 100000 > "$RT/kitty-$1.log" 2>&1 < /dev/null &
+    track $!
+    echo $!
+}
+
+record() {
+    "${CLIENT[@]}" wf-recorder -y -o HEADLESS-1 -c libx264rgb -f "$1" > "$RT/record.log" 2>&1 < /dev/null &
+    local p=$!
+    sleep "$2"
+    kill -INT "$p"
+    for _ in $(seq 30); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+    kill -9 "$p" 2>/dev/null
+    wait "$p" 2>/dev/null
+}
+
+case "${1:-}" in
+    start) start "${2:-}" ;;
+    stop) stop ;;
+    h) shift; h "$@" ;;
+    kitty) kitty "$2" ;;
+    shot) "${CLIENT[@]}" grim -o "${3:-HEADLESS-1}" "$2" ;;
+    record) record "$2" "${3:-3}" ;;
+    dir) echo "$RT" ;;
+    pid) cat "$RT/hl.pid" ;;
+    *) echo "usage: rig start [noplugin] | stop | h ARGS | kitty CLASS | shot FILE [OUTPUT] | record FILE [SECONDS] | dir | pid" >&2; exit 2 ;;
+esac

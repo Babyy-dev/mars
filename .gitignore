@@ -30,6 +30,10 @@ mars/.local/share/mars/plugins/mars-glide.so
 src/mars-swipe/mars-swipe.so
 mars/.local/share/mars/plugins/mars-swipe.so
 
+# built by src/mars-hyprskeleton/Makefile
+src/mars-hyprskeleton/mars-hyprskeleton.so
+mars/.local/share/mars/plugins/mars-hyprskeleton.so
+
 # built by setup.sh (make -C src/mars-overview/capture)
 src/mars-overview/capture/build/
 

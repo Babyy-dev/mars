@@ -1,0 +1,40 @@
+# Build:   make
+# Install: make install   (copies to ~/.local/share/mars/plugins, safe while loaded)
+# Load:    hyprctl plugin load ~/.local/share/mars/plugins/mars-hyprskeleton.so
+# Rebuild after every Hyprland update; a stale build refuses to load (no crash).
+
+CXX      ?= g++
+CXXFLAGS ?= -O2
+CXXFLAGS += -shared -fPIC -std=c++2b -Wall -Wextra -s
+# Default symbol visibility is required: Hyprland's globals (g_layoutManager etc.)
+# are C++ inline variables in its headers, and only resolve to the running
+# compositor's copies when visible. Internal names stay private via an anonymous namespace.
+ifeq ($(CXX),g++)
+    CXXFLAGS += --no-gnu-unique
+endif
+PKGS     = pixman-1 libdrm hyprland hyprgraphics pangocairo libinput libudev wayland-server xkbcommon
+DEST     = $(HOME)/.local/share/mars/plugins
+
+all: mars-hyprskeleton.so
+
+# Rebuild whenever Hyprland changes. The stamp is a copy of version.h, refreshed
+# only when its contents differ (pacman keeps the package's file dates).
+HYPR_VERSION_H = /usr/include/hyprland/src/version.h
+HYPR_STAMP     = .hyprland-version.h
+$(shell cmp -s $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null || cp $(HYPR_VERSION_H) $(HYPR_STAMP) 2>/dev/null)
+
+FEELS = ../mars-shell/ui/feels.json
+
+feels.hpp: $(FEELS) feels.py
+	python3 -I feels.py $< > $@
+
+mars-hyprskeleton.so: main.cpp feels.hpp Makefile $(wildcard $(HYPR_STAMP))
+	$(CXX) $(CXXFLAGS) main.cpp -o $@ `pkg-config --cflags $(PKGS)`
+
+install: mars-hyprskeleton.so
+	install -Dm755 mars-hyprskeleton.so $(DEST)/mars-hyprskeleton.so
+
+clean:
+	rm -f mars-hyprskeleton.so feels.hpp $(HYPR_STAMP)
+
+.PHONY: all install clean
