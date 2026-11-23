@@ -1,7 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use rustix::fs::{Access, FsWord};
+
 use super::super::files::trash::{self, Mount, TrashPlace};
+
+const TMPFS_MAGIC: FsWord = 0x0102_1994;
 
 const NETWORK_FILE_SYSTEMS: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "9p", "afs", "ceph"];
 const VIRTUAL_FILE_SYSTEMS: &[&str] = &[
@@ -48,10 +52,10 @@ impl Root {
     }
 
     #[must_use]
-    pub(super) fn trash_to_wait_for(&self) -> PathBuf {
+    pub(super) fn trash_to_wait_for(&self) -> Option<PathBuf> {
         match self {
-            Root::Home => trash::home_trash(),
-            Root::Drive(top) => trash::own_drive_trash(top),
+            Root::Home => Some(trash::home_trash()),
+            Root::Drive(top) => worth_waiting_on(top).then(|| trash::own_drive_trash(top)),
         }
     }
 
@@ -63,6 +67,15 @@ impl Root {
             |name| name.to_string_lossy().into_owned(),
         ))
     }
+}
+
+fn worth_waiting_on(top: &Path) -> bool {
+    let user_can_make_one = rustix::fs::access(top, Access::WRITE_OK | Access::EXEC_OK).is_ok();
+    user_can_make_one && !in_memory(top)
+}
+
+fn in_memory(top: &Path) -> bool {
+    rustix::fs::statfs(top).is_ok_and(|found| found.f_type == TMPFS_MAGIC)
 }
 
 fn holds_no_trash(file_system: &str) -> bool {
@@ -217,5 +230,20 @@ mod tests {
         let before = top.listing();
         assert_eq!(top.trash(), None);
         assert_eq!(top.listing(), before);
+    }
+
+    #[test]
+    fn a_top_the_user_cannot_write_to_is_never_waited_on() {
+        let top = Top::new("locked");
+        fs::set_permissions(&top.path, fs::Permissions::from_mode(0o555)).unwrap();
+        assert_eq!(Root::Drive(top.path.clone()).trash_to_wait_for(), None);
+    }
+
+    #[test]
+    fn a_memory_backed_top_is_never_waited_on() {
+        assert_eq!(
+            Root::Drive(PathBuf::from("/dev/shm")).trash_to_wait_for(),
+            None
+        );
     }
 }

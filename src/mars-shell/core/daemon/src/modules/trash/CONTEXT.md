@@ -60,6 +60,14 @@ dropped by their epoch.
 - `files/watching.rs` `Watches` is shared: `info/` and `files/` of each trash are held, and a
   missing one waits on its nearest existing parent. A home trash made later (the first
   `files.trash`) and a drive's first `.Trash-$uid` are both seen that way.
+- A missing drive trash is waited for only on a top the user can write to that is not `tmpfs`.
+  Waiting means a watch on the top itself, which wakes the core for every file made there:
+  `/run/user/$uid` gets one per caret move while typing (mars-caret), `/dev/shm` one per
+  shared-memory buffer (browsers, screenshots). Nobody else can make the user's `.Trash-$uid`,
+  and GLib refuses to trash on system mounts like these ("Trashing on system internal
+  mounts is not supported"); a trash that does appear there later is found at the
+  next mount change or the next first follower. One that already exists (`/tmp/.Trash-$uid`)
+  is listed and watched as usual.
 - Changes are coalesced 150 ms; a named change rereads only that item (the info suffix is
   stripped first), an overflow or a re-armed folder rereads the whole trash. Changes arriving
   while a read of that trash runs wait for it.

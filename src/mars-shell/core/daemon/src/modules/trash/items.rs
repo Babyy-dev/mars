@@ -26,7 +26,7 @@ pub(super) struct Item {
 #[derive(Default)]
 pub(super) struct TrashListing {
     pub trash: Option<PathBuf>,
-    pub waited_for: PathBuf,
+    pub waited_for: Option<PathBuf>,
     pub items: BTreeMap<String, Item>,
     pub skipped: usize,
     pub truncated: bool,
@@ -57,7 +57,7 @@ impl Reader {
             };
         };
         let mut listing = TrashListing {
-            waited_for: trash.clone(),
+            waited_for: Some(trash.clone()),
             ..TrashListing::default()
         };
         let Ok(found) = fs::read_dir(trash.join("files")) else {

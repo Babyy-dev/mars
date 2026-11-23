@@ -401,12 +401,14 @@ impl Serving {
         shelf.unavailable = false;
         match read {
             Some(Read::Whole(listing)) => {
-                if shelf.held.as_deref() != Some(&listing.waited_for) {
+                if shelf.held != listing.waited_for {
                     if let Some(held) = shelf.held.take() {
                         release(&mut following.watches, &held);
                     }
-                    hold(&mut following.watches, &listing.waited_for);
-                    shelf.held = Some(listing.waited_for.clone());
+                    if let Some(waited_for) = &listing.waited_for {
+                        hold(&mut following.watches, waited_for);
+                    }
+                    shelf.held.clone_from(&listing.waited_for);
                 }
                 shelf.listing = listing;
             }
