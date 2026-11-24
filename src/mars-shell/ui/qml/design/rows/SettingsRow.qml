@@ -47,6 +47,7 @@ Item {
     property string subDot: ""
     property bool detailChevron: true
     property int titleLines: 1
+    property int titleElide: Text.ElideRight
     property string tip
     property bool faded: false
     property bool fadeTrail: true
@@ -210,7 +211,7 @@ Item {
                 id: titleText
                 width: row.titleTrail !== null ? Math.min(implicitWidth, parent.width - titleTrailSlot.width - Tokens.chatMarkGap) : parent.width
                 text: row.title
-                elide: Text.ElideRight
+                elide: row.titleLines > 1 ? Text.ElideRight : row.titleElide
                 wrapMode: row.titleLines > 1 ? Text.Wrap : Text.NoWrap
                 maximumLineCount: row.titleLines
                 color: row.titleColor

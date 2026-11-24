@@ -2,9 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 Item {
+    id: fade
     required property bool current
-    opacity: current ? 1 : 0
+    opacity: alpha.value
     visible: opacity > 0
     enabled: current
-    Behavior on opacity { NumberAnimation { duration: Tokens.slideMs; easing.type: Easing.OutCubic } }
+
+    Spring {
+        id: alpha
+        feel: Feels.fade
+        target: fade.current ? 1 : 0
+    }
 }

@@ -1,17 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Fade {
+Appear {
     id: toast
 
     property string text
     property string actionText: "Undo"
-    property bool shown: false
     signal undone()
 
-    current: shown
-    implicitWidth: card.implicitWidth
-    implicitHeight: card.implicitHeight
+    origin: Qt.point(0.5, 1)
+    lift: Tokens.saveBarLift
 
     function offer(words: string): void {
         text = words
@@ -30,8 +28,6 @@ Fade {
         pill: true
         packed: true
         padded: true
-        width: implicitWidth
-        height: implicitHeight
 
         Row {
             spacing: Tokens.controlGap

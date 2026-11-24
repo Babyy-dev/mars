@@ -24,6 +24,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         x: Tokens.leadIcon + Tokens.iconGap
         width: Math.min(implicitWidth, label.width - x - (end.width > 0 ? Tokens.iconGap + end.width : 0))
+        horizontalAlignment: Text.AlignLeft
         elide: Text.ElideRight
         role: label.strong ? "strong" : ""
         text: label.text

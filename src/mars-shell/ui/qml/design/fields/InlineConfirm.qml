@@ -21,22 +21,22 @@ FocusScope {
         focusBack = back
         keep.forceActiveFocus()
     }
-    function clear(): var {
-        const back = focusBack
+    function forget(): void {
         question = ""
         whenConfirmed = null
         focusBack = null
-        return back
     }
     function withdraw(): void {
         const held = activeFocus
-        const back = clear()
-        if (held)
+        const back = focusBack
+        forget()
+        if (held && back)
             back()
     }
     function answer(confirmed: bool): void {
         const then = whenConfirmed
-        const back = clear()
+        const back = focusBack
+        forget()
         back()
         if (confirmed)
             then()

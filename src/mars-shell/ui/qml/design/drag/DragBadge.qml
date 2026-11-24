@@ -8,6 +8,7 @@ Item {
     property string word
     property point at
     property bool shown: false
+    property bool refused: false
     readonly property real offset: 14
 
     x: at.x + offset
@@ -23,7 +24,7 @@ Item {
         width: words.implicitWidth + 2 * Tokens.dropPillPadX
         height: words.implicitHeight + 2 * Tokens.dropPillPadY
         radius: height / 2
-        color: Theme.accent
+        color: badge.refused ? Theme.mix(Theme.bg, Theme.fg, Tokens.dropRefusedMix) : Theme.accent
         Row {
             id: words
             anchors.centerIn: parent
@@ -32,10 +33,11 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 font.pixelSize: Tokens.iconSize
                 color: Theme.bg
-                text: badge.glyph
+                text: badge.refused ? Tokens.glyphBlock : badge.glyph
             }
             Txt {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: !badge.refused
                 role: "strong"
                 color: Theme.bg
                 text: badge.word

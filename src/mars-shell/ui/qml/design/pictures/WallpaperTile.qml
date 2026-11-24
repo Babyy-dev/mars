@@ -25,7 +25,7 @@ Nudge {
     pressed: tap.pressed
     activeFocusOnTab: true
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (ListKeys.activates(event)) {
             event.accepted = true
             tile.picked()
         }
@@ -46,8 +46,12 @@ Nudge {
         recolour: tile.recolour
         strength: tile.strength
         bare: true
-        opacity: tile.ready ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Tokens.slideMs; easing.type: Easing.OutCubic } }
+        opacity: arrival.value
+    }
+    Spring {
+        id: arrival
+        feel: Feels.fade
+        target: tile.ready ? 1 : 0
     }
     Item {
         width: tile.width

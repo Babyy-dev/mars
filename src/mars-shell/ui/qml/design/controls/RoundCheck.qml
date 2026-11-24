@@ -5,6 +5,7 @@ Item {
     id: check
 
     property bool chosen: false
+    property bool springs: true
     readonly property real natural: 18
     readonly property real side: Math.min(width, height)
     readonly property real ringWidth: 1.5
@@ -18,7 +19,12 @@ Item {
 
     function jumpTo(on: bool): void { fill.jump(on ? 1 : 0) }
 
-    onChosenChanged: fill.target = chosen ? 1 : 0
+    onChosenChanged: {
+        if (springs)
+            fill.target = chosen ? 1 : 0
+        else
+            jumpTo(chosen)
+    }
     onSideChanged: tick.requestPaint()
     Component.onCompleted: fill.jump(chosen ? 1 : 0)
 

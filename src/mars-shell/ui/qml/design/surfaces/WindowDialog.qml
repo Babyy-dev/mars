@@ -9,6 +9,7 @@ FocusScope {
     property real cardWidth: Tokens.windowDialogWidth
     property Item firstFocus: null
     property Item returnTo: null
+    property bool scrimDismisses: true
     default property alias content: body.data
     property alias buttons: buttonRow.data
     property alias leading: leadingRow.data
@@ -70,7 +71,10 @@ FocusScope {
             enabled: dialog.isOpen
             acceptedButtons: Qt.AllButtons
             hoverEnabled: true
-            onPressed: Qt.callLater(dialog.dismiss)
+            onPressed: {
+                if (dialog.scrimDismisses)
+                    Qt.callLater(dialog.dismiss)
+            }
         }
     }
 

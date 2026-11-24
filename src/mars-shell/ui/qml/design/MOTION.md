@@ -100,3 +100,13 @@ The Pager owns the only wheel there, on an item above the pages; it takes every 
 pointer. Zoom keeps the point under the pointer (or pinch centre) still; a zoomed picture never
 shows past its edges (`fitted` is its size at zoom 1). Side pages are disabled.
 
+
+## Fades and marks
+
+- `Fade` is opacity on a `FADE` spring (~150 ms to 98 %, no overshoot), not a fixed ease: it
+  sits beside spring cards (the picker's browser under its `FIT` card), keeps its speed when
+  reversed, and starts at its `current` state. Dims of the same thing (DeviceHead's out of
+  reach, WallpaperTile's arrival) use the same feel.
+- `RoundCheck.springs` false sets the mark at once. The file browser binds it to `tapping`, so
+  only a tap pops a check; a key-driven range is selection moving (DESIGN-RULES: keyboard moves
+  instantly).

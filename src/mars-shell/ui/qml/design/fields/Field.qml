@@ -42,10 +42,7 @@ FocusScope {
     }
     function clear(): void { textInput.clear() }
     function selectAll(): void { textInput.selectAll() }
-    function selectStem(): void {
-        const dot = textInput.text.lastIndexOf(".")
-        textInput.select(0, dot > 0 ? dot : textInput.length)
-    }
+    function selectStem(): void { textInput.select(0, Format.stemLength(textInput.text)) }
     function focusField(): void { textInput.forceActiveFocus() }
 
     implicitWidth: 200
@@ -111,6 +108,7 @@ FocusScope {
             font.pixelSize: Math.round((field.big ? Tokens.heroText : Tokens.body) * TextZoom.factor)
             font.weight: Tokens.weight
             renderType: Text.NativeRendering
+            Accessible.name: field.placeholder
             echoMode: field.password && !field.revealed ? TextInput.Password : TextInput.Normal
             passwordCharacter: "●"
             passwordMaskDelay: 0

@@ -8,16 +8,17 @@ Item {
     property string glyph
     property string text
     property bool busy: false
+    property bool bare: false
     signal clicked()
     signal dropped(string path)
 
-    readonly property bool lit: hover.hovered || drop.containsDrag
+    readonly property bool lit: !bare && hover.hovered || drop.containsDrag
     readonly property real padY: 24
     readonly property real dash: 4
     readonly property real line: 1.5
     readonly property real restAlpha: 0.22
 
-    implicitHeight: column.implicitHeight + 2 * padY
+    implicitHeight: bare ? 0 : column.implicitHeight + 2 * padY
 
     Rectangle {
         anchors.fill: parent
@@ -27,6 +28,7 @@ Item {
     }
     Shape {
         anchors.fill: parent
+        visible: !zone.bare
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: zone.line
@@ -46,6 +48,7 @@ Item {
     Column {
         id: column
         anchors.centerIn: parent
+        visible: !zone.bare
         spacing: Tokens.controlGap
         Glyph {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -79,6 +82,6 @@ Item {
             zone.dropped(local)
         }
     }
-    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: zone.clicked() }
+    HoverHandler { id: hover; enabled: !zone.bare; cursorShape: Qt.PointingHandCursor }
+    TapHandler { enabled: !zone.bare; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: zone.clicked() }
 }
