@@ -91,6 +91,13 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
 ## Working here
 
 - Builds go outside the repo: `~/.cache/mars/core-target` and `~/.cache/mars/ui-build`.
+- Need a private copy of the repo (a worker, a reviewer, test hooks)? Take a slot instead of a new
+  folder: `tools/slot claim LABEL` syncs a kept worktree to the working tree (`--rev REV` for a
+  commit) and prints its exports (`TREE`, `CARGO_TARGET_DIR`, `MARS_UI_BUILD_DIR`). Its builds stay
+  warm, so a build there recompiles only what changed. Put `eval "$(tools/slot env N)"` in front of
+  each command, `git -C "$TREE" diff` is your change alone, and `tools/slot release N` when done.
+- Plain `cargo test` and `cargo build` use the dev profile; checks use `--profile quick`. Neither
+  is what ships: `setup.sh` builds `--release`.
 - `tools/check` runs every check (format, lints, the comment rule, context file sizes, tests).
   A change is done when it passes.
 - Test against the dev profile (`mars-core --profile dev --dir <tmp>`): it refuses every command

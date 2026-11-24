@@ -43,5 +43,3 @@ export CCACHE_MAXSIZE=20G
 if [ -x "$MARS_PATH/libexec/mars-gio-launch" ]; then
   export GIO_LAUNCH_DESKTOP=$MARS_PATH/libexec/mars-gio-launch
 fi
-
-# todo mise

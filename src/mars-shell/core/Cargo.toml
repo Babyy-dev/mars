@@ -34,6 +34,12 @@ toml_edit = { version = "0.25.19", default-features = false, features = ["parse"
 jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 rusqlite = { version = "0.42.0", default-features = false }
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 strip = true
@@ -42,6 +48,10 @@ incremental = true
 [profile.quick]
 inherits = "release"
 lto = false
+opt-level = 0
+
+[profile.quick.package."*"]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

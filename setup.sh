@@ -281,21 +281,29 @@ if changed mars-shell-src "${shell_src[@]}" || [ ! -x ~/.local/bin/mars-ui ] || 
     "$stamps/mars-shell-src"
 fi
 
-# Scratch build trees agents leave in ~/.cache/mars (one per task, 1-15 GB each): a cargo or
-# CMake tree nothing has built in for 3 days is removed, also one level into a task's folder
-# of trees. The trees the Makefiles and tools/check build in stay.
+# Scratch build trees agents leave in ~/.cache/mars (one per task, 1-20 GB each, a few
+# hundred GB in a busy day): any cargo or CMake tree, whatever its name, also one level into
+# a task's folder of trees, is removed once nothing has built in it for a day and no running
+# process works in it (its cwd or CARGO_TARGET_DIR). The trees the Makefiles and tools/check
+# build in stay, and so does everything that isn't a build tree (data, agents' source copies).
 (
-  cd "${XDG_CACHE_HOME:-$HOME/.cache}/mars" 2>/dev/null || exit
-  for tree in *-target* *-build* *-lint* */*/; do
+  root=${XDG_CACHE_HOME:-$HOME/.cache}/mars
+  cd "$root" 2>/dev/null || exit
+  in_use=$(for p in /proc/[0-9]*; do
+    readlink "$p/cwd"
+    tr '\0' '\n' <"$p/environ" | sed -n 's/^CARGO_TARGET_DIR=//p'
+  done 2>/dev/null | sed 's|/*$|/|')
+  for tree in */ */*/; do
     tree=${tree%/}
     case ${tree%%/*} in
       core-target | link-target | inbox-target | shell-core-target | shell-ui-build | ui-build | link-android-target) continue ;;
-      *-target* | *-build* | *-lint*) ;;
-      *) continue ;;
     esac
     [ -e "$tree/CACHEDIR.TAG" ] || [ -e "$tree/build.ninja" ] || continue
-    recent=$(find "$tree" -maxdepth 3 -mtime -3 -print -quit) || continue
-    [ -n "$recent" ] || rm -rf "$tree"
+    case $in_use in *"$root/$tree/"*) continue ;; esac
+    recent=$(find "$tree" -maxdepth 3 -mmin -1440 -print -quit) || continue
+    [ -n "$recent" ] && continue
+    rm -rf "$tree"
+    [ "$tree" = "${tree%/*}" ] || rmdir "${tree%/*}" 2>/dev/null
   done
 ) &
 
