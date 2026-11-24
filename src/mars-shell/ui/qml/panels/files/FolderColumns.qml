@@ -9,6 +9,7 @@ FolderView {
     property var held: ({ column: "", folder: "" })
     property var ownWidths: ({})
     property real shownWidth: 0
+    property string clickedInto: ""
     readonly property int focusedColumn: {
         const at = held.folder === browser.folder ? crumbs.findIndex(crumb => crumb.path === held.column) : -1
         return at >= 0 ? at : crumbs.length - 1
@@ -27,6 +28,11 @@ FolderView {
         } else {
             ownWidths = Object.assign({}, ownWidths, { [path]: width })
         }
+    }
+
+    function click(path: string, row: var): void {
+        pick(path, row)
+        clickedInto = browser.folder
     }
 
     function pick(path: string, row: var): void {
@@ -63,6 +69,7 @@ FolderView {
     }
 
     function key(event: KeyEvent): bool {
+        clickedInto = ""
         if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier))
             return false
         const at = focusedColumn
@@ -116,15 +123,24 @@ FolderView {
             to = focused.x
         else if (!grew && focused && focused.x + focused.width > to + room)
             to = focused.x + focused.width - room
-        slide.target = Math.max(0, to)
+        if (clickedInto !== "" && clickedInto === browser.folder)
+            slide.target = Math.max(0, to)
+        else
+            slide.jump(Math.max(0, to))
     }
 
     onCrumbsChanged: sync()
+    Connections {
+        target: columns.browser
+        function onFolderChanged(): void {
+            if (columns.browser.folder !== columns.clickedInto)
+                columns.clickedInto = ""
+        }
+    }
     onFocusedColumnChanged: Qt.callLater(settle, false)
     Component.onCompleted: {
         sync()
         settle(true)
-        slide.jump(slide.target)
     }
 
     ListModel { id: lanePaths }
@@ -152,7 +168,10 @@ FolderView {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentWidth > width
         clip: true
-        onWidthChanged: columns.settle(true)
+        onWidthChanged: {
+            columns.settle(true)
+            slide.jump(slide.target)
+        }
         onMovementEnded: slide.jump(contentX)
 
         Row {
@@ -171,7 +190,7 @@ FolderView {
                     current: lane.index === columns.crumbs.length - 1
                     width: columns.widthOf(lane.path)
                     height: lanesRow.height
-                    onPicked: row => columns.pick(lane.path, row)
+                    onPicked: row => columns.click(lane.path, row)
                     onResized: (wanted, all) => columns.resize(lane.path, wanted, all)
                     onFitAsked: columns.resize(lane.path, fit.fit(lane.rows), false)
                 }

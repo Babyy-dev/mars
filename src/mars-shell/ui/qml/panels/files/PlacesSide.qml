@@ -9,6 +9,7 @@ Item {
     property list<string> skipped: []
     default property alias tail: tailHolder.data
     property alias foot: bottomHolder.data
+    readonly property real rowWidth: width - 2 * Tokens.pad
 
     ScrollBox {
         anchors.fill: parent
@@ -35,7 +36,7 @@ Item {
                 required property int index
                 readonly property bool pinned: modelData.kind === "pinned"
                 readonly property bool dropShown: pinned && !side.browser.carries
-                width: side.width - 2 * Tokens.pad
+                width: side.rowWidth
 
                 Header {
                     visible: section.modelData.title !== "" && (section.modelData.places.length > 0 || section.dropShown)
@@ -92,7 +93,7 @@ Item {
         }
         Column {
             id: tailHolder
-            width: side.width - 2 * Tokens.pad
+            width: side.rowWidth
         }
     }
     Item {
@@ -100,7 +101,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Tokens.pad
         x: Tokens.pad
-        width: side.width - 2 * Tokens.pad
+        width: side.rowWidth
         height: childrenRect.height
     }
 }

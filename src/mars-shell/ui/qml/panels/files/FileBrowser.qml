@@ -80,6 +80,7 @@ FocusScope {
     signal activated(string path)
     signal trashed(string undo, int count)
     signal askedToDelete(list<string> paths)
+    signal trashRefused(list<string> paths)
     signal dropHovered(string into, var drag, Item over)
     signal dropLeft(Item over)
     signal droppedOn(string into, var drop)
@@ -104,7 +105,7 @@ FocusScope {
         clearSearch()
         choice.clear()
         notice = ""
-        content.forceActiveFocus()
+        focusList()
     }
     function goElsewhere(place: var): void {
         elsewhere = place
@@ -113,7 +114,11 @@ FocusScope {
         clearSearch()
         choice.clear()
         notice = ""
-        content.forceActiveFocus()
+        focusList()
+    }
+    function focusList(): void { content.forceActiveFocus() }
+    function placeName(path: string): string {
+        return allPlaces.find(entry => entry.path === path)?.name ?? Format.baseName(path)
     }
     function jump(startText: string): void { pathJump.show(startText) }
     function goUp(): void {
@@ -218,9 +223,23 @@ FocusScope {
             run("fileops.trash", windowTag !== "" ? { paths: chosen, window: windowTag } : { paths: chosen }, () => fileBrowser.chosen = [])
             return
         }
-        run("files.trash", { paths: chosen }, reply => {
-            fileBrowser.chosen = []
-            fileBrowser.trashed(reply.undo, reply.count)
+        trashPaths(chosen)
+    }
+    function trashPaths(paths: list<string>): void {
+        notice = ""
+        Core.call("files.trash", { paths: paths }, (ok, reply) => {
+            const refused = ok || reply.code !== "no_trash_here" ? [] : reply.detail?.refused ?? []
+            if (ok) {
+                fileBrowser.chosen = []
+                fileBrowser.trashed(reply.undo, reply.count)
+            } else if (refused.length === 0) {
+                fileBrowser.notice = reply.msg ?? reply.code ?? ""
+            } else {
+                fileBrowser.trashRefused(paths.filter((path, at) => refused.includes(at)))
+                const rest = paths.filter((path, at) => !refused.includes(at))
+                if (rest.length > 0 && rest.length < paths.length)
+                    fileBrowser.trashPaths(rest)
+            }
         })
     }
     function quickLook(): void {

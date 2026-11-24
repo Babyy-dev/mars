@@ -5,16 +5,29 @@ Item {
     id: explorer
 
     property int nextKey: 0
+    readonly property string windowPrefix: `files-${Shell.pid}-`
+    readonly property string adoptingWindow: windows.count > 0 ? tokenOf(windows.get(windows.count - 1).key) : ""
+    property bool leaving: false
+    property int unansweredBeforeQuit: 0
     property var asked: ({})
     property var inspecting: ({})
     readonly property ClipboardCuts cuts: ClipboardCuts {}
+    readonly property ExplorerJobs jobs: ExplorerJobs { app: explorer }
 
-    function parentOf(path: string): string {
-        const cut = path.lastIndexOf("/")
-        return cut > 0 ? path.slice(0, cut) : "/"
+    function tokenOf(key: int): string {
+        return windowPrefix + key
     }
-    function fileUri(path: string): string {
-        return "file://" + path.split("/").map(encodeURIComponent).join("/")
+    function windowOpen(token: string): bool {
+        for (let i = 0; i < windows.count; ++i) {
+            if (tokenOf(windows.get(i).key) === token)
+                return true
+        }
+        return false
+    }
+    function asksIn(token: string, tagged: string): bool {
+        if (tagged === token)
+            return true
+        return token === adoptingWindow && tagged.startsWith(windowPrefix) && !windowOpen(tagged)
     }
     function openWindow(folder: string, chosen: list<string>): void {
         const key = nextKey++
@@ -29,49 +42,82 @@ Item {
         inspected.append({ key: key })
     }
     function show(request: var): void {
+        if (leaving) {
+            askBeforeQuit("explorer.show", request)
+            return
+        }
         const listed = field => (request[field] ?? []).map(path => `${path}`)
         for (const folder of listed("folders"))
             openWindow(folder, [])
         const byFolder = {}
         for (const path of listed("items")) {
-            const folder = parentOf(path)
+            const folder = Shell.parentPath(path)
             byFolder[folder] = (byFolder[folder] ?? []).concat([path])
         }
         for (const folder in byFolder)
             openWindow(folder, byFolder[folder])
         openProperties(listed("properties"), [], "")
     }
-    function forget(model: ListModel, key: int): void {
+    function indexOfKey(model: ListModel, key: int): int {
         for (let i = 0; i < model.count; ++i) {
-            if (model.get(i).key === key) {
-                model.remove(i)
-                break
-            }
+            if (model.get(i).key === key)
+                return i
         }
+        return -1
+    }
+    function forget(model: ListModel, key: int): void {
+        const index = indexOfKey(model, key)
+        if (index < 0)
+            return
+        model.remove(index)
         if (windows.count + inspected.count === 0)
             leave()
     }
+    function forgetSoon(model: ListModel, requests: var, key: int): void {
+        Qt.callLater(() => {
+            delete requests[key]
+            explorer.forget(model, key)
+        })
+    }
     function closed(key: int): void {
-        delete asked[key]
-        forget(windows, key)
+        forgetSoon(windows, asked, key)
     }
     function propertiesClosed(key: int): void {
-        delete inspecting[key]
-        forget(inspected, key)
+        forgetSoon(inspected, inspecting, key)
     }
     function leave(): void {
-        Core.send("explorer.leaving", {})
-        Qt.quit()
+        if (leaving)
+            return
+        leaving = true
+        quitAnyway.start()
+        askBeforeQuit("explorer.leaving", leftBehind())
+    }
+    function askBeforeQuit(verb: string, args: var): void {
+        ++unansweredBeforeQuit
+        Core.call(verb, args, () => {
+            if (--explorer.unansweredBeforeQuit === 0)
+                Qt.quit()
+        })
+    }
+    function leftBehind(): var {
+        const offer = Shell.ownFilesOffer()
+        const handed = "types" in offer && !cuts.moving(Shell.clipboardFiles())
+        return handed ? { offer: offer } : {}
     }
 
+    Timer {
+        id: quitAnyway
+        interval: 2000
+        onTriggered: Qt.quit()
+    }
     ListModel { id: windows }
     ListModel { id: inspected }
 
     Connections {
         target: Core
         function onConnectedChanged(): void {
-            if (Core.connected)
-                Core.send("explorer.ready", {})
+            if (Core.connected && !explorer.leaving)
+                Core.send("explorer.ready", { windows: explorer.windowPrefix })
         }
     }
 

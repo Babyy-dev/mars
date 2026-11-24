@@ -9,21 +9,23 @@ Item {
     required property bool acceptable
     property var filters: []
     property int filterIndex: -1
-    property list<string> deleting: []
-    readonly property bool confirming: deleting.length > 0
-    readonly property string deletingName: deleting.length === 1 ? `“${deleting[0].slice(deleting[0].lastIndexOf("/") + 1)}”`
-                                                                 : `${deleting.length} items`
+    readonly property alias confirm: question
+    readonly property bool confirming: question.asking
     signal accepted()
     signal cancelled()
     signal filterChosen(int index)
+    signal foreverConfirmed(string token)
 
-    implicitHeight: cancelButton.height + 2 * Tokens.pad
+    implicitHeight: (confirming ? question.implicitHeight : cancelButton.height) + 2 * Tokens.pad
 
-    function askDelete(paths: list<string>): void { deleting = paths }
-    function deleteForGood(): void {
-        const paths = deleting
-        deleting = []
-        browser.run("files.delete", { paths: paths }, () => footer.browser.chosen = [])
+    function askDelete(paths: list<string>): void {
+        const named = paths.length === 1 ? `“${Format.baseName(paths[0])}”` : `${paths.length} items`
+        question.ask(`Delete ${named} for good? It skips the Trash and can't be undone.`, "Delete",
+            () => footer.browser.run("files.delete", { paths: paths }, () => footer.browser.chosen = []),
+            () => footer.browser.focusList())
+    }
+    function askForever(token: string, words: string): void {
+        question.ask(words, "Delete", () => footer.foreverConfirmed(token), () => footer.browser.focusList())
     }
     function filterChoices(): list<var> {
         return filters.map((filter, index) => [filter.name, () => footer.filterChosen(index)].concat(index === filterIndex ? ["current"] : []))
@@ -62,15 +64,10 @@ Item {
     }
 
     InlineConfirm {
-        visible: footer.confirming
+        id: question
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: Tokens.pad
         anchors.verticalCenter: parent.verticalCenter
-        question: `Delete ${footer.deletingName} for good? It skips the Trash and can't be undone.`
-        keepText: "Keep it"
-        actionText: "Delete"
-        onKept: footer.deleting = []
-        onConfirmed: footer.deleteForGood()
     }
 }

@@ -14,6 +14,7 @@ Column {
     readonly property list<var> clashing: rows.filter(row => row.reason === "exists")
     readonly property bool allExisting: clashing.every(row => answerOf(row) !== "replace")
     readonly property bool allIncoming: rows.every(row => answerOf(row) !== "skip")
+    readonly property real sideWidth: (width - Tokens.gap) / 2
 
     function firstAnswer(row: var): string {
         if (row.reason === "bad_name")
@@ -60,13 +61,13 @@ Column {
         width: parent.width
         spacing: Tokens.gap
         CheckLine {
-            width: (parent.width - Tokens.gap) / 2
+            width: compare.sideWidth
             text: "Existing"
             chosen: compare.allExisting
             onToggled: compare.pick(compare.clashing.map(row => [row.id, compare.withExisting(row, !compare.allExisting)]))
         }
         CheckLine {
-            width: (parent.width - Tokens.gap) / 2
+            width: compare.sideWidth
             text: "Incoming"
             chosen: compare.allIncoming
             onToggled: compare.pick(compare.rows.map(row => [row.id, compare.withIncoming(row, !compare.allIncoming)]))
@@ -81,6 +82,7 @@ Column {
             required property var modelData
             required property int index
             width: list.width
+            sideWidth: compare.sideWidth
             clash: modelData
             answer: compare.answerOf(modelData)
             browser: compare.browser

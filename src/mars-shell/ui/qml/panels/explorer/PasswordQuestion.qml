@@ -5,14 +5,13 @@ WindowDialog {
     id: question
 
     required property string window
+    required property ExplorerApp app
     required property FileBrowser browser
     property string notice: ""
     property string shookFor: ""
     property int shookAt: 0
 
-    readonly property Topic jobs: Topic { name: "fileops.jobs" }
-    readonly property bool extracting: jobs.list.some(row => row.window === question.window && row.kind === "extract"
-                                                      && row.phase !== "done" && row.phase !== "canceled")
+    readonly property bool extracting: question.app.jobs.extractingIn(question.window)
     readonly property Topic prompts: Topic { name: question.browser.inArchive || question.extracting ? "prompts" : "" }
     readonly property var asked: prompts.list.find(row => row.kind === "files.archive_password" && question.mine(row)) ?? null
     readonly property string prompt: asked ? asked.id : ""
@@ -20,7 +19,7 @@ WindowDialog {
 
     function mine(row: var): bool {
         if (row.window)
-            return row.window === question.window
+            return question.app.asksIn(question.window, row.window)
         const folder = browser.folder
         return folder === row.archive || folder.startsWith(row.archive + "/")
     }
@@ -39,7 +38,7 @@ WindowDialog {
         notice = ""
         Core.call("prompt.answer", { id: prompt, text: field.text }, (ok, reply) => {
             if (!ok)
-                question.notice = reply.msg ?? reply.code ?? ""
+                question.notice = Format.failure(reply)
         })
         field.clear()
     }

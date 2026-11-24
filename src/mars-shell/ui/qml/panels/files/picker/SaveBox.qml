@@ -12,12 +12,13 @@ Item {
 
     property string saveFolder: request.folder ?? ""
     property var check: ({})
+    property bool checkCurrent: false
+    property bool submitWanted: false
     property string refusal: ""
     readonly property string folder: grown && browser.folder !== "" ? browser.folder : saveFolder
     readonly property string name: field.text.trim()
     readonly property bool replaces: (check.exists ?? false) && !(check.is_folder ?? false)
     readonly property bool savable: name !== "" && !check.problem && !(check.is_folder ?? false)
-    readonly property string path: `${folder.replace(/\/$/, "")}/${name}`
     readonly property var places: browser.allPlaces
     readonly property var home: places.find(place => place.home) ?? null
     readonly property real headHeight: column.height + Tokens.pad
@@ -35,16 +36,13 @@ Item {
         if (check.problem && problems[check.problem])
             return problems[check.problem]
         if (check.is_folder)
-            return `There's a folder called “${name}” in ${folderName(folder)}`
-        return replaces ? `“${name}” is already in ${folderName(folder)}. Saving replaces it.` : ""
+            return `There's a folder called “${name}” in ${browser.placeName(folder)}`
+        return replaces ? `“${name}” is already in ${browser.placeName(folder)}` : ""
     }
 
     implicitWidth: Tokens.pickerSaveColumn
     implicitHeight: compactHeight
 
-    function folderName(path: string): string {
-        return places.find(place => place.path === path)?.name ?? Format.baseName(path)
-    }
     function keepExtension(): void {
         const change = check.extension
         const stem = change.now !== "" ? name.slice(0, name.length - change.now.length - 1) : name
@@ -52,13 +50,24 @@ Item {
     }
     function recheck(): void {
         refusal = ""
+        checkCurrent = false
+        submitWanted = false
         if (folder === "")
             return
         const asked = { folder: folder, name: name, original: request.name ?? "" }
         Core.call("files.check_name", asked, (ok, reply) => {
-            if (ok && asked.name === box.name && asked.folder === box.folder)
-                box.check = reply
+            if (asked.name !== box.name || asked.folder !== box.folder)
+                return
+            box.check = ok ? reply : ({})
+            box.checkCurrent = true
+            if (box.submitWanted)
+                box.submit()
         })
+    }
+    function submit(): void {
+        submitWanted = !checkCurrent
+        if (checkCurrent && savable)
+            submitted()
     }
     function folderChoices(): list<var> {
         const choice = place => [place.name, () => box.saveFolder = place.path].concat(place.path === saveFolder ? ["current"] : [])
@@ -94,7 +103,7 @@ Item {
         }
         function onActivated(path: string): void {
             field.setText(Format.baseName(path))
-            box.submitted()
+            box.submit()
         }
     }
 
@@ -123,7 +132,7 @@ Item {
                 id: field
                 width: box.width - Tokens.pickerSaveLabel - grow.width - 2 * Tokens.controlGap
                 onFocusedChanged: if (focused) Qt.callLater(field.selectStem)
-                onAccepted: if (box.savable) box.submitted()
+                onAccepted: box.submit()
             }
             GlyphButton {
                 id: grow
@@ -170,7 +179,7 @@ Item {
             id: folderButton
             x: Tokens.pickerSaveLabel + Tokens.controlGap
             glyph: Tokens.glyphFolder
-            text: box.folderName(box.saveFolder)
+            text: box.browser.placeName(box.saveFolder)
             onClicked: box.browser.menu.under(folderButton, box.folderChoices(), "")
         }
     }

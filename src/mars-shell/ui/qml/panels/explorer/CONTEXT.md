@@ -6,7 +6,16 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   process, not the shell's. An `Instantiator` makes one `AppWindow` per window from a
   `ListModel` of keys; what each window was asked for (folder, chosen paths) sits in
   `asked[key]` and is read once at creation. A closed window's row is removed on the next tick
-  (never from inside its own `closed` handler); the last one says `explorer.leaving` and quits.
+  (never from inside its own `closed` handler); only the removal that empties both models
+  calls `leave()` (a key already gone does nothing), which says `explorer.leaving` and quits
+  on core's answer. An `explorer.show` that arrives while leaving (core sent it before it saw
+  `leaving`) opens nothing here: it goes back to core as `explorer.show`, which holds it and
+  starts a new process once this one exits. Each close queues its own closure (`forgetSoon`):
+  `Qt.callLater` folds calls to one function and would keep only the last of two windows
+  closed together.
+- Window tokens are `files-PID-KEY` (`ExplorerApp.tokenOf`): core keys undo stacks and asks by
+  token, so a new process must never reuse an old one's. `explorer.ready {windows}` hands core
+  the prefix.
 - On every connect it says `explorer.ready`: the ui client subscribes its topics before it
   announces the connection, so core's events can't arrive before `explorer.events` is followed.
 - `items` open one window per parent folder with those files chosen; `properties` open one
@@ -14,8 +23,8 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 - Each window hosts the shared `panels/files/FileBrowser` in its open mode and reports the
   folder it shows with `explorer.went` (core remembers the last one). Activated files go to
   `spawn.open`. Nothing from `panels/files/picker/` or the browser's pick-side props is used.
-- The window is deliberately thin until the explorer's design lands: no toolbar, status line,
-  trash toast or delete confirmation yet.
+- The window is deliberately thin until the explorer's design lands: no toolbar or
+  trash toast yet.
 
 ## Clipboard
 
@@ -28,14 +37,24 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   `fileops.jobs` only while such a move runs. When it ends `done` with no problems, the
   clipboard is cleared if it still holds the same offer, whichever app made it; any other end
   leaves it, so the cut can be pasted again.
-- The compositor takes a selection only from the focused window, with its last input serial:
-  the offer is set when core answers a key press or menu choice, while the window still has
-  focus.
+- `wl_data_device.set_selection` wants the serial of an input event the window got. Hyprland
+  0.57 doesn't check it (other compositors do), so the offer is still set when core answers a
+  key press or menu choice, while that serial is fresh.
+- `Shell.offerFiles` marks its `QMimeData` with the types, picture path and a unique mark it
+  was made from (the mark is also offered as a type); `Shell.ownFilesOffer` gives them back
+  while this process still owns the selection. Leaving sends them in `explorer.leaving`, so the
+  resident shell keeps the copy pasteable (core explorer CONTEXT, "Leaving with a copy"),
+  unless `ClipboardCuts.moving` says this process is pasting that very cut. `leave()` runs once
+  (`leaving`), however many close paths call it. It quits once core has answered every call
+  sent while leaving (`askBeforeQuit`: `leaving` and any handed-back `show`), or after 2 s
+  (`quitAnyway`) if core hangs.
+- `ClipboardCuts.clearAfter` also says `explorer.pasting {job, types}` as the move starts, so
+  core drops a kept cut once its move ends even if this process quits or crashes first.
 
 ## Name clashes
 
-- `ClashQuestion` follows `fileops.jobs` and asks about the oldest job of this window (`window`
-  is the window's token) that is `asking` with a `clashes` ask: one `WindowDialog` per job,
+- `ClashQuestion` reads `ExplorerJobs.askingIn` and asks about the oldest job of this window (`window`
+  is the window's token, matched by `ExplorerApp.asksIn`) that is `asking` with a `clashes` ask: one `WindowDialog` per job,
   as the shell's other in-window questions look. Skip / Keep both / Replace answer `all`;
   Escape or a press outside send `fileops.cancel` (nothing is written before the answer); in
   the Compare list the same Escape, press outside and Cancel go back to the question. It closes itself when the job leaves `asking`, and the next asking job opens it again.
@@ -48,33 +67,53 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   side moves the tick across, and a row that isn't `replaceable` can't drop Existing. The first
   ticks: Incoming when the incoming file is newer, else Existing. Continue sends `each`.
   A tile that takes keyboard focus scrolls its row into view.
-- Clash `modified` is in seconds (file rows are in ms). Pictures: the browser's own row when the
+- Clash `modified` is in ms, as on file rows. Pictures: the browser's own row when the
   path is listed in the window (its `thumb`), else the file decoded by `FilePicture` for the
   formats file rows mark `image`, else the kind's glyph.
+
+- A question of a closed window moves to the newest open window of the process
+  (`asksIn`: a token with this process's prefix that no open window has). With no explorer
+  window left, it waits for one while Properties windows keep the process; when the process
+  leaves, core cancels it (fileops CONTEXT "Clashes and answers").
+
+## Keys
+
+- The window's file keys (Ctrl+C/X/V, Ctrl+Z, Delete, Shift+Delete, Alt+Enter, Ctrl+P) are
+  `Shortcut`s with explicit sequences, all off while `keysTaken` (the confirm, clash or
+  password dialog or the window's menu is up). Ctrl+P is also off in Columns, where the menu
+  shows Preview pane disabled. Not `StandardKey`: on Linux Cut also means Shift+Delete, Copy
+  Ctrl+Insert, Paste Shift+Insert. A dialog is an item, not a modal popup, so nothing else
+  stops a window shortcut under it.
+- Shift+Delete asks "Delete … forever?" in the `ConfirmDialog` anywhere a Delete could trash:
+  `fileops.purge` in the Trash view, `fileops.delete` elsewhere.
 
 ## Properties
 
 - `PropertiesWindow` is its own `AppWindow`, one per request (Alt+Enter, the menu's last item,
   `explorer.show {properties}`), kept by `ExplorerApp` beside the browser windows; the process
   leaves when both lists are empty. Its min and max size are equal and set before mapping
-  (Hyprland reads size hints only then): the size is fixed (`propertiesHeight`, or `propertiesSeveralHeight` for several
-  items) and the page scrolls when text zoom needs more.
+  (Hyprland reads size hints only then): the size is fixed (`propertiesHeight`, or
+  `propertiesSeveralHeight` for several items) and the page scrolls when text zoom needs more.
+- The facts are fixed `PropertiesFact` rows, each hidden while its value is empty, so a
+  `props.size` tick (every 250 ms during a walk) changes only the value texts.
 - `props.details` is asked again after every change: the window shows the file as it is, not
   the choice made. `files.details` gives the kind text and picture size; `props.size` streams
   the size while the window shows (the walk stops when it closes). Its `folders` counts what is
   inside the named folders, not the folders themselves.
 - Access is edited for one item only (several items show facts only), and only for the
-  user's own files; links show no access rows (`props.permissions` skips them). Read means
-  `r--` for a file and `r-x` for a folder. "Allow running as a program" sets execute for the
-  owner and for whoever can read, and clears it for all.
+  user's own files; links show no access rows (`props.permissions` skips them). The ui never
+  reads or builds mode bits: core sends `kind`, each class's `access` level and `runnable`,
+  and takes a level (`set {who, level}`) or `runnable`. The rules (folder execute follows
+  read; running goes to the owner and whoever reads) are core's (props CONTEXT).
 - "Apply to everything inside" is a `fileops.permissions` job tagged with the opening
-  browser window's token, so it shows with that window's jobs and has the job's undo. Files
-  get the folder's read/write choices without execute; folders get execute wherever read is.
+  browser window's token, so it shows with that window's jobs and has the job's undo. It sends
+  the folder's three levels; core gives files those levels without execute and folders
+  execute wherever read is.
 
 ## Trash view
 
 - Restore, Delete forever and Empty Trash act on the view's rows (`trash`, `trash_name`,
-  `device`, `inode` from 3.1n). Restore clashes come back as the job's `clashes` ask, so the
+  `device`, `inode`, `born` from 3.1n). Restore clashes come back as the job's `clashes` ask, so the
   window's `ClashQuestion` answers them as for a copy.
 - Delete forever (menu, Shift+Delete) and Empty Trash (footer, background menu) ask first in
   the window's `ConfirmDialog`: neither has an undo.
@@ -105,14 +144,28 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 - `JobDetails` answers the browser's `progressAsked`: the window's `Menu` with `overChoices`
   holding `panels/fileops/JobList`, under the progress line or ring that was tapped. A row asks
   for its job; a ring for every job whose `into` is one of that place's destinations. The list
-  is live (`fileops.jobs`, followed while `destinations` is not empty) and keeps only jobs not ended.
-- The window follows `fileops.summary` for the rings; nothing else is followed for progress.
+  is live and keeps only jobs not ended; the card closes when its job is no longer running.
+- `ExplorerJobs` (one per process, on `ExplorerApp`) is the only follower of `fileops.summary`
+  (the rings' `destinations`) and the windows' only follower of `fileops.jobs`, which it
+  follows only while `summary.active > 0`. Windows read views of it (`askingIn`,
+  `extractingIn`, `live`). `ClipboardCuts` and `ForeverOffer` follow `fileops.jobs` on their
+  own while they wait for a job's end: the last row of an ending job can come after `active`
+  drops, and `Topic` shares one subscription per name, so this costs nothing extra.
 
 ## Undo
 
 - Ctrl+Z calls `fileops.undo {window}`: core picks the newest undoable action of this window
   (jobs, and "New folder", which the explorer's `FileBrowser` sends as `fileops.new_folder` via
   `newFolderVerb` + `windowTag`). Nothing is kept in the ui.
-- `ExplorerUndo` follows `fileops.jobs` only while the started undo job runs. When it ends
-  with `no_trash` problems and a token on its row, the window's `ConfirmDialog` asks "Delete N
-  items forever?" and only on Delete Forever calls `fileops.undo {undo: token}`.
+- `ExplorerUndo` hands its own undo jobs and the trash jobs `ExplorerMenu.trash` and
+  `FileDrops` start (`trashStarted`) to a `ForeverOffer` (panels/files), which follows
+  `fileops.jobs` only while one runs. When one ends with a `forever` token (`no_trash_here`
+  items: a network, FUSE or virtual place, which has no Trash), the window's `ConfirmDialog`
+  asks the offer's question ("“NAME” can't go to the Trash here. Delete it forever?", "These
+  N items ... them", N = `trashless`) with `askBeforeDestroying` (Cancel focused, Delete in
+  red). Delete spends the token: `fileops.undo {undo: forever, window}` (core deletes only
+  items still the same, once, for this window only). Plain `no_trash` refusals (already in
+  the Trash, holds the Trash, read-only drive, no mounted drive) stay row problems and are
+  never offered for deletion. Two questions at once queue in `ConfirmDialog`.
+- `FileDrops` offers no Move to Trash for a listed trash, anything inside one, or a folder
+  holding one (`trash.summary/all` `trashes`, via `TrashPlace.trashes`).

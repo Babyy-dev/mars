@@ -7,7 +7,6 @@ Row {
     required property var file
     required property var picture
     required property string label
-    readonly property real secondsToMs: 1000
 
     width: parent ? parent.width : implicitWidth
     spacing: Tokens.gap
@@ -31,7 +30,7 @@ Row {
             width: parent.width
             role: "meta"
             visible: clashSide.file !== null
-            text: clashSide.file ? Format.modified(clashSide.file.modified * clashSide.secondsToMs) : ""
+            text: clashSide.file ? Format.modified(clashSide.file.modified) : ""
         }
         Txt {
             width: parent.width

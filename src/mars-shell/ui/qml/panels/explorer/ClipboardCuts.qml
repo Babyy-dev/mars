@@ -14,6 +14,11 @@ QtObject {
 
     function clearAfter(job: string, offered: var): void {
         waiting = Object.assign({ [job]: offered }, waiting)
+        Core.send("explorer.pasting", { job: job, types: offered })
+    }
+    function moving(offered: var): bool {
+        const wanted = JSON.stringify(offered)
+        return Object.values(waiting).some(waited => JSON.stringify(waited) === wanted)
     }
     function settle(rows: list<var>): void {
         const left = Object.assign({}, waiting)

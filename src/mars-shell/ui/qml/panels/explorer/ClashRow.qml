@@ -7,6 +7,7 @@ Column {
     required property var clash
     required property string answer
     required property FileBrowser browser
+    required property real sideWidth
     signal existingToggled()
     signal incomingToggled()
 
@@ -15,7 +16,6 @@ Column {
     readonly property var incoming: clash.source
     readonly property bool sameFile: existing !== null && clash.newer === "same" && existing.size === incoming.size
     readonly property bool focusInside: existingTile.activeFocus || incomingTile.activeFocus
-    readonly property real halfWidth: (width - Tokens.gap) / 2
 
     function pictureOf(side: var): var {
         const listed = browser.rowAt(browser.rows.indexOf(browser.rowId(side.path)))
@@ -50,7 +50,7 @@ Column {
     Row {
         spacing: Tokens.gap
         Item {
-            width: clashRow.halfWidth
+            width: clashRow.sideWidth
             height: incomingTile.height
             CheckTile {
                 id: existingTile
@@ -75,7 +75,7 @@ Column {
         }
         CheckTile {
             id: incomingTile
-            width: clashRow.halfWidth
+            width: clashRow.sideWidth
             chosen: clashRow.answer !== "skip"
             onToggled: clashRow.incomingToggled()
             ClashSide {

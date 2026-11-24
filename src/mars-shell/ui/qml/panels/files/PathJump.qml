@@ -8,9 +8,11 @@ Item {
     property bool shown: false
     property var answer: ({ folder: null, rest: "", target: null, folders: [] })
     property int current: -1
+    property var picked: null
 
     function show(startText: string): void {
         shown = true
+        picked = null
         field.setText(startText)
         field.focusField()
         resolve(startText)
@@ -21,14 +23,18 @@ Item {
     }
     function resolve(text: string): void {
         current = -1
-        Core.call("files.resolve", { text: text }, (ok, reply) => { if (ok && field.text === text) jump.answer = reply })
+        if (picked && !text.startsWith(picked.shown))
+            picked = null
+        const ask = picked ? { under: picked.path, text: text.slice(picked.shown.length) } : { text: text }
+        Core.call("files.resolve", ask, (ok, reply) => { if (ok && field.text === text) jump.answer = reply })
     }
     function complete(): void {
         const folders = answer.folders ?? []
         const pick = folders[Math.max(0, current)]
         if (!pick)
             return
-        field.setText(pick.path + "/")
+        picked = { path: pick.path, shown: Shell.shownPath(pick.path) + "/" }
+        field.setText(picked.shown)
         resolve(field.text)
     }
     function go(): void {

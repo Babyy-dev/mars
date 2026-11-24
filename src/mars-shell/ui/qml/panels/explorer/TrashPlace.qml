@@ -7,6 +7,7 @@ ListRow {
     required property FileBrowser browser
     readonly property var place: ({ topic: "trash.items/deleted-desc", name: "Trash", glyph: "trash", empty: "The Trash is empty" })
     readonly property int count: summary.data.count ?? 0
+    readonly property var trashes: summary.data.trashes ?? []
 
     padX: Tokens.small
     selected: carry.hot || browser.elsewhere?.topic === place.topic

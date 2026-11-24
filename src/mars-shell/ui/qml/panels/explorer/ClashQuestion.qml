@@ -5,40 +5,36 @@ WindowDialog {
     id: question
 
     required property string window
+    required property ExplorerApp app
     required property FileBrowser browser
     property bool comparing: false
     property string notice: ""
 
-    readonly property Topic jobs: Topic { name: "fileops.jobs" }
-    readonly property list<var> mine: jobs.list.filter(row => row.window === question.window && row.phase === "asking"
-                                                              && row.ask?.kind === "clashes")
+    readonly property list<var> mine: question.app.jobs.askingIn(question.window)
     readonly property var asking: mine.length > 0 ? mine[mine.length - 1] : null
     readonly property string job: asking ? asking.id : ""
     readonly property int count: asking ? asking.ask.count : 0
     readonly property bool onlyNames: compare.rows.length > 0 && compare.clashing.length === 0
 
-    function nameOf(path: var): string { return path ? Format.baseName(path) || path : "" }
-    function items(n: int): string { return n === 1 ? "1 item" : `${n} items` }
     function heading(): string {
         if (!asking)
             return ""
         if (onlyNames)
             return asking.ask.msg
-        const into = nameOf(asking.into)
+        const into = Format.nameIn(asking.into)
         return count === 1 ? `An item already exists in “${into}”` : `${count} items already exist in “${into}”`
     }
     function doing(): string {
         if (!asking)
             return ""
-        const verb = ({ copy: "Copying", move: "Moving", link: "Linking", restore: "Putting back" })[asking.kind] ?? "Copying"
-        const from = asking.from ? ` from “${nameOf(asking.from)}”` : ""
-        return `${verb} ${items(asking.source_count)}${from}`
+        const from = asking.from ? ` from “${Format.nameIn(asking.from)}”` : ""
+        return `${Format.jobVerb(asking.kind)} ${Format.count(asking.source_count, "item", "items")}${from}`
     }
     function answer(args: var): void {
         notice = ""
         Core.call("fileops.answer", Object.assign({ job: job }, args), (ok, reply) => {
             if (!ok)
-                question.notice = reply.msg ?? reply.code ?? ""
+                question.notice = Format.failure(reply)
         })
     }
     function cancelJob(): void {

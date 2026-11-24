@@ -23,19 +23,19 @@ Column {
     }
 
     Repeater {
-        model: [["Devices", drives.devices], ["Network", drives.shares]]
+        model: [{ heading: "Devices", drives: drives.devices }, { heading: "Network", drives: drives.shares }]
         Column {
             id: group
             required property var modelData
             width: drives.width
-            visible: modelData[1].length > 0
+            visible: modelData.drives.length > 0
 
             Header {
                 inset: Tokens.small
-                text: group.modelData[0]
+                text: group.modelData.heading
             }
             Repeater {
-                model: group.modelData[1]
+                model: group.modelData.drives
                 ListRow {
                     id: driveRow
                     required property var modelData

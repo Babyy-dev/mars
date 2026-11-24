@@ -6,12 +6,6 @@ SettingsRow {
 
     required property var job
 
-    readonly property var verbs: ({
-        copy: "Copying", move: "Moving", duplicate: "Duplicating", link: "Linking",
-        trash: "Moving to Trash", delete: "Deleting", undo: "Undoing", restore: "Putting back",
-        purge: "Deleting", empty: "Emptying the Trash", permissions: "Changing permissions",
-        archive_edit: "Updating"
-    })
     readonly property var glyphs: ({
         move: Tokens.glyphMoveFile, restore: Tokens.glyphMoveFile, link: Tokens.glyphLink,
         trash: Tokens.glyphDelete, delete: Tokens.glyphDelete, purge: Tokens.glyphDelete, empty: Tokens.glyphDelete
@@ -22,7 +16,6 @@ SettingsRow {
         flushing: "Finishing writing to the drive"
     })
 
-    function nameOf(path: var): string { return path ? Format.baseName(path) || path : "" }
     function amount(): string {
         if (job.bytes_total)
             return Format.bytesOf(job.bytes_done, job.bytes_total)
@@ -36,17 +29,17 @@ SettingsRow {
         return [amount(), waiting !== "" ? waiting : left].filter(part => part !== "").join(" · ")
     }
     function route(): string {
-        const verb = verbs[job.kind] ?? "Copying"
+        const verb = Format.jobVerb(job.kind)
         if (job.kind === "archive_edit")
-            return `${verb} “${nameOf(job.into)}”`
-        const from = job.from ? ` from “${nameOf(job.from)}”` : ""
-        const into = job.into && job.kind !== "trash" ? ` to “${nameOf(job.into)}”` : ""
+            return `${verb} “${Format.nameIn(job.into)}”`
+        const from = job.from ? ` from “${Format.nameIn(job.from)}”` : ""
+        const into = job.into && job.kind !== "trash" ? ` to “${Format.nameIn(job.into)}”` : ""
         return verb + from + into
     }
 
     size: "tall"
     lead: glyphs[job.kind] ?? Tokens.glyphCopy
-    title: job.source_count === 1 ? nameOf(job.sources[0]) : job.source_count === 0 ? nameOf(job.into) : `${job.source_count} items`
+    title: job.source_count === 1 ? Format.nameIn(job.sources[0]) : job.source_count === 0 ? Format.nameIn(job.into) : Format.count(job.source_count, "item", "items")
     sub: route()
     below: progress
     trail: cancel

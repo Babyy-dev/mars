@@ -6,19 +6,19 @@ AppWindow {
 
     required property int key
     required property ExplorerApp app
-    readonly property string token: `files-${key}`
+    readonly property string token: app.tokenOf(key)
     readonly property string askedFolder: app.asked[key]?.folder ?? ""
     readonly property var crumbs: fileBrowser.placeState.crumbs ?? []
     readonly property var drives: drivesTopic.list
     property Item dropOver: null
     property string dropAction: ""
+    readonly property bool keysTaken: confirmDialog.isOpen || clashQuestion.isOpen || passwordQuestion.isOpen || fileBrowser.menu.open
 
     function status(): string {
         const count = fileBrowser.fileCount
-        const items = count === 1 ? "1 item" : `${count} items`
         const chosen = fileBrowser.chosenFiles
         const size = chosen.reduce((sum, row) => sum + (row.size ?? 0), 0)
-        const base = chosen.length > 0 ? `${chosen.length} of ${count} selected${size > 0 ? ", " + Format.bytes(size) : ""}` : items
+        const base = chosen.length > 0 ? `${chosen.length} of ${count} selected${size > 0 ? ", " + Format.bytes(size) : ""}` : Format.count(count, "item", "items")
         const drive = drops.driveOf(fileBrowser.folder)
         const free = drive !== "" ? explorerWindow.drives.find(row => row.path === drive)?.free ?? null : null
         return free !== null && !fileBrowser.elsewhere ? `${base} · ${Format.bytes(free)} free` : base
@@ -34,24 +34,25 @@ AppWindow {
     implicitWidth: Tokens.explorerWidth
     implicitHeight: Tokens.explorerHeight
     shown: true
-    onClosed: Qt.callLater(explorerWindow.app.closed, key)
+    onClosed: explorerWindow.app.closed(key)
     Component.onCompleted: {
         if (askedFolder === "trash:")
             fileBrowser.goElsewhere(trashPlace.place)
     }
 
     Topic { id: drivesTopic; name: "drives.list/all" }
-    Topic { id: summaryTopic; name: "fileops.summary" }
     JobDetails {
         id: jobDetails
         menu: fileBrowser.menu
-        destinations: fileBrowser.arrivals
+        jobs: explorerWindow.app.jobs
     }
     FileDrops {
         id: drops
+        browser: fileBrowser
         drives: explorerWindow.drives
+        trashes: trashPlace.trashes
         packedIn: fileBrowser.archiveWritable ? fileBrowser.archive.path : ""
-        onFailed: message => fileBrowser.notice = message
+        onTrashStarted: job => undoing.follow(job)
     }
     ExplorerMenu {
         id: choices
@@ -59,6 +60,7 @@ AppWindow {
         app: explorerWindow.app
         window: explorerWindow.token
         confirm: confirmDialog
+        onTrashStarted: job => undoing.follow(job)
     }
 
     ExplorerUndo {
@@ -83,11 +85,11 @@ AppWindow {
         chosen: explorerWindow.app.asked[explorerWindow.key]?.chosen ?? []
         menuChoices: file => choices.choicesFor(file)
         moreChoices: () => choices.moreChoices()
-        arrivals: summaryTopic.data.destinations ?? []
+        arrivals: explorerWindow.app.jobs.destinations
         side.skipped: ["devices"]
         side.tail: [
             ExplorerDrives {
-                width: fileBrowser.side.width - 2 * Tokens.pad
+                width: fileBrowser.side.rowWidth
                 browser: fileBrowser
                 rows: explorerWindow.drives
             }
@@ -100,7 +102,6 @@ AppWindow {
         }
         onFolderChanged: went()
         Component.onCompleted: went()
-        onAskedToDelete: choices.askToPurge(chosenFiles)
         onActivated: path => choices.open(chosenFiles.length > 0 ? chosenFiles : [rowAt(rows.indexOf(rowId(path)))])
         onProgressAsked: (from, job, place) => jobDetails.show(from, job, place)
         onDropHovered: (into, drag, over) => explorerWindow.hovered(into, drag, over)
@@ -156,12 +157,16 @@ AppWindow {
     ConfirmDialog { id: confirmDialog }
 
     ClashQuestion {
+        id: clashQuestion
         window: explorerWindow.token
+        app: explorerWindow.app
         browser: fileBrowser
     }
 
     PasswordQuestion {
+        id: passwordQuestion
         window: explorerWindow.token
+        app: explorerWindow.app
         browser: fileBrowser
     }
 
@@ -172,11 +177,12 @@ AppWindow {
         word: explorerWindow.dropAction === "copy" ? "Copy" : explorerWindow.dropAction === "trash" ? "Move to Trash" : "Move"
     }
 
-    Shortcut { sequence: "Ctrl+P"; onActivated: choices.previewOn = !choices.previewOn }
-    Shortcut { sequences: ["Alt+Return", "Alt+Enter"]; onActivated: choices.openProperties(fileBrowser.chosen) }
-    Shortcut { sequences: [StandardKey.Copy]; onActivated: choices.copy(fileBrowser.chosen) }
-    Shortcut { sequences: [StandardKey.Cut]; onActivated: choices.cut(fileBrowser.chosen) }
-    Shortcut { sequences: [StandardKey.Paste]; onActivated: choices.paste(fileBrowser.canChange ? fileBrowser.folder : "") }
-    Shortcut { sequences: [StandardKey.Undo]; onActivated: undoing.undo() }
-    Shortcut { sequences: [StandardKey.Delete]; onActivated: choices.trash(fileBrowser.chosen) }
+    Shortcut { sequence: "Ctrl+P"; enabled: !explorerWindow.keysTaken && !fileBrowser.inColumns; onActivated: choices.previewOn = !choices.previewOn }
+    Shortcut { sequences: ["Alt+Return", "Alt+Enter"]; enabled: !explorerWindow.keysTaken; onActivated: choices.openProperties(fileBrowser.chosen) }
+    Shortcut { sequence: "Ctrl+C"; enabled: !explorerWindow.keysTaken; onActivated: choices.copy(fileBrowser.chosen) }
+    Shortcut { sequence: "Ctrl+X"; enabled: !explorerWindow.keysTaken; onActivated: choices.cut(fileBrowser.chosen) }
+    Shortcut { sequence: "Ctrl+V"; enabled: !explorerWindow.keysTaken; onActivated: choices.paste(fileBrowser.canChange ? fileBrowser.folder : "") }
+    Shortcut { sequence: "Ctrl+Z"; enabled: !explorerWindow.keysTaken; onActivated: undoing.undo() }
+    Shortcut { sequence: "Del"; enabled: !explorerWindow.keysTaken; onActivated: choices.trash(fileBrowser.chosen) }
+    Shortcut { sequence: "Shift+Del"; enabled: !explorerWindow.keysTaken; onActivated: choices.askToDeleteForever(fileBrowser.chosenFiles) }
 }

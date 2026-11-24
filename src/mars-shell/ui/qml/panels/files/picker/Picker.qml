@@ -9,6 +9,7 @@ AppWindow {
     readonly property bool isOpen: shown
     readonly property string mode: request.mode ?? "open"
     readonly property bool saving: mode === "save"
+    readonly property bool savingMany: mode === "save_many"
     readonly property bool choosingFolder: mode === "folder" || mode === "save_many"
     property bool grown: true
     property bool folding: false
@@ -22,12 +23,16 @@ AppWindow {
     readonly property bool answered: prompts.ready && request.id !== undefined && !prompts.list.some(row => row.id === picker.request.id)
     readonly property string acceptWord: request.accept ?? ""
     readonly property list<string> choice: chosenPaths()
+    readonly property string savedTo: saving ? `${choice[0] ?? ""}\n${saveBox?.name ?? ""}` : savingMany ? choice[0] ?? "" : ""
+    readonly property bool filesPickable: fileBrowser.pickable && !fileBrowser.chosenFiles.some(row => fileBrowser.opensAsFolder(row))
+    readonly property var folderToOpen: !saving && !choosingFolder && fileBrowser.chosen.length === 1 && fileBrowser.chosenFiles.length === 1
+                                        && fileBrowser.opensAsFolder(fileBrowser.chosenFiles[0]) ? fileBrowser.chosenFiles[0] : null
     readonly property bool acceptable: saving ? (saveBox?.savable ?? false)
                                      : choosingFolder ? choice.length === 1 && choice[0] !== "" && (fileBrowser.chosen.length === 0 || fileBrowser.pickable)
-                                     : fileBrowser.pickable
+                                     : filesPickable || folderToOpen !== null
     readonly property string acceptText: {
         if (saving)
-            return saveBox?.replaces ? "Replace" : acceptWord
+            return acceptWord
         if (choosingFolder)
             return choice[0] ? `${acceptWord} “${Format.baseName(choice[0])}”` : acceptWord
         return fileBrowser.chosen.length > 1 ? `${acceptWord} ${fileBrowser.chosen.length} files` : acceptWord
@@ -45,16 +50,12 @@ AppWindow {
         gone()
     }
     onAnsweredChanged: if (answered && shown) close()
+    onSavedToChanged: pickerFooter.confirm.withdraw()
     onActiveChanged: {
         if (!active || titled)
             return
         titled = true
         title = request.title || mappedTitle
-    }
-
-    FocusAway {
-        watching: picker.shown
-        onLeft: picker.cancel()
     }
 
     function open(a: var): void {
@@ -79,7 +80,7 @@ AppWindow {
     }
     function chosenPaths(): list<string> {
         if (saving)
-            return saveBox ? [saveBox.path] : []
+            return saveBox ? [saveBox.folder] : []
         if (!choosingFolder)
             return fileBrowser.chosen
         const rows = fileBrowser.chosenFiles
@@ -92,33 +93,66 @@ AppWindow {
             ending.folder = folder
         return ending
     }
-    function answer(paths: list<string>): void {
+    function answerWith(paths: list<string>): var {
         const reply = Object.assign(endedIn(), { paths: paths })
         if (filters.length > 0)
             reply.filter = filterIndex
+        return reply
+    }
+    function answer(paths: list<string>): void { fileBrowser.run("prompt.answer", answerWith(paths), null) }
+    function save(paths: list<string>, replace: bool): void {
+        const target = savedTo
+        const reply = Object.assign(answerWith(paths), { replace: replace })
         if (saving)
-            Core.call("prompt.answer", reply, (ok, refusal) => {
-                if (!ok && picker.saveBox)
-                    picker.saveBox.refusal = refusal.msg ?? refusal.code ?? ""
-            })
+            reply.name = saveBox.name
+        Core.call("prompt.answer", reply, (ok, refusal) => {
+            if (ok || picker.savedTo !== target)
+                return
+            if (refusal.code === "exists")
+                picker.askReplace(paths, refusal.detail.names)
+            else
+                picker.showRefusal(refusal.msg ?? refusal.code ?? "")
+        })
+    }
+    function showRefusal(words: string): void {
+        if (saveBox)
+            saveBox.refusal = words
         else
-            fileBrowser.run("prompt.answer", reply, null)
+            fileBrowser.notice = words
+    }
+    function saveOrAsk(): void {
+        if (saveBox.replaces)
+            askReplace(choice, [saveBox.name])
+        else
+            save(choice, false)
+    }
+    function askReplace(paths: list<string>, names: list<string>): void {
+        const folder = paths[0]
+        const named = names.length > 1 ? `“${names[0]}” and ${names.length - 1} more already exist` : `“${names[0]}” already exists`
+        pickerFooter.confirm.ask(`${named} in ${fileBrowser.placeName(folder)}. Replace ${names.length > 1 ? "them" : "it"}?`, "Replace",
+                                 () => picker.save(paths, true), () => picker.saving ? picker.saveBox?.focusName() : fileBrowser.focusList())
     }
     function accept(): void {
-        if (acceptable)
+        if (saving)
+            saveBox?.submit()
+        else if (folderToOpen)
+            fileBrowser.goTo(folderToOpen.path)
+        else if (acceptable && savingMany)
+            save(choice, false)
+        else if (acceptable)
             answer(choice)
     }
     function cancel(): void { Core.call("prompt.cancel", endedIn(), Core.logged("picker: cancel")) }
     function stepBack(): void {
         if (pickerFooter.confirming)
-            pickerFooter.deleting = []
+            pickerFooter.confirm.answer(false)
         else
             cancel()
     }
     function chooseActivated(path: string): void {
         if (saving)
             return
-        answer(fileBrowser.multiple && fileBrowser.pickable && fileBrowser.chosen.indexOf(path) >= 0 ? fileBrowser.chosen : [path])
+        answer(fileBrowser.multiple && filesPickable && fileBrowser.chosen.indexOf(path) >= 0 ? fileBrowser.chosen : [path])
     }
     function takeDrop(drop: var): void {
         if (drop.source?.browser === fileBrowser)
@@ -170,7 +204,7 @@ AppWindow {
                     browser: fileBrowser
                     grown: picker.grown
                     onGrownWanted: wanted => picker.fold(wanted)
-                    onSubmitted: picker.accept()
+                    onSubmitted: picker.saveOrAsk()
                     Component.onCompleted: focusName()
                 }
             }
@@ -197,6 +231,7 @@ AppWindow {
                     onActivated: path => picker.chooseActivated(path)
                     onTrashed: (undo, count) => toast.show(undo, count)
                     onAskedToDelete: paths => pickerFooter.askDelete(paths)
+                    onTrashRefused: paths => forever.trash(paths)
                 }
                 TrashToast {
                     id: toast
@@ -207,6 +242,12 @@ AppWindow {
                 }
             }
 
+            ForeverOffer {
+                id: forever
+                browser: fileBrowser
+                window: `picker-${picker.request.id}`
+                onOffered: (token, question) => pickerFooter.askForever(token, question)
+            }
             PickerFooter {
                 id: pickerFooter
                 browser: fileBrowser
@@ -218,6 +259,7 @@ AppWindow {
                 x: (content.width - width) / 2
                 y: card.shownHeight - 2 * card.hairline - height
                 onAccepted: picker.accept()
+                onForeverConfirmed: token => forever.deleteForever(token)
                 onCancelled: picker.cancel()
                 onFilterChosen: index => picker.filterIndex = index
             }

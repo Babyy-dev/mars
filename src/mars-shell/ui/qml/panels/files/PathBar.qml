@@ -203,8 +203,9 @@ Item {
             if (event.key === Qt.Key_Down) {
                 bar.browser.step(1, Qt.NoModifier)
                 event.accepted = true
-            } else if (event.key === Qt.Key_Escape && text === "" && bar.compact) {
-                bar.searchOpen = false
+            } else if (event.key === Qt.Key_Escape) {
+                bar.browser.clearSearch()
+                bar.browser.focusList()
                 event.accepted = true
             }
         }

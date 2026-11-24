@@ -8,6 +8,15 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   sent 150 ms after the last key; nothing is followed while the browser isn't made, so a
   closed picker costs core nothing.
 - Row ids: a folder's rows are keyed by name, Recents and search rows by path (`rowId`).
+  Ids and paths are opaque strings (a name that isn't UTF-8 comes as NUL + `%XX` bytes, core
+  INTERFACE "Paths"): pass them back as they came, show `name`, never join a name onto a folder.
+  `Shell.fileUrl`/`Shell.localPath` turn them into and out of `file://` URLs byte for byte (also
+  `DropZone`). Compare paths with `Shell.parentPath`/`Shell.pathWithin` (bytes, never string
+  slices or `startsWith`), show them with `Shell.shownPath` (`Format.baseName` does). A save
+  answer sends the folder in `paths` and the typed name as `name`; core joins them. PathJump
+  puts the shown form in its field; Tab remembers the pick's exact path and resolves what follows
+  its shown form `under` it, so a pick is never re-read from text. `files.resolve` maps a typed
+  U+FFFD name to the one entry it stands for and picks nothing when two share it.
   Recents and search may end with a status row `{id: ""}` (`partial`: a drive was too slow;
   `capped`: the walk stopped early). `fileCount` leaves it out; it is never chosen, drawn or
   walked by the keys, and `endNote` words it under the view.
@@ -20,8 +29,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   is full: one shared width (`FileBrowser.columnWidth`, per picker session) unless its
   `ColumnGrip` gave it its own; Alt-drag sets the shared width, a double-click fits the longest
   name through `ColumnFit` (C++, measures only then). The strip and the preview after the
-  deepest column scroll sideways in one Flickable whose contentX follows `GLIDE`: a new
-  column or preview scrolls the end into view, otherwise only a hidden focused column moves it.
+  deepest column scroll sideways in one Flickable: a new column or preview scrolls the end into
+  view, otherwise only a hidden focused column moves it. It glides (`GLIDE`) only while the
+  folder a click in a column opened is shown (`clickedInto`, cleared by a key or by any move
+  to another folder); keys, other navigation and a window resize jump.
 - One click picks in columns: a folder opens as the next column with focus held in the
   clicked column (`held`), a file goes to its column and is chosen. Up/Down move in the
   focused column (opening folders as they pass), Right enters the newest column, Left goes
@@ -82,8 +93,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - Main opens the slot with the first `files.pick` row of `prompts` whenever the slot holds no
   picker; the slot lets go at once (`releaseMs: 0`), so a queued pick gets a new window at its
   own size, never the last one's remembered size. The picker closes when its row is gone
-  (answered, cancelled, or the portal's `pick_cancel`); a window closed any other way cancels, and so does focus moving to a window that isn't the shell's
-  (another window clicked, a workspace switched: `FocusAway`).
+  (answered, cancelled, or the portal's `pick_cancel` when the asking app goes away); a window
+  closed any other way cancels. Focus moving to another window never cancels: the picker waits
+  for Cancel, Escape or the accept button (focus follows the pointer here, and a drag from
+  another window starts by focusing it).
   Every answer and cancel carries the folder it ended in and the browser's size, which core
   remembers per app. A refused save shows in the save box's note line; other refusals in the
   browser's error line.
@@ -100,7 +113,33 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   field sits above everything that changes, so it never moves; the Folder row is the box's last
   line, so fading it out moves nothing.
 - One footer for every mode, at the drawn card's bottom edge: in save mode it rides the card's
-  springs. The Shift+Delete confirm replaces its buttons; Escape takes it back first.
+  springs. Its questions (Shift+Delete's delete for good, save's replace) go through its
+  `InlineConfirm` (`footer.confirm.ask`), which swaps in for its buttons; Escape answers Cancel
+  first, and the footer grows when the question wraps.
+- Saving over an existing name always asks “NAME” already exists in FOLDER. Replace it?, with
+  Cancel the default (back to the name field, stem selected); only Replace sends `replace:
+  true`, and core refuses an existing path without it (`exists`, which also asks). The save
+  box submits only on a `check_name` answer for the current name and folder (`checkCurrent`;
+  Enter or an activated file before it arrives waits for it), and a new save target
+  (`savedTo`: save's path, save_many's folder) withdraws the question.
+- save_many asks the same way, from core's `exists` and its `detail.names`: “a.png” already
+  exists in Pictures. Replace it? for one, “a.png” and N more already exist in Pictures.
+  Replace them? for several; Cancel goes back to the list. Folder names come from
+  `FileBrowser.placeName` (the place's name, else the base name). Activating a file (Enter, double-click, the menu's Replace) fills the name and
+  submits, so it asks too.
+- Open mode: with one folder chosen the accept button enters it, as Enter and double-click
+  do; a choice that mixes folders and files can't be accepted.
+- Escape in the search field clears the search and hands the keyboard to the list; Escape from
+  the list cancels.
+- Delete on a place with no Trash (network, FUSE, virtual): `files.trash` answers
+  `no_trash_here` with `detail.refused` (indices into the sent paths); `FileBrowser.trashPaths`
+  emits `trashRefused` with those paths and trashes the rest (only while that shrinks the
+  set). The picker's `ForeverOffer` (window `picker-ID`) sends the refused paths to
+  `fileops.trash`, and when that job ends with a `forever` token the same footer confirm
+  asks its question (`footer.confirm.ask`); Delete spends the token (`fileops.undo`), never
+  paths. `ForeverOffer` is the one follower and wording for the explorer too. Any other
+  refusal (`no_trash`: already in the Trash, holds the Trash, read-only drive) is a plain
+  notice, never a deletion offer. The ui never guesses mount kinds; core's answer drives it.
 
 ## Zoom
 
