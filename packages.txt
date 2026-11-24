@@ -44,9 +44,10 @@ stow python jq
 # completion menus, zoxide behind cd, eza behind ls, bat behind cat, keychain for the ssh
 # key, tmux for the plugin of that name
 zsh fzf zoxide eza bat keychain tmux
-# game mode (mars-game, Settings > Game mode): gamescope scales a game up from a smaller
-# picture, mangohud is the frame rate overlay; both only run for a game that asks
-gamescope mangohud
+# game mode (mars-game, Settings > Game mode): mangohud is the frame rate overlay, GE-Proton
+# (Steam's default Proton once "Use for every game" is on) scales a game up with FSR
+mangohud
+aur: proton-ge-custom-bin
 # fonts (GeistMono Nerd Font: terminal, VS Code, glyphs; Geist: panel text, AUR only;
 #  ttf-nerd-fonts-symbols(-mono): the icon fallback for whichever coding font is chosen;
 #  the Claude panel's working mark is drawn in the fonts monospace resolves to for it,
@@ -118,8 +119,11 @@ poppler
 # dunst: mars-shell is the notification daemon, and an installed dunst gets D-Bus-started
 # in its place while it restarts. wofi: the launcher replaced it. hyprsunset: mars-nightlight
 # (src/mars-nightlight) replaced it. ferdium-bin: the Inbox (src/mars-inbox, SUPER+C) replaced it.
-# nautilus: mars-shell's file explorer (SUPER+F) and file picker replaced it.
-gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus
+# nautilus: mars-shell's file explorer (SUPER+F) and file picker replaced it. nwg-displays:
+# Settings > Arrangement replaced it. nwg-look: Settings (theme, fonts) and mars-theme did.
+# gamescope: GE-Proton's FSR upscales games instead (a game in a nested gamescope never goes
+# straight to the display).
+gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-displays nwg-look gamescope
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)

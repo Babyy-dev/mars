@@ -1,6 +1,8 @@
 use serde_json::Value;
 use serde_json::json;
 
+use super::processes;
+use super::steam_play;
 use crate::mailbox::CmdError;
 use crate::modules::theme::settings_file::Entry;
 use crate::modules::theme::settings_file::GameModeSetting;
@@ -23,7 +25,6 @@ const SWITCHES: [&str; 6] = [
 ];
 const RENDER_SCALES: [f64; 3] = [0.5, 0.67, 0.77];
 const SCALE_TOLERANCE: f64 = 0.001;
-const UPSCALER: &str = "gamescope";
 const OVERLAY_PROGRAM: &str = "mangohud";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,7 +37,7 @@ impl Installed {
     #[must_use]
     pub(super) fn on_this_machine() -> Installed {
         Installed {
-            upscaler: util::which(UPSCALER).is_some(),
+            upscaler: steam_play::ge_proton(&processes::sysroot()).is_some(),
             overlay: util::which(OVERLAY_PROGRAM).is_some(),
         }
     }

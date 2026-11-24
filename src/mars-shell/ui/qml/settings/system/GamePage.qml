@@ -9,7 +9,9 @@ SettingsPage {
     readonly property bool overlayInstalled: !!gameTopic.data.overlay_installed
     readonly property bool upscaleOn: !!choices.upscale
     readonly property var steam: gameTopic.data.steam ?? null
-    readonly property bool everyGameUsesIt: !!steam && steam.games > 0 && steam.with_mars_game === steam.games
+    readonly property bool everyGameWrapped: !!steam && steam.games > 0 && steam.with_mars_game === steam.games
+    readonly property bool everyGameUsesIt: everyGameWrapped && steam.ge_by_default !== false
+    readonly property var fsrRatios: ({ "0.5": 2, "0.67": 1.5, "0.77": 1.3 })
 
     function set(change: var, then: var): void {
         run("gamemode.set", change, then)
@@ -18,10 +20,18 @@ SettingsPage {
     function setEveryGame(on: bool, settled: var): void {
         run("gamemode.launch_options", { on: on }, settled)
     }
+    function upscaledSize(): string {
+        const ratio = fsrRatios[String(choices.render_scale ?? 0.67)] ?? 1.5
+        const pixels = Shell.devicePixelRatio(page)
+        return `${Math.round(Screen.width * pixels / ratio)}×${Math.round(Screen.height * pixels / ratio)}`
+    }
+
     function steamCount(): string {
         if (!steam || steam.games === 0)
             return "No games installed"
-        if (steam.with_mars_game === steam.games)
+        if (everyGameWrapped && steam.ge_by_default === false)
+            return "GE-Proton isn't Steam's default yet"
+        if (everyGameWrapped)
             return `All ${steam.games} games use it`
         if (steam.with_mars_game === 0)
             return "Steam closes and reopens to change this"
@@ -109,8 +119,8 @@ SettingsPage {
                     onToggled: on => {
                         everyGameRow.asking = true
                         confirmDialog.ask(on ? "Use mars-game for every game?" : "Stop using mars-game?",
-                                          (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it. Options a game already has are kept."
-                                              : "mars-game %command% comes out of every game's launch options. The rest of each game's options are kept.")
+                                          (on ? "Every installed game gets mars-game %command% in its launch options, so Upscale and the overlay reach it, and Windows games run on GE-Proton unless a game's Properties pick another Proton. Options a game already has are kept."
+                                              : "mars-game %command% comes out of every game's launch options, and Steam's own Proton is the default again. The rest of each game's options are kept.")
                                           + " Steam closes while this happens and opens again afterwards.",
                                           "Close Steam and continue", () => {
                             everyGameRow.asking = false
@@ -130,12 +140,13 @@ SettingsPage {
         ChoiceSwitch {
             key: "upscale"
             title: "Upscale"
-            sub: page.upscalerInstalled ? "The game draws fewer pixels and is scaled up to the screen: more frames, a softer picture." : "gamescope isn't installed"
+            sub: page.upscalerInstalled ? "Windows games on GE-Proton draw fewer pixels and are scaled up to the screen: more frames, a softer picture." : "GE-Proton isn't installed"
             enabled: page.upscalerInstalled
         }
         SettingsRow {
             nested: true
             title: "Render scale"
+            sub: `In the game, choose Fullscreen and ${page.upscaledSize()}`
             visible: page.upscaleOn && page.upscalerInstalled
             trail: Component {
                 PillRow {

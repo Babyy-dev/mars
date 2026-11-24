@@ -7,7 +7,7 @@ hl.window_rule({ match = { class = ".*" }, opacity = "0.95 0.87" })
 -- Games: fully opaque, so their frames go to the screen untouched (render:direct_scanout in
 -- looknfeel.lua) instead of being blended with what is behind. Tagged as games, so variable
 -- refresh (vrr = 3) switches on: XWayland games can't say what they are themselves.
-hl.window_rule({ match = { class = "^(gamescope|steam_app_.*)$" }, opacity = "1 1 1", content = "game" })
+hl.window_rule({ match = { class = "^steam_app_.*$" }, opacity = "1 1 1", content = "game" })
 
 -- Fix some dragging issues with XWayland
 hl.window_rule({

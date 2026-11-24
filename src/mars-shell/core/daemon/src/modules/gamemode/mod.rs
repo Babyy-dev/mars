@@ -1,11 +1,13 @@
 mod choices;
 mod focus;
+mod key_values;
 mod launch_option_files;
 mod launch_options;
 mod local_config;
 mod playing;
 mod processes;
 mod steam_games;
+mod steam_play;
 
 use std::time::Duration;
 

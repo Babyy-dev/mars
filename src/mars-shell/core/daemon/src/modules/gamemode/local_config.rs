@@ -1,166 +1,22 @@
-use std::ops::Range;
-use std::vec::IntoIter;
-
+use super::key_values;
+use super::key_values::Block;
+use super::key_values::Edit;
+use super::key_values::tabs;
 use super::launch_options::Wrapper;
 
 const APPS_PATH: [&str; 5] = ["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"];
 const LAUNCH_OPTIONS: &str = "LaunchOptions";
-
-enum Token {
-    Text(Range<usize>),
-    Open,
-    Close(usize),
-}
-
-enum Value {
-    Text(Range<usize>),
-    Block(Block),
-}
-
-struct Pair {
-    key: Range<usize>,
-    value: Value,
-}
-
-struct Block {
-    pairs: Vec<Pair>,
-    close: usize,
-    depth: usize,
-}
-
-struct Edit {
-    replaced: Range<usize>,
-    with: String,
-}
 
 pub(super) struct LocalConfig {
     text: String,
     apps: Option<Block>,
 }
 
-fn tokens(text: &str) -> Option<Vec<Token>> {
-    let bytes = text.as_bytes();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        match byte {
-            b'{' => found.push(Token::Open),
-            b'}' => found.push(Token::Close(at)),
-            b'"' => {
-                let start = at + 1;
-                at = start;
-                loop {
-                    match *bytes.get(at)? {
-                        b'"' => break,
-                        b'\\' => at += 2,
-                        _ => at += 1,
-                    }
-                }
-                found.push(Token::Text(start..at));
-            }
-            _ => {}
-        }
-        at += 1;
-    }
-    Some(found)
-}
-
-fn block(tokens: &mut IntoIter<Token>, depth: usize, text_end: usize) -> Option<Block> {
-    let mut pairs = Vec::new();
-    loop {
-        let key = match tokens.next() {
-            None if depth == 0 => {
-                return Some(Block {
-                    pairs,
-                    close: text_end,
-                    depth,
-                });
-            }
-            Some(Token::Close(close)) if depth > 0 => {
-                return Some(Block {
-                    pairs,
-                    close,
-                    depth,
-                });
-            }
-            Some(Token::Text(key)) => key,
-            None | Some(Token::Open | Token::Close(_)) => return None,
-        };
-        let value = match tokens.next()? {
-            Token::Text(value) => Value::Text(value),
-            Token::Open => Value::Block(block(tokens, depth + 1, text_end)?),
-            Token::Close(_) => return None,
-        };
-        pairs.push(Pair { key, value });
-    }
-}
-
-fn tabs(depth: usize) -> String {
-    "\t".repeat(depth)
-}
-
-impl Block {
-    fn named<'block>(
-        &'block self,
-        text: &'block str,
-        name: &'block str,
-    ) -> impl Iterator<Item = &'block Value> {
-        self.pairs
-            .iter()
-            .filter(move |pair| text[pair.key.clone()].eq_ignore_ascii_case(name))
-            .map(|pair| &pair.value)
-    }
-
-    fn blocks_named<'block>(
-        &'block self,
-        text: &'block str,
-        name: &'block str,
-    ) -> impl Iterator<Item = &'block Block> {
-        self.named(text, name).filter_map(|value| match value {
-            Value::Block(block) => Some(block),
-            Value::Text(_) => None,
-        })
-    }
-
-    fn texts_named<'block>(
-        &'block self,
-        text: &'block str,
-        name: &'block str,
-    ) -> impl Iterator<Item = Range<usize>> + 'block {
-        self.named(text, name).filter_map(|value| match value {
-            Value::Text(range) => Some(range.clone()),
-            Value::Block(_) => None,
-        })
-    }
-
-    fn line_start_of_close(&self, text: &str) -> usize {
-        text[..self.close]
-            .rfind('\n')
-            .map_or(0, |newline| newline + 1)
-    }
-
-    fn into_apps(self, text: &str) -> Option<Block> {
-        let mut found = self;
-        for name in APPS_PATH {
-            let at = found.pairs.iter().position(|pair| {
-                matches!(pair.value, Value::Block(_))
-                    && text[pair.key.clone()].eq_ignore_ascii_case(name)
-            })?;
-            let Value::Block(inner) = found.pairs.swap_remove(at).value else {
-                return None;
-            };
-            found = inner;
-        }
-        Some(found)
-    }
-}
-
 impl LocalConfig {
     #[must_use]
     pub(super) fn parse(text: String) -> Option<LocalConfig> {
-        let mut tokens = tokens(&text)?.into_iter();
-        let root = block(&mut tokens, 0, text.len())?;
-        let apps = root.into_apps(&text);
+        let root = key_values::parse(&text)?;
+        let apps = root.into_path(&text, &APPS_PATH);
         Some(LocalConfig { text, apps })
     }
 
@@ -207,7 +63,7 @@ impl LocalConfig {
                 with: new_apps.concat(),
             });
         }
-        edited(&self.text, edits)
+        key_values::edited(&self.text, edits)
     }
 
     fn app_edit(&self, app: &Block, wrapper: Wrapper) -> Option<Edit> {
@@ -228,19 +84,6 @@ impl LocalConfig {
             with: format!("{}\"{LAUNCH_OPTIONS}\"\t\t\"{fresh}\"\n", tabs(app.depth)),
         })
     }
-}
-
-fn edited(text: &str, mut edits: Vec<Edit>) -> String {
-    edits.sort_by_key(|edit| edit.replaced.start);
-    let mut result = String::with_capacity(text.len());
-    let mut copied_to = 0;
-    for edit in edits {
-        result.push_str(&text[copied_to..edit.replaced.start]);
-        result.push_str(&edit.with);
-        copied_to = edit.replaced.end;
-    }
-    result.push_str(&text[copied_to..]);
-    result
 }
 
 #[cfg(test)]

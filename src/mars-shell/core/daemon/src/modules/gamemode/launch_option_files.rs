@@ -6,16 +6,19 @@ use std::path::PathBuf;
 use super::launch_options;
 use super::launch_options::Wrapper;
 use super::local_config::LocalConfig;
+use super::steam_play::SteamPlay;
 use crate::mailbox::CmdError;
 use crate::util::steam::installed;
 
 const BACKUP_EXTENSION: &str = "vdf.mars-backup";
 const WRITING_EXTENSION: &str = "vdf.mars-writing";
+const STEAM_PLAY_FILE: &str = "config/config.vdf";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Counted {
     pub games: usize,
     pub with_mars_game: usize,
+    pub ge_by_default: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,9 +41,9 @@ fn files(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn read(file: &Path) -> Result<LocalConfig, CmdError> {
+fn read<Config>(file: &Path, parse: fn(String) -> Option<Config>) -> Result<Config, CmdError> {
     let text = fs::read_to_string(file).map_err(|error| failed("reading", file, &error))?;
-    LocalConfig::parse(text).ok_or_else(|| {
+    parse(text).ok_or_else(|| {
         CmdError::new(
             "failed",
             format!("{} isn't a KeyValues file", file.display()),
@@ -48,19 +51,24 @@ fn read(file: &Path) -> Result<LocalConfig, CmdError> {
     })
 }
 
+fn steam_play(root: &Path) -> Option<Result<SteamPlay, CmdError>> {
+    let file = root.join(STEAM_PLAY_FILE);
+    file.is_file().then(|| read(&file, SteamPlay::parse))
+}
+
 fn failed(doing: &str, file: &Path, error: &io::Error) -> CmdError {
     CmdError::new("failed", format!("{doing} {}: {error}", file.display()))
 }
 
 #[must_use]
-pub(super) fn counted(root: &Path) -> Option<Counted> {
+pub(super) fn counted(root: &Path, ge_proton: Option<&str>) -> Option<Counted> {
     if !root.is_dir() {
         return None;
     }
     let games = installed::launched_app_ids(root);
     let configs: Vec<LocalConfig> = files(root)
         .iter()
-        .filter_map(|file| read(file).ok())
+        .filter_map(|file| read(file, LocalConfig::parse).ok())
         .collect();
     let with_mars_game = games
         .iter()
@@ -73,20 +81,36 @@ pub(super) fn counted(root: &Path) -> Option<Counted> {
                 })
         })
         .count();
+    let ge_by_default = ge_proton.and_then(|tool| {
+        let config = steam_play(root)?.ok()?;
+        Some(config.default_tool() == Some(tool))
+    });
     Some(Counted {
         games: games.len(),
         with_mars_game,
+        ge_by_default,
     })
 }
 
-pub(super) fn rewrite(root: &Path, wrapper: Wrapper) -> Result<Rewritten, CmdError> {
+pub(super) fn rewrite(
+    root: &Path,
+    wrapper: Wrapper,
+    ge_proton: Option<&str>,
+) -> Result<Rewritten, CmdError> {
     let games = installed::launched_app_ids(root);
     let mut changes = Vec::new();
     for file in files(root) {
-        let config = read(&file)?;
+        let config = read(&file, LocalConfig::parse)?;
         let text = config.with(&games, wrapper);
         if text != config.text() {
             changes.push((file, text));
+        }
+    }
+    if let (Some(tool), Some(config)) = (ge_proton, steam_play(root)) {
+        let config = config?;
+        let text = config.with_default(tool, wrapper == Wrapper::Added);
+        if text != config.text() {
+            changes.push((root.join(STEAM_PLAY_FILE), text));
         }
     }
     for (file, text) in &changes {

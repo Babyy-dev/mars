@@ -16,6 +16,7 @@ use super::launch_option_files::Counted;
 use super::launch_options::Wrapper;
 use super::processes;
 use super::processes::SteamProcesses;
+use super::steam_play;
 use crate::mailbox::Cmd;
 use crate::mailbox::CmdError;
 use crate::mailbox::Reply;
@@ -62,7 +63,11 @@ impl SteamGames {
 
     pub(super) async fn recount(&mut self) -> Result<(), JoinError> {
         let root = self.root.clone();
-        self.counted = task::spawn_blocking(move || launch_option_files::counted(&root)).await?;
+        self.counted = task::spawn_blocking(move || {
+            let ge_proton = steam_play::ge_proton(&processes::sysroot());
+            launch_option_files::counted(&root, ge_proton.as_deref())
+        })
+        .await?;
         Ok(())
     }
 
@@ -72,6 +77,7 @@ impl SteamGames {
             json!({
                 "games": counted.games,
                 "with_mars_game": counted.with_mars_game,
+                "ge_by_default": counted.ge_by_default,
                 "busy": !self.rewriting.is_empty(),
             })
         })
@@ -128,10 +134,13 @@ async fn rewritten(root: PathBuf, wrapper: Wrapper) -> Result<Value, CmdError> {
     if running.steam {
         shut_down_steam(&proc).await?;
     }
-    let edited = task::spawn_blocking(move || launch_option_files::rewrite(&root, wrapper))
-        .await
-        .map_err(|error| internal(&error))
-        .flatten();
+    let edited = task::spawn_blocking(move || {
+        let ge_proton = steam_play::ge_proton(&processes::sysroot());
+        launch_option_files::rewrite(&root, wrapper, ge_proton.as_deref())
+    })
+    .await
+    .map_err(|error| internal(&error))
+    .flatten();
     let restarted = if running.steam {
         start_steam_again().await
     } else {

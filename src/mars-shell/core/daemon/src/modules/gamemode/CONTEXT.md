@@ -50,13 +50,29 @@ windows only.
 nothing with them: `mars-game` (mars/.local/share/mars/bin) reads them when Steam starts a game
 whose launch options are `mars-game %command%`, so they take effect at the game's next start.
 
+Upscaling is GE-Proton's fullscreen FSR (`WINE_FULLSCREEN_FSR`, `_MODE`, `_STRENGTH`): Wine adds
+one resolution, the screen's divided by 2, 1.5 or 1.3 (render scale 0.5, 0.67, 0.77), to the
+game's list; the game draws at it in Fullscreen and Wine scales each frame up with FSR into the
+game's own full-size window. One window, so the frames still go straight to the display.
+
+- So it works only for Windows games running on GE-Proton, and only after the player picks that
+  resolution in the game's settings. `_STRENGTH` must be given: without it the FSR pass is
+  skipped.
+- Decided against: gamescope nested in Hyprland. Measured on this panel: variable refresh came
+  on, but gamescope draws through subsurfaces, so Hyprland composited every frame (no direct
+  scanout) behind a second frame queue, and play felt worse than without it.
+- GE-Proton is the AUR package `proton-ge-custom-bin`: Steam finds it in
+  `/usr/share/steam/compatibilitytools.d/proton-ge-custom`, and the package renames the tool
+  to `Proton-GE` in every release, so a game set to it survives updates. Its name is read from
+  that folder's `compatibilitytool.vdf`.
+
 ## How a game reaches the screen
 
-Not core's: a Hyprland window rule (hypr/.config/hypr/windows.lua) makes `steam_app_*` and
-`gamescope` windows fully opaque and tags them as games. Opaque lets Hyprland hand their frames
-straight to the display (`render:direct_scanout = 2`, games only); the tag switches variable
-refresh on (`vrr = 3`), which XWayland games can't ask for. A game inside a nested gamescope
-gets variable refresh but never direct scanout: gamescope draws through subsurfaces.
+Not core's: a Hyprland window rule (hypr/.config/hypr/windows.lua) makes `steam_app_*` windows
+fully opaque and tags them as games. Opaque lets Hyprland hand their frames straight to the
+display (`render:direct_scanout = 2`, games only); the tag switches variable refresh on
+(`vrr = 3`), which XWayland games can't ask for. Native Linux games have classes of their own
+and get neither.
 
 ## Every game's launch options
 
@@ -78,5 +94,13 @@ game (util/steam's launched apps), or takes it out.
 - A file that doesn't parse stops the change before any file is written.
 - Options without `%command%` are arguments Steam appends to the game's command, which is why
   they go after `mars-game %command%`.
+- With GE-Proton installed the same job sets Steam's default Proton, in `config/config.vdf`
+  (`InstallConfigStore > Software > Valve > Steam > CompatToolMapping`). Key `"0"` is the
+  default for every game without its own choice (priority 75, what Steam writes for it); the
+  others are games the player set in Properties (priority 250), and stay as they are, except
+  those set to a hand-installed `GE-Proton*`, which move to the package. Native Linux games
+  never read the default, so they keep their Linux build. Off removes key `"0"` when it names
+  GE-Proton; a default chosen before is not brought back (the backup has it). Steam writes
+  this file on exit too, which is why it changes under the same closed Steam.
 - The job runs beside the module's loop (focus changes and other commands go on), one at a time;
   `steam.busy` is up meanwhile, and the reply comes after the recount is published.

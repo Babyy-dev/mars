@@ -41,9 +41,6 @@ hl.bind("SUPER + A", dsp.exec_cmd("mars-shell toggle lens"), { description = "Ci
 hl.bind("SUPER + Q", dsp.exec_cmd("mars-shell toggle notifications"), { description = "Notifications", demo = "notifications" })
 
 hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("mars-shell send bar toggle"), { description = "Hide or show the bar", demo = "bar" })
--- An upscaled game's overlay is gamescope's mangoapp, which never sees keys; mangohudctl reaches it.
--- Non-consuming, so MangoHud inside a game that isn't upscaled still gets Right Shift + F12 itself.
-hl.bind("SHIFT + F12", dsp.exec_cmd("pgrep -x mangoapp >/dev/null && mangohudctl toggle no_display"), { description = "Hide or show the game overlay", non_consuming = true })
 -- The new shell or the legacy Python one, the way back while the new one settles in
 hl.bind("SUPER + SHIFT + L", dsp.exec_cmd("mars-shell-switch"), { description = "Switch to the other shell (new or legacy)", demo = "shell-switch" })
 

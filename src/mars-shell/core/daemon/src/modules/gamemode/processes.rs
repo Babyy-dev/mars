@@ -13,11 +13,15 @@ pub(super) struct SteamProcesses {
 }
 
 #[must_use]
-pub(super) fn proc_folder() -> PathBuf {
+pub(super) fn sysroot() -> PathBuf {
     env::var_os("MARS_SYSROOT")
         .filter(|root| !root.is_empty())
         .map_or_else(|| PathBuf::from("/"), PathBuf::from)
-        .join("proc")
+}
+
+#[must_use]
+pub(super) fn proc_folder() -> PathBuf {
+    sysroot().join("proc")
 }
 
 #[must_use]
