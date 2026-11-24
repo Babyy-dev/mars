@@ -12,20 +12,40 @@ AppWindow {
     readonly property var drives: drivesTopic.list
     property Item dropOver: null
     property string dropAction: ""
+    property string dropInto: ""
+    readonly property bool dropRefused: drops.refuses(dropAction, dropInto)
+    property var shownDrive: null
+    property string driveNote: ""
     readonly property bool keysTaken: confirmDialog.isOpen || clashQuestion.isOpen || passwordQuestion.isOpen || fileBrowser.menu.open
 
     function status(): string {
         const count = fileBrowser.fileCount
         const chosen = fileBrowser.chosenFiles
         const size = chosen.reduce((sum, row) => sum + (row.size ?? 0), 0)
-        const base = chosen.length > 0 ? `${chosen.length} of ${count} selected${size > 0 ? ", " + Format.bytes(size) : ""}` : Format.count(count, "item", "items")
+        const base = chosen.length > 0 ? `${Format.number(chosen.length)} of ${Format.number(count)} selected${size > 0 ? ", " + Format.bytes(size) : ""}` : Format.count(count, "item", "items")
         const drive = drops.driveOf(fileBrowser.folder)
         const free = drive !== "" ? explorerWindow.drives.find(row => row.path === drive)?.free ?? null : null
-        return free !== null && !fileBrowser.elsewhere ? `${base} · ${Format.bytes(free)} free` : base
+        const line = free !== null && !fileBrowser.elsewhere ? `${base} · ${Format.bytes(free)} free` : base
+        return driveNote !== "" ? `${driveNote} · ${line}` : line
+    }
+    function noteDrive(): void {
+        const top = drops.driveOf(fileBrowser.folder)
+        shownDrive = top !== "" ? drives.find(row => row.path === top) ?? null : null
+    }
+    function leaveGoneDrive(): void {
+        const gone = shownDrive !== null && drivesTopic.ready && !drives.some(row => row.mounted && row.path === shownDrive.path)
+        if (gone) {
+            const name = shownDrive.name
+            fileBrowser.goTo(fileBrowser.allPlaces.find(entry => entry.home === true)?.path ?? "/")
+            driveNote = `“${name}” was disconnected`
+        }
+        noteDrive()
     }
     function hovered(into: string, drag: var, over: Item): void {
         dropOver = over
+        dropInto = into
         dropAction = drops.actionFor(drag, into)
+        drops.check(into)
         badge.at = over.mapToItem(fileBrowser, drag.x, drag.y)
     }
 
@@ -35,6 +55,7 @@ AppWindow {
     implicitHeight: Tokens.explorerHeight
     shown: true
     onClosed: explorerWindow.app.closed(key)
+    onDrivesChanged: leaveGoneDrive()
     Component.onCompleted: {
         if (askedFolder === "trash:")
             fileBrowser.goElsewhere(trashPlace.place)
@@ -91,6 +112,7 @@ AppWindow {
             ExplorerDrives {
                 width: fileBrowser.side.rowWidth
                 browser: fileBrowser
+                confirm: confirmDialog
                 rows: explorerWindow.drives
             }
         ]
@@ -100,14 +122,20 @@ AppWindow {
             if (folder !== "")
                 Core.send("explorer.went", { folder: folder })
         }
-        onFolderChanged: went()
+        onFolderChanged: {
+            went()
+            explorerWindow.driveNote = ""
+            explorerWindow.noteDrive()
+        }
         Component.onCompleted: went()
         onActivated: path => choices.open(chosenFiles.length > 0 ? chosenFiles : [rowAt(rows.indexOf(rowId(path)))])
         onProgressAsked: (from, job, place) => jobDetails.show(from, job, place)
         onDropHovered: (into, drag, over) => explorerWindow.hovered(into, drag, over)
         onDropLeft: over => {
-            if (explorerWindow.dropOver === over)
-                explorerWindow.dropAction = ""
+            if (explorerWindow.dropOver !== over)
+                return
+            explorerWindow.dropAction = ""
+            drops.forget()
         }
         onDroppedOn: (into, drop) => {
             explorerWindow.dropAction = ""
@@ -173,6 +201,7 @@ AppWindow {
     DragBadge {
         id: badge
         shown: explorerWindow.dropAction !== ""
+        refused: explorerWindow.dropRefused
         glyph: explorerWindow.dropAction === "copy" ? Tokens.glyphCopy : explorerWindow.dropAction === "trash" ? Tokens.glyphDelete : Tokens.glyphMoveFile
         word: explorerWindow.dropAction === "copy" ? "Copy" : explorerWindow.dropAction === "trash" ? "Move to Trash" : "Move"
     }

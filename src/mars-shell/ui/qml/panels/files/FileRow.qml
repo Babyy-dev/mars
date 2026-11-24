@@ -32,6 +32,11 @@ Item {
     }
 
     height: browser.zoomed(compact ? Tokens.pickerColumnRow : Tokens.pickerRow)
+    Accessible.role: Accessible.ListItem
+    Accessible.name: line.file.name
+    Accessible.description: Format.fileKind(line.file.kind)
+    Accessible.selectable: !line.ancestor
+    Accessible.selected: line.chosenHere
     opacity: file.matches ? 1 : Tokens.disabledAlpha
 
     ChoiceTint {
@@ -68,6 +73,7 @@ Item {
                 height: line.tick
                 visible: line.ticking
                 chosen: line.chosenHere
+                springs: line.browser.tapping
             }
             Txt {
                 id: nameText
@@ -75,6 +81,7 @@ Item {
                 width: nameCell.width - x
                 anchors.verticalCenter: parent.verticalCenter
                 visible: line.browser.renaming !== line.file.path
+                horizontalAlignment: Text.AlignLeft
                 text: line.file.name ?? ""
                 elide: Text.ElideMiddle
             }
@@ -85,13 +92,17 @@ Item {
                 kind: "inline"
                 visible: line.browser.renaming === line.file.path
                 onVisibleChanged: if (visible) begin()
-                onAccepted: line.browser.rename(line.file.path, text)
+                Component.onCompleted: if (line.browser.renaming === line.file.path) begin()
                 onKeyPressed: event => {
-                    if (event.key === Qt.Key_Escape) {
+                    if (event.key === Qt.Key_Escape)
                         line.browser.renaming = ""
-                        event.accepted = true
-                    }
+                    else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                        line.browser.rename(line.file.path, text)
+                    else
+                        return
+                    event.accepted = true
                 }
+                Keys.onPressed: event => event.accepted = true
                 function begin(): void {
                     setText(line.file.name)
                     focusField()
@@ -179,14 +190,9 @@ Item {
                 line.browser.activated(line.file.path)
         }
     }
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        acceptedButtons: Qt.RightButton
+    SecondaryTap {
         enabled: !line.ancestor
-        onTapped: (point, button) => {
-            if (!line.chosenHere)
-                line.browser.choose(line.index, Qt.NoModifier)
-            line.browser.menu.popup(line, point.position.x, point.position.y, line.browser.fileMenu.choicesFor(line.file), "")
-        }
+        holds: !line.browser.multiple
+        onAsked: (x, y) => line.browser.showMenu(line.index, line.file, line, x, y)
     }
 }

@@ -20,6 +20,7 @@ QtObject {
 
     function hint(label: string, keys: list<string>): var { return ["", label, "", "", keys] }
     function marked(on: bool): string { return on ? "checked" : "unchecked" }
+    function allowed(can: bool): string { return can ? "" : "disabled" }
 
     function choicesFor(file: var): list<var> {
         if (inTrash)
@@ -41,14 +42,15 @@ QtObject {
             opening.push(["Open with", ["Open with", () => openWith(file)]])
         }
         const unpacking = files.every(row => row.browsable === true)
-                          ? [null, ["Extract here", () => extract(paths, browser.folder), browser.canChange ? "" : "disabled"], ["Extract to…", () => extractTo(paths)]]
+                          ? [null, ["Extract here", () => extract(paths, browser.folder), allowed(browser.canChange)], ["Extract to…", () => extractTo(paths)]]
                           : []
+        const leaving = allowed(browser.folder === "" || browser.searching || browser.canChange)
         return opening.concat(unpacking, [null,
-                               [hint("Cut", ["Ctrl", "X"]), () => cut(paths)],
+                               [hint("Cut", ["Ctrl", "X"]), () => cut(paths), leaving],
                                [hint("Copy", ["Ctrl", "C"]), () => copy(paths)],
                                pasting(file.kind === "folder" && paths.length === 1 ? file.path : browser.folder), null,
-                               [hint("Rename", ["F2"]), () => browser.startRename()],
-                               [hint("Move to Trash", ["Delete"]), () => trash(paths)], null,
+                               [hint("Rename", ["F2"]), () => browser.startRename(), allowed(browser.canRename)],
+                               [hint("Move to Trash", ["Delete"]), () => trash(paths), leaving], null,
                                [hint("Properties", ["Alt", "Enter"]), () => openProperties(paths)]])
     }
     function packedChoicesFor(file: var): list<var> {
@@ -65,7 +67,7 @@ QtObject {
             opening.push(["Open with", ["Open with", () => openWith(file)]])
         }
         const changing = editing ? [null,
-                                    [hint("Rename", ["F2"]), () => browser.startRename(), paths.length === 1 ? "" : "disabled"],
+                                    [hint("Rename", ["F2"]), () => browser.startRename(), allowed(browser.canRename)],
                                     [hint("Move to Trash", ["Delete"]), () => trash(paths)]] : []
         return opening.concat([null,
                                [hint("Copy", ["Ctrl", "C"]), () => copy(paths)],
@@ -150,7 +152,7 @@ QtObject {
         browser.run("fileops.clip", { paths: paths, cut: cut }, reply => Shell.offerFiles(reply.types, image))
     }
     function pasting(into: string): var {
-        return [hint("Paste", ["Ctrl", "V"]), () => paste(into), browser.canChange ? "" : "disabled"]
+        return [hint("Paste", ["Ctrl", "V"]), () => paste(into), allowed(browser.canChange && Object.keys(Shell.clipboardFiles()).length > 0)]
     }
     function paste(into: string): void {
         const offered = Shell.clipboardFiles()

@@ -13,6 +13,17 @@ Item {
     readonly property var details: lookedHere ? looked.details : null
     readonly property int nameLines: 3
     readonly property real valueShare: 0.7
+    readonly property bool allFiles: chosenRows.every(row => row.kind !== "folder")
+    readonly property string unpickableReason: {
+        if (!file || file.matches !== false || browser.opensAsFolder(file) && browser.mode !== "folder")
+            return ""
+        if (browser.mode === "folder")
+            return "Only folders can be chosen here"
+        if (browser.mode !== "open")
+            return ""
+        const dot = file.name.lastIndexOf(".")
+        return dot > 0 ? `This app can't open .${file.name.slice(dot + 1)} files` : "This app can't open this kind of file"
+    }
 
     function facts(): list<var> {
         if (!details)
@@ -67,10 +78,11 @@ Item {
         Txt {
             width: parent.width
             role: "strong"
-            text: `${pane.chosenRows.length} files`
+            text: `${pane.chosenRows.length} ${pane.allFiles ? "files" : "items"}`
         }
         Txt {
             width: parent.width
+            visible: pane.allFiles
             role: "sub"
             text: `${Format.bytes(pane.chosenRows.reduce((sum, row) => sum + (row.size ?? 0), 0))} in all`
         }
@@ -90,14 +102,20 @@ Item {
             size: Tokens.pickerPreviewPicture
             live: pane.visible && (pane.Window.window?.visible ?? false)
         }
-        Txt {
+        WrappedName {
             width: parent.width
             role: "strong"
             horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WrapAnywhere
-            maximumLineCount: pane.nameLines
-            elide: Text.ElideMiddle
-            text: pane.file?.name ?? ""
+            lines: pane.nameLines
+            name: pane.file?.name ?? ""
+        }
+        Txt {
+            width: parent.width
+            visible: pane.unpickableReason !== ""
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            role: "sub"
+            text: pane.unpickableReason
         }
         Repeater {
             model: pane.facts()

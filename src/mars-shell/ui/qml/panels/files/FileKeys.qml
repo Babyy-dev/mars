@@ -10,6 +10,10 @@ QtObject {
     function handle(event: KeyEvent, across: int): bool {
         const control = event.modifiers & Qt.ControlModifier
         const shift = event.modifiers & Qt.ShiftModifier
+        if (ListKeys.asksMenu(event)) {
+            browser.menuAtCursor()
+            return true
+        }
         const arrow = event.key === Qt.Key_Up || event.key === Qt.Key_Down
         const tab = event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab
         const line = tab || (control && (arrow || shift)) ? 0 : ListKeys.step(event)
@@ -28,6 +32,8 @@ QtObject {
             browser.goUp()
         else if (event.key === Qt.Key_Down)
             browser.open(browser.cursor)
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            browser.acceptAsked()
         else if (event.key === Qt.Key_F)
             browser.jumpToSearch()
         else if (shift && event.key === Qt.Key_N)

@@ -39,9 +39,12 @@ Item {
     }
     function go(): void {
         const folders = answer.folders ?? []
+        const file = current < 0 && answer.target && answer.target_is_folder === false ? answer.target : null
         const where = current >= 0 ? folders[current]?.path : answer.target ?? answer.folder
         hide()
-        if (where)
+        if (file)
+            browser.goToFile(answer.folder, file)
+        else if (where)
             browser.goTo(where)
     }
 

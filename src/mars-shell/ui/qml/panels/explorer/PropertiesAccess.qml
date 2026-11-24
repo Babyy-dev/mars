@@ -7,12 +7,21 @@ Column {
     required property var item
     required property bool folder
     required property string window
+    required property ConfirmDialog confirm
+    required property var inside
     property string started: ""
+    property string ended: ""
     property string problem: ""
     readonly property bool mine: item?.mine ?? false
     readonly property var people: [{ key: "owner", name: "Owner" }, { key: "group", name: "Group" }, { key: "other", name: "Others" }]
     readonly property var levels: [{ key: "write", name: "Read & write" }, { key: "read", name: "Read" }, { key: "none", name: "None" }]
     readonly property bool runnable: item?.runnable ?? false
+    readonly property Topic jobs: Topic {
+        id: jobTopic
+        name: access.started !== "" ? "fileops.jobs" : ""
+        onListChanged: access.follow(jobTopic.list)
+    }
+    readonly property var job: started !== "" ? jobTopic.list.find(row => row.id === started) ?? null : null
     signal changed()
 
     function levelOf(who: string): string { return item?.access?.[who] ?? "" }
@@ -32,15 +41,35 @@ Column {
                 done(ok, reply)
         })
     }
+    function askToApply(): void {
+        const counted = inside.done ? (inside.files ?? 0) + (inside.folders ?? 0) : -1
+        const what = counted >= 0 ? Format.count(counted, "item", "items") : "everything"
+        confirm.ask(`Change access for ${what} inside “${Format.nameIn(item.path)}”?`,
+                    "Every file and folder inside gets the access chosen above. Programs keep their permission to run.",
+                    "Change", () => access.applyInside())
+    }
     function applyInside(): void {
-        started = ""
+        ended = ""
         problem = ""
         Core.call("fileops.permissions", { paths: [item.path], recursive: item.access, window: window }, (ok, reply) => {
             if (ok)
-                access.started = `Changing everything inside “${Format.baseName(access.item.path)}”`
+                access.started = reply.job
             else
                 access.problem = Format.failure(reply)
         })
+    }
+    function follow(rows: list<var>): void {
+        const row = rows.find(entry => entry.id === started)
+        if (!row?.ended)
+            return
+        ended = endText(row)
+        started = ""
+        changed()
+    }
+    function endText(row: var): string {
+        const refused = row.problems.length + (row.problems_more ?? 0)
+        const ending = row.phase === "done" ? `Applied to ${Format.count(row.items_done, "item", "items")}` : "Stopped before the end"
+        return refused > 0 ? `${ending}; ${Format.count(refused, "item", "items")} couldn't be changed` : ending
     }
 
     Header { text: "Access" }
@@ -85,14 +114,21 @@ Column {
             visible: access.folder && access.mine
             size: "tall"
             title: "Apply to everything inside"
-            sub: access.started !== "" ? access.started : "Every file and folder inside gets these choices"
+            sub: access.ended !== "" ? access.ended : "Every file and folder inside gets these choices"
             trail: Component {
                 Button {
                     filled: true
-                    text: "Apply"
-                    onClicked: access.applyInside()
+                    enabled: access.started === ""
+                    text: "Apply…"
+                    onClicked: access.askToApply()
                 }
             }
+        }
+        Loader {
+            width: parent.width
+            active: access.job !== null && !access.job.ended
+            visible: active
+            sourceComponent: JobRow { job: access.job }
         }
     }
     Footer {

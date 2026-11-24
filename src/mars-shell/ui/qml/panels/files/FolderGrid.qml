@@ -33,6 +33,11 @@ FolderView {
             height: scroller.cellHeight
             visible: row.id !== ""
             opacity: row.matches ? 1 : Tokens.disabledAlpha
+            Accessible.role: Accessible.ListItem
+            Accessible.name: cell.row.name
+            Accessible.description: Format.fileKind(cell.row.kind)
+            Accessible.selectable: true
+            Accessible.selected: cell.chosenHere
 
             ChoiceTint {
                 anchors.fill: parent
@@ -56,8 +61,9 @@ FolderView {
                 height: folderGrid.tick
                 visible: cell.ticking
                 chosen: cell.chosenHere
+                springs: folderGrid.browser.tapping
             }
-            Txt {
+            WrappedName {
                 id: cellName
                 anchors.top: picture.bottom
                 anchors.topMargin: Tokens.small
@@ -65,10 +71,8 @@ FolderView {
                 width: cell.width - 2 * Tokens.small
                 horizontalAlignment: Text.AlignHCenter
                 size: Tokens.secondary
-                wrapMode: Text.Wrap
-                maximumLineCount: folderGrid.nameLines
-                elide: Text.ElideRight
-                text: cell.row.name
+                lines: folderGrid.nameLines
+                name: cell.row.name
                 opacity: cell.arriving ? Tokens.disabledAlpha : 1
             }
             Loader {
@@ -109,14 +113,9 @@ FolderView {
                 }
                 onDoubleTapped: folderGrid.browser.open(cell.index)
             }
-            TapHandler {
-                gesturePolicy: TapHandler.ReleaseWithinBounds
-                acceptedButtons: Qt.RightButton
-                onTapped: (point, button) => {
-                    if (!cell.chosenHere)
-                        folderGrid.browser.choose(cell.index, Qt.NoModifier)
-                    folderGrid.browser.menu.popup(cell, point.position.x, point.position.y, folderGrid.browser.fileMenu.choicesFor(cell.row), "")
-                }
+            SecondaryTap {
+                holds: !folderGrid.browser.multiple
+                onAsked: (x, y) => folderGrid.browser.showMenu(cell.index, cell.row, cell, x, y)
             }
         }
     }

@@ -55,11 +55,15 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 
 - `ClashQuestion` reads `ExplorerJobs.askingIn` and asks about the oldest job of this window (`window`
   is the window's token, matched by `ExplorerApp.asksIn`) that is `asking` with a `clashes` ask: one `WindowDialog` per job,
-  as the shell's other in-window questions look. Skip / Keep both / Replace answer `all`;
-  Escape or a press outside send `fileops.cancel` (nothing is written before the answer); in
-  the Compare list the same Escape, press outside and Cancel go back to the question. It closes itself when the job leaves `asking`, and the next asking job opens it again.
-- Keep both is the first focus, not Replace: Enter on a question that appeared under the
-  pointer must not send files to the Trash.
+  as the shell's other in-window questions look. Skip / Replace / Keep both answer `all`;
+  Stop (leading side, beside Compare…) and Escape send `fileops.cancel` (nothing is written
+  before the answer). A press outside does nothing (`scrimDismisses: false`): a stray click
+  must not end a job. In the Compare list Escape and Cancel go back to the question. It closes itself when the job leaves `asking`, and the next asking job opens it again.
+- Keep both is the first focus and the one primary (filled accent) button; Replace is plain.
+  Enter on a question that appeared under the pointer must not send files to the Trash, and
+  the button that looks like the default is the one Enter presses.
+- One clash names the file in the heading (the row's `name`, relative to the source folder)
+  and shows both sides' size and date under it ("Here: … · Incoming: …", newer marked).
 - It follows `fileops.clashes/JOB` while it shows (the heading needs to know whether every row
   is a name the drive can't hold; then Replace goes and Keep both reads "Change names").
 - Compare widens the same dialog into `ClashCompare`: each row ticks Existing and/or Incoming.
@@ -105,10 +109,44 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   reads or builds mode bits: core sends `kind`, each class's `access` level and `runnable`,
   and takes a level (`set {who, level}`) or `runnable`. The rules (folder execute follows
   read; running goes to the owner and whoever reads) are core's (props CONTEXT).
-- "Apply to everything inside" is a `fileops.permissions` job tagged with the opening
-  browser window's token, so it shows with that window's jobs and has the job's undo. It sends
-  the folder's three levels; core gives files those levels without execute and folders
-  execute wherever read is.
+- "Apply to everything inside" asks first in the window's own `ConfirmDialog` with the count
+  from `props.size` ("Change access for 4,212 items inside “src”?", "everything" while
+  counting), then starts a `fileops.permissions` job tagged with the opening browser window's
+  token, so it shows with that window's jobs and has the job's undo. It sends the folder's
+  three levels; core gives files those levels (files that ran keep running) and folders
+  execute wherever read is. While the job runs, a `JobRow` under the Apply row shows its
+  progress and Stop (`PropertiesAccess` follows `fileops.jobs` only then); its end replaces
+  the row's sub ("Applied to N items" or "Stopped before the end", then "; N items couldn't be
+  changed" when some were refused).
+- A trashed item (rows from the Trash view, which carry `trash`) shows its original name as
+  the title, "Was in" (`original_folder`, full path on hover) and "Deleted" in place of Where
+  and Opened, and no access rows.
+- The title is a `WrappedName` over two lines, cut in the middle so the extension stays.
+
+## Menu
+
+- Rename is offered only while `browser.canRename`; Paste only while the folder can change
+  and the clipboard holds files; Cut and Move to Trash are off in a folder that can't change
+  (Recents and search rows, whose folders vary, keep them).
+
+## Drives
+
+- Eject (or Disconnect) turns the row's eject glyph into a `Spinner` until core answers.
+  `busy` asks in the window's `ConfirmDialog`: "“USB” is in use", naming `detail.apps`, with
+  Try Again; other refusals go to the notice line.
+- A window whose folder is on a drive that leaves `drives.list/all` (or stops being mounted)
+  goes Home and its status line starts with "“USB” was disconnected" until the next move.
+
+## Drops
+
+- `FileDrops.actionFor` gives `""` when the drop would change nothing (onto itself, a move into
+  its own parent: no badge) and `refused` when the target won't take it (into its own inside,
+  an archive into itself, the Trash for a copy-only drag or a trash). Copy and move also need
+  the target to take files: the window's own folder by `canChange`, an archive by
+  `archiveWritable`, any other folder by `files.check_name {folder, name: ""}`'s `writable`,
+  asked once per hovered target. The badge then shows the refused pill and the drop does nothing.
+- Alt and Ctrl+Shift (Qt's link keys) can't be told from a plain drag: `FileCarry` proposes
+  Link as its "let the target decide" default, so the badge shows the plain drag's action.
 
 ## Trash view
 

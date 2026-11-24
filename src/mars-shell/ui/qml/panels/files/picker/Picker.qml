@@ -16,6 +16,8 @@ AppWindow {
     property bool titled: false
     readonly property var filters: request.filters ?? []
     property int filterIndex: 0
+    readonly property var appChoices: request.choices ?? []
+    property var choiceValues: ({})
     readonly property var room: Tokens.shadowRoom
     readonly property real browserWidth: width - 2 * room[0]
     readonly property real browserHeight: height - room[1] - room[2]
@@ -66,10 +68,18 @@ AppWindow {
         request = a[0]
         grown = !saving
         filterIndex = request.filter ?? 0
-        fitToFocusedOutput(Qt.size(request.width ?? 0, request.height ?? 0), Tokens.pickerMin, Tokens.pickerMostOfOutput,
-                           Qt.size(2 * room[0], room[1] + room[2]))
+        choiceValues = Object.fromEntries(appChoices.map(choice => [choice.id, choice.value]))
+        startClean()
+        fitToFocusedOutput(Qt.size(request.width ?? Tokens.pickerFirst.width, request.height ?? Tokens.pickerFirst.height),
+                           Tokens.pickerMin, Tokens.pickerMostOfOutput, Qt.size(2 * room[0], room[1] + room[2]))
         shown = true
         Shell.setShown(name, true)
+    }
+    function startClean(): void {
+        pickerFooter.confirm.forget()
+        forever.waitingFor = []
+        toast.dismiss()
+        fileBrowser.notice = ""
     }
     function fold(wanted: bool): void {
         if (wanted === grown)
@@ -93,16 +103,24 @@ AppWindow {
             ending.folder = folder
         return ending
     }
-    function answerWith(paths: list<string>): var {
+    function answerArgs(paths: list<string>): var {
         const reply = Object.assign(endedIn(), { paths: paths })
         if (filters.length > 0)
             reply.filter = filterIndex
+        if (appChoices.length > 0)
+            reply.choices = appChoices.map(choice => [choice.id, choiceValues[choice.id]])
         return reply
     }
-    function answer(paths: list<string>): void { fileBrowser.run("prompt.answer", answerWith(paths), null) }
+    function answer(paths: list<string>): void {
+        fileBrowser.notice = ""
+        Core.call("prompt.answer", answerArgs(paths), (ok, refusal) => {
+            if (!ok)
+                picker.showRefusal(picker.answerRefusal(refusal))
+        })
+    }
     function save(paths: list<string>, replace: bool): void {
         const target = savedTo
-        const reply = Object.assign(answerWith(paths), { replace: replace })
+        const reply = Object.assign(answerArgs(paths), { replace: replace })
         if (saving)
             reply.name = saveBox.name
         Core.call("prompt.answer", reply, (ok, refusal) => {
@@ -111,8 +129,25 @@ AppWindow {
             if (refusal.code === "exists")
                 picker.askReplace(paths, refusal.detail.names)
             else
-                picker.showRefusal(refusal.msg ?? refusal.code ?? "")
+                picker.showRefusal(picker.answerRefusal(refusal))
         })
+    }
+    function answerRefusal(refusal: var): string {
+        const named = `“${Format.baseName(refusal.detail?.path ?? "")}”`
+        const names = refusal.detail?.names ?? []
+        const folders = names.length > 1 ? `“${names[0]}” and ${names.length - 1} more are folders` : `“${names[0]}” is a folder`
+        const words = {
+            missing: () => `${named} isn't there any more`,
+            is_folder: () => `${named} is a folder. Open it to choose what's inside.`,
+            not_folder: () => `${named} isn't a folder`,
+            filtered: () => `${named} isn't a kind of file this app can open`,
+            one_only: () => "Choose just one item here",
+            read_only: () => fileBrowser.cantSaveIn(refusal.detail?.path ?? ""),
+            name_problem: () => fileBrowser.nameProblem(refusal.detail?.problem ?? ""),
+            folder_clash: () => `${folders} here, so ${names.length > 1 ? "they" : "it"} can't be replaced`,
+            timeout: () => "That place didn't answer in time. Try again."
+        }[refusal.code]
+        return words ? words() : refusal.msg ?? refusal.code ?? ""
     }
     function showRefusal(words: string): void {
         if (saveBox)
@@ -229,6 +264,7 @@ AppWindow {
                     order: picker.request.order ?? "name"
                     hiddenShown: picker.request.hidden ?? false
                     onActivated: path => picker.chooseActivated(path)
+                    onAcceptAsked: if (!pickerFooter.confirming) picker.accept()
                     onTrashed: (undo, count) => toast.show(undo, count)
                     onAskedToDelete: paths => pickerFooter.askDelete(paths)
                     onTrashRefused: paths => forever.trash(paths)
@@ -255,6 +291,8 @@ AppWindow {
                 acceptable: picker.acceptable
                 filters: picker.filters
                 filterIndex: picker.filterIndex
+                choices: picker.appChoices
+                choiceValues: picker.choiceValues
                 width: card.shownWidth - 2 * card.hairline
                 x: (content.width - width) / 2
                 y: card.shownHeight - 2 * card.hairline - height
@@ -262,6 +300,7 @@ AppWindow {
                 onForeverConfirmed: token => forever.deleteForever(token)
                 onCancelled: picker.cancel()
                 onFilterChosen: index => picker.filterIndex = index
+                onChoiceMade: (id, value) => picker.choiceValues = Object.assign({}, picker.choiceValues, { [id]: value })
             }
 
             ResizeGrip {

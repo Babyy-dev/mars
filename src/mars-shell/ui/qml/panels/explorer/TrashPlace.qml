@@ -10,6 +10,7 @@ ListRow {
     readonly property var trashes: summary.data.trashes ?? []
 
     padX: Tokens.small
+    Accessible.name: trash.place.name
     selected: carry.hot || browser.elsewhere?.topic === place.topic
     onClicked: browser.goElsewhere(place)
 

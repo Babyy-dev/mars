@@ -8,6 +8,8 @@ QtObject {
     property var drives: []
     property var trashes: []
     property string packedIn: ""
+    property string checked: ""
+    property bool checkedTakes: true
     signal trashStarted(string job)
 
     function driveOf(path: string): string {
@@ -25,15 +27,38 @@ QtObject {
     function pathsOf(drag: var): list<string> {
         return Array.from(drag.urls ?? []).map(url => Shell.localPath(url)).filter(path => path !== "")
     }
+    function check(into: string): void {
+        if (into === checked || into === browser.folder || into === "trash:" || Shell.pathWithin(into, packedIn))
+            return
+        checked = into
+        checkedTakes = true
+        Core.call("files.check_name", { folder: into, name: "" }, (ok, reply) => {
+            if (ok && drops.checked === into)
+                drops.checkedTakes = reply.writable
+        })
+    }
+    function forget(): void { checked = "" }
+    function takesFiles(into: string): bool {
+        if (Shell.pathWithin(into, packedIn))
+            return browser.archiveWritable
+        if (into === browser.folder)
+            return browser.canChange
+        return into !== checked || checkedTakes
+    }
+    function refuses(action: string, into: string): bool {
+        return action === "refused" || (action !== "" && action !== "trash" && !takesFiles(into))
+    }
     function actionFor(drag: var, into: string): string {
         const paths = pathsOf(drag)
         const copyOnly = drag.source !== null && drag.supportedActions === Qt.CopyAction
-        if (into === "trash:")
-            return paths.length > 0 && !copyOnly && !paths.some(path => touchesATrash(path)) ? "trash" : ""
-        if (paths.length === 0 || paths.some(path => Shell.pathWithin(into, path)))
+        if (paths.length === 0 || (paths.length === 1 && paths[0] === into))
             return ""
+        if (into === "trash:")
+            return !copyOnly && !paths.some(path => touchesATrash(path)) ? "trash" : "refused"
+        if (paths.some(path => Shell.pathWithin(into, path)))
+            return "refused"
         if (Shell.pathWithin(into, packedIn))
-            return paths.some(path => Shell.pathWithin(path, packedIn)) ? "" : "copy"
+            return paths.some(path => Shell.pathWithin(path, packedIn)) ? "refused" : "copy"
         const ours = drag.source !== null
         const action = ours && (copyOnly || drag.proposedAction === Qt.CopyAction) ? "copy"
                      : drag.proposedAction === Qt.MoveAction ? "move"
@@ -43,7 +68,9 @@ QtObject {
     }
     function drop(drop: var, into: string, window: string): void {
         const action = actionFor(drop, into)
-        if (action === "")
+        const refused = action === "" || refuses(action, into)
+        forget()
+        if (refused)
             return
         drop.accept(action === "copy" ? Qt.CopyAction : Qt.MoveAction)
         if (action === "trash")

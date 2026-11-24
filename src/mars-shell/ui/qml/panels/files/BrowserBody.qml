@@ -9,14 +9,22 @@ FocusScope {
     readonly property bool columns: browser.inColumns
     readonly property bool grid: browser.view === "grid" && !columns
     readonly property bool justNow: browser.justNowShown && browser.placesMode === "open" && browser.folder !== "" && !browser.searching && !columns
-    readonly property real paneWidth: browser.previewShown && !columns ? Tokens.pickerPreview : 0
+    readonly property bool paneFits: width - Tokens.pickerPreview - 1 >= Tokens.pickerListLeast
+    readonly property real paneWidth: browser.previewShown && !columns && paneFits ? Tokens.pickerPreview : 0
 
     function reveal(index: int): void { (shown.item as FolderView)?.reveal(index) }
     function itemAt(index: int): Item { return (shown.item as FolderView)?.itemAt(index) ?? body }
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.List
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape && body.browser.searching) {
             body.browser.clearSearch()
+            event.accepted = true
+            return
+        }
+        if (event.key === Qt.Key_Backtab) {
+            ListKeys.leaveBack(body)
             event.accepted = true
             return
         }

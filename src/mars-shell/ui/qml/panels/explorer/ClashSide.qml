@@ -23,7 +23,7 @@ Row {
         Txt {
             width: parent.width
             role: "strong"
-            elide: Text.ElideRight
+            elide: Text.ElideMiddle
             text: clashSide.label
         }
         Txt {

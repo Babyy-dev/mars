@@ -33,7 +33,7 @@ QtObject {
         if (row.trashless === 1 && shown.length === 1)
             return `“${Format.baseName(shown[0].path)}” can't go to the Trash here. Delete it forever?`
         return row.trashless === 1 ? "This item can't go to the Trash here. Delete it forever?"
-                                   : `These ${row.trashless} items can't go to the Trash here. Delete them forever?`
+                                   : `These ${Format.number(row.trashless)} items can't go to the Trash here. Delete them forever?`
     }
     function deleteForever(token: string): void {
         browser.run("fileops.undo", { undo: token, window: window }, null)

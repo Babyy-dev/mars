@@ -33,6 +33,10 @@ Item {
         search.clear()
         searchOpen = false
     }
+    function settleSearch(): void {
+        searchWait.stop()
+        searched(search.text.trim())
+    }
     function focusSearch(): void {
         searchOpen = true
         Qt.callLater(() => search.focusField())
@@ -79,7 +83,7 @@ Item {
     Timer {
         id: searchWait
         interval: Tokens.searchSettleMs
-        onTriggered: bar.searched(search.text.trim())
+        onTriggered: bar.settleSearch()
     }
 
     Row {
@@ -118,6 +122,7 @@ Item {
                         text: bar.homeBare && crumb.modelData.glyph === "home" ? "" : crumb.modelData.name
                         glyph: crumb.modelData.glyph ? Tokens.placeGlyph(crumb.modelData.glyph) : ""
                         checked: crumb.here
+                        tip: crumbButton.text === "" ? crumb.modelData.name : ""
                         most: crumb.here ? bar.hereRoom : Tokens.pickerCrumbMost
                         onClicked: {
                             if (crumb.modelData.path === null)
@@ -192,16 +197,22 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         kind: "search"
         width: bar.compact ? tools.width : Tokens.pickerSearchWidth
-        placeholder: "Search"
+        placeholder: `Search “${bar.browser.searchPlaceName}”`
         onEdited: searchWait.restart()
+        onAccepted: {
+            if (searchWait.running)
+                bar.settleSearch()
+            bar.browser.openSearchHit()
+        }
         onCleared: bar.searched("")
         onFocusedChanged: {
             if (!focused && text === "")
                 bar.searchOpen = false
         }
         onKeyPressed: event => {
-            if (event.key === Qt.Key_Down) {
-                bar.browser.step(1, Qt.NoModifier)
+            const by = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0
+            if (by !== 0) {
+                bar.browser.step(by, Qt.NoModifier)
                 event.accepted = true
             } else if (event.key === Qt.Key_Escape) {
                 bar.browser.clearSearch()

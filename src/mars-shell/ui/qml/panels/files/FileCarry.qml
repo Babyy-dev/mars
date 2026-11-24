@@ -15,7 +15,9 @@ Item {
     Drag.supportedActions: packed ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
     Drag.proposedAction: packed ? Qt.CopyAction : Qt.LinkAction
     Drag.mimeData: ({ "text/uri-list": paths.map(path => Shell.fileUrl(path).toString()).join("\r\n") })
-    Drag.active: lift.active
+    Drag.imageSource: picture.url
+    Drag.hotSpot: picture.hotSpot
+    Drag.active: lift.active && picture.ready
 
     DragHandler {
         id: lift
@@ -25,6 +27,12 @@ Item {
             if (active && !carry.browser.isChosen(carry.file.path))
                 carry.browser.chosen = [carry.file.path]
         }
+    }
+    CarriedPicture {
+        id: picture
+        wanted: lift.active
+        file: carry.file
+        count: carry.paths.length
     }
     DropArea {
         id: target

@@ -17,8 +17,16 @@ Item {
     property string refusal: ""
     readonly property string folder: grown && browser.folder !== "" ? browser.folder : saveFolder
     readonly property string name: field.text.trim()
+    readonly property int pathCut: name.lastIndexOf("/")
+    readonly property bool typedPath: pathCut >= 0
+    readonly property string typedFolder: name.slice(0, pathCut + 1)
+    readonly property string typedName: name.slice(pathCut + 1)
+    property var typedPlace: null
+    property string namedAfter: ""
+    readonly property bool writable: check.writable ?? true
     readonly property bool replaces: (check.exists ?? false) && !(check.is_folder ?? false)
-    readonly property bool savable: name !== "" && !check.problem && !(check.is_folder ?? false)
+    readonly property bool savable: typedPath ? (typedPlace ?? "") !== "" && typedName !== ""
+                                              : name !== "" && !check.problem && !(check.is_folder ?? false) && writable
     readonly property var places: browser.allPlaces
     readonly property var home: places.find(place => place.home) ?? null
     readonly property real headHeight: column.height + Tokens.pad
@@ -30,15 +38,23 @@ Item {
         return change.now !== "" ? `Saves as .${change.now} instead of .${change.was}` : `Saves without .${change.was} at the end`
     }
     readonly property string folderNote: {
-        const problems = { slash: "A name can't have a / in it", dot: "A name can't be . or ..", too_long: "That name is too long" }
         if (refusal !== "")
             return refusal
-        if (check.problem && problems[check.problem])
-            return problems[check.problem]
+        if (typedPath && typedPlace !== null)
+            return typedPlace === "" ? `There's no folder ${typedFolder.replace(/\/+$/, "") || "/"}` : `Saves in “${folderLabel(typedPlace)}”`
+        if (typedPath)
+            return ""
+        if (!writable)
+            return browser.cantSaveIn(folder)
+        if (check.problem && check.problem !== "empty")
+            return browser.nameProblem(check.problem)
         if (check.is_folder)
             return `There's a folder called “${name}” in ${browser.placeName(folder)}`
         return replaces ? `“${name}” is already in ${browser.placeName(folder)}` : ""
     }
+    readonly property bool noteQuiet: refusal === "" && (typedPath ? typedPlace !== "" : writable && replaces)
+    readonly property string hiddenNote: !typedPath && name.startsWith(".") && name.length > 1 && !check.problem && !replaces
+                                         ? "Names starting with a dot are hidden" : ""
 
     implicitWidth: Tokens.pickerSaveColumn
     implicitHeight: compactHeight
@@ -52,8 +68,13 @@ Item {
         refusal = ""
         checkCurrent = false
         submitWanted = false
+        typedPlace = null
         if (folder === "")
             return
+        if (typedPath) {
+            findTypedFolder()
+            return
+        }
         const asked = { folder: folder, name: name, original: request.name ?? "" }
         Core.call("files.check_name", asked, (ok, reply) => {
             if (asked.name !== box.name || asked.folder !== box.folder)
@@ -64,15 +85,49 @@ Item {
                 box.submit()
         })
     }
+    function findTypedFolder(): void {
+        const asked = { name: name, folder: folder }
+        const typed = typedFolder.startsWith("/") || typedFolder.startsWith("~/") ? { text: typedFolder } : { under: folder, text: typedFolder }
+        Core.call("files.resolve", typed, (ok, reply) => {
+            if (asked.name !== box.name || asked.folder !== box.folder)
+                return
+            box.check = ({})
+            box.typedPlace = ok && reply.folder !== null && reply.rest === "" ? reply.folder : ""
+            box.checkCurrent = true
+            if (box.submitWanted)
+                box.submit()
+        })
+    }
+    function moveToTypedFolder(thenSave: bool): void {
+        const place = typedPlace
+        const rest = typedName
+        saveFolder = place
+        if (grown)
+            browser.goTo(place)
+        field.setText(rest)
+        focusName()
+        submitWanted = thenSave
+    }
     function submit(): void {
         submitWanted = !checkCurrent
-        if (checkCurrent && savable)
+        if (checkCurrent && typedPath && (typedPlace ?? "") !== "")
+            moveToTypedFolder(typedName !== "")
+        else if (checkCurrent && savable)
             submitted()
     }
+    function folderSections(): list<var> {
+        return browser.sections.filter(section => ["recent", "pinned"].indexOf(section.kind) >= 0 && section.places.length > 0)
+    }
+    function folderLabel(path: string): string {
+        const name = browser.placeName(path)
+        const listed = folderSections().reduce((all, section) => all.concat(Array.from(section.places)), home ? [home] : [])
+        const twin = listed.some(place => place.path !== path && place.name === name)
+        return twin ? `${name} — ${Format.baseName(Shell.parentPath(path))}` : name
+    }
     function folderChoices(): list<var> {
-        const choice = place => [place.name, () => box.saveFolder = place.path].concat(place.path === saveFolder ? ["current"] : [])
+        const choice = place => [box.folderLabel(place.path), () => box.saveFolder = place.path].concat(place.path === saveFolder ? ["current"] : [])
         const out = []
-        for (const section of browser.sections.filter(section => ["recent", "pinned"].indexOf(section.kind) >= 0 && section.places.length > 0))
+        for (const section of folderSections())
             out.push([section.title, null, "disabled"], ...section.places.map(choice), null)
         if (home)
             out.push(choice(home))
@@ -96,10 +151,11 @@ Item {
 
     Connections {
         target: box.browser
-        function onChosenChanged(): void {
-            const file = box.browser.chosenFiles.find(row => row.kind !== "folder")
-            if (box.browser.chosen.length === 1 && file)
+        function onChosenFilesChanged(): void {
+            const file = box.browser.chosen.length === 1 ? box.browser.chosenFiles.find(row => row.kind !== "folder") ?? null : null
+            if (file && file.path !== box.namedAfter)
                 field.setText(file.name)
+            box.namedAfter = file?.path ?? ""
         }
         function onActivated(path: string): void {
             field.setText(Format.baseName(path))
@@ -114,6 +170,7 @@ Item {
         spacing: Tokens.fieldGap
 
         AskingAppLine {
+            most: box.width
             name: box.request.app?.name ?? ""
             icon: box.request.app?.icon ?? ""
             title: box.request.title ?? ""
@@ -155,8 +212,16 @@ Item {
             x: Tokens.pickerSaveLabel + Tokens.controlGap
             width: box.width - x
             wrapMode: Text.Wrap
-            role: box.replaces && box.refusal === "" ? "sub" : "danger"
+            role: box.noteQuiet ? "sub" : "danger"
             text: box.folderNote
+        }
+        Txt {
+            visible: box.hiddenNote !== "" && box.folderNote === ""
+            x: Tokens.pickerSaveLabel + Tokens.controlGap
+            width: box.width - x
+            wrapMode: Text.Wrap
+            role: "sub"
+            text: box.hiddenNote
         }
     }
 
@@ -178,8 +243,9 @@ Item {
         Button {
             id: folderButton
             x: Tokens.pickerSaveLabel + Tokens.controlGap
+            most: box.width - x
             glyph: Tokens.glyphFolder
-            text: box.browser.placeName(box.saveFolder)
+            text: box.folderLabel(box.saveFolder)
             onClicked: box.browser.menu.under(folderButton, box.folderChoices(), "")
         }
     }

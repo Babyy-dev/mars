@@ -16,6 +16,7 @@ AppWindow {
     readonly property bool folder: item?.kind === "folder"
     readonly property var size: sizeTopic.data
     readonly property var picture: asked.rows[0] ?? ({ path: paths[0] ?? "", kind: folder ? "folder" : "" })
+    readonly property bool trashed: paths.length > 0 && asked.rows.length === paths.length && asked.rows.every(row => (row.trash ?? "") !== "")
 
     function leave(): void {
         close()
@@ -50,7 +51,7 @@ AppWindow {
     function contents(): string {
         const walked = [Format.count(size.files ?? 0, "file", "files"), Format.count(size.folders ?? 0, "folder", "folders")]
         if (size.unreadable > 0)
-            walked.push(`${size.unreadable} unreadable`)
+            walked.push(`${Format.number(size.unreadable)} unreadable`)
         return walked.join(", ")
     }
     function kindText(): string {
@@ -70,10 +71,14 @@ AppWindow {
         const names = parents[0].split("/").filter(name => name !== "")
         return names.length === 0 ? "/" : names.slice(-Tokens.propertiesWhereFolders).join(" › ")
     }
+    function wasIn(): string {
+        const folders = asked.rows.map(row => row.original_folder ?? "")
+        return folders.every(folder => folder === folders[0]) ? folders[0] : "Several folders"
+    }
     function when(ms: var): string { return ms === null || ms === undefined ? "" : Format.dateTime(new Date(ms)) }
 
     name: `properties-${key}`
-    title: several ? Format.count(paths.length, "item", "items") : Format.baseName(paths[0] ?? "") || "/"
+    title: several ? Format.count(paths.length, "item", "items") : trashed ? asked.rows[0].name : Format.baseName(paths[0] ?? "") || "/"
     implicitWidth: Tokens.propertiesWidth
     implicitHeight: several ? Tokens.propertiesSeveralHeight : Tokens.propertiesHeight
     minimumWidth: implicitWidth
@@ -91,7 +96,7 @@ AppWindow {
         id: sizeTopic
         name: properties.paths.length > 0 ? `props.size/${Core.segment(properties.paths.join(String.fromCharCode(0)))}` : ""
     }
-    Shortcut { sequence: "Escape"; onActivated: properties.leave() }
+    Shortcut { sequence: "Escape"; enabled: !confirmDialog.isOpen; onActivated: properties.leave() }
 
     WindowPage {
         id: page
@@ -113,13 +118,10 @@ AppWindow {
                 x: face.width + Tokens.inner
                 width: parent.width - x
                 anchors.verticalCenter: face.verticalCenter
-                Txt {
+                WrappedName {
                     width: parent.width
                     role: "title"
-                    wrapMode: Text.WrapAnywhere
-                    maximumLineCount: 2
-                    elide: Text.ElideMiddle
-                    text: properties.title
+                    name: properties.title
                 }
                 Txt {
                     width: parent.width
@@ -131,7 +133,13 @@ AppWindow {
         }
         Group {
             width: page.width
-            PropertiesFact { title: "Where"; value: properties.where() }
+            PropertiesFact { title: "Where"; value: properties.trashed ? "" : properties.where() }
+            PropertiesFact {
+                title: "Was in"
+                value: properties.trashed ? properties.wasIn() : ""
+                tip: !properties.several && properties.trashed ? Shell.shownPath(properties.asked.rows[0].original ?? "") : ""
+            }
+            PropertiesFact { title: "Deleted"; value: properties.trashed && !properties.several ? properties.when(properties.asked.rows[0].deleted) : "" }
             PropertiesFact { title: "Size"; value: properties.sizeText() }
             PropertiesFact { title: "Contains"; value: properties.several || properties.folder ? properties.contents() : "" }
             PropertiesFact { title: "On disk"; value: properties.size.on_disk !== undefined ? Format.bytes(properties.size.on_disk) : "" }
@@ -139,15 +147,17 @@ AppWindow {
             PropertiesFact { title: "Points to"; value: properties.item?.link_target ?? "" }
             PropertiesFact { title: "Modified"; value: properties.when(properties.item?.modified) }
             PropertiesFact { title: "Created"; value: properties.when(properties.item?.created) }
-            PropertiesFact { title: "Opened"; value: properties.when(properties.item?.accessed) }
+            PropertiesFact { title: "Opened"; value: properties.trashed ? "" : properties.when(properties.item?.accessed) }
         }
         PropertiesAccess {
             id: accessPart
             width: page.width
-            visible: properties.item !== null && !properties.item.link_target
+            visible: properties.item !== null && !properties.item.link_target && !properties.trashed
             item: properties.item
             folder: properties.folder
             window: properties.asked.window
+            confirm: confirmDialog
+            inside: properties.size
             onChanged: properties.refresh()
         }
         Footer {
@@ -156,4 +166,6 @@ AppWindow {
             text: properties.notice
         }
     }
+
+    ConfirmDialog { id: confirmDialog }
 }

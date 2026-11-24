@@ -20,7 +20,7 @@ SettingsRow {
         if (job.bytes_total)
             return Format.bytesOf(job.bytes_done, job.bytes_total)
         if (job.items_total)
-            return `${job.items_done} of ${job.items_total} items`
+            return `${Format.number(job.items_done)} of ${Format.count(job.items_total, "item", "items")}`
         return ""
     }
     function progressText(): string {
@@ -32,13 +32,14 @@ SettingsRow {
         const verb = Format.jobVerb(job.kind)
         if (job.kind === "archive_edit")
             return `${verb} “${Format.nameIn(job.into)}”`
-        const from = job.from ? ` from “${Format.nameIn(job.from)}”` : ""
         const into = job.into && job.kind !== "trash" ? ` to “${Format.nameIn(job.into)}”` : ""
-        return verb + from + into
+        const from = job.from ? ` from “${Format.nameIn(job.from)}”` : ""
+        return verb + into + from
     }
 
     size: "tall"
     lead: glyphs[job.kind] ?? Tokens.glyphCopy
+    titleElide: Text.ElideMiddle
     title: job.source_count === 1 ? Format.nameIn(job.sources[0]) : job.source_count === 0 ? Format.nameIn(job.into) : Format.count(job.source_count, "item", "items")
     sub: route()
     below: progress

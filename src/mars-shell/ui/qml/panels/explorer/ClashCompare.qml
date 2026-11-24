@@ -50,7 +50,7 @@ Column {
         const left = rows.filter(row => answerOf(row) === "skip").length
         const parts = [[count("replace"), "replaced"], [count("keep_both"), "kept both"],
                        [renamed, "renamed"], [left, "left out"]]
-        return parts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`).join(", ")
+        return parts.filter(([n]) => n > 0).map(([n, words]) => `${Format.number(n)} ${words}`).join(", ")
     }
 
     onJobChanged: picks = ({})

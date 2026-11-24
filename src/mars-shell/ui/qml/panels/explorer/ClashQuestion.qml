@@ -22,7 +22,20 @@ WindowDialog {
         if (onlyNames)
             return asking.ask.msg
         const into = Format.nameIn(asking.into)
-        return count === 1 ? `An item already exists in “${into}”` : `${count} items already exist in “${into}”`
+        if (count === 1 && compare.clashing.length === 1)
+            return `“${compare.clashing[0].name}” already exists in “${into}”`
+        return count === 1 ? `An item already exists in “${into}”` : `${Format.number(count)} items already exist in “${into}”`
+    }
+    function sideFacts(side: var): string {
+        const date = Format.modified(side.modified)
+        return side.kind === "folder" ? date : `${Format.bytes(side.size)}, ${date}`
+    }
+    function sides(): string {
+        const only = count === 1 && compare.clashing.length === 1 ? compare.clashing[0] : null
+        if (!only || !only.target)
+            return ""
+        const newer = side => only.newer === side ? " (newer)" : ""
+        return `Here: ${sideFacts(only.target)}${newer("target")} · Incoming: ${sideFacts(only.source)}${newer("source")}`
     }
     function doing(): string {
         if (!asking)
@@ -45,6 +58,7 @@ WindowDialog {
     title: heading()
     cardWidth: comparing ? Tokens.explorerCompareWidth : Tokens.windowDialogWidth
     firstFocus: comparing ? continueButton : keepBothButton
+    scrimDismisses: false
     onJobChanged: {
         comparing = false
         notice = ""
@@ -72,6 +86,14 @@ WindowDialog {
         wrapMode: Text.Wrap
         text: question.doing()
     }
+    Txt {
+        width: parent.width
+        visible: !question.comparing && text !== ""
+        role: "meta"
+        num: true
+        wrapMode: Text.Wrap
+        text: question.sides()
+    }
     ClashCompare {
         id: compare
         width: parent.width
@@ -91,6 +113,11 @@ WindowDialog {
     leading: [
         Button {
             visible: !question.comparing
+            text: "Stop"
+            onClicked: question.dismiss()
+        },
+        Button {
+            visible: !question.comparing
             text: "Compare…"
             onClicked: question.comparing = true
         }
@@ -103,17 +130,17 @@ WindowDialog {
             onClicked: question.answer({ all: "skip" })
         },
         Button {
-            id: keepBothButton
-            visible: !question.comparing
-            filled: true
-            text: question.onlyNames ? "Change names" : "Keep both"
-            onClicked: question.answer({ all: "keep_both" })
-        },
-        Button {
             visible: !question.comparing && !question.onlyNames
-            kind: "primary"
+            filled: true
             text: "Replace"
             onClicked: question.answer({ all: "replace" })
+        },
+        Button {
+            id: keepBothButton
+            visible: !question.comparing
+            kind: "primary"
+            text: question.onlyNames ? "Change names" : "Keep both"
+            onClicked: question.answer({ all: "keep_both" })
         },
         Button {
             visible: question.comparing

@@ -16,11 +16,16 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   answer sends the folder in `paths` and the typed name as `name`; core joins them. PathJump
   puts the shown form in its field; Tab remembers the pick's exact path and resolves what follows
   its shown form `under` it, so a pick is never re-read from text. `files.resolve` maps a typed
-  U+FFFD name to the one entry it stands for and picks nothing when two share it.
+  U+FFFD name to the one entry it stands for and picks nothing when two share it, and folds
+  `..`/`.` so every folder shown is the clean path the file lands in. A typed file path goes to
+  its folder through `goToFile`: the file is chosen at once and gets the cursor and is scrolled
+  into view when its row lists (`revealing`). `pickable` needs a listed row for every chosen
+  path, so a hidden or unloaded file never turns Open on; the save box fills its name from
+  `chosenFiles` (once per file, `namedAfter`), so it fills when the row appears.
   Recents and search may end with a status row `{id: ""}` (`partial`: a drive was too slow;
   `capped`: the walk stopped early). `fileCount` leaves it out; it is never chosen, drawn or
   walked by the keys, and `endNote` words it under the view.
-- Core always sends Pinned, even empty (its drop hint needs it); save and folder modes start
+- Core always sends Pinned, even empty (its pin hint needs it); save and folder modes start
   with a Recent section, the folders picks were last answered in. The ui adds no sections.
 - The columns view follows one `files.folder` topic per crumb. The current folder's column
   uses the same topic name as the list view, so the hub shares it and row indices match the
@@ -47,13 +52,19 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   listed, dimmed, and can't be activated. The chosen tint is the neutral `selected`.
 - One chosen row shows only the tint. `ticking` (multiple, 2+ chosen) swaps every matching
   row's picture for a `RoundCheck`, and a tap on it toggles the row. Touch: a long press
-  toggles a row, and while ticking a tap anywhere on it toggles. No tick on hover.
+  toggles a row (a single-choice picker's opens the menu), and while ticking a tap anywhere on it
+  toggles. No tick on hover.
+  A mark springs only when a tap changed the choice (`tapping`, set around `choose`/`toggle`);
+  keys (Shift+arrows, Ctrl+A), replies and column steps set it at once (`RoundCheck.springs`).
 - Space (and the menu's Preview) opens `QuickLook`, a `Lightbox` over the output with the
   first chosen file large, its name, kind, size and dimensions; Space, Escape, a click or
   focus moving to a window that isn't the shell's (`FocusAway`) closes it. It grows from the
   centre, not from the row: the picker is an ordinary window, and Wayland never tells a client
   where its window sits, so a row's place on the output can't be known. It reads `showing`,
-  not `isOpen`, so the content stays put while it fades out. The preview pane stays; it shows one file, a fan of several, or a hint.
+  not `isOpen`, so the content stays put while it fades out. The preview pane stays; it shows
+  one file, a fan of several ("N items" with no total size once a folder is among them), or a
+  hint, and why a dimmed row can't be picked. It hides while it would leave the list under
+  `pickerListLeast`. Long names wrap in `WrappedName` (design), cut in the middle.
 - `FileShow` is what both show for one file: the picture, the peek, or `MediaLook`. Quick
   Look's picture starts from the pane's decode (`heldSize` at the pane's size, which the pane
   keeps in the image cache with `shared`) and swaps to its own sharper one when ready; while a
@@ -83,7 +94,8 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 ## picker/
 
 - `Picker` is an `AppWindow` with `cardOnly` (BUILD-SPEC 1.6 in short): it maps at the browser's
-  size (the prompt row's `width`/`height`, clamped to `pickerMin` and 90% of the focused output)
+  size (the prompt row's `width`/`height`, else `pickerFirst`; clamped to `pickerMin` and 90% of
+  the focused output)
   plus `shadowRoom`, sets min/max once before mapping, and never changes its own size. It maps as
   "File Picker" (the window rule matches that) and takes the request's title once it first has
   focus. Hyprland applies a commit only when its buffer is ready, so a title set after the first
@@ -99,12 +111,37 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   another window starts by focusing it).
   Every answer and cancel carries the folder it ended in and the browser's size, which core
   remembers per app. A refused save shows in the save box's note line; other refusals in the
-  browser's error line.
+  browser's error line. Core refuses an answer with a code and `detail.path`;
+  `Picker.answerRefusal` words every answer code in one place (the file's name, never a path),
+  else falls back to `msg`. Other verbs share some codes (`read_only`, `missing`) with other
+  meanings, so `FileBrowser.run` and trash show core's `msg` as before.
+  `open()` starts clean: no footer question (`confirm.forget()`), no ForeverOffer jobs, no
+  toast, no notice.
 - Dragging: `FileCarry` lifts rows when the browser `lifts` and takes drops onto folders and
   places only when it `carries` (the explorer). The picker lifts and never carries, so a row
-  drags onto the Pinned drop zone or out to another app, while a drop from elsewhere still falls
+  drags onto the Pinned section or out to another app, while a drop from elsewhere still falls
   through to the card's `DropArea` and is picked; a row dropped back on its own picker is ignored.
   A press that moves on blank card moves the window.
+- Save box notes, one line, most urgent first: a refusal; a typed path (`~/x/a.txt`, `/tmp/a`,
+  or `sub/a` under the folder) resolves its folder part with `files.resolve` and says Saves in
+  “x” or There's no folder ~/x; Enter or Save then moves the folder there and saves the last
+  part. Then a folder that takes no files (`check_name`'s `writable`, known as soon as the
+  folder is chosen: the same words as core's `read_only`, Save off), a name problem, a folder of
+  that name, a replace. A name starting with a dot gets a quiet "hidden" line. Folder menu and
+  Folder button add the parent (“src — app”) when two listed folders share a name.
+- Footer: Cancel and the accept button sit right (accept capped at `pickerAcceptMost`, eliding
+  in the middle); the filter menu (2+ filters) or the one filter's name takes what's left, and
+  after it the app's `choices` (portal options such as an encoding list or "Open read-only"),
+  each an `AppChoice`: a `CheckLine` for a check (no options), else a quiet label and a menu
+  button (the filter menu is an unlabelled `AppChoice` too). They wrap into more lines in a
+  `Flow`, each line one button high; the footer grows and Cancel/accept stay on the last line.
+  The picker keeps the values (`choiceValues`, from each row's `value` at `open()`) and every
+  answer (open, save, save_many, folder) sends `choices: [[id, value]]` when the app gave any.
+  A `CheckLine` takes no keyboard focus yet (design part); the menu buttons do.
+- Search says where it looks: Search “Downloads”, Nothing in “Downloads” matches “x”. The
+  picker's whole Pinned section (header, rows, caption) is a bare `DropZone` that pins a dropped
+  folder and lights while a drag is over it; an empty Pinned shows one caption saying how. Names
+  in rows and the sidebar set `AlignLeft`, so a right-to-left name keeps the list's edge.
 - Save mode grows the card, not the window: the Glass's size switches between the save box and
   the browser, its springs (`fitFeel`: `FIT` out, `LEAVE` back) draw it held at the top centre,
   and only while `folding` (`fitsContent` is on just for the grow or collapse; at rest the card
@@ -125,12 +162,24 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - save_many asks the same way, from core's `exists` and its `detail.names`: “a.png” already
   exists in Pictures. Replace it? for one, “a.png” and N more already exist in Pictures.
   Replace them? for several; Cancel goes back to the list. Folder names come from
-  `FileBrowser.placeName` (the place's name, else the base name). Activating a file (Enter, double-click, the menu's Replace) fills the name and
-  submits, so it asks too.
+  `FileBrowser.placeName` (the place's name, else the base name). Activating a file (Enter,
+  double-click, the menu's Replace) fills the name and submits, so it asks too.
 - Open mode: with one folder chosen the accept button enters it, as Enter and double-click
   do; a choice that mixes folders and files can't be accepted.
 - Escape in the search field clears the search and hands the keyboard to the list; Escape from
-  the list cancels.
+  the list cancels. Up/Down there move the list cursor; Enter acts on the cursor row when it is
+  the chosen one, else chooses the first result and hands the keyboard to the list (an Enter
+  typed before the results arrive, or with the field empty, does nothing, so a stray Enter never
+  picks a file).
+- Tab walks sidebar (`PlacesSide` is a `RowGroup`), path bar (Up, crumbs, view buttons, New
+  folder, search), list (`BrowserBody`, the default), footer; Shift+Tab out of the list or the
+  sidebar leaves it whole. The Menu key and Shift+F10 open the file menu at the cursor row
+  (else the first chosen row, else the folder's menu) through `showMenu`, as a right-click does;
+  on a pinned sidebar row they offer Unpin. The rename field keeps every key: Enter commits,
+  Escape cancels, nothing reaches the list (so Enter never opens and Ctrl+Enter never accepts).
+  Ctrl+Enter in the list emits `acceptAsked`: the picker presses its accept button (Folder
+  mode's keyboard accept; Enter still opens the folder). Rows and cells carry
+  `Accessible` name, kind and selected state.
 - Delete on a place with no Trash (network, FUSE, virtual): `files.trash` answers
   `no_trash_here` with `detail.refused` (indices into the sent paths); `FileBrowser.trashPaths`
   emits `trashRefused` with those paths and trashes the rest (only while that shrinks the
@@ -158,6 +207,10 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 - Inside, `files.place.archive` is set (`inArchive`), `writable` is false (so `canChange` is),
   rename and trash refuse, folder rows take no drops, and rows drag with Copy only (a copy out
   becomes an extract job in core). The path bar gives the archive's crumb the archive glyph.
+- Rename (`startRename`, F2) works only while `canRename` (one chosen row, not searching, a
+  folder that can change); menus disable Rename on the same flag. A new folder from core's
+  reply is chosen, scrolled to once listed (`revealing`), and its row opens the inline name
+  field (text, focus, selection) whether the row existed before the reply or arrives after it.
 - `loading` is the folder's or the archive's; while it lasts with no rows, `FolderState` (the
   views' one empty state) shows, after `Pending`'s delay, a `ProgressRing` with the archive's
   `fraction`, or a `Spinner` when there is none (big folders). Archive errors are its failures

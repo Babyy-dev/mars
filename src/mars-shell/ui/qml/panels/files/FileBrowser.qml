@@ -33,7 +33,7 @@ FocusScope {
         wanted: quickLookItem.showing || fileBrowser.previewShown || fileBrowser.inColumns
         packed: fileBrowser.inArchive
     }
-    readonly property bool pickable: chosen.length > 0 && chosenFiles.every(row => row.matches)
+    readonly property bool pickable: chosen.length > 0 && chosenFiles.length === chosen.length && chosenFiles.every(row => row.matches)
     readonly property bool searching: query !== ""
     readonly property RowModel rows: searching ? found.rows : elsewhere ? other.rows : folder === "" ? recent.rows : listing.rows
     readonly property int rowCount: rows?.count ?? 0
@@ -48,7 +48,9 @@ FocusScope {
                                                    .reduce((paths, section) => paths.concat(section.places.map(entry => entry.path)), [])
     readonly property string searchRoot: folder !== "" ? folder
                                          : allPlaces.find(entry => entry.glyph === "home")?.path ?? "/"
+    readonly property string searchPlaceName: placeName(searchRoot)
     readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
+    readonly property bool canRename: chosen.length === 1 && !searching && canChange
     property bool entersArchives: false
     readonly property var archive: folder !== "" ? place.data.archive ?? null : null
     readonly property bool inArchive: archive !== null
@@ -70,7 +72,7 @@ FocusScope {
         if (failure !== "")
             return failure
         if (searching)
-            return found.ready ? "Nothing here matches that name" : ""
+            return found.ready ? `Nothing in “${searchPlaceName}” matches “${query}”` : ""
         if (elsewhere)
             return other.ready ? elsewhere.empty : ""
         if (folder === "")
@@ -85,12 +87,15 @@ FocusScope {
     signal dropLeft(Item over)
     signal droppedOn(string into, var drop)
     signal progressAsked(Item from, string job, string place)
+    signal acceptAsked()
 
     property string chosenView: ""
     property string query: ""
     property alias cursor: choice.cursor
+    property bool tapping: false
     property string renaming: ""
     property string notice: ""
+    property string revealing: ""
     property string newFolderVerb: "files.mkdir"
     property string windowTag: ""
     readonly property string placesMode: mode === "folder" ? "folder" : mode.startsWith("save") ? "save" : "open"
@@ -107,6 +112,24 @@ FocusScope {
         notice = ""
         focusList()
     }
+    function goToFile(into: string, path: string): void {
+        goTo(into)
+        revealing = path
+        chosen = [path]
+        revealListed()
+    }
+    function revealListed(): void {
+        if (chosen.length !== 1 || chosen[0] !== revealing) {
+            revealing = ""
+            return
+        }
+        const index = rows?.indexOf(rowId(revealing)) ?? -1
+        if (index < 0 || index >= fileCount)
+            return
+        revealing = ""
+        cursor = index
+        content.reveal(index)
+    }
     function goElsewhere(place: var): void {
         elsewhere = place
         folder = ""
@@ -118,7 +141,7 @@ FocusScope {
     }
     function focusList(): void { content.forceActiveFocus() }
     function placeName(path: string): string {
-        return allPlaces.find(entry => entry.path === path)?.name ?? Format.baseName(path)
+        return allPlaces.find(entry => entry.path === path)?.name ?? (Format.baseName(path) || path)
     }
     function jump(startText: string): void { pathJump.show(startText) }
     function goUp(): void {
@@ -148,9 +171,18 @@ FocusScope {
     function rowAt(index: int): var { return index >= 0 && index < fileCount ? rows.get(index) : null }
     function rowId(path: string): string { return choice.idOf(path) }
     function isChosen(path: string): bool { return chosen.indexOf(path) >= 0 }
-    function choose(index: int, modifiers: int): void { choice.choose(index, modifiers) }
+    function byTap(change: var): void {
+        const before = tapping
+        tapping = true
+        try {
+            change()
+        } finally {
+            tapping = before
+        }
+    }
+    function choose(index: int, modifiers: int): void { byTap(() => choice.choose(index, modifiers)) }
     function chooseFile(row: var): void { choice.chooseRow(row) }
-    function toggle(index: int): void { choice.toggle(index) }
+    function toggle(index: int): void { byTap(() => choice.toggle(index)) }
     function rangeOf(from: int, to: int): list<string> { return choice.range(from, to) }
     function opensAsFolder(row: var): bool { return row.kind === "folder" || (entersArchives && row.browsable === true) }
     function open(index: int): void {
@@ -167,12 +199,42 @@ FocusScope {
         if (next >= 0)
             content.reveal(next)
     }
+    function showMenu(index: int, file: var, at: Item, x: real, y: real): void {
+        if (file && !isChosen(file.path))
+            choose(index, Qt.NoModifier)
+        menu.popup(at, x, y, fileMenu.choicesFor(file), "")
+    }
+    function menuAtCursor(): void {
+        const index = rowAt(cursor) ? cursor : chosen.length > 0 ? rows?.indexOf(rowId(chosen[0])) ?? -1 : -1
+        const file = rowAt(index)
+        if (file)
+            content.reveal(index)
+        const at = file ? content.itemAt(index) : content
+        showMenu(index, file, at, at.width / 2, at === content ? Tokens.pad : at.height)
+    }
+    function openSearchHit(): void {
+        if (!searching)
+            return
+        const hit = rowAt(cursor)
+        if (hit && isChosen(hit.path)) {
+            open(cursor)
+        } else if (fileCount > 0) {
+            choose(0, Qt.NoModifier)
+            content.reveal(0)
+            focusList()
+        }
+    }
     function typeAhead(letter: string): void {
         const found = choice.typeAhead(letter)
         if (found >= 0)
             content.reveal(found)
     }
 
+    function nameProblem(problem: string): string {
+        return ({ empty: "Type a name", slash: "A name can't have a / in it", dot: "A name can't be . or ..",
+                  too_long: "That name is too long" })[problem] ?? ""
+    }
+    function cantSaveIn(path: string): string { return `You can't save in “${placeName(path)}”. Choose another folder.` }
     function run(verb: string, args: var, then: var): void {
         notice = ""
         Core.call(verb, args, (ok, reply) => {
@@ -201,12 +263,14 @@ FocusScope {
         if (!canChange)
             return
         run(newFolderVerb, windowTag !== "" ? { folder: folder, window: windowTag } : { folder: folder }, reply => {
+            fileBrowser.revealing = reply.path
             fileBrowser.chosen = [reply.path]
             fileBrowser.renaming = reply.path
+            fileBrowser.revealListed()
         })
     }
     function startRename(): void {
-        if (chosen.length === 1 && searching === false && folder !== "" && (!inArchive || archiveWritable))
+        if (canRename)
             renaming = chosen[0]
     }
     function rename(path: string, name: string): void {
@@ -249,6 +313,8 @@ FocusScope {
     }
     function pin(path: string): void { run("files.pin", { path: path }, null) }
     function unpin(path: string): void { run("files.unpin", { path: path }, null) }
+
+    onChosenFilesChanged: if (revealing !== "") revealListed()
 
     Topic { id: places; name: `files.places/${fileBrowser.placesMode}` }
     Topic { id: place; name: fileBrowser.folder !== "" ? `files.place/${Core.segment(fileBrowser.folder)}` : "" }
