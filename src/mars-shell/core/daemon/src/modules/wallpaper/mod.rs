@@ -379,7 +379,7 @@ impl SettingsWatch {
 
     fn see_change(&self, events: &[Event]) -> bool {
         events.iter().any(|event| {
-            let name = event.name.as_deref();
+            let name = event.name_text();
             (event.wd == self.core_folder && name == Some(TRIAL_FILE))
                 || (Some(event.wd) == self.saved_folder && name == Some(self.saved_name.as_str()))
         })

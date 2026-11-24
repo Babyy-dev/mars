@@ -57,9 +57,14 @@ pub(crate) struct UserDir {
 }
 
 #[must_use]
+pub(crate) fn user_dirs_file() -> PathBuf {
+    config().join("user-dirs.dirs")
+}
+
+#[must_use]
 pub(crate) fn user_dirs() -> Vec<UserDir> {
     let home = home();
-    let Ok(text) = fs::read_to_string(config().join("user-dirs.dirs")) else {
+    let Ok(text) = fs::read_to_string(user_dirs_file()) else {
         return Vec::new();
     };
     text.lines()

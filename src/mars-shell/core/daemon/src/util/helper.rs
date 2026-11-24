@@ -1,10 +1,7 @@
 use std::collections::HashMap;
-use std::ffi::OsString;
 use std::hash::Hash;
 use std::io;
 use std::os::fd::OwnedFd;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -499,28 +496,9 @@ fn helper_command() -> std::process::Command {
     command
 }
 
-#[must_use]
-pub(crate) fn wire_path(path: &Path) -> Value {
-    match path.to_str() {
-        Some(text) => Value::from(text),
-        None => json!({"b": path.as_os_str().as_bytes()}),
-    }
-}
-
-#[must_use]
-pub(crate) fn path_from_wire(value: &Value) -> Option<PathBuf> {
-    match value {
-        Value::String(text) => Some(PathBuf::from(text)),
-        Value::Object(_) => {
-            let bytes: Vec<u8> = serde_json::from_value(value.get("b")?.clone()).ok()?;
-            Some(PathBuf::from(OsString::from_vec(bytes)))
-        }
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::time::Instant;
 
     use super::*;

@@ -84,10 +84,7 @@ async fn watch_history(steps: mpsc::UnboundedSender<Step>) {
         return;
     }
     while let Ok(events) = watcher.events().await {
-        if events
-            .iter()
-            .any(|e| e.name.as_deref() == Some(HISTORY_FILE))
-        {
+        if events.iter().any(|e| e.name_text() == Some(HISTORY_FILE)) {
             steps.send(Step::HistoryChanged).ok();
         }
     }

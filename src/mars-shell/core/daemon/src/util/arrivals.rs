@@ -68,6 +68,23 @@ impl ArrivalBoard {
 }
 
 #[must_use]
+pub(crate) fn only_fractions_moved(was: &[Arrival], now: &[Arrival]) -> bool {
+    was.len() == now.len()
+        && was.iter().zip(now).all(|(was, now)| {
+            was.folder == now.folder
+                && was.name == now.name
+                && was.job == now.job
+                && was.total == now.total
+                && was.merging == now.merging
+        })
+}
+
+#[must_use]
+pub(crate) fn part_name(name: &str, job: &str) -> String {
+    format!(".{name}{PART_MARK}{job}")
+}
+
+#[must_use]
 pub(crate) fn arriving_name(temp: &str) -> Option<(&str, &str)> {
     let (name, job) = temp.strip_prefix('.')?.rsplit_once(PART_MARK)?;
     (!name.is_empty() && !job.is_empty()).then_some((name, job))
@@ -77,6 +94,8 @@ pub(crate) const PART_MARK: &str = ".mars-part-";
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use super::*;
 
     #[test]
@@ -85,6 +104,7 @@ mod tests {
             arriving_name(".a.tar.gz.mars-part-12"),
             Some(("a.tar.gz", "12"))
         );
+        assert_eq!(arriving_name(&part_name("a b", "7")), Some(("a b", "7")));
         assert_eq!(arriving_name(".hidden"), None);
         assert_eq!(arriving_name("a.mars-part-3"), None);
     }
@@ -108,5 +128,29 @@ mod tests {
         assert!(changes.has_changed().unwrap());
         assert_eq!(board.in_folder(Path::new("/in")), vec![arrival]);
         assert!(board.in_folder(Path::new("/elsewhere")).is_empty());
+    }
+
+    #[test]
+    fn a_new_fraction_alone_is_told_apart_from_a_new_arrival() {
+        let arrival = Arrival {
+            folder: PathBuf::from("/in"),
+            name: "a".into(),
+            job: "1".into(),
+            fraction: 0.5,
+            total: 10,
+            merging: false,
+        };
+        let further = Arrival {
+            fraction: 0.6,
+            ..arrival.clone()
+        };
+        let resized = Arrival {
+            total: 11,
+            ..further.clone()
+        };
+        let was = slice::from_ref(&arrival);
+        assert!(only_fractions_moved(was, slice::from_ref(&further)));
+        assert!(!only_fractions_moved(was, &[resized]));
+        assert!(!only_fractions_moved(was, &[further.clone(), further]));
     }
 }

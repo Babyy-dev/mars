@@ -1,6 +1,8 @@
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
@@ -13,8 +15,15 @@ const EVENT_BUFFER_BYTES: usize = 8192;
 
 pub(crate) struct Event {
     pub wd: i32,
-    pub name: Option<String>,
+    pub name: Option<OsString>,
     pub flags: ReadFlags,
+}
+
+impl Event {
+    #[must_use]
+    pub(crate) fn name_text(&self) -> Option<&str> {
+        self.name.as_deref().and_then(OsStr::to_str)
+    }
 }
 
 pub(crate) struct Inotify {
@@ -51,7 +60,7 @@ impl Inotify {
                         wd: event.wd(),
                         name: event
                             .file_name()
-                            .map(|name| name.to_string_lossy().into_owned()),
+                            .map(|name| OsStr::from_bytes(name.to_bytes()).to_os_string()),
                         flags: event.events(),
                     }),
                     Err(rustix::io::Errno::AGAIN) => break,

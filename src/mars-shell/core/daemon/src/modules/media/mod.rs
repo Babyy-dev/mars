@@ -266,7 +266,7 @@ impl Watcher {
                 changes = choice_watch.events() => {
                     let choice_changed = changes?
                         .iter()
-                        .any(|change| change.name.as_deref() == Some(CHOICE_FILE_NAME));
+                        .any(|change| change.name_text() == Some(CHOICE_FILE_NAME));
                     if choice_changed && self.players.choice_file() {
                         self.publish().await;
                     }

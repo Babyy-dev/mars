@@ -51,11 +51,11 @@ impl StateWatch {
             .map(|name| name.to_string_lossy().into_owned());
         loop {
             let events = self.inotify.events().await?;
-            let folder_came_or_went = events
-                .iter()
-                .any(|event| Some(event.wd) == self.parent_watch && event.name == folder_name);
+            let folder_came_or_went = events.iter().any(|event| {
+                Some(event.wd) == self.parent_watch && event.name_text() == folder_name.as_deref()
+            });
             let file_changed = events.iter().any(|event| {
-                Some(event.wd) == self.folder_watch && event.name.as_deref() == Some(FILE)
+                Some(event.wd) == self.folder_watch && event.name_text() == Some(FILE)
             });
             if folder_came_or_went {
                 self.rewatch_folder();

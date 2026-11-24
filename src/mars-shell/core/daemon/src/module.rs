@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -81,6 +82,10 @@ impl Ctx {
 
     pub(super) fn list(&self, topic: &str, rows: Vec<Value>) {
         self.hub.set_list(topic, rows);
+    }
+
+    pub(super) fn merge_rows(&self, topic: &str, changes: &BTreeMap<String, Value>) {
+        self.hub.merge_rows(topic, changes);
     }
 
     pub(super) fn val(&self, topic: &str, value: Value) {

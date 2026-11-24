@@ -210,7 +210,7 @@ impl SourceWatches {
 fn touches(events: &[Event], watch: i32, name: &str) -> bool {
     events
         .iter()
-        .any(|event| event.wd == watch && event.name.as_deref() == Some(name))
+        .any(|event| event.wd == watch && event.name_text() == Some(name))
 }
 
 #[must_use]

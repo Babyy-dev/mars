@@ -1,16 +1,18 @@
 use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Instant;
 
 use mars_core_proto::{FromCore, ListOp, list, patch};
 use serde_json::Value;
 
-use super::follower::followed;
+use super::client::{Client, ClientId};
+use super::follower::{FollowedTopics, followed};
 use super::held_ui_event::{HOLD_UI, HeldUiEvent};
 use super::hub_handle::Hub;
 use super::inner::first_publish;
 use super::line::line;
-use super::topic::unknown_topic;
+use super::topic::{Topic, unknown_topic};
 
 impl Hub {
     pub(crate) fn set_state(&self, topic: &str, mut value: Value) {
@@ -75,21 +77,29 @@ impl Hub {
             return;
         }
         entry.value = Value::Array(rows);
-        entry.seq += 1;
-        followed(&hub.followers, topic);
-        if entry.subs.is_empty() {
+        queue_list_ops(entry, topic, ops, &hub.followers, &hub.clients);
+    }
+
+    pub(crate) fn merge_rows(&self, topic: &str, changes: &BTreeMap<String, Value>) {
+        let mut hub = self.lock();
+        let hub = &mut *hub;
+        let Some(entry) = hub.topics.get_mut(topic) else {
+            return unknown_topic(topic);
+        };
+        if !entry.published {
             return;
         }
-        let msg = line(&FromCore::List {
-            topic: topic.into(),
-            seq: entry.seq,
-            ops: Cow::Owned(ops),
-        });
-        for id in &entry.subs {
-            if let Some(connection) = hub.clients.get(id) {
-                connection.out.push_change(topic, Arc::clone(&msg));
-            }
+        let Value::Array(rows) = &mut entry.value else {
+            return;
+        };
+        let ops: Vec<ListOp> = changes
+            .iter()
+            .filter_map(|(id, change)| merged_row(rows, id, change))
+            .collect();
+        if ops.is_empty() {
+            return;
         }
+        queue_list_ops(entry, topic, ops, &hub.followers, &hub.clients);
     }
 
     pub(crate) fn set_val(&self, topic: &str, value: Value) {
@@ -158,5 +168,41 @@ impl Hub {
                 hub.held_ui.pop_front();
             }
         });
+    }
+}
+
+fn merged_row(rows: &mut [Value], id: &str, change: &Value) -> Option<ListOp> {
+    let at = rows.iter().position(|row| list::id_of(row) == Some(id))?;
+    let was = rows[at].clone();
+    patch::apply(&mut rows[at], change);
+    let set = patch::diff(&was, &rows[at])?;
+    Some(ListOp::Update {
+        at,
+        id: id.to_string(),
+        set,
+    })
+}
+
+fn queue_list_ops(
+    entry: &mut Topic,
+    topic: &str,
+    ops: Vec<ListOp>,
+    followers: &[FollowedTopics],
+    clients: &HashMap<ClientId, Client>,
+) {
+    entry.seq += 1;
+    followed(followers, topic);
+    if entry.subs.is_empty() {
+        return;
+    }
+    let msg = line(&FromCore::List {
+        topic: topic.into(),
+        seq: entry.seq,
+        ops: Cow::Owned(ops),
+    });
+    for id in &entry.subs {
+        if let Some(connection) = clients.get(id) {
+            connection.out.push_change(topic, Arc::clone(&msg));
+        }
     }
 }

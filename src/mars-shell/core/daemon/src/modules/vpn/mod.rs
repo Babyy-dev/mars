@@ -140,7 +140,7 @@ impl Watches {
         let killswitch_dir_name = file_name(paths.ks_mark.parent());
         let mut touched = false;
         for event in events {
-            let name = event.name.as_deref();
+            let name = event.name_text();
             if Some(event.wd) == self.state_dir {
                 touched |= name.is_some_and(|n| STATE_FILES.contains(&n));
             } else if Some(event.wd) == self.index_dir {

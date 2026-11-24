@@ -334,7 +334,7 @@ impl Watches {
         }
         changed
             .iter()
-            .any(|event| watched(self.timers, event) && event.name.as_deref() == Some(TIMERS_FILE))
+            .any(|event| watched(self.timers, event) && event.name_text() == Some(TIMERS_FILE))
             .then_some(Change::Timers)
     }
 }

@@ -29,9 +29,9 @@ impl Watched {
     }
 
     fn changed(&self, events: &[Event]) -> bool {
-        events.iter().any(|event| {
-            event.wd == self.dir && event.name.as_deref() == Some(self.file_name.as_str())
-        })
+        events
+            .iter()
+            .any(|event| event.wd == self.dir && event.name_text() == Some(self.file_name.as_str()))
     }
 }
 

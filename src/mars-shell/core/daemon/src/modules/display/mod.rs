@@ -332,7 +332,7 @@ async fn run(ctx: Ctx) -> anyhow::Result<()> {
                     let events = events?;
                     let relevant = events.iter().any(|e| {
                         (Some(e.wd) == night_light_wd
-                            && e.name.as_deref() == Some(NIGHT_LIGHT_ON_FLAG))
+                            && e.name_text() == Some(NIGHT_LIGHT_ON_FLAG))
                             || watches.backlight_file_wds.contains(&e.wd)
                     });
                     if !relevant {

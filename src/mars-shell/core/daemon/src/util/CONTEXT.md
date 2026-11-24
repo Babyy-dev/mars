@@ -218,6 +218,16 @@ accepts a `file://` URI whose host is empty or `localhost`, drops `?` and `#`, a
 any other host is no local path. `uri_of_path` is the way back (thumbnail names, the portal's
 answers), quoting as `http::quote` does for a path.
 
+## Wire paths (wire_path.rs)
+
+The one encoding for a path in JSON (INTERFACE "Paths"): text when UTF-8, else NUL then the
+bytes with `%` and broken-UTF-8 bytes as `%XX`. NUL is the marker because no path holds one,
+so the ui can keep paths as plain strings. `wire_path`/`path_from_text`/`path_from_wire` for
+`Value` code, `StoredPath` for serde types (journal, manifest, helper wire), `one`/`maybe`/`many`
+for `#[serde(with)]` on `PathBuf`/`OsString` fields. Every path on the helper wire goes through it
+(`Undoable`, `Trashed`, job wire). It replaced the journal's byte-array form; `StoredPath`
+still reads that array as the exact bytes, so an older build's journal sweeps its `into`.
+
 ## File chooser (file_chooser.rs)
 
 The one way core asks the user for files: `files_chosen` sends `files.pick` through the hub to
@@ -255,6 +265,19 @@ power keeps its own names (`capacity`, `low`, `critical`) over the same threshol
 keep-awake guard asks `is_low`. The ui words the rest (`Format.charge`) and colours it
 (`Tokens.batteryTone`).
 
+## Fingerprints (fingerprint.rs)
+
+- `Fingerprint`: the one "is this still that item" record (dev, inode, birth time, size, mtime,
+  ctime, whether it is a folder, from one `statx`), used by every fileops undo path, trash undo and the archive code.
+  `read` never follows links, `read_through_links` does (archive passwords and unpack copies),
+  `read_at` is fd-relative, `of_open` reads an open fd.
+- `same_item`: dev, inode and birth time (ext4 and tmpfs give a freed inode number to the next
+  new item). `unchanged`: also size and mtime; ctime is left out because a rename or chmod
+  moves it. `untouched`: also ctime (delete for good of what a job made; nothing renames those
+  entries after they are read).
+- `Display` names what `unchanged` compares (unpack copy folders). No `PartialEq`: ask one of
+  the three.
+
 ## Tree walks (tree_walk.rs)
 
 - The one read-only walk over a folder's contents, used by `props.size` and by fileops (the
@@ -291,9 +314,16 @@ pid-reuse race).
 - The child's stdout is the wire: nothing in a helper op may print.
 - Tests run the test binary itself as the child (`util::helper_child::tests::child`), which
   prints libtest's banner first; the core ignores lines that aren't JSON. `dead_mount.rs`
-  mounts a FUSE file system (through the setuid fusermount3) that never answers. The test
-  process itself must never touch that path: any stat on it hangs the calling thread. Its
-  tests take turns (one dead mount at a time), so `threads_stuck_in_the_kernel` (tasks of
-  this process in `D` state with a FUSE wait in `wchan`, since a parallel test's disk I/O is
-  briefly `D` too) is the check that nothing in the core waits on it; counting
-  threads isn't, since other tests run beside it.
+  mounts a FUSE file system (through the setuid fusermount3) that never answers: any stat
+  on it hangs the calling thread until the mount goes. Code under test must never touch it
+  on a thread it waits on; a test may touch it on purpose only from a thread it leaves
+  behind (empty_tests' 2 s probe). Its tests take turns (one dead mount at a time), so
+  `threads_stuck_in_the_kernel` (tasks of this process in `D` state with a FUSE wait in
+  `wchan`, since a parallel test's disk I/O is briefly `D` too) is the check that nothing in
+  the core waits on it; counting threads isn't, since other tests run beside it. The
+  `/dev/fuse` fd arrives `CLOEXEC` (a child another test spawns must not keep the mount
+  alive). Leaving (Drop, or `stuck_after_leaving`, which returns the stuck count while the
+  one-at-a-time lock is still held) finds the connection's minor in mountinfo, writes
+  `/sys/fs/fuse/connections/<minor>/abort` only when that mount is `fuse.marsdead`, unmounts
+  lazily, then waits up to 2 s for stuck threads to wake. `files/trash_places_tests`,
+  `fileops/empty_tests` and `fileops/admission_tests` use a real dead mount.

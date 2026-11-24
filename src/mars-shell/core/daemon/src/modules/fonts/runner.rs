@@ -166,7 +166,7 @@ impl Runner {
                 events = inotify.events() => {
                     let events = events?;
                     let catalog_touched = events.iter().any(|event| {
-                        Some(event.wd) == catalog_watch && event.name.as_deref() == Some(CATALOG_FILE)
+                        Some(event.wd) == catalog_watch && event.name_text() == Some(CATALOG_FILE)
                     });
                     if catalog_touched {
                         tokio::time::sleep(CATALOG_SETTLE).await;

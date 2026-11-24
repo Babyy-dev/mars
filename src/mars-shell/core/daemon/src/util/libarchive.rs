@@ -39,6 +39,8 @@ type ReadData = unsafe extern "C" fn(Archive, *mut c_void, usize) -> isize;
 type WriteData = unsafe extern "C" fn(Archive, *const c_void, usize) -> isize;
 type ArchiveText = unsafe extern "C" fn(Archive) -> *const c_char;
 type FilterBytes = unsafe extern "C" fn(Archive, c_int) -> i64;
+type ArchiveInt = unsafe extern "C" fn(Archive) -> c_int;
+type FilterCode = unsafe extern "C" fn(Archive, c_int) -> c_int;
 type SetOptions = unsafe extern "C" fn(Archive, c_int) -> c_int;
 type WriteHeader = unsafe extern "C" fn(Archive, Entry) -> c_int;
 type EntryText = unsafe extern "C" fn(Entry) -> *const c_char;
@@ -71,6 +73,9 @@ pub(crate) struct Libarchive {
     read_free: OnArchive,
     error_string: ArchiveText,
     format_name: ArchiveText,
+    format_code: ArchiveInt,
+    filter_count: ArchiveInt,
+    filter_code: FilterCode,
     filter_bytes: FilterBytes,
     disk_new: NewArchive,
     disk_set_options: SetOptions,
@@ -176,6 +181,13 @@ impl Libarchive {
                 )?),
                 format_name: mem::transmute::<*mut c_void, ArchiveText>(found(
                     c"archive_format_name",
+                )?),
+                format_code: mem::transmute::<*mut c_void, ArchiveInt>(found(c"archive_format")?),
+                filter_count: mem::transmute::<*mut c_void, ArchiveInt>(found(
+                    c"archive_filter_count",
+                )?),
+                filter_code: mem::transmute::<*mut c_void, FilterCode>(found(
+                    c"archive_filter_code",
                 )?),
                 filter_bytes: mem::transmute::<*mut c_void, FilterBytes>(found(
                     c"archive_filter_bytes",
@@ -334,6 +346,22 @@ impl Reader<'_> {
         owned_text(unsafe { (self.lib.format_name)(self.handle) })
             .map(|name| String::from_utf8_lossy(&name).into_owned())
             .unwrap_or_default()
+    }
+
+    #[must_use]
+    pub(crate) fn format_code(&self) -> c_int {
+        // SAFETY: the handle is open.
+        unsafe { (self.lib.format_code)(self.handle) }
+    }
+
+    #[must_use]
+    pub(crate) fn filter_codes(&self) -> Vec<c_int> {
+        // SAFETY: the handle is open; every index below the count names one of its filters.
+        unsafe {
+            (0..(self.lib.filter_count)(self.handle))
+                .map(|filter| (self.lib.filter_code)(self.handle, filter))
+                .collect()
+        }
     }
 
     pub(crate) fn rename_entry(&mut self, path: &CStr, hard_link: Option<&CStr>) {

@@ -210,6 +210,7 @@ pub(crate) struct Entry {
     pub executable: String,
     pub exec: String,
     pub icon: Option<String>,
+    pub glyph: Option<String>,
     pub wm_class: Option<String>,
     pub terminal: bool,
     pub dbus_activatable: bool,
@@ -404,6 +405,9 @@ fn entry(id: &str, text: &str, langs: &[String], path: &[PathBuf]) -> Option<Ent
         icon: translated("Icon")
             .filter(|icon| !icon.is_empty())
             .map(|icon| icon_string(&icon)),
+        glyph: field("X-Mars-Glyph")
+            .filter(|glyph| !glyph.is_empty())
+            .map(String::from),
         wm_class: field("StartupWMClass")
             .filter(|class| !class.is_empty())
             .map(String::from),

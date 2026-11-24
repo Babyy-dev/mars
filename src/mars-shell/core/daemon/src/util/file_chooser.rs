@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::hub::Hub;
 use crate::mailbox::{CANCELED, CmdError};
+use crate::util::wire_path;
 
 pub(crate) const PICK: &str = "files.pick";
 
@@ -114,9 +115,17 @@ pub(crate) struct PickArgs {
     pub filters: Vec<Filter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "wire_path::maybe"
+    )]
     pub folder: Option<PathBuf>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "wire_path::maybe"
+    )]
     pub file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -128,6 +137,7 @@ pub(crate) struct PickArgs {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PickAnswer {
+    #[serde(with = "wire_path::many")]
     pub paths: Vec<PathBuf>,
     #[serde(default)]
     pub filter: Option<usize>,
@@ -153,10 +163,7 @@ impl Ask<'_> {
             multiple: self.multiple,
             filter: self.filter.is_some().then_some(0),
             filters: self.filter.iter().cloned().collect(),
-            folder: self
-                .folder
-                .filter(|folder| folder.to_str().is_some())
-                .map(Path::to_path_buf),
+            folder: self.folder.map(Path::to_path_buf),
             ..PickArgs::default()
         }
     }

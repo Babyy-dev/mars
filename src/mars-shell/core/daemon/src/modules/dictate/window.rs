@@ -127,7 +127,7 @@ impl Window {
     pub(super) fn files_changed(&mut self, events: &[Event]) {
         let Some(watch) = &self.watch else { return };
         for event in events.iter().filter(|event| event.wd == watch.dir) {
-            let topic = match event.name.as_deref() {
+            let topic = match event.name_text() {
                 Some(history::FILE_NAME) => Topic::History,
                 Some(words::FILE_NAME) => Topic::Words,
                 Some(snippets::FILE_NAME) => Topic::Snippets,

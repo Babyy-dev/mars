@@ -253,7 +253,7 @@ impl Watcher {
         let mut seen_changed = false;
         let mut awake_changed = false;
         for event in events {
-            let name = event.name.as_deref();
+            let name = event.name_text();
             if Some(event.wd) == self.sessions_watch {
                 self.rescan_soon();
             }
