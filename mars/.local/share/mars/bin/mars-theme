@@ -85,6 +85,8 @@ OUTPUT_OVERRIDES = {
     "gtk3.css": HOME / ".config/gtk-3.0/gtk.css",
     # fontconfig reads every conf.d file; 50- sorts after the system's 10-/45-/49- defaults
     "fontconfig-fonts.conf": HOME / ".config/fontconfig/conf.d/50-mars-fonts.conf",
+    # the Settings app's icon (Icon=dev.marsian.settings), the cog glyph in the scheme's text colour
+    "settings-icon.svg": HOME / ".local/share/icons/hicolor/scalable/apps/dev.marsian.settings.svg",
 }
 # VS Code redraws as soon as its theme file changes, and its loader then fetches
 # workbench.css again: so the theme file goes last, once the stylesheet is already new.
@@ -506,6 +508,16 @@ def set_gsettings() -> list[str]:
     return set_gsettings_fonts() + set_gsettings_gtk_theme()
 
 
+def refresh_icon_cache(changed: set[Path]) -> None:
+    """GTK and Qt trust an icon-theme.cache while it is newer than the theme's own folder, and
+    a new icon deeper down leaves that folder's time alone: so a cache that's there is rebuilt.
+    None is made where there was none, or every later icon put there by hand would go unseen."""
+    icon = OUTPUT_OVERRIDES["settings-icon.svg"]
+    theme = icon.parents[2]
+    if icon in changed and (theme / "icon-theme.cache").exists():
+        subprocess.run(["gtk-update-icon-cache", "-q", "-t", "-f", str(theme)], check=False)
+
+
 def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
     blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
@@ -561,6 +573,7 @@ def main() -> int:
     wallpaper_changed = link_wallpaper(wallpaper)
     if register_vscode_ext():
         changed.append(VSCODE_EXTS / "extensions.json")
+    refresh_icon_cache(set(changed))
     for p in changed:
         print(f"wrote {str(p).replace(str(HOME), '~')}")
     if wallpaper_changed:

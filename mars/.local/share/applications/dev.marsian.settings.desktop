@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=System Settings
+Comment=Change how this computer looks, sounds and behaves
+Exec=mars-shell open settings
+Icon=dev.marsian.settings
+X-Mars-Glyph=󰒓
+Terminal=false
+Categories=Settings;
+Keywords=preferences;system;control;panel;configure;options;theme;wallpaper;fonts;displays;arrangement;
+StartupNotify=false
