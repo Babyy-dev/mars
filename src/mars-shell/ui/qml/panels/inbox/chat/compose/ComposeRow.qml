@@ -37,10 +37,8 @@ Row {
                                                                  ["Camera…", () => row.composer.chatView.openCamera()], ["Poll…", () => row.pollAsked()],
                                                                  ["Contact…", () => row.composer.chatView.shareContact()],
                                                                  ["Place…", () => row.placeAsked()]], "")
-        TipHover {
-            text: row.composer.mail || row.composer.chatView.inReplies ? "Attach a file (or drop it here)"
-                                                                       : "Send a photo or a file (or drop it here), one from the camera, a poll, a contact or a place"
-        }
+        tip: row.composer.mail || row.composer.chatView.inReplies ? "Attach a file (or drop it here)"
+                                                                  : "Send a photo or a file (or drop it here), one from the camera, a poll, a contact or a place"
     }
     MultilineField {
         id: field
@@ -86,7 +84,7 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.startRecording()
-        TipHover { text: "Record a voice message" }
+        tip: "Record a voice message"
     }
     Button {
         id: send
@@ -100,19 +98,18 @@ Row {
         glyphSize: Tokens.composeGlyph
         activeFocusOnTab: false
         onClicked: row.composer.send()
-        TipHover {
-            text: row.composer.mail ? "Send (Ctrl+Enter)"
-                : row.composer.schedulable ? "Send (Enter). Right-click or hold to send later"
-                : "Send (Enter)"
+        tip: row.composer.mail ? "Send (Ctrl+Enter)"
+           : row.composer.schedulable ? "Send (Enter). Right-click or hold to send later"
+           : "Send (Enter)"
+        SecondaryTap {
+            parent: send.hits
+            enabled: row.composer.schedulable
+            onAsked: row.composer.offerLater(send)
         }
         TapHandler {
+            parent: send.hits
             enabled: row.composer.schedulable
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            acceptedButtons: Qt.RightButton
-            onTapped: row.composer.offerLater(send)
-        }
-        TapHandler {
-            enabled: row.composer.schedulable
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onLongPressed: row.composer.offerLater(send)
         }
     }

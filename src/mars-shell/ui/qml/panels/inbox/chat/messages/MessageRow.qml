@@ -80,7 +80,8 @@ Item {
             }
             MessageKeys {
                 visible: (messageRow.message.buttons ?? []).length > 0
-                width: messageContent.width
+                floor: messageContent.width
+                room: Math.min(messageRow.sideRoom, messageContent.maxWidth + 2 * messageContent.side)
                 keys: messageRow.message.buttons ?? []
                 onPressed: (row, column) => messageRow.chatView.press(messageRow.message, row, column)
             }
@@ -106,7 +107,7 @@ Item {
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.repliesOffered ? messageRow.chatView.openReplies(messageRow.message)
                                                               : messageRow.chatView.reply(messageRow.message)
-                TipHover { text: messageRow.chatView.repliesOffered ? "Reply in thread" : "Reply" }
+                tip: messageRow.chatView.repliesOffered ? "Reply in thread" : "Reply"
             }
             Button {
                 id: reactButton
@@ -115,7 +116,7 @@ Item {
                 glyph: Tokens.glyphReact
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.messageMenu.react(messageRow.message, messageRow, messageContent)
-                TipHover { text: "React" }
+                tip: "React"
             }
             Button {
                 id: moreButton
@@ -123,7 +124,7 @@ Item {
                 glyph: Tokens.glyphMore
                 activeFocusOnTab: false
                 onClicked: messageRow.chatView.messageMenu.openUnder(messageRow.message, messageRow, moreButton)
-                TipHover { text: "More" }
+                tip: "More"
             }
         }
     }

@@ -68,14 +68,5 @@ Item {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: card.chatView.mailFolds.choose(card.messageId, true)
     }
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        acceptedButtons: Qt.RightButton
-        onTapped: (point, button) => card.openMenu(card, point.position.x, point.position.y)
-    }
-    TapHandler {
-        id: longPress
-        acceptedDevices: PointerDevice.TouchScreen
-        onLongPressed: card.openMenu(card, longPress.point.position.x, longPress.point.position.y)
-    }
+    SecondaryTap { onAsked: (x, y) => card.openMenu(card, x, y) }
 }

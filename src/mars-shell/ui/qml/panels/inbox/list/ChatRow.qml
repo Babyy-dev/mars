@@ -10,7 +10,6 @@ ListRow {
     readonly property bool hasDraft: draft.trim() !== ""
     readonly property string threadLine: chat.thread_line ?? ""
     signal picked()
-    signal menuAsked(real x, real y)
 
     component RowMark: Glyph {
         anchors.verticalCenter: parent.verticalCenter
@@ -22,11 +21,7 @@ ListRow {
     selected: chosen
     onClicked: picked()
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        acceptedButtons: Qt.RightButton
-        onPressedChanged: if (pressed) chatRow.menuAsked(point.position.x, point.position.y)
-    }
+    SecondaryTap { onAsked: (x, y) => chatRow.menuAsked(x, y) }
 
     Item {
         id: face

@@ -101,16 +101,7 @@ MessageBubble {
         onWhoWanted: if (bubble.chatView.repliesOffered) bubble.chatView.askReactors(bubble.message, answer => pills.who = answer)
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        acceptedButtons: Qt.RightButton
-        onTapped: (point, button) => bubble.askMenu(parent, point.position.x, point.position.y)
-    }
-    TapHandler {
-        id: longPress
-        acceptedDevices: PointerDevice.TouchScreen
-        onLongPressed: bubble.askMenu(longPress.parent, longPress.point.position.x, longPress.point.position.y)
-    }
+    SecondaryTap { onAsked: (x, y) => bubble.askMenu(bubble, x, y) }
 
     Component {
         id: shotPart
