@@ -256,6 +256,13 @@ full body; laptop → device `mars.device.info.ask {}`. The laptop's side: `../d
   link for 30 s, the app leaves the group and joins again, then 60 s, 120 s, ... up to 8 min
   apart while it lasts; outside the group it stops after 3 tries (sightings take over). A link
   starts it over.
+- Look again (home screen: tapping an unlinked laptop's picture, or the round ↻ button on its
+  row when there are several; `ui/link/LookAgain.kt`): `Reach.lookNow` asks the core to
+  `lookNow` (announce at once), restarts the marker scan in low-latency mode for 20 s
+  (`Reach.LOOK_MS`, then back to low power), clears the join wait and the scan backoff, resets
+  `Rejoin` and leaves and joins that laptop's group (not while the phone's hotspot is on), and
+  reopens the cable. The screen says "Looking…" until the laptop links or 20 s pass, then "Not
+  found" until it links or the next look. The laptop has the same control (`LookNow`).
 - `LinkLog`: a 200-line ring (in memory and `files/link.log`) of group changes with their
   reasons, join failures, scan starts and failures, marker sightings (one a minute), link changes
   and process starts. On every link the new lines go to the laptop as `mars.debug.log`

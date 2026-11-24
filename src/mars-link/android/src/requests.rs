@@ -54,6 +54,10 @@ enum Request {
         #[serde(default)]
         place: Option<String>,
     },
+    LookNow {
+        #[serde(default)]
+        place: Option<String>,
+    },
     SendFiles {
         device: String,
         files: Vec<OfferedFile>,
@@ -154,9 +158,10 @@ async fn answer_request(
             )
         }
         Request::Forget { device } => json!(node.forget(device_key(&device)?).await?),
-        Request::NetworksChanged { place } => {
+        Request::NetworksChanged { place } => json!(node.networks_changed_in(place).await?),
+        Request::LookNow { place } => {
             node.networks_changed_in(place).await?;
-            Value::Null
+            json!(node.look_now().await?)
         }
         Request::SendFiles {
             device,

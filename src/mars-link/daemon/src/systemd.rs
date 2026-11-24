@@ -6,6 +6,7 @@ const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const REPLACE: &str = "replace";
+const MAIN_PROCESS: &str = "main";
 
 #[derive(Clone)]
 pub(crate) struct Systemd {
@@ -23,6 +24,19 @@ impl Systemd {
 
     pub(crate) async fn stop(&self, unit: &str) -> zbus::Result<()> {
         self.manage("StopUnit", unit).await
+    }
+
+    pub(crate) async fn signal_main_process(&self, unit: &str, signal: i32) -> zbus::Result<()> {
+        self.system
+            .call_method(
+                Some(SYSTEMD),
+                MANAGER_PATH,
+                Some(MANAGER),
+                "KillUnit",
+                &(unit, MAIN_PROCESS, signal),
+            )
+            .await?;
+        Ok(())
     }
 
     async fn manage(&self, method: &str, unit: &str) -> zbus::Result<()> {

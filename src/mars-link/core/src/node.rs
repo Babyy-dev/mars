@@ -246,6 +246,13 @@ impl NodeHandle {
             .map_err(|_| Stopped)
     }
 
+    pub async fn look_now(&self) -> Result<(), Stopped> {
+        self.events
+            .send(HubEvent::LookNow)
+            .await
+            .map_err(|_| Stopped)
+    }
+
     async fn ask<T>(
         &self,
         command: impl FnOnce(oneshot::Sender<T>) -> Command,

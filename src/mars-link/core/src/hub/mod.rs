@@ -52,6 +52,7 @@ pub(crate) enum HubEvent {
     NetworksChanged {
         place: Option<String>,
     },
+    LookNow,
     Datagram {
         bytes: Vec<u8>,
         from: SocketAddr,
@@ -294,6 +295,11 @@ impl Hub {
                 }
                 self.refresh_networks();
                 self.refresh_pairing_code();
+            }
+            HubEvent::LookNow => {
+                log::info!("looking now");
+                self.refresh_networks();
+                self.announcing.restart();
             }
             HubEvent::Datagram { bytes, from, heard } => self.on_datagram(&bytes, from, heard),
             HubEvent::Initiation(initiation) => self.on_initiation(initiation),

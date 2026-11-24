@@ -83,6 +83,15 @@ impl Reach {
         self.group_state.set_running(false);
     }
 
+    pub(crate) async fn look_now(&self) {
+        self.wake.try_send(()).ok();
+        if let Some(group) = &self.group
+            && let Err(error) = group.try_again().await
+        {
+            log::warn!("the direct Wi-Fi group can't be asked to try again: {error}");
+        }
+    }
+
     pub(crate) fn pairing_ended(&self) {
         self.pairing.store(false, Ordering::Relaxed);
         self.wake.try_send(()).ok();

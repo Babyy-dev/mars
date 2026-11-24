@@ -1,8 +1,10 @@
+use nix::sys::signal::Signal;
 use zbus::Connection;
 
 use crate::systemd::Systemd;
 
 pub(crate) const GROUP_INTERFACE: &str = "ap0";
+const TRY_AGAIN: Signal = Signal::SIGUSR1;
 
 #[derive(Clone)]
 pub(crate) struct GroupUnit {
@@ -35,5 +37,15 @@ impl GroupUnit {
         } else {
             Ok(running)
         }
+    }
+
+    pub(crate) async fn try_again(&self) -> zbus::Result<()> {
+        if !self.systemd.is_up(&self.group).await {
+            return Ok(());
+        }
+        log::info!("asking the direct Wi-Fi group to try its channel again");
+        self.systemd
+            .signal_main_process(&self.group, TRY_AGAIN as i32)
+            .await
     }
 }

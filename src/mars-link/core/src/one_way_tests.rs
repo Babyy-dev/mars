@@ -77,14 +77,13 @@ async fn linked(side: &Side) -> bool {
     devices.iter().all(DeviceView::is_linked)
 }
 
-#[tokio::test]
-async fn the_side_whose_beacon_is_answered_dials_across_a_one_way_router() {
+fn one_way_pair(test: &str) -> (PathBuf, PathBuf) {
     let main = Identity::generate();
     let guest = Identity::generate();
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).unwrap();
 
-    let (main_state, main_store) = seeded("main", &main, &guest, secret);
+    let (main_state, main_store) = seeded(&format!("{test}-main"), &main, &guest, secret);
     let told_at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -94,36 +93,63 @@ async fn the_side_whose_beacon_is_answered_dials_across_a_one_way_router() {
     ))
     .unwrap();
     main_store.save_known_subnets(&known).unwrap();
-    let (guest_state, _) = seeded("guest", &guest, &main, secret);
+    let (guest_state, _) = seeded(&format!("{test}-guest"), &guest, &main, secret);
+    (main_state, guest_state)
+}
 
-    let main = start(
-        main_state,
+fn start_main(state: PathBuf) -> Side {
+    start(
+        state,
         Rig {
             networks: Some(Vec::new()),
             place: Some(MAIN_PLACE.to_owned()),
             deaf: true,
         },
-    );
+    )
+}
+
+fn start_guest(state: PathBuf) -> Side {
     let guest_network = LocalNetwork {
         address: Ipv4Addr::new(127, 0, 2, 1),
         netmask: Ipv4Addr::new(255, 255, 255, 0),
         broadcast: Ipv4Addr::new(127, 0, 2, 255),
     };
-    let guest = start(
-        guest_state,
+    start(
+        state,
         Rig {
             networks: Some(vec![guest_network]),
             place: Some("guest network".to_owned()),
             deaf: false,
         },
-    );
+    )
+}
 
-    let both_linked = async {
-        while !(linked(&main).await && linked(&guest).await) {
-            time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    time::timeout(WAIT, both_linked)
+async fn both_linked(main: &Side, guest: &Side) {
+    while !(linked(main).await && linked(guest).await) {
+        time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+async fn the_side_whose_beacon_is_answered_dials_across_a_one_way_router() {
+    let (main_state, guest_state) = one_way_pair("answered");
+    let main = start_main(main_state);
+    let guest = start_guest(guest_state);
+
+    time::timeout(WAIT, both_linked(&main, &guest))
         .await
         .expect("main reached the guest, heard its answer and dialed it");
+}
+
+#[tokio::test]
+async fn looking_now_announces_without_waiting_out_the_backoff() {
+    let (main_state, guest_state) = one_way_pair("look-now");
+    let main = start_main(main_state);
+    time::sleep(Duration::from_secs(7)).await;
+    let guest = start_guest(guest_state);
+    main.handle.look_now().await.unwrap();
+
+    time::timeout(Duration::from_secs(4), both_linked(&main, &guest))
+        .await
+        .expect("main announced at once instead of at its next round, 14 s after it started");
 }

@@ -133,6 +133,12 @@ impl LinkService {
             .map_or(0, |since| since.as_secs()))
     }
 
+    async fn look_now(&self) -> fdo::Result<()> {
+        self.node.look_now().await.map_err(stopping)?;
+        self.reach.look_now().await;
+        Ok(())
+    }
+
     async fn forget(&self, device: &str) -> fdo::Result<bool> {
         let key = device_key(device)?;
         self.devices.forget(device);

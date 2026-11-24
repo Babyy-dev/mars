@@ -90,6 +90,8 @@ hear back through `Notice`s.
   network's broadcast address and the pair's last address, at that pair's beacon port, every 2 s
   doubling to 5 min, stopping once every pair has one (a cabled device still gets a network link,
   so pulling the cable loses nothing). A lost link restarts it too.
+- `look_now` (a person pressed "look again" on either end) reads the networks again and restarts
+  announcing at once, whatever changed: the next round goes out now, then 2 s doubling as above.
 - A dead network link is noticed three ways. The stream ends or fails (the other side closed it,
   or its interface went away). A local network disappearing ends every network link to a peer
   inside it at once: the laptop's direct group restarting takes `ap0`'s address away, and

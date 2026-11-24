@@ -49,6 +49,9 @@ One class, `dev.marsian.link.LinkCore`, all static:
     on as `"<subnet> via <gateway>"`, the key the core keeps other subnets under
     (`../core/CONTEXT.md`, "Other subnets"); without it the core reads `/proc`, which Android
     doesn't let apps read, so it keeps and reaches nothing.
+  - `lookNow` (`place`, as above): the person asked to look for a laptop now. The core reads the
+    networks again and announces at once, its backoff back at 2 s (`NodeHandle::look_now`); the
+    app restarts its own lookups beside it (the app's `Reach.lookNow`).
   - files (`../files` runs them; descriptors from `ParcelFileDescriptor.detachFd()`, owned and
     closed by Rust from then on, even when the request fails): `sendFiles` (`device`, `files`:
     `[{name, size, mime, fd}]`, readable with `pread`) answers the transfer id; `acceptFiles`

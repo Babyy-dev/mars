@@ -574,7 +574,7 @@ class Hotspot:
         self.country = None         # region_step's answer, for hostapd's country_code
         self.hinted = None          # the country last given to `iw reg set` (not again until a resume)
         self.region_seen = None     # the phy's region as of the last regulatory event
-        self.resumed = False        # SIGUSR1 (the sleep hook, after a resume) came in
+        self.resumed = False        # SIGUSR1 (the sleep hook after a resume, or Look again) came in
         self.state = {}
         self.next_docker = 0.0
         self.direct = None          # clients around the VPN (route() as applied)

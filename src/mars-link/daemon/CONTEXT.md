@@ -112,7 +112,11 @@ which laptop it is on and dials it (`open_cable`); the daemon answers (`accept_c
   is `(state, detail)`, both "" while no group runs or the file is unreadable, and
   `GroupStateChanged()` says to ask again. A group that sits in "error" is how a dead group
   shows to the person (the shell's Phones & Tablets page).
-- `systemd.rs`: start, stop and "is it up" for system units, shared by the group and setup.
+- `LookNow()` (a person pressed Look again in the shell): the core announces at once (core
+  CONTEXT.md, `look_now`), the check runs now, and a running group gets SIGUSR1 through
+  systemd's `KillUnit` (polkit lets wheel users signal their own group unit): the script's
+  resume path, which forgets a channel it gave up on and works out the region again.
+- `systemd.rs`: start, stop, signal and "is it up" for system units, shared by the group and setup.
 - `app_log.rs`: `mars.debug.log` (`{lines: [...]}`) is the app's ring log of how it found and
   joined the group, sent once per link with what is new; each line goes to the journal at info as
   `<device> app: <line>` (at most 200 lines of 300 characters, control characters dropped).
@@ -186,7 +190,7 @@ display is on is unplaced for pointer sharing (`Pointers::set_output`, with its 
 link runs through the laptop's direct group) or "wifi" (any other network), last address),
 `StartPairing() -> s` (the pairing code text), `PairingClosesAt() -> t` (unix seconds the open
 window ends; 0 when none), `AnswerPairing(b) -> b` (false when no request is waiting),
-`CancelPairing()`, `Forget(s) -> b`, `Ping(s) -> b`; signals `DevicesChanged`,
+`CancelPairing()`, `Forget(s) -> b`, `Ping(s) -> b`, `LookNow()`; signals `DevicesChanged`,
 `PairingRequest(sss(uuuddaua(iiii)a(siiiis)))` (name, key, model, screen: the request's
 description, `pairing_request.rs`: `{"model", "screen": <a mars.display body>}`, the screen
 cleaned and turned to logical px as `Pointers` rows are; zeros and "" when it told none or
