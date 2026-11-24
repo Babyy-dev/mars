@@ -97,7 +97,7 @@ same view with its parts swapped, so the peek and the window get it alike:
   A card shown open stays open when a newer mail arrives, so nothing folds under the reader; a
   click on a card's head folds or opens it. Forgotten when the conversation changes.
 - The composer becomes the reply box: Reply / Reply all, any number of files (`files`, each
-  from `choose_file` or a drop), Ctrl+Enter sends (Enter is a new line), no voice, mentions,
+  from `choose_file`, a drop or a paste), Ctrl+Enter sends (Enter is a new line), no voice, mentions,
   typing or link previews. `inbox.reply {message, text, everyone, files}`, `message` the mail a
   card's menu chose to answer, else "" (the daemon picks the newest mail not from you). A
   failure puts the words and files back, as a failed send does.
@@ -150,6 +150,11 @@ Discard asks first when anything is written or a draft exists.
 Every acting command answers `denied` in a dev core; the view shows the refusal where the Python
 said its failures (the field's placeholder, `ChatView.complain`).
 
+- Ctrl+V in the composer or a new mail's body attaches before it pastes words (`PastedFiles`):
+  copied files (`x-special/gnome-copied-files`, or a `text/uri-list` naming a `file:` URI) go
+  through `fileops.clipped`, as the explorer's paste does; else a copied picture is saved by
+  `Shell.pastedPicture`. A chat takes the first file, mail all of them. Plain-text paths and web
+  links stay words. Nothing is attached in the narrow peek (`attachable`).
 - `clipboard.copy {text}` (Copy, a one-time code, an invite link). Media goes through
   `ChatView.copyMedia`: `Shell.copyFile(path)` (fetching first with `inbox.fetch` when the file isn't
   here yet). It offers several types at once, which `wl-copy` can't: a picture as decoded image

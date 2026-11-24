@@ -118,6 +118,11 @@ InboxPage {
     }
 
     Menu { id: discardMenu }
+    PastedFiles {
+        id: pasted
+        onTaken: path => page.attach(path)
+        onRefused: why => page.failure = why
+    }
 
     DropArea {
         anchors.fill: parent
@@ -194,7 +199,9 @@ InboxPage {
         onTextChanged: page.edited()
         onKeyPressed: event => {
             const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-            if (enter && (event.modifiers & Qt.ControlModifier)) {
+            if (event.matches(StandardKey.Paste) && pasted.take(true)) {
+                event.accepted = true
+            } else if (enter && (event.modifiers & Qt.ControlModifier)) {
                 page.send()
                 event.accepted = true
             }

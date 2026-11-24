@@ -115,6 +115,9 @@ FocusScope {
         editing = null
         focusField()
     }
+    function pasteHeld(): bool {
+        return attachable && pasted.take(mail)
+    }
     function letGo(path: string): void {
         if (mail)
             files = files.filter(file => file !== path)
@@ -220,6 +223,11 @@ FocusScope {
         onTriggered: composing.recordedSeconds += 1
     }
     ScheduleMenu { id: later }
+    PastedFiles {
+        id: pasted
+        onTaken: path => composing.attach(path)
+        onRefused: why => composing.say(`Not attached: ${why}`)
+    }
     ReplyDraft {
         id: replyDraft
         composer: composing

@@ -201,3 +201,12 @@ Each reload logs `qml: reloaded after <file>`.
   locked (`session.compositor_locked`) locks at once (qml/lock).
 - By hand, from a tty: `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'` clears the
   lock-died screen.
+
+## Pasted pictures
+
+- `Shell.pastedPicture()` saves the clipboard's picture for a chat box to attach (inbox
+  `PastedFiles`). It keeps the source's own bytes in the first of png, jpeg, gif or webp the
+  source offers, in its order, so a GIF stays animated; only a picture offered in no such type
+  is encoded as PNG. Files go to `~/.cache/mars/pasted` as `Pasted DATE TIME.EXT`, and each save
+  removes the ones older than 24 h (a message is sent long before; a mail draft keeps its own
+  copy on the server).

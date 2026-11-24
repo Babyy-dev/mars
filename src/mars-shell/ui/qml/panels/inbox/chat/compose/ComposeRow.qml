@@ -52,6 +52,10 @@ Row {
                    : row.composer.mail ? (row.composer.everyone ? "Reply to everyone" : "Reply")
                    : row.composer.attachment !== "" ? "Add a caption" : "Message"
         onKeyPressed: event => {
+            if (event.matches(StandardKey.Paste) && row.composer.pasteHeld()) {
+                event.accepted = true
+                return
+            }
             if (!row.composer.mail && row.mentions.key(event))
                 return
             const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter

@@ -2,8 +2,12 @@
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QImageReader>
 #include <QJSEngine>
 #include <QKeyEvent>
@@ -11,9 +15,12 @@
 #include <QMimeDatabase>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QVariantMap>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -32,6 +39,14 @@ namespace {
 constexpr std::array kFileClipboardTypes{"x-special/gnome-copied-files"_L1, "text/uri-list"_L1,
                                          "application/x-kde-cutselection"_L1,
                                          "text/plain;charset=utf-8"_L1, "text/plain"_L1};
+struct PictureType {
+    QLatin1StringView type;
+    QLatin1StringView extension;
+};
+constexpr std::array kPastedPictureTypes{PictureType{"image/png"_L1, "png"_L1}, PictureType{"image/jpeg"_L1, "jpg"_L1},
+                                         PictureType{"image/gif"_L1, "gif"_L1}, PictureType{"image/webp"_L1, "webp"_L1}};
+constexpr auto kPastedFolder = "/mars/pasted"_L1;
+constexpr std::chrono::hours kPastedKeptFor{24};
 
 void addImage(QMimeData &data, const QString &path, const QByteArray &bytes)
 {
@@ -345,6 +360,49 @@ QVariantMap Shell::clipboardFiles() const
             types.insert(name, QString::fromUtf8(data->data(name)));
     }
     return types;
+}
+
+QString Shell::pastedPicture() const
+{
+    const QMimeData *data = QGuiApplication::clipboard()->mimeData();
+    if (!data)
+        return {};
+    QByteArray bytes;
+    QLatin1StringView extension;
+    for (const QString &format : data->formats()) {
+        const auto known = std::ranges::find(kPastedPictureTypes, format, &PictureType::type);
+        if (known == kPastedPictureTypes.end())
+            continue;
+        bytes = data->data(format);
+        extension = known->extension;
+        if (!bytes.isEmpty())
+            break;
+    }
+    if (bytes.isEmpty() && data->hasImage()) {
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        qvariant_cast<QImage>(data->imageData()).save(&buffer, "PNG");
+        extension = "png"_L1;
+    }
+    if (bytes.isEmpty())
+        return {};
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + kPastedFolder;
+    QDir dir(folder);
+    if (!dir.mkpath(u"."_s))
+        return {};
+    const QDateTime now = QDateTime::currentDateTime();
+    const QDateTime cutoff = now.addSecs(-std::chrono::duration_cast<std::chrono::seconds>(kPastedKeptFor).count());
+    for (const QFileInfo &old : dir.entryInfoList(QDir::Files))
+        if (old.lastModified() < cutoff)
+            QFile::remove(old.filePath());
+    const QString stem = u"Pasted "_s + now.toString(u"yyyy-MM-dd HH.mm.ss"_s);
+    QString path = dir.filePath(stem + u'.' + extension);
+    for (int count = 2; QFile::exists(path); ++count)
+        path = dir.filePath(stem + u' ' + QString::number(count) + u'.' + extension);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return {};
+    return path;
 }
 
 void Shell::clearClipboardHolding(const QVariantMap &types) const

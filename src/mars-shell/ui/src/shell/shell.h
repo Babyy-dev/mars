@@ -69,6 +69,7 @@ public:
     Q_INVOKABLE bool copyFile(const QString &path) const;
     Q_INVOKABLE void offerFiles(const QVariantMap &types, const QString &imagePath) const;
     Q_INVOKABLE QVariantMap clipboardFiles() const;
+    Q_INVOKABLE QString pastedPicture() const;
     Q_INVOKABLE void clearClipboardHolding(const QVariantMap &types) const;
     Q_INVOKABLE QUrl fileUrl(const QString &path) const;
     Q_INVOKABLE QString localPath(const QUrl &url) const;
