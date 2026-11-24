@@ -43,9 +43,25 @@ Item {
     property bool ready: false
     readonly property var carriedThing: things.find(thing => thing.id === carriedId) ?? devices.find(device => device.id === carriedId) ?? null
     readonly property bool carryingDevice: devices.some(device => device.id === carriedId)
+    readonly property var riders: carryingDevice ? ridersOf(carriedId) : []
+    readonly property var carriedSpot: carriedId !== "" ? spotsById[carriedId] ?? null : null
 
     function has(id: string): bool {
         return things.some(thing => thing.id === id) || devices.some(device => device.id === id)
+    }
+    function ridersOf(id: string): var {
+        const family = [id]
+        let grew = true
+        while (grew) {
+            grew = false
+            for (const device of devices) {
+                if (family.includes(device.id) || device.beside?.kind !== "device" || !family.includes(device.beside.id))
+                    continue
+                family.push(device.id)
+                grew = true
+            }
+        }
+        return family.slice(1)
     }
     function box(thing: var): rect {
         return Qt.rect(thing.x, thing.y, thing.width, thing.height)
@@ -124,8 +140,13 @@ Item {
     Snap {
         id: snap
         size: stage.carriedThing ? Qt.size(stage.carriedThing.width, stage.carriedThing.height) : Qt.size(0, 0)
-        others: stage.carriedThing ? stage.arranged.filter(thing => thing.id !== stage.carriedId).map(thing => stage.box(thing)) : []
-        avoiding: stage.carryingDevice ? stage.devices.filter(device => device.id !== stage.carriedId).map(device => stage.box(device)) : []
+        others: {
+            if (!stage.carriedThing)
+                return []
+            const screens = stage.arranged.filter(thing => thing.id !== stage.carriedId)
+            const devices = stage.carryingDevice ? stage.devices.filter(device => device.id !== stage.carriedId && !stage.riders.includes(device.id)) : []
+            return screens.concat(devices).map(thing => stage.box(thing))
+        }
     }
 
     Item {
@@ -170,6 +191,10 @@ Item {
                 readonly property bool isMain: !isDevice && thing.use === "main"
                 readonly property bool movable: isDevice || (stage.screensSeveral && (isMain || thing.use === "extend"))
                 readonly property bool held: stage.carriedId === thingId && carry.carrying
+                readonly property bool moving: held || thrown || landed
+                readonly property bool rides: isDevice && stage.riders.includes(thingId) && stage.carriedSpot !== null && stage.carriedSpot.moving
+                readonly property real rideX: rides ? stage.carriedSpot.drawnX + stage.shown(thing).x - stage.shown(stage.carriedThing).x : 0
+                readonly property real rideY: rides ? stage.carriedSpot.drawnY + stage.shown(thing).y - stage.shown(stage.carriedThing).y : 0
                 readonly property bool follows: !isDevice && thing.use === "mirror" && stage.mainSpot !== null && stage.mainSpot !== spot
                 property bool landed: false
                 property point landing
@@ -213,7 +238,7 @@ Item {
                 y: place.y
                 width: place.width
                 height: place.height
-                z: held || thrown ? 3 : thing.use === "mirror" ? 0 : 1
+                z: held || thrown ? 3 : rides && (stage.carriedSpot.held || stage.carriedSpot.thrown) ? 2 : thing.use === "mirror" ? 0 : 1
                 transform: [
                     Scale {
                         xScale: spot.place.width > 0 ? spot.drawnWidth / spot.place.width : 1
@@ -225,8 +250,8 @@ Item {
                     }
                 ]
 
-                Spring { id: px; feel: spot.thrown ? Tokens.springy(Feels.arrive) : Feels.glide; target: spot.held ? carry.at.x : spot.place.x; onSettled: spot.restIfStill() }
-                Spring { id: py; feel: spot.thrown ? Tokens.springy(Feels.arrive) : Feels.glide; target: spot.held ? carry.at.y : spot.place.y; onSettled: spot.restIfStill() }
+                Spring { id: px; feel: spot.thrown ? Tokens.springy(Feels.arrive) : Feels.glide; target: spot.held ? carry.at.x : spot.rides ? spot.rideX : spot.place.x; onSettled: spot.restIfStill() }
+                Spring { id: py; feel: spot.thrown ? Tokens.springy(Feels.arrive) : Feels.glide; target: spot.held ? carry.at.y : spot.rides ? spot.rideY : spot.place.y; onSettled: spot.restIfStill() }
                 Spring { id: pw; feel: Feels.glide; target: spot.place.width }
                 Spring { id: ph; feel: Feels.glide; target: spot.place.height }
 
@@ -247,6 +272,8 @@ Item {
                 onPlaceChanged: if (!placedOnce) jumpToPlace()
                 onIsLitChanged: if (isLit) jumpToPlace()
                 onIsMainChanged: if (isMain) stage.mainSpot = spot
+                onRideXChanged: if (rides) px.jump(rideX)
+                onRideYChanged: if (rides) py.jump(rideY)
                 onFollowsChanged: {
                     if (follows)
                         return
@@ -274,7 +301,7 @@ Item {
                     barShare: spot.isMain ? Tokens.barHeight / spot.thing.height : 0
                     chosen: stage.lit > 1 && stage.picked === spot.thingId
                     aimed: stage.aimed === spot.thingId
-                    lifted: spot.held
+                    lifted: spot.held || spot.rides && stage.carriedSpot.held
                     dimmed: spot.thing.use === "mirror"
                     shown: spot.isLit
                     device: spot.isDevice

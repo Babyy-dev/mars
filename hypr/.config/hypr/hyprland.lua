@@ -15,7 +15,7 @@ end
 
 -- the laptop panel at 10 bits, auto-HDR off (before monitors: it wraps hl.monitor)
 source("hdr")
--- per machine, not in git: nwg-displays writes it, setup.sh starts new machines on a default
+-- per machine, not in git: Settings > Arrangement writes it, setup.sh starts new machines on a default
 source("monitors")
 source("input")
 -- before the bindings: lets the launcher find a binding by what it does, and run it

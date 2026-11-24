@@ -174,24 +174,49 @@ note left alone leaves it extended.
 - Every row is shown, with or without a route (user, 2026-11-21: a linked device nearby belongs
   in the picture; it leaves when mars-link drops it). `devices` never join `things`: a device is
   no screen to Hyprland.
-- Size: its millimetres at the logical px per mm of the screen its anchor names (that screen's
-  logical diagonal over its EDID diagonal), so a tablet is drawn as big as it is beside the
-  laptop; its own logical size when either is unknown. mars-link maps the pointer through
+- Size: its millimetres at the logical px per mm of the screen at the root of its chain (that
+  screen's logical diagonal over its EDID diagonal), so a tablet is drawn as big as it is beside
+  the laptop, and a phone beside that tablet at the same scale; its own logical size when either
+  is unknown. mars-link maps the pointer through
   whatever rect it is sent, so the size only has to be the one shown. The device's own screen
   goes out as `screen` (`DeviceScreen::json`): logical size and rotation as held now, and the
   shape (corners, camera cutouts, folds) as fractions of that size, so any drawing size works.
   The same record is the pairing's `asking.screen` and `link.devices`' `screen`: one builder,
   so no surface can draw a device turned differently.
-- A place is an anchor, not a point: the screen it sits against, the side, and `along` (the
-  offset of its leading edge from the screen's), saved under `[devices."KEY"]` (with the name,
-  for a person reading the file, and `pointer`), not per set of screens. The rect is worked out
-  from the anchor and the current size on every publish, so a screen moving, the origin moving
-  or a turned tablet keep it attached. Only a drop or a first sighting writes an anchor; a
-  device that would overlap something (after a turn, a layout change, another device) sits at
-  its nearest free spot beside a lit screen (`snap`, also avoiding the other devices) for as
-  long as that lasts, and its anchor beside a screen that is off is used beside the main one,
-  both without rewriting the file. Screens never make room for devices.
-- Devices claim spots in file order and a drop moves its device first, so the one placed last
-  keeps the spot it was dropped on and an overlapped one moves.
-- New device: right of the rightmost lit screen with nothing on its right, bottoms level, else
-  the nearest free spot.
+- A place is an anchor, not a point: what it sits against (a screen, or another device, so a
+  phone | tablet | laptop row is a chain), the side, and `along` (the offset of its leading edge
+  from that thing's), saved under `[devices."KEY"]` (with the name, for a person reading the
+  file, and `pointer`), not per set of screens. A screen is `beside = "SCREEN-ID"`, as every
+  file has said since devices came; a device is `beside_device = "KEY"`. The rect is worked out
+  from the anchor and the current size on every publish, so a screen moving, the origin moving,
+  a parent device moving or a turned tablet keep it attached. Only a drop or a first sighting
+  writes an anchor; a device that would overlap something (after a turn, a layout change,
+  another device) sits at its nearest free spot beside a lit screen or a placed device
+  (`snap`) for as long as that lasts, and its anchor beside a screen that is off is used beside
+  the main one, both without rewriting the file. Screens never make room for devices.
+- Placement is a tree walk (`chains.rs`): devices on screens first, then the devices on those,
+  and so on; within one level, file order. A device whose parent device is not shown (not in
+  `Pointers`) takes that parent's own anchor (same thing, side and `along`), as far up as it
+  takes, without rewriting the file: tablet away, the phone sits where the tablet would. A loop
+  only a hand-edited file can hold (a device that ends up beside itself) is broken by placing
+  its first device that hangs on another waiting one beside the main screen with its own side
+  and `along`.
+- Devices claim spots in that order and a drop moves its device first in the file, so of two on
+  one level the one dropped last keeps the spot it was dropped on and an overlapped one moves.
+- `snap` has one set: what a moving thing can land against is also what it must not overlap.
+  For a device that is the lit screens and every other placed device, except the dropped
+  device's descendants, which are left out entirely: they move with it, and nothing can be
+  anchored on itself or on something hanging from it, so the file never holds a loop.
+- `beside` in the topic is `{kind: "screen"|"device", id}`, the thing the rect was worked out
+  from (after skipping parents that are away; a screen that is off reads as the main one), or,
+  when it had to move off an overlap, the thing it now touches most. So the page finds the same
+  descendants core leaves out of a drop, and the pointer note follows what it really touches;
+  the file keeps the anchor it was dropped with.
+- A device whose chain to its screen passes through a device with `pointer` off can't take the
+  pointer (mars-link gets only the devices whose `pointer` is on, and hops only between devices
+  it was sent): `pointer_able` is false and `pointer_note` reads "Reached through NAME, whose
+  pointer is off" (the nearest such device), unless the device has no route of its own, whose
+  note comes first. It stays placed and drawn, and its own `pointer` choice is kept and sent.
+- New device: right of the rightmost thing (screen or device) in the main screen's row (sharing
+  some of its height) with nothing on its right, bottoms level, against that thing; else the
+  nearest free spot.

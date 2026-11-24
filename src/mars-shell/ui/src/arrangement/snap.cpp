@@ -45,21 +45,10 @@ void Snap::setOthers(const QVariantList &others)
     land();
 }
 
-void Snap::setAvoiding(const QVariantList &avoiding)
-{
-    if (avoiding == m_avoiding)
-        return;
-    m_avoiding = avoiding;
-    m_avoidedBoxes = boxesOf(m_avoiding);
-    Q_EMIT avoidingChanged();
-    land();
-}
-
 void Snap::land()
 {
     const arrangement::Spot spot =
-        arrangement::landing(m_size.width(), m_size.height(), {m_held.x(), m_held.y()}, m_boxes,
-                             m_avoidedBoxes);
+        arrangement::landing(m_size.width(), m_size.height(), {m_held.x(), m_held.y()}, m_boxes);
     const QPointF landing(spot.x, spot.y);
     if (landing == m_landing)
         return;

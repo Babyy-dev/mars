@@ -219,8 +219,13 @@ Facts the code can't show:
   else the main one. One screen alone shows no ring and no hint.
 - Phones and tablets are core's `devices` (every linked one nearby, with or without a pointer
   route), drawn in the same `ScreenStage` as tiles of their own kind (`ScreenTile.device` wears
-  `DeviceOutline` fed the device's `screen` and `face`, as on every device surface), with the same drag, slot and springs. Their `Snap` attaches to the lit screens only and keeps clear of
-  the other devices (`avoiding`); a screen's drag ignores devices, as core does. A tile is sized
+  `DeviceOutline` fed the device's `screen` and `face`, as on every device surface), with the same drag, slot and springs. Their `Snap` lands against the lit screens and the other
+  devices (they are magnets as well as obstacles), leaving out the devices hanging from the
+  carried one (found through each device's `beside`), as core does; a screen's drag ignores
+  devices. Those descendants ride with the carried device: while it is held, thrown or landing,
+  each one's springs are jumped to the carried tile's drawn spot plus its own offset, so they
+  move in the same frame, lifted with it and drawn under it; when the ride ends they glide from
+  where they were drawn to core's place. A tile is sized
   from the device's logical size, so a turned tablet re-shapes on GLIDE as a resized screen does.
   The bar strip can't land on a device. Devices count in the fit, so they stay in view; with
   one screen and a device the hint line shows and the device has a ring when picked.

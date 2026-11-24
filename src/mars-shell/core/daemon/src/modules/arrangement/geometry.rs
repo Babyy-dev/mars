@@ -117,7 +117,7 @@ fn along(held: f64, length: f64, other_start: f64, other_length: f64) -> f64 {
 }
 
 #[must_use]
-pub(super) fn snap(moving: Size, held: Point, others: &[Rect], avoiding: &[Rect]) -> Point {
+pub(super) fn snap(moving: Size, held: Point, others: &[Rect]) -> Point {
     let Some(rightmost) = others
         .iter()
         .copied()
@@ -130,12 +130,6 @@ pub(super) fn snap(moving: Size, held: Point, others: &[Rect], avoiding: &[Rect]
     let width = f64::from(moving.width);
     let height = f64::from(moving.height);
     let areas: Vec<Area> = others.iter().copied().map(Area::of).collect();
-    let taken: Vec<Area> = others
-        .iter()
-        .chain(avoiding)
-        .copied()
-        .map(Area::of)
-        .collect();
     let mut nearest: Option<(f64, f64, f64)> = None;
     for other in &areas {
         let y = along(held_y, height, other.y, other.height);
@@ -153,7 +147,7 @@ pub(super) fn snap(moving: Size, held: Point, others: &[Rect], avoiding: &[Rect]
                 width,
                 height,
             };
-            if taken.iter().any(|area| landing.overlaps(*area)) {
+            if areas.iter().any(|area| landing.overlaps(*area)) {
                 continue;
             }
             let distance = (x - held_x).hypot(y - held_y);
@@ -183,7 +177,7 @@ pub(super) fn settled(fixed: Rect, rest: &[Rect]) -> Vec<Point> {
         let at = if fits_among(rect, &placed) {
             rect.at
         } else {
-            snap(rect.size, rect.at, &placed, &[])
+            snap(rect.size, rect.at, &placed)
         };
         landed[index] = Some(at);
         placed.push(Rect {
@@ -259,7 +253,7 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/arrangement/snap.json");
         let cases: Value = serde_json::from_str(&fs::read_to_string(fixture).unwrap()).unwrap();
         let cases = cases.as_array().unwrap();
-        assert_eq!(cases.len(), 64);
+        assert_eq!(cases.len(), 105);
         for case in cases {
             let moving = Size {
                 width: number(&case["moving"], "w"),
@@ -279,7 +273,7 @@ mod tests {
                 x: number(&case["lands"], "x"),
                 y: number(&case["lands"], "y"),
             };
-            assert_eq!(snap(moving, held, &others, &[]), lands, "{case}");
+            assert_eq!(snap(moving, held, &others), lands, "{case}");
         }
     }
 
@@ -293,7 +287,6 @@ mod tests {
             },
             Point { x: 400, y: 1200 },
             &others,
-            &[],
         );
         assert_eq!(landed, Point { x: 401, y: 1125 });
     }

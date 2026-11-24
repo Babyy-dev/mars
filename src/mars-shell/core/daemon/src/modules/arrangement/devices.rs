@@ -2,8 +2,8 @@ use serde_json::{Value, json};
 
 use super::anchoring::{self, Density, Placed, ShownDevice};
 use super::arranging::Arranging;
+use super::chains;
 use super::device_places::{DeviceKey, DevicePlace};
-use super::geometry::Rect;
 use super::identity;
 use super::pointers::{Display, PlaceRow, Pointer, Route, Seen};
 use super::things;
@@ -64,14 +64,27 @@ impl Arranging {
             .filter_map(|device| {
                 let pointer = self.pointer(&device.key)?;
                 let place = self.place_of(&device.key)?;
-                let asked = self.pair_asked.iter().any(|(key, _)| *key == device.key);
+                let reach = things::Reach {
+                    asked: self.pair_asked.iter().any(|(key, _)| *key == device.key),
+                    through_off: self.switched_off_above(device, placed),
+                };
                 let mut shown =
-                    things::device(pointer, device, place, self.display(&device.key), asked);
+                    things::device(pointer, device, place, self.display(&device.key), &reach);
                 shown["bluetooth_audio"] = json!(self.bluetooth_audio.contains(&device.key));
                 shown["face"] = things::face(self.faces.iter().find(|face| face.key == device.key));
                 Some(shown)
             })
             .collect()
+    }
+
+    fn switched_off_above(&self, device: &Placed, placed: &[Placed]) -> Option<String> {
+        chains::ancestors(device, placed)
+            .find(|above| {
+                self.place_of(&above.key)
+                    .is_some_and(|place| !place.pointer)
+            })
+            .and_then(|above| self.pointer(&above.key))
+            .map(|above| above.name.clone())
     }
 
     pub(super) fn paired_json(&self) -> Vec<Value> {
@@ -148,13 +161,9 @@ impl Arranging {
                 }
                 continue;
             }
-            let taken: Vec<Rect> = self
-                .placed_devices()
-                .iter()
-                .map(|device| device.rect)
-                .collect();
+            let placed = self.placed_devices();
             let densities = self.densities();
-            let first = anchoring::first_anchor(self.in_effect(), &device, &taken, &densities);
+            let first = anchoring::first_anchor(self.in_effect(), &device, &placed, &densities);
             let Some(anchor) = first else {
                 continue;
             };

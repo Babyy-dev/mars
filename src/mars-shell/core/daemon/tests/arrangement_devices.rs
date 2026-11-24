@@ -137,7 +137,7 @@ fn a_linked_tablet_sits_beside_the_screen_and_turns() {
     assert_eq!(rect(&tablet), (1800, 1125 - 876, 1400, 876));
     assert_eq!(tablet["route"], "cable");
     assert_eq!(tablet["link"], "cable");
-    assert_eq!(tablet["beside"], PANEL);
+    assert_eq!(tablet["beside"], json!({"kind": "screen", "id": PANEL}));
     assert_eq!(tablet["pointer"], true);
     assert_eq!(tablet["screen"]["rotation"], 0);
     eventually(LONG_WAIT, || {
@@ -725,4 +725,176 @@ fn a_paired_device_that_is_away_keeps_its_last_known_screen() {
     );
     assert_eq!(paired["face"], Value::Null);
     assert!(device(&core, "away-key").is_null());
+}
+
+fn phone_on_top_of_the_tablet(name: &str) -> Linked {
+    let linked = linked(name, vec![landscape_tablet(), phone_row("cable")]);
+    eventually(LONG_WAIT, || !device(&linked.core, PHONE).is_null());
+    let mut ui = linked.core.client(Role::Ui);
+    ask(
+        &mut ui,
+        "arrangement.place",
+        json!({"id": PHONE, "x": 2000, "y": 249 - 915}),
+    )
+    .unwrap();
+    linked
+}
+
+fn beside(device: &Value) -> (String, String) {
+    let text = |key: &str| device["beside"][key].as_str().unwrap().to_string();
+    (text("kind"), text("id"))
+}
+
+fn on(kind: &str, id: &str) -> (String, String) {
+    (kind.into(), id.into())
+}
+
+#[test]
+fn a_new_device_goes_right_of_the_rightmost_device_in_the_main_screens_row() {
+    let Linked {
+        screens,
+        rt: _rt,
+        fake: _fake,
+        core,
+    } = linked("chain-first", vec![landscape_tablet(), phone_row("cable")]);
+    eventually(LONG_WAIT, || !device(&core, PHONE).is_null());
+    let phone = device(&core, PHONE);
+    assert_eq!(rect(&phone), (3200, 1125 - 915, 412, 915));
+    assert_eq!(beside(&phone), on("device", TABLET));
+    assert_eq!(beside(&device(&core, TABLET)), on("screen", PANEL));
+    assert!(arranged(&screens).contains("beside_device = \"tablet-key\"\nside = \"right\""));
+}
+
+#[test]
+fn a_device_dropped_on_another_hangs_on_it_and_moves_with_it() {
+    let Linked {
+        screens,
+        rt: _rt,
+        fake,
+        core,
+    } = phone_on_top_of_the_tablet("chain-drop");
+    assert_eq!(rect(&device(&core, PHONE)), (2000, 249 - 915, 412, 915));
+    assert_eq!(beside(&device(&core, PHONE)), on("device", TABLET));
+    assert!(
+        arranged(&screens).contains("beside_device = \"tablet-key\"\nside = \"top\"\nalong = 200")
+    );
+
+    let mut ui = core.client(Role::Ui);
+    ask(
+        &mut ui,
+        "arrangement.place",
+        json!({"id": TABLET, "x": 1800, "y": 0}),
+    )
+    .unwrap();
+    assert_eq!(rect(&device(&core, TABLET)), (1800, 0, 1400, 876));
+    assert_eq!(rect(&device(&core, PHONE)), (2000, -915, 412, 915));
+    eventually(LONG_WAIT, || {
+        last_placed(&fake).is_some_and(|rows| {
+            rows.contains(&(TABLET.into(), 1800, 0, 1400, 876))
+                && rows.contains(&(PHONE.into(), 2000, -915, 412, 915))
+        })
+    });
+}
+
+#[test]
+fn a_device_is_never_dropped_on_what_hangs_on_it() {
+    let Linked {
+        screens,
+        rt: _rt,
+        fake: _fake,
+        core,
+    } = phone_on_top_of_the_tablet("chain-cycle");
+    let mut ui = core.client(Role::Ui);
+    ask(
+        &mut ui,
+        "arrangement.place",
+        json!({"id": TABLET, "x": 2412, "y": 249 - 915}),
+    )
+    .unwrap();
+    assert_eq!(beside(&device(&core, TABLET)), on("screen", PANEL));
+    assert_eq!(beside(&device(&core, PHONE)), on("device", TABLET));
+    assert!(!arranged(&screens).contains("beside_device = \"phone-key\""));
+}
+
+#[test]
+fn a_device_whose_parent_is_away_takes_the_parents_place_for_now() {
+    let Linked {
+        screens,
+        rt,
+        fake,
+        core,
+    } = phone_on_top_of_the_tablet("chain-away");
+    rt.block_on(fake.set_pointers(vec![phone_row("cable")]));
+    eventually(LONG_WAIT, || device(&core, TABLET).is_null());
+    let phone = device(&core, PHONE);
+    assert_eq!(rect(&phone), (1800, 249, 412, 915));
+    assert_eq!(beside(&phone), on("screen", PANEL));
+    assert!(arranged(&screens).contains("beside_device = \"tablet-key\"\nside = \"top\""));
+
+    rt.block_on(fake.set_pointers(vec![landscape_tablet(), phone_row("cable")]));
+    eventually(LONG_WAIT, || !device(&core, TABLET).is_null());
+    assert_eq!(rect(&device(&core, PHONE)), (2000, 249 - 915, 412, 915));
+}
+
+#[test]
+fn a_device_reached_through_one_whose_pointer_is_off_says_so() {
+    let Linked {
+        screens: _screens,
+        rt: _rt,
+        fake,
+        core,
+    } = phone_on_top_of_the_tablet("chain-pointer");
+    let mut ui = core.client(Role::Ui);
+    assert_eq!(device(&core, PHONE)["pointer_able"], true);
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": TABLET, "pointer": false}),
+    )
+    .unwrap();
+    let phone = device(&core, PHONE);
+    assert_eq!(phone["pointer_able"], false);
+    assert_eq!(
+        phone["pointer_note"],
+        "Reached through Tablet, whose pointer is off"
+    );
+    assert_eq!(phone["pointer"], true);
+    assert_eq!(device(&core, TABLET)["pointer_note"], "");
+    eventually(LONG_WAIT, || {
+        last_placed(&fake) == Some(vec![(PHONE.into(), 2000, 249 - 915, 412, 915)])
+    });
+
+    ask(
+        &mut ui,
+        "arrangement.device",
+        json!({"id": TABLET, "pointer": true}),
+    )
+    .unwrap();
+    assert_eq!(device(&core, PHONE)["pointer_able"], true);
+    assert_eq!(device(&core, PHONE)["pointer_note"], "");
+}
+
+#[test]
+fn a_place_saved_before_chains_still_reads() {
+    let screens = Screens::new("chain-old-file", "laptop.json");
+    std::fs::create_dir_all(screens.root.join("config/mars")).unwrap();
+    screens.write_config(
+        "mars/arrangement.toml",
+        &format!(
+            "[devices.tablet-key]\nname = \"Tablet\"\nbeside = \"{PANEL}\"\nside = \"left\"\nalong = 100\npointer = true\n"
+        ),
+    );
+    let rt = runtime();
+    let _fake = rt.block_on(Fake::start(
+        &screens.bus.address,
+        State {
+            pointers: vec![landscape_tablet()],
+            ..State::default()
+        },
+    ));
+    let core = screens.core("arrangement", &[], &[]);
+    wait_for_things(&core, 1);
+    eventually(LONG_WAIT, || !device(&core, TABLET).is_null());
+    assert_eq!(rect(&device(&core, TABLET)), (-1400, 100, 1400, 876));
+    assert_eq!(beside(&device(&core, TABLET)), on("screen", PANEL));
 }

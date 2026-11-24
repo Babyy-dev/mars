@@ -2,12 +2,12 @@
 --
 -- The panel is a 10-bit HDR OLED (Samsung ATNA40CU07: BT.2020, PQ, ~565 nits, a gamut
 -- ~150% of sRGB). Hyprland defaults every monitor to 8 bits; here eDP runs at 10.
--- monitors.lua is per machine and rewritten by nwg-displays, and mars-clamshell
+-- monitors.lua is per machine and rewritten by Settings > Arrangement, and mars-clamshell
 -- re-applies its rules through `hyprctl eval`, so the default goes on hl.monitor
 -- itself: any eDP rule without a bitdepth gets 10. A rule that sets one wins.
 -- Screenshots and screen sharing still get 8-bit frames (misc:screencopy_force_8b).
 --
--- Variable refresh on eDP is 3, whatever the rule says (nwg-displays always writes one): on
+-- Variable refresh on eDP is 3, whatever the rule says (Arrangement always writes one): on
 -- only while a fullscreen window says it is video or a game, off the rest of the time.
 -- While it is on, the kernel refuses panel self refresh ("PSR doesn't work reliably with
 -- VRR", intel_psr.c), and self refresh is what makes a still screen cheap: the panel

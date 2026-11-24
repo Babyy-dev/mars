@@ -315,7 +315,7 @@ fn screen_in(table: &Table) -> Option<Screen> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::arrangement::device_places::{Anchor, DevicePlace, Side};
+    use crate::modules::arrangement::device_places::{Anchor, Beside, DevicePlace, Side};
     use crate::modules::arrangement::output::{Mode, Resolution};
 
     fn panel() -> Screen {
@@ -357,10 +357,15 @@ mod tests {
         remembered.keep(&set, &layout);
         remembered.waiting.insert("DP-1".into(), monitor);
         for (key, side) in [("tablet-key", Side::Right), ("phone-key", Side::Left)] {
+            let beside = if side == Side::Right {
+                Beside::Screen(ScreenId("Samsung Display Corp. 0x4189".into()))
+            } else {
+                Beside::Device(DeviceKey("tablet-key".into()))
+            };
             let place = DevicePlace {
                 name: "A tablet".into(),
                 anchor: Anchor {
-                    beside: ScreenId("Samsung Display Corp. 0x4189".into()),
+                    beside,
                     side,
                     along: -275,
                 },
@@ -377,6 +382,10 @@ mod tests {
         assert!(text.contains("\n[choices]\nlid = \"sleep\"\n"), "{text}");
         assert!(
             text.contains("[devices.tablet-key]\nname = \"A tablet\"\nbeside = \"Samsung Display Corp. 0x4189\"\nside = \"right\"\nalong = -275\npointer = true\n\n[devices.phone-key]"),
+            "{text}"
+        );
+        assert!(
+            text.contains("[devices.phone-key]\nname = \"A tablet\"\nbeside_device = \"tablet-key\"\nside = \"left\""),
             "{text}"
         );
         assert!(

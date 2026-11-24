@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::anchoring::Placed;
-use super::device_places::DevicePlace;
+use super::device_places::{Beside, DevicePlace};
 use super::identity::{self, Connected, ScreenId};
 use super::layout::Layout;
 use super::layout_file::Choices;
@@ -14,6 +14,11 @@ use crate::modules::link::devices::Link;
 pub(super) const TOPIC: &str = "arrangement";
 const NO_ROUTE_NO_BLUETOOTH: &str = "Plug in the cable to share the pointer";
 const NOT_PAIRED: &str = "Not paired over Bluetooth yet";
+
+pub(super) struct Reach {
+    pub asked: bool,
+    pub through_off: Option<String>,
+}
 
 pub(super) struct Shown<'a> {
     pub layout: &'a Layout,
@@ -115,7 +120,7 @@ pub(super) fn device(
     placed: &Placed,
     place: &DevicePlace,
     display: Option<&Display>,
-    asked: bool,
+    reach: &Reach,
 ) -> Value {
     let display = match display {
         Some(display) => json!({
@@ -135,14 +140,14 @@ pub(super) fn device(
         "y": placed.rect.at.y,
         "width": placed.rect.size.width,
         "height": placed.rect.size.height,
-        "beside": placed.beside.0,
+        "beside": beside_json(&placed.beside),
         "pointer": place.pointer,
-        "pointer_able": pointer.route != Route::NoInput,
-        "pointer_note": pointer_note(pointer, asked),
+        "pointer_able": pointer.route != Route::NoInput && reach.through_off.is_none(),
+        "pointer_note": pointer_note(pointer, reach),
         "bluetooth": pointer.bluetooth.as_str(),
         "can_pair": pointer.route == Route::NoInput && pointer.bluetooth.can_pair(),
         "bluetooth_paired": pointer.bluetooth.is_paired(),
-        "pair_asked": asked,
+        "pair_asked": reach.asked,
         "display": display,
         "screen": pointer.screen.json(),
     })
@@ -156,10 +161,20 @@ pub(super) fn face(face: Option<&Face>) -> Value {
     )
 }
 
-fn pointer_note(pointer: &Pointer, asked: bool) -> String {
-    if pointer.route != Route::NoInput {
-        return String::new();
+fn beside_json(beside: &Beside) -> Value {
+    match beside {
+        Beside::Screen(screen) => json!({"kind": "screen", "id": screen.0}),
+        Beside::Device(device) => json!({"kind": "device", "id": device.0}),
     }
+}
+
+fn pointer_note(pointer: &Pointer, reach: &Reach) -> String {
+    if pointer.route != Route::NoInput {
+        return reach.through_off.as_ref().map_or_else(String::new, |name| {
+            format!("Reached through {name}, whose pointer is off")
+        });
+    }
+    let asked = reach.asked;
     if pointer.link == Link::Cable && pointer.bluetooth != Bluetooth::Unpaired {
         return format!("Can't reach {} right now", pointer.name);
     }

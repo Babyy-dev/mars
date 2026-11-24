@@ -161,6 +161,8 @@ SettingsPage {
         x: view.inset
         width: view.contentWidth
         within: view.scroller.flick
+        pin: view.pin
+        pinLine: view.pinLine
         columns: view.columns
         sortKey: view.sortKey
         onPicked: key => view.sortKey = view.sortKey === key ? "" : key

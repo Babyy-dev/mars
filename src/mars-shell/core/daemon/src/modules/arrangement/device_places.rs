@@ -5,6 +5,7 @@ use super::screen;
 
 const NAME: &str = "name";
 const BESIDE: &str = "beside";
+const BESIDE_DEVICE: &str = "beside_device";
 const SIDE: &str = "side";
 const ALONG: &str = "along";
 const POINTER: &str = "pointer";
@@ -35,8 +36,14 @@ impl Side {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Beside {
+    Screen(ScreenId),
+    Device(DeviceKey),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Anchor {
-    pub beside: ScreenId,
+    pub beside: Beside,
     pub side: Side,
     pub along: i32,
 }
@@ -90,7 +97,10 @@ impl Places {
 pub(super) fn table_of(place: &DevicePlace) -> Table {
     let mut table = Table::new();
     table.insert(NAME, value(place.name.as_str()));
-    table.insert(BESIDE, value(place.anchor.beside.0.as_str()));
+    match &place.anchor.beside {
+        Beside::Screen(screen) => table.insert(BESIDE, value(screen.0.as_str())),
+        Beside::Device(device) => table.insert(BESIDE_DEVICE, value(device.0.as_str())),
+    };
     table.insert(SIDE, value(place.anchor.side.as_str()));
     table.insert(ALONG, value(i64::from(place.anchor.along)));
     table.insert(POINTER, value(place.pointer));
@@ -100,10 +110,15 @@ pub(super) fn table_of(place: &DevicePlace) -> Table {
 #[must_use]
 pub(super) fn place_in(table: &Table) -> Option<DevicePlace> {
     let text = |key: &str| table.get(key).and_then(Item::as_str);
+    let beside = match (text(BESIDE_DEVICE), text(BESIDE)) {
+        (Some(device), _) => Beside::Device(DeviceKey(device.to_string())),
+        (None, Some(screen)) => Beside::Screen(ScreenId(screen.to_string())),
+        (None, None) => return None,
+    };
     Some(DevicePlace {
         name: text(NAME).unwrap_or_default().to_string(),
         anchor: Anchor {
-            beside: ScreenId(text(BESIDE)?.to_string()),
+            beside,
             side: screen::named(&Side::ALL, text(SIDE)?, Side::as_str)?,
             along: table
                 .get(ALONG)

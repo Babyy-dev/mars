@@ -3,11 +3,12 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::anchoring;
+use super::anchoring::{self, Placed};
 use super::arranging::{Arranging, MIRROR_ANSWER, NotApplied};
+use super::chains;
 use super::change::{Change, ChangeError, What};
 use super::device_places::{DeviceKey, DevicePlace};
-use super::geometry::{Point, Rect};
+use super::geometry::Point;
 use super::identity::ScreenId;
 use super::layout::LayoutError;
 use super::pointers;
@@ -140,16 +141,16 @@ impl Arranging {
             .find(|device| device.key == key)
             .map(|device| device.rect.size)
             .ok_or_else(no_such_device)?;
-        let taken: Vec<Rect> = placed
-            .into_iter()
-            .filter(|device| device.key != key)
-            .map(|device| device.rect)
+        let riding = chains::with_descendants(&key, &placed);
+        let others: Vec<&Placed> = placed
+            .iter()
+            .filter(|device| !riding.contains(&&device.key))
             .collect();
         let name = self
             .pointer(&key)
             .map(|pointer| pointer.name.clone())
             .ok_or_else(no_such_device)?;
-        let anchor = anchoring::dropped_anchor(self.in_effect(), size, dropped_at, &taken)
+        let anchor = anchoring::dropped_anchor(self.in_effect(), size, dropped_at, &others)
             .ok_or_else(|| CmdError::unavailable(NOTHING_LIT.into()))?;
         let Some(remembered) = self.remembered.as_mut() else {
             return Err(CmdError::unavailable(NOTHING_LIT.into()));
