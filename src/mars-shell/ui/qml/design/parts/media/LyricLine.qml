@@ -42,7 +42,8 @@ Item {
     Tint {
         anchors.fill: parent
         radius: Tokens.control
-        level: press.pressed ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+        level: hover.hovered ? Tokens.hoverBare : 0
+        firm: press.pressed ? Tokens.selected : 0
     }
 
     Column {

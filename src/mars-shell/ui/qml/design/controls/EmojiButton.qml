@@ -27,7 +27,8 @@ Nudge {
         id: ground
         anchors.fill: parent
         radius: Tokens.control
-        level: Tokens.fill + (tap.pressed ? Tokens.selected : hover.hovered ? Tokens.hover : 0)
+        level: Tokens.fill + (hover.hovered ? Tokens.hover : 0)
+        firm: tap.pressed ? Tokens.fill + Tokens.selected : 0
     }
     StatusEmoji {
         anchors.centerIn: parent

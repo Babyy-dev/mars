@@ -23,7 +23,8 @@ Item {
         id: face
         anchors.fill: parent
         radius: Tokens.control
-        level: tap.pressed || tile.chosen ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+        level: hover.hovered ? Tokens.hoverBare : 0
+        firm: tap.pressed || tile.chosen ? Tokens.selected : 0
     }
     FocusRing {
         around: face

@@ -4,6 +4,7 @@
 #include <QPointF>
 #include <QPointer>
 #include <QQmlParserStatus>
+#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 #include <atomic>
 #include <vector>
@@ -141,11 +142,14 @@ class FrameTicker : public QObject, public QQmlParserStatus, public Animated
     QML_ELEMENT
     Q_INTERFACES(QQmlParserStatus)
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
+    Q_PROPERTY(int interval READ interval WRITE setInterval NOTIFY intervalChanged)
 public:
-    explicit FrameTicker(QObject *parent = nullptr) : QObject(parent) {}
+    explicit FrameTicker(QObject *parent = nullptr);
     ~FrameTicker() override;
     bool running() const { return m_running; }
     void setRunning(bool running);
+    int interval() const { return m_interval; }
+    void setInterval(int interval);
     void classBegin() override {}
     void componentComplete() override;
     bool advance(double dt) override;
@@ -153,11 +157,15 @@ public:
 
 Q_SIGNALS:
     void runningChanged();
+    void intervalChanged();
     void tick(double dt);
 
 private:
     void followWindow();
     bool m_running = false, m_complete = false;
+    int m_interval = 0;
+    double m_lastTickAt = -1;
+    QTimer m_wake;
     QPointer<FrameClock> m_clock;
 };
 

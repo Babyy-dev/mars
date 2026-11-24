@@ -51,6 +51,9 @@ the Settings preview shows the same card. `following` gates the topics only an o
 - The play glyph pops when it changes; the skip glyphs dart the way they point.
 - Lyrics: the current line ~40% down the view, gliding there; the user's own scroll holds the glide
   off for `lyricsFreeMs`. Lines fade from 0.28 (to come) and 0.42 (sung) to full on `GLIDE`.
+  The lyrics' Flickable clips: the fade layer only hides the lines scrolled out of the view, and
+  unclipped they still took presses over the title and the space beside it, so a press there
+  jumped to a line and the card couldn't be dragged off the bar (Qt bounds hit tests by `clip`).
 - Word by word (NetEase timings only; LRCLIB lines light as a whole): each word fills with light
   from its left across a 22 px soft edge as it is sung, rises 1.5 px and stays up until the line
   ends, and a word held a second or more glows and swells while it lasts. The timings are core's,

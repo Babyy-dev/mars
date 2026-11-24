@@ -87,6 +87,7 @@ Reveal {
                     height: lyricsScroll.height
                     contentWidth: width
                     contentHeight: column.implicitHeight
+                    clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     onMovementStarted: {
                         glide.stop()

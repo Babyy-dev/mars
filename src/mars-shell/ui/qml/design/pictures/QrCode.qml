@@ -24,6 +24,7 @@ Canvas {
     onRowsChanged: requestPaint()
     onColorChanged: requestPaint()
     onCellChanged: requestPaint()
+    onVisibleChanged: if (visible) requestPaint()
 
     function dark(r: int, c: int): bool {
         const row = rows[r]

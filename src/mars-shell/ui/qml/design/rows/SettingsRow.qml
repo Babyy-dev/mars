@@ -305,11 +305,17 @@ Item {
             active: row.extra !== null
             anchors.verticalCenter: parent.verticalCenter
         }
-        Loader {
-            sourceComponent: row.trail
-            active: row.trail !== null
-            anchors.verticalCenter: parent.verticalCenter
-            x: Tokens.pad
+        Item {
+            visible: row.trail !== null
+            width: Tokens.markGap + trailLoader.width
+            height: parent.height
+            Loader {
+                id: trailLoader
+                x: Tokens.markGap
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: row.trail
+                active: row.trail !== null
+            }
         }
         Item {
             visible: row.detail !== null && row.detailChevron

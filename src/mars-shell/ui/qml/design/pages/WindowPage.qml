@@ -3,11 +3,11 @@ import QtQuick
 
 ScrollBox {
     required property bool current
-    required property real below
+    property real below: 0
     required property real windowWidth
     required property real windowHeight
     x: Tokens.appSide
-    y: below + Tokens.appPageTop
+    y: below > 0 ? below + Tokens.appPageTop : Tokens.appSide
     width: windowWidth - 2 * Tokens.appSide
     height: windowHeight - y - Tokens.appPageBottom
     maxHeight: height

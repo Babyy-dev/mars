@@ -17,7 +17,7 @@ Item {
         const firstLine = row === 1 && panel.rows[0].kind === "header"
         const top = firstLine ? 0 : panel.lineTops[row]
         const shownFrom = Math.max(0, top - (top ? panel.headerHeight : 0))
-        glide.intoView(list.originY + shownFrom, list.originY + panel.lineTops[row + 1])
+        glide.intoView(list.originY + shownFrom, list.originY + panel.lineTops[row + 1], false)
     }
 
     Glide {
@@ -38,7 +38,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: emojiGrid.panel.listCacheBuffer
             model: emojiGrid.panel.rows
-            onMovementStarted: { glide.stop(); emojiGrid.panel.stripFor = -1 }
+            onMovementStarted: emojiGrid.panel.stripFor = -1
             delegate: Item {
                 id: line
                 required property var modelData

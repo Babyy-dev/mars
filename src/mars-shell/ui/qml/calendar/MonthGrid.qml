@@ -47,7 +47,8 @@ Item {
             Tint {
                 anchors.fill: parent
                 radius: Tokens.control
-                level: cell.chosen ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+                level: hover.hovered ? Tokens.hoverBare : 0
+                firm: cell.chosen ? Tokens.selected : 0
             }
             Rectangle {
                 id: number

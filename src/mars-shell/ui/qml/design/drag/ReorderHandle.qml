@@ -56,7 +56,8 @@ Item {
     Tint {
         anchors.fill: parent
         radius: Tokens.small
-        level: grip.pressed ? Tokens.selected : grip.containsMouse ? Tokens.hoverBare : 0
+        level: grip.containsMouse ? Tokens.hoverBare : 0
+        firm: grip.pressed ? Tokens.selected : 0
     }
     Glyph {
         anchors.fill: parent

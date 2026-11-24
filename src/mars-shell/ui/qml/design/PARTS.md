@@ -60,7 +60,7 @@ Ported from look.py's CSS for `.bubble`, `.card`, `.poll`, `.corner`, `.pinned-b
 
 ## Over a frozen screen (the lens)
 
-From mars-lens's canvas.py and panel.py (numbers in each file): `Spotlight` with no aura and an
+From the Python lens: `Spotlight` with no aura and an
 opaque shade rounds a card's corners from outside; `TextOverPicture` is QtRendering since it is
 drawn scaled; `Field` kind `bare` is a hero's text with no ground or icons, inside a pill that
 draws its own.

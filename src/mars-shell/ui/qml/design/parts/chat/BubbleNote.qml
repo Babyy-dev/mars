@@ -23,7 +23,7 @@ Item {
     Tint {
         anchors.fill: parent
         radius: Tokens.small
-        level: tap.pressed ? Tokens.selected : 0
+        firm: tap.pressed ? Tokens.selected : 0
     }
     Row {
         id: line

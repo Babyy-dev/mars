@@ -13,9 +13,10 @@ and this file gets fixed.
   scroll indicator or press look. If it's missing, add it to `qml/design/` (or a token) first,
   then use it.
 - One way per kind of thing: every menu is `Menu`, every panel is `Popover` + `Presence`, every
-  list scroll-into-view is `Glide`, every scrolling list is `ScrollBox`, every row is `ListRow` /
-  `SettingsRow`, every label is `Txt` or `Glyph`. Before adding a picker, confirm or popover,
-  grep for the existing one and route through it.
+  list scroll-into-view is `Glide` (an item view's is `ScrollList`/`ScrollGrid.reveal`), every
+  scrolling list is `ScrollBox`, every row is `ListRow` / `SettingsRow`, every label is `Txt`
+  or `Glyph`. Before adding a picker, confirm or popover, grep for the existing one and route
+  through it.
 - A panel may compose its own choreography (the OSD, the dictation pill) from `Spring` +
   `Feels.<name>` only. The moment a second panel wants the same move, it moves to `design/`.
 - Never write inspirations into code or comments. Describe what the thing does.

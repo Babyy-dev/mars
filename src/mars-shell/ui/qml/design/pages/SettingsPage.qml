@@ -14,6 +14,8 @@ FocusScope {
     property alias head: headBox.data
     property alias aside: asideBox.data
     readonly property ScrollBox scroller: list
+    readonly property Item pin: pinBox
+    readonly property real pinLine: edges.fade
     readonly property real contentWidth: Math.min(width - 2 * Tokens.settingsPaneX, Tokens.settingsContentMax)
     readonly property real inset: Math.round((width - contentWidth) / 2)
     signal endReached()
@@ -57,10 +59,12 @@ FocusScope {
         text: page.error
     }
     FadeEdges {
+        id: edges
         y: banner.y + (banner.visible ? banner.implicitHeight : 0)
         width: page.width
         height: page.height - y
         fade: Tokens.groupGap
+        hold: pinBox.height > 0 ? fade + pinBox.height : 0
         ScrollBox {
             id: list
             anchors.fill: parent
@@ -73,6 +77,20 @@ FocusScope {
                 width: 1
                 height: visible ? Tokens.groupGap : 0
             }
+        }
+    }
+    MouseArea {
+        y: edges.y
+        width: page.width
+        height: edges.hold
+        enabled: edges.hold > 0
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        Item {
+            id: pinBox
+            y: edges.fade
+            width: parent.width
+            height: childrenRect.height
         }
     }
     Item {

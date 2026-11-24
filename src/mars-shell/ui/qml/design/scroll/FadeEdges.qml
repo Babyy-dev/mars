@@ -5,6 +5,7 @@ Item {
     id: edges
 
     property real fade: 0
+    property real hold: 0
     default property alias content: holder.data
 
     Item {
@@ -15,6 +16,7 @@ Item {
         layer.effect: ShaderEffect {
             property real span: edges.height
             property real fade: edges.fade
+            property real hold: edges.hold
             fragmentShader: "qrc:/shaders/fadeedges.frag.qsb"
         }
     }

@@ -159,7 +159,23 @@ QtObject {
         return back === 0 ? "Today" : back === 1 ? "Yesterday" : back < dateFromDays ? "Earlier this week" : "Earlier"
     }
     function baseName(path: string): string {
-        return path.slice(path.lastIndexOf("/") + 1)
+        const shown = Shell.shownPath(path)
+        return shown.slice(shown.lastIndexOf("/") + 1)
+    }
+    function count(n: int, one: string, many: string): string {
+        return n === 1 ? `1 ${one}` : `${n} ${many}`
+    }
+    function failure(reply: var): string {
+        return reply.msg ?? reply.code ?? ""
+    }
+    function nameIn(path: var): string {
+        return path ? baseName(path) || path : ""
+    }
+    function jobVerb(kind: string): string {
+        return ({ copy: "Copying", move: "Moving", duplicate: "Duplicating", link: "Linking",
+                  trash: "Moving to Trash", delete: "Deleting", undo: "Undoing", restore: "Putting back",
+                  purge: "Deleting", empty: "Emptying the Trash", permissions: "Changing permissions",
+                  extract: "Extracting", archive_edit: "Updating" })[kind] ?? "Copying"
     }
     function fileKind(kind: string): string {
         return ({ folder: "Folder", image: "Image", video: "Video", audio: "Audio", pdf: "PDF document",

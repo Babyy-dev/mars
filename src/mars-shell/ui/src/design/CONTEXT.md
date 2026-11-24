@@ -53,7 +53,7 @@ Python shell draws; the numbers in them are that source's, so check the source b
   tip showed stretched and clipped and a shorter one shrunk, until something redrew it. A fresh
   window starts at the right size; its first frames still step through the screen's whole
   scale before the fractional one arrives, each drawn whole.
-- `InkStroke` (inkstroke.cpp, softstrip.cpp): mars-lens canvas.py's drawn loop. GSK blurred two
+- `InkStroke` (inkstroke.cpp, softstrip.cpp): the lens's drawn loop, from its Python. GSK blurred two
   wide strokes (12 px accent at 0.75, the last quarter 30 px bright at 0.6, blur 10, sigma 5)
   under a tapered one (5 + 11 t^1.6 px, accent to bright on t²). Here each is one triangle strip
   with vertex colours: the blur is lanes across the stroke (0, 0.5 at the edge, erf of the half

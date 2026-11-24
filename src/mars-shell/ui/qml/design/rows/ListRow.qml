@@ -22,7 +22,8 @@ Item {
         anchors.topMargin: row.rowGap
         anchors.bottomMargin: row.rowGap
         chosen: row.selected
-        hovered: hover.hovered || row.held
+        hovered: hover.hovered
+        cursor: row.held
     }
 
     Item {

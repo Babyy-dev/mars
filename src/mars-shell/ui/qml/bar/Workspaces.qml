@@ -26,10 +26,11 @@ Item {
     implicitHeight: Tokens.barHeight
 
     FontMetrics {
-        id: monoMetrics
-        font.family: Tokens.fontMono
+        id: textMetrics
+        font.family: Tokens.fontText
         font.pixelSize: Tokens.secondary
         font.weight: Tokens.weight
+        font.features: { "tnum": 1 }
         onFontChanged: strip.frame++
     }
     FontMetrics {
@@ -54,7 +55,7 @@ Item {
     }
 
     function metricsOf(label: string): FontMetrics {
-        return Tokens.isGlyph(label) ? glyphMetrics : monoMetrics
+        return Tokens.isGlyph(label) ? glyphMetrics : textMetrics
     }
 
     function plainWidth(s: var): real {

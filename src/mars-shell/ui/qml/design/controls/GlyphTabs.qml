@@ -33,7 +33,8 @@ Item {
                 Tint {
                     anchors.fill: parent
                     radius: Tokens.inner
-                    level: tab.active ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+                    level: hover.hovered ? Tokens.hoverBare : 0
+                    firm: tab.active ? Tokens.selected : 0
                 }
                 Item {
                     anchors.fill: parent

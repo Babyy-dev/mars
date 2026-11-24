@@ -14,7 +14,8 @@ Item {
     Tint {
         anchors.fill: parent
         radius: width / 2
-        level: tap.pressed ? Tokens.selected : hover.hovered ? Tokens.hover : 0
+        level: hover.hovered ? Tokens.hover : 0
+        firm: tap.pressed ? Tokens.selected : 0
     }
     ProgressRing {
         anchors.centerIn: parent

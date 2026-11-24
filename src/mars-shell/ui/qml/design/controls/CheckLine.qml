@@ -17,7 +17,8 @@ Item {
     Tint {
         anchors.fill: parent
         radius: Tokens.small
-        level: tap.pressed ? Tokens.selected : hover.hovered ? Tokens.hoverBare : 0
+        level: hover.hovered ? Tokens.hoverBare : 0
+        firm: tap.pressed ? Tokens.selected : 0
     }
     Row {
         id: row

@@ -12,7 +12,9 @@ Rectangle {
     property int side: small ? 18 : large ? Tokens.badgeLarge : 28
     property string label
     property string tip
+    property bool busy: false
     readonly property real tintAlpha: 0.16
+    readonly property real spinnerShare: 0.45
     signal clicked()
     signal secondaryClicked()
 
@@ -29,15 +31,22 @@ Rectangle {
 
     Glyph {
         anchors.centerIn: parent
-        visible: badge.label === ""
+        visible: badge.label === "" && !badge.busy
         text: badge.glyph
         font.pixelSize: badge.small ? 11 : badge.large ? Tokens.display : 15
         color: badge.tint !== "" ? Theme.role(badge.tint) : badge.large ? Theme.fg : badge.tone !== "" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
     }
+    Spinner {
+        anchors.centerIn: parent
+        width: Math.round(badge.side * badge.spinnerShare)
+        height: width
+        spinning: badge.busy
+        color: badge.tone !== "" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
+    }
     Txt {
         anchors.centerIn: parent
-        visible: badge.label !== ""
+        visible: badge.label !== "" && !badge.busy
         text: badge.label
         role: "strong"
         size: Tokens.secondary

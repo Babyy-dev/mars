@@ -12,15 +12,7 @@ Item {
 
     function itemAt(index: int): Item { return grid.itemAtIndex(index) }
 
-    function reveal(index: int): void {
-        const row = Math.floor(index / across)
-        glide.intoView(row * grid.cellHeight, (row + 1) * grid.cellHeight, true)
-    }
-
-    Glide {
-        id: glide
-        flickable: grid
-    }
+    function reveal(index: int): void { grid.positionViewAtIndex(index, GridView.Contain) }
 
     Elastic {
         anchors.fill: parent
@@ -33,7 +25,6 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: false
             cacheBuffer: Math.max(0, scrollGrid.height)
-            onMovementStarted: glide.stop()
         }
     }
 

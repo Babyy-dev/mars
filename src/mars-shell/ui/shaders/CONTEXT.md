@@ -32,7 +32,8 @@ overview's backdrop was only the shrunk screen stretched back (text lines showed
   in the item's px.
 - `edgefade.frag`: the marquee's ends fade over `fade` px through an alpha mask, so what is
   behind shows through. The left end fades only once the text has moved (`fadeLeft`).
-- `fadeedges.frag`: the same mask along y, both ends (media/widgets.py `FadeEdges`).
+- `fadeedges.frag`: the same mask along y, both ends (media/widgets.py `FadeEdges`). The top
+  `hold` px are hidden before the top fade starts: what a page pins there covers them.
 - `seekbar.frag`: media/seek.py's `Seek` snapshot: a capsule line, the played part over the
   track, and a knob with GTK's outset shadow (`knobShadow` is y offset, blur, alpha, as
   `shadow.frag`'s layers). A knob under half a pixel isn't drawn.

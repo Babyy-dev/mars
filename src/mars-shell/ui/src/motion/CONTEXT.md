@@ -31,6 +31,10 @@ Springs, envelopes and the per-window frame clock: today's `shared/spring.py` an
 - When the window stops presenting (hidden, output gone) no frames come: springs jump to their
   end and say `settled` (a hidden panel settles); a `FrameTicker` waits for frames to come
   back. A spring started on a window that isn't presenting arrives at once.
+- A `FrameTicker` with an `interval` (ms) ticks at most that often: it leaves the clock after
+  each tick and a timer puts it back, so the window draws only those frames, and `dt` is the
+  time since its own last tick. It is for slow loops where every vsync would draw sub-pixel
+  changes (the lens's wash drifts about 0.3 px a frame at 120 Hz).
 - A `Presence` adds its `FrameTicker` after its springs, so its end rules see the springs'
   values of the same frame (the clock runs items in the order they were added).
 

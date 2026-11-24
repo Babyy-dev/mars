@@ -12,7 +12,8 @@ Settings parts).
 One QML module (`Mars`): a type is found by its name from any folder, so where a file sits
 never changes how it is used. New parts go in the folder whose first line fits them.
 - `base/`: the singletons (`Tokens`, `Format`, `Tip`, `ListKeys`, `EmojiAsk`), text, tints,
-  focus, hairlines and gaps.
+  focus, hairlines and gaps. `Format` is the one place for shared words (`count`, `failure`
+  of a call, file `jobVerb`, `nameIn`, sizes, times).
 - `glyphs/`: glyphs, icons, keycaps and marks.
 - `controls/`: buttons, switches, sliders, checks, choice tiles, pill rows, tabs.
 - `fields/`: anything typed into.
@@ -119,9 +120,10 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
 
 ## Controls copied from GTK
 
-- `Tint` is a rectangle filled with the foreground at `level`, following on `stateMs`: every hover,
-  selected and resting fill. Text colour fades and opacity crossfades stay their own `Behavior`s.
-  `ChoiceTint` is the one chosen/hover/cursor look of a row, tile or cell (neutral, never accent).
+- `Tint` is a rectangle filled with the foreground: `level` (hover, resting fill) follows on
+  `stateMs`, `firm` (pressed, chosen, active, keyboard cursor) is drawn at once; the higher wins.
+  Text colour fades and opacity crossfades stay their own `Behavior`s. `ChoiceTint` is the one
+  chosen/hover/cursor look of a row, tile or cell (neutral, never accent); `ListRow.held` is its cursor.
 - Button: primary is accent with bg ink at 600, hover shade 1.08, 14 px in; plain is bare until
   hovered, 4/8 px in; `tone: "danger"` turns the label red (Status tones); icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
 - Buttons and Tiles take Tab focus and show `FocusRing` (fg at `focusRingAlpha`, 2 px). GTK
@@ -160,8 +162,18 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
 - ConfirmDialog is the in-window question before an action that disrupts something outside the
   window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
   dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
+  `askBeforeDestroying` is the same question for what can't be undone (deleting forever,
+  emptying the Trash): Cancel takes focus, so Enter keeps things, and the action is red.
+  A question asked while another is open waits and shows when that one closes (answered,
+  dismissed or withdrawn); it never replaces it. A waiting question keeps the text it was
+  asked with (a count in it may be stale by then); the dialog is modal, so only window
+  shortcuts can queue one.
   `InlineConfirm` is the third case: a yes/no that takes over a footer or bar in place (the
-  picker's permanent delete). `UndoToast` is the in-window pill after an undoable action; it
+  picker's permanent delete and save-over). It owns the question, as ConfirmDialog does:
+  `ask(words, action, then, back)`, `answer(confirmed)`, `withdraw()`, `asking`; `back` puts the
+  keyboard back after an answer, and after a withdraw only if the confirm held it. Its
+  questions are destructive: Keep is the primary button and takes the keyboard on `ask` (Enter
+  keeps), the action is red, and the question wraps (the owner sizes to `implicitHeight`). `UndoToast` is the in-window pill after an undoable action; it
   goes after `undoToastMs`.
 - Tip copies GTK 4.24's gtktooltip.c: 500 ms, or 60 ms while browsing within 500 ms of the last
   tip. The anchor is the widget grown by 4 px (MAX(4, cursor size 24 - 32)); over 56 px tall it is
@@ -284,8 +296,11 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   rect a Lightbox grows from. Neither has the item view's own key cursor (`keyNavigationEnabled`
   off): once a clicked row holds focus, keys reach the view before its owner, and the view's
   Up/Down moved its hidden `currentIndex` and scrolled to it (the file browser jumped to the
-  top). The owner keeps the cursor and calls `reveal`. `WindowListPage` is `WindowPage`'s twin
-  for a page that is one long list (Dictation's history, 400 rows over 7 days): a ScrollList with
+  top). The owner keeps the cursor and calls `reveal`, which jumps (`positionViewAtIndex`,
+  Contain): reveals follow the keyboard cursor, and a glide trailed a held arrow by rows.
+  `WindowPage.below` is the height of the bar above the page; a page with nothing above it
+  (Properties) leaves it 0 and sits `appSide` from the top, as from the sides.
+  `WindowListPage` is `WindowPage`'s twin for a page that is one long list (Dictation's history, 400 rows over 7 days): a ScrollList with
   `header` and `footer`, so only the rows in view are made. As a WindowPage's Repeater it made
   every row with its app icons on each open, +100 MB at the peak.
 
@@ -339,7 +354,9 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   every delegate again (a panel full of them empties and refills for a frame, which the blur
   behind it shows as a flicker). `KeyOrder.follow(keys)` keeps one row per key, moving,
   adding and removing only what changed; delegates look their data up by `key`.
-  `ReflowColumn` is a Column whose rows glide to new places and fade in (`slideMs`).
+  `ReflowColumn` is a Column whose rows glide to new places and fade in (`slideMs`). Its move
+  also fades to 1: a move starting while a row still fades in cancels the fade, and the row
+  stays at whatever opacity it had (an invisible device section once left a hole in Devices).
 - `PresetRows` is the shared save/forget/reorder logic of a named preset list (`prefix`, `run`, `menu`, `names`, `chosen`, `own`); `before` is left out when a preset moves to the end.
 
 ## Timed switches

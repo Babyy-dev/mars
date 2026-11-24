@@ -72,11 +72,11 @@ Item {
         anchors.fill: parent
         keys: ["text/uri-list"]
         onDropped: event => {
-            const local = event.urls.map(url => url.toString()).find(url => url.startsWith("file://"))
+            const local = Array.from(event.urls).map(url => Shell.localPath(url)).find(path => path !== "")
             if (local === undefined)
                 return
             event.acceptProposedAction()
-            zone.dropped(decodeURIComponent(local.slice("file://".length)))
+            zone.dropped(local)
         }
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }

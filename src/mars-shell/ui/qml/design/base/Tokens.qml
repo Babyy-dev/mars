@@ -666,6 +666,7 @@ QtObject {
     readonly property int propertiesHeight: 640
     readonly property int propertiesSeveralHeight: 300
     readonly property int propertiesPicture: 64
+    readonly property int propertiesWhereFolders: 3
     readonly property int settingsSide: 236
     readonly property int settingsSideX: 12
     readonly property int settingsSideTop: 12
@@ -861,6 +862,7 @@ QtObject {
     readonly property string glyphLeave: "\u{F0206}"
     readonly property string glyphDisappearing: "\u{F13AB}"
     readonly property string glyphLink: "\u{F0337}"
+    readonly property string glyphEmail: "\u{F01EE}"
     readonly property string glyphGoogle: "\u{F02AD}"
     readonly property string glyphCalendar: "\u{F00F1}"
     readonly property string glyphMoon: "\u{F0594}"

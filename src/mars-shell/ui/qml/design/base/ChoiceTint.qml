@@ -7,5 +7,6 @@ Tint {
     property bool cursor: false
 
     radius: Tokens.inner
-    level: chosen ? Tokens.selected : hovered || cursor ? Tokens.hover : 0
+    level: hovered ? Tokens.hover : 0
+    firm: chosen ? Tokens.selected : cursor ? Tokens.hover : 0
 }
