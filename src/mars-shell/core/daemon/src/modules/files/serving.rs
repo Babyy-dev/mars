@@ -287,6 +287,7 @@ impl Serving {
                     self.publish_folder(&path);
                 }
             }
+            Done::NamesLost { path, generation } => self.folders.names_lost(&path, generation),
             Done::InArchive { .. } | Done::ArchiveStep { .. } => self.archive_finished(done).await,
             Done::Unpacked {
                 path,

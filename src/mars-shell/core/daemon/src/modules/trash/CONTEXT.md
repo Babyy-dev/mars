@@ -21,6 +21,15 @@ trashes (found exactly as the listing finds them) and an item's original from it
   `files/` and `info/` are real folders of the user's own, so `read_dir` never follows a link.
 - Trashed items from a drive that is not connected simply don't show (user's decision,
   2026-11-23). Nothing is remembered about drives that went away.
+- Depth: with only `trash.summary` followed, a read is `Depth::Count`: names of `files/` only
+  (a whole read is a `readdir`, a changed name one `lstat`), no info file, MIME table or
+  thumbnail, and the MIME table isn't loaded. The first `trash.items` topic rereads every
+  shelf as `Depth::Rows`; lists are published once every shelf is read at that depth or is
+  `unavailable` (a read past `FILE_SYSTEM_LIMIT`), so a stalled trash holds them 2 s at most.
+  When the last list closes, rows are dropped back to names. A read lands at the depth
+  followed now (`Read::kept_at`): a rows read that lands after the close keeps only names, a
+  names read that lands after a list opened is dropped and the shelf reread whole. A count
+  counts every name in `files/`; rows skip a name whose `stat` fails.
 - Every read of a trash (a whole reread, a reread of changed names) runs in `spawn_blocking`,
   one at a time per trash: `in_flight` outlives the follow, so no second read of a trash starts
   while one runs, even after the last follower leaves and a new one comes, and a dead mount
@@ -29,7 +38,8 @@ trashes (found exactly as the listing finds them) and an item's original from it
   dropped and the shelf reads again. Only the read's first touch of the drive (finding the
   trash folder, or a stat of it) must answer within 2 s; past that the top is `unavailable` in
   the summary until the read ends. A big trash or a disk spinning up that answered in time is
-  just slow, never `unavailable`.
+  just slow, never `unavailable`; a mount that dies after that first touch leaves the read
+  stuck, and the shelf shows its last listing, not `unavailable`.
 
 ## Rows
 

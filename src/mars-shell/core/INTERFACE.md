@@ -182,6 +182,11 @@ are marked where they are in the text.
   `link.forget`, `link.ping`.
 - 3.1a: the settings module also tells `link.cancel` whenever it finds no Settings window.
 
+### Changes after building (2026-11-25, looking for a device again)
+
+- 3.1j/3.1k: every device row in `link` and `link.devices` has `look: ""|"looking"|"not_found"`;
+  new command `link.look {key}` (mars-link's `LookNow()`).
+
 ### Changes after building (2026-11-20, devices in the arrangement)
 
 - 3.1h: `arrangement` has `devices` (linked phones and tablets beside the screens, from
@@ -367,6 +372,11 @@ are marked where they are in the text.
   an earlier run of the job left. An `interrupted` row can carry `kept_both` (a file set aside
   mid-move or mid-replace whose name was taken since) or `cut_off` on a cut name.
   `new_folder`/`new_file` on a place that hasn't answered yet are `unavailable` at once.
+
+### Changes from the explorer UX pass (2026-11-25)
+
+- 3.1s: `fileops.permissions` with `recursive` keeps running on a file that had any execute
+  bit (owner, and the classes that read); before, every file lost execute.
 
 Names used below: **core** = the Rust daemon `mars-core`; **ui** = the bar and panels process;
 **locker** = the ext-session-lock process; **ctl** = `mars-core-ctl`, a small command line client.
@@ -1189,14 +1199,19 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   reached; the wording of a link is the UI's.
 - Phones and tablets paired with mars-link (`src/mars-link`, session bus `org.mars.Link`): the
   core of Settings > Phones & Tablets. link/CONTEXT.md has the service's facts.
-- State `link {present: b, devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct"}], pairing:
+- State `link {present: b, devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct", look:
+  ""|"looking"|"not_found"}], pairing:
   {rows: [s], closes_at, asking: {name, model, screen: Screen?, answered: b}?, ended:
   ""|"paired"|"declined"|"expired"|"failed"}?, setup: {state, closed, detail, ssid, password,
   rows: [s], phones, sent, total, downloads, closes_at}?}`. `present`: the service has an owner
   on the bus; while false `devices` is empty and `pairing` and `setup` null. `key` is the device's key (never
   shown); `name` is "Unnamed device" when the device gave none; `link` is how it is linked now
   ("" when not nearby; the UI words it, `Format.linkName`). Devices come newest pair first (the
-  service lists them in the order they were paired). `pairing` is null unless
+  service lists them in the order they were paired). `look` is a look asked for with
+  `link.look`: "looking" from the command until the device is linked or `LOOK_LIMIT` (20 s)
+  after mars-link took the call, then "not_found" until the device is linked or another look
+  for it starts; "" otherwise, and always "" on a linked device. Kept in core's memory only.
+  `pairing` is null unless
   this core opened one: `rows` is the QR code's modules (`#` dark, one string per row, no
   margin), empty while the service is still making the code; `closes_at` is when the code
   stops working (unix seconds, from the service; 0 when it can't say or once ended);
@@ -1244,6 +1259,11 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
     in `devices`.
   - `link.ping {key}`: sends the device a ping (it shows a notification); `failed` "NAME isn't
     connected" when it can't be reached.
+  - `link.look {key}`: looks for the paired devices out of reach now (the service's
+    `LookNow()`, which skips the announce and direct-group backoffs for every unlinked device),
+    and shows `look` "looking" on the device named. `{}` once the service took the call;
+    `failed` with its words (the look is dropped again), `not_found` for a key not in
+    `devices`.
 
 ### 3.1k `link.bar`, `link.devices`, `drag` (2026-11-22)
 - The Devices bar icon, its panel and the drop shelf (link/CONTEXT.md, "Devices").
@@ -1255,7 +1275,8 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   since core started (the icon pops when it grows).
 - State `link.devices`, built only while `ui.shown` has `devices` (panel) or `devices.shelf`
   (shelf); either keeps it live. On becoming shown it asks every device for fresh info.
-  `{devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct", reachable: b, seen: unix s?,
+  `{devices: [{key, name, link: ""|"cable"|"wifi"|"wifi_direct", look: ""|"looking"|"not_found"
+  (as in `link`), reachable: b, seen: unix s?,
   screen: Screen?, battery: i?, charging: b, low: b, critical: b, seconds: i? (to full while
   charging), storage_free: i?, storage_total: i?, model, android, temperature: f?, hot: b,
   playing: {title, artist, playing: b}?, face: {colours: [s], picture: s}?, extend: {able: b,
@@ -1263,7 +1284,7 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   blocked: {sound: s?, webcam: s?, microphone: s?, pointer: s?, extend: s?}, used: unix s?}],
   transfers: [{id: i, key, device, sending: b,
   state: "sending"|"receiving"|"done"|"canceled"|"refused"|"failed", done, total (bytes),
-  sized: b, name, detail}]}`. Devices: the linked ones (`reachable` true), last used first
+  sized: b, name, detail, path: s?, ended: ts?}]}`. Devices: the linked ones (`reachable` true), last used first
   (`used`: last send or transfer, memory only), then the paired ones out of reach, last seen
   first: those have `link` "", every info field null (as never told), and no `extend`, `sound`,
   `webcam`, `microphone`, `pointer`, `blocked` or `used`. `seen`: unix seconds the device was
@@ -1277,9 +1298,12 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   from `arrangement`, `screen` and `face` copied as they are (null screen and face / off extend
   for a device that never told its screen). `?` fields are null until the device tells them. Transfers newest first, finished
   ones kept until `link.clear_transfers`; `name` is the file ("a.jpg and 2 more"), "" while a
-  received one is running; `detail` is the second line without its size: "To Tab", "From Tab",
-  "Cancelled", "Tab said no", "Failed · <why>"; when `sized` the ui appends the size
-  (`Format.bytes(total)` once done, else `Format.bytesOf(done, total)`).
+  received one is running; `detail` is the second line without its size or time: "To Tab",
+  "From Tab" while running, "" once done, "Cancelled", "Tab said no", "Failed · <why>"; when
+  `sized` the ui appends the size (`Format.bytes(total)` once done, else
+  `Format.bytesOf(done, total)`), then `ended` (`Format.recent`). `ended`: when core first saw
+  the row finished, null while it runs. `path`: where a received `done` file (or folder) was
+  saved, null for every other row.
 - State `drag {active: b, sendable: b, what: "files"|"url"|"text"|null, image: b, x: f?, y: f?}`
   (hypr module, from the mars-drag plugin; nothing happens between drags). `x, y`: the pointer
   in the global layout's logical px from `marsdrag>>move` (null until the first move of this
@@ -1374,8 +1398,9 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   where a trashed file would go (files/CONTEXT.md). `free` and `total` are the bytes available
   to the user and the size of the file system holding PATH (`statvfs`), null when it can't be
   read; measured with each read of the folder and each coalesced change, never on a timer.
-  `live` is false when the folder couldn't be watched for another reason than not existing
-  (the inotify watch limit used up, no permission): its rows stay as first read.
+  `live` is false when the folder isn't watched: it is on a mount read by a helper (fuse,
+  gvfs, network), or its watch was refused for another reason than not existing (the inotify
+  watch limit used up, no permission); its rows stay as first read. A flip is republished.
 - Archives browse as folders: PATH may continue below an archive file (`/a/b.zip/dir`; the
   archive is the first regular file on the path whose type is a multi-file archive). Then
   `archive` is `{path, format: string|null, writable: bool, loading: bool, fraction:
@@ -1436,14 +1461,20 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 - `files.pick {mode: open|save|folder|save_many, app: {id?, name?, icon?}, key?, pick?: s,
   title, accept?, multiple?, filters?: [{name, patterns: [{glob}|{mime}]}], filter?: i,
   folder?, name?, file?, names?: [s], choices?: [[id, label, [[id, label]], default]]}` →
-  `{paths: [s], filter: i|null, choices: [[id, value]]}`; `canceled` when cancelled; bad args `bad_request`. `app` with a `name` is shown as given;
+  `{paths: [s], filter: i|null, choices: [[id, value]]}`; `canceled` when cancelled; bad args
+  `bad_request`. `app` with a `name` is shown as given;
   else the name and icon come from `id`'s desktop entry (no `id`: the class of `hypr.active`),
   else the id, else "An app". `accept` loses its mnemonic underscores (`__` is a literal
   `_`); the prompt row's `accept` is always set, defaulting to Open / Save / Select by mode;
   `unavailable` when no ui came. Never times out. Not acting: it opens a window and changes
   nothing. `pick` is a token the caller chooses, unique among open picks (the portal sends its
-  Request handle; in-shell callers leave it out). `choices` answer is `[[id, value]]`, taken
-  from index 0 and 3 of each given choice unless the answer carries `choices`. `save_many`'s
+  Request handle; in-shell callers leave it out). `choices` (the portal's a(ssa(ss)s); no
+  options is a check, valued `"true"`/`"false"`) answer as `[[id, value]]`: one pair per given
+  choice in its order, the ui's value when the answer carries one the choice takes, else the
+  initial value (the given default when it is one of the options, else the first option, or
+  `"false"` for a check). Ids it didn't give are dropped. The portal keeps at most 16
+  choices of 64 options each, labels cut at 200 characters, and drops a choice or option with an
+  empty id or an id already given. `save_many`'s
   `paths` are the chosen folder joined with each of `names`; an empty `names` or a name with
   a `problem` (`/`, NUL, `.`, `..`, too long) is `bad_request` before any prompt. The first folder shown: `file`'s
   folder, `folder`, the app's remembered folder, Downloads (open) / Documents (save), Home.
@@ -1452,18 +1483,21 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 - `files.pick_cancel {pick}` → `{}`: ends the pick that named that token, which answers
   `canceled` (the portal's Request.Close). Unknown token: `{}` (it already ended).
 - `files.check_name {folder, name, original?}` → `{exists, is_folder, problem:
-  null|"empty"|"slash"|"dot"|"too_long", extension: null|{was, now}}`. `extension` is set when
-  `name`'s extension differs from `original`'s ("" for none); the ui words it. `exists` is
-lstat (a dangling link exists); `is_folder` follows a link.
+  null|"empty"|"slash"|"dot"|"too_long", extension: null|{was, now}, writable}`. `extension` is
+  set when `name`'s extension differs from `original`'s ("" for none; a compressed tar's is the
+  pair, `tar.gz`); the ui words it. `exists` is lstat (a dangling link exists); `is_folder`
+  follows a link; `writable`: `folder` is a folder this user can make files in.
 - `files.resolve {text, under?}` (the path box: `~/…` or `/…`) → `{folder: path|null, rest, target:
-  path|null, folders: [{name, path}]}`: the deepest existing folder, the unmatched rest, an
-  exact case-insensitive match for the whole text, and up to 6 folders in `folder` starting
+  path|null, target_is_folder, folders: [{name, path}]}`: the deepest existing folder, the
+  unmatched rest, an exact case-insensitive match for the whole text, and up to 6 folders in `folder` starting
   with `rest` (case-insensitive, hidden ones only when `rest` starts with a dot). `text` is
   what the user typed or sees: a part holding U+FFFD stands for the one entry shown that way (a
   name that isn't UTF-8). A shown or case-insensitive name two entries share picks neither: the
   answer stops at the folder holding them (`target` null) and suggests both. `under` (an exact
   path, e.g. a picked suggestion) makes `text` relative to it, so a pick is never re-read from
-  its shown form.
+  its shown form. Only a first part that is exactly `~` means home (`~notes` is a name, so
+  without `under` it is no path: `folder` null). `..` and `.` fold lexically (`..` never above
+  `/`), so `folder` and `target` never hold them.
 - `files.details {path}` → `{kind_text, mime, kind, textual: bool, size, modified, items:
   int|null, items_more: bool, width?, height?, animated?}`. `kind_text` is the `<comment>` of
   `/usr/share/mime/TYPE/SUB.xml` (no `xml:lang`). `items` counts a folder's entries up to
@@ -1515,17 +1549,23 @@ lstat (a dangling link exists); `is_folder` follows a link.
   `files.hidden {shown: bool}`: remembered choices.
 
 **Prompt rows** (2.9): kind `files.pick`, fields: `mode, app: {name, icon}, title, accept,
-multiple, filters: [{name}], filter, folder, name, names, order, hidden, width, height`.
+multiple, filters: [{name}], filter, choices: [{id, label, options: [{id, label}], value}],
+folder, name, names, order, hidden, width, height`. `choices` is `[]` when the caller gave none;
+`value` is the initial value (above), `options` empty for a check.
 `order` and `hidden` are the remembered choices, so the ui can name its first `files.folder`
 topic. Answered with `prompt.answer {id, paths, filter?, choices?, folder, width, height,
 replace?, name?}` (`paths` absolute; save: the folder, with `name` the typed name as plain
 text, never %-decoded, that core joins to it; folder modes: the folder) or
-`prompt.cancel {id, folder?, width?, height?}`. Core checks an answer before ending the pick:
-open paths exist and match; a save name has no `problem` and its folder is writable;
-otherwise `bad_request` and the row stays. A save path that already exists (save: the path;
-save_many: each joined `folder/name`) needs `replace: true` (the ui sets it only after the user
-said Replace), else `exists` with `detail.names` (the taken names, in `names` order) and the row
-stays; a save path that is a folder, or a link to one, is `bad_request` either way. One pick shows at a time; later ones wait in the list.
+`prompt.cancel {id, folder?, width?, height?}`. Core checks an answer before ending the pick
+and, when it fails, the row stays and the code says why (`detail.path` is the path it is about;
+the ui words each one, `msg` is for logs): `missing`, `is_folder` (open: a folder), `filtered`
+(open: outside the chosen filter), `not_folder` (folder modes), `one_only` (several paths where
+one is allowed), `read_only` (save: the folder takes no files), `name_problem` (`detail.problem`,
+as `files.check_name`), `timeout`; a path that isn't absolute is `bad_request`. A save path that
+already exists (save: the path; save_many: each joined `folder/name`) needs `replace: true` (the
+ui sets it only after the user said Replace), else `exists` with `detail.names` (the taken
+names, in `names` order); a save path that is a folder, or a link to one, is `folder_clash`
+with `detail.names` either way. One pick shows at a time; later ones wait in the list.
 
 **Events**: none.
 
@@ -1612,8 +1652,9 @@ facts behind it.
 - `trash.summary/all` *(state)*:
   `{count, empty: bool, trashes: [{top: path|null, path, count}], truncated: bool,
   unavailable: [top|null]}`. `top` is null for the home trash; `unavailable` lists tops whose
-  read passed 2 s. Every name is listed: `id`, `path`, `original`, `trash` and `trash_name`
-  are exact (INTERFACE "Paths"), `name` is shown.
+  read passed 2 s. `count` is the names in each trash's `files/`: with no `trash.items` topic
+  open, only those names are read (no info files). Every name is listed: `id`, `path`,
+  `original`, `trash` and `trash_name` are exact (INTERFACE "Paths"), `name` is shown.
 
 No commands.
 
@@ -1947,8 +1988,9 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
 - `fileops.permissions {paths, recursive: {owner, group, other: LEVEL}, group?, window?}` *acts*
   → `{job}`, kind `permissions`: every file and folder below each path, then the path itself
   (children before their folder, so taking away a folder's own access can't stop the walk).
-  Files get each class's LEVEL (3.1r) as their whole mode, with no execute; folders get the
-  same plus execute where they read. No special bits are set, existing ones are kept. Links and
+  Files get each class's LEVEL (3.1r) as their whole mode; a file that had any execute bit
+  keeps running ("Allow running" rule: owner, and whoever reads), others get none. Folders get
+  the same plus execute where they read. No special bits are set, existing ones are kept. Links and
   other mounts are passed; files that aren't the user's are `denied` problems, an entry swapped
   mid-walk is `changed`; `items_*` count entries, `bytes_*` stay 0. Refused before a job
   exists: a named path not the user's or a `group` not theirs (`denied`), a read-only mount

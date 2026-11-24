@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 
 use super::filter::RowFilter;
-use super::listing::{Entry, Readers};
+use super::listing::{Entry, Facts, Readers};
 use super::mime::MimeDb;
 use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
@@ -62,6 +62,11 @@ impl Found {
     }
 }
 
+struct Seen {
+    path: PathBuf,
+    facts: Facts,
+}
+
 struct Scan<'parts> {
     readers: Readers<'parts>,
     most_per_folder: usize,
@@ -69,12 +74,7 @@ struct Scan<'parts> {
 }
 
 impl Scan<'_> {
-    fn files_in(
-        &self,
-        folder: &Path,
-        subfolders: Option<&mut Vec<PathBuf>>,
-        found: &mut Vec<Found>,
-    ) {
+    fn files_in(&self, folder: &Path, subfolders: Option<&mut Vec<PathBuf>>, seen: &mut Vec<Seen>) {
         let Ok(listing) = fs::read_dir(folder) else {
             return;
         };
@@ -87,35 +87,47 @@ impl Scan<'_> {
             if name.as_bytes().starts_with(b".") {
                 continue;
             }
-            let Ok(entry) = self.readers.entry(folder, &name) else {
+            let path = folder.join(&name);
+            let Ok(facts) = Facts::read(&path) else {
                 continue;
             };
-            if entry.is_folder() {
+            if facts.folder {
                 if let Some(subfolders) = subfolders.as_deref_mut()
-                    && !entry.link
+                    && !facts.link
                 {
-                    subfolders.push(folder.join(&name));
+                    subfolders.push(path);
                 }
                 continue;
             }
-            found.push(Found {
-                folder: folder.to_path_buf(),
-                entry,
-            });
-            if found.len() > KEPT_WHILE_SCANNING {
-                keep_newest(found);
+            seen.push(Seen { path, facts });
+            if seen.len() > KEPT_WHILE_SCANNING {
+                keep_newest(seen, |seen| seen.facts.modified);
             }
         }
     }
+
+    fn found(&self, mut seen: Vec<Seen>) -> Vec<Found> {
+        keep_newest(&mut seen, |seen| seen.facts.modified);
+        seen.into_iter()
+            .map(|Seen { path, facts }| {
+                let shown_name = path.file_name().unwrap_or_default().to_string_lossy();
+                let entry = self.readers.entry_from(&path, &shown_name, facts);
+                Found {
+                    folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
+                    entry,
+                }
+            })
+            .collect()
+    }
 }
 
-fn keep_newest(found: &mut Vec<Found>) {
-    found.sort_by_key(|found| Reverse(found.entry.modified));
-    found.truncate(MOST_RECENTS);
+fn keep_newest<T>(items: &mut Vec<T>, modified: impl Fn(&T) -> SystemTime) {
+    items.sort_by_key(|item| Reverse(modified(item)));
+    items.truncate(MOST_RECENTS);
 }
 
 fn newest(mut found: Vec<Found>) -> Vec<Found> {
-    keep_newest(&mut found);
+    keep_newest(&mut found, |found| found.entry.modified);
     found
 }
 
@@ -132,19 +144,19 @@ pub(super) fn newest_local(mime: &MimeDb, stop: &StopFlag) -> Vec<Found> {
     };
     let user_dirs = xdg::user_dirs();
     let home = xdg::home();
-    let mut found = Vec::new();
+    let mut seen = Vec::new();
     for dir in user_dirs
         .iter()
         .filter(|dir| SCANNED_USER_DIRS.contains(&dir.key.as_str()) && dir.path != home)
     {
         let mut below = Vec::new();
         let descend = SCANNED_ONE_LEVEL_DOWN.contains(&dir.key.as_str());
-        scan.files_in(&dir.path, descend.then_some(&mut below), &mut found);
+        scan.files_in(&dir.path, descend.then_some(&mut below), &mut seen);
         for folder in below {
-            scan.files_in(&folder, None, &mut found);
+            scan.files_in(&folder, None, &mut seen);
         }
     }
-    newest(found)
+    scan.found(seen)
 }
 
 #[must_use]
@@ -158,13 +170,13 @@ pub(super) fn newest_on_device(device: &Path, mime: &MimeDb, stop: &StopFlag) ->
         most_per_folder: MOST_READ_PER_DEVICE_FOLDER,
         stop,
     };
-    let mut found = Vec::new();
+    let mut seen = Vec::new();
     let mut below = Vec::new();
-    scan.files_in(device, Some(&mut below), &mut found);
+    scan.files_in(device, Some(&mut below), &mut seen);
     for folder in below {
-        scan.files_in(&folder, None, &mut found);
+        scan.files_in(&folder, None, &mut seen);
     }
-    newest(found)
+    scan.found(seen)
 }
 
 #[must_use]
@@ -229,10 +241,10 @@ mod tests {
             most_per_folder: MOST_READ_PER_LOCAL_FOLDER,
             stop: &stop.flag(),
         };
-        let mut found = Vec::new();
-        scan.files_in(&root, None, &mut found);
-        assert!(found.len() <= KEPT_WHILE_SCANNING);
-        let newest = newest(found);
+        let mut seen = Vec::new();
+        scan.files_in(&root, None, &mut seen);
+        assert!(seen.len() <= KEPT_WHILE_SCANNING);
+        let newest = scan.found(seen);
         assert_eq!(newest.len(), MOST_RECENTS);
         assert_eq!(
             newest[0].entry.name,

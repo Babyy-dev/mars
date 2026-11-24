@@ -135,6 +135,12 @@ problems/`left_in_both`).
 ## Moves
 
 Same device: `renameat2(NOREPLACE)` per top item; a clash with a folder merges child by child.
+The scan doesn't walk an item whose `st_dev` is `into`'s (`Measure::TopOnly`: one item, no bytes);
+the clash scan still walks where folders merge. If the rename then says `EXDEV`, `moved_across`
+walks that item first (`LateWalk`, set only by `every_item`) before it copies: the walk
+replaces the top item's one-item count, or adds to it for a child inside a merged folder
+(`walked_late`). Undo, restore merges and extract placement never walk late (`LateWalk::Off`):
+their progress stays in items.
 `EXDEV` (another file system, a bind mount, a Btrfs subvolume) turns that item into copy, then
 `Durable` makes it lasting: each written file is fsynced as it is closed, each folder it made or
 renamed into is held (dup'd fd) and fsynced at the item's end; past 64 files or folders it
@@ -167,8 +173,9 @@ copy too) or its top entry was placed but not whole; a skipped, too-big or held-
 - Known risk on path-matched sources: a file replaced during the copy by other bytes of the same
   size and the same mtime (cp -p, rsync -t, tar x; FAT's 2 s mtime makes a quick same-size
   rewrite look the same) is removed, and the target holds the old bytes.
-- Cost: one list, reserved from the scan's entry count and sorted before the removal: 64 B per
-  entry by identity, plus its path by place (~100 B more at 50-byte paths); freed with the item.
+- Cost: one list, reserved from the scan's entry count (or the late walk's) and sorted before
+  the removal: 64 B per entry by identity, plus its path by place (~100 B more at 50-byte
+  paths); freed with the item.
 
 ## Data and metadata
 
@@ -218,12 +225,12 @@ copy too) or its top entry was placed but not whole; a skipped, too-big or held-
   or not. A replace puts the old file in the Trash it came from
   (under the restored item's trash name for a moment, before getting its own).
 - An info file goes only after its entry has left `files/`: a skipped or partly merged item
-  keeps its row. Emptying also removes info files left without an entry and `directorysizes`; an
-  info file written in the 10 s before the job stays, since writers make the info file first.
-- Purge and empty remove the user's own read-only folders too (Go's module cache is all
-  0555): on EACCES a folder owned by the user that lacks `u+rwx` gets it (via `/proc/self/fd` of
-  an `O_PATH | O_NOFOLLOW` fd, never a link's target) and the removal is retried. Folders of
-  other users stay `denied`. `fileops.delete` doesn't do this.
+  keeps its row. Emptying also removes info files left without an entry and `directorysizes`, but
+  not one dated after 10 s before the job (writers make it first; a server clock may run fast).
+- Purge and empty remove the user's own read-only folders inside the Trash too (Go's module
+  cache is all 0555): on EACCES a folder owned by the user that lacks `u+rwx` gets it (via
+  `/proc/self/fd` of an `O_PATH | O_NOFOLLOW` fd, never a link's target) and the removal is
+  retried. Folders of other users stay `denied`. `fileops.delete` doesn't do this.
 - Emptying goes trash by trash, each listed and emptied before the next is opened: home, then
   drives, then leftover trashes (FUSE, network, read-only). A leftover trash is first looked up
   in a thread under 2 s; one that doesn't answer is skipped with an `unavailable` problem (in
@@ -279,15 +286,17 @@ first run's undo tokens, so Undo covers both.
   through the same Trash step as a copy (`unchanged`).
 - Tokens carry the job's `window`; `fileops.undo {window}` takes the newest live one
   (`UndoBook::latest_of`); undo jobs' own tokens keep no window for it.
-- Manifest (manifest.rs): a copy, duplicate, link or extract job whose target has no Trash
-  (`MountTable::place_for` is `NoTrashHere` or `Refused`: FUSE, network, gvfs, read-only, no
-  mount) lists what it made. After each folder lands, `Contents::listed` walks it
-  (`util::tree_walk`, same device only, never following links) and keeps relative path ->
-  `Fingerprint` per entry (`StoredPath`, so any name crosses the helper wire). A job's `Room`
-  holds 20,000 entries and 8 MiB of them as encoded (JSON of path and print, so a non-UTF-8 name
-  counts at its escaped size, `%XX` a byte; a helper line is at most 16 MiB): a folder that would go past
-  it gets `Contents::TooMany` and uses none of the room. Moves list nothing (their undo never
-  deletes). The entries are read right after the landing, so an entry added then counts as made.
+- Manifest (manifest.rs): a copy, duplicate, link or extract job whose target can't take a Trash
+  (`MountTable::takes_no_trash_inside`: `NoTrashHere`, or a drive with no Trash whose top the
+  user can't write) lists what it made. Before each folder takes its name (under its temp name,
+  or still in an extract's staging folder), `Contents::listed` walks it (`util::tree_walk`, same
+  device only, never following links) and keeps relative path -> `Fingerprint` per entry
+  (`StoredPath`, so any name crosses the helper wire). A job's `Room` holds 20,000 entries and 8
+  MiB of them as encoded (JSON of path and print, so a non-UTF-8 name counts at its escaped
+  size, `%XX` a byte; a helper line is at most 16 MiB): a folder that would go past it gets
+  `Contents::TooMany` and uses none of the room; an item that isn't placed gives its room back.
+  Moves have no room and list nothing (their undo never deletes). An entry added once the folder
+  has its name is never counted as made.
 - One way to delete what couldn't go to the Trash: `removing::refused_trash` makes the problem
   (`Untrashable::code()`) and, for `no_trash_here` only, records `Undoable::Forever {path,
   removal}`; a plain `no_trash` records nothing. A trash job's refusal records

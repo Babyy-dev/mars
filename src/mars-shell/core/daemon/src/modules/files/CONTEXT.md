@@ -108,6 +108,10 @@ says `replace: true`; onto a folder (`is_dir`, which follows a link) it is alway
 `detail.names` so the ui can name the clashes. The ui asks before setting the flag, so a stale
 `check_name` (the name changed while the check was in flight) can't overwrite silently.
 `check_name`'s `is_folder` follows a link too: a link to a folder is a folder, never "Replace?".
+Every refusal of an answer has its own code (`folder_clash`, `read_only`, `filtered`, ...) and
+`detail`; the ui words them, so `msg` is log text. `naming::folder_takes_files` is the one
+writable test (`check_name`'s `writable` and the answer's `read_only`). `naming::extension`
+treats `tar.gz`/`bz2`/`xz`/`zst` as one extension.
 
 A name that isn't UTF-8 is carried as its bytes everywhere (`Entry::file_name`, listing keys,
 inotify names, helper reads): rows give `id`/`path` in the wire form (`util::wire_path`) and
@@ -127,11 +131,16 @@ starting is counted in `Picks` (`starting`), so `pick_cancel` by token reaches i
 writes are one job at a time (`MemoryWrites`; a save during one writes again after it), and
 the tables aren't dropped while one runs (a re-read would miss the write). The first
 `MimeDb`/`Memory` load is still awaited inline (local files, once per use). A job that
-panics is logged; a lost folder read lands as `failed` (`read_or_lost`), never `loading`
-forever. `files.page` renders are tracked per client (`pages::Renders`): a newer ask from
-the same client kills the earlier `pdftoppm`.
+panics is logged; a lost whole read lands as `failed` (`listed_or_lost`), never `loading`
+forever; a lost name read keeps the listing and reads the whole folder again (`NamesLost`).
+`files.page` renders are tracked per client (`pages::Renders`): a newer ask from the same
+client kills the earlier `pdftoppm`. A page picture's mtime is when it was made (valid while
+>= the PDF's mtime); a reuse bumps only its atime. The hourly prune ages (30 days) and orders
+(256 MiB, newest kept) by the later of atime and mtime, and never removes a picture used in
+the last minute (checked again right before each unlink).
 Local recents read at most 5,000 entries per folder and keep only the newest 240 while
-reading.
+reading. The scan keeps only the path and `Facts` (one `stat`); the MIME guess and thumbnail
+lookup run for the 60 kept.
 
 Folders on `fuse.*`, gvfs and network mounts (`fileops::mounts::stallable_top`: links on
 local mounts followed, nothing on the mount itself touched) are read by a helper process (`helped.rs`, `util/helper.rs`), one per mount
@@ -184,7 +193,9 @@ listing the devices still use blocking jobs under their limits.
   folder too; a plain add would replace its mask). A create of a name on the path re-arms it
   and re-reads; `MOVE_SELF` drops the old watch, which still follows the moved folder.
 - An add refused for any reason but a missing path (`ENOSPC`: the watch limit; `EACCES`)
-  is a warning once and `live: false` in the place state, not a wait on the parent.
+  is a warning once and `live: false` in the place state, not a wait on the parent. A re-arm
+  that flips `refused` counts as a change of the whole folder, so the state is republished.
+  Helped folders (no watch) are `live: false` too.
 - A second topic on an already-read folder must be published on open from the cached read,
   not waited for.
 - 20,000 entries: first snapshot about 300 ms, one change about 320 ms including the 150 ms
@@ -200,9 +211,12 @@ listing the devices still use blocking jobs under their limits.
   ("port" in report) only the walk finds.
 - URIs (thumbnail keys, the `~under` prefix, portal results) are `file_uri::uri_of_path`,
   byte for byte GLib's `g_filename_to_uri` (`;` is `%3B`; raw non-UTF-8 bytes kept).
-- The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders, and only
-  the root's mount (`RootMount`, from the mount table, so a dead mount below is never
-  stat'd; the 2 s check runs between entries and can't end a stuck syscall).
+- The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders. It stays
+  on the root's mount and the local disks mounted below it (a separate `/home` is searched
+  from `/`), never onto removable media (a sleeping drive or disc blocks for seconds), a mount
+  that may stall or a virtual one (`MountKind::Local` only; `RootMount`, from the mount
+  table, so a dead mount below is never stat'd; the 2 s check runs between entries and can't
+  end a stuck syscall).
 
 ## Standard folders
 

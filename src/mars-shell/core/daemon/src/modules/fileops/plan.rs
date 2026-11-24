@@ -22,9 +22,25 @@ use super::work::Work;
 use crate::mailbox::CmdError;
 use crate::util::tree_walk::{Descend, Entry, Mounts, TreeVisitor, walk_inside};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Measure {
+    Walked(Totals),
+    TopOnly,
+}
+
+impl Measure {
+    #[must_use]
+    pub(super) fn totals(self) -> Totals {
+        match self {
+            Measure::Walked(totals) => totals,
+            Measure::TopOnly => Totals { items: 1, bytes: 0 },
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Plan {
-    pub per_item: Vec<Totals>,
+    pub per_item: Vec<Measure>,
     pub clashes: Vec<Clash>,
     pub fat: Option<Fat>,
 }
@@ -34,10 +50,8 @@ impl Plan {
     pub(super) fn totals(&self) -> Totals {
         self.per_item
             .iter()
-            .fold(Totals::default(), |sum, item| Totals {
-                items: sum.items + item.items,
-                bytes: sum.bytes + item.bytes,
-            })
+            .map(|item| item.totals())
+            .fold(Totals::default(), |sum, item| sum + item)
     }
 }
 
@@ -68,6 +82,11 @@ pub(super) fn writable(folder: &Path) -> Result<(), CmdError> {
         Err(Errno::ACCESS | Errno::PERM | Errno::ROFS) => Err(read_only()),
         Err(_) => Err(not_found(folder)),
     }
+}
+
+#[must_use]
+pub(super) fn stays_on_device(source: &Stat, into: &Folder) -> bool {
+    into.stat().is_ok_and(|into| into.st_dev == source.st_dev)
 }
 
 fn folders_holding(into: &Folder) -> Result<HashSet<Identity>, Errno> {
@@ -162,11 +181,11 @@ pub(super) fn scanned_for(
     for source in &work.request.sources {
         work.checkpoint()?;
         let Ok((parent, name)) = Folder::holding(source) else {
-            per_item.push(Totals::default());
+            per_item.push(Measure::Walked(Totals::default()));
             continue;
         };
         scan.top.clone_from(&parent.path);
-        let totals = match work.request.kind {
+        let measure = match work.request.kind {
             JobKind::Link
             | JobKind::Trash
             | JobKind::Delete
@@ -174,16 +193,17 @@ pub(super) fn scanned_for(
             | JobKind::Restore
             | JobKind::Purge
             | JobKind::Empty
-            | JobKind::Extract => Totals { items: 1, bytes: 0 },
+            | JobKind::Extract => Measure::TopOnly,
+            JobKind::Move if renames_in_place(&parent, &name, into) => Measure::TopOnly,
             JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::ArchiveEdit => {
-                scan.tree_totals(&parent, &name, Mounts::Cross)?
+                Measure::Walked(scan.tree_totals(&parent, &name, Mounts::Cross)?)
             }
-            JobKind::Permissions => Totals {
+            JobKind::Permissions => Measure::Walked(Totals {
                 bytes: 0,
                 ..scan.tree_totals(&parent, &name, Mounts::StayOnDevice)?
-            },
+            }),
         };
-        per_item.push(totals);
+        per_item.push(measure);
         if let Some(into) = into {
             scan.clashes(&parent, &name, into)?;
         }
@@ -193,6 +213,23 @@ pub(super) fn scanned_for(
         clashes: scan.found,
         fat: scan.fat,
     })
+}
+
+fn renames_in_place(parent: &Folder, name: &OsStr, into: Option<&Folder>) -> bool {
+    let (Some(into), Ok(source)) = (into, parent.stat_of(name)) else {
+        return false;
+    };
+    stays_on_device(&source, into)
+}
+
+pub(super) fn item_totals(work: &Work, folder: &Folder, name: &OsStr) -> Result<Totals, Halt> {
+    let mut scan = Scan {
+        work,
+        fat: None,
+        top: folder.path.clone(),
+        found: Vec::new(),
+    };
+    scan.tree_totals(folder, name, Mounts::Cross)
 }
 
 pub(super) fn clashes_on_return(

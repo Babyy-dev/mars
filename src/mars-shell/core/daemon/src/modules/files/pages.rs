@@ -25,6 +25,7 @@ pub(super) const MOST_KEPT_BYTES: u64 = 256 * 1024 * 1024;
 const PART_SUFFIX: &str = ".part.png";
 const PART_ABANDONED_AFTER: Duration = Duration::from_hours(1);
 const PRUNE_EVERY: Duration = Duration::from_hours(1);
+const IN_USE_FOR: Duration = Duration::from_mins(1);
 
 struct Rendering {
     asked: u64,
@@ -143,17 +144,33 @@ fn looked_up(pdf: PathBuf, mime: &MimeDb) -> Result<Picture, CmdError> {
         .map_err(|error| failed(&error))?;
     let digest = Md5::digest(file_uri::uri_of_path(&pdf).as_bytes());
     let picture = pages_dir().join(format!("{}.png", http::hex(&digest)));
-    if made_since(&picture, modified) {
+    if reusable(&picture, modified) {
         return Ok(Picture::Made(picture));
     }
     fs::create_dir_all(pages_dir()).map_err(|error| failed(&error))?;
     Ok(Picture::ToMake { pdf, picture })
 }
 
+pub(super) fn reusable(picture: &Path, modified: SystemTime) -> bool {
+    let made = made_since(picture, modified);
+    if made {
+        mark_used(picture);
+    }
+    made
+}
+
 fn made_since(picture: &Path, modified: SystemTime) -> bool {
     fs::metadata(picture)
         .and_then(|meta| meta.modified())
         .is_ok_and(|made| made >= modified)
+}
+
+fn mark_used(picture: &Path) {
+    let used_now = fs::FileTimes::new().set_accessed(SystemTime::now());
+    let touched = fs::File::open(picture).and_then(|file| file.set_times(used_now));
+    if let Err(error) = touched {
+        log::debug!("{}: {error}", picture.display());
+    }
 }
 
 async fn render(pdf: &Path, picture: &Path) -> Result<(), CmdError> {
@@ -196,7 +213,7 @@ async fn render(pdf: &Path, picture: &Path) -> Result<(), CmdError> {
 
 struct Kept {
     path: PathBuf,
-    made: SystemTime,
+    used: SystemTime,
     bytes: u64,
 }
 
@@ -211,21 +228,21 @@ pub(super) fn forget_pages(folder: &Path, now: SystemTime) {
         };
         let page = Kept {
             path: page.path(),
-            made: meta.modified().unwrap_or(now),
+            used: last_used(&meta).unwrap_or(now),
             bytes: meta.len(),
         };
         if outlived(&page, now) {
-            forget(&page.path);
+            forget_unless_in_use(&page.path);
         } else {
             kept.push(page);
         }
     }
-    kept.sort_by_key(|page| std::cmp::Reverse(page.made));
+    kept.sort_by_key(|page| std::cmp::Reverse(page.used));
     let mut total = 0_u64;
     for page in kept.iter().filter(|page| !is_part(&page.path)) {
         total = total.saturating_add(page.bytes);
         if total > MOST_KEPT_BYTES {
-            forget(&page.path);
+            forget_unless_in_use(&page.path);
         }
     }
 }
@@ -236,14 +253,25 @@ fn outlived(page: &Kept, now: SystemTime) -> bool {
     } else {
         KEPT_FOR
     };
-    now.duration_since(page.made).unwrap_or_default() > limit
+    now.duration_since(page.used).unwrap_or_default() > limit
+}
+
+fn last_used(meta: &fs::Metadata) -> Option<SystemTime> {
+    meta.accessed().ok().max(meta.modified().ok())
 }
 
 fn is_part(path: &Path) -> bool {
     path.to_string_lossy().ends_with(PART_SUFFIX)
 }
 
-fn forget(page: &Path) {
+fn forget_unless_in_use(page: &Path) {
+    let in_use = fs::metadata(page)
+        .ok()
+        .and_then(|meta| last_used(&meta))
+        .is_some_and(|used| used.elapsed().unwrap_or_default() < IN_USE_FOR);
+    if in_use {
+        return;
+    }
     if let Err(error) = fs::remove_file(page) {
         log::info!("{}: {error}", page.display());
     }

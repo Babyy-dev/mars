@@ -45,14 +45,19 @@ fn an_answered_pick_replies_and_remembers_the_folder() {
     assert_eq!(row["filter"], 0);
     assert_eq!(row["folder"], json!(folder));
     assert_eq!(row["accept"], "Open");
-    for refused in [folder.join("notes.txt"), folder.join("gone.png")] {
+    for (refused, code) in [
+        (folder.join("notes.txt"), "filtered"),
+        (folder.join("gone.png"), "missing"),
+        (folder.clone(), "is_folder"),
+    ] {
         let answer = json!({"id": row["id"], "paths": [refused]});
         let error = ui
             .client
             .call("prompt.answer", answer)
             .unwrap()
             .unwrap_err();
-        assert_eq!(error.code, "bad_request");
+        assert_eq!(error.code, code, "{}", refused.display());
+        assert_eq!(error.detail.unwrap()["path"], json!(refused));
     }
     ui.client
         .call("prompt.answer", json!({"id": row["id"], "paths": [folder.join("cat.png")], "width": 900, "height": 600}))
@@ -102,8 +107,10 @@ fn a_save_needs_a_good_name_and_save_many_joins_the_names() {
             "prompt.answer",
             json!({"id": row["id"], "paths": [folder], "name": ".."}),
         )
-        .unwrap();
-    assert_eq!(bad.unwrap_err().code, "bad_request");
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(bad.code, "name_problem");
+    assert_eq!(bad.detail.unwrap()["problem"], "dot");
     ui.client
         .call(
             "prompt.answer",

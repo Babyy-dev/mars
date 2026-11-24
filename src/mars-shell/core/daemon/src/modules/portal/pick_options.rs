@@ -207,13 +207,15 @@ impl Pick {
                 .collect(),
             Method::OpenFile | Method::SaveFile => Vec::new(),
         };
-        let choices: Vec<file_chooser::Choice> = options
-            .choices
-            .clone()
-            .unwrap_or_default()
-            .into_iter()
-            .map(file_chooser::Choice::from)
-            .collect();
+        let choices = file_chooser::Choice::offered(
+            options
+                .choices
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(file_chooser::Choice::from)
+                .collect(),
+        );
         let args = PickArgs {
             mode: mode(method, &options),
             pick: Some(pick),

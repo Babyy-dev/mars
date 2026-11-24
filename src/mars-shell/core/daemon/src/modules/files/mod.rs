@@ -114,6 +114,10 @@ enum Done {
         entries: Vec<(OsString, Option<Entry>)>,
         facts: PlaceFacts,
     },
+    NamesLost {
+        path: PathBuf,
+        generation: u64,
+    },
     InArchive {
         path: PathBuf,
         generation: u64,

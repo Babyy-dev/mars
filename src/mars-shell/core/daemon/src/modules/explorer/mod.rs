@@ -33,6 +33,7 @@ const KEEP_FILES: &str = "ui.keep_files";
 const DROP_FILES: &str = "ui.drop_files";
 const JOBS: &str = "fileops.jobs";
 const WINDOWS_PREFIX: &str = "files-";
+const HELD_LIMIT: usize = 16;
 
 pub(super) struct Explorer;
 
@@ -292,11 +293,19 @@ impl Process {
             return Ok(());
         }
         let token = request.token.clone();
-        self.held.push(request);
+        self.hold(request);
         if self.watched.is_none() {
             self.start(ctx, token.as_deref())?;
         }
         Ok(())
+    }
+
+    fn hold(&mut self, request: Request) {
+        if self.held.len() == HELD_LIMIT {
+            log::warn!("explorer: {HELD_LIMIT} requests wait already: the oldest is dropped");
+            self.held.remove(0);
+        }
+        self.held.push(request);
     }
 
     fn start(&mut self, ctx: &Ctx, token: Option<&str>) -> Result<(), CmdError> {

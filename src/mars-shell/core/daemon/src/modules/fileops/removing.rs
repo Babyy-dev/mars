@@ -35,7 +35,7 @@ impl Keeper for KeepNothing {
 }
 
 struct UnlockOwnFolders<'job> {
-    work: Option<&'job Work>,
+    work: &'job Work,
 }
 
 impl Keeper for UnlockOwnFolders<'_> {
@@ -50,7 +50,7 @@ impl Keeper for UnlockOwnFolders<'_> {
             return Err(error.into());
         }
         let work = self.work;
-        removed_unless_kept(folder, name, work, self)
+        removed_unless_kept(folder, name, Some(work), self)
     }
 }
 
@@ -67,7 +67,7 @@ pub(super) fn remove_tree_unlocking(
     name: &OsStr,
     work: &Work,
 ) -> Result<(), ItemError> {
-    let mut keeper = UnlockOwnFolders { work: Some(work) };
+    let mut keeper = UnlockOwnFolders { work };
     removed_unless_kept(folder, name, Some(work), &mut keeper).map(drop)
 }
 

@@ -503,16 +503,20 @@ fi
 # "Show in folder" from other apps reaches the explorer through org.freedesktop.FileManager1
 # (mars/.local/share/mars/dbus). The user-level activation file shadows every other file
 # manager's, so it is there only while settings.toml leaves [files] file_manager on (read as
-# mars-core reads it: anything but a plain false is on). Off, mars-core never takes the name,
-# and a request must start the other file manager instead of waiting on mars-core.
+# mars-core reads it: anything but a plain false in a [files] table is on, an inline
+# `files = {..}` too). Off, mars-core never takes the name, and a request must start the
+# other file manager instead of waiting on mars-core.
 fm1=~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
 if python3 -I - ~/.config/mars/settings.toml <<'EOF'; then
-import sys, tomllib
+import re, sys, tomllib
 try:
-    files = tomllib.load(open(sys.argv[1], "rb")).get("files")
+    text = open(sys.argv[1], encoding="utf-8").read()
+    files = tomllib.loads(text).get("files")
 except (OSError, ValueError):
     sys.exit(1)
-sys.exit(0 if isinstance(files, dict) and files.get("file_manager") is False else 1)
+root_keys = re.split(r"(?m)^\s*\[", text, maxsplit=1)[0]
+inline = re.search(r"""(?m)^\s*(files|"files"|'files')\s*=""", root_keys)
+sys.exit(0 if isinstance(files, dict) and not inline and files.get("file_manager") is False else 1)
 EOF
   grep -qsx 'SystemdService=mars-core.service' "$fm1" && rm "$fm1"
 else
@@ -520,9 +524,10 @@ else
   cmp -s mars/.local/share/mars/dbus/org.freedesktop.FileManager1.service "$fm1" ||
     cp mars/.local/share/mars/dbus/org.freedesktop.FileManager1.service "$fm1"
 fi
-changed file-manager1-activation "$fm1" &&
+if changed file-manager1-activation "$fm1"; then
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-    --method org.freedesktop.DBus.ReloadConfig >/dev/null
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/file-manager1-activation"
+fi
 # folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
   xdg-mime default mars-files.desktop inode/directory

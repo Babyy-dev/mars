@@ -62,6 +62,27 @@ pub(super) struct Totals {
     pub bytes: u64,
 }
 
+impl std::ops::Add for Totals {
+    type Output = Totals;
+
+    fn add(self, other: Totals) -> Totals {
+        Totals {
+            items: self.items + other.items,
+            bytes: self.bytes + other.bytes,
+        }
+    }
+}
+
+impl Totals {
+    #[must_use]
+    pub(super) fn less(self, counted: Totals) -> Totals {
+        Totals {
+            items: self.items.saturating_sub(counted.items),
+            bytes: self.bytes.saturating_sub(counted.bytes),
+        }
+    }
+}
+
 impl Snapshot {
     #[must_use]
     pub(super) fn fraction(&self) -> Option<f64> {
@@ -82,6 +103,11 @@ impl Progress {
     pub(super) fn set_totals(&self, totals: Totals) {
         self.items_total.store(totals.items, Ordering::Relaxed);
         self.bytes_total.store(totals.bytes, Ordering::Relaxed);
+    }
+
+    pub(super) fn add_to_totals(&self, more: Totals) {
+        self.items_total.fetch_add(more.items, Ordering::Relaxed);
+        self.bytes_total.fetch_add(more.bytes, Ordering::Relaxed);
     }
 
     pub(super) fn add_bytes(&self, bytes: u64) {

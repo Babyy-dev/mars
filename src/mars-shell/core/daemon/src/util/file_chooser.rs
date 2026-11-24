@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::hub::Hub;
 use crate::mailbox::{CANCELED, CmdError};
@@ -89,10 +90,90 @@ pub(crate) struct Choice(
     pub String,
 );
 
+const MOST_CHOICES: usize = 16;
+const MOST_OPTIONS: usize = 64;
+const MOST_LABEL_CHARS: usize = 200;
+const CHECKED: &str = "true";
+const UNCHECKED: &str = "false";
+
+fn clipped(text: String) -> String {
+    match text.char_indices().nth(MOST_LABEL_CHARS) {
+        Some((end, _)) => text[..end].to_string(),
+        None => text,
+    }
+}
+
+fn first_of_each_id(entries: Vec<(String, String)>, most: usize) -> Vec<(String, String)> {
+    let mut seen = std::collections::HashSet::new();
+    entries
+        .into_iter()
+        .filter(|(id, _)| !id.is_empty() && seen.insert(id.clone()))
+        .take(most)
+        .map(|(id, label)| (id, clipped(label)))
+        .collect()
+}
+
 impl Choice {
     #[must_use]
-    pub(crate) fn answered_by_default(&self) -> (String, String) {
-        (self.0.clone(), self.3.clone())
+    pub(crate) fn offered(choices: Vec<Choice>) -> Vec<Choice> {
+        let named = choices.into_iter().map(|choice| (choice.0.clone(), choice));
+        let mut seen = std::collections::HashSet::new();
+        named
+            .filter(|(id, _)| !id.is_empty() && seen.insert(id.clone()))
+            .take(MOST_CHOICES)
+            .map(|(_, choice)| {
+                Choice(
+                    choice.0,
+                    clipped(choice.1),
+                    first_of_each_id(choice.2, MOST_OPTIONS),
+                    choice.3,
+                )
+            })
+            .collect()
+    }
+
+    fn is_a_check(&self) -> bool {
+        self.2.is_empty()
+    }
+
+    fn takes(&self, value: &str) -> bool {
+        if self.is_a_check() {
+            return value == CHECKED || value == UNCHECKED;
+        }
+        self.2.iter().any(|(id, _)| id == value)
+    }
+
+    fn initial(&self) -> String {
+        if self.takes(&self.3) {
+            return self.3.clone();
+        }
+        match self.2.first() {
+            Some((first, _)) => first.clone(),
+            None => UNCHECKED.to_string(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn answered(&self, picked: &[(String, String)]) -> (String, String) {
+        let value = picked
+            .iter()
+            .find(|(id, value)| *id == self.0 && self.takes(value))
+            .map_or_else(|| self.initial(), |(_, value)| value.clone());
+        (self.0.clone(), value)
+    }
+
+    #[must_use]
+    pub(crate) fn shown(&self) -> Value {
+        let options = self
+            .2
+            .iter()
+            .map(|(id, label)| json!({"id": id, "label": label}));
+        json!({
+            "id": self.0,
+            "label": self.1,
+            "options": options.collect::<Vec<Value>>(),
+            "value": self.initial(),
+        })
     }
 }
 

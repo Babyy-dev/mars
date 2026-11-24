@@ -404,6 +404,7 @@ fn wrapped(
     staging_name: &OsStr,
     stem: &OsStr,
 ) -> Result<(), ItemError> {
+    let listing = copier.listed_before_landing(into, staging_name);
     let mut number = 1;
     loop {
         let target = if number == 1 {
@@ -413,7 +414,7 @@ fn wrapped(
         };
         match rustix::fs::renameat_with(into, staging_name, into, &target, RenameFlags::NOREPLACE) {
             Ok(()) => {
-                copier.note_landed(into, &target, &target);
+                copier.note_landed(into, &target, &target, listing);
                 return Ok(());
             }
             Err(Errno::EXIST) => number += 1,

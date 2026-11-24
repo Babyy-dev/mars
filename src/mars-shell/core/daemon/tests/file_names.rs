@@ -288,3 +288,93 @@ fn a_shown_name_two_folders_share_never_picks_one_of_them() {
     }
     assert_eq!(inner_found, 1);
 }
+
+#[test]
+fn a_refused_pick_in_a_folder_that_is_not_utf8_names_it_by_its_wire_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let tree = Tree::new("names-refused");
+    let parent = tree.folder("Odd");
+    let folder = named(&parent, LATIN1_FOLDER);
+    fs::create_dir(&folder).unwrap();
+    let core = tree.core(&[]);
+    let mut watcher = Watcher::new(&core, Role::Ui);
+    let mut app = core.client(Role::Ctl);
+    let topic = folder_topic("name", "hidden", "all", &parent);
+    watcher.follow(&topic);
+    watcher.follow("prompts");
+    let shown = listed(&mut watcher, &topic, "d\u{fffd}j\u{fffd}");
+    let gone = format!("{}/gone.png", shown["path"].as_str().unwrap());
+    let _open = ask(
+        &mut app,
+        "open-gone",
+        json!({"mode": "open", "app": {"name": "Paint"}, "title": "Open"}),
+    );
+    let rows = watcher.until("prompts", SHORT_WAIT, |rows| {
+        rows.as_array().is_some_and(|rows| !rows.is_empty())
+    });
+    let missing = refusal(&mut watcher, json!({"id": rows[0]["id"], "paths": [gone]}));
+    assert_eq!((missing.0.as_str(), missing.1), ("missing", json!(gone)));
+    watcher
+        .client
+        .call("prompt.cancel", json!({"id": rows[0]["id"]}))
+        .unwrap()
+        .unwrap();
+    watcher.until("prompts", SHORT_WAIT, |rows| {
+        rows.as_array().is_some_and(Vec::is_empty)
+    });
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+    let _save = ask(
+        &mut app,
+        "save-locked",
+        json!({"mode": "save", "app": {"name": "Notes"}, "title": "Save"}),
+    );
+    let rows = watcher.until("prompts", SHORT_WAIT, |rows| {
+        rows.as_array().is_some_and(|rows| !rows.is_empty())
+    });
+    let locked = refusal(
+        &mut watcher,
+        json!({"id": rows[0]["id"], "paths": [shown["path"]], "name": "a.txt"}),
+    );
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        (locked.0.as_str(), locked.1),
+        ("read_only", shown["path"].clone())
+    );
+}
+
+fn refusal(watcher: &mut Watcher, answer: Value) -> (String, Value) {
+    let refused = watcher
+        .client
+        .call("prompt.answer", answer)
+        .unwrap()
+        .unwrap_err();
+    (refused.code, refused.detail.unwrap()["path"].clone())
+}
+
+#[test]
+fn a_typed_name_that_is_not_utf8_says_whether_it_is_a_folder() {
+    let tree = Tree::new("names-target");
+    let parent = tree.folder("Odd");
+    fs::create_dir(named(&parent, LATIN1_FOLDER)).unwrap();
+    fs::write(named(&parent, LATIN1_FILE), "").unwrap();
+    let core = tree.core(&[]);
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    let topic = folder_topic("name", "hidden", "all", &parent);
+    watcher.follow(&topic);
+    let file = listed(&mut watcher, &topic, "caf\u{fffd}.txt");
+    let folder = listed(&mut watcher, &topic, "d\u{fffd}j\u{fffd}");
+    for (shown, row, is_folder) in [
+        ("caf\u{fffd}.txt", &file, false),
+        ("d\u{fffd}j\u{fffd}", &folder, true),
+    ] {
+        let answer = resolved(
+            &mut watcher,
+            json!({"text": format!("{}/{shown}", parent.display())}),
+        );
+        assert_eq!(
+            (&answer["target"], &answer["target_is_folder"]),
+            (&row["path"], &json!(is_folder)),
+            "{shown}"
+        );
+    }
+}

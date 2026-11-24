@@ -31,7 +31,8 @@ group files read per call; ids only in other NSS sources show as numbers).
   (`write|read|write_only|none`) and a level back into bits; `request.rs` derives every new
   mode from a level (`set`, `recursive`) or `runnable`, so the rules for folders (execute
   follows read) and for "Allow running as a program" (owner always, others where they read)
-  live and are tested only here.
+  live and are tested only here. `recursive` keeps running on files that already ran (any
+  execute bit), by that same rule, so applying a folder's access never strips programs.
 - `props.permissions` changes only the named items. A folder's contents change as a
   `fileops.permissions` job (fileops/changing_modes.rs), which uses `permissions::Handle`,
   `roots`, `changed` and `Request` from here, so both apply the same rules. Undo exists only

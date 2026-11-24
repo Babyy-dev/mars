@@ -533,3 +533,62 @@ fn standard_home_folders_lead_in_the_default_order_and_carry_their_key() {
     assert_eq!(rows[0]["name"], "Alpha");
     assert_eq!(rows[1]["special"], "documents");
 }
+
+#[test]
+fn a_typed_file_path_says_its_target_is_a_file() {
+    let tree = Tree::new("resolve-file");
+    let folder = tree.folder("Downloads");
+    fs::write(folder.join("report.pdf"), "").unwrap();
+    fs::create_dir(folder.join("Sub")).unwrap();
+    let core = tree.core(&[]);
+    let mut client = core.client(Role::Ctl);
+    let mut resolved = |typed: String| {
+        client
+            .call("files.resolve", json!({"text": typed}))
+            .unwrap()
+            .unwrap()
+    };
+    let file = resolved(format!("{}/report.pdf", folder.display()));
+    assert_eq!(file["target"], json!(folder.join("report.pdf")));
+    assert_eq!(
+        (&file["folder"], &file["target_is_folder"]),
+        (&json!(folder), &json!(false))
+    );
+    let sub = resolved(format!("{}/Sub", folder.display()));
+    assert_eq!(sub["target_is_folder"], json!(true));
+}
+
+#[test]
+fn typed_dot_parts_fold_into_the_folder_the_file_lands_in() {
+    let tree = Tree::new("resolve-dots");
+    let folder = tree.folder("Documents");
+    fs::create_dir(folder.join("~notes")).unwrap();
+    let core = tree.core(&[]);
+    let mut client = core.client(Role::Ctl);
+    let mut resolved = |ask: serde_json::Value| client.call("files.resolve", ask).unwrap().unwrap();
+    for (typed, place, rest) in [
+        ("../x", &tree.home, "x"),
+        ("../", &tree.home, ""),
+        ("./x", &folder, "x"),
+        ("./", &folder, ""),
+        ("sub/../x", &folder, "x"),
+        ("../Documents/./x", &folder, "x"),
+        ("~notes/", &folder.join("~notes"), ""),
+    ] {
+        let answer = resolved(json!({"under": folder, "text": typed}));
+        assert_eq!(
+            (&answer["folder"], &answer["rest"]),
+            (&json!(place), &json!(rest)),
+            "{typed}"
+        );
+    }
+    let above_root = resolved(json!({"text": "/../../x"}));
+    assert_eq!(
+        (&above_root["folder"], &above_root["rest"]),
+        (&json!("/"), &json!("x"))
+    );
+    let home = resolved(json!({"text": "~/../home/./Documents/"}));
+    assert_eq!(home["folder"], json!(folder));
+    let not_home = resolved(json!({"text": "~notes/x"}));
+    assert_eq!(not_home["folder"], serde_json::Value::Null);
+}

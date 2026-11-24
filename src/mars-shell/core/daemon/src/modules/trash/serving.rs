@@ -12,7 +12,7 @@ use tokio::time::Instant;
 
 use super::super::files::trash::{self, MountTable};
 use super::super::files::watching::{Change, Watches};
-use super::items::{Item, Reader, TrashListing};
+use super::items::{Depth, Item, Kept, Reader, TrashListing};
 use super::mount_notice::MountNotice;
 use super::order::TrashOrder;
 use super::roots::{self, Root};
@@ -67,6 +67,7 @@ struct Shelf {
 
 struct Following {
     epoch: u64,
+    depth: Depth,
     reader: Arc<Reader>,
     shelves: BTreeMap<Root, Shelf>,
     watches: Watches,
@@ -76,7 +77,39 @@ struct Following {
 
 enum Read {
     Whole(TrashListing),
-    Named(Vec<(OsString, Option<Item>)>),
+    Named {
+        depth: Depth,
+        items: Vec<(OsString, Option<Kept>)>,
+    },
+}
+
+impl Read {
+    fn depth(&self) -> Depth {
+        match self {
+            Read::Whole(listing) => listing.depth,
+            Read::Named { depth, .. } => *depth,
+        }
+    }
+
+    fn kept_at(self, depth: Depth) -> Option<Read> {
+        if self.depth() == depth {
+            return Some(self);
+        }
+        match (self, depth) {
+            (_, Depth::Rows) => None,
+            (Read::Whole(mut listing), Depth::Count) => {
+                listing.forget_rows();
+                Some(Read::Whole(listing))
+            }
+            (Read::Named { items, .. }, Depth::Count) => Some(Read::Named {
+                depth,
+                items: items
+                    .into_iter()
+                    .map(|(name, kept)| (name, kept.map(|_| Kept::Counted)))
+                    .collect(),
+            }),
+        }
+    }
 }
 
 enum Done {
@@ -179,13 +212,77 @@ impl Following {
             let Some(trash) = shelf.listing.trash.as_deref() else {
                 continue;
             };
-            items.extend(shelf.listing.items.values().map(|item| (root, trash, item)));
+            items.extend(shelf.listing.rows().map(|item| (root, trash, item)));
         }
         items.sort_by(|(_, _, a), (_, _, b)| order.compare(a, b));
         items
             .into_iter()
             .map(|(root, trash, item)| item.row(trash, root))
             .collect()
+    }
+
+    fn rows_ready(&self) -> bool {
+        self.shelves
+            .values()
+            .all(|shelf| shelf.unavailable || shelf.listing.depth == Depth::Rows)
+    }
+
+    fn landed(&mut self, root: &Root, ticket: u64, read: Option<Read>) -> bool {
+        let awaited = self
+            .shelves
+            .get_mut(root)
+            .filter(|shelf| shelf.reading == Some(ticket));
+        let Some(shelf) = awaited else {
+            return false;
+        };
+        shelf.reading = None;
+        shelf.unavailable = false;
+        match read.and_then(|read| read.kept_at(self.depth)) {
+            Some(Read::Whole(listing)) => {
+                if shelf.held != listing.waited_for {
+                    if let Some(held) = shelf.held.take() {
+                        release(&mut self.watches, &held);
+                    }
+                    if let Some(waited_for) = &listing.waited_for {
+                        hold(&mut self.watches, waited_for);
+                    }
+                    shelf.held.clone_from(&listing.waited_for);
+                }
+                shelf.listing = listing;
+            }
+            Some(Read::Named { items, .. }) => {
+                for (name, kept) in items {
+                    match kept {
+                        Some(kept) => shelf.listing.items.insert(name, kept),
+                        None => shelf.listing.items.remove(&name),
+                    };
+                }
+            }
+            None => shelf.dirty.note(Touched::Whole),
+        }
+        if !matches!(shelf.dirty, Dirty::Clean) {
+            self.flush_at
+                .get_or_insert_with(|| Instant::now() + COALESCE);
+        }
+        true
+    }
+
+    fn deepen(&mut self) {
+        if self.depth == Depth::Rows {
+            return;
+        }
+        self.depth = Depth::Rows;
+        for shelf in self.shelves.values_mut() {
+            shelf.dirty.note(Touched::Whole);
+        }
+        self.flush_at.get_or_insert_with(Instant::now);
+    }
+
+    fn forget_rows(&mut self) {
+        self.depth = Depth::Count;
+        for shelf in self.shelves.values_mut() {
+            shelf.listing.forget_rows();
+        }
     }
 
     fn summary(&self) -> Value {
@@ -302,11 +399,23 @@ impl Serving {
                 return;
             }
         }
-        if self.following.is_none() {
-            self.start_following().await;
+        let depth = self.depth_wanted();
+        let Some(following) = &mut self.following else {
+            self.start_following(depth).await;
+            return;
+        };
+        if depth == Depth::Rows {
+            following.deepen();
+        }
+        self.reread_leftovers();
+        self.publish();
+    }
+
+    fn depth_wanted(&self) -> Depth {
+        if self.lists.is_empty() {
+            Depth::Count
         } else {
-            self.reread_leftovers();
-            self.publish();
+            Depth::Rows
         }
     }
 
@@ -316,12 +425,16 @@ impl Serving {
         self.summaries.remove(topic);
         if self.lists.is_empty() && self.summaries.is_empty() {
             self.following = None;
+        } else if let Some(following) = &mut self.following
+            && self.lists.is_empty()
+        {
+            following.forget_rows();
         }
     }
 
-    async fn start_following(&mut self) {
+    async fn start_following(&mut self, depth: Depth) {
         let Ok(reader) = tokio::task::spawn_blocking(Reader::load).await else {
-            log::warn!("trash: the MIME tables could not be loaded");
+            log::warn!("trash: the trash reader could not start");
             return;
         };
         let mounts = MountNotice::open()
@@ -330,6 +443,7 @@ impl Serving {
         self.epochs += 1;
         self.following = Some(Following {
             epoch: self.epochs,
+            depth,
             reader: Arc::new(reader),
             shelves: BTreeMap::new(),
             watches: Watches::default(),
@@ -438,45 +552,11 @@ impl Serving {
         let Some(following) = &mut self.following else {
             return;
         };
-        let awaited = following
-            .shelves
-            .get_mut(root)
-            .filter(|shelf| shelf.reading == Some(ticket));
-        let Some(shelf) = awaited else {
+        if following.landed(root, ticket, read) {
+            self.publish();
+        } else {
             self.flush_soon();
-            return;
-        };
-        shelf.reading = None;
-        shelf.unavailable = false;
-        match read {
-            Some(Read::Whole(listing)) => {
-                if shelf.held != listing.waited_for {
-                    if let Some(held) = shelf.held.take() {
-                        release(&mut following.watches, &held);
-                    }
-                    if let Some(waited_for) = &listing.waited_for {
-                        hold(&mut following.watches, waited_for);
-                    }
-                    shelf.held.clone_from(&listing.waited_for);
-                }
-                shelf.listing = listing;
-            }
-            Some(Read::Named(items)) => {
-                for (name, item) in items {
-                    match item {
-                        Some(item) => shelf.listing.items.insert(name, item),
-                        None => shelf.listing.items.remove(&name),
-                    };
-                }
-            }
-            None => shelf.dirty.note(Touched::Whole),
         }
-        if !matches!(shelf.dirty, Dirty::Clean) {
-            following
-                .flush_at
-                .get_or_insert_with(|| Instant::now() + COALESCE);
-        }
-        self.publish();
     }
 
     fn flush(&mut self) {
@@ -505,13 +585,17 @@ impl Serving {
             self.in_flight.insert(root.clone(), InFlight::Answering);
             reads.push((root.clone(), self.tickets, read.unwrap_or(Pending::Whole)));
         }
-        let reader = Arc::clone(&following.reader);
         for (root, ticket, pending) in reads {
-            self.spawn_read(root, ticket, Arc::clone(&reader), pending);
+            self.spawn_read(root, ticket, pending);
         }
     }
 
-    fn spawn_read(&mut self, root: Root, ticket: u64, reader: Arc<Reader>, pending: Pending) {
+    fn spawn_read(&mut self, root: Root, ticket: u64, pending: Pending) {
+        let Some(following) = &self.following else {
+            return;
+        };
+        let reader = Arc::clone(&following.reader);
+        let depth = following.depth;
         let read_root = root.clone();
         let (answered, probed) = oneshot::channel();
         let handle = tokio::task::spawn_blocking(move || {
@@ -519,10 +603,11 @@ impl Serving {
                 answered.send(()).ok();
             };
             match pending {
-                Pending::Whole => Read::Whole(reader.whole(&read_root, answered)),
-                Pending::Named { trash, names } => {
-                    Read::Named(reader.named(&trash, &read_root, &names, answered))
-                }
+                Pending::Whole => Read::Whole(reader.at(depth).whole(&read_root, answered)),
+                Pending::Named { trash, names } => Read::Named {
+                    depth,
+                    items: reader.at(depth).named(&trash, &read_root, &names, answered),
+                },
             }
         });
         self.jobs.spawn(async move {
@@ -555,8 +640,10 @@ impl Serving {
         if !first_read_done {
             return;
         }
-        for (topic, order) in &self.lists {
-            self.ctx.list(topic, following.rows(*order));
+        if following.rows_ready() {
+            for (topic, order) in &self.lists {
+                self.ctx.list(topic, following.rows(*order));
+            }
         }
         if !self.summaries.is_empty() {
             let summary = following.summary();
@@ -574,3 +661,6 @@ enum Pending {
         names: Vec<OsString>,
     },
 }
+
+#[cfg(test)]
+mod tests;

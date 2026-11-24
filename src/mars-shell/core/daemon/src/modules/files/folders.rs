@@ -45,6 +45,7 @@ struct Folder {
     users: usize,
     generation: u64,
     reading: Option<AbortHandle>,
+    helped: bool,
     dirtied_while_reading: Dirty,
     archive: Value,
     arrivals: Vec<Arrival>,
@@ -206,7 +207,9 @@ impl Folders {
         let generation = self.generations;
         let path = path.to_path_buf();
         let mime = Arc::clone(mime);
-        let reading = match helped::helped_top(&path) {
+        let helped_top = helped::helped_top(&path);
+        folder.helped = helped_top.is_some();
+        let reading = match helped_top {
             Some(top) => {
                 let helpers = self.helpers.clone();
                 jobs.spawn(async move {
@@ -221,7 +224,7 @@ impl Folders {
                     built_listing(read, path, generation, mime).await
                 })
             }
-            None => jobs.spawn(read_or_lost(path, generation, move |path| {
+            None => jobs.spawn(listed_or_lost(path, generation, move |path| {
                 let thumbs = ThumbnailCache::shared();
                 let listing = Readers {
                     mime: &mime,
@@ -329,7 +332,9 @@ impl Folders {
         };
         let generation = folder.generation;
         let mime = Arc::clone(mime);
-        let reading = match helped::helped_top(&path) {
+        let helped_top = helped::helped_top(&path);
+        folder.helped = helped_top.is_some();
+        let reading = match helped_top {
             Some(top) => {
                 let helpers = self.helpers.clone();
                 jobs.spawn(async move {
@@ -338,7 +343,7 @@ impl Folders {
                     built_changes(found, facts, path, generation, mime).await
                 })
             }
-            None => jobs.spawn(read_or_lost(path, generation, move |path| {
+            None => jobs.spawn(changed_or_lost(path, generation, move |path| {
                 local_changes(path, names, generation, &mime)
             })),
         };
@@ -375,6 +380,14 @@ impl Folders {
         folder.listing = Some(listing);
         folder.facts = facts;
         true
+    }
+
+    pub(super) fn names_lost(&mut self, path: &Path, generation: u64) {
+        if self.read_landed(path, generation).is_none() {
+            return;
+        }
+        self.dirty.entry(path.to_path_buf()).or_default().whole = true;
+        self.flush_at = Some(Instant::now());
     }
 
     pub(super) fn changed(
@@ -486,10 +499,15 @@ impl Folders {
             .iter()
             .filter(|(_, place)| place.as_path() == path)
         {
-            let live = self.watches.is_live(path);
-            with.ctx
-                .state(topic, place_state(path, folder, live, with.memory));
+            with.ctx.state(
+                topic,
+                place_state(path, folder, self.live(path), with.memory),
+            );
         }
+    }
+
+    pub(super) fn live(&self, path: &Path) -> bool {
+        self.open.get(path).is_some_and(|folder| !folder.helped) && self.watches.is_live(path)
     }
 
     pub(super) fn publish_arrivals(&mut self, with: &Publishing<'_>) {
@@ -783,7 +801,7 @@ fn place_state(path: &Path, folder: &Folder, live: bool, memory: &Memory) -> Val
 
 async fn built_listing(read: Read, path: PathBuf, generation: u64, mime: Arc<MimeDb>) -> Done {
     let facts = read.facts;
-    read_or_lost(path, generation, move |path| {
+    listed_or_lost(path, generation, move |path| {
         let thumbs = ThumbnailCache::shared();
         let readers = Readers {
             mime: &mime,
@@ -817,7 +835,7 @@ async fn built_changes(
     generation: u64,
     mime: Arc<MimeDb>,
 ) -> Done {
-    read_or_lost(path, generation, move |path| {
+    changed_or_lost(path, generation, move |path| {
         let thumbs = ThumbnailCache::shared();
         let readers = Readers {
             mime: &mime,
@@ -863,22 +881,40 @@ fn local_changes(path: PathBuf, names: BTreeSet<OsString>, generation: u64, mime
     }
 }
 
-async fn read_or_lost(
+async fn listed_or_lost(
     path: PathBuf,
     generation: u64,
     read: impl FnOnce(PathBuf) -> Done + Send + 'static,
 ) -> Done {
-    let reading = tokio::task::spawn_blocking({
-        let path = path.clone();
-        move || read(path)
-    });
-    reading.await.unwrap_or_else(|lost| {
-        log::warn!("files: reading {} failed: {lost}", path.display());
-        Done::Listed {
+    read_off_thread(path.clone(), read)
+        .await
+        .unwrap_or_else(|lost| Done::Listed {
             facts: PlaceFacts::default(),
             path,
             generation,
-            listing: Err(io::Error::other(lost.to_string())),
-        }
-    })
+            listing: Err(lost),
+        })
+}
+
+pub(super) async fn changed_or_lost(
+    path: PathBuf,
+    generation: u64,
+    read: impl FnOnce(PathBuf) -> Done + Send + 'static,
+) -> Done {
+    read_off_thread(path.clone(), read)
+        .await
+        .unwrap_or(Done::NamesLost { path, generation })
+}
+
+async fn read_off_thread(
+    path: PathBuf,
+    read: impl FnOnce(PathBuf) -> Done + Send + 'static,
+) -> io::Result<Done> {
+    let shown = path.display().to_string();
+    tokio::task::spawn_blocking(move || read(path))
+        .await
+        .map_err(|lost| {
+            log::warn!("files: reading {shown} failed: {lost}");
+            io::Error::other(lost.to_string())
+        })
 }

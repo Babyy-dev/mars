@@ -25,7 +25,9 @@ impl Scratch {
         let path = self.0.join(name);
         let file = fs::File::create(&path).unwrap();
         file.set_len(bytes).unwrap();
-        file.set_modified(SystemTime::now() - age).unwrap();
+        let then = SystemTime::now() - age;
+        file.set_times(fs::FileTimes::new().set_accessed(then).set_modified(then))
+            .unwrap();
         path
     }
 }
@@ -57,6 +59,35 @@ fn old_pages_and_abandoned_parts_go_and_the_cache_keeps_its_newest_bytes() {
     assert!(!here(&stale));
     assert!(here(&writing));
     assert!(!here(&abandoned));
+}
+
+#[test]
+fn a_picture_used_again_outlives_the_prune_that_follows() {
+    let scratch = Scratch::new("reuse");
+    let pdf_changed = SystemTime::now() - 41 * DAY;
+    let picture = scratch.page("old.png", 1, 40 * DAY);
+    assert!(pages::reusable(&picture, pdf_changed));
+    pages::forget_pages(&scratch.0, SystemTime::now());
+    assert!(picture.exists());
+}
+
+#[test]
+fn a_pdf_replaced_by_an_older_dated_version_after_a_reuse_is_rendered_again() {
+    let scratch = Scratch::new("reuse-then-replaced");
+    let picture = scratch.page("report.png", 1, 10 * DAY);
+    assert!(pages::reusable(&picture, SystemTime::now() - 20 * DAY));
+    let replaced_keeping_its_date = SystemTime::now() - 5 * DAY;
+    assert!(!pages::reusable(&picture, replaced_keeping_its_date));
+}
+
+#[test]
+fn a_picture_used_after_the_prune_looked_at_it_stays() {
+    let scratch = Scratch::new("used-meanwhile");
+    let picture = scratch.page("old.png", 1, 40 * DAY);
+    assert!(pages::reusable(&picture, SystemTime::now() - 41 * DAY));
+    let prune_judging_later = SystemTime::now() + 31 * DAY;
+    pages::forget_pages(&scratch.0, prune_judging_later);
+    assert!(picture.exists());
 }
 
 fn ask(client: u64, pdf: &str, reply: Reply) -> PageAsk {

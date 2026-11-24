@@ -17,7 +17,7 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 pub(crate) struct DeadMount {
     pub path: PathBuf,
     fuse: Option<OwnedFd>,
-    mount_point: PathBuf,
+    abort: Option<PathBuf>,
     _alone: MutexGuard<'static, ()>,
 }
 
@@ -41,7 +41,7 @@ impl DeadMount {
         Ok(DeadMount {
             path: path.to_path_buf(),
             fuse: Some(fuse),
-            mount_point,
+            abort: abort_file(&mount_point),
             _alone: alone,
         })
     }
@@ -56,7 +56,7 @@ impl DeadMount {
         let Some(fuse) = self.fuse.take() else {
             return;
         };
-        if let Some(abort) = abort_file(&self.mount_point) {
+        if let Some(abort) = &self.abort {
             let _aborted_or_gone = std::fs::write(abort, "1");
         }
         drop(fuse);

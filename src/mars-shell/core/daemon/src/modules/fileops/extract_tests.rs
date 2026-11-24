@@ -6,9 +6,10 @@ use std::sync::{Arc, mpsc};
 use serde_json::Value;
 
 use super::super::files::archive::unlocked::Unlocked;
+use super::super::files::trash::{self, Mount, MountTable, TrashPlace};
 use super::job::{Answer, ClashAnswer, JobId, JobKind, Request};
 use super::tests::{Scratch, problems};
-use super::undo::{UndoPlan, Undoable};
+use super::undo::{Removal, UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
 use super::work::{Controls, Note, Work};
 use super::worker;
@@ -65,6 +66,21 @@ fn ran_with_passwords(
     passwords: Vec<Option<&str>>,
     unlocked: Unlocked,
 ) -> Vec<Note> {
+    ran_preparing(request, answer, passwords, move |work| {
+        let work = work.unlocking_with(unlocked);
+        match plan {
+            Some(plan) => work.for_job(None, Some(Arc::new(plan))),
+            None => work,
+        }
+    })
+}
+
+fn ran_preparing(
+    request: Request,
+    answer: impl Fn(&[Value]) -> Answer,
+    passwords: Vec<Option<&str>>,
+    prepare: impl FnOnce(Work) -> Work + Send + 'static,
+) -> Vec<Note> {
     let mut passwords = passwords.into_iter();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let handle = runtime.handle().clone();
@@ -79,13 +95,8 @@ fn ran_with_passwords(
             answers: answered,
             notes,
         };
-        let mut work = Work::new(JobId(1), request, Arc::default(), controls)
-            .with_runtime(handle)
-            .unlocking_with(unlocked);
-        if let Some(plan) = plan {
-            work = work.for_job(None, Some(Arc::new(plan)));
-        }
-        worker::run(&work);
+        let work = Work::new(JobId(1), request, Arc::default(), controls).with_runtime(handle);
+        worker::run(&prepare(work));
     });
     let mut seen = Vec::new();
     while let Some((_, note)) = noted.blocking_recv() {
@@ -106,28 +117,32 @@ fn never_asked(_: &[Value]) -> Answer {
     panic!("nothing should clash")
 }
 
-fn undone(notes: Vec<Note>) -> Vec<Note> {
-    let items: Vec<Undoable> = notes
+fn undoable(notes: Vec<Note>) -> Vec<Undoable> {
+    notes
         .into_iter()
         .filter_map(|note| match note {
             Note::Undoable(item) => Some(item),
             _ => None,
         })
-        .collect();
+        .collect()
+}
+
+fn undo_request() -> Request {
+    Request {
+        kind: JobKind::Undo,
+        into: None,
+        ..extract(&[], Path::new("/"))
+    }
+}
+
+fn undone(notes: Vec<Note>) -> Vec<Note> {
+    let items = undoable(notes);
     assert!(!items.is_empty());
     let plan = UndoPlan {
         undoes: Some(JobKind::Extract),
         items,
     };
-    ran(
-        Request {
-            kind: JobKind::Undo,
-            into: None,
-            ..extract(&[], Path::new("/"))
-        },
-        Some(plan),
-        never_asked,
-    )
+    ran(undo_request(), Some(plan), never_asked)
 }
 
 fn names(folder: &Path) -> Vec<String> {
@@ -195,6 +210,63 @@ fn one_top_folder_lands_as_is_and_a_clash_inside_it_is_asked() {
     );
     assert!(!into.join("top/sub").exists());
     forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn a_top_folder_extracted_where_no_trash_can_be_had_is_undone_by_deleting_what_it_made() {
+    let scratch = Scratch::new("extract-no-trash");
+    let archive = zipped(
+        &scratch,
+        "project.zip",
+        &[("project/a.txt", "a"), ("project/sub/b.txt", "b")],
+    );
+    let into = scratch.dir("into");
+    let network_share = Mount {
+        top: into.clone(),
+        file_system: "fuse.sshfs".to_owned(),
+        super_options: String::new(),
+        read_only: false,
+    };
+    let mounts = MountTable::new(vec![network_share], &trash::home_trash());
+    let extracted = ran_preparing(
+        extract(&[archive], &into),
+        never_asked,
+        Vec::new(),
+        |work| work.with_cached_mounts(mounts),
+    );
+    assert!(
+        problems(&extracted).is_empty(),
+        "{:?}",
+        problems(&extracted)
+    );
+    let plan = UndoPlan {
+        undoes: Some(JobKind::Extract),
+        items: undoable(extracted),
+    };
+
+    let refused = ran_preparing(undo_request(), never_asked, Vec::new(), |work| {
+        work.for_job(None, Some(Arc::new(plan)))
+            .trashing_into(TrashPlace::NoTrashHere {
+                why: "network places have no Trash here",
+            })
+    });
+
+    assert_eq!(problems(&refused), ["no_trash_here"]);
+    let forever = undoable(refused);
+    assert!(matches!(
+        forever.as_slice(),
+        [Undoable::Forever {
+            removal: Removal::AsMade(_),
+            ..
+        }]
+    ));
+    let plan = UndoPlan {
+        undoes: Some(JobKind::Extract),
+        items: forever,
+    };
+    let deleted = ran(undo_request(), Some(plan), never_asked);
+    assert!(problems(&deleted).is_empty(), "{:?}", problems(&deleted));
+    assert!(names(&into).is_empty());
 }
 
 #[test]

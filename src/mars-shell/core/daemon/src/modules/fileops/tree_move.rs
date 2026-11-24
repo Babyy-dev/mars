@@ -7,9 +7,27 @@ use super::copied::{Copied, Leftover, Source};
 use super::durable::Durable;
 use super::job::{ClashAnswer, Halt, ItemError};
 use super::placing::{Swapped, Way};
+use super::plan::{self, Measure};
 use super::tree_copy::{Building, Copier, Landing};
 use super::undo::Undoable;
 use super::walking::{self, Folder, Identity};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LateWalk {
+    Off,
+    InPlaceOfTop,
+    Inside,
+}
+
+impl LateWalk {
+    #[must_use]
+    pub(super) fn for_item(measure: Measure) -> LateWalk {
+        match measure {
+            Measure::TopOnly => LateWalk::InPlaceOfTop,
+            Measure::Walked(_) => LateWalk::Off,
+        }
+    }
+}
 
 pub(super) fn move_item(
     copier: &mut Copier<'_>,
@@ -28,24 +46,35 @@ fn moved_entry(
     into: &Folder,
 ) -> Result<(), ItemError> {
     copier.work.checkpoint()?;
+    let listing = copier.listed_before_landing(from, name);
+    let Err(error) = renamed_without_replacing(copier, from, name, into) else {
+        copier.note_landed(into, name, name, listing);
+        return Ok(());
+    };
+    copier.not_landed(&listing);
+    match error {
+        Errno::EXIST => moved_onto_existing(copier, from, name, into),
+        Errno::XDEV => moved_across(copier, from, name, into),
+        error => Err(error.into()),
+    }
+}
+
+fn renamed_without_replacing(
+    copier: &Copier<'_>,
+    from: &Folder,
+    name: &OsStr,
+    into: &Folder,
+) -> Result<(), Errno> {
     match rustix::fs::renameat_with(from, name, into, name, RenameFlags::NOREPLACE) {
-        Ok(()) => {
-            copier.note_landed(into, name, name);
-            Ok(())
-        }
-        Err(Errno::EXIST) => moved_onto_existing(copier, from, name, into),
-        Err(Errno::XDEV) => moved_across(copier, from, name, into),
         Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP)
             if copier.target.may_check_then_rename() =>
         {
             if into.stat_of(name).is_ok() {
-                return moved_onto_existing(copier, from, name, into);
+                return Err(Errno::EXIST);
             }
-            rustix::fs::renameat(from, name, into, name)?;
-            copier.note_landed(into, name, name);
-            Ok(())
+            rustix::fs::renameat(from, name, into, name)
         }
-        Err(error) => Err(error.into()),
+        renamed => renamed,
     }
 }
 
@@ -85,6 +114,9 @@ fn merged(
 ) -> Result<(), ItemError> {
     let source = from.child(name)?;
     let target = into.child(name)?;
+    if copier.late_walk == LateWalk::InPlaceOfTop {
+        copier.late_walk = LateWalk::Inside;
+    }
     for child in source.names()? {
         move_item(copier, &source, &child, &target)?;
     }
@@ -106,15 +138,17 @@ fn replaced(
         into,
         target: name,
     };
+    let listing = copier.listed_before_landing(from, name);
     match copier.placer.replaced_by(copier.work, way)? {
         Swapped::Trashed(old) => copier.work.undoable(Undoable::Trashed(old)),
         Swapped::InPlace => {}
         Swapped::NotReplaced => {
+            copier.not_landed(&listing);
             copier.skips += 1;
             return Ok(());
         }
     }
-    copier.note_landed(into, name, name);
+    copier.note_landed(into, name, name, listing);
     Ok(())
 }
 
@@ -125,8 +159,9 @@ fn kept_both(
     into: &Folder,
     answer: Option<ClashAnswer>,
 ) -> Result<(), ItemError> {
+    let listing = copier.listed_before_landing(from, name);
     let kept = copier.placer.kept_both(from, name, into, name)?;
-    copier.note_landed(into, name, &kept);
+    copier.note_landed(into, name, &kept, listing);
     if answer.is_none() {
         copier.work.problem(
             &into.path_of(name),
@@ -152,7 +187,10 @@ fn moved_across(
         .work
         .with_mount_table(|table| Source::on(table, from.path()));
     let source = from.path_of(name);
-    let scanned_entries = std::mem::take(&mut copier.scanned_entries);
+    let scanned_entries = match copier.late_walk {
+        LateWalk::Off => std::mem::take(&mut copier.scanned_entries),
+        late => walked_late(copier, from, name, late)?,
+    };
     copier.copied = Some(Copied::new(matched, &source, scanned_entries));
     let copying = copier.copy_entry(from, name, Landing::new(into, Building::Shared, None));
     let durable = copier.durable.take().unwrap_or_default();
@@ -173,4 +211,20 @@ fn moved_across(
         copier.work.left_in_both(&source);
     }
     Ok(())
+}
+
+fn walked_late(
+    copier: &mut Copier<'_>,
+    from: &Folder,
+    name: &OsStr,
+    late: LateWalk,
+) -> Result<usize, Halt> {
+    let walked = plan::item_totals(copier.work, from, name)?;
+    let more = match late {
+        LateWalk::InPlaceOfTop => walked.less(Measure::TopOnly.totals()),
+        LateWalk::Off | LateWalk::Inside => walked,
+    };
+    copier.work.progress.add_to_totals(more);
+    copier.walked_late = copier.walked_late + more;
+    Ok(usize::try_from(walked.items).unwrap_or_default())
 }

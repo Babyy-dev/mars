@@ -40,6 +40,17 @@ pub(crate) struct Recursive {
     pub folders_mode: u32,
 }
 
+impl Recursive {
+    #[must_use]
+    fn applied_to(self, mode: u32, kind: ItemKind) -> u32 {
+        match kind {
+            ItemKind::Folder => folder_mode(self.folders_mode),
+            _ if mode & EXECUTE != 0 => access::runnable(self.files_mode),
+            _ => self.files_mode,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Request {
     pub paths: Vec<PathBuf>,
@@ -74,8 +85,7 @@ impl Request {
         let current = stat.st_mode & ALL_BITS;
         let kind = ItemKind::of(stat.st_mode);
         let permissions = match (&self.recursive, &self.change) {
-            (Some(modes), _) if kind == ItemKind::Folder => folder_mode(modes.folders_mode),
-            (Some(modes), _) => modes.files_mode,
+            (Some(modes), _) => modes.applied_to(current, kind),
             (None, Some(change)) => change.applied_to(current, kind),
             (None, None) => current,
         };

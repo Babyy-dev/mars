@@ -15,7 +15,7 @@ use super::purging;
 use super::removing;
 use super::restoring;
 use super::tree_copy::{Building, Copier, Landed, Landing};
-use super::tree_move;
+use super::tree_move::{self, LateWalk};
 use super::undo::Undoable;
 use super::undoing;
 use super::walking::{self, Folder, Identity};
@@ -127,18 +127,18 @@ fn placed_all(work: &Work) -> Result<(), Halt> {
 fn every_item(copier: &mut Copier<'_>, into: Option<&Folder>, plan: &Plan) -> Result<(), Halt> {
     let work = copier.work;
     let mut finished = Totals::default();
-    for (source, totals) in work.request.sources.iter().zip(&plan.per_item) {
+    for (source, measure) in work.request.sources.iter().zip(&plan.per_item) {
         work.checkpoint()?;
         work.progress.set_current(removing::name_text(source));
-        announce_arrival(work, source, into, totals.bytes);
-        copier.scanned_entries = usize::try_from(totals.items).unwrap_or_default();
+        announce_arrival(work, source, into, measure.totals().bytes);
+        copier.late_walk = LateWalk::for_item(*measure);
+        copier.scanned_entries = usize::try_from(measure.totals().items).unwrap_or_default();
         let outcome = one_item(copier, source, into);
         work.progress.clear_arriving();
         keep_undoable(copier, source, into);
         outcome?;
         work.journal_finished(source);
-        finished.items += totals.items;
-        finished.bytes += totals.bytes;
+        finished = finished + measure.totals() + std::mem::take(&mut copier.walked_late);
         work.progress.settle(finished);
     }
     Ok(())
@@ -154,11 +154,7 @@ fn announce_arrival(work: &Work, source: &Path, into: Option<&Folder>, total: u6
     let Ok(source_stat) = rustix::fs::lstat(source) else {
         return;
     };
-    if work.request.kind == JobKind::Move
-        && into
-            .stat()
-            .is_ok_and(|target| target.st_dev == source_stat.st_dev)
-    {
+    if work.request.kind == JobKind::Move && plan::stays_on_device(&source_stat, into) {
         return;
     }
     let merging = match into.stat_of(name) {

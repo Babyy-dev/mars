@@ -336,3 +336,62 @@ fn a_trash_of_ones_own_that_cant_take_its_folders_is_a_plain_failure() {
     fs::remove_dir_all(&top).ok();
     assert_eq!(code, "no_trash");
 }
+
+#[test]
+fn a_copy_lists_what_it_adds_only_where_no_trash_can_be_had() {
+    let root = std::env::temp_dir().join(format!("mars-no-trash-inside-{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+    let stick = root.join("stick");
+    let home = root.join("home");
+    fs::create_dir_all(stick.join("Photos")).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    symlink(&stick, home.join("Stick")).unwrap();
+    let stick_table = format!(
+        "22 1 259:2 / / rw - ext4 /dev/a rw\n41 22 8:1 / {} rw - vfat /dev/b rw\n",
+        stick.display()
+    );
+    let places = MountTable::new(mounts(&stick_table), &home.join(".local/share/Trash"));
+    assert!(!places.takes_no_trash_inside(&stick.join("Photos")));
+
+    fs::set_permissions(&stick, fs::Permissions::from_mode(0o555)).unwrap();
+    let locked_stick = places.takes_no_trash_inside(&stick.join("Photos"));
+    let through_a_link = places.takes_no_trash_inside(&home.join("Stick"));
+    fs::set_permissions(&stick, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::remove_dir_all(&root).unwrap();
+    assert!(locked_stick);
+    assert!(through_a_link);
+
+    assert!(table().takes_no_trash_inside(Path::new("/mnt/sshfs/films")));
+    assert!(!table().takes_no_trash_inside(Path::new("/run/media/me/CD/songs")));
+    assert!(!table().takes_no_trash_inside(Path::new("/home/me/Documents")));
+}
+
+#[test]
+fn a_drive_whose_shared_trash_cant_take_ones_own_folder_takes_no_trash() {
+    if rustix::process::getuid().is_root() {
+        return;
+    }
+    let root =
+        std::env::temp_dir().join(format!("mars-shared-trash-unmade-{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+    let stick = root.join("stick");
+    let shared = stick.join(".Trash");
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(stick.join("Photos")).unwrap();
+    let stick_table = format!("41 22 8:1 / {} rw - vfat /dev/b rw\n", stick.display());
+    let places = MountTable::new(mounts(&stick_table), &root.join("home/.local/share/Trash"));
+    let set_mode = |path: &Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+
+    set_mode(&shared, 0o1555);
+    set_mode(&stick, 0o555);
+    let shared_locked = places.takes_no_trash_inside(&stick.join("Photos"));
+    set_mode(&shared, 0o1777);
+    let shared_open = places.takes_no_trash_inside(&stick.join("Photos"));
+    set_mode(&stick, 0o755);
+    fs::remove_dir_all(&root).unwrap();
+
+    assert!(shared_locked);
+    assert!(!shared_open);
+}

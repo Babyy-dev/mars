@@ -289,6 +289,15 @@ impl MountTable {
     }
 
     #[must_use]
+    pub(crate) fn takes_no_trash_inside(&self, folder: &Path) -> bool {
+        match self.place_of(&self.real_folder(folder)) {
+            TrashPlace::NoTrashHere { .. } => true,
+            TrashPlace::Drive { top } => DriveTrashes::of(&top).cannot_be_made(&top),
+            TrashPlace::Home | TrashPlace::Refused { .. } => false,
+        }
+    }
+
+    #[must_use]
     pub(crate) fn mount_holding(&self, path: &Path) -> Option<&Mount> {
         self.mount_of(&self.real_entry(path))
     }
@@ -452,6 +461,18 @@ impl DriveTrashes {
                 .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
         };
         self.in_shared.iter().all(gone) && gone(&self.own)
+    }
+
+    fn cannot_be_made(&self, top: &Path) -> bool {
+        let unwritable =
+            |folder: &Path| rustix::fs::access(folder, rustix::fs::Access::WRITE_OK).is_err();
+        self.none_there()
+            && unwritable(top)
+            && self
+                .in_shared
+                .as_deref()
+                .and_then(Path::parent)
+                .is_none_or(unwritable)
     }
 
     fn chosen(self, usable: impl Fn(&Path) -> io::Result<()>) -> io::Result<PathBuf> {

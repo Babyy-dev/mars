@@ -28,8 +28,9 @@ side by side (both fail with `spawn = false` on the interface).
   `current_folder` and `current_name`.
 - SaveFiles: mode `save_many`, `files` aay → `names` (lossy UTF-8). Core answers one path per
   name, already joined to the chosen folder.
-- `choices` a(ssa(ss)s) go through as arrays `[id, label, [[id, label]], default]`; core answers
-  `[[id, value]]` with the defaults filled in. v1 shows none.
+- `choices` a(ssa(ss)s) go through as arrays `[id, label, [[id, label]], default]`, in every
+  method; the picker's footer shows them and core answers `[[id, value]]`, one pair per choice
+  (INTERFACE 3.1l: unknown ids dropped, a value the choice doesn't take becomes its initial one).
 - `modal` and `parent_window` are ignored: the picker is a window centred on the focused output.
 - The pick's `pick` field is the handle path: `files.pick_cancel {pick}` names it on `Close`.
 - `app`: `{id}`, xdg-desktop-portal's `app_id` (1.22 fills it for host apps from the systemd

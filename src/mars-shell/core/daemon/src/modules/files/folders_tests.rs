@@ -10,15 +10,17 @@ use tokio::task::JoinSet;
 
 use super::Done;
 use super::filter::{FilterName, RowFilter};
-use super::folders::{FolderView, Folders, Publishing};
+use super::folders::{self, FolderView, Folders, Publishing};
 use super::memory::Memory;
 use super::mime::MimeDb;
 use super::special::SpecialDirs;
+use super::watching::Watches;
 use crate::hub::Hub;
 use crate::module::{BoxFuture, Ctx, Host, Module};
 use crate::modules::Quieters;
 use crate::options::{Options, Profile};
 use crate::util::arrivals::{self, Arrival, ArrivalBoard};
+use crate::util::dead_mount::DeadMount;
 
 const COPYING: &str = "files.test_copying";
 const BIG: &str = "files.test_big";
@@ -261,6 +263,10 @@ async fn land(shown: &mut Shown, jobs: &mut JoinSet<Done>) {
                 .folders
                 .changed(&path, generation, entries, facts)
                 .then_some(path),
+            Done::NamesLost { path, generation } => {
+                shown.folders.names_lost(&path, generation);
+                None
+            }
             _ => None,
         };
         if let Some(path) = landed {
@@ -304,4 +310,77 @@ async fn changes_during_a_read_wait_for_it_and_are_read_after_it_lands() {
     land(&mut shown, &mut jobs).await;
     assert_eq!(shown.row(COPYING, "late.txt")["id"], "late.txt");
     assert_eq!(shown.row(COPYING, "first.txt")["id"], "first.txt");
+}
+
+#[tokio::test]
+async fn a_name_read_that_panics_keeps_the_listing_and_reads_the_whole_folder_again() {
+    let scratch = Scratch::new("names-lost");
+    let into = scratch.folder("Into");
+    fs::write(into.join("kept.txt"), "").unwrap();
+    let mut shown = Shown::new();
+    shown.open(COPYING, &into).await;
+    fs::write(into.join("new.txt"), "").unwrap();
+    let events = next_events(&shown.folders).await;
+    shown.folders.note_events(events);
+    let mut jobs = JoinSet::new();
+    shown.folders.flush(&mut jobs, &shown.mime);
+    let Some(Ok(Done::Changed {
+        path, generation, ..
+    })) = jobs.join_next().await
+    else {
+        panic!("a name read for new.txt");
+    };
+
+    let lost = folders::changed_or_lost(path, generation, |_| panic!("a broken name")).await;
+    jobs.spawn(async move { lost });
+    land(&mut shown, &mut jobs).await;
+    assert_eq!(shown.row(COPYING, "kept.txt")["id"], "kept.txt");
+    assert!(shown.folders.flush_at().is_some());
+
+    shown.folders.flush(&mut jobs, &shown.mime);
+    land(&mut shown, &mut jobs).await;
+    assert_eq!(shown.row(COPYING, "new.txt")["id"], "new.txt");
+}
+
+#[tokio::test]
+async fn a_folder_read_by_a_helper_is_not_live() {
+    let scratch = Scratch::new("helped");
+    let Ok(dead) = DeadMount::new(&scratch.0.join("dead")) else {
+        return;
+    };
+    let local = scratch.folder("Local");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    for (topic, path) in [(COPYING, &dead.path), (BIG, &local)] {
+        shown
+            .folders
+            .open_place(topic, path.clone(), &mut jobs, &shown.mime);
+    }
+    jobs.abort_all();
+    assert!(!shown.folders.live(&dead.path));
+    assert!(shown.folders.live(&local));
+}
+
+#[tokio::test]
+async fn a_watch_refused_on_re_arming_is_a_change_of_the_whole_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new("refused");
+    let later = scratch.0.join("Later");
+    let mut watches = Watches::default();
+    watches.hold(&later);
+    assert!(watches.is_live(&later));
+    fs::create_dir(&later).unwrap();
+    fs::set_permissions(&later, fs::Permissions::from_mode(0o000)).unwrap();
+    let events = tokio::time::timeout(Duration::from_secs(5), watches.events())
+        .await
+        .unwrap()
+        .unwrap();
+    let changes = watches.changes(events);
+    fs::set_permissions(&later, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(!watches.is_live(&later));
+    assert!(
+        changes
+            .iter()
+            .any(|change| change.path == later && change.name.is_none())
+    );
 }

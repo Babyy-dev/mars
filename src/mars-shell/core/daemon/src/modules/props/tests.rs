@@ -262,3 +262,20 @@ fn files_not_owned_are_refused() {
     let refused = permissions::apply(&request, &Ownership::of_this_user()).unwrap_err();
     assert_eq!(refused.code, "denied");
 }
+
+#[test]
+fn everything_inside_keeps_running_on_the_files_that_ran() {
+    let tree = Tree::new("inside");
+    let program = tree.file("program", 1);
+    let notes = tree.file("notes", 1);
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&notes, fs::Permissions::from_mode(0o644)).unwrap();
+    let request = Request::parse(&json!({
+        "paths": [tree.0],
+        "recursive": {"owner": "write", "group": "read", "other": "none"},
+    }))
+    .unwrap();
+    let wanted = |path: &Path| request.wanted(&rustix::fs::lstat(path).unwrap());
+    assert_eq!(wanted(&program), 0o750);
+    assert_eq!(wanted(&notes), 0o640);
+}

@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
@@ -24,16 +25,46 @@ pub(super) struct Item {
     pub id: ItemId,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Depth {
+    #[default]
+    Count,
+    Rows,
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum Kept {
+    Counted,
+    Row(Box<Item>),
+}
+
 #[derive(Default)]
 pub(super) struct TrashListing {
     pub trash: Option<PathBuf>,
     pub waited_for: Option<PathBuf>,
-    pub items: BTreeMap<OsString, Item>,
+    pub items: BTreeMap<OsString, Kept>,
     pub truncated: bool,
+    pub depth: Depth,
+}
+
+impl TrashListing {
+    pub(super) fn forget_rows(&mut self) {
+        self.depth = Depth::Count;
+        for kept in self.items.values_mut() {
+            *kept = Kept::Counted;
+        }
+    }
+
+    pub(super) fn rows(&self) -> impl Iterator<Item = &Item> {
+        self.items.values().filter_map(|kept| match kept {
+            Kept::Row(item) => Some(item.as_ref()),
+            Kept::Counted => None,
+        })
+    }
 }
 
 pub(super) struct Reader {
-    mime: MimeDb,
+    mime: OnceLock<MimeDb>,
     thumbs: ThumbnailCache,
     zone: TimeZone,
 }
@@ -42,61 +73,18 @@ impl Reader {
     #[must_use]
     pub(super) fn load() -> Reader {
         Reader {
-            mime: MimeDb::load(),
+            mime: OnceLock::new(),
             thumbs: ThumbnailCache::shared(),
             zone: TimeZone::system(),
         }
     }
 
     #[must_use]
-    pub(super) fn whole(&self, root: &Root, answered: impl FnOnce()) -> TrashListing {
-        let found = trash::trash_folder_if_present(&root.place());
-        answered();
-        let Some(trash) = found else {
-            return TrashListing {
-                waited_for: root.trash_to_wait_for(),
-                ..TrashListing::default()
-            };
-        };
-        let mut listing = TrashListing {
-            waited_for: root.watched().then(|| trash.clone()),
-            ..TrashListing::default()
-        };
-        let Ok(found) = fs::read_dir(trash.join("files")) else {
-            listing.trash = Some(trash);
-            return listing;
-        };
-        for found in found.flatten() {
-            let name = found.file_name();
-            if listing.items.len() == listing::MOST_ROWS {
-                listing.truncated = true;
-                break;
-            }
-            if let Some(item) = self.item(&trash, root, &name) {
-                listing.items.insert(name, item);
-            }
+    pub(super) fn at(&self, depth: Depth) -> Reading<'_> {
+        Reading {
+            reader: self,
+            depth,
         }
-        listing.trash = Some(trash);
-        listing
-    }
-
-    #[must_use]
-    pub(super) fn named(
-        &self,
-        trash: &Path,
-        root: &Root,
-        names: &[OsString],
-        answered: impl FnOnce(),
-    ) -> Vec<(OsString, Option<Item>)> {
-        let found = trash.symlink_metadata();
-        answered();
-        if found.is_err() {
-            return names.iter().map(|name| (name.clone(), None)).collect();
-        }
-        names
-            .iter()
-            .map(|name| (name.clone(), self.item(trash, root, name)))
-            .collect()
     }
 
     fn item(&self, trash: &Path, root: &Root, name: &OsStr) -> Option<Item> {
@@ -112,7 +100,7 @@ impl Reader {
             .to_string_lossy()
             .into_owned();
         let readers = Readers {
-            mime: &self.mime,
+            mime: self.mime.get_or_init(MimeDb::load),
             thumbs: &self.thumbs,
         };
         let entry = readers.entry_as(&files, name, &shown_name).ok()?;
@@ -123,6 +111,87 @@ impl Reader {
             id,
         })
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Reading<'reader> {
+    reader: &'reader Reader,
+    depth: Depth,
+}
+
+impl Reading<'_> {
+    #[must_use]
+    pub(super) fn whole(self, root: &Root, answered: impl FnOnce()) -> TrashListing {
+        let found = trash::trash_folder_if_present(&root.place());
+        answered();
+        let Some(trash) = found else {
+            return TrashListing {
+                waited_for: root.trash_to_wait_for(),
+                depth: self.depth,
+                ..TrashListing::default()
+            };
+        };
+        let mut listing = TrashListing {
+            waited_for: root.watched().then(|| trash.clone()),
+            depth: self.depth,
+            ..TrashListing::default()
+        };
+        let Ok(found) = fs::read_dir(trash.join("files")) else {
+            listing.trash = Some(trash);
+            return listing;
+        };
+        for found in found.flatten() {
+            let name = found.file_name();
+            if listing.items.len() == listing::MOST_ROWS {
+                listing.truncated = true;
+                break;
+            }
+            let kept = match self.depth {
+                Depth::Count => Some(Kept::Counted),
+                Depth::Rows => self.row_of(&trash, root, &name),
+            };
+            if let Some(kept) = kept {
+                listing.items.insert(name, kept);
+            }
+        }
+        listing.trash = Some(trash);
+        listing
+    }
+
+    #[must_use]
+    pub(super) fn named(
+        self,
+        trash: &Path,
+        root: &Root,
+        names: &[OsString],
+        answered: impl FnOnce(),
+    ) -> Vec<(OsString, Option<Kept>)> {
+        let found = trash.symlink_metadata();
+        answered();
+        if found.is_err() {
+            return names.iter().map(|name| (name.clone(), None)).collect();
+        }
+        names
+            .iter()
+            .map(|name| {
+                let kept = match self.depth {
+                    Depth::Count => is_in(trash, name).then_some(Kept::Counted),
+                    Depth::Rows => self.row_of(trash, root, name),
+                };
+                (name.clone(), kept)
+            })
+            .collect()
+    }
+
+    fn row_of(self, trash: &Path, root: &Root, name: &OsStr) -> Option<Kept> {
+        self.reader
+            .item(trash, root, name)
+            .map(|item| Kept::Row(Box::new(item)))
+    }
+}
+
+fn is_in(trash: &Path, name: &OsStr) -> bool {
+    trash.join("files").join(name).symlink_metadata().is_ok()
 }
 
 impl Item {

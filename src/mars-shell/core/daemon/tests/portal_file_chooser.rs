@@ -86,6 +86,14 @@ impl World {
         &self,
         options: HashMap<&'static str, BusValue<'static>>,
     ) -> thread::JoinHandle<Answer> {
+        self.ask("OpenFile", options)
+    }
+
+    fn ask(
+        &self,
+        method: &'static str,
+        options: HashMap<&'static str, BusValue<'static>>,
+    ) -> thread::JoinHandle<Answer> {
         let app = self.app.clone();
         let handle = self.rt.handle().clone();
         thread::spawn(move || {
@@ -93,10 +101,7 @@ impl World {
                 let chooser = zbus::Proxy::new(&app, NAME, PATH, CHOOSER).await.unwrap();
                 let request = ObjectPath::try_from(HANDLE).unwrap();
                 chooser
-                    .call(
-                        "OpenFile",
-                        &(request, "org.example.App", "", "Open", options),
-                    )
+                    .call(method, &(request, "org.example.App", "", "Open", options))
                     .await
                     .unwrap()
             })
@@ -161,6 +166,31 @@ impl Drop for World {
 
 fn uris(answer: &Answer) -> Vec<String> {
     Vec::<String>::try_from(answer.1["uris"].try_clone().unwrap()).unwrap()
+}
+
+fn answered_choices(answer: &Answer) -> Vec<(String, String)> {
+    Vec::<(String, String)>::try_from(answer.1["choices"].try_clone().unwrap()).unwrap()
+}
+
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = pairs
+        .iter()
+        .map(|(id, value)| (id.to_string(), value.to_string()));
+    owned.collect()
+}
+
+fn offered_choices() -> BusValue<'static> {
+    let encodings = vec![("utf8", "Unicode (UTF-8)"), ("latin1", "Western")];
+    BusValue::from(vec![
+        ("encoding", "Encoding", encodings, ""),
+        ("read-only", "Open read-only", vec![], "true"),
+        (
+            "eol",
+            "Line endings",
+            vec![("lf", "Unix"), ("crlf", "Windows")],
+            "crlf",
+        ),
+    ])
 }
 
 fn answered(ui: &mut Client, row: &Value, paths: &[&str], folder: &str) {
@@ -240,4 +270,87 @@ fn the_wallpaper_page_asks_for_pictures_in_its_own_name() {
         &format!("{}/Pictures", world.home.display()),
     );
     assert_eq!(asked.join().unwrap(), json!({"path": picture}));
+}
+
+#[test]
+fn an_app_s_choices_reach_the_prompt_row_and_come_back_as_picked() {
+    let world = World::start("choices", "portal,files").owned();
+    let mut ui = world.core.client(Role::Ui);
+    let options = HashMap::from([
+        ("handle_token", BusValue::from("t1")),
+        ("choices", offered_choices()),
+    ]);
+    let asked = world.open_file(options);
+    let row = world.pick_row();
+    assert_eq!(
+        row["choices"],
+        json!([
+            {"id": "encoding", "label": "Encoding", "value": "utf8", "options": [
+                {"id": "utf8", "label": "Unicode (UTF-8)"}, {"id": "latin1", "label": "Western"}]},
+            {"id": "read-only", "label": "Open read-only", "value": "true", "options": []},
+            {"id": "eol", "label": "Line endings", "value": "crlf", "options": [
+                {"id": "lf", "label": "Unix"}, {"id": "crlf", "label": "Windows"}]},
+        ])
+    );
+    let picture = world.picture();
+    let answer = json!({
+        "id": row["id"], "paths": [picture], "width": 900, "height": 600,
+        "choices": [["read-only", "false"], ["encoding", "latin1"], ["eol", "cr"], ["other", "x"]],
+    });
+    ui.call("prompt.answer", answer).unwrap().unwrap();
+    let answer = asked.join().unwrap();
+    assert_eq!(answer.0, 0);
+    assert_eq!(
+        answered_choices(&answer),
+        pairs(&[
+            ("encoding", "latin1"),
+            ("read-only", "false"),
+            ("eol", "crlf")
+        ])
+    );
+}
+
+#[test]
+fn a_save_answers_the_initial_choices_when_the_ui_sends_none() {
+    let world = World::start("save-choices", "portal,files").owned();
+    let mut ui = world.core.client(Role::Ui);
+    let options = HashMap::from([
+        ("handle_token", BusValue::from("t1")),
+        ("current_name", BusValue::from("notes.txt")),
+        ("choices", offered_choices()),
+    ]);
+    let asked = world.ask("SaveFile", options);
+    let row = world.pick_row();
+    assert_eq!(row["mode"], "save");
+    assert_eq!(row["choices"][1]["value"], "true");
+    let pictures = format!("{}/Pictures", world.home.display());
+    let answer = json!({
+        "id": row["id"], "paths": [pictures], "name": "notes.txt", "width": 900, "height": 600,
+    });
+    ui.call("prompt.answer", answer).unwrap().unwrap();
+    let answer = asked.join().unwrap();
+    assert_eq!(answer.0, 0);
+    assert_eq!(uris(&answer), [format!("file://{pictures}/notes.txt")]);
+    assert_eq!(
+        answered_choices(&answer),
+        pairs(&[("encoding", "utf8"), ("read-only", "true"), ("eol", "crlf")])
+    );
+}
+
+#[test]
+fn a_pick_with_no_choices_shows_none_and_answers_none() {
+    let world = World::start("no-choices", "portal,files").owned();
+    let mut ui = world.core.client(Role::Ui);
+    let asked = world.open_file(HashMap::from([("handle_token", BusValue::from("t1"))]));
+    let row = world.pick_row();
+    assert_eq!(row["choices"], json!([]));
+    let picture = world.picture();
+    let answer = json!({
+        "id": row["id"], "paths": [picture], "width": 900, "height": 600,
+        "choices": [["encoding", "latin1"]],
+    });
+    ui.call("prompt.answer", answer).unwrap().unwrap();
+    let answer = asked.join().unwrap();
+    assert_eq!(answer.0, 0);
+    assert!(!answer.1.contains_key("choices"));
 }

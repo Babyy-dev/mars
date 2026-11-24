@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{FileType, Mode, OFlags, Stat};
 use rustix::io::Errno;
 
-use super::super::files::trash::{MountTable, TrashPlace};
 use super::clash_list::Answers;
 use super::copied::Copied;
 use super::durable::Durable;
@@ -17,7 +16,9 @@ use super::manifest::{Contents, Room};
 use super::metadata;
 use super::mounts::MountKind;
 use super::placing::{Placed, Placer, Way};
+use super::progress::Totals;
 use super::removing;
+use super::tree_move::LateWalk;
 use super::undo::Undoable;
 use super::walking::{self, Folder};
 use super::work::Work;
@@ -96,6 +97,11 @@ pub(super) struct Landed {
     pub contents: Contents,
 }
 
+pub(super) struct Listing {
+    contents: Contents,
+    room_before: Option<Room>,
+}
+
 pub(super) struct Copier<'work> {
     pub work: &'work Work,
     pub placer: Placer,
@@ -105,9 +111,11 @@ pub(super) struct Copier<'work> {
     pub answers: Cow<'work, Answers>,
     pub fat: Option<Fat>,
     pub durable: Option<Durable>,
-    listing_room: Option<Room>,
+    pub listing_room: Option<Room>,
     pub copied: Option<Copied>,
+    pub late_walk: LateWalk,
     pub scanned_entries: usize,
+    pub walked_late: Totals,
     unfinished_left: usize,
     data: DataPath,
 }
@@ -126,7 +134,9 @@ impl<'work> Copier<'work> {
             durable: None,
             listing_room: None,
             copied: None,
+            late_walk: LateWalk::Off,
             scanned_entries: 0,
+            walked_late: Totals::default(),
             unfinished_left: 0,
             data: DataPath {
                 keeps_holes: target.keeps_holes(),
@@ -136,8 +146,9 @@ impl<'work> Copier<'work> {
     }
 
     pub(super) fn list_contents_where_no_trash(&mut self, into: &Path) {
-        if let TrashPlace::NoTrashHere { .. } | TrashPlace::Refused { .. } =
-            MountTable::read().place_for(into)
+        if self
+            .work
+            .with_mount_table(|table| table.takes_no_trash_inside(into))
         {
             self.listing_room = Some(Room::FULL);
         }
@@ -434,6 +445,7 @@ impl<'work> Copier<'work> {
             Building::Shared => answer,
             Building::Beside => Some(ClashAnswer::KeepBoth),
         };
+        let listing = self.listed_before_landing(into, made);
         let final_name =
             match self
                 .placer
@@ -445,6 +457,7 @@ impl<'work> Copier<'work> {
                     name
                 }
                 Placed::Skipped | Placed::NotReplaced => {
+                    self.not_landed(&listing);
                     self.skips += 1;
                     return Ok(false);
                 }
@@ -460,32 +473,56 @@ impl<'work> Copier<'work> {
                     kept
                 }
             };
-        self.note_landed(into, name, &final_name);
+        self.note_landed(into, name, &final_name, listing);
         if let Some(durable) = &mut self.durable {
             durable.folder_changed(into)?;
         }
         Ok(true)
     }
 
-    pub(super) fn note_landed(&mut self, into: &Folder, name: &OsStr, final_name: &OsStr) {
+    pub(super) fn note_landed(
+        &mut self,
+        into: &Folder,
+        name: &OsStr,
+        final_name: &OsStr,
+        listing: Listing,
+    ) {
         let now_at = into.path_of(final_name);
         if let Ok(print) = Fingerprint::read(&now_at) {
-            let contents = self.contents_of(into, final_name, print);
             self.landed.push(Landed {
                 folder: into.path.clone(),
                 name: name.to_os_string(),
                 now_at,
                 print,
-                contents,
+                contents: listing.contents,
             });
         }
     }
 
-    fn contents_of(&mut self, into: &Folder, name: &OsStr, print: Fingerprint) -> Contents {
-        let Some(room) = self.listing_room.as_mut().filter(|_| print.is_folder()) else {
+    pub(super) fn listed_before_landing(&mut self, folder: &Folder, made: &OsStr) -> Listing {
+        let room_before = self.listing_room;
+        let contents = self.contents_of(folder, made);
+        Listing {
+            contents,
+            room_before,
+        }
+    }
+
+    pub(super) fn not_landed(&mut self, listing: &Listing) {
+        self.listing_room = listing.room_before;
+    }
+
+    fn contents_of(&mut self, folder: &Folder, made: &OsStr) -> Contents {
+        let Some(room) = self.listing_room.as_mut() else {
             return Contents::Unlisted;
         };
-        into.child(name).map_or(Contents::Unlisted, |top| {
+        let Ok(print) = Fingerprint::read_at(folder, made) else {
+            return Contents::Unlisted;
+        };
+        if !print.is_folder() {
+            return Contents::Unlisted;
+        }
+        folder.child(made).map_or(Contents::Unlisted, |top| {
             Contents::listed(&top, print, room)
         })
     }

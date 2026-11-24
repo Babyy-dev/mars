@@ -238,6 +238,6 @@ impl Watches {
         if let Some(watched) = self.watched.get_mut(path) {
             watched.armed = armed;
         }
-        armed.wd.is_some() && old.wd.is_none()
+        (armed.wd.is_some() && old.wd.is_none()) || armed.refused != old.refused
     }
 }

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::trash::LONGEST_NAME_BYTES;
 
 pub(crate) const NEW_FOLDER: &str = "New folder";
+const TAR_COMPRESSIONS: [&str; 4] = ["gz", "bz2", "xz", "zst"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NameProblem {
@@ -44,10 +45,26 @@ pub(crate) fn problem(name: &str) -> Option<NameProblem> {
 
 #[must_use]
 pub(crate) fn extension(name: &str) -> &str {
-    match name.rsplit_once('.') {
-        Some((stem, extension)) if !stem.is_empty() => extension,
-        _ => "",
+    let Some((stem, last)) = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) else {
+        return "";
+    };
+    match stem.rsplit_once('.') {
+        Some((inner, middle))
+            if !inner.is_empty()
+                && middle.eq_ignore_ascii_case("tar")
+                && TAR_COMPRESSIONS
+                    .iter()
+                    .any(|known| last.eq_ignore_ascii_case(known)) =>
+        {
+            &name[inner.len() + 1..]
+        }
+        _ => last,
     }
+}
+
+#[must_use]
+pub(super) fn folder_takes_files(folder: &Path) -> bool {
+    folder.is_dir() && rustix::fs::access(folder, rustix::fs::Access::WRITE_OK).is_ok()
 }
 
 #[must_use]
@@ -63,6 +80,7 @@ pub(super) fn name_check(folder: &Path, name: &str, original: Option<&str>) -> V
         "is_folder": path.is_dir(),
         "problem": problem(name).map(NameProblem::as_str),
         "extension": extension_change,
+        "writable": folder_takes_files(folder),
     })
 }
 
@@ -149,9 +167,12 @@ mod tests {
     }
 
     #[test]
-    fn a_leading_dot_is_not_an_extension() {
+    fn a_leading_dot_is_not_an_extension_and_a_compressed_tar_is_one() {
         assert_eq!(extension(".bashrc"), "");
-        assert_eq!(extension("a.tar.gz"), "gz");
+        assert_eq!(extension("a.tar.gz"), "tar.gz");
+        assert_eq!(extension("A.TAR.ZST"), "TAR.ZST");
+        assert_eq!(extension(".tar.gz"), "gz");
+        assert_eq!(extension("notes.v2.txt"), "txt");
         assert_eq!(extension("notes"), "");
     }
 }

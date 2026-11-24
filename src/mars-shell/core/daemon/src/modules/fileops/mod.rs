@@ -51,6 +51,8 @@ mod helped_tests;
 #[cfg(test)]
 mod leftover_tests;
 #[cfg(test)]
+mod move_scan_tests;
+#[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
 mod tests;

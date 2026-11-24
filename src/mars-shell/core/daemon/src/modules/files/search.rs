@@ -14,8 +14,9 @@ use super::mime::MimeDb;
 use super::recent::Found;
 use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
-use super::trash::MountTable;
+use super::trash::{Mount, MountTable};
 use crate::hub::Hub;
+use crate::modules::fileops::mounts::MountKind;
 use crate::util::jobs::StopFlag;
 
 pub(super) const MOST_RESULTS: usize = 200;
@@ -85,8 +86,15 @@ impl RootMount {
             return false;
         };
         let real = self.real_root.join(below);
-        self.table.mount_of(&real).map(|mount| &mount.top) == self.top.as_ref()
+        match self.table.mount_of(&real) {
+            Some(mount) => self.top.as_ref() == Some(&mount.top) || walkable(mount),
+            None => self.top.is_none(),
+        }
     }
+}
+
+fn walkable(mount: &Mount) -> bool {
+    MountKind::from_file_system(&mount.file_system) == MountKind::Local
 }
 
 enum Step {
@@ -265,28 +273,44 @@ mod tests {
         }
     }
 
-    fn mount(top: &str) -> Mount {
+    fn mount(top: &str, file_system: &str) -> Mount {
         Mount {
             top: PathBuf::from(top),
-            file_system: "fuse.sshfs".into(),
+            file_system: file_system.into(),
             super_options: String::new(),
             read_only: false,
         }
     }
 
     #[test]
-    fn the_walk_stays_on_the_mount_it_started_on() {
+    fn the_walk_crosses_into_local_disks_but_not_onto_removable_or_stalling_mounts() {
         let table = MountTable::new(
-            vec![mount("/"), mount("/nowhere/home/nas"), mount("/proc")],
+            vec![
+                mount("/", "ext4"),
+                mount("/nowhere/home", "btrfs"),
+                mount("/nowhere/home/nas", "fuse.sshfs"),
+                mount("/nowhere/home/share", "cifs"),
+                mount("/nowhere/home/usb", "vfat"),
+                mount("/nowhere/home/ntfs", "fuseblk"),
+                mount("/nowhere/home/disc", "iso9660"),
+                mount("/nowhere/auto", "autofs"),
+                mount("/proc", "proc"),
+            ],
             Path::new("/nowhere/home/.local/share/Trash"),
         );
-        let home = RootMount::of(Path::new("/nowhere/home"), table);
-        assert!(home.holds(Path::new("/nowhere/home/Documents")));
-        assert!(!home.holds(Path::new("/nowhere/home/nas")));
-        assert!(!home.holds(Path::new("/nowhere/home/nas/photos")));
-        assert!(!home.holds(Path::new("/proc")));
+        let root = RootMount::of(Path::new("/"), table);
+        assert!(root.holds(Path::new("/nowhere/home")));
+        assert!(root.holds(Path::new("/nowhere/home/Documents")));
+        assert!(!root.holds(Path::new("/nowhere/home/usb/photos")));
+        assert!(!root.holds(Path::new("/nowhere/home/ntfs")));
+        assert!(!root.holds(Path::new("/nowhere/home/disc")));
+        assert!(!root.holds(Path::new("/nowhere/home/nas")));
+        assert!(!root.holds(Path::new("/nowhere/home/nas/photos")));
+        assert!(!root.holds(Path::new("/nowhere/home/share")));
+        assert!(!root.holds(Path::new("/nowhere/auto")));
+        assert!(!root.holds(Path::new("/proc")));
         let table = MountTable::new(
-            vec![mount("/"), mount("/nowhere/home/nas")],
+            vec![mount("/", "ext4"), mount("/nowhere/home/nas", "fuse.sshfs")],
             Path::new("/t"),
         );
         let nas = RootMount::of(Path::new("/nowhere/home/nas"), table);

@@ -22,7 +22,8 @@ the code can't show.
 - Core can't see a client's subscriptions, so the window process says `explorer.ready` once
   connected (the ui client subscribes before it announces the connection). Until then
   requests are held for as long as the process runs: a cold start under load has no fixed
-  length, and a timer that dropped them left a windowless process running. A process core
+  length, and a timer that dropped them left a windowless process running. Only the newest
+  16 are kept (an older one is dropped, logged). A process core
   started that ends before `ready` drops them (logged) and is not started again, so a mars-ui
   that dies at start can't loop; one that was ready once (it left) is started again for them.
 - `explorer.leaving` comes as the last window closes, before `Qt.quit()`. Requests after it

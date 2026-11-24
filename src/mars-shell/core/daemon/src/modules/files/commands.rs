@@ -93,7 +93,10 @@ fn typed_from(under: Option<PathBuf>, text: &str) -> Option<(PathBuf, PathBuf)> 
     if let Some(under) = under {
         return Some((under, PathBuf::from(text)));
     }
-    match text.strip_prefix('~') {
+    let in_home = text
+        .strip_prefix('~')
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'));
+    match in_home {
         Some(rest) => Some((xdg::home(), PathBuf::from(rest.trim_start_matches('/')))),
         None if text.starts_with('/') => Some((PathBuf::new(), PathBuf::from(text))),
         None => None,
@@ -104,7 +107,15 @@ fn as_on_disk(start: PathBuf, typed: &Path) -> OnDisk {
     let mut found = start;
     let mut parts = typed.components();
     while let Some(part) = parts.next() {
-        match entry_named(&found, part.as_os_str()) {
+        let lookup = match part {
+            Component::CurDir => continue,
+            Component::ParentDir => {
+                found.pop();
+                continue;
+            }
+            _ => entry_named(&found, part.as_os_str()),
+        };
+        match lookup {
             Lookup::Found(path) => found = path,
             Lookup::Missing => found.push(part),
             Lookup::Ambiguous => {
@@ -151,7 +162,9 @@ pub(super) fn resolve(args: &Value) -> Result<Value, CmdError> {
         None => None,
     };
     let Some((start, typed)) = typed_from(under, text) else {
-        return Ok(json!({"folder": null, "rest": text, "target": null, "folders": []}));
+        return Ok(
+            json!({"folder": null, "rest": text, "target": null, "target_is_folder": false, "folders": []}),
+        );
     };
     let (folder, rest, target) = match as_on_disk(start, &typed) {
         OnDisk::Path(asked) => {
@@ -171,6 +184,7 @@ pub(super) fn resolve(args: &Value) -> Result<Value, CmdError> {
         "folder": wire_path(&folder),
         "rest": rest,
         "target": target.as_deref().map(wire_path),
+        "target_is_folder": target.as_deref().is_some_and(Path::is_dir),
         "folders": folders,
     }))
 }

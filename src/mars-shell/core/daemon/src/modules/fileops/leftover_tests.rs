@@ -10,12 +10,14 @@ use super::copied::{Copied, Leftover, Lookup, Matching, Source};
 use super::fat::Fat;
 use super::job::{ClashAnswer, ItemError, JobId, JobKind};
 use super::journal::{self, Journal};
+use super::manifest::{Manifest, Room};
 use super::mounts::MountKind;
 use super::tests::{Scratch, ended, problems, request, run, work};
 use super::tree_copy::{Building, Copier, Landing};
 use super::tree_move;
 use super::walking::Folder;
 use super::work::{Controls, End, Note, Work};
+use crate::util::fingerprint::Fingerprint;
 use crate::util::jobs::{PauseGate, StopOnDrop};
 
 const PAST_THE_LARGEST_EXT4_FILE: u64 = 17 << 40;
@@ -632,4 +634,35 @@ fn a_cut_off_move_whose_name_was_taken_since_keeps_both_at_start() {
     assert_eq!(fs::read_to_string(from.join("a 2.txt")).unwrap(), "mine");
     assert_eq!(fs::read_to_string(from.join("a.txt")).unwrap(), "someone's");
     assert_eq!(codes, ["kept_both", "cut_off"]);
+}
+
+#[test]
+fn a_landed_folder_is_listed_under_its_temp_name_so_a_later_arrival_is_not_counted_as_made() {
+    let scratch = Scratch::new("listed-before-landing");
+    let into = scratch.dir("to");
+    fs::create_dir_all(into.join(".temp/inside")).unwrap();
+    fs::write(into.join(".temp/inside/made.txt"), "made").unwrap();
+    let (work, _noted, _owner) = work(request(JobKind::Copy, &[], Some(&into)), None);
+    let mut copier = Copier::new(&work, MountKind::Local);
+    copier.listing_room = Some(Room::FULL);
+    let target = Folder::open(&into).unwrap();
+
+    let listing = copier.listed_before_landing(&target, OsStr::new(".temp"));
+    fs::rename(into.join(".temp"), into.join("Project")).unwrap();
+    fs::write(into.join("Project/inside/arrived.txt"), "theirs").unwrap();
+    copier.note_landed(
+        &target,
+        OsStr::new("Project"),
+        OsStr::new("Project"),
+        listing,
+    );
+
+    let landed = &copier.landed[0];
+    let made = Manifest::of_item(landed.print, &landed.contents).unwrap();
+    let print_of = |inner: &str| Fingerprint::read(&into.join("Project").join(inner)).unwrap();
+    assert!(made.still_as_made(Path::new("inside/made.txt"), &print_of("inside/made.txt")));
+    assert!(!made.still_as_made(
+        Path::new("inside/arrived.txt"),
+        &print_of("inside/arrived.txt")
+    ));
 }

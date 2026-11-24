@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use tokio::task::JoinSet;
@@ -55,6 +55,18 @@ fn claimed(roots: &CopyRoots, size: Option<u64>) -> PathBuf {
     filled(&roots.for_size(size).folder().unwrap())
 }
 
+fn wait_for_forked_children_to_let_go(lock: &Path) {
+    let Ok(file) = fs::File::open(lock) else {
+        return;
+    };
+    let deadline = Instant::now() + Duration::from_mins(1);
+    while rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive).is_err() {
+        assert!(Instant::now() < deadline, "{} stays held", lock.display());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    rustix::fs::flock(&file, rustix::fs::FlockOperation::Unlock).unwrap();
+}
+
 #[test]
 fn the_start_sweep_removes_only_runs_no_one_holds_under_files_archives() {
     let scratch = Scratch::new("sweep");
@@ -83,6 +95,7 @@ fn the_start_sweep_removes_only_runs_no_one_holds_under_files_archives() {
     symlink(&outside, copies.join("linked")).unwrap();
     let pages = filled(&scratch.disk().join("files/pages"));
     let beside = filled(&scratch.memory().join("files/archives-old"));
+    wait_for_forked_children_to_let_go(&dead.join("lock"));
 
     scratch.roots().remove_earlier_runs();
 
@@ -136,6 +149,7 @@ fn a_first_claim_sweeps_before_it_claims_and_keeps_what_it_cant_prove_abandoned(
         0,
     )
     .unwrap();
+    wait_for_forked_children_to_let_go(&dead.join("lock"));
 
     let ours = claimed(&scratch.roots(), None);
 

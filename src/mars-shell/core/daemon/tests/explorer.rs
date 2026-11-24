@@ -192,6 +192,28 @@ fn requests_wait_for_a_slow_window_process_for_as_long_as_it_runs() {
 }
 
 #[test]
+fn a_slow_window_process_gets_only_the_newest_sixteen_requests() {
+    let home = Home::new("held-limit");
+    let core = home.core(None);
+    let mut client = core.client(Role::Ctl);
+    for n in 0..20 {
+        client
+            .call("explorer.show", json!({"folders": [format!("/t{n}")]}))
+            .unwrap()
+            .unwrap();
+    }
+    assert_eq!(snap(&core.socket(), "explorer")["held"], 16);
+
+    let mut ui = window_process(&core);
+    let shown: Vec<Value> = (0..16)
+        .map(|_| next_show(&mut ui, SHORT_WAIT).unwrap()["folders"][0].clone())
+        .collect();
+    let newest: Vec<Value> = (4..20).map(|n| json!(format!("/t{n}"))).collect();
+    assert_eq!(shown, newest);
+    assert!(next_show(&mut ui, QUIET).is_none());
+}
+
+#[test]
 fn a_window_process_that_ends_before_it_is_ready_drops_its_requests_and_is_not_started_again() {
     let home = Home::new("never-ready");
     let core = home.core(None);
