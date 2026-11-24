@@ -136,6 +136,9 @@ async fn enter_from_the_right(
         to: LAPTOP.height - 1,
     };
     for event in [
+        Event::Screens {
+            screens: vec![LAPTOP],
+        },
         Event::Display {
             device: DEVICE.into(),
             display,

@@ -103,6 +103,7 @@ pub struct Session {
     detail: String,
     display: Display,
     place: Option<Rect>,
+    devices: Vec<Rect>,
     plan: Option<ScreenPlan>,
     stream: Option<(u32, Box<dyn Running>)>,
     streams_made: u32,
@@ -120,6 +121,7 @@ impl Session {
             detail: String::new(),
             display,
             place,
+            devices: Vec::new(),
             plan: None,
             stream: None,
             streams_made: 0,
@@ -146,6 +148,25 @@ impl Session {
     #[must_use]
     pub fn output(&self) -> &str {
         &self.name
+    }
+
+    #[must_use]
+    pub fn output_rect(&self) -> Option<Rect> {
+        if self.state == State::Off {
+            return None;
+        }
+        let plan = self.plan.as_ref()?;
+        let (width, height) = plan.mode.logical_size();
+        Some(Rect {
+            x: plan.position.0,
+            y: plan.position.1,
+            width: i32::try_from(width).unwrap_or(i32::MAX),
+            height: i32::try_from(height).unwrap_or(i32::MAX),
+        })
+    }
+
+    pub fn set_devices(&mut self, devices: Vec<Rect>) {
+        self.devices = devices;
     }
 
     fn enter(&mut self, state: State, now: Instant) {
@@ -175,7 +196,7 @@ impl Session {
             name: self.name.clone(),
             workspace,
             mode,
-            position: placement::position(self.place, size, &others),
+            position: placement::position(self.place, size, &others, &self.devices),
         })
     }
 
@@ -295,12 +316,14 @@ impl Session {
         &mut self,
         kit: &Kit<'_, impl Screens, impl Streams>,
         place: Option<Rect>,
+        devices: Vec<Rect>,
         now: Instant,
     ) -> Vec<Tell> {
-        if place == self.place {
+        if place == self.place && devices == self.devices {
             return Vec::new();
         }
         self.place = place;
+        self.devices = devices;
         self.replan(kit, now).await
     }
 

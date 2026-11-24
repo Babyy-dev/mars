@@ -1,7 +1,12 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::time::Duration;
 use std::time::Instant;
 
+use crate::chain;
+use crate::chain::Past;
+use crate::chain::Shown;
+use crate::chain::World;
 use crate::display::Display;
 use crate::edges::Edge;
 use crate::edges::Rect;
@@ -14,8 +19,8 @@ use crate::report::MouseReport;
 use crate::report::Report;
 
 pub const PX_PER_HID_UNIT: f64 = 2.04;
+pub use crate::edges::LANDING_INSIDE_LAYOUT_PX;
 pub const LEAVE_PUSH_LAYOUT_PX: f64 = 40.0;
-pub const LANDING_INSIDE_LAYOUT_PX: f64 = 24.0;
 pub const SETTLE_AFTER_HOMING: Duration = Duration::from_millis(300);
 pub const QUIET_HAND_BACK: Duration = Duration::from_secs(30);
 pub const READER_SILENCE: Duration = Duration::from_secs(1);
@@ -36,6 +41,13 @@ pub enum Event {
     Placed {
         device: String,
         place: Option<Rect>,
+    },
+    Shown {
+        device: String,
+        shown: Option<Shown>,
+    },
+    Screens {
+        screens: Vec<Rect>,
     },
     Listening {
         device: String,
@@ -80,12 +92,14 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
     PushedBack,
+    Hopped,
     EscapeHeld,
     Quiet,
     ReaderSilent,
     StoppedListening,
     LinkLost,
     Unplaced,
+    Stranded,
     SendFailed,
     Compositor,
     Limit,
@@ -105,6 +119,7 @@ pub enum Act {
 struct Target {
     display: Option<Display>,
     place: Option<Rect>,
+    shown: Option<Shown>,
     listening: bool,
 }
 
@@ -118,11 +133,11 @@ impl Target {
 #[derive(Debug, Clone)]
 struct Visit {
     device: String,
-    edge: Edge,
+    entry: Entry,
     display: Display,
     position: (f64, f64),
     remainder: (f64, f64),
-    pushed_back: f64,
+    pushed: (f64, f64),
     homed_at: Instant,
     entered_at: Instant,
     last_input: Instant,
@@ -135,9 +150,40 @@ struct Visit {
     scrolled: (f64, f64),
 }
 
+#[derive(Debug, Clone)]
+struct Entry {
+    edge: Edge,
+    through: Option<Shown>,
+}
+
+impl Visit {
+    fn new(device: &str, display: Display, entry: Entry, now: Instant) -> Visit {
+        Visit {
+            device: device.to_owned(),
+            entry,
+            display,
+            position: (0.0, 0.0),
+            remainder: (0.0, 0.0),
+            pushed: (0.0, 0.0),
+            homed_at: now,
+            entered_at: now,
+            last_input: now,
+            reader_heard: now,
+            buttons: 0,
+            keys: HeldKeys::default(),
+            pressed_at: HashMap::new(),
+            escape_down: None,
+            lifted: None,
+            scrolled: (0.0, 0.0),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Crossing {
     targets: HashMap<String, Target>,
+    screens: Vec<Rect>,
+    reachable: Option<HashSet<String>>,
     visit: Option<Visit>,
     visit_limit: Option<Duration>,
 }
@@ -180,6 +226,32 @@ fn homed(target: f64, extent: f64) -> (i16, f64) {
     (units_of(units), position)
 }
 
+fn pushed_further(pushed: f64, delta: f64, beyond: f64, scale: f64) -> f64 {
+    if delta * beyond > 0.0 {
+        let past = beyond / scale;
+        if pushed * past < 0.0 {
+            past
+        } else {
+            pushed + past
+        }
+    } else if delta * pushed < 0.0 {
+        0.0
+    } else {
+        pushed
+    }
+}
+
+fn landing_on(display: &Display, place: Rect, side: Side, along: f64) -> (f64, f64) {
+    let (width, height) = extents(display);
+    let (scale_x, scale_y) = px_per_layout(display, Some(place));
+    match side {
+        Side::Right => (0.0, (along - f64::from(place.y)) * scale_y),
+        Side::Left => (width - 1.0, (along - f64::from(place.y)) * scale_y),
+        Side::Below => ((along - f64::from(place.x)) * scale_x, 0.0),
+        Side::Above => ((along - f64::from(place.x)) * scale_x, height - 1.0),
+    }
+}
+
 fn extents(display: &Display) -> (f64, f64) {
     (display.width_px(), display.height_px())
 }
@@ -209,10 +281,44 @@ impl Crossing {
         self.visit.as_ref().map(|visit| visit.device.as_str())
     }
 
+    pub fn set_reachable(&mut self, devices: impl IntoIterator<Item = String>) -> Vec<Act> {
+        self.reachable = Some(devices.into_iter().collect());
+        self.leave_if_stranded()
+    }
+
     pub fn ready(&self) -> impl Iterator<Item = (&str, Rect)> {
         self.targets.iter().filter_map(|(device, target)| {
             target.ready().map(|(_, place)| (device.as_str(), place))
         })
+    }
+
+    pub fn shown(&self) -> impl Iterator<Item = (&str, Shown)> {
+        self.targets
+            .iter()
+            .filter_map(|(device, target)| Some((device.as_str(), target.shown?)))
+    }
+
+    fn reaches(&self, device: &str) -> bool {
+        self.reachable
+            .as_ref()
+            .is_none_or(|reachable| reachable.contains(device))
+    }
+
+    fn world(&self, leaving: &str) -> World<'_> {
+        let others = || {
+            self.targets
+                .iter()
+                .filter(move |(device, _)| device.as_str() != leaving && self.reaches(device))
+        };
+        World {
+            screens: &self.screens,
+            shown: others()
+                .filter_map(|(device, target)| Some((device.as_str(), target.shown?)))
+                .collect(),
+            devices: others()
+                .filter_map(|(device, target)| Some((device.as_str(), target.ready()?.1)))
+                .collect(),
+        }
     }
 
     pub fn handle(&mut self, now: Instant, event: Event) -> Vec<Act> {
@@ -252,11 +358,22 @@ impl Crossing {
                 self.targets.entry(device.clone()).or_default().place = place;
                 self.leave_if_visiting(&device, place.is_none(), Why::Unplaced)
             }
+            Event::Shown { device, shown } => {
+                self.targets.entry(device).or_default().shown = shown;
+                self.leave_if_stranded()
+            }
+            Event::Screens { screens } => {
+                self.screens = screens;
+                self.leave_if_stranded()
+            }
             Event::Listening { device, listening } => {
                 self.targets.entry(device.clone()).or_default().listening = listening;
                 self.leave_if_visiting(&device, !listening, Why::StoppedListening)
             }
-            Event::LinkLost { device } => self.leave_if_visiting(&device, true, Why::LinkLost),
+            Event::LinkLost { device } => {
+                self.targets.entry(device.clone()).or_default().listening = false;
+                self.leave_if_visiting(&device, true, Why::LinkLost)
+            }
             Event::Entered {
                 device,
                 edge,
@@ -308,7 +425,7 @@ impl Crossing {
         let (units_y, y) = homed(target.1, height);
         visit.position = (x, y);
         visit.remainder = (0.0, 0.0);
-        visit.pushed_back = 0.0;
+        visit.pushed = (0.0, 0.0);
         visit.homed_at = now;
         let corner = MouseReport {
             buttons: visit.buttons,
@@ -329,60 +446,55 @@ impl Crossing {
         let mut acts = self.leave_quietly();
         let Some((display, place)) = self.targets.get(device).and_then(Target::ready) else {
             acts.push(Act::Release {
-                cursor: Some(Self::laptop_point(&edge, cursor)),
+                cursor: Some(edge.landing(cursor)),
             });
             return acts;
         };
-        let (width, height) = extents(&display);
-        let (scale_x, scale_y) = px_per_layout(&display, Some(place));
-        let target = match edge.side {
-            Side::Right => (0.0, (cursor.1 - f64::from(place.y)) * scale_y),
-            Side::Left => (width - 1.0, (cursor.1 - f64::from(place.y)) * scale_y),
-            Side::Below => ((cursor.0 - f64::from(place.x)) * scale_x, 0.0),
-            Side::Above => ((cursor.0 - f64::from(place.x)) * scale_x, height - 1.0),
-        };
-        let mut visit = Visit {
-            device: device.to_owned(),
-            edge,
-            display,
-            position: (0.0, 0.0),
-            remainder: (0.0, 0.0),
-            pushed_back: 0.0,
-            homed_at: now,
-            entered_at: now,
-            last_input: now,
-            reader_heard: now,
-            buttons: 0,
-            keys: HeldKeys::default(),
-            pressed_at: HashMap::new(),
-            escape_down: None,
-            lifted: None,
-            scrolled: (0.0, 0.0),
-        };
+        let through = self.world(device).output_under(&place, &edge);
+        let along = chain::along(edge.side, cursor);
+        let along = through.map_or(along, |shown| shown.along_to_place(edge.side, along));
+        let entry = Entry { edge, through };
+        let visit = Visit::new(device, display, entry, now);
+        let target = landing_on(&display, place, edge.side, along);
+        acts.extend(self.arrive(now, visit, target));
+        acts
+    }
+
+    fn arrive(&mut self, now: Instant, mut visit: Visit, target: (f64, f64)) -> Vec<Act> {
         let reports = Self::home(&mut visit, now, target);
+        let device = visit.device.clone();
         self.visit = Some(visit);
-        acts.push(Act::Arrived {
-            device: device.to_owned(),
-        });
+        let mut acts = vec![Act::Arrived {
+            device: device.clone(),
+        }];
         acts.extend(reports.into_iter().map(|report| Act::Send {
-            device: device.to_owned(),
+            device: device.clone(),
             report,
         }));
         acts
     }
 
-    fn laptop_point(edge: &Edge, along_cursor: (f64, f64)) -> (f64, f64) {
-        let inward = match edge.side {
-            Side::Left | Side::Above => LANDING_INSIDE_LAYOUT_PX,
-            Side::Right | Side::Below => -LANDING_INSIDE_LAYOUT_PX,
+    fn hop(&mut self, now: Instant, device: &str, side: Side, along: f64) -> Vec<Act> {
+        let Some((display, place)) = self.targets.get(device).and_then(Target::ready) else {
+            return Vec::new();
         };
-        let across = f64::from(edge.laptop_side()) + inward;
-        let clamp = |along: f64| along.clamp(f64::from(edge.from), f64::from(edge.to));
-        if edge.side.is_horizontal() {
-            (across, clamp(along_cursor.1))
-        } else {
-            (clamp(along_cursor.0), across)
-        }
+        let Some(previous) = self.visit.take() else {
+            return Vec::new();
+        };
+        let mut acts = Self::let_go(&previous);
+        acts.push(Act::Left {
+            device: previous.device.clone(),
+            why: Why::Hopped,
+        });
+        let visit = Visit {
+            entered_at: previous.entered_at,
+            last_input: previous.last_input,
+            reader_heard: previous.reader_heard,
+            ..Visit::new(device, display, previous.entry, now)
+        };
+        let target = landing_on(&display, place, side, along);
+        acts.extend(self.arrive(now, visit, target));
+        acts
     }
 
     fn input(&mut self, now: Instant, input: &Event) -> Vec<Act> {
@@ -474,26 +586,23 @@ impl Crossing {
         let (width, height) = extents(&visit.display);
         let along_x = step(visit.position.0, width, dx * scale_x, visit.remainder.0);
         let along_y = step(visit.position.1, height, dy * scale_y, visit.remainder.1);
-        let (facing_delta, facing_beyond, toward_laptop, scale) = match visit.edge.side {
-            Side::Right => (dx, along_x.beyond, -1.0, scale_x),
-            Side::Left => (dx, along_x.beyond, 1.0, scale_x),
-            Side::Below => (dy, along_y.beyond, -1.0, scale_y),
-            Side::Above => (dy, along_y.beyond, 1.0, scale_y),
-        };
         visit.position = (along_x.position, along_y.position);
         visit.remainder = (along_x.remainder, along_y.remainder);
-        if facing_delta * toward_laptop > 0.0 && facing_beyond * toward_laptop > 0.0 {
-            visit.pushed_back += facing_beyond.abs() / scale;
-        } else if facing_delta * toward_laptop < 0.0 {
-            visit.pushed_back = 0.0;
-        }
+        visit.pushed = (
+            pushed_further(visit.pushed.0, dx, along_x.beyond, scale_x),
+            pushed_further(visit.pushed.1, dy, along_y.beyond, scale_y),
+        );
+        let outward = (dx * along_x.beyond > 0.0, dy * along_y.beyond > 0.0);
         let settled = now.duration_since(visit.homed_at) >= SETTLE_AFTER_HOMING;
-        if settled && visit.pushed_back >= LEAVE_PUSH_LAYOUT_PX {
-            return self.leave(Why::PushedBack);
+        if settled && let Some(acts) = self.past_a_side(now, outward) {
+            return acts;
         }
         if along_x.units == 0 && along_y.units == 0 {
             return Vec::new();
         }
+        let Some(visit) = self.visit.as_ref() else {
+            return Vec::new();
+        };
         let report = Report::Mouse(MouseReport {
             buttons: visit.buttons,
             dx: along_x.units,
@@ -501,6 +610,50 @@ impl Crossing {
             ..MouseReport::default()
         });
         self.sent(vec![report])
+    }
+
+    fn spot(&self, visit: &Visit) -> Option<(Rect, (f64, f64))> {
+        let place = self.place_of(&visit.device)?;
+        let (scale_x, scale_y) = px_per_layout(&visit.display, Some(place));
+        let spot = (
+            f64::from(place.x) + visit.position.0 / scale_x,
+            f64::from(place.y) + visit.position.1 / scale_y,
+        );
+        Some((place, spot))
+    }
+
+    fn past_a_side(&mut self, now: Instant, outward: (bool, bool)) -> Option<Vec<Act>> {
+        let visit = self.visit.as_ref()?;
+        let (place, spot) = self.spot(visit)?;
+        let world = self.world(&visit.device);
+        let past = |pushed: f64, outward: bool, forward: Side, along: f64| {
+            (outward && pushed.abs() >= LEAVE_PUSH_LAYOUT_PX).then(|| {
+                let side = if pushed > 0.0 {
+                    forward
+                } else {
+                    forward.opposite()
+                };
+                (side, along, world.past(&place, side, along))
+            })
+        };
+        let across = past(visit.pushed.0, outward.0, Side::Right, spot.1);
+        let down = past(visit.pushed.1, outward.1, Side::Below, spot.0);
+        for (side, along, past) in [&across, &down].into_iter().flatten() {
+            match past {
+                Past::Laptop(cursor) => return Some(self.leave_at(Why::PushedBack, *cursor)),
+                Past::Device(device) => return Some(self.hop(now, device, *side, *along)),
+                Past::Wall => {}
+            }
+        }
+        let walled = |push: &Option<(Side, f64, Past)>| matches!(push, Some((_, _, Past::Wall)));
+        let visit = self.visit.as_mut()?;
+        if walled(&across) {
+            visit.pushed.0 = 0.0;
+        }
+        if walled(&down) {
+            visit.pushed.1 = 0.0;
+        }
+        None
     }
 
     fn key(&mut self, now: Instant, code: u32, pressed: bool) -> Vec<Act> {
@@ -586,8 +739,21 @@ impl Crossing {
         if gone && self.visiting() == Some(device) {
             self.leave(why)
         } else {
-            Vec::new()
+            self.leave_if_stranded()
         }
+    }
+
+    fn leave_if_stranded(&mut self) -> Vec<Act> {
+        let Some(visit) = &self.visit else {
+            return Vec::new();
+        };
+        let Some(place) = self.place_of(&visit.device) else {
+            return Vec::new();
+        };
+        if self.world(&visit.device).way_home(&place) {
+            return Vec::new();
+        }
+        self.leave(Why::Stranded)
     }
 
     fn leave_quietly(&mut self) -> Vec<Act> {
@@ -620,6 +786,14 @@ impl Crossing {
     }
 
     fn leave(&mut self, why: Why) -> Vec<Act> {
+        let Some(visit) = self.visit.as_ref() else {
+            return Vec::new();
+        };
+        let cursor = self.leaving_point(visit);
+        self.leave_at(why, cursor)
+    }
+
+    fn leave_at(&mut self, why: Why, cursor: (f64, f64)) -> Vec<Act> {
         let Some(visit) = self.visit.take() else {
             return Vec::new();
         };
@@ -630,6 +804,7 @@ impl Crossing {
                 | Why::Quiet
                 | Why::ReaderSilent
                 | Why::Unplaced
+                | Why::Stranded
                 | Why::Compositor
                 | Why::Limit
                 | Why::FellBehind
@@ -642,7 +817,7 @@ impl Crossing {
         };
         if why != Why::Compositor {
             acts.push(Act::Release {
-                cursor: Some(self.leaving_point(&visit)),
+                cursor: Some(cursor),
             });
         }
         acts.push(Act::Left {
@@ -653,16 +828,16 @@ impl Crossing {
     }
 
     fn leaving_point(&self, visit: &Visit) -> (f64, f64) {
-        let place = self.place_of(&visit.device);
-        let (scale_x, scale_y) = px_per_layout(&visit.display, place);
-        let along = match place {
-            Some(place) => (
-                f64::from(place.x) + visit.position.0 / scale_x,
-                f64::from(place.y) + visit.position.1 / scale_y,
-            ),
-            None => (f64::from(visit.edge.from), f64::from(visit.edge.from)),
+        let entry = &visit.entry;
+        let Some((_, spot)) = self.spot(visit) else {
+            let from = f64::from(entry.edge.from);
+            return entry.edge.landing((from, from));
         };
-        Self::laptop_point(&visit.edge, along)
+        let along = chain::along(entry.edge.side, spot);
+        let along = entry
+            .through
+            .map_or(along, |shown| shown.along_to_output(entry.edge.side, along));
+        entry.edge.landing(chain::point(entry.edge.side, along))
     }
 }
 

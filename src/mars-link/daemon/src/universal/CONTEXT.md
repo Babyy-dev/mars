@@ -22,14 +22,22 @@ input, the HID route over the cable, and the safety nets.
   merges motion that follows motion, and handles each. Captured input carries the reader's
   receive time: older than `INPUT_LAG_LIMIT` (300 ms) when handled → `Event::FellBehind`
   (hand back). `Backlog` counts the reader's input in the queue: past 512 the reader drops
-  motion and scroll, never keys or buttons. It decides what is armed: the devices that are
-  `Crossing::ready()` (display known, placed, route listening) that sharing covers, sorted,
-  while no failure pause runs; a change sends `Capture::arm(ready)` (empty = close the session).
-  Generic over `Sink` (HID) and `Capture` (portal) so tests drive it with fakes.
+  motion and scroll, never keys or buttons. It decides what is armed (`Targets`): the devices
+  that are `Crossing::ready()` (display known, placed, route listening) and the displaying
+  ones with their outputs (`Crossing::shown()`), both only where sharing covers them, sorted,
+  while no failure pause runs; a change sends `Capture::arm(targets)` (no ready device = close
+  the session) and tells the crossing the same set (`set_reachable`: a hop goes only to one of
+  them; a set that leaves the visited device no way home hands back, `Why::Stranded`). A hop
+  (`Why::Hopped`) unregisters the keyboard on the device left and registers it on the next; the
+  capture and the stall guard carry on, and the visit-limit guard is fed only on an arrival
+  from the laptop, so it runs from the first device of the chain. Generic over `Sink` (HID) and
+  `Capture` (portal) so tests drive it with fakes.
 - `portal.rs`: the async side (ashpd 0.14, legacy `CreateSession`: xdph 1.5.0 is version 1).
   Idle until a non-empty `Arm`; then a session (keyboard + pointer), `ConnectToEIS`, the reader
-  started and its seat bound (2 s, else failure), the four signal streams, zones, barriers from
-  `edges::barriers`, `Enable`, `Armed(Some(n))` to the driver. Every portal call has a 3 s limit.
+  started and its seat bound (2 s, else failure), the four signal streams, zones (sent on to the
+  crossing as `Event::Screens`, ahead of any entry), barriers from `edges::barriers` (the ready
+  places, and the outputs of displaying devices for devices placed beside them), `Enable`,
+  `Armed(Some(n))` to the driver. Every portal call has a 3 s limit.
   Before `SetPointerBarriers` each line is checked against `hyprctl -j monitors`
   (`Hyprland::screens`, enabled monitors in logical px) with `edges::valid_for_hyprland`: one
   Hyprland would refuse is skipped and logged once (asking it would be a protocol error that
@@ -130,11 +138,17 @@ first live arm with a partial side made Hyprland end xdph's connection. The hypr
 300 ms re-arm wait, repeat filtering and the lag hand-back are untried live. xdph 1.5.0 ignores the release's cursor
 position (a TODO there): the laptop pointer comes back where it was captured. The accessory HID
 beside the bulk link on one accessory, and registering the keyboard per crossing, are untried.
+Chains are untried live: a hop between two devices (the keyboard moving across routes), the
+walk back, and a barrier on a displaying device's output with the hand-back landing on that
+output through `cursor_to`.
 
 ## Tests
 
 `driver_tests.rs` drives `Driver` with fakes: no barrier without a route, sharing off/on, only
-the device turned off losing the pointer,
+the device turned off losing the pointer, a hop to a chained phone (keyboard moved, capture
+kept), a phone with sharing off as a wall, safety nets on the second device, the tablet turned
+off bringing the pointer home from the phone, the visit-limit guard not restarted by a hop, a
+displaying tablet armed with its output only while shared,
 keyboard only while visiting, each hand-back, reader silence with and without a visit, an old
 session's end ignored, the stray escalation, a short burst not counted, the visit limit, late
 input, the backlog, motion merging, the pause reset after a healthy arm, and the real `drive`

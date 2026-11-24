@@ -394,6 +394,7 @@ impl Actor {
             .sessions
             .remove(device)
             .unwrap_or_else(|| Session::new(device, display, place, now));
+        session.set_devices(self.pointers.other_places(device));
         let started = session.start(&self.kit(), workspace, now).await;
         self.sessions.insert(device.to_owned(), session);
         let told = started.map_err(|refused| refused.0)?;
@@ -429,10 +430,11 @@ impl Actor {
         let devices: Vec<String> = self.sessions.keys().cloned().collect();
         for device in devices {
             let (_, place) = self.pointers.display_and_place(&device);
+            let devices = self.pointers.other_places(&device);
             let Some(mut session) = self.sessions.remove(&device) else {
                 continue;
             };
-            let told = session.placed(&self.kit(), place, now).await;
+            let told = session.placed(&self.kit(), place, devices, now).await;
             self.sessions.insert(device.clone(), session);
             self.after(&device, told).await;
         }
@@ -547,11 +549,8 @@ impl Actor {
             };
             self.send(device, kind).await;
         }
-        let displaying = self
-            .sessions
-            .get(device)
-            .is_some_and(|session| session.state() != State::Off);
-        if !self.pointers.set_displaying(device, displaying) {
+        let output = self.sessions.get(device).and_then(Session::output_rect);
+        if !self.pointers.set_output(device, output) {
             return;
         }
         let Some(bus) = &self.bus else {

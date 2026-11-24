@@ -143,14 +143,14 @@ radii), `cutouts` ([{left, top, right, bottom}]), `folds` ([{orientation, left, 
 bottom, state}]). A body whose first four don't check out is dropped; the rest is cleaned
 (pointer CONTEXT.md). The registry (`devices.rs`) is the one copy of each device's screen: it
 keeps the latest body (in `devices.json`) and its parsed `Screen`; the board holds only
-placements and which devices are displaying. `Pointers()`, `Screens()`, the display sessions
+placements and the output of each displaying device. `Pointers()`, `Screens()`, the display sessions
 (`display_and_place`) and the pointer driver all read it. The driver is told every valid
 `mars.display` (changed or not) and, at start, every kept screen, so it never misses one the
 registry has. While a device is extended (its display on), both rows give the size of the
 output Hyprland made for it (`Units::ExtendedOutput`: px over the whole-1/120 scale of
 `Display::scale_steps`, 1080x2400@420 -> 405x900), since that is what the pointer crosses;
-otherwise Android's logical size (`Units::Android`, 411x914). `set_displaying` changing sends
-`PointersChanged`. A device's
+otherwise Android's logical size (`Units::Android`, 411x914). A display turning on or off
+(`Pointers::set_output`) sends `PointersChanged`; its output moving only re-tells the driver. A device's
 route is `cable` while its cable accessory mouse is registered, else `bluetooth` while the
 Bluetooth HID route reaches it (below), else "" (a cable link alone is no route). Display, placement and `Forget` changes go on to the pointer driver
 (`universal/`, its own CONTEXT.md: the capture, the cable HID, the safety nets), which arms
@@ -177,7 +177,7 @@ and never runs hyprctl, so a test can't make an output on the session it runs in
 daemon removes `MARSLINK-*` outputs a dead run left, and turns every display off on exit
 (SIGTERM included). Each frame goes out with `Lane::try_send` from the stream's thread; the
 actor swaps in the device's current lane every second and on `DevicesChanged`. A device whose
-display is on is unplaced for pointer sharing (`Pointers::set_displaying`).
+display is on is unplaced for pointer sharing (`Pointers::set_output`, with its output rect).
 
 ## D-Bus
 

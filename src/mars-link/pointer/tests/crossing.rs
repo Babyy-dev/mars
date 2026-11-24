@@ -66,6 +66,13 @@ struct Run {
     visited: Vec<Visited>,
 }
 
+const LAPTOP: Rect = Rect {
+    x: 0,
+    y: 0,
+    width: 1800,
+    height: 1125,
+};
+
 const BESIDE_LAPTOP: Rect = Rect {
     x: 1800,
     y: 249,
@@ -99,6 +106,9 @@ impl Run {
 
     fn ready() -> Run {
         let mut run = Run::new();
+        run.feed(Event::Screens {
+            screens: vec![LAPTOP],
+        });
         run.feed(Event::Display {
             device: TABLET.into(),
             display: landscape(),

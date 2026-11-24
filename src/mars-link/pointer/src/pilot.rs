@@ -43,14 +43,27 @@ impl<S: HidSink, C: CaptureControl> Pilot<S, C> {
         self.crossing.set_visit_limit(limit);
     }
 
+    pub fn set_reachable(
+        &mut self,
+        now: Instant,
+        devices: impl IntoIterator<Item = String>,
+    ) -> Vec<Visited> {
+        let acts = self.crossing.set_reachable(devices);
+        self.run(now, acts)
+    }
+
     #[must_use]
     pub fn crossing(&self) -> &Crossing {
         &self.crossing
     }
 
     pub fn handle(&mut self, now: Instant, event: Event) -> Vec<Visited> {
+        let acts = self.crossing.handle(now, event);
+        self.run(now, acts)
+    }
+
+    fn run(&mut self, now: Instant, mut acts: Vec<Act>) -> Vec<Visited> {
         let mut visited = Vec::new();
-        let mut acts = self.crossing.handle(now, event);
         while !acts.is_empty() {
             let mut failed = false;
             for act in acts {

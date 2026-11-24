@@ -1,3 +1,8 @@
+use crate::chain;
+use crate::chain::Shown;
+
+pub const LANDING_INSIDE_LAYOUT_PX: f64 = 24.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -7,12 +12,22 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn right(&self) -> i32 {
+    #[must_use]
+    pub fn right(&self) -> i32 {
         self.x + self.width
     }
 
-    fn bottom(&self) -> i32 {
+    #[must_use]
+    pub fn bottom(&self) -> i32 {
         self.y + self.height
+    }
+
+    #[must_use]
+    pub fn overlaps(&self, other: &Rect) -> bool {
+        self.x < other.right()
+            && other.x < self.right()
+            && self.y < other.bottom()
+            && other.y < self.bottom()
     }
 }
 
@@ -28,6 +43,16 @@ impl Side {
     #[must_use]
     pub fn is_horizontal(self) -> bool {
         matches!(self, Side::Left | Side::Right)
+    }
+
+    #[must_use]
+    pub fn opposite(self) -> Side {
+        match self {
+            Side::Left => Side::Right,
+            Side::Right => Side::Left,
+            Side::Above => Side::Below,
+            Side::Below => Side::Above,
+        }
     }
 }
 
@@ -45,6 +70,21 @@ impl Edge {
         match self.side {
             Side::Right | Side::Below => self.across - 1,
             Side::Left | Side::Above => self.across,
+        }
+    }
+
+    #[must_use]
+    pub fn landing(&self, cursor: (f64, f64)) -> (f64, f64) {
+        let inward = match self.side {
+            Side::Left | Side::Above => LANDING_INSIDE_LAYOUT_PX,
+            Side::Right | Side::Below => -LANDING_INSIDE_LAYOUT_PX,
+        };
+        let across = f64::from(self.laptop_side()) + inward;
+        let along = |along: f64| along.clamp(f64::from(self.from), f64::from(self.to));
+        if self.side.is_horizontal() {
+            (across, along(cursor.1))
+        } else {
+            (along(cursor.0), across)
         }
     }
 
@@ -184,23 +224,47 @@ pub fn touching(zone: &Rect, device: &Rect) -> Option<Edge> {
     Some(Edge { from, to, ..line })
 }
 
+fn stretches_on(zone: &Rect, side: Side, places: &[(&str, Rect)], shown: &[Shown]) -> Vec<Stretch> {
+    let direct: Vec<Stretch> = places
+        .iter()
+        .filter_map(|(device, place)| {
+            touching(zone, place)
+                .filter(|edge| edge.side == side)
+                .map(|edge| Stretch {
+                    device: (*device).to_owned(),
+                    edge,
+                })
+        })
+        .collect();
+    let through_outputs: Vec<Stretch> = shown
+        .iter()
+        .filter(|shown| shown.output == *zone)
+        .flat_map(|shown| {
+            places.iter().filter_map(move |(device, place)| {
+                chain::neighbour(&shown.place, place)
+                    .filter(|edge| edge.side == side)
+                    .map(|edge| Stretch {
+                        device: (*device).to_owned(),
+                        edge: shown.edge_on_output(edge),
+                    })
+            })
+        })
+        .filter(|stretch| direct.iter().all(|other| other.device != stretch.device))
+        .collect();
+    direct.into_iter().chain(through_outputs).collect()
+}
+
 #[must_use]
-pub fn barriers<'a>(zones: &[Rect], places: impl IntoIterator<Item = (&'a str, Rect)>) -> Plan {
+pub fn barriers<'a>(
+    zones: &[Rect],
+    places: impl IntoIterator<Item = (&'a str, Rect)>,
+    shown: &[Shown],
+) -> Plan {
     let places: Vec<(&str, Rect)> = places.into_iter().collect();
     let mut plan = Plan::default();
     for (index, zone) in zones.iter().enumerate() {
         for side in SIDES {
-            let stretches: Vec<Stretch> = places
-                .iter()
-                .filter_map(|(device, place)| {
-                    touching(zone, place)
-                        .filter(|edge| edge.side == side)
-                        .map(|edge| Stretch {
-                            device: (*device).to_owned(),
-                            edge,
-                        })
-                })
-                .collect();
+            let stretches = stretches_on(zone, side, &places, shown);
             if stretches.is_empty() {
                 continue;
             }
@@ -356,7 +420,7 @@ mod tests {
             width: 1400,
             height: 876,
         };
-        let plan = barriers(&[LAPTOP], [("tab", tablet)]);
+        let plan = barriers(&[LAPTOP], [("tab", tablet)], &[]);
         assert!(plan.blocked.is_empty());
         let [barrier] = plan.barriers.as_slice() else {
             panic!("one barrier, got {plan:?}");
@@ -412,7 +476,7 @@ mod tests {
             width: 384,
             height: 832,
         };
-        let plan = barriers(&[LAPTOP], [("tab", tablet), ("phone", phone)]);
+        let plan = barriers(&[LAPTOP], [("tab", tablet), ("phone", phone)], &[]);
         let [barrier] = plan.barriers.as_slice() else {
             panic!("one barrier, got {plan:?}");
         };
@@ -435,7 +499,7 @@ mod tests {
             width: 384,
             height: 832,
         };
-        let plan = barriers(&[LAPTOP], [("phone", phone)]);
+        let plan = barriers(&[LAPTOP], [("phone", phone)], &[]);
         let barrier = &plan.barriers[0];
         assert_eq!(barrier.edge.portal_line(), (0, 1125, 1799, 1125));
         let (_, at) = barrier.entry((100.0, 1124.0)).expect("an entry");
@@ -458,7 +522,7 @@ mod tests {
             width: 1400,
             height: 876,
         };
-        let plan = barriers(&[LAPTOP, monitor], [("tab", tablet)]);
+        let plan = barriers(&[LAPTOP, monitor], [("tab", tablet)], &[]);
         assert!(!valid_for_hyprland(
             &[LAPTOP, monitor],
             whole_side(&LAPTOP, Side::Right).portal_line()
@@ -483,6 +547,75 @@ mod tests {
     }
 
     #[test]
+    fn a_device_touching_only_another_device_gets_no_barrier() {
+        let tablet = Rect {
+            x: 1800,
+            y: 249,
+            width: 1400,
+            height: 876,
+        };
+        let phone = Rect {
+            x: 3200,
+            y: 300,
+            width: 400,
+            height: 800,
+        };
+        let plan = barriers(&[LAPTOP], [("tab", tablet), ("phone", phone)], &[]);
+        let [barrier] = plan.barriers.as_slice() else {
+            panic!("one barrier, got {plan:?}");
+        };
+        assert_eq!(barrier.devices().collect::<Vec<_>>(), ["tab"]);
+    }
+
+    #[test]
+    fn a_phone_beside_a_tablet_used_as_a_screen_gets_the_outputs_whole_side() {
+        let shown = Shown {
+            place: Rect {
+                x: 1800,
+                y: 249,
+                width: 1400,
+                height: 876,
+            },
+            output: Rect {
+                x: 1800,
+                y: 249,
+                width: 1500,
+                height: 1000,
+            },
+        };
+        let phone = Rect {
+            x: 3200,
+            y: 300,
+            width: 400,
+            height: 800,
+        };
+        let screens = [LAPTOP, shown.output];
+        let plan = barriers(&screens, [("phone", phone)], &[shown]);
+        let [barrier] = plan.barriers.as_slice() else {
+            panic!("one barrier, got {plan:?}");
+        };
+        assert_eq!(barrier.edge.portal_line(), (3300, 249, 3300, 1248));
+        assert!(valid_for_hyprland(&screens, barrier.edge.portal_line()));
+        assert_eq!(
+            barrier.stretches,
+            [Stretch {
+                device: "phone".into(),
+                edge: Edge {
+                    side: Side::Right,
+                    across: 3300,
+                    from: 307,
+                    to: 1220,
+                },
+            }]
+        );
+        let touching_the_output = Rect { x: 3300, ..phone };
+        let plan = barriers(&screens, [("phone", touching_the_output)], &[shown]);
+        assert_eq!(plan.barriers.len(), 1);
+        assert_eq!(plan.barriers[0].stretches.len(), 1);
+        assert_eq!(plan.barriers[0].stretches[0].edge.from, 300);
+    }
+
+    #[test]
     fn barriers_are_numbered_from_one_per_screen_and_side() {
         let left = Rect {
             x: -876,
@@ -496,7 +629,7 @@ mod tests {
             width: 1400,
             height: 876,
         };
-        let plan = barriers(&[LAPTOP], [("left", left), ("right", right)]);
+        let plan = barriers(&[LAPTOP], [("left", left), ("right", right)], &[]);
         let ids: Vec<(u32, Side)> = plan.barriers.iter().map(|b| (b.id, b.edge.side)).collect();
         assert_eq!(ids, [(1, Side::Right), (2, Side::Left)]);
     }

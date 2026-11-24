@@ -28,6 +28,7 @@ use mars_link_display::hyprland::Hyprctl;
 use mars_link_display::hyprland::Hyprland;
 use mars_link_pointer::Event;
 use mars_link_pointer::Rect;
+use mars_link_pointer::Shown;
 use mars_link_pointer::Side;
 use mars_link_pointer::edges;
 use mars_link_pointer::edges::Barrier;
@@ -37,6 +38,7 @@ use tokio::time;
 
 use crate::universal::driver::Backlog;
 use crate::universal::driver::Input;
+use crate::universal::driver::Targets;
 use crate::universal::reader::Reader;
 
 const PORTAL_CALL_LIMIT: Duration = Duration::from_secs(3);
@@ -49,7 +51,7 @@ type Line = (i32, i32, i32, i32);
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {
-    Arm(Vec<(String, Rect)>),
+    Arm(Targets),
     Release(Option<(f64, f64)>),
 }
 
@@ -169,9 +171,9 @@ pub(crate) async fn run(
 ) {
     let mut sessions = 0;
     loop {
-        let places = loop {
+        let targets = loop {
             match commands.recv().await {
-                Some(Command::Arm(places)) if !places.is_empty() => break places,
+                Some(Command::Arm(targets)) if !targets.is_empty() => break targets,
                 Some(Command::Arm(_) | Command::Release(_)) => {}
                 None => return,
             }
@@ -183,7 +185,7 @@ pub(crate) async fn run(
                     inputs: &inputs,
                     backlog: &backlog,
                 };
-                serve(&capture, sessions, places, &mut commands, to).await
+                serve(&capture, sessions, targets, &mut commands, to).await
             }
             Err(error) => Err(error),
         };
@@ -206,7 +208,7 @@ struct Driving<'a> {
 async fn serve(
     capture: &InputCapture,
     number: u64,
-    places: Vec<(String, Rect)>,
+    targets: Targets,
     commands: &mut UnboundedReceiver<Command>,
     to: Driving<'_>,
 ) -> Result<Flow, CaptureError> {
@@ -223,7 +225,7 @@ async fn serve(
         barriers: Vec::new(),
         told_blocked: HashSet::new(),
         told_invalid: HashSet::new(),
-        wanted: places,
+        wanted: targets,
         activations: Activations::default(),
         rearm: Rearm::default(),
         enabled: false,
@@ -243,7 +245,7 @@ struct Open {
     barriers: Vec<Barrier>,
     told_blocked: HashSet<(String, Side)>,
     told_invalid: HashSet<Line>,
-    wanted: Vec<(String, Rect)>,
+    wanted: Targets,
     activations: Activations,
     rearm: Rearm,
     enabled: bool,
@@ -269,9 +271,9 @@ impl Open {
         loop {
             tokio::select! {
                 command = commands.recv() => match command {
-                    Some(Command::Arm(places)) if places.is_empty() => return Ok(Flow::Idle),
-                    Some(Command::Arm(places)) => {
-                        self.wanted = places;
+                    Some(Command::Arm(targets)) if targets.is_empty() => return Ok(Flow::Idle),
+                    Some(Command::Arm(targets)) => {
+                        self.wanted = targets;
                         self.apply_when_free(capture).await?;
                     }
                     Some(Command::Release(cursor)) => self.release(capture, cursor).await?,
@@ -392,11 +394,20 @@ impl Open {
             .screens()
             .await
             .map_err(|error| CaptureError::Screens(error.to_string()))?;
+        let zone_rects = screens_of(&zones);
+        self.inputs
+            .send(Input::Pointer(Event::Screens {
+                screens: zone_rects.clone(),
+            }))
+            .ok();
+        let shown: Vec<Shown> = self.wanted.shown.iter().map(|(_, shown)| *shown).collect();
         let plan = edges::barriers(
-            &screens_of(&zones),
+            &zone_rects,
             self.wanted
+                .places
                 .iter()
                 .map(|(device, place)| (device.as_str(), *place)),
+            &shown,
         );
         for blocked in plan.blocked {
             if self

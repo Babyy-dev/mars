@@ -24,7 +24,6 @@ use std::time::Instant;
 use mars_link_core::lock;
 use mars_link_pointer::Event;
 use mars_link_pointer::Pilot;
-use mars_link_pointer::Rect;
 use mars_link_pointer::accessory_hid;
 use mars_link_pointer::accessory_hid::AccessoryHid;
 use mars_link_pointer::pilot::CaptureControl;
@@ -43,6 +42,7 @@ use crate::universal::driver::Backlog;
 use crate::universal::driver::Capture;
 use crate::universal::driver::Driver;
 use crate::universal::driver::Input;
+use crate::universal::driver::Targets;
 pub(crate) use crate::universal::hid::HidPort;
 use crate::universal::hid::HidPorts;
 use crate::universal::hid::HidSinks;
@@ -108,8 +108,8 @@ impl CaptureControl for PortalCapture {
 }
 
 impl Capture for PortalCapture {
-    fn arm(&mut self, ready: Vec<(String, Rect)>) {
-        self.commands.send(Command::Arm(ready)).ok();
+    fn arm(&mut self, targets: Targets) {
+        self.commands.send(Command::Arm(targets)).ok();
     }
 
     fn abandon(&mut self, why: &str) {

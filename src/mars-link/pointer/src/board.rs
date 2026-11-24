@@ -1,6 +1,6 @@
 use std::collections::HashMap;
-use std::collections::HashSet;
 
+use crate::chain::Shown;
 use crate::edges::Rect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,7 +23,7 @@ impl Route {
 #[derive(Debug, Default)]
 pub struct Board {
     places: HashMap<String, Rect>,
-    displaying: HashSet<String>,
+    outputs: HashMap<String, Rect>,
 }
 
 impl Board {
@@ -39,30 +39,49 @@ impl Board {
         gone
     }
 
-    pub fn set_displaying(&mut self, device: &str, displaying: bool) -> bool {
-        if displaying {
-            self.displaying.insert(device.to_owned())
-        } else {
-            self.displaying.remove(device)
-        }
+    pub fn set_output(&mut self, device: &str, output: Option<Rect>) -> bool {
+        let before = match output {
+            Some(output) => self.outputs.insert(device.to_owned(), output),
+            None => self.outputs.remove(device),
+        };
+        before != output
     }
 
     #[must_use]
     pub fn displaying(&self, device: &str) -> bool {
-        self.displaying.contains(device)
+        self.outputs.contains_key(device)
+    }
+
+    #[must_use]
+    pub fn shown(&self, device: &str) -> Option<Shown> {
+        Some(Shown {
+            place: self.place(device)?,
+            output: *self.outputs.get(device)?,
+        })
     }
 
     #[must_use]
     pub fn pointer_place(&self, device: &str) -> Option<Rect> {
-        if self.displaying.contains(device) {
+        if self.displaying(device) {
             return None;
         }
         self.place(device)
     }
 
+    #[must_use]
+    pub fn places_but(&self, device: &str) -> Vec<Rect> {
+        let mut others: Vec<(&String, &Rect)> = self
+            .places
+            .iter()
+            .filter(|(other, _)| other.as_str() != device)
+            .collect();
+        others.sort_unstable_by_key(|(other, _)| *other);
+        others.into_iter().map(|(_, place)| *place).collect()
+    }
+
     pub fn forget(&mut self, device: &str) {
         self.places.remove(device);
-        self.displaying.remove(device);
+        self.outputs.remove(device);
     }
 
     #[must_use]
@@ -84,13 +103,27 @@ mod tests {
             width: 1400,
             height: 876,
         };
+        let output = Rect {
+            height: 875,
+            ..rect
+        };
         board.set_places([("tab".to_owned(), rect)]);
-        assert!(board.set_displaying("tab", true));
-        assert!(!board.set_displaying("tab", true));
+        assert!(board.set_output("tab", Some(output)));
+        assert!(!board.set_output("tab", Some(output)));
         assert_eq!(board.pointer_place("tab"), None);
         assert_eq!(board.place("tab"), Some(rect));
-        assert!(board.set_displaying("tab", false));
+        assert_eq!(
+            board.shown("tab"),
+            Some(Shown {
+                place: rect,
+                output
+            })
+        );
+        assert!(board.set_output("tab", Some(rect)));
+        assert!(board.set_output("tab", None));
+        assert!(!board.set_output("tab", None));
         assert_eq!(board.pointer_place("tab"), Some(rect));
+        assert_eq!(board.shown("tab"), None);
     }
 
     #[test]
@@ -102,10 +135,26 @@ mod tests {
             width: 1400,
             height: 876,
         };
+        let far = Rect { x: 3200, ..rect };
+        let near = Rect { x: -1400, ..rect };
+        for order in [["a", "b", "c"], ["c", "b", "a"], ["b", "c", "a"]] {
+            let places = order.map(|device| {
+                let place = match device {
+                    "a" => near,
+                    "b" => far,
+                    _ => rect,
+                };
+                (device.to_owned(), place)
+            });
+            board.set_places(places);
+            assert_eq!(board.places_but("c"), vec![near, far]);
+        }
         board.set_places([("tab".to_owned(), rect), ("phone".to_owned(), rect)]);
         assert_eq!(board.set_places([("tab".to_owned(), rect)]), vec!["phone"]);
         assert_eq!(board.place("phone"), None);
-        board.set_displaying("tab", true);
+        board.set_output("tab", Some(rect));
+        assert_eq!(board.places_but("phone"), vec![rect]);
+        assert!(board.places_but("tab").is_empty());
         board.forget("tab");
         assert_eq!(board.place("tab"), None);
         assert!(!board.displaying("tab"));

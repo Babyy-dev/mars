@@ -86,7 +86,13 @@ included); they never reach the notice stream.
 - Position: from the device's place in Arrangement (sized by its physical size, which is not
   the output's logical size): the side away from the nearest screen keeps its edge (right of a
   screen: top-left stays; left: right edge stays; above: bottom edge stays), then it is pushed
-  further out past anything it would cover. Unplaced: right of the rightmost screen.
+  further out past anything it would cover; once pushed off its place it is also pushed past
+  the places of the other devices (`Session::set_devices` / `placed`), so it never lands on a
+  device chained beyond it. An output that fits its place keeps it even when it is larger than
+  the place and covers part of a device placed against it: the pointer maps that device's
+  stretch onto the output's side in proportion (pointer CONTEXT.md, `chain.rs`). Unplaced:
+  right of the rightmost screen, pushed further right past any screen or device place it would
+  cover. The other places come in device key order, so an unchanged set is no new placement.
 - Hyprland's `configreloaded` (socket2) wipes eval'd rules: each live session shows its plan
   again (idempotent).
 - Lifecycle: `start` → `starting` (packet `start`), `ready` → `on` (the stream opens), link
@@ -94,8 +100,10 @@ included); they never reach the notice stream.
   `start` again; else off. `starting` longer than `OPEN_LIMIT` (2 min) → off. A stream ending
   with "the screen changed size" reopens; "went away" (the output removed by someone) or any
   other failure turns it off with the reason. Every off removes the output.
-- While a device is a display, pointer sharing treats it as unplaced (`Board::set_displaying`,
-  `pointer_place`): the pointer reaches it as a real output instead.
+- While a device is a display, pointer sharing treats it as unplaced (`Board::set_output`,
+  `pointer_place`): the pointer reaches it as a real output instead. `Session::output_rect`
+  (the plan's position and logical size, `None` while off) goes to the board, so a device
+  placed beside it gets its barrier on the output and the way back lands on the output.
 
 ## The stream (`stream/`, `pump.rs`)
 

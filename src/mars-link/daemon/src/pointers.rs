@@ -252,15 +252,30 @@ impl Pointers {
         let places: Vec<(String, Rect)> = places.collect();
         let gone = self.board().set_places(places.clone());
         for device in gone {
-            self.tell(Event::Placed {
-                device,
-                place: None,
-            });
+            self.tell_place(&device);
         }
         for (device, _) in places {
-            let place = self.board().pointer_place(&device);
-            self.tell(Event::Placed { device, place });
+            self.tell_place(&device);
         }
+    }
+
+    fn tell_place(&self, device: &str) {
+        let (place, shown) = {
+            let board = self.board();
+            (board.pointer_place(device), board.shown(device))
+        };
+        self.tell(Event::Placed {
+            device: device.to_owned(),
+            place,
+        });
+        self.tell(Event::Shown {
+            device: device.to_owned(),
+            shown,
+        });
+    }
+
+    pub(crate) fn other_places(&self, device: &str) -> Vec<Rect> {
+        self.board().places_but(device)
     }
 
     pub(crate) fn display_and_place(&self, device: &str) -> (Option<Display>, Option<Rect>) {
@@ -268,19 +283,17 @@ impl Pointers {
         (display, self.board().place(device))
     }
 
-    pub(crate) fn set_displaying(&self, device: &str, displaying: bool) -> bool {
-        let place = {
+    pub(crate) fn set_output(&self, device: &str, output: Option<Rect>) -> bool {
+        let was_displaying = {
             let mut board = self.board();
-            if !board.set_displaying(device, displaying) {
+            let was_displaying = board.displaying(device);
+            if !board.set_output(device, output) {
                 return false;
             }
-            board.pointer_place(device)
+            was_displaying
         };
-        self.tell(Event::Placed {
-            device: device.to_owned(),
-            place,
-        });
-        true
+        self.tell_place(device);
+        was_displaying != output.is_some()
     }
 
     fn bluetooth_state(&self, device: &str) -> BluetoothState {
@@ -315,10 +328,7 @@ impl Pointers {
         self.tell(Event::LinkLost {
             device: device.to_owned(),
         });
-        self.tell(Event::Placed {
-            device: device.to_owned(),
-            place: None,
-        });
+        self.tell_place(device);
     }
 }
 

@@ -1,5 +1,6 @@
 pub mod accessory_hid;
 pub mod board;
+pub mod chain;
 pub mod crossing;
 pub mod display;
 pub mod edges;
@@ -11,6 +12,7 @@ pub mod stall;
 
 pub use board::Board;
 pub use board::Route;
+pub use chain::Shown;
 pub use crossing::Crossing;
 pub use crossing::Event;
 pub use crossing::Why;

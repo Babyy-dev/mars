@@ -346,7 +346,9 @@ async fn moving_the_device_in_settings_moves_the_screen() {
         width: 1200,
         height: 750,
     });
-    rig.session.placed(kit!(rig), left, rig.now).await;
+    rig.session
+        .placed(kit!(rig), left, Vec::new(), rig.now)
+        .await;
     let changed = rig.screens.changed.lock().expect("changed").clone();
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0].position, (-1400, 0));

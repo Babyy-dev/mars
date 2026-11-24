@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 use std::thread;
 
 use mars_link_core::lock;
@@ -8,6 +9,7 @@ use mars_link_pointer::Edge;
 use mars_link_pointer::Side;
 use mars_link_pointer::crossing::ESCAPE_HOLD;
 use mars_link_pointer::crossing::QUIET_HAND_BACK;
+use mars_link_pointer::crossing::SETTLE_AFTER_HOMING;
 use mars_link_pointer::keys::ESCAPE;
 use mars_link_pointer::report::Report;
 
@@ -15,6 +17,20 @@ use super::*;
 use crate::universal::sharing::Sharing;
 
 const TABLET: &str = "tablet";
+const PHONE: &str = "phone";
+const MOST_STEPS: usize = 60;
+const LAPTOP: Rect = Rect {
+    x: 0,
+    y: 0,
+    width: 1800,
+    height: 1125,
+};
+const PHONE_PLACE: Rect = Rect {
+    x: 3200,
+    y: 300,
+    width: 400,
+    height: 800,
+};
 const SESSION: u64 = 7;
 const PLACE: Rect = Rect {
     x: 1800,
@@ -33,7 +49,7 @@ const EDGE: Edge = Edge {
 struct Heard {
     sent: Vec<(String, Report)>,
     keyboards: Vec<(String, bool)>,
-    armed: Vec<Vec<(String, Rect)>>,
+    armed: Vec<Targets>,
     released: Vec<Option<(f64, f64)>>,
     abandoned: Vec<String>,
     broken: bool,
@@ -49,10 +65,13 @@ impl Fake {
 
     fn last_armed(&self) -> Option<Vec<String>> {
         self.with(|heard| {
-            heard
-                .armed
-                .last()
-                .map(|ready| ready.iter().map(|(device, _)| device.clone()).collect())
+            heard.armed.last().map(|targets| {
+                targets
+                    .places
+                    .iter()
+                    .map(|(device, _)| device.clone())
+                    .collect()
+            })
         })
     }
 
@@ -83,8 +102,8 @@ impl CaptureControl for Fake {
 }
 
 impl Capture for Fake {
-    fn arm(&mut self, ready: Vec<(String, Rect)>) {
-        self.with(|heard| heard.armed.push(ready));
+    fn arm(&mut self, targets: Targets) {
+        self.with(|heard| heard.armed.push(targets));
     }
 
     fn abandon(&mut self, why: &str) {
@@ -152,6 +171,47 @@ impl Run {
         });
         assert_eq!(run.driver.holder(), Some(TABLET));
         run
+    }
+
+    fn chain() -> Run {
+        let mut run = Run::chained();
+        run.pointer(Event::Entered {
+            device: TABLET.into(),
+            edge: EDGE,
+            cursor: (1799.0, 500.0),
+        });
+        run.wait(SETTLE_AFTER_HOMING, true);
+        run
+    }
+
+    fn chained() -> Run {
+        let mut run = Run::listening();
+        run.pointer(Event::Screens {
+            screens: vec![LAPTOP],
+        });
+        run.pointer(Event::Display {
+            device: PHONE.into(),
+            display: Display::new(1080, 2160, 0, 420).expect("valid"),
+        });
+        run.pointer(Event::Placed {
+            device: PHONE.into(),
+            place: Some(PHONE_PLACE),
+        });
+        run.pointer(Event::Listening {
+            device: PHONE.into(),
+            listening: true,
+        });
+        run
+    }
+
+    fn push_right(&mut self) {
+        let holder = self.driver.holder().map(str::to_owned);
+        for _ in 0..MOST_STEPS {
+            if self.driver.holder() != holder.as_deref() {
+                return;
+            }
+            self.captured(Event::Motion { dx: 50.0, dy: 0.0 });
+        }
     }
 
     fn input(&mut self, input: Input) -> bool {
@@ -519,4 +579,126 @@ fn an_arm_that_stays_healthy_resets_the_pause() {
     assert_eq!(run.driver.pause, FIRST_REARM_PAUSE);
     run.input(Input::CaptureFailed);
     assert_eq!(run.driver.retry_at, Some(run.now + FIRST_REARM_PAUSE));
+}
+
+#[test]
+fn a_hop_moves_the_keyboard_and_keeps_the_capture() {
+    let mut run = Run::chain();
+    assert_eq!(
+        run.fake.last_armed(),
+        Some(vec![PHONE.to_owned(), TABLET.to_owned()])
+    );
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(PHONE));
+    assert_eq!(run.fake.released(), 0);
+    assert_eq!(
+        run.fake.with(|heard| heard.keyboards.clone()),
+        vec![
+            (TABLET.to_owned(), true),
+            (TABLET.to_owned(), false),
+            (PHONE.to_owned(), true)
+        ]
+    );
+}
+
+#[test]
+fn a_phone_with_sharing_off_is_a_wall() {
+    let mut run = Run::chain();
+    run.input(Input::Sharing(shared_with(PHONE, false)));
+    assert_eq!(run.fake.last_armed(), Some(vec![TABLET.to_owned()]));
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(TABLET));
+    run.input(Input::Sharing(shared_with(PHONE, true)));
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(PHONE));
+}
+
+#[test]
+fn a_safety_net_on_the_second_device_hands_back_once() {
+    let mut run = Run::chain();
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(PHONE));
+    run.wait(QUIET_HAND_BACK + TICK, true);
+    assert_eq!(run.driver.holder(), None);
+    assert_eq!(run.fake.released(), 1);
+    assert_eq!(
+        run.fake.with(|heard| heard.keyboards.last().cloned()),
+        Some((PHONE.to_owned(), false))
+    );
+    let mut run = Run::chain();
+    run.push_right();
+    run.input(Input::Sharing(shared_with(PHONE, false)));
+    assert_eq!(run.driver.holder(), None);
+    assert_eq!(run.fake.released(), 1);
+}
+
+#[test]
+fn a_tablet_used_as_a_screen_is_armed_with_its_output_while_shared() {
+    let shown = Shown {
+        place: PLACE,
+        output: Rect {
+            width: 1500,
+            height: 1000,
+            ..PLACE
+        },
+    };
+    let mut run = Run::chain();
+    run.pointer(Event::Placed {
+        device: TABLET.into(),
+        place: None,
+    });
+    run.pointer(Event::Shown {
+        device: TABLET.into(),
+        shown: Some(shown),
+    });
+    let armed = run.fake.with(|heard| heard.armed.last().cloned());
+    assert_eq!(
+        armed,
+        Some(Targets {
+            places: vec![(PHONE.to_owned(), PHONE_PLACE)],
+            shown: vec![(TABLET.to_owned(), shown)],
+        })
+    );
+    run.input(Input::Sharing(shared_with(TABLET, false)));
+    let armed = run.fake.with(|heard| heard.armed.last().cloned());
+    assert_eq!(armed.map(|targets| targets.shown), Some(Vec::new()));
+}
+
+#[test]
+fn turning_the_middle_device_off_brings_the_pointer_home_from_the_phone() {
+    let mut run = Run::chain();
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(PHONE));
+    run.input(Input::Sharing(shared_with(TABLET, false)));
+    assert_eq!(run.driver.holder(), None);
+    assert_eq!(run.fake.released(), 1);
+    assert_eq!(
+        run.fake.with(|heard| heard.keyboards.last().cloned()),
+        Some((PHONE.to_owned(), false))
+    );
+}
+
+#[test]
+fn the_backup_visit_limit_runs_from_the_first_device_across_hops() {
+    const LIMIT: Duration = Duration::from_millis(400);
+    let fired = Arc::new(AtomicBool::new(false));
+    let fire = Arc::clone(&fired);
+    let mut run = Run::chained();
+    run.driver.cap_guard = Some(StallGuard::start(LIMIT, move || {
+        fire.store(true, Ordering::SeqCst);
+    }));
+    let entered = Instant::now();
+    run.pointer(Event::Entered {
+        device: TABLET.into(),
+        edge: EDGE,
+        cursor: (1799.0, 500.0),
+    });
+    run.wait(SETTLE_AFTER_HOMING, true);
+    thread::sleep(LIMIT * 3 / 4);
+    run.push_right();
+    assert_eq!(run.driver.holder(), Some(PHONE));
+    while !fired.load(Ordering::SeqCst) && entered.elapsed() < LIMIT * 3 / 2 {
+        thread::sleep(TICK);
+    }
+    assert!(fired.load(Ordering::SeqCst), "the hop restarted the guard");
 }

@@ -11,10 +11,17 @@ enum Away {
 }
 
 #[must_use]
-pub fn position(place: Option<Rect>, size: (i32, i32), screens: &[Rect]) -> (i32, i32) {
+pub fn position(
+    place: Option<Rect>,
+    size: (i32, i32),
+    screens: &[Rect],
+    devices: &[Rect],
+) -> (i32, i32) {
     let (width, height) = size;
     let Some(place) = place else {
-        return beside_rightmost(screens);
+        let obstacles: Vec<Rect> = screens.iter().chain(devices).copied().collect();
+        let free = pushed_clear(beside_rightmost(screens, size), Away::Right, &obstacles);
+        return (free.x, free.y);
     };
     let Some(anchor) = nearest(place, screens) else {
         return (place.x, place.y);
@@ -39,15 +46,26 @@ pub fn position(place: Option<Rect>, size: (i32, i32), screens: &[Rect]) -> (i32
             height,
         },
     };
-    let free = pushed_clear(start, away, screens);
+    let clear_of_screens = pushed_clear(start, away, screens);
+    if clear_of_screens == start {
+        return (start.x, start.y);
+    }
+    let obstacles: Vec<Rect> = screens.iter().chain(devices).copied().collect();
+    let free = pushed_clear(clear_of_screens, away, &obstacles);
     (free.x, free.y)
 }
 
-fn beside_rightmost(screens: &[Rect]) -> (i32, i32) {
-    screens
+fn beside_rightmost(screens: &[Rect], (width, height): (i32, i32)) -> Rect {
+    let (x, y) = screens
         .iter()
         .max_by_key(|screen| screen.x + screen.width)
-        .map_or((0, 0), |screen| (screen.x + screen.width, screen.y))
+        .map_or((0, 0), |screen| (screen.x + screen.width, screen.y));
+    Rect {
+        x,
+        y,
+        width,
+        height,
+    }
 }
 
 fn gap(from: Rect, to: Rect) -> i64 {
@@ -87,13 +105,9 @@ fn away_from(anchor: Rect, place: Rect) -> Away {
     .map_or(Away::Right, |(_, away)| away)
 }
 
-fn overlaps(a: Rect, b: Rect) -> bool {
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-}
-
 fn pushed_clear(mut rect: Rect, away: Away, screens: &[Rect]) -> Rect {
     for _ in 0..MOST_PUSHES {
-        let Some(blocker) = screens.iter().find(|&&screen| overlaps(rect, screen)) else {
+        let Some(blocker) = screens.iter().find(|screen| rect.overlaps(screen)) else {
             return rect;
         };
         match away {
@@ -130,39 +144,82 @@ mod tests {
     fn unplaced_goes_right_of_the_rightmost_screen() {
         let monitor = rect(1800, -200, 2560, 1440);
         assert_eq!(
-            position(None, (1400, 876), &[LAPTOP, monitor]),
+            position(None, (1400, 876), &[LAPTOP, monitor], &[]),
             (4360, -200)
         );
-        assert_eq!(position(None, (1400, 876), &[]), (0, 0));
+        assert_eq!(position(None, (1400, 876), &[], &[]), (0, 0));
+    }
+
+    #[test]
+    fn unplaced_steps_past_devices_placed_right_of_the_screens() {
+        let phone = rect(1800, 0, 400, 800);
+        let tablet = rect(2200, 100, 1400, 876);
+        let below = rect(1800, 1125, 400, 800);
+        assert_eq!(
+            position(None, (1400, 876), &[LAPTOP], &[below, tablet, phone]),
+            (3600, 0)
+        );
     }
 
     #[test]
     fn placed_on_the_right_keeps_its_top_left() {
         let place = rect(1800, 200, 1200, 750);
-        assert_eq!(position(Some(place), (1400, 876), &[LAPTOP]), (1800, 200));
+        assert_eq!(
+            position(Some(place), (1400, 876), &[LAPTOP], &[]),
+            (1800, 200)
+        );
     }
 
     #[test]
     fn placed_on_the_left_keeps_its_right_edge_against_the_screen() {
         let place = rect(-1200, 100, 1200, 750);
-        assert_eq!(position(Some(place), (1400, 876), &[LAPTOP]), (-1400, 100));
+        assert_eq!(
+            position(Some(place), (1400, 876), &[LAPTOP], &[]),
+            (-1400, 100)
+        );
     }
 
     #[test]
     fn placed_above_keeps_its_bottom_edge_against_the_screen() {
         let place = rect(300, -750, 1200, 750);
-        assert_eq!(position(Some(place), (1400, 876), &[LAPTOP]), (300, -876));
+        assert_eq!(
+            position(Some(place), (1400, 876), &[LAPTOP], &[]),
+            (300, -876)
+        );
     }
 
     #[test]
     fn a_larger_screen_is_pushed_past_whatever_it_would_cover() {
         let monitor = rect(1800, 600, 1920, 1080);
         let place = rect(1800, -100, 1200, 700);
-        let (x, y) = position(Some(place), (1400, 876), &[LAPTOP, monitor]);
+        let (x, y) = position(Some(place), (1400, 876), &[LAPTOP, monitor], &[]);
         let shown = rect(x, y, 1400, 876);
         assert!(
-            !overlaps(shown, LAPTOP) && !overlaps(shown, monitor),
+            !shown.overlaps(&LAPTOP) && !shown.overlaps(&monitor),
             "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn a_screen_pushed_off_its_place_never_lands_on_a_device_chained_beyond_it() {
+        let monitor = rect(1800, 600, 1920, 1080);
+        let place = rect(1800, -100, 1200, 700);
+        let phone = rect(3720, 0, 400, 820);
+        let (x, y) = position(Some(place), (1400, 876), &[LAPTOP, monitor], &[phone]);
+        let shown = rect(x, y, 1400, 876);
+        assert!(
+            !shown.overlaps(&LAPTOP) && !shown.overlaps(&monitor) && !shown.overlaps(&phone),
+            "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn a_screen_that_fits_its_place_keeps_it_even_if_it_grows_over_a_chained_device() {
+        let place = rect(1800, 249, 1400, 876);
+        let phone = rect(3200, 300, 400, 800);
+        assert_eq!(
+            position(Some(place), (1500, 1000), &[LAPTOP], &[phone]),
+            (1800, 249)
         );
     }
 }

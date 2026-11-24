@@ -9,6 +9,7 @@ use std::time::Instant;
 use mars_link_pointer::Event;
 use mars_link_pointer::Pilot;
 use mars_link_pointer::Rect;
+use mars_link_pointer::Shown;
 use mars_link_pointer::Visited;
 use mars_link_pointer::Why;
 use mars_link_pointer::crossing::READER_SILENCE;
@@ -30,8 +31,28 @@ pub(crate) const INPUT_LAG_LIMIT: Duration = Duration::from_millis(300);
 pub(crate) const READER_BACKLOG: usize = 512;
 const BATCH_LIMIT: usize = 256;
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Targets {
+    pub(crate) places: Vec<(String, Rect)>,
+    pub(crate) shown: Vec<(String, Shown)>,
+}
+
+impl Targets {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
+
+    fn devices(&self) -> impl Iterator<Item = String> {
+        self.places
+            .iter()
+            .map(|(device, _)| device)
+            .chain(self.shown.iter().map(|(device, _)| device))
+            .cloned()
+    }
+}
+
 pub(crate) trait Capture: CaptureControl {
-    fn arm(&mut self, ready: Vec<(String, Rect)>);
+    fn arm(&mut self, targets: Targets);
     fn abandon(&mut self, why: &str);
 }
 
@@ -180,7 +201,7 @@ impl Stray {
 pub(crate) struct Driver<S, C> {
     pilot: Pilot<S, C>,
     sharing: Sharing,
-    wanted: Vec<(String, Rect)>,
+    wanted: Targets,
     armed: Option<u64>,
     armed_since: Option<Instant>,
     reader_heard: Instant,
@@ -189,6 +210,7 @@ pub(crate) struct Driver<S, C> {
     pause: Duration,
     last_tick: Instant,
     cap_guard: Option<StallGuard>,
+    hopping: bool,
 }
 
 impl<S: Sink, C: Capture> Driver<S, C> {
@@ -201,7 +223,7 @@ impl<S: Sink, C: Capture> Driver<S, C> {
         Driver {
             pilot,
             sharing,
-            wanted: Vec::new(),
+            wanted: Targets::default(),
             armed: None,
             armed_since: None,
             reader_heard: now,
@@ -210,6 +232,7 @@ impl<S: Sink, C: Capture> Driver<S, C> {
             pause: FIRST_REARM_PAUSE,
             last_tick: now,
             cap_guard,
+            hopping: false,
         }
     }
 
@@ -325,13 +348,22 @@ impl<S: Sink, C: Capture> Driver<S, C> {
             Visited::Arrived(device) => {
                 log::info!("the pointer went onto {device}");
                 self.stray.clear();
-                if let Some(guard) = &self.cap_guard {
+                if !self.hopping
+                    && let Some(guard) = &self.cap_guard
+                {
                     guard.feed();
                 }
+                self.hopping = false;
                 self.pilot.sink().keyboard(&device, true);
+            }
+            Visited::Left(device, Why::Hopped) => {
+                log::info!("the pointer left {device} for the next device in its chain");
+                self.hopping = true;
+                self.pilot.sink().keyboard(&device, false);
             }
             Visited::Left(device, why) => {
                 log::info!("the pointer came back from {device}: {why:?}");
+                self.hopping = false;
                 if let Some(guard) = &self.cap_guard {
                     guard.disarm();
                 }
@@ -349,8 +381,8 @@ impl<S: Sink, C: Capture> Driver<S, C> {
             "pointer sharing paused for {} s: {why}",
             self.pause.as_secs()
         );
-        self.pilot.capture().arm(Vec::new());
-        self.wanted.clear();
+        self.pilot.capture().arm(Targets::default());
+        self.wanted = Targets::default();
         self.armed = None;
         self.armed_since = None;
         self.retry_at = Some(now + self.pause);
@@ -362,25 +394,39 @@ impl<S: Sink, C: Capture> Driver<S, C> {
         if !waiting {
             self.retry_at = None;
         }
-        let mut ready: Vec<(String, Rect)> = if waiting {
-            Vec::new()
+        let targets = if waiting {
+            Targets::default()
         } else {
-            self.pilot
-                .crossing()
-                .ready()
-                .filter(|(device, _)| self.sharing.with(device))
-                .map(|(device, place)| (device.to_owned(), place))
-                .collect()
+            self.targets()
         };
-        ready.sort_by(|a, b| a.0.cmp(&b.0));
-        if ready != self.wanted {
-            self.pilot.capture().arm(ready.clone());
-            self.wanted = ready;
+        if targets != self.wanted {
+            self.pilot.capture().arm(targets.clone());
+            for visited in self.pilot.set_reachable(now, targets.devices()) {
+                self.visited(visited);
+            }
+            self.wanted = targets;
             if self.wanted.is_empty() {
                 self.armed = None;
                 self.armed_since = None;
             }
         }
+    }
+
+    fn targets(&self) -> Targets {
+        let crossing = self.pilot.crossing();
+        let mut places: Vec<(String, Rect)> = crossing
+            .ready()
+            .filter(|(device, _)| self.sharing.with(device))
+            .map(|(device, place)| (device.to_owned(), place))
+            .collect();
+        places.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut shown: Vec<(String, Shown)> = crossing
+            .shown()
+            .filter(|(device, _)| self.sharing.with(device))
+            .map(|(device, shown)| (device.to_owned(), shown))
+            .collect();
+        shown.sort_by(|a, b| a.0.cmp(&b.0));
+        Targets { places, shown }
     }
 }
 
