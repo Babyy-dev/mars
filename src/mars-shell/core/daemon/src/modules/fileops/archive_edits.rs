@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use rustix::fs::FileType;
 use serde_json::Value;
 
-use super::super::files::archive::path::{Inside, split};
-use super::super::files::archive::rebuild::Tool;
+use super::super::files::archive::names::overlap;
+use super::super::files::archive::path::{Inside, joined, parent_of, split};
 use super::super::files::commands::absolute;
 use super::super::files::mime::MimeDb;
 use super::super::files::naming;
@@ -47,34 +47,21 @@ impl Edit {
 }
 
 #[must_use]
-pub(super) fn joined(folder: &str, name: &str) -> String {
-    if folder.is_empty() {
-        name.to_string()
-    } else {
-        format!("{folder}/{name}")
-    }
+pub(super) fn joins(queued: &Request, request: &Request) -> bool {
+    queued.kind == JobKind::ArchiveEdit
+        && request.kind == JobKind::ArchiveEdit
+        && queued.into == request.into
+        && queued.on_clash == request.on_clash
+        && queued.window == request.window
+        && !conflict(&queued.edits, &request.edits)
 }
 
 #[must_use]
-pub(super) fn parent_of(inner: &str) -> &str {
-    inner.rsplit_once('/').map_or("", |(parent, _)| parent)
-}
-
-fn overlaps(one: &str, other: &str) -> bool {
-    let under = |inner: &str, top: &str| {
-        inner
-            .strip_prefix(top)
-            .is_some_and(|rest| rest.starts_with('/'))
-    };
-    one == other || under(one, other) || under(other, one)
-}
-
-#[must_use]
-pub(super) fn conflict(ours: &[Edit], theirs: &[Edit]) -> bool {
+fn conflict(ours: &[Edit], theirs: &[Edit]) -> bool {
     let theirs: Vec<String> = theirs.iter().flat_map(Edit::touched).collect();
     ours.iter()
         .flat_map(Edit::touched)
-        .any(|inner| theirs.iter().any(|other| overlaps(&inner, other)))
+        .any(|inner| theirs.iter().any(|other| overlap(&inner, other)))
 }
 
 fn read_only(path: &Path) -> CmdError {
@@ -213,18 +200,11 @@ pub(super) fn admitted(request: &Request) -> Result<Option<Lane>, CmdError> {
     if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
         return Err(not_there(archive));
     }
-    let name = archive
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mime = MimeDb::load();
-    if Tool::for_type(mime.canonical(mime.by_name(&name))).is_none() {
-        return Err(CmdError::new(
-            "read_only",
-            format!("{name} can't be changed: archives of this kind open read-only"),
-        ));
-    }
     if mounts::stallable_top(archive).is_some() {
+        let name = archive
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         return Err(CmdError::new(
             "read_only",
             format!("{name} is on a network or removable mount; copy it out to change it"),

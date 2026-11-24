@@ -4,6 +4,8 @@ pub(crate) mod commands;
 mod details;
 mod filter;
 mod folders;
+#[cfg(test)]
+mod folders_tests;
 pub(crate) mod helped;
 mod index;
 pub(crate) mod listing;
@@ -13,17 +15,26 @@ pub(crate) mod moving;
 pub(crate) mod naming;
 pub(crate) mod order;
 mod pages;
+#[cfg(test)]
+mod pages_tests;
 mod picks;
+#[cfg(test)]
+mod picks_tests;
 pub(crate) mod places;
 pub(crate) mod recent;
+#[cfg(test)]
+mod rename_tests;
 mod search;
 mod serving;
 mod sniff;
 pub(crate) mod special;
 pub(crate) mod thumbs;
 pub(crate) mod trash;
+#[cfg(test)]
+mod trash_places_tests;
 pub(crate) mod watching;
 
+use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -31,6 +42,7 @@ use std::time::Duration;
 use mars_core_proto::Kind;
 use serde_json::Value;
 
+use crate::hub::ClientId;
 use crate::mailbox::{CmdError, Reply};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::arrivals::ArrivalBoard;
@@ -38,6 +50,7 @@ use archive::unlocked::Unlocked;
 use commands::{TrashFailure, Untrashed};
 use folders::PlaceFacts;
 use listing::{Entry, Listing};
+use picks::{PickEnd, Request};
 use recent::{DeviceFinds, Found};
 use serving::Serving;
 use trash::Trashed;
@@ -98,7 +111,7 @@ enum Done {
     Changed {
         path: PathBuf,
         generation: u64,
-        entries: Vec<(String, Option<Entry>)>,
+        entries: Vec<(OsString, Option<Entry>)>,
         facts: PlaceFacts,
     },
     InArchive {
@@ -114,7 +127,7 @@ enum Done {
     Unpacked {
         path: PathBuf,
         reply: Reply,
-        result: Result<Value, CmdError>,
+        result: Result<archive::unpack::Copied, CmdError>,
     },
     Sidebar {
         topic: String,
@@ -136,6 +149,23 @@ enum Done {
         reply: Reply,
         done: Untrashed,
     },
+    PickStarted {
+        ticket: u64,
+        reply: Reply,
+        started: Result<(Request, PathBuf), CmdError>,
+    },
+    PickChecked {
+        end: PickEnd,
+        filter: Option<usize>,
+        paths: Result<Vec<PathBuf>, CmdError>,
+        reply: Reply,
+    },
+    Paged {
+        client: ClientId,
+        asked: u64,
+        result: Result<Value, CmdError>,
+    },
+    MemorySaved(io::Result<()>),
     Finished,
 }
 

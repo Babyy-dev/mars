@@ -6,14 +6,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::filter::PickFilter;
+use super::filter::{FilterName, PickFilter, RowFilter};
 use super::memory::{AppMemory, Memory};
 use super::mime::MimeDb;
 use super::naming;
 use crate::hub::{Follower, Hub};
 use crate::mailbox::{CmdError, Reply};
 use crate::util::file_chooser::{AskingApp, Choice, PICK, PickAnswer, PickArgs, PickMode};
-use crate::util::{desktop, xdg};
+use crate::util::{desktop, wire_path, xdg};
 
 const UI_TOPIC: &str = "ui.shown";
 const ACTIVE_WINDOW_TOPIC: &str = "hypr.active";
@@ -165,12 +165,12 @@ impl Request {
             .and_then(Path::parent)
             .map(Path::to_path_buf)
             .into_iter()
+            .chain(self.args.folder.clone())
             .chain(
                 memory
                     .app(&self.memory_key)
                     .and_then(|app| app.folder.clone()),
             )
-            .chain(self.args.folder.clone())
             .chain(fallback_folder(self.args.mode))
             .collect()
     }
@@ -199,7 +199,7 @@ impl Request {
             "app": {"name": args.app.name, "icon": args.app.icon},
             "filters": filters,
             "filter": args.filter,
-            "folder": folder.to_string_lossy(),
+            "folder": wire_path::wire_path(folder),
             "name": name,
             "width": remembered.and_then(|app| app.width),
             "height": remembered.and_then(|app| app.height),
@@ -229,12 +229,16 @@ impl Request {
 #[serde(default)]
 pub(super) struct PickEnd {
     pub id: String,
+    #[serde(default, with = "wire_path::many")]
     paths: Vec<PathBuf>,
     filter: Option<usize>,
+    #[serde(default, with = "wire_path::maybe")]
     folder: Option<PathBuf>,
+    name: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     choices: Option<Vec<(String, String)>>,
+    replace: bool,
 }
 
 pub(super) struct Ending {
@@ -261,8 +265,15 @@ pub(super) struct Picks {
     owner: &'static str,
     no_ui_for: Duration,
     open: Vec<Pick>,
+    starting: Vec<Starting>,
+    started: u64,
     ui: Option<Follower>,
     give_up_at: Option<Instant>,
+}
+
+struct Starting {
+    ticket: u64,
+    token: Option<String>,
 }
 
 impl Picks {
@@ -273,6 +284,8 @@ impl Picks {
             owner,
             no_ui_for,
             open: Vec::new(),
+            starting: Vec::new(),
+            started: 0,
             ui: None,
             give_up_at: None,
         }
@@ -280,7 +293,22 @@ impl Picks {
 
     #[must_use]
     pub(super) fn is_empty(&self) -> bool {
-        self.open.is_empty()
+        self.open.is_empty() && self.starting.is_empty()
+    }
+
+    pub(super) fn starting(&mut self, token: Option<String>) -> u64 {
+        self.started += 1;
+        self.starting.push(Starting {
+            ticket: self.started,
+            token,
+        });
+        self.started
+    }
+
+    pub(super) fn started(&mut self, ticket: u64) -> bool {
+        let before = self.starting.len();
+        self.starting.retain(|starting| starting.ticket != ticket);
+        self.starting.len() < before
     }
 
     #[must_use]
@@ -337,7 +365,18 @@ impl Picks {
     }
 
     #[must_use]
-    pub(super) fn filter(&self, prompt: &str, index: usize) -> Option<Arc<PickFilter>> {
+    pub(super) fn row_filter(&self, name: &FilterName) -> RowFilter {
+        match name {
+            FilterName::All => RowFilter::All,
+            FilterName::Folders => RowFilter::Folders,
+            FilterName::Pick { pick, index } => self
+                .filter(pick, *index)
+                .map_or(RowFilter::All, RowFilter::Pick),
+        }
+    }
+
+    #[must_use]
+    fn filter(&self, prompt: &str, index: usize) -> Option<Arc<PickFilter>> {
         let pick = self.open.iter().find(|pick| pick.prompt == prompt)?;
         pick.filters.get(index).map(Arc::clone)
     }
@@ -350,6 +389,8 @@ impl Picks {
     }
 
     pub(super) fn cancel_by_token(&mut self, token: &str) {
+        self.starting
+            .retain(|starting| starting.token.as_deref() != Some(token));
         let Some(at) = self
             .open
             .iter()
@@ -392,7 +433,9 @@ impl Picks {
                 names: pick.names.clone(),
             },
             chosen: end.paths.clone(),
+            name: end.name.clone(),
             filter,
+            replace: end.replace,
         })
     }
 
@@ -431,20 +474,28 @@ impl Picks {
     }
 }
 
-fn not_chosen(why: String) -> CmdError {
-    CmdError::bad_request(why)
-}
-
 pub(super) struct Asked {
     rules: Rules,
     chosen: Vec<PathBuf>,
+    name: Option<String>,
     pub filter: Option<usize>,
+    replace: bool,
 }
 
 impl Asked {
     pub(super) fn paths(&self, mime: &MimeDb) -> Result<Vec<PathBuf>, CmdError> {
-        self.rules.answered_paths(&self.chosen, self.filter, mime)
+        let chosen = Chosen {
+            paths: &self.chosen,
+            name: self.name.as_deref(),
+        };
+        self.rules
+            .answered_paths(chosen, self.filter, self.replace, mime)
     }
+}
+
+struct Chosen<'a> {
+    paths: &'a [PathBuf],
+    name: Option<&'a str>,
 }
 
 struct Rules {
@@ -457,15 +508,21 @@ struct Rules {
 impl Rules {
     fn answered_paths(
         &self,
-        chosen: &[PathBuf],
+        Chosen {
+            paths: chosen,
+            name,
+        }: Chosen<'_>,
         filter: Option<usize>,
+        replace: bool,
         mime: &MimeDb,
     ) -> Result<Vec<PathBuf>, CmdError> {
         if chosen.is_empty() || chosen.iter().any(|path| !path.is_absolute()) {
-            return Err(not_chosen("paths: absolute paths".into()));
+            return Err(CmdError::bad_request("paths: absolute paths".into()));
         }
         if chosen.len() > 1 && !(self.mode == PickMode::Open && self.multiple) {
-            return Err(not_chosen("only one path can be chosen here".into()));
+            return Err(CmdError::bad_request(
+                "only one path can be chosen here".into(),
+            ));
         }
         match self.mode {
             PickMode::Open => {
@@ -476,7 +533,7 @@ impl Rules {
             }
             PickMode::Folder => {
                 if !chosen[0].is_dir() {
-                    return Err(not_chosen(format!(
+                    return Err(CmdError::bad_request(format!(
                         "{} is not a folder",
                         chosen[0].display()
                     )));
@@ -484,23 +541,18 @@ impl Rules {
                 Ok(chosen.to_vec())
             }
             PickMode::Save => {
-                let folder = chosen[0].parent().unwrap_or(Path::new("/"));
-                let name = chosen[0]
-                    .file_name()
-                    .map(|name| name.to_string_lossy())
-                    .unwrap_or_default();
-                if let Some(problem) = naming::problem(&name) {
-                    return Err(not_chosen(format!(
-                        "the name has a problem: {}",
-                        problem.as_str()
-                    )));
-                }
-                writable_folder(folder)?;
-                Ok(chosen.to_vec())
+                let name = typed_name(name)?;
+                writable_folder(&chosen[0])?;
+                let paths = vec![chosen[0].join(name)];
+                check_overwrite(&paths, replace)?;
+                Ok(paths)
             }
             PickMode::SaveMany => {
                 writable_folder(&chosen[0])?;
-                Ok(self.names.iter().map(|name| chosen[0].join(name)).collect())
+                let paths: Vec<PathBuf> =
+                    self.names.iter().map(|name| chosen[0].join(name)).collect();
+                check_overwrite(&paths, replace)?;
+                Ok(paths)
             }
         }
     }
@@ -512,10 +564,16 @@ impl Rules {
         mime: &MimeDb,
     ) -> Result<(), CmdError> {
         let Ok(metadata) = path.metadata() else {
-            return Err(not_chosen(format!("{} doesn't exist", path.display())));
+            return Err(CmdError::bad_request(format!(
+                "{} doesn't exist",
+                path.display()
+            )));
         };
         if metadata.is_dir() {
-            return Err(not_chosen(format!("{} is a folder", path.display())));
+            return Err(CmdError::bad_request(format!(
+                "{} is a folder",
+                path.display()
+            )));
         }
         let name = path
             .file_name()
@@ -525,7 +583,7 @@ impl Rules {
             .and_then(|at| self.filters.get(at))
             .is_none_or(|filter| filter.takes(&name, mime.by_name(&name), mime));
         if !fits {
-            return Err(not_chosen(format!(
+            return Err(CmdError::bad_request(format!(
                 "{} doesn't match the filter",
                 path.display()
             )));
@@ -534,13 +592,50 @@ impl Rules {
     }
 }
 
+fn typed_name(name: Option<&str>) -> Result<&str, CmdError> {
+    let name = name.ok_or_else(|| CmdError::bad_request("name: the typed name".into()))?;
+    match naming::problem(name) {
+        Some(problem) => Err(CmdError::bad_request(format!(
+            "the name has a problem: {}",
+            problem.as_str()
+        ))),
+        None => Ok(name),
+    }
+}
+
+fn check_overwrite(paths: &[PathBuf], replace: bool) -> Result<(), CmdError> {
+    if let Some(folder) = paths.iter().find(|path| path.is_dir()) {
+        return Err(CmdError::bad_request(format!(
+            "{} is a folder",
+            folder.display()
+        )));
+    }
+    let clashes: Vec<String> = paths
+        .iter()
+        .filter(|path| path.symlink_metadata().is_ok())
+        .filter_map(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    if replace || clashes.is_empty() {
+        return Ok(());
+    }
+    Err(CmdError::new(
+        "exists",
+        format!(
+            "{} already exists and the answer didn't say replace",
+            clashes.join(", ")
+        ),
+    )
+    .with_detail(json!({"names": clashes})))
+}
+
 fn writable_folder(folder: &Path) -> Result<(), CmdError> {
     let usable =
         folder.is_dir() && rustix::fs::access(folder, rustix::fs::Access::WRITE_OK).is_ok();
     if usable {
         Ok(())
     } else {
-        Err(not_chosen(format!(
+        Err(CmdError::bad_request(format!(
             "{} can't be written to",
             folder.display()
         )))

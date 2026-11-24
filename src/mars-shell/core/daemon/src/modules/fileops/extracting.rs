@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -8,9 +9,9 @@ use serde_json::json;
 use tokio::runtime::Handle;
 
 use super::super::files::archive::Inside;
-use super::super::files::archive::path::{split, split_from_wire};
-use super::super::files::archive::unlocked::Identity;
-use super::super::files::archive::unpack::MOST_UNPACKED_PER_ARCHIVE_BYTE;
+use super::super::files::archive::note::ArchiveNote;
+use super::super::files::archive::path::{parent_of, split, split_from_wire};
+use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::mime::MimeDb;
 use super::clash_list::{Answers, Clash};
 use super::job::{Halt, ItemError, Phase, Request};
@@ -22,22 +23,25 @@ use super::progress::Totals;
 use super::tree_copy::{Copier, Landed};
 use super::tree_move;
 use super::undo::Undoable;
-use super::walking::Folder;
+use super::walking::{Folder, MADE_FOLDER};
 use super::work::Work;
 use crate::mailbox::CmdError;
-use crate::util::helper::{Call, Helper, HelperError, Reply, wire_path};
+use crate::util::fingerprint::Fingerprint;
+use crate::util::helper::{Call, Helper, HelperError, Reply};
+use crate::util::wire_path::wire_path;
 
 const EXITS_WITH_THE_CALL: Duration = Duration::ZERO;
 const LOOK_AT_CANCEL_EVERY: Duration = Duration::from_millis(250);
 const SPLIT_LIMIT: Duration = Duration::from_secs(2);
 const STAGING_MODE: u32 = 0o700;
+const USUAL_UMASK: u32 = 0o022;
 const TAR_SUFFIX: &str = ".tar";
 
 struct Picked {
     archive: PathBuf,
     inner: Vec<String>,
     strip: String,
-    identity: Option<Identity>,
+    identity: Fingerprint,
 }
 
 impl Picked {
@@ -53,11 +57,11 @@ impl Picked {
     }
 
     fn bytes(&self) -> u64 {
-        self.identity.as_ref().map_or(0, Identity::size)
+        self.identity.size()
     }
 }
 
-type Split = Option<(Inside, Option<Identity>)>;
+type Split = Option<(Inside, Option<Fingerprint>)>;
 
 fn split_here(sources: &[PathBuf]) -> Vec<Split> {
     let mime = MimeDb::load();
@@ -65,7 +69,7 @@ fn split_here(sources: &[PathBuf]) -> Vec<Split> {
         .iter()
         .map(|source| {
             let inside = split(source, &mime)?;
-            let identity = Identity::of_file(&inside.archive).ok();
+            let identity = Fingerprint::read_through_links(&inside.archive).ok();
             Some((inside, identity))
         })
         .collect()
@@ -116,11 +120,11 @@ fn picked(work: &Work) -> Option<Picked> {
             work.problem(source, "gone", "It isn't in the archive any more".into());
             continue;
         };
-        let strip = inside
-            .inner
-            .rsplit_once('/')
-            .map_or("", |(parent, _)| parent)
-            .to_string();
+        let Some(identity) = identity else {
+            work.problem(source, "unreadable", "The archive can't be read".into());
+            continue;
+        };
+        let strip = parent_of(&inside.inner).to_string();
         match &mut found {
             None => {
                 found = Some(Picked {
@@ -210,6 +214,7 @@ pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
         return Ok(());
     };
     let mut copier = Copier::new(work, MountKind::of(&into_path));
+    copier.list_contents_where_no_trash(&into_path);
     let staging = copier.placer.temp_name(&archive_name);
     work.journal_temp_folder(&into_path);
     if let Err(error) = rustix::fs::mkdirat(&into, &staging, Mode::from_raw_mode(STAGING_MODE)) {
@@ -238,16 +243,14 @@ fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> 
         work.problem(&picked.archive, "failed", "No helper can run here".into());
         return Ok(false);
     };
-    let mut password = picked
-        .identity
-        .and_then(|identity| work.unlocked.password_of(identity));
+    let mut password = work.unlocked.password_of(picked.identity);
     loop {
         let args = json!({
             "archive": wire_path(&picked.archive),
             "into": wire_path(staging),
             "picks": picked.picks(),
             "strip": picked.strip,
-            "limit": picked.bytes().saturating_mul(MOST_UNPACKED_PER_ARCHIVE_BYTE),
+            "limit": bomb_limit(picked.bytes()),
             "password": password,
         });
         let called = runtime.block_on(async {
@@ -282,16 +285,6 @@ enum Followed {
     Locked,
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::cast_precision_loss,
-    reason = "a fraction of the archive's size, between 0 and 1"
-)]
-fn read_bytes(fraction: f64, archive_bytes: u64) -> u64 {
-    (fraction.clamp(0.0, 1.0) * archive_bytes as f64) as u64
-}
-
 fn followed(
     work: &Work,
     runtime: &Handle,
@@ -318,7 +311,7 @@ fn followed(
                 return Ok(Followed::Locked);
             }
             Ok(Reply::Note(note)) => {
-                let bytes = read_bytes(note["fraction"].as_f64().unwrap_or(0.0), archive_bytes);
+                let bytes = ArchiveNote::read(note).share_of(archive_bytes);
                 work.progress.settle(Totals { items: 0, bytes });
             }
             Ok(Reply::Done(done)) => {
@@ -367,22 +360,22 @@ fn placed_out(
     let names = staging.names()?;
     let one_folder = names.len() == 1 && staging.child(&names[0]).is_ok();
     if picked.is_whole() && !one_folder {
+        rustix::fs::fchmod(&staging, usual_folder_mode())?;
         return wrapped(copier, into, staging_name, &stem_of(archive_name));
     }
     let mut clashes = Vec::new();
     for name in &names {
         clashes.extend(plan::clashes_on_return(work, &staging, name, into, name)?);
     }
-    copier.answers = match work.request.on_clash {
+    copier.answers = Cow::Owned(match work.request.on_clash {
         None if !clashes.is_empty() => {
             work.answer_shown(&clashes, &in_the_archive(&clashes, &staging, picked))?
         }
-        answer => Answers::all(answer),
-    };
-    let answer = copier.answers.default;
+        answer => Answers::all(&clashes, answer),
+    });
     for name in &names {
         work.checkpoint()?;
-        tree_move::move_item(copier, &staging, name, into, answer)?;
+        tree_move::move_item(copier, &staging, name, into)?;
     }
     work.progress.settle(Totals {
         items: picked.inner.len() as u64,
@@ -429,6 +422,19 @@ fn wrapped(
     }
 }
 
+fn usual_folder_mode() -> Mode {
+    let umask = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("Umask:"))
+                .and_then(|mask| u32::from_str_radix(mask.trim(), 8).ok())
+        })
+        .unwrap_or(USUAL_UMASK);
+    Mode::from_raw_mode(MADE_FOLDER & !umask)
+}
+
 fn stem_of(archive_name: &OsStr) -> OsString {
     let name = archive_name.to_string_lossy();
     let without_last = name
@@ -444,11 +450,18 @@ fn stem_of(archive_name: &OsStr) -> OsString {
 }
 
 fn keep_undoable(copier: &mut Copier<'_>, archive: &Path) {
-    for Landed { now_at, print, .. } in std::mem::take(&mut copier.landed) {
+    for Landed {
+        now_at,
+        print,
+        contents,
+        ..
+    } in std::mem::take(&mut copier.landed)
+    {
         copier.work.undoable(Undoable::Placed {
             now_at,
             came_from: archive.to_path_buf(),
             print,
+            contents,
         });
     }
 }

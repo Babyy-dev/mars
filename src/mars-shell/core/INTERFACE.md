@@ -195,11 +195,30 @@ are marked where they are in the text.
   and `route`. `link.devices` takes `screen` and `face` from `paired` when the device has no
   `devices` row.
 
+### Changes after building (2026-11-24, explorer core audit)
+
+- 3.1q: held `explorer.show` requests no longer expire after 5 s; they wait while the window
+  process runs. `explorer.ready {windows}` must be `files-PID-`. FileManager1 is asked for
+  without `DoNotQueue` and `owned` follows the name; a dev core with `--allow explorer` keeps
+  the dev name.
+
+### Changes after building (2026-11-24, explorer clipboard)
+
+- 3.1q: `explorer.leaving` carries `offer?` (the window process's files offer, with its `mark`)
+  and core sends it on as `ui.keep_files` on the `ui` channel, so a copy outlives the explorer
+  process; a hand-over overtaken by a newer one is not sent. `explorer.pasting {job, types}`
+  comes as a paste of a cut starts its move; core sends `ui.drop_files {types}` when that move
+  ends `done` without problems, so a kept cut is not offered after its files moved, even when
+  the pasting process died mid-move.
+
 ### Changes after building (2026-11-23, explorer)
 
 - 3.1q: the window process says `explorer.ready` once it follows the events channel (core can't
   see a client's subscriptions), and `explorer.leaving` as it exits, so a request in between
   starts a new process instead of reaching one that is going away.
+- 3.1q/3.1s (2026-11-24): `explorer.ready {windows}` names the prefix of this process's window
+  tokens (unique per process). When the process leaves or ends, core sends
+  `fileops.windows_gone {prefix}`: a job tagged with such a window no longer asks anyone.
 
 ### Changes after building (2026-11-22, files)
 
@@ -259,6 +278,15 @@ are marked where they are in the text.
   mars-link answers false (no Bluetooth route running, or no bond claimed), `failed` on a call
   error. Acting; the topic follows mars-link's `PointersChanged`.
 
+### Changes after building (2026-11-24, chained devices)
+
+- 3.1h: a device can sit against another device (phone | tablet | laptop). Each `arrangement`
+  device's `beside` is now `{kind: "screen"|"device", id}`, what its place hangs on (a parent
+  that is away is skipped). `arrangement.place` with a device's id lands against a lit screen or
+  another device, never against one hanging from the dropped device. A device reached through
+  one whose `pointer` is off has `pointer_able` false and that in `pointer_note`. arrangement.toml
+  gains `beside_device = "KEY"` beside the old `beside = "SCREEN-ID"`.
+
 ### Changes after building (2026-11-20, installing the app from the laptop)
 
 - 3.1j: `link.pair` answers at once and the code's `rows` are redrawn when the service sends a
@@ -314,6 +342,31 @@ are marked where they are in the text.
   Emptying is `fileops.purge {all: true}` or `{trash}` with its own job kind `empty`. New
   problem codes `changed` and `no_original`. Restore clashes use the one `clashes` ask; restore,
   purge and empty jobs have no undo (`undo: null`).
+
+### Changes after the trash audit (2026-11-24, trash places)
+
+- 3.1l, 3.1n, 3.1s: one classifier says where things go and which trashes exist. A place
+  with no Trash (FUSE, network, gvfs, virtual) is the new code `no_trash_here`; a trash
+  already left on a FUSE or network mount is still listed, restored and emptied. Every other
+  refusal stays `no_trash`: inside a Trash ("it is already in the Trash"), holding the
+  Trash, a read-only drive, no mounted drive. Only `no_trash_here` may lead the ui to offer
+  deleting forever.
+- 3.1l: a `files.trash` refusal carries `detail.refused` (indices into `paths`). 3.1s: job
+  rows carry `forever` (a single-use token, only for the job's own window, that deletes for
+  good what couldn't go to the Trash, each item only while it is the same one) and
+  `trashless` (how many items it holds); an undo's leftovers moved from `undo` to `forever`.
+  A check that doesn't answer in 2 s holds its FUSE/network mount: later checks touching it
+  answer `unavailable` at once until it returns. An empty goes trash by trash (home, drives, then
+  leftover trashes) and skips a leftover trash whose drive doesn't answer in 2 s with an
+  `unavailable` problem.
+
+### Changes after the merge review (2026-11-24, fileops retry and sweep)
+
+- 3.1s: `fileops.retry`/`continue` keep the row until the check answers (an error leaves it
+  as it was) and refuse a second press or a `dismiss` meanwhile; a retry first removes what
+  an earlier run of the job left. An `interrupted` row can carry `kept_both` (a file set aside
+  mid-move or mid-replace whose name was taken since) or `cut_off` on a cut name.
+  `new_folder`/`new_file` on a place that hasn't answered yet are `unavailable` at once.
 
 Names used below: **core** = the Rust daemon `mars-core`; **ui** = the bar and panels process;
 **locker** = the ext-session-lock process; **ctl** = `mars-core-ctl`, a small command line client.
@@ -452,8 +505,17 @@ Where I changed your leaning:
 - One JSON object per line, UTF-8, `\n` ends a message. Every message has `"t"`.
 - Integers above 2^53 travel as strings (QML numbers are doubles). All ids are strings.
 - Times: wall clock as `ts` = integer ms since the epoch; durations as float seconds.
-- Paths are absolute strings. Core never hands out a path that is not valid UTF-8 (it copies such a
-  file into a cache name first).
+- Paths are strings in one encoding (`util/wire_path.rs`). The modules that carry file paths
+  use it everywhere (commands, replies, rows, topic segments, helper calls, journal): `files`
+  (picker and portal answers included), `fileops`, `trash` and `explorer` (FileManager1). Other
+  modules' paths (settings, theme, camera, ...) are plain UTF-8 text. A path that is valid UTF-8 is itself; any other is a
+  NUL (`\u0000`, which no path holds) then its bytes, `%` and each byte of a broken UTF-8
+  sequence written `%XX` (`/a/caf\xe9 %.txt` → `"\u0000/a/caf%E9 %25.txt"`). Core accepts any
+  `%XX` after the NUL. The ui passes paths and ids back as they came and shows `name` (U+FFFD
+  where a byte isn't UTF-8); it never builds a path from a shown name or joins a typed name to
+  a path (a save answer sends the folder and the name apart). `Shell.parentPath`/`pathWithin`/
+  `shownPath` (ui) read the same encoding byte for byte; `shownPath` puts one U+FFFD per
+  maximal invalid run, exactly as core's `to_string_lossy` does for `name`.
 - Roles: `ui` (one at a time; a new one replaces the old: `bye why=replaced`), `locker` (one),
   `ctl` (any number: ctl, scripts, tests). Only `ui` may answer prompts. Only `ui` gets `ui.*` events.
 
@@ -532,6 +594,8 @@ subscriber leaves.
   observe mode), `unavailable` (backend not running: iwd, BlueZ, PipeWire), `timeout`, `canceled`,
   `failed` (the backend said no; `msg` is today's user-facing text), `internal`.
   **As built (camera):** `exists` (a name that is taken: `camera.save` with a built-in's name).
+  **As built (files):** `exists` (a path that is taken: a pick's save answer without `replace`,
+  `files.rename`, undo).
   **As built (arrangement):** `unknown_thing` (no connected screen has that id),
   `last_screen` (the change would leave no screen lit), `trying` (a risky change while another
   waits to be kept).
@@ -856,7 +920,8 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   upscale: b, render_scale: n, overlay: b}, upscaler_installed: b, overlay_installed: b}`.
   `game` is the window's title while `on`. Each of `holds_notifications`, `mutes_clicks` and
   `performance` is `on` and its switch (`performance` is `performance_on_battery`'s).
-  `upscaler_installed` / `overlay_installed`: `gamescope` / `mangohud` is on PATH. Defaults: the
+  `upscaler_installed`: GE-Proton's package is installed (`/usr/share/steam/compatibilitytools.d/
+  proton-ge-custom`); `overlay_installed`: `mangohud` is on PATH. Defaults: the
   first three switches on, the rest off, `render_scale` 0.67.
 - Command `gamemode.set {hold_notifications?, mute_clicks?, keep_awake?, performance_on_battery?,
   upscale?, overlay?: b, render_scale?: 0.5 | 0.67 | 0.77}` → `{}` once settings.toml has them
@@ -879,10 +944,12 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
 - `upscale`, `render_scale` and `overlay` are read by the `mars-game` script, which a game's
   Steam launch options run (`mars-game %command%`); core only keeps them.
 - **As built (2026-11-19, launch options):** the state also has `steam`: `null` when there is no
-  `$XDG_DATA_HOME/Steam`, else `{games: n, with_mars_game: n, busy: b}`. `games`: installed apps
+  `$XDG_DATA_HOME/Steam`, else `{games: n, with_mars_game: n, ge_by_default: b?, busy: b}`. `games`: installed apps
   the launcher counts as games (not Proton, the runtimes, the redistributables); `with_mars_game`:
   those whose `LaunchOptions` have the word `mars-game` in every account's localconfig.vdf (no
-  entry, or no file at all, counts as without); `busy`: a `gamemode.launch_options` is running.
+  entry, or no file at all, counts as without); `ge_by_default`: GE-Proton is Steam's default
+  Proton in `config/config.vdf` (`null` without GE-Proton or that file); `busy`: a
+  `gamemode.launch_options` is running.
   Counted at start and on `gamemode.recount {}` → `{}` (not acting; the Settings page sends it
   when it opens).
   Command `gamemode.launch_options {on: b}` → `{games: n, changed: n}` (`changed`: files
@@ -893,7 +960,9 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   `mars-game` stay; else `mars-game ` goes before the first `%command%`; empty options become
   `mars-game %command%`; other options follow it (`mars-game %command% OLD`); a game with no
   block gets one. Off: `mars-game %command%` becomes `%command%`, and options that are then
-  only `%command%` become empty. Each file is backed up once to `localconfig.vdf.mars-backup`
+  only `%command%` become empty. With GE-Proton installed, on also makes it Steam's default
+  Proton and moves games set to a hand-installed `GE-Proton*` onto it; off removes that default
+  (gamemode/CONTEXT.md). Each file is backed up once beside it (`*.vdf.mars-backup`)
   and replaced atomically. gamemode/CONTEXT.md has the why.
 
 ### 3.1f `fonts` (2026-11-19)
@@ -1071,27 +1140,29 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   height_mm: n?, corners: [n, n, n, n]?, cutouts: [{x, y, w, h}], folds: [{x, y, w, h, line:
   "vertical"|"horizontal", state: "flat"|"half_opened"}]}}`: `id` is the device key (as
   `link`'s ids); `link` how the link itself runs now (the UI names it with `Format.linkName`); `width, height` its
-  physical size at the px per mm of the screen it sits beside (else its own logical size), as
-  it is turned now; `x, y` in the things' space (may be negative); `beside` the id of the lit
-  screen it touches; `pointer` the "Share pointer and keyboard" switch (default on).
+  physical size at the px per mm of the screen at the root of its chain (else its own logical
+  size), as it is turned now; `x, y` in the things' space (may be negative); `beside`
+  `{kind: "screen"|"device", id}`, the lit screen or the placed device its place hangs on; `pointer` the "Share pointer and keyboard" switch (default on).
   `screen.width, height` are the device's logical size as it is held now (turned: swapped) and
   `rotation` how it is turned; everything in `shape` is in that same turned frame, so a drawing
   takes the record's aspect and needs no turning of its own. In `shape`, mm are null when unknown; corners (top-left, top-right, bottom-right, bottom-left)
   are fractions of the shorter side, null when unknown; cutouts and folds are fractions of
   the width and height. A device
-  always touches a lit screen with at least a fifth of the shorter edge shared and never
-  overlaps a screen or another device; screens never move for it. It keeps its place (screen,
-  side, offset along it) when screens move or it turns; when that would overlap it sits at the
-  nearest free spot meanwhile. A new device goes right of the rightmost free edge, bottoms
-  level.
+  always touches a lit screen or another device with at least a fifth of the shorter edge
+  shared and never overlaps a screen or another device; screens never move for it. It keeps its
+  place (screen or device, side, offset along it) when what it hangs on moves or it turns; when
+  that would overlap it sits at the nearest free spot meanwhile. A new device goes right of the
+  rightmost thing in the main screen's row with nothing on its right, bottoms level.
   - `arrangement.place {id, x, y}` with a device's id: where it was dropped; it lands at the
-    nearest spot beside a lit screen that is free of screens and devices. Not tried.
+    nearest spot beside a lit screen or another device that is free of screens and devices;
+    the devices hanging from it are left out and move with it. Not tried.
   - `arrangement.device {id, pointer: b}`. `unknown_thing` when the id is no shown device.
   - `arrangement.display {id, on: b}`: the device becomes (or stops being) an extra screen,
     by mars-link. `unknown_thing` when the id is no shown device; mars-link's refusal comes back
     as `failed` with its words. Not remembered. While `display.state` is not "off", mars-link
     ignores `pointer` for that device.
-  - Saved in arrangement.toml as `[devices."KEY"] {name, beside, side, along, pointer}`, for
+  - Saved in arrangement.toml as `[devices."KEY"] {name, beside | beside_device, side, along,
+    pointer}`, for
     every set of screens. Core sends mars-link `PlacePointers` with every shown device whose
     `pointer` is on, after each change and to each new owner of `org.mars.Link`; a dev core
     never does.
@@ -1274,7 +1345,8 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 - `textual`: the type is `text/*` or inherits from one (logs, configs, scripts, JSON, XML,
   CSV, source, any unknown `text/*`), and isn't an image, video, audio or PDF type. Said by
   name only; `files.details` checks the contents.
-- Names that aren't valid UTF-8 are not listed; the place counts them (`skipped`).
+- Names that aren't valid UTF-8 are listed: `name` is the shown name (U+FFFD for each broken
+  byte), `id` and `path` carry the exact bytes, and `image` is false (Qt opens files by text path).
 - `where` only in recents and search rows: the parent folder, `~` for home.
 
 **Topics**
@@ -1296,17 +1368,20 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   watched while it is followed (a mount folder that doesn't exist yet is waited for through its
   nearest existing parent, as is a followed folder that is deleted or not made yet).
 - State family `files.place/PATH`: `{path, name, crumbs: [{name, path}], exists, readable,
-  writable, trash: "home"|"drive"|"none", free: int|null, total: int|null, view: "list"|"grid"|"columns", loading, count,
-  skipped, truncated: bool, error: null|"missing"|"denied"|"failed", archive}`. `crumbs` start at `~`
+  writable, trash: "home"|"drive"|"none", free: int|null, total: int|null, live: bool, view: "list"|"grid"|"columns", loading, count,
+  truncated: bool, error: null|"missing"|"denied"|"failed", archive}`. `crumbs` start at `~`
   for paths under home, else `/`. `view` is the remembered one (default list). `trash` says
   where a trashed file would go (files/CONTEXT.md). `free` and `total` are the bytes available
   to the user and the size of the file system holding PATH (`statvfs`), null when it can't be
   read; measured with each read of the folder and each coalesced change, never on a timer.
+  `live` is false when the folder couldn't be watched for another reason than not existing
+  (the inotify watch limit used up, no permission): its rows stay as first read.
 - Archives browse as folders: PATH may continue below an archive file (`/a/b.zip/dir`; the
   archive is the first regular file on the path whose type is a multi-file archive). Then
   `archive` is `{path, format: string|null, writable: bool, loading: bool, fraction:
   float|null, encrypted: bool, skipped: int, error: null|"unreadable"|"encrypted"|"missing"}`
-  (null outside archives; `archive.writable` true for zip, 7z and tar.* once read), `writable`
+  (null outside archives; `archive.writable` true once read for zip, 7z and tar, plain or
+  with gzip, bzip2, xz, zstd, lz4, lzip, lzma or compress), `writable`
   false, `trash` `none`, `free`/`total` null. Rows inside
   have the same shape (`link` true for symlink entries, `thumb` null). The index is read in a
   helper process when the first folder inside the archive is followed and dropped with the
@@ -1314,17 +1389,20 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   the rows read so far are already listed (they grow as the read goes on; a folder not met
   yet has no rows until it is, and is `missing` only once the read is done).
 - `files.unpack {path}` → `{path}`: copies one entry of an archive to a read-only file under
-  `$XDG_RUNTIME_DIR/mars/files/archives/` (a dev or test core: its `--dir`), for opening in
+  `$XDG_RUNTIME_DIR/mars/files/archives/` (entries over 64 MiB, of unknown size, or that
+  unpack past 64 MiB: `$XDG_CACHE_HOME/mars/files/archives/`; a dev or test core: its `--dir`), for opening in
   an app, previews and Quick Look. An encrypted entry waits on a `files.archive_password` prompt
   and answers once it opens (`encrypted` when the prompt is canceled or the archive closes);
   `bomb` when it unpacks to over 1000x the archive. Encrypted 7z needs the `7z` tool.
   `{path, preview: true}` (previews) refuses an entry past 64 MB with `too_big`, the same
   bound as `image` (not kept across a password prompt). A refused or failed unpack leaves no
-  partial file.
+  partial file, and the path answered is always a whole file. A path whose inner part has an
+  empty, `.` or `..` part is `not_found`.
 - List family `files.folder/ORDER/HIDDEN/FILTER/PATH`: the folder's rows, sorted. One
   snapshot, then list diffs from inotify (`dir_changes()` plus `ATTRIB`), coalesced for
   150 ms. Listing runs in `spawn_blocking`; folders past 2,000 entries publish the first sorted
-  snapshot when the read is done, with `loading` true in `files.place` until then. At most
+  snapshot when the read is done, with `loading` true in `files.place` until then. One read
+  runs per folder at a time: changes during it wait and are read when it lands. At most
   100,000 rows (`truncated`). A watch exists per PATH while any of the two families on it is
   followed, so the columns view watches each visible column and nothing else. Folders on
   `fuse.*`, gvfs and network mounts are read by a helper process instead and get no watch
@@ -1345,7 +1423,8 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   `/org/freedesktop/Tracker3/Endpoint`, `Query` with an fts match on the file name, results
   through the fd the call takes) already has an owner on the bus, the rows come from the index,
   limited to PATH (core never starts the indexer). Otherwise (devices, network shares, hidden
-  folders, no index) the walk: PATH's tree breadth first, no
+  folders, no index) the walk: PATH's tree breadth first, on PATH's mount only (no folder
+  another file system is mounted on: drives, network shares, `/proc`), no
   symlinked folders followed, no hidden folders unless hidden files are shown, stopping at
   20,000 entries read or 2 s; rows join as list diffs while it walks, and a last `{id: "",
   capped: true}` row says the walk stopped early. The walk stops when the topic is dropped.
@@ -1367,18 +1446,24 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   from index 0 and 3 of each given choice unless the answer carries `choices`. `save_many`'s
   `paths` are the chosen folder joined with each of `names`; an empty `names` or a name with
   a `problem` (`/`, NUL, `.`, `..`, too long) is `bad_request` before any prompt. The first folder shown: `file`'s
-  folder, the app's remembered folder, `folder`, Downloads (open) / Documents (save), Home.
+  folder, `folder`, the app's remembered folder, Downloads (open) / Documents (save), Home.
   When no ui is there (`ui.shown`'s ui flag false) for 10 s, every waiting pick answers
   `unavailable`.
 - `files.pick_cancel {pick}` → `{}`: ends the pick that named that token, which answers
   `canceled` (the portal's Request.Close). Unknown token: `{}` (it already ended).
 - `files.check_name {folder, name, original?}` → `{exists, is_folder, problem:
   null|"empty"|"slash"|"dot"|"too_long", extension: null|{was, now}}`. `extension` is set when
-  `name`'s extension differs from `original`'s ("" for none); the ui words it.
-- `files.resolve {text}` (the path box: `~/…` or `/…`) → `{folder: path|null, rest, target:
+  `name`'s extension differs from `original`'s ("" for none); the ui words it. `exists` is
+lstat (a dangling link exists); `is_folder` follows a link.
+- `files.resolve {text, under?}` (the path box: `~/…` or `/…`) → `{folder: path|null, rest, target:
   path|null, folders: [{name, path}]}`: the deepest existing folder, the unmatched rest, an
   exact case-insensitive match for the whole text, and up to 6 folders in `folder` starting
-  with `rest` (case-insensitive, hidden ones only when `rest` starts with a dot).
+  with `rest` (case-insensitive, hidden ones only when `rest` starts with a dot). `text` is
+  what the user typed or sees: a part holding U+FFFD stands for the one entry shown that way (a
+  name that isn't UTF-8). A shown or case-insensitive name two entries share picks neither: the
+  answer stops at the folder holding them (`target` null) and suggests both. `under` (an exact
+  path, e.g. a picked suggestion) makes `text` relative to it, so a pick is never re-read from
+  its shown form.
 - `files.details {path}` → `{kind_text, mime, kind, textual: bool, size, modified, items:
   int|null, items_more: bool, width?, height?, animated?}`. `kind_text` is the `<comment>` of
   `/usr/share/mime/TYPE/SUB.xml` (no `xml:lang`). `items` counts a folder's entries up to
@@ -1392,19 +1477,31 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   else and for contents that aren't text.
 - `files.page {path}` → `{picture}`: a PNG of a PDF's first page, longest side 1024 px, made by
   `pdftoppm` (10 s limit) into `$XDG_CACHE_HOME/mars/files/pages/MD5(uri).png` and reused while
-  newer than the PDF; pages unused for 30 days are removed when another is made. `bad_request`
+  newer than the PDF. A newer `files.page` from the same client ends an earlier one still
+  being made (`canceled`, its `pdftoppm` killed). At most once an hour, when a page is asked,
+  pages made over 30 days ago go and the folder keeps only its newest 256 MiB. `bad_request`
   for anything but a PDF.
 - `files.mkdir {folder}` *acts* → `{path, name}`: "New folder", else "New folder 2", 3…
   (`mkdir` fails on an existing name; the next number is tried).
 - `files.rename {path, name}` *acts* → `{path}`. `renameat2(RENAME_NOREPLACE)`; `exists`
-  when the name is taken; `bad_request` for a `problem` as above; a file system without
-  NOREPLACE (some FUSE mounts) answers `failed` "This place can't rename without risking
-  another file" rather than racing a check.
+  when the name is taken by another entry. The entry's own name answers `{path}` (`failed`
+  if it is gone); a case-only change on a case-insensitive file system (vfat, exfat,
+  casefold) goes through a hidden `.mars-rename-N` sibling and answers `{path}` (`failed`
+  naming that hidden path if the entry can't be put back after a refused second step).
+  `bad_request` for a `problem` as above; a file system without NOREPLACE (some FUSE mounts)
+  answers `failed` "This place can't rename without risking another file" rather than racing
+  a check.
 - `files.rename`, `files.trash` and `files.delete` act on the entry a path names: a trailing
   `/` is dropped (a symlink is never followed), and a path ending in `..` or `/` alone is
   `bad_request`.
-- `files.trash {paths}` *acts* → `{undo, count}`; `no_trash` (msg says which file and why)
-  before anything moves when one path has no usable trash or holds the Trash itself. On a failure part-way: `failed`
+- `files.trash {paths}` *acts* → `{undo, count}`. Before anything moves, any refused path
+  refuses the call, with `detail.refused` (indices into `paths` of every refused one) and a
+  msg naming one file and why: `no_trash_here` when every refused path is on a place with no
+  Trash (FUSE, network, gvfs, virtual, or a drive whose Trash this user isn't allowed to
+  make, e.g. a root-owned top; the picker sends those to `fileops.trash` with its
+  window and offers the ended row's `forever` token), else
+  `no_trash` (inside a Trash, "it is already in the Trash"; holds the Trash; read-only
+  drive; no mounted drive; the trash folder can't be made). On a failure part-way: `failed`
   with `detail.undo` for the ones already moved.
 - `files.untrash {undo}` *acts* → `{paths}`; every item is tried, each restored only if its
   old path is free. The first problem is the error (`exists` naming a taken path, `failed`,
@@ -1420,11 +1517,15 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
 **Prompt rows** (2.9): kind `files.pick`, fields: `mode, app: {name, icon}, title, accept,
 multiple, filters: [{name}], filter, folder, name, names, order, hidden, width, height`.
 `order` and `hidden` are the remembered choices, so the ui can name its first `files.folder`
-topic. Answered with `prompt.answer {id, paths, filter?, choices?, folder, width, height}`
-(`paths` absolute; save: one path, folder + name; folder modes: the folder) or `prompt.cancel
-{id, folder?, width?, height?}`. Core checks an answer before ending the pick: open paths
-exist and match; a save name has no `problem` and its folder is writable; otherwise
-`bad_request` and the row stays. One pick shows at a time; later ones wait in the list.
+topic. Answered with `prompt.answer {id, paths, filter?, choices?, folder, width, height,
+replace?, name?}` (`paths` absolute; save: the folder, with `name` the typed name as plain
+text, never %-decoded, that core joins to it; folder modes: the folder) or
+`prompt.cancel {id, folder?, width?, height?}`. Core checks an answer before ending the pick:
+open paths exist and match; a save name has no `problem` and its folder is writable;
+otherwise `bad_request` and the row stays. A save path that already exists (save: the path;
+save_many: each joined `folder/name`) needs `replace: true` (the ui sets it only after the user
+said Replace), else `exists` with `detail.names` (the taken names, in `names` order) and the row
+stays; a save path that is a folder, or a link to one, is `bad_request` either way. One pick shows at a time; later ones wait in the list.
 
 **Events**: none.
 
@@ -1485,7 +1586,7 @@ comes from.
 
 ### 3.1n `trash` (2026-11-23)
 
-The Trash view: every trash the user has (home, and each connected drive's), as file rows.
+The Trash view: every trash the user has (home, and each connected drive's, including one left on a FUSE or network mount, which takes nothing new), as file rows.
 Read only; restore, empty and delete forever are `fileops` jobs (`fileops.restore`,
 `fileops.purge`, 3.1s). Nothing runs while no `trash.*` topic is followed. trash/CONTEXT.md has the
 facts behind it.
@@ -1499,18 +1600,20 @@ facts behind it.
   {id: path, path: "<trash>/files/NAME", name: original name, original: path|null,
    original_folder: "~/Documents"|"/run/media/me/Stick/docs"|null, deleted: ts|null,
    drive: "Stick"|null, orphan: bool, trash: "<trash>", trash_name: NAME,
-   device: int, inode: int}
+   device: int, inode: int, born: [seconds, nanoseconds]|null}
   ```
   `id`/`path` are the trashed file's real path (unique across trashes), so `files.details`,
   `files.peek`, `files.page` and `files.folder` (browsing into a trashed folder, read only)
   work on it. `name` is the original's last component (`NAME` may be `a.txt.2`). `orphan`: an
   entry with no readable info file (no `original`, no `deleted`). `original: null` also when
   the info file's path is unsafe (outside its drive). `trash`, `trash_name`, `device`,
-  `inode` are for restore and purge. Items of a drive that is not connected are not listed.
+  `inode`, `born` (birth time; null where the file system has none) are for restore and
+  purge, passed back as they came. Items of a drive that is not connected are not listed.
 - `trash.summary/all` *(state)*:
-  `{count, empty: bool, trashes: [{top: path|null, path, count}], skipped, truncated: bool,
-  unavailable: [top|null]}`. `top` is null for the home trash; `skipped` counts non-UTF-8
-  names; `unavailable` lists tops whose read passed 2 s.
+  `{count, empty: bool, trashes: [{top: path|null, path, count}], truncated: bool,
+  unavailable: [top|null]}`. `top` is null for the home trash; `unavailable` lists tops whose
+  read passed 2 s. Every name is listed: `id`, `path`, `original`, `trash` and `trash_name`
+  are exact (INTERFACE "Paths"), `name` is shown.
 
 No commands.
 
@@ -1595,16 +1698,37 @@ when its last window closes.
   acting. `loc` is an absolute path, a `file://` URI or a place location (`trash:`,
   `phone://KEY/`); items and properties are paths or `file://` URIs. Anything else is dropped
   and logged. With nothing left, one window opens at the last folder used (else Home).
-  Requests wait up to 5 s for `explorer.ready`, then are dropped and logged.
-- `explorer.close_all {}` closes every window. From the window process: `explorer.ready {}`
-  once it follows `explorer.events`, `explorer.leaving {}` as its last window closes,
-  `explorer.went {folder}` when a window shows a folder (core remembers it).
+  Requests wait for `explorer.ready` while the window process runs; a process core started
+  that ends before it is ready drops them (logged) and is not started again.
+- `explorer.close_all {}` closes every window. From the window process: `explorer.ready
+  {windows?}` once it follows `explorer.events` (`windows`: the prefix every window token of
+  this process starts with, `files-PID-`, else `bad_request`; a new prefix sends
+  `fileops.windows_gone` for the old one; core adopts the process by its lock file if it
+  wasn't watching one), `explorer.leaving {offer?: {types: {mime: text}, image?: abs
+  path, mark}}` as its last window closes (`offer`: the files offer it still owns on the
+  clipboard; `mark`: 1-64 letters, digits or dashes, unique per offer, also offered as the
+  type `application/x-mars-offer-MARK`). `explorer.pasting {job, types: {mime: text}}` → `{}`
+  as soon as `fileops.move` answers a paste of a cut (the job and the clipboard types it
+  pasted). `bad_request`: an empty `types`, a type that isn't one of `fileops.clip`'s five, a
+  relative `image`, or a missing or malformed `mark`. `explorer.went {folder}` when a window
+  shows a folder (core remembers it).
+- An `offer` goes to the active ui as `ui.keep_files {types, image, mark}` on the `ui`
+  channel: the resident shell offers the same types (and the picture's bytes) until another
+  client takes the selection. It takes the selection only while it is empty or still carries
+  the mark's type. An `image` on a mount that may stall (`fileops::mounts::stallable_top`, by
+  the path's text), or that isn't a regular file (one check at a time, off the module task,
+  2 s limit), goes as `""`, so only the file types are kept. Hand-overs are numbered as they
+  arrive; one whose check ends after a newer one was sent is dropped.
+- Core follows `fileops.jobs` while a `pasting` job runs. One that ends `done` with no
+  problems sends `ui.drop_files {types}` (the shell stops keeping a copy whose every type
+  has that text); one that fails, is canceled or is gone from the list is forgotten.
 - Front door: `open explorer [LOC|URI]... [--select PATH...] [--token T]`, `toggle explorer`
   (raise, or a new window when none is open), `close explorer`. Relative paths are refused.
 - D-Bus `org.freedesktop.FileManager1` at `/org/freedesktop/FileManager1` (dev/test cores:
   `org.mars.DevFileManager1`; a live core unless `[files] file_manager = false` in
-  settings.toml, else no name and `name: ""`), asked for with `AllowReplacement |
-  ReplaceExisting | DoNotQueue`:
+  settings.toml, else no name and `name: ""`; `--allow explorer` keeps the dev name), asked for
+  with `AllowReplacement | ReplaceExisting`, queued: a lost name comes back when the taker
+  leaves, and `owned` follows it:
   `ShowFolders`, `ShowItems`, `ShowItemProperties` (`as uris, s startup_id`) → `folders`,
   `items`, `properties`, `token`.
   `smb://` and `sftp://` URIs map to their mounted gvfs folder; other non-`file` URIs are dropped.
@@ -1618,8 +1742,9 @@ Properties window facts, a folder's size and permission changes. `files.details`
 source of kind text, MIME, item count and image size; this adds what it doesn't. props/CONTEXT.md.
 
 - `props.details {paths: [abs]}` → `{details: [d]}` in order. `d = {path, owner: {uid, name|null},
-  group: {gid, name|null}, mode: "0644" (4 octal digits, special bits included), type_bits: n
-  (st_mode without permission bits), created: ms|null, accessed, modified, changed (ms),
+  group: {gid, name|null}, mode: "0644" (4 octal digits, special bits included), kind:
+  folder|file|link|other, access: {owner, group, other: LEVEL}, runnable: b (any execute bit),
+  created: ms|null, accessed, modified, changed (ms),
   link_target: s|null, mount: {top, fs, read_only}|null, free: bytes|null (local mounts only),
   mine: b, groups: [{gid, name}]}`. A path that can't be read answers `{path, error:
   not_found|denied|failed, message}`. Answered within 3 s or `unavailable`.
@@ -1627,10 +1752,15 @@ source of kind text, MIME, item count and image size; this adds what it doesn't.
   on_disk, files, folders, unreadable, other_mounts, done, stalled}` every 250 ms while walking
   and at the end. Hard links count once, links count as themselves, other mounts are not
   entered. Unfollowing stops the walk; a finished result is kept 30 s.
-- `props.permissions {paths, mode?: "0640" | set?: {who: owner|group|other|all, read?, write?,
-  execute?}, group?: gid}` *acts* → `{changed, skipped, failed}`: the named items themselves,
-  changed at once. Only the user's own files (else `denied`); setuid/setgid/sticky in `mode` are
-  `bad_request` and existing ones are kept; links are skipped; `group` must be one of the
+  LEVEL is `write` (read and write), `read`, `write_only` or `none`, from the read and write
+  bits of that class.
+- `props.permissions {paths, mode?: "0640" | set?: {who: owner|group|other|all, level: LEVEL} |
+  runnable?: b, group?: gid}` *acts* → `{changed, skipped, failed}`: the named items themselves,
+  changed at once. `set` gives that class the level's read and write bits (a folder also gets
+  execute exactly where it reads; a file keeps its execute bits). `runnable: true` adds execute
+  for the owner and for each class that reads, `false` takes every execute bit; `runnable` on a
+  folder is `bad_request`. Only the user's own files (else `denied`); setuid/setgid/sticky in
+  `mode` are `bad_request` and existing ones are kept; links are skipped; `group` must be one of the
   user's groups (else `denied`). When nothing changed and something failed the error is
   `failed` with the counts in `detail`. No undo token: the window sets the old bits back.
   `recursive` is `bad_request` here: a folder's contents change as a `fileops.permissions` job
@@ -1652,14 +1782,16 @@ the ui, given back in the row.
 
 **Topic** `fileops.jobs` (list, newest first):
 ```
-{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions,
+{id, kind: copy|move|duplicate|link|trash|delete|undo|restore|purge|empty|permissions|extract|archive_edit,
  phase: queued|scanning|running|paused|asking|stalled|flushing|done|failed|canceled|interrupted,
  window: s|null, from: folder|null, into: folder|null, sources: [s] (first 3), source_count,
  current: name|null, items_done, items_total|null, bytes_done, bytes_total|null,
  fraction: 0..1|null, rate: bytes/s|null, eta: s|null, waits_for: job|null,
  ask: null|{kind: clashes, count, msg}, problems: [{path, code, msg}] (first 50),
- problems_more, left_in_both: [s], undo: token|null, started: ts, ended: ts|null}
+ problems_more, left_in_both: [s], undo: token|null, forever: token|null, trashless,
+ started: ts, ended: ts|null}
 ```
+- `forever` and `trashless`: see `fileops.undo` (what couldn't go to the Trash).
 - Totals are null until the scan ends. Counters change at most every 250 ms; a phase change
   shows at once. `rate` is a 3 s moving average; `eta` is null for the first 2 s of running
   and in every phase but `running`.
@@ -1673,7 +1805,7 @@ the ui, given back in the row.
 unless that job is `asking`), one row per clash, in scan order:
 ```
 {id: n, reason: exists|bad_name, name: "Photos/2024/a.jpg" (relative to the source's folder),
- into_path: s|null, source: {path, kind: file|folder|link|special, size, modified, mime, image},
+ into_path: s|null, source: {path, kind: file|folder|link|special, size, modified (ms), mime, image},
  target: {path, kind, size, modified, mime, image}|null, newer: source|target|same|null,
  replaceable: b, proposed: s|null}
 ```
@@ -1693,19 +1825,37 @@ unless that job is `asking`), one row per clash, in scan order:
 - Problem codes: `denied`, `gone`, `special` (socket or device, skipped), `too_big` (also a
   file over 4 GiB bound for FAT32: refused before its first byte),
   `failed`, `metadata` (data copied, some details not kept), `kept_both` (the name was
-  taken after the scan), `replaced_for_good` (a FUSE place without exchange), `no_trash`,
+  taken after the scan, even under a replace-all answer; also a replace cut off by a stop or
+  one whose swap back failed: the msg names the other file's new name), `replaced_for_good`
+  (a place with no Trash for the old file, `no_trash_here` below), `not_replaced` (a Replace
+  whose old file the Trash refused, e.g. a file already inside a Trash, or whose
+  drive couldn't be looked up: both were left as they were, nothing moved or restored; never
+  `no_trash_here`, which offers Delete forever), `no_trash`,
+  `no_trash_here` (a place with no Trash; the row's `forever` token can delete them),
+  `unlisted` (an undo: a copied folder with no Trash whose contents weren't listed when it
+  landed: over 20,000 entries or 8 MiB of them as encoded; it stays and gets no `forever` token),
   `changed` (a trash item's dev+inode differs from its row), `no_original` (a trash item
-  without a known or safe original path),
+  without a known or safe original path), `linked` (a folder on a drive item's way back is a
+  link that leads off the drive; the item stays in the Trash), `unavailable` (empty: a trash
+  on a FUSE, network or read-only mount whose drive didn't answer in 2 s, left as it is),
   `no_space` and `read_only` (these two end the job `failed`).
-- `left_in_both`: a cross-device move item that hit a problem keeps its source. Each item's
-  files and folders are fsynced (one `syncfs` past 64 files or folders) before its source
-  goes; a sync error keeps the source too.
+- `left_in_both`: a cross-device move item whose source wasn't all removed: what had a
+  problem, and what arrived or changed in it during the copy, stays there (a skipped clash
+  stays too, named only when it sits inside a moved folder). Each item's files and folders
+  are fsynced (one `syncfs` past 64 files or folders) before its source goes; a sync error
+  keeps the source too.
 - `undo`: set when the job ends having moved, copied, duplicated, linked, trashed or
   changed the modes of something (at most 100 000 mode changes; past that no undo); lasts 10 min (at most 20 at once, newest kept), forgotten on a core restart.
   Delete and undo jobs have none.
 - `interrupted`: the core stopped while the job ran. Its half-written pieces are already
-  removed; `problems` names each source that was cut off (`cut_off`). `continue` or
-  `discard`.
+  removed; `problems` names each source that was cut off (`cut_off`), the job's record if
+  that was cut off too, and a file whose replace on a place without EXCHANGE was cut off
+  after its old one went to the Trash (`cut_off` on the target path; the msg says so). A
+  file the job had set aside mid-replace (target) or mid-removal (a cross-device move's
+  source) goes back under its name; if that name was taken since, `kept_both` (msg "moving
+  or replacing", naming the other's new name); if its name may have been shortened, it
+  comes back under the name it has with a `cut_off` on that path.
+  `continue` (copy, move, duplicate, link, trash, delete, extract) or `discard`.
 - Problem codes from undo: `changed` (edited, replaced or gone since, so left as it is),
   `exists` (the old name is taken now; nothing replaced).
 
@@ -1729,32 +1879,42 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   "NAME 2.ext", 3, ... (`.tar.gz` and similar stay whole).
 - `fileops.link {sources, into, window?, on_clash?}` *acts* → `{job}`: symlinks to the
   absolute source paths.
-- `fileops.trash {paths, window?}` *acts* → `{job}`: a path whose device has no Trash is a
-  `no_trash` problem, never deleted instead.
+- `fileops.trash {paths, window?}` *acts* → `{job}`: a path on a place with no Trash (FUSE,
+  network, gvfs, virtual, or a drive whose Trash this user isn't allowed to make) is a
+  `no_trash_here` problem; one inside a Trash, holding the
+  Trash or on a read-only drive is a `no_trash` problem. Neither is ever deleted instead;
+  each `no_trash_here` item's print (dev+inode+birth, size, times) is taken as it is refused
+  and the ended row's `forever` token offers to delete them for good (see `fileops.undo`).
 - `fileops.delete {paths, window?}` *acts* → `{job}`: for good, symlinks never followed. The
   ui confirms first.
-- `fileops.restore {items: [{trash, trash_name, device, inode}], window?, on_clash?}` *acts*
+- `fileops.restore {items: [{trash, trash_name, device, inode, born}], window?, on_clash?}` *acts*
   → `{job}`, kind `restore`: each item goes back to its `original` (the info file is read
   again when the job runs). A missing folder on the way is made again; a target on another
   device is copied, synced, then removed from the Trash. Clashes are the one `clashes` ask
   (folders merge). The info file goes only once its item has left the Trash, so a skipped or
   partly merged item stays listed. Items without an original are `no_original` problems; the
-  ui offers "Restore to…" as `fileops.move`.
+  ui offers "Restore to…" as `fileops.move`. A drive item whose way back leaves the drive (a
+  link absolute or escaping its top, or a folder on another mount) is a `linked` problem and
+  stays in the Trash; links that stay on the drive are followed.
 - `fileops.purge {items: [...], window?}` *acts* → `{job}`, kind `purge`: those items
-  removed for good (links never followed), then their info files.
+  removed for good (links never followed; the user's own read-only folders are made writable
+  first), then their info files.
   `fileops.purge {all: true}` or `{trash: path}` *acts* → `{job}`, kind `empty`: every entry of
-  every trash (or that one) and its info file, then info files left without an entry and
+  every trash (or that one) and its info file, then info files left without an entry (not
+  ones written in the last 10 s: another program may be trashing that item) and
   `directorysizes`. No undo; the ui confirms. Both refuse before a job exists:
   `bad_request` when `trash` isn't a trash this user has (home, or a connected drive's,
-  found as 3.1n finds them) or a `trash_name` isn't one plain name; `not_found` when an item
-  is gone or its dev+inode differ. At run time the same checks are made again per item
+  a stray one on a FUSE or network mount included, found as 3.1n finds them) or a `trash_name` isn't one plain name; `not_found` when an item
+  is gone or its dev, inode or birth time differ. At run time the same checks are made again per item
   (`gone`, `changed`).
 - `fileops.new_folder {folder, name?, window?}` *acts* → `{path, undo}` ("New folder", 2, ...
   when no name). `fileops.new_file {folder, name, template?, window?}` *acts* → `{path, undo}`
-  (`template` an absolute file to start from). Taken name → `exists`. `undo` is a token
-  (10 minutes, 20 newest) for `fileops.undo`: a folder goes only while empty and the same
-  inode, a file goes to the Trash only while its size and times are unchanged; otherwise
-  `changed` (or `no_trash`, below).
+  (`template` an absolute file to start from). Taken name → `exists`; no answer from a
+  network or FUSE mount within 2 s → `unavailable` (the folder or file may still appear
+  later; until that place answers, the next one there is `unavailable` at once). `undo` is a
+  token (10 minutes, 20 newest) for `fileops.undo`: a folder goes only while empty and the
+  same inode, a file goes to the Trash only while its size and times are unchanged; otherwise
+  `changed` (or a Trash refusal, as for copies above).
 - `fileops.extract {sources, into, on_clash?, window?}` *acts* → `{job}`, kind `extract`:
   `sources` are paths inside one archive folder (`/a/b.zip/dir/x`), or the archive itself
   for everything. `fileops.copy` with sources inside an archive becomes this job; `move` of
@@ -1768,21 +1928,29 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   (`into` the archive, `sources` the added items): `fileops.copy`/`move` with `into` inside an
   archive add the sources there (a move sends them to the Trash once the archive holds them),
   `fileops.trash`/`delete` of entries remove them, `fileops.rename {path, name, window?}`
-  renames an entry, `fileops.new_folder {folder}` inside one answers `{job, path}`. Clashes
+  renames an entry (to its own name: a job that changes nothing, or problem `gone` when the
+  entry isn't listed), `fileops.new_folder {folder}` inside one answers `{job, path}`. Clashes
   ask like a copy (`replace`, `keep_both`, `skip`). An encrypted archive uses the password it
   was unlocked with, else asks through a `files.archive_password` prompt; added entries are
   encrypted with it. Edits to one archive queued behind its running edit join one waiting job
-  (same `job` answered) unless they touch the same names. The archive is rebuilt beside
-  itself, exchanged in, and the old one goes to the Trash; undo puts it back. Other formats
-  (rar, iso, deb, rpm, cpio, cab) and archives on network or removable mounts answer
-  `read_only`. Problems: `gone`, `exists`, `changed` (the archive changed while it was
-  rewritten; it is left as it was), `encrypted`, `unreadable`, `no_space`, `left_in_both`.
-- `fileops.permissions {paths, recursive: {files_mode, folders_mode}, group?, window?}` *acts*
+  (same `job` answered) unless they touch the same names or differ in `on_clash`/`window`. The archive is rebuilt beside
+  itself, exchanged in, and the old one goes to the Trash (removed where the place has no
+  Trash: `replaced_for_good`); undo puts it back. If the Trash refuses it, the old archive is
+  exchanged back and nothing moved in leaves its place (`not_replaced`). A move sends to the
+  Trash only what went in: skipped or failed sources, files that arrived in a source
+  folder during the rebuild, and files changed since they went in (`left_in_both`) stay. Archives on network or removable mounts answer `read_only`;
+  other formats (rar, iso, deb, rpm, cpio, cab, tars with another compression) end with problem
+  `read_only`. An entry whose stored name the tools can't match exactly (doubled slashes,
+  names not stored as UTF-8), or a name the tool missed, ends with `failed` and no change. Problems: `gone`, `exists`, `changed`
+  (the archive changed while it was rewritten; it is left as it was), `encrypted`,
+  `unreadable`, `no_space`, `left_in_both`, `not_replaced`, `replaced_for_good`.
+- `fileops.permissions {paths, recursive: {owner, group, other: LEVEL}, group?, window?}` *acts*
   → `{job}`, kind `permissions`: every file and folder below each path, then the path itself
   (children before their folder, so taking away a folder's own access can't stop the walk).
-  Modes are as in `props.permissions` (3.1r): no special bits, existing ones kept, a folder's
-  triple without read loses execute. Links and other mounts are passed; files that aren't the
-  user's are `denied` problems, an entry swapped mid-walk is `changed`; `items_*` count entries, `bytes_*` stay 0. Refused before a job
+  Files get each class's LEVEL (3.1r) as their whole mode, with no execute; folders get the
+  same plus execute where they read. No special bits are set, existing ones are kept. Links and
+  other mounts are passed; files that aren't the user's are `denied` problems, an entry swapped
+  mid-walk is `changed`; `items_*` count entries, `bytes_*` stay 0. Refused before a job
   exists: a named path not the user's or a `group` not theirs (`denied`), a read-only mount
   (`read_only`), no `recursive` (`bad_request`: one item is `props.permissions`). No lane: it
   never queues. Not continued after a core restart.
@@ -1795,23 +1963,39 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
 - `fileops.pause|resume|cancel|start_now|dismiss {job}` → `{}`. Cancel removes the
   half-written item; finished items stay. `start_now` runs a queued job beside the one
   holding its lane. `dismiss` only on ended jobs.
-- `fileops.retry {job}` *acts* → `{}`: reruns an ended job that failed or holds problems;
-  items already in place are skipped.
+- `fileops.windows_gone {prefix}` → `{}`: every window whose token starts with `prefix` is
+  gone (the explorer module sends it when its process leaves or ends). A job tagged with one
+  that is asking (clashes or a password) is canceled now; one not yet asking is canceled
+  instead of asking later. Jobs that never ask run on. Empty `prefix` is `bad_request`.
+- `fileops.retry {job}` *acts* → `{job}` (`{}` for an undo job): reruns an ended job that
+  failed or holds problems under the same id; items already in place are skipped. It is
+  checked again like a new job (`not_found`, `into_itself`, `read_only`, `unavailable`; on
+  an error the row stays as it was), and the row's `undo` then covers both runs. While that
+  check runs, a second `retry`/`continue` and `dismiss`/`discard` of the row → `bad_request`.
+  Pieces an earlier run left (one that panicked or whose helper was killed) are removed
+  first, with any problems on the row. An `interrupted` job → `bad_request` (use `continue`).
 - `fileops.undo {undo?, window?}` *acts* → `{job}`: a new `undo` job. With `undo` it uses
   that token; with only `window` it uses the newest live token of jobs and new folders or
   files tagged with that window (`not_found` "There is nothing to undo" if none). A move goes back by
   rename (never over a taken name; across drives as a move job); copies, duplicates and
   links go to the Trash; trashed items come back; a file a Replace answer sent to the Trash
   is put back from it once the new one is out of the way (`exists` if its name is taken,
-  it then stays in the Trash). Copies that can't go to the Trash stay with a `no_trash`
-  problem and the ended undo job's row carries its own `undo` token: calling `fileops.undo`
-  with that token deletes those copies for good (never following links, same print check).
-  The ui asks first. Windowless-token rule: that token has no window, so Ctrl+Z never
-  picks it. Changed modes and groups are set back. Only items whose dev+inode still match
+  it then stays in the Trash). Copies on a place with no Trash stay with a `no_trash_here`
+  problem. What couldn't go to the Trash (these copies, and the `no_trash_here` items of a
+  trash job) is kept apart from the job's `undo`: the ended row's `forever` token (and
+  `trashless`, how many) is a separate plan; `fileops.undo {undo: forever, window}` deletes
+  them for good, never following links: a trash job's item only while its print still
+  matches, a copy only the entries it listed when it landed that are still as made; anything
+  added or changed since stays as `changed`. It works once, within 10 min, and only with the
+  `window` of the job that made it (no window, no token); Ctrl+Z (`window` only) never
+  picks it. The ui asks first.
+  Changed modes and groups are set back. Only items whose dev+inode still match
   are touched (copies also need the same size and times); the rest are `changed` problems.
   A used or expired token → `not_found`.
 - `fileops.continue {job}` *acts* → `{job}`: reruns an `interrupted` job under the same id;
-  sources that are gone are left out and names already in place are skipped.
+  sources that are gone are left out and names already in place are skipped. Other kinds
+  (undo, restore, purge, empty, permissions, archive_edit) → `bad_request`, and so does a
+  job whose pieces on a slow mount are still being removed (up to 10 s after start).
   `fileops.discard {job}` → `{}`: drops the row.
 - `fileops.clip {paths, cut?}` → `{types: {MIME: text}}`: the clipboard offer for a file
   copy or cut, which the ui sets as one selection with every type. `x-special/gnome-copied-files`
@@ -1830,7 +2014,7 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
 `not_found` (a source, or `into` isn't a folder); `into_itself` (`into` is a source folder or
 inside one, by dev+inode up to `/`, so symlinks and bind mounts can't hide it); `read_only`
 (read-only mount or no write access to `into`, or to a trashed/deleted path's folder);
-`unavailable` (the checks took over 2 s).
+`unavailable` (the checks on a network or FUSE mount took over 2 s).
 
 **Events**: none.
 
@@ -2837,14 +3021,14 @@ LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for 
 | 2 hypridle, `mars-nightlight --daemon`, swaybg, cliphist watcher, systemd-inhibit | stay outside (system packages, config) |
 | 2 transient `mars-timer-*` | `launcher` (ExecStart changes) |
 | 3 wrapper `mars-shell`, shims | front door + ctl; shims become one-liners |
-| 3 `mars-dictate`, `mars-lens`, `mars-overview` scripts | stay outside |
+| 3 `mars-dictate`, `mars-overview` scripts | stay outside |
 | 3 `mars-screen-lock` | retired with hyprlock (the locker's launcher replaces it) |
 | 3 `mars-sleep`, `mars-idle-dim` | stay (scripts); `session` calls `mars-sleep` |
 | 3 `mars-idle-sleep` | stays; its pidfile check changes (Q11) |
 | 3 `mars-toggle-camera|nightlight|kbd-backlight|touchpad|workspace-gaps|screen-record`, `mars-screenshot`, `mars-theme` | stay (scripts); their `mars-osd` and `send bar recording` reach core unchanged |
 | 3 `mars-update`, `mars-sleep-log`, `mars-power-bench`, `mars-restart-app`, git helpers | stay outside (not shell) |
 | 4 all root files | stay as they are (6); modules list what they use |
-| 5 mars-inbox, mars-dictate, mars-lockcanvas, mars-overview, mars-lens, mars-caret, mars-press | see above and 6 |
+| 5 mars-inbox, mars-dictate, mars-lockcanvas, mars-overview, mars-caret, mars-press | see above and 6 |
 | 6 bar rows | `hypr`, `wifi`, `bluetooth`, `vpn`, `power`, `audio`, `media`, `session`, `gesture`, `claude`, `inbox`, `record`; clicks are ui |
 | 6 launcher, session, power, osd, sound, media, notifications, polkit, wifi, bluetooth, vpn, clipboard, emoji, calendar, claude, dictate, inbox, setup | the module of the same name (3.4-3.25) |
 | 6 host/shared: colours, Hyprland sockets, watchdog, `login1.SetBrightness`, app scopes | `theme`, `hypr`, `core`, `display`, `core.spawn` |
@@ -3000,7 +3184,7 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
 | root helpers (`vpn-helper`, `vpn-killswitch`, `hotspot`, `galaxybook`, `sleep-hook`, `wifi-power-save`, udev rules) | keep as they are | They are the privilege boundary, already small, already reviewed, run as root with `python3 -I`. Porting them adds risk and no benefit to the shell. Core talks to them exactly as today (systemctl via polkit rules, pkexec, files in `/run` and `/var/lib`) |
 | `mars-inbox@SERVICE` (Rust) | keep separate; core bridges | They carry unofficial client libraries, network sessions, `MemoryMax=256M`, exit codes 3/4 and one process per account; a panic there must not touch notifications or the polkit agent. Folding them in loses that. "Same protocol" would mean rewriting a working interface now; it can come later (each daemon could connect to core as a provider). The bridge keeps the ui on one protocol |
 | `mars-dictate` (Python ML) | stays; core is its shell-side peer | By decision. Its datagrams to `mars-shell.sock` reach core unchanged; core answers its `hear` protocol for lyric auto-sync |
-| mars-overview, mars-lens, mars-caret, mars-clamshell | stay outside | Not part of this rewrite (README: "Not moving"); mars-caret is C and core uses its socket and plugin; mars-clamshell could become part of `display` later, but it works and has no UI |
+| mars-overview, mars-caret, mars-clamshell | stay outside | Not part of this rewrite (README: "Not moving"); mars-caret is C and core uses its socket and plugin; mars-clamshell could become part of `display` later, but it works and has no UI |
 
 ---------------------------------------------------------------------------------------------------
 

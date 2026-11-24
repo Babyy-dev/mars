@@ -46,7 +46,7 @@ fn an_observing_core_answers_details_and_sizes_but_refuses_every_change() {
         ),
         (
             "props.permissions",
-            json!({"paths": [file], "set": {"who": "all", "write": true}}),
+            json!({"paths": [file], "set": {"who": "all", "level": "write"}}),
         ),
     ] {
         let refused = client.call(verb, args).unwrap().unwrap_err();

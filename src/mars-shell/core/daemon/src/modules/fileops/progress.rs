@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::journal::StoredPath;
+use crate::util::wire_path::StoredPath;
 
 const RATE_SPAN: Duration = Duration::from_secs(3);
 const NO_ETA_BEFORE: Duration = Duration::from_secs(2);

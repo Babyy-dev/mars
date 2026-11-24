@@ -1,14 +1,22 @@
 use std::fs;
+use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::index::{Index, NodeKind};
-use crate::util::helper::{Helper, HelperError, Reply, wire_path};
+use super::names::Spelling;
+use super::note::ArchiveNote;
+use super::rebuild::{Changes, Compression, Tool};
+use crate::util::helper::{Helper, HelperError, Reply};
+use crate::util::wire_path::wire_path;
+
+const LONG_UNPACK_BYTES: u64 = 32 * 1024 * 1024;
 
 struct Scratch(PathBuf);
 
@@ -115,13 +123,14 @@ async fn called(op: &str, args: Value) -> (Result<Value, HelperError>, Vec<Value
 async fn indexed(archive: &Path) -> Index {
     let (done, notes) = called("archives.list", json!({"archive": wire_path(archive)})).await;
     done.unwrap();
+    let notes: Vec<ArchiveNote> = notes.into_iter().map(ArchiveNote::read).collect();
     let format = notes
         .last()
-        .and_then(|note| note["format"].as_str())
+        .map(|note| note.format.as_str())
         .unwrap_or_default();
     let mut index = Index::new(format);
     for note in &notes {
-        index.add_all(note["entries"].as_array().unwrap());
+        index.add_all(&note.entries);
     }
     index
 }
@@ -254,6 +263,64 @@ async fn picked_entries_land_without_their_parents() {
     }
 }
 
+fn shares(notes: Vec<Value>) -> Vec<f64> {
+    notes
+        .into_iter()
+        .map(|note| ArchiveNote::read(note).fraction)
+        .collect()
+}
+
+#[tokio::test]
+async fn unpacking_notes_the_share_done_and_ends_at_the_whole() {
+    let scratch = Scratch::new("unpack-progress");
+    for archive in made_archives(&scratch) {
+        let named = archive.file_name().unwrap().to_string_lossy().into_owned();
+        let staging = scratch.dir(&format!("staging-{named}"));
+        let args = json!({"archive": wire_path(&archive), "into": wire_path(&staging)});
+        let (done, notes) = called("archives.extract", args).await;
+        done.unwrap();
+        let shares = shares(notes);
+        assert_eq!(shares.last(), Some(&1.0), "{named}: {shares:?}");
+        assert!(
+            shares.windows(2).all(|pair| pair[0] <= pair[1]),
+            "{named}: {shares:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_long_unpack_notes_shares_on_the_way() {
+    let scratch = Scratch::new("unpack-long");
+    let src = scratch.dir("src");
+    let mut noise = fs::File::open("/dev/urandom")
+        .unwrap()
+        .take(LONG_UNPACK_BYTES);
+    io::copy(
+        &mut noise,
+        &mut fs::File::create(src.join("noise.bin")).unwrap(),
+    )
+    .unwrap();
+    let archive = scratch.0.join("noise.tar.bz2");
+    run(
+        "bsdtar",
+        &["-cjf", &archive.to_string_lossy(), "noise.bin"],
+        &src,
+    );
+    fs::remove_file(src.join("noise.bin")).unwrap();
+    let staging = scratch.dir("staging");
+    let args = json!({"archive": wire_path(&archive), "into": wire_path(&staging)});
+
+    let (done, notes) = called("archives.extract", args).await;
+
+    done.unwrap();
+    let shares = shares(notes);
+    assert!(
+        shares.iter().any(|share| *share > 0.0 && *share < 1.0),
+        "{shares:?}"
+    );
+    assert_eq!(shares.last(), Some(&1.0), "{shares:?}");
+}
+
 #[tokio::test]
 async fn unpacking_past_the_limit_stops() {
     let scratch = Scratch::new("bomb");
@@ -326,9 +393,10 @@ async fn encrypted_7z_lists_and_unpacks_through_the_7z_tool() {
         }
         let (done, notes) = listing(Some("secret")).await;
         done.unwrap();
+        let notes: Vec<ArchiveNote> = notes.into_iter().map(ArchiveNote::read).collect();
         let names: Vec<&str> = notes
             .iter()
-            .flat_map(|note| note["entries"].as_array().unwrap())
+            .flat_map(|note| &note.entries)
             .filter_map(|entry| entry[0].as_str())
             .collect();
         assert!(names.contains(&"dir/a.txt"), "{name}: {names:?}");
@@ -349,8 +417,9 @@ async fn encrypted_7z_lists_and_unpacks_through_the_7z_tool() {
         assert_eq!(failure_code(without), "encrypted", "{name}");
         let (wrong, _) = called("archives.extract", args(Some("wrong"))).await;
         assert_eq!(failure_code(wrong), "encrypted", "{name}");
-        let (right, _) = called("archives.extract", args(Some("secret"))).await;
+        let (right, notes) = called("archives.extract", args(Some("secret"))).await;
         right.unwrap();
+        assert_eq!(shares(notes).last(), Some(&1.0), "{name}");
         let mut landed: Vec<String> = fs::read_dir(&staging)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
@@ -384,11 +453,367 @@ fn only_regular_files_browse_as_archives() {
         thumbs: &thumbs,
     };
     assert_ne!(
-        readers.entry(&scratch.0, "x.zip").unwrap().contents,
+        readers
+            .entry(&scratch.0, std::ffi::OsStr::new("x.zip"))
+            .unwrap()
+            .contents,
         super::super::listing::Contents::Archive
     );
     assert_eq!(
-        readers.entry(&scratch.0, "y.zip").unwrap().contents,
+        readers
+            .entry(&scratch.0, std::ffi::OsStr::new("y.zip"))
+            .unwrap()
+            .contents,
         super::super::listing::Contents::Archive
     );
+}
+
+#[tokio::test]
+async fn listings_say_which_tool_rewrites_them_from_the_filters_read() {
+    let scratch = Scratch::new("writers");
+    let expected = [
+        Some(Tool::Tar(Compression::None)),
+        Some(Tool::Tar(Compression::Gzip)),
+        Some(Tool::Tar(Compression::Xz)),
+        Some(Tool::Tar(Compression::Zstd)),
+        None,
+        None,
+        Some(Tool::SevenZip),
+        Some(Tool::SevenZip),
+    ];
+    for (archive, wanted) in made_archives(&scratch).iter().zip(expected) {
+        let (done, _) = called("archives.list", json!({"archive": wire_path(archive)})).await;
+        assert_eq!(
+            Tool::listed_in(&done.unwrap()),
+            wanted,
+            "{}",
+            archive.display()
+        );
+    }
+    let more = Scratch::new("writers-more");
+    let src = source_tree(&more);
+    let uuencoded = more.0.join("u.tar.gz");
+    run(
+        "bsdtar",
+        &["--uuencode", "-cf", &uuencoded.to_string_lossy(), "dir"],
+        &src,
+    );
+    let (done, _) = called("archives.list", json!({"archive": wire_path(&uuencoded)})).await;
+    assert_eq!(Tool::listed_in(&done.unwrap()), None);
+    let headers = seven_zipped(&more, &src, "headers.7z", &["-mhe=on"]);
+    let (done, _) = called(
+        "archives.list",
+        json!({"archive": wire_path(&headers), "password": "secret"}),
+    )
+    .await;
+    let done = done.unwrap();
+    assert_eq!(Tool::listed_in(&done), Some(Tool::SevenZip));
+    assert_eq!(done["header_encrypted"], json!(true));
+    for (name, wanted) in [
+        ("app.apk", None),
+        ("lib.JAR", None),
+        ("add-on.xpi", None),
+        ("app.ipa", None),
+        ("bundle.aab", None),
+        ("comic.cbz", Some(Tool::SevenZip)),
+        ("book.epub", Some(Tool::SevenZip)),
+    ] {
+        let package = more.0.join(name);
+        run(
+            "bsdtar",
+            &["--format=zip", "-cf", &package.to_string_lossy(), "dir"],
+            &src,
+        );
+        let (done, _) = called("archives.list", json!({"archive": wire_path(&package)})).await;
+        assert_eq!(Tool::listed_in(&done.unwrap()), wanted, "{name}");
+    }
+}
+
+#[test]
+fn the_name_check_after_a_rebuild_finds_what_the_tool_missed() {
+    let present: std::collections::HashSet<String> = ["keep.txt", "dir", "dir/x.txt", "new"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let removing = |name: &str| Changes {
+        removes: vec![name.to_string()],
+        ..Changes::default()
+    };
+    assert_eq!(removing("gone.txt").missed(&present), None);
+    assert_eq!(removing("dir/x.txt").missed(&present), Some("dir/x.txt"));
+    assert_eq!(removing("dir").missed(&present), Some("dir"));
+    let replacing = Changes {
+        removes: vec!["dir/x.txt".into()],
+        adds: vec!["dir".into()],
+        ..Changes::default()
+    };
+    assert_eq!(replacing.missed(&present), None);
+    let renaming = |from: &str, to: &str| Changes {
+        renames: vec![(from.to_string(), to.to_string())],
+        ..Changes::default()
+    };
+    assert_eq!(renaming("old", "new").missed(&present), None);
+    assert_eq!(
+        renaming("keep.txt", "kept.txt").missed(&present),
+        Some("keep.txt")
+    );
+    assert_eq!(renaming("old", "other").missed(&present), Some("other"));
+}
+
+#[test]
+fn an_edit_reaches_a_name_only_when_every_name_below_is_spelled_as_the_tool_matches() {
+    let mut index = Index::new("GNU tar format");
+    index.add_all(&[
+        json!(["./dir/", "folder", null, 0, false]),
+        json!(["./dir/a.txt", "file", 1, 0, false]),
+        json!(["/abs.txt", "file", 1, 0, false]),
+        json!(["odd//b.txt", "file", 1, 0, false]),
+        json!(["plain.txt", "file", 1, 0, false]),
+    ]);
+    let tar = Tool::Tar(Compression::Gzip);
+    assert_eq!(index.spelling_under("plain.txt"), Some(Spelling::AsShown));
+    assert_eq!(index.spelling_under("dir"), Some(Spelling::Led));
+    assert!(tar.matches_names(Spelling::Led));
+    assert!(!Tool::SevenZip.matches_names(Spelling::Led));
+    assert_eq!(index.spelling_under("abs.txt"), Some(Spelling::Led));
+    assert_eq!(index.spelling_under("odd"), Some(Spelling::Altered));
+    assert!(!tar.matches_names(Spelling::Altered));
+    assert_eq!(index.spelling_under("missing"), None);
+}
+
+#[tokio::test]
+async fn an_encrypted_7z_counts_every_file_against_one_limit_and_keeps_absolute_links() {
+    let scratch = Scratch::new("encrypted-7z-whole");
+    let src = scratch.dir("src");
+    fs::create_dir_all(src.join("top")).unwrap();
+    for name in ["one", "two", "three"] {
+        fs::write(src.join("top").join(name), vec![b'x'; 400]).unwrap();
+    }
+    symlink("/etc", src.join("top/abs")).unwrap();
+    symlink("one", src.join("top/rel")).unwrap();
+    let archive = scratch.0.join("links.7z");
+    run(
+        "7z",
+        &[
+            "a",
+            "-bd",
+            "-bso0",
+            "-psecret",
+            "-mhe=on",
+            "-snl",
+            &archive.to_string_lossy(),
+            "top",
+        ],
+        &src,
+    );
+    let extract = |into: &Path, limit: u64| {
+        called(
+            "archives.extract",
+            json!({"archive": wire_path(&archive), "into": wire_path(into),
+                   "limit": limit, "password": "secret"}),
+        )
+    };
+    let small = scratch.dir("small");
+    assert_eq!(failure_code(extract(&small, 1_000).await.0), "bomb");
+    assert_eq!(
+        fs::read_dir(&small).unwrap().count(),
+        0,
+        "nothing is left behind"
+    );
+
+    let into = scratch.dir("whole");
+    extract(&into, 1_000_000).await.0.unwrap();
+    assert_eq!(
+        fs::read_link(into.join("top/abs")).unwrap(),
+        Path::new("/etc")
+    );
+    assert_eq!(
+        fs::read_link(into.join("top/rel")).unwrap(),
+        Path::new("one")
+    );
+    assert!(!into.join(".unpacking").exists());
+}
+
+#[tokio::test]
+async fn a_failed_7z_extraction_leaves_no_work_folder() {
+    let scratch = Scratch::new("encrypted-7z-wrong");
+    let src = source_tree(&scratch);
+    let archive = seven_zipped(&scratch, &src, "content.7z", &[]);
+    let into = scratch.dir("into");
+    let (wrong, _) = called(
+        "archives.extract",
+        json!({"archive": wire_path(&archive), "into": wire_path(&into),
+               "limit": 1_000_000, "password": "wrong"}),
+    )
+    .await;
+    assert_eq!(failure_code(wrong), "encrypted");
+    assert_eq!(fs::read_dir(&into).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_dropped_reading_stops_its_reader() {
+    let helper = Helper::spawn(Duration::ZERO).unwrap();
+    let pid = helper.pid();
+    let mut call = helper.call("test.echo", json!({})).unwrap();
+    assert!(matches!(call.next().await, Reply::Note(_)));
+    let mut steps = tokio::task::JoinSet::new();
+    let reading = super::Reading {
+        step: steps.spawn(async move { call.answer().await.is_ok() }),
+        _reader: Some(super::StopsOnDrop(helper)),
+    };
+    drop(reading);
+    let gone_by = std::time::Instant::now() + Duration::from_secs(2);
+    while Path::new(&format!("/proc/{pid}")).exists() {
+        assert!(std::time::Instant::now() < gone_by, "the reader still runs");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn unpacking(path: PathBuf, copies: &super::unpack::CopyRoots) -> super::unpack::Unpacking {
+    super::unpack::Unpacking {
+        path,
+        copies: copies.clone(),
+        declared_size: None,
+        password: None,
+        most: None,
+    }
+}
+
+fn system_mime() -> Arc<super::super::mime::MimeDb> {
+    Arc::new(super::super::mime::MimeDb::from_folders(vec![
+        PathBuf::from("/usr/share/mime"),
+    ]))
+}
+
+#[tokio::test]
+async fn unpacks_of_one_entry_at_once_each_get_the_whole_file_and_leave_no_staging() {
+    let scratch = Scratch::new("unpack-twice");
+    let archive = made_archives(&scratch)
+        .into_iter()
+        .find(|archive| archive.to_string_lossy().ends_with(".tar.gz"))
+        .unwrap();
+    let copies = super::unpack::CopyRoots::under(&scratch.dir("memory"), &scratch.dir("disk"));
+    let mime = system_mime();
+    let entry = archive.join("dir/sub/zeros.bin");
+    let (first, second) = tokio::join!(
+        super::unpack::unpacked(unpacking(entry.clone(), &copies), Arc::clone(&mime)),
+        super::unpack::unpacked(unpacking(entry.clone(), &copies), Arc::clone(&mime)),
+    );
+    let (first, second) = (first.unwrap(), second.unwrap());
+    assert_eq!(first.path, second.path);
+    assert_eq!(first.folder, second.folder);
+    assert_eq!(first.archive, archive);
+    assert_eq!(fs::metadata(&first.path).unwrap().len(), 300_000);
+    let run = first.folder.parent().unwrap();
+    let mut left: Vec<String> = fs::read_dir(run)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    left.sort();
+    let copy = first.folder.file_name().unwrap().to_string_lossy();
+    assert_eq!(left, [copy.as_ref(), "lock"], "only the copy folder stays");
+
+    let climbing = PathBuf::from(format!("{}/../../etc/passwd", archive.display()));
+    let refused = super::unpack::unpacked(unpacking(climbing, &copies), mime).await;
+    assert_eq!(refused.unwrap_err().code, "not_found");
+}
+
+#[tokio::test]
+async fn an_entry_past_the_memory_cap_is_unpacked_again_on_disk_whatever_the_index_said() {
+    let scratch = Scratch::new("unpack-memory-cap");
+    let archive = made_archives(&scratch)
+        .into_iter()
+        .find(|archive| archive.to_string_lossy().ends_with(".tar.gz"))
+        .unwrap();
+    let (memory, disk) = (scratch.dir("memory"), scratch.dir("disk"));
+    let copies = super::unpack::CopyRoots::with_memory_cap(&memory, &disk, 1_000);
+    let entry = archive.join("dir/sub/zeros.bin");
+    let lying = super::unpack::Unpacking {
+        declared_size: Some(10),
+        ..unpacking(entry.clone(), &copies)
+    };
+
+    let copied = super::unpack::unpacked(lying, system_mime()).await.unwrap();
+
+    assert!(copied.path.starts_with(&disk), "{}", copied.path.display());
+    assert_eq!(fs::metadata(&copied.path).unwrap().len(), 300_000);
+
+    let previewed = super::unpack::Unpacking {
+        declared_size: Some(10),
+        most: Some(1_000),
+        ..unpacking(
+            entry,
+            &super::unpack::CopyRoots::with_memory_cap(&memory, &disk, 500),
+        )
+    };
+    let refused = super::unpack::unpacked(previewed, system_mime()).await;
+    assert_eq!(refused.unwrap_err().code, "too_big");
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn an_entry_that_went_past_memory_leaves_nothing_there_and_is_found_on_disk_next_time() {
+    let scratch = Scratch::new("unpack-past-memory-again");
+    let archive = made_archives(&scratch)
+        .into_iter()
+        .find(|archive| archive.to_string_lossy().ends_with(".tar.gz"))
+        .unwrap();
+    let (memory, disk) = (scratch.dir("memory"), scratch.dir("disk"));
+    let copies = super::unpack::CopyRoots::with_memory_cap(&memory, &disk, 1_000);
+    let lying = || super::unpack::Unpacking {
+        declared_size: Some(10),
+        ..unpacking(archive.join("dir/sub/zeros.bin"), &copies)
+    };
+    let memory_run = copies.for_size(Some(10)).folder().unwrap();
+
+    let first = super::unpack::unpacked(lying(), system_mime())
+        .await
+        .unwrap();
+    assert_eq!(
+        names_in(&memory_run),
+        ["lock"],
+        "no empty copy folder in memory"
+    );
+    fs::set_permissions(&archive, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let again = super::unpack::unpacked(lying(), system_mime())
+        .await
+        .unwrap();
+    assert_eq!(again.path, first.path);
+    assert!(again.path.starts_with(&disk));
+    assert_eq!(
+        names_in(&memory_run),
+        ["lock"],
+        "nothing unpacked into memory again"
+    );
+}
+
+#[tokio::test]
+async fn an_unpack_meant_for_memory_lands_on_disk_when_memory_cant_be_claimed() {
+    let scratch = Scratch::new("unpack-no-memory");
+    let archive = made_archives(&scratch)
+        .into_iter()
+        .find(|archive| archive.to_string_lossy().ends_with(".tar.gz"))
+        .unwrap();
+    let memory = scratch.0.join("memory");
+    fs::write(&memory, "not a folder").unwrap();
+    let disk = scratch.dir("disk");
+    let copies = super::unpack::CopyRoots::under(&memory, &disk);
+    let small = super::unpack::Unpacking {
+        declared_size: Some(300_000),
+        ..unpacking(archive.join("dir/sub/zeros.bin"), &copies)
+    };
+
+    let copied = super::unpack::unpacked(small, system_mime()).await.unwrap();
+
+    assert!(copied.path.starts_with(&disk), "{}", copied.path.display());
+    assert_eq!(fs::metadata(&copied.path).unwrap().len(), 300_000);
 }

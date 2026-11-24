@@ -41,7 +41,7 @@ impl Plan {
     }
 }
 
-fn named(path: &Path) -> String {
+fn shown_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
@@ -49,11 +49,16 @@ fn named(path: &Path) -> String {
 }
 
 fn not_found(path: &Path) -> CmdError {
-    CmdError::not_found(format!("{} isn't there", named(path)))
+    CmdError::not_found(format!("{} isn't there", shown_name(path)))
 }
 
 pub(super) fn writable(folder: &Path) -> Result<(), CmdError> {
-    let read_only = || CmdError::new("read_only", format!("{} can't be changed", named(folder)));
+    let read_only = || {
+        CmdError::new(
+            "read_only",
+            format!("{} can't be changed", shown_name(folder)),
+        )
+    };
     let facts = rustix::fs::statvfs(folder).map_err(|_| not_found(folder))?;
     if facts.f_flag.contains(StatVfsMountFlags::RDONLY) {
         return Err(read_only());
@@ -114,7 +119,7 @@ pub(super) fn admitted(request: &Request) -> Result<Option<Lane>, CmdError> {
         {
             return Err(CmdError::new(
                 "into_itself",
-                format!("{} can't go inside itself", named(source)),
+                format!("{} can't go inside itself", shown_name(source)),
             ));
         }
         if into.is_none() {

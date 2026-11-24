@@ -1,22 +1,30 @@
+use std::convert::Infallible;
 use std::ffi::OsStr;
-use std::fs;
-use std::io::{Read, Write};
+use std::fs::{self, DirEntry};
+use std::io::{self, Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 use rustix::fs::{CWD, RenameFlags};
-use rustix::process::{Resource, Rlimit};
+use rustix::process::{Pid, PidfdFlags, Resource, Rlimit, Signal};
 use serde_json::{Value, json};
 
 use super::child::{Picks, Refusal, refusal};
-use crate::util::helper::wire_path;
+use crate::util::stop_with_core;
+use crate::util::wire_path::wire_path;
 
 const TOOL: &str = "7z";
 const SIGNATURE: &[u8] = b"7z\xBC\xAF\x27\x1C";
 const WORK_FOLDER: &str = ".unpacking";
-const FILE_SIZE_SIGNAL: i32 = 25;
+const LOOK_AT_SPENDING_EVERY: Duration = Duration::from_millis(250);
+const MEASURING_SHARE: u32 = 4;
 const MS_PER_DAY: i64 = 86_400_000;
+const PROGRESS_CHUNK: usize = 4096;
 
 #[must_use]
 pub(super) fn is_seven_zip(archive: &Path) -> bool {
@@ -26,14 +34,17 @@ pub(super) fn is_seven_zip(archive: &Path) -> bool {
         .is_ok_and(|()| start == SIGNATURE)
 }
 
-fn run(args: &[&OsStr], password: &str) -> Result<Output, Refusal> {
-    let mut child = Command::new(TOOL)
+fn spawned(args: &[&OsStr], password: &str) -> Result<Child, Refusal> {
+    let mut command = Command::new(TOOL);
+    command
         .args(args)
         .env("TZ", "UTC0")
         .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    stop_with_core(&mut command);
+    let mut child = command
         .spawn()
         .map_err(|error| refusal("missing", format!("{TOOL}: {error}")))?;
     if let Some(mut stdin) = child.stdin.take()
@@ -41,14 +52,160 @@ fn run(args: &[&OsStr], password: &str) -> Result<Output, Refusal> {
     {
         log::debug!("archives: {TOOL} took no password: {error}");
     }
-    let output = child
+    Ok(child)
+}
+
+fn run(args: &[&OsStr], password: &str) -> Result<Output, Refusal> {
+    let output = spawned(args, password)?
         .wait_with_output()
         .map_err(|error| refusal("failed", error.to_string()))?;
+    judged(output)
+}
+
+fn run_unpacking(
+    args: &[&OsStr],
+    password: &str,
+    limit: u64,
+    noted: &mut dyn FnMut(f64),
+) -> Result<(), Refusal> {
+    let mut child = spawned(args, password)?;
+    let pidfd = rustix::process::pidfd_open(Pid::from_child(&child), PidfdFlags::empty())
+        .map_err(io::Error::from)?;
+    let mut stderr = child.stderr.take().expect("the tool's stderr is piped");
+    let said = std::thread::spawn(move || {
+        let mut said = Vec::new();
+        stderr.read_to_end(&mut said).map(|_| said)
+    });
+    let stdout = child.stdout.take().expect("the tool's stdout is piped");
+    let over = AtomicBool::new(false);
+    let (finished, ending) = mpsc::channel::<()>();
+    let status = std::thread::scope(|scope| {
+        let (tool, past) = (&pidfd, &over);
+        scope.spawn(move || stop_past(limit, tool, past, &ending));
+        let followed = followed_percents(stdout, noted);
+        let status = child.wait();
+        drop(finished);
+        followed.and(status)
+    })?;
+    let stderr = said
+        .join()
+        .map_err(|_| refusal("failed", format!("{TOOL}: its errors couldn't be read")))??;
+    if over.load(Ordering::Relaxed) || bytes_under(Path::new(WORK_FOLDER)) > limit {
+        return Err(unpacks_to_more());
+    }
+    judged(Output {
+        status,
+        stdout: Vec::new(),
+        stderr,
+    })
+    .map(|_| ())
+}
+
+fn stop_past(limit: u64, tool: &OwnedFd, over: &AtomicBool, ending: &mpsc::Receiver<()>) {
+    let mut pause = LOOK_AT_SPENDING_EVERY;
+    while let Err(RecvTimeoutError::Timeout) = ending.recv_timeout(pause) {
+        let measuring = Instant::now();
+        if bytes_under(Path::new(WORK_FOLDER)) > limit {
+            over.store(true, Ordering::Relaxed);
+            if let Err(error) = rustix::process::pidfd_send_signal(tool, Signal::KILL) {
+                log::debug!("archives: {TOOL} past its limit didn't stop: {error}");
+            }
+            return;
+        }
+        pause = LOOK_AT_SPENDING_EVERY.max(measuring.elapsed() * MEASURING_SHARE);
+    }
+}
+
+fn bytes_under(folder: &Path) -> u64 {
+    let mut bytes = 0;
+    let Ok(()) = each_entry_under::<Infallible>(folder, &mut |entry| {
+        if let Ok(meta) = entry.metadata()
+            && meta.is_file()
+        {
+            bytes += meta.len();
+        }
+        Ok(())
+    });
+    bytes
+}
+
+fn each_entry_under<E>(
+    folder: &Path,
+    visit: &mut dyn FnMut(&DirEntry) -> Result<(), E>,
+) -> Result<(), E> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => {
+            log::debug!("archives: {} is skipped: {error}", folder.display());
+            return Ok(());
+        }
+    };
+    for entry in entries.flatten() {
+        visit(&entry)?;
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            each_entry_under(&entry.path(), visit)?;
+        }
+    }
+    Ok(())
+}
+
+fn unpacks_to_more() -> Refusal {
+    refusal("bomb", "The archive unpacks to more than it says")
+}
+
+fn followed_percents(mut stdout: impl Read, noted: &mut dyn FnMut(f64)) -> io::Result<()> {
+    let mut percents = Percents::default();
+    let mut chunk = [0_u8; PROGRESS_CHUNK];
+    loop {
+        let read = stdout.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(());
+        }
+        if let Some(percent) = percents.last_in(&chunk[..read]) {
+            noted(f64::from(percent) / 100.0);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Percents {
+    unfinished: Vec<u8>,
+}
+
+impl Percents {
+    fn last_in(&mut self, chunk: &[u8]) -> Option<u8> {
+        self.unfinished.extend_from_slice(chunk);
+        let finished = self
+            .unfinished
+            .iter()
+            .rposition(|byte| ends_an_update(*byte))
+            .map_or(0, |at| at + 1);
+        let updates: Vec<u8> = self.unfinished.drain(..finished).collect();
+        updates
+            .split(|byte| ends_an_update(*byte))
+            .filter_map(percent_of)
+            .next_back()
+    }
+}
+
+fn ends_an_update(byte: u8) -> bool {
+    matches!(byte, b'\x08' | b'\r' | b'\n')
+}
+
+fn percent_of(update: &[u8]) -> Option<u8> {
+    let first = update
+        .split(u8::is_ascii_whitespace)
+        .find(|word| !word.is_empty())?;
+    let digits = std::str::from_utf8(first.strip_suffix(b"%")?).ok()?;
+    digits.parse().ok().filter(|percent| *percent <= 100)
+}
+
+fn judged(output: Output) -> Result<Output, Refusal> {
     if output.status.success() {
         return Ok(output);
     }
-    if output.status.signal() == Some(FILE_SIZE_SIGNAL) {
-        return Err(refusal("bomb", "The archive unpacks to more than it says"));
+    if output.status.signal() == Some(Signal::XFSZ.as_raw()) {
+        return Err(unpacks_to_more());
     }
     let said = String::from_utf8_lossy(&output.stderr);
     if said.to_lowercase().contains("wrong password") {
@@ -132,6 +289,7 @@ pub(super) fn extracted(
     password: &str,
     picks: &Picks,
     limit: u64,
+    noted: &mut dyn FnMut(f64),
 ) -> Result<Value, Refusal> {
     rustix::process::setrlimit(
         Resource::Fsize,
@@ -141,14 +299,40 @@ pub(super) fn extracted(
         },
     )
     .map_err(|error| refusal("failed", error.to_string()))?;
+    let work = Path::new(WORK_FOLDER);
+    let outcome = unpacked_and_moved(archive, password, picks, limit, noted);
+    match fs::remove_dir_all(work) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => log::debug!("archives: {WORK_FOLDER} stays: {error}"),
+    }
+    outcome
+}
+
+fn unpacked_and_moved(
+    archive: &Path,
+    password: &str,
+    picks: &Picks,
+    limit: u64,
+    noted: &mut dyn FnMut(f64),
+) -> Result<Value, Refusal> {
     let out = format!("-o{WORK_FOLDER}");
-    let mut args: Vec<&OsStr> = ["x", "-bd", "-y", "-spd", "-sccUTF-8", out.as_str(), "--"]
-        .into_iter()
-        .map(OsStr::new)
-        .collect();
+    let mut args: Vec<&OsStr> = [
+        "x",
+        "-bsp1",
+        "-bso0",
+        "-y",
+        "-spd",
+        "-sccUTF-8",
+        out.as_str(),
+        "--",
+    ]
+    .into_iter()
+    .map(OsStr::new)
+    .collect();
     args.push(archive.as_os_str());
     args.extend(picks.inner.iter().map(OsStr::new));
-    run(&args, password)?;
+    run_unpacking(&args, password, limit, noted)?;
     let work = PathBuf::from(WORK_FOLDER);
     let moves: Vec<(PathBuf, PathBuf)> = if picks.inner.is_empty() {
         let from = work.join(&picks.strip);
@@ -165,6 +349,7 @@ pub(super) fn extracted(
             .collect()
     };
     let mut entries = 0_u64;
+    let mut landed = Vec::new();
     for (from, to) in moves {
         if from.symlink_metadata().is_err() {
             continue;
@@ -178,16 +363,108 @@ pub(super) fn extracted(
             Err(_) => {}
         }
         rustix::fs::renameat_with(CWD, &from, CWD, &to, RenameFlags::NOREPLACE)
-            .map_err(std::io::Error::from)?;
+            .map_err(io::Error::from)?;
+        landed.push(to);
         entries += 1;
     }
-    fs::remove_dir_all(&work)?;
+    let unpacking = std::env::current_dir()?.join(WORK_FOLDER);
+    for landing in &landed {
+        links_restored(landing, &unpacking)?;
+    }
     Ok(json!({"bytes": 0, "entries": entries, "refused": 0}))
+}
+
+fn links_restored(landing: &Path, unpacking: &Path) -> io::Result<()> {
+    let Ok(meta) = landing.symlink_metadata() else {
+        return Ok(());
+    };
+    if meta.is_symlink() {
+        return link_restored(landing, unpacking);
+    }
+    if !meta.is_dir() {
+        return Ok(());
+    }
+    each_entry_under(landing, &mut |entry| {
+        if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+            link_restored(&entry.path(), unpacking)?;
+        }
+        Ok(())
+    })
+}
+
+fn link_restored(link: &Path, unpacking: &Path) -> io::Result<()> {
+    let target = match fs::read_link(link) {
+        Ok(target) => target,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let Ok(stored) = target.strip_prefix(unpacking) else {
+        return Ok(());
+    };
+    match fs::remove_file(link) {
+        Ok(()) => std::os::unix::fs::symlink(Path::new("/").join(stored), link),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_is_the_last_whole_percent_even_split_across_reads() {
+        let mut percents = Percents::default();
+        assert_eq!(percents.last_in(b"  0% \x08\x08\x08\x08 1"), Some(0));
+        assert_eq!(percents.last_in(b"2% 1 - a.bin\x08\x08  5"), Some(12));
+        assert_eq!(percents.last_in(b"3% 1\x08\x08"), Some(53));
+        assert_eq!(percents.last_in(b" 0M Scan ../\x08\x08"), None);
+    }
+
+    #[test]
+    fn only_the_first_word_of_an_update_is_its_percent() {
+        let mut percents = Percents::default();
+        assert_eq!(percents.last_in(b" 40% 3 - 50% off.pdf\x08\x08"), Some(40));
+        assert_eq!(percents.last_in(b"    \x08\x08 7 - 100%.txt\x08"), None);
+        assert_eq!(percents.last_in(b"\r 41%\r"), Some(41));
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_read_is_skipped_and_the_rest_still_counted() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("mars-7z-measure-{}", std::process::id()));
+        let shut = [root.join("a-shut"), root.join("z-shut")];
+        fs::create_dir_all(&shut[0]).unwrap();
+        for at in ["b", "c/d"] {
+            fs::create_dir_all(root.join(at)).unwrap();
+        }
+        for (name, bytes) in [
+            ("b/one", 100),
+            ("c/d/two", 20),
+            ("three", 3),
+            ("a-shut/x", 7),
+        ] {
+            fs::write(root.join(name), vec![0_u8; bytes]).unwrap();
+        }
+        fs::create_dir_all(&shut[1]).unwrap();
+        for folder in &shut {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let unpacking = root.join(WORK_FOLDER);
+
+        let counted = bytes_under(&root);
+        let restored = links_restored(&root.join("gone"), &unpacking);
+        let restored_with_a_shut_folder = links_restored(&root, &unpacking);
+
+        for folder in &shut {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(counted, 123);
+        assert!(restored.is_ok());
+        assert!(restored_with_a_shut_folder.is_ok());
+    }
 
     #[test]
     fn listing_times_are_read_as_utc() {

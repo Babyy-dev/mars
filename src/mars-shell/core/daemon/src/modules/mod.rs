@@ -56,6 +56,7 @@ use crate::module::Module;
 
 use crate::options::{Options, Profile};
 use crate::util::arrivals::ArrivalBoard;
+use crate::util::trash_news::TrashNews;
 use files::archive::unlocked::Unlocked;
 pub(super) use notify::Quieters;
 
@@ -68,6 +69,7 @@ pub(super) async fn put_back_before_exit(opts: &Options) {
 fn every_module() -> Vec<Arc<dyn Module>> {
     let arrivals = ArrivalBoard::default();
     let unlocked = Unlocked::default();
+    let trash_news = TrashNews::default();
     vec![
         Arc::new(theme::Theme),
         Arc::new(portal::Portal),
@@ -114,8 +116,12 @@ fn every_module() -> Vec<Arc<dyn Module>> {
             arrivals: arrivals.clone(),
             unlocked: unlocked.clone(),
         }),
-        Arc::new(trash::Trash),
-        Arc::new(fileops::FileOps { arrivals, unlocked }),
+        Arc::new(trash::Trash(trash_news.clone())),
+        Arc::new(fileops::FileOps {
+            arrivals,
+            unlocked,
+            trash_news,
+        }),
         Arc::new(handlers::Handlers),
         Arc::new(drives::Drives),
         Arc::new(explorer::Explorer),

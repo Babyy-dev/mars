@@ -1,21 +1,27 @@
+use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::path::{Path, PathBuf};
 
-use rustix::fs::{FileType, Mode, OFlags};
+use rustix::fs::{FileType, Mode, OFlags, Stat};
 use rustix::io::Errno;
 
+use super::super::files::trash::{MountTable, TrashPlace};
 use super::clash_list::Answers;
+use super::copied::Copied;
 use super::durable::Durable;
 use super::fat::{self, Fat};
 use super::file_data::{self, DataPath};
 use super::job::{ClashAnswer, Halt, ItemError};
+use super::manifest::{Contents, Room};
 use super::metadata;
 use super::mounts::MountKind;
-use super::placing::{Placed, Placer};
-use super::undo::{Fingerprint, Undoable};
+use super::placing::{Placed, Placer, Way};
+use super::removing;
+use super::undo::Undoable;
 use super::walking::{self, Folder};
 use super::work::Work;
+use crate::util::fingerprint::Fingerprint;
 
 const SOURCE_FLAGS: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
@@ -87,6 +93,7 @@ pub(super) struct Landed {
     pub name: OsString,
     pub now_at: PathBuf,
     pub print: Fingerprint,
+    pub contents: Contents,
 }
 
 pub(super) struct Copier<'work> {
@@ -95,9 +102,13 @@ pub(super) struct Copier<'work> {
     pub target: MountKind,
     pub skips: usize,
     pub landed: Vec<Landed>,
-    pub answers: Answers,
+    pub answers: Cow<'work, Answers>,
     pub fat: Option<Fat>,
     pub durable: Option<Durable>,
+    listing_room: Option<Room>,
+    pub copied: Option<Copied>,
+    pub scanned_entries: usize,
+    unfinished_left: usize,
     data: DataPath,
 }
 
@@ -110,13 +121,25 @@ impl<'work> Copier<'work> {
             target,
             skips: 0,
             landed: Vec::new(),
-            answers: Answers::default(),
+            answers: Cow::Owned(Answers::default()),
             fat: None,
             durable: None,
+            listing_room: None,
+            copied: None,
+            scanned_entries: 0,
+            unfinished_left: 0,
             data: DataPath {
                 keeps_holes: target.keeps_holes(),
                 syncs_as_it_goes: target.needs_flush(),
             },
+        }
+    }
+
+    pub(super) fn list_contents_where_no_trash(&mut self, into: &Path) {
+        if let TrashPlace::NoTrashHere { .. } | TrashPlace::Refused { .. } =
+            MountTable::read().place_for(into)
+        {
+            self.listing_room = Some(Room::FULL);
         }
     }
 
@@ -137,25 +160,39 @@ impl<'work> Copier<'work> {
         landing: Landing<'_>,
     ) -> Result<(), ItemError> {
         let stat = from.stat_of(name)?;
+        let copying = self.copied_whole(from, name, &stat, landing);
+        if let Some(copied) = &mut self.copied {
+            copied.note(from, name, &stat, matches!(copying, Ok(true)));
+        }
+        copying.map(drop)
+    }
+
+    fn copied_whole(
+        &mut self,
+        from: &Folder,
+        name: &OsStr,
+        stat: &Stat,
+        landing: Landing<'_>,
+    ) -> Result<bool, ItemError> {
         let proposed = self.fat.and_then(|_| fat::proposed_name(name));
         let landing = match &proposed {
             None => landing,
             Some(_) if self.answers.skips_bad_name(&from.path_of(name)) => {
                 self.skips += 1;
-                return Ok(());
+                return Ok(false);
             }
             Some(proposed) => landing.renamed(proposed),
         };
-        match walking::file_type(&stat) {
+        match walking::file_type(stat) {
             FileType::Directory => self.copy_folder(from, name, landing),
             FileType::RegularFile => self.copy_file(from, name, landing),
-            FileType::Symlink => self.copy_link(from, name, &stat, landing),
+            FileType::Symlink => self.copy_link(from, name, stat, landing),
             FileType::Fifo => {
                 let Landing { into, building, .. } = landing;
                 let made = self.made_name(into, landing.named(name), building);
                 let mode = Mode::from_raw_mode(stat.st_mode & PERMISSION_BITS);
                 rustix::fs::mknodat(into, &made, FileType::Fifo, mode, 0)?;
-                self.landed(landing, &made, name)
+                self.landed(landing, &made, name, true)
             }
             _ => Err(ItemError::Problem {
                 code: "special",
@@ -164,29 +201,24 @@ impl<'work> Copier<'work> {
         }
     }
 
-    pub(super) fn link_item(
-        &mut self,
-        source: &Path,
-        into: &Folder,
-        answer: Option<ClashAnswer>,
-    ) -> Result<(), Halt> {
+    pub(super) fn link_item(&mut self, source: &Path, into: &Folder) -> Result<(), Halt> {
         let Some(name) = source.file_name() else {
             return Ok(());
         };
-        let linked = self.made_link(source, into, name, answer);
+        let linked = self.made_link(source, into, name);
         self.work.noted(source, linked)
     }
 
-    fn made_link(
-        &mut self,
-        source: &Path,
-        into: &Folder,
-        name: &OsStr,
-        answer: Option<ClashAnswer>,
-    ) -> Result<(), ItemError> {
+    fn made_link(&mut self, source: &Path, into: &Folder, name: &OsStr) -> Result<(), ItemError> {
         let made = self.made_name(into, name, Building::Shared);
         rustix::fs::symlinkat(source, into, &made)?;
-        self.landed(Landing::new(into, Building::Shared, answer), &made, name)
+        self.landed(
+            Landing::new(into, Building::Shared, None),
+            &made,
+            name,
+            true,
+        )
+        .map(drop)
     }
 
     fn made_name(&mut self, into: &Folder, name: &OsStr, building: Building) -> OsString {
@@ -204,7 +236,7 @@ impl<'work> Copier<'work> {
         from: &Folder,
         name: &OsStr,
         landing: Landing<'_>,
-    ) -> Result<(), ItemError> {
+    ) -> Result<bool, ItemError> {
         let Landing { into, building, .. } = landing;
         let source = from.child(name)?;
         let merges = building == Building::Shared
@@ -215,22 +247,57 @@ impl<'work> Copier<'work> {
         if merges {
             let target = into.child(name)?;
             self.work.progress.add_item();
-            return self.copy_children(&source, landing.within(&target, Building::Shared));
+            self.copy_children(&source, landing.within(&target, Building::Shared))?;
+            return Ok(true);
         }
         let made = self.made_name(into, landing.named(name), building);
         rustix::fs::mkdirat(into, &made, Mode::from_raw_mode(PRIVATE_FOLDER))?;
-        let target = into.child(&made)?;
+        let filled = self.filled_folder(&source, &made, name, landing);
+        if building == Building::Fresh && matches!(filled, Err(ItemError::Problem { .. })) {
+            self.remove_unfinished(into, &made);
+        }
+        filled
+    }
+
+    fn filled_folder(
+        &mut self,
+        source: &Folder,
+        made: &OsStr,
+        name: &OsStr,
+        landing: Landing<'_>,
+    ) -> Result<bool, ItemError> {
+        let target = landing.into.child(made)?;
         self.work.progress.add_item();
-        self.copy_children(&source, landing.within(&target, Building::Fresh))?;
+        let unfinished_left = self.unfinished_left;
+        self.copy_children(source, landing.within(&target, Building::Fresh))?;
+        if self.unfinished_left != unfinished_left {
+            self.hold_back(&source.path, landing.into, made, landing.building);
+            return Ok(false);
+        }
         let stat = source.stat()?;
-        self.note_metadata(
+        let whole = self.metadata_kept(
             &source.path,
             metadata::copy_metadata(source.as_fd(), &stat, target.as_fd()),
         );
         if let Some(durable) = &mut self.durable {
             durable.folder_changed(&target)?;
         }
-        self.landed(landing, &made, name)
+        self.landed(landing, made, name, whole)
+    }
+
+    fn hold_back(&self, folder: &Path, into: &Folder, made: &OsStr, building: Building) {
+        if building == Building::Fresh {
+            return;
+        }
+        let why = match removed_entirely(into, made) {
+            Ok(()) => "It wasn't put in place: a file inside it couldn't be finished, so its copy \
+                       was removed"
+                .to_string(),
+            Err(error) => format!(
+                "It wasn't put in place: an unfinished copy inside it couldn't be removed: {error}"
+            ),
+        };
+        self.work.problem(folder, "failed", why);
     }
 
     fn copy_children(&mut self, source: &Folder, landing: Landing<'_>) -> Result<(), ItemError> {
@@ -245,7 +312,7 @@ impl<'work> Copier<'work> {
         from: &Folder,
         name: &OsStr,
         landing: Landing<'_>,
-    ) -> Result<(), ItemError> {
+    ) -> Result<bool, ItemError> {
         let Landing { into, building, .. } = landing;
         let source = rustix::fs::openat(from, name, SOURCE_FLAGS, Mode::empty())?;
         let stat = rustix::fs::fstat(&source)?;
@@ -264,7 +331,7 @@ impl<'work> Copier<'work> {
                 "This drive is FAT32, which holds files up to 4 GB; nothing of it was written"
                     .into(),
             );
-            return Ok(());
+            return Ok(false);
         }
         self.work
             .progress
@@ -276,36 +343,62 @@ impl<'work> Copier<'work> {
             NEW_FILE_FLAGS,
             Mode::from_raw_mode(PRIVATE_FILE),
         )?;
-        file_data::copy_data(source.as_fd(), &stat, target.as_fd(), self.data, self.work)?;
-        self.note_metadata(
-            &from.path_of(name),
-            metadata::copy_metadata(source.as_fd(), &stat, target.as_fd()),
-        );
-        if let Some(durable) = &mut self.durable {
-            durable.file_written(target.as_fd())?;
-        }
+        let written = self.written(source.as_fd(), &stat, target.as_fd(), &from.path_of(name));
         drop(target);
+        let whole = match written {
+            Ok(whole) => whole,
+            Err(error) => {
+                self.remove_unfinished(into, &made);
+                return Err(error);
+            }
+        };
         self.work.progress.add_item();
-        self.landed(landing, &made, name)
+        self.landed(landing, &made, name, whole)
+    }
+
+    fn written(
+        &mut self,
+        source: BorrowedFd<'_>,
+        stat: &Stat,
+        target: BorrowedFd<'_>,
+        path: &Path,
+    ) -> Result<bool, ItemError> {
+        file_data::copy_data(source, stat, target, self.data, self.work)?;
+        let whole = self.metadata_kept(path, metadata::copy_metadata(source, stat, target));
+        if let Some(durable) = &mut self.durable {
+            durable.file_written(target)?;
+        }
+        Ok(whole)
+    }
+
+    fn remove_unfinished(&mut self, into: &Folder, made: &OsStr) {
+        if let Err(error) = removed_entirely(into, made) {
+            self.unfinished_left += 1;
+            self.work.problem(
+                &into.path_of(made),
+                "failed",
+                format!("Its unfinished copy couldn't be removed: {error}"),
+            );
+        }
     }
 
     fn copy_link(
         &mut self,
         from: &Folder,
         name: &OsStr,
-        stat: &rustix::fs::Stat,
+        stat: &Stat,
         landing: Landing<'_>,
-    ) -> Result<(), ItemError> {
+    ) -> Result<bool, ItemError> {
         let Landing { into, building, .. } = landing;
         let points_to = rustix::fs::readlinkat(from, name, Vec::new())?;
         let made = self.made_name(into, landing.named(name), building);
         rustix::fs::symlinkat(points_to.as_c_str(), into, &made)?;
-        self.note_metadata(
+        let whole = self.metadata_kept(
             &from.path_of(name),
             metadata::copy_link_times(into, &made, stat),
         );
         self.work.progress.add_item();
-        self.landed(landing, &made, name)
+        self.landed(landing, &made, name, whole)
     }
 
     fn landed(
@@ -313,7 +406,18 @@ impl<'work> Copier<'work> {
         landing: Landing<'_>,
         made: &OsStr,
         name: &OsStr,
-    ) -> Result<(), ItemError> {
+        whole: bool,
+    ) -> Result<bool, ItemError> {
+        let placed = self.placed(landing, made, name)?;
+        Ok(placed && whole)
+    }
+
+    fn placed(
+        &mut self,
+        landing: Landing<'_>,
+        made: &OsStr,
+        name: &OsStr,
+    ) -> Result<bool, ItemError> {
         let name = landing.named(name);
         let Landing {
             into,
@@ -323,75 +427,91 @@ impl<'work> Copier<'work> {
         } = landing;
         let path = into.path_of(name);
         let answer = match building {
-            Building::Fresh => return Ok(()),
+            Building::Fresh => return Ok(true),
             Building::Shared if landing.as_name.is_none() => {
                 self.answers.for_existing(&path).or(answer)
             }
             Building::Shared => answer,
             Building::Beside => Some(ClashAnswer::KeepBoth),
         };
-        let final_name = match self.placer.place(into, made, name, answer)? {
-            Placed::Named(placed) => placed,
-            Placed::Replaced { name, old } => {
-                if let Some(old) = old {
+        let final_name =
+            match self
+                .placer
+                .place(self.work, Way::within(into, made, name), answer)?
+            {
+                Placed::Named(placed) => placed,
+                Placed::Replaced { name, old } => {
                     self.work.undoable(Undoable::Trashed(old));
+                    name
                 }
-                name
-            }
-            Placed::Skipped => {
-                self.skips += 1;
-                return Ok(());
-            }
-            Placed::KeptBothLate(kept) => {
-                self.work.problem(
-                    &path,
-                    "kept_both",
-                    format!(
-                        "Another file took this name meanwhile; kept both as {}",
-                        kept.to_string_lossy()
-                    ),
-                );
-                kept
-            }
-            Placed::ReplacedForGood => {
-                self.work.problem(
-                    &path,
-                    "replaced_for_good",
-                    "This place can't keep the old file, so it was replaced for good".into(),
-                );
-                name.to_os_string()
-            }
-        };
+                Placed::Skipped | Placed::NotReplaced => {
+                    self.skips += 1;
+                    return Ok(false);
+                }
+                Placed::KeptBothLate(kept) => {
+                    self.work.problem(
+                        &path,
+                        "kept_both",
+                        format!(
+                            "Another file took this name meanwhile; kept both as {}",
+                            kept.to_string_lossy()
+                        ),
+                    );
+                    kept
+                }
+            };
         self.note_landed(into, name, &final_name);
         if let Some(durable) = &mut self.durable {
             durable.folder_changed(into)?;
         }
-        Ok(())
+        Ok(true)
     }
 
     pub(super) fn note_landed(&mut self, into: &Folder, name: &OsStr, final_name: &OsStr) {
         let now_at = into.path_of(final_name);
         if let Ok(print) = Fingerprint::read(&now_at) {
+            let contents = self.contents_of(into, final_name, print);
             self.landed.push(Landed {
                 folder: into.path.clone(),
                 name: name.to_os_string(),
                 now_at,
                 print,
+                contents,
             });
         }
     }
 
-    fn note_metadata(&self, path: &Path, outcome: Result<(), Errno>) {
+    fn contents_of(&mut self, into: &Folder, name: &OsStr, print: Fingerprint) -> Contents {
+        let Some(room) = self.listing_room.as_mut().filter(|_| print.is_folder()) else {
+            return Contents::Unlisted;
+        };
+        into.child(name).map_or(Contents::Unlisted, |top| {
+            Contents::listed(&top, print, room)
+        })
+    }
+
+    fn metadata_kept(&self, path: &Path, outcome: Result<(), Errno>) -> bool {
         let Err(error) = outcome else {
-            return;
+            return true;
         };
         let expected = matches!(error, Errno::OPNOTSUPP | Errno::PERM);
-        if self.target.reports_metadata_failures() || !expected {
-            self.work.problem(
-                path,
-                "metadata",
-                format!("Its details weren't all kept: {error}"),
-            );
+        if expected && !self.target.reports_metadata_failures() {
+            return true;
         }
+        self.work.problem(
+            path,
+            "metadata",
+            format!("Its details weren't all kept: {error}"),
+        );
+        false
     }
+}
+
+fn removed_entirely(into: &Folder, made: &OsStr) -> Result<(), Errno> {
+    removing::remove_tree(into, made, None).map_err(|error| match error {
+        ItemError::Problem { error, .. } => error,
+        ItemError::Halt(Halt::NoSpace) => Errno::NOSPC,
+        ItemError::Halt(Halt::ReadOnly) => Errno::ROFS,
+        ItemError::Halt(Halt::Canceled) => Errno::CANCELED,
+    })
 }

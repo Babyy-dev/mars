@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use common::{Core, SHORT_WAIT, eventually, next, snap, until};
+use common::{Core, SHORT_WAIT, eventually, is_published_snap, next, snap, until};
 use mars_core_proto::client::Client;
 use mars_core_proto::mirror::Mirror;
 use mars_core_proto::{FromCore, ListOp, Msg, Role};
@@ -43,7 +43,8 @@ fn theme_follows_the_colours_file() {
     let mut c = core.client(Role::Ctl);
     c.sub(&["theme"]).unwrap().unwrap();
     let mut m = Mirror::new();
-    m.apply(&next(&mut c, SHORT_WAIT)).unwrap();
+    m.apply(&until(&mut c, SHORT_WAIT, is_published_snap))
+        .unwrap();
     let t = m.get("theme").unwrap().clone();
     assert_eq!(t["colors"]["orange"], "#D08770");
     assert_eq!(t["colors"]["fg"], "#D8DEE9", "the fallback");

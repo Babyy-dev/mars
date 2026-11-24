@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,6 +14,7 @@ use super::mime::MimeDb;
 use super::recent::Found;
 use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
+use super::trash::MountTable;
 use crate::hub::Hub;
 use crate::util::jobs::StopFlag;
 
@@ -56,6 +58,35 @@ struct Progress {
     read: usize,
     found: Vec<Found>,
     queue: VecDeque<PathBuf>,
+    mount: RootMount,
+}
+
+pub(super) struct RootMount {
+    table: MountTable,
+    root: PathBuf,
+    real_root: PathBuf,
+    top: Option<PathBuf>,
+}
+
+impl RootMount {
+    pub(super) fn of(root: &Path, table: MountTable) -> RootMount {
+        let real_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        let top = table.mount_of(&real_root).map(|mount| mount.top.clone());
+        RootMount {
+            table,
+            root: root.to_path_buf(),
+            real_root,
+            top,
+        }
+    }
+
+    pub(super) fn holds(&self, folder: &Path) -> bool {
+        let Ok(below) = folder.strip_prefix(&self.root) else {
+            return false;
+        };
+        let real = self.real_root.join(below);
+        self.table.mount_of(&real).map(|mount| &mount.top) == self.top.as_ref()
+    }
 }
 
 enum Step {
@@ -96,7 +127,7 @@ impl Search {
             .filter(|path| self.hidden_shown || !self.below_a_hidden_name(path))
             .filter_map(|path| {
                 let folder = path.parent()?;
-                let name = path.file_name()?.to_str()?;
+                let name = path.file_name()?;
                 let entry = readers.entry(folder, name).ok()?;
                 Some(Found {
                     folder: folder.to_path_buf(),
@@ -129,6 +160,7 @@ impl Search {
             read: 0,
             found: Vec::new(),
             queue: VecDeque::from([self.root.clone()]),
+            mount: RootMount::of(&self.root, MountTable::read()),
         };
         let mut published_at = progress.started;
         let mut capped = false;
@@ -176,16 +208,15 @@ impl Search {
             {
                 return Step::Capped;
             }
-            let Ok(name) = item.file_name().into_string() else {
-                continue;
-            };
-            if name.starts_with('.') && !self.hidden_shown {
+            let name = item.file_name();
+            if name.as_bytes().starts_with(b".") && !self.hidden_shown {
                 continue;
             }
-            if item.file_type().is_ok_and(|kind| kind.is_dir()) {
-                progress.queue.push_back(folder.join(&name));
+            let path = folder.join(&name);
+            if item.file_type().is_ok_and(|kind| kind.is_dir()) && progress.mount.holds(&path) {
+                progress.queue.push_back(path);
             }
-            if !name.to_lowercase().contains(&wanted) {
+            if !name.to_string_lossy().to_lowercase().contains(&wanted) {
                 continue;
             }
             if let Ok(entry) = readers.entry(folder, &name) {
@@ -204,6 +235,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::modules::files::trash::Mount;
     use crate::options::{Options, Profile};
     use crate::util::jobs::StopOnDrop;
 
@@ -231,6 +263,34 @@ mod tests {
             hub,
             bus: SessionBus::default(),
         }
+    }
+
+    fn mount(top: &str) -> Mount {
+        Mount {
+            top: PathBuf::from(top),
+            file_system: "fuse.sshfs".into(),
+            super_options: String::new(),
+            read_only: false,
+        }
+    }
+
+    #[test]
+    fn the_walk_stays_on_the_mount_it_started_on() {
+        let table = MountTable::new(
+            vec![mount("/"), mount("/nowhere/home/nas"), mount("/proc")],
+            Path::new("/nowhere/home/.local/share/Trash"),
+        );
+        let home = RootMount::of(Path::new("/nowhere/home"), table);
+        assert!(home.holds(Path::new("/nowhere/home/Documents")));
+        assert!(!home.holds(Path::new("/nowhere/home/nas")));
+        assert!(!home.holds(Path::new("/nowhere/home/nas/photos")));
+        assert!(!home.holds(Path::new("/proc")));
+        let table = MountTable::new(
+            vec![mount("/"), mount("/nowhere/home/nas")],
+            Path::new("/t"),
+        );
+        let nas = RootMount::of(Path::new("/nowhere/home/nas"), table);
+        assert!(nas.holds(Path::new("/nowhere/home/nas/photos")));
     }
 
     #[test]

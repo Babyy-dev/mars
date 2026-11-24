@@ -13,6 +13,7 @@ use super::summary::Active;
 use super::undo::{UndoPlan, Undoable};
 use crate::util::arrivals::Arrival;
 use crate::util::jobs::{PauseGate, StopOnDrop};
+use crate::util::wire_path::wire_path;
 
 const SHOWN_SOURCES: usize = 3;
 const SHOWN_PROBLEMS: usize = 50;
@@ -59,6 +60,12 @@ impl Control {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asks {
+    Window,
+    Nobody,
+}
+
 pub(super) struct Job {
     pub id: JobId,
     pub request: Request,
@@ -75,6 +82,7 @@ pub(super) struct Job {
     pub clash_msg: String,
     pub clash_rows: Vec<Value>,
     pub password_prompt: Option<(String, u64)>,
+    pub asks: Asks,
     pub problems: Vec<Problem>,
     pub left_in_both: Vec<PathBuf>,
     pub started: f64,
@@ -105,6 +113,7 @@ impl Job {
             clash_msg: String::new(),
             clash_rows: Vec::new(),
             password_prompt: None,
+            asks: Asks::Window,
             problems: Vec::new(),
             left_in_both: Vec::new(),
             started,
@@ -182,7 +191,12 @@ impl Job {
     }
 
     #[must_use]
-    pub(super) fn row(&self, now: Instant, undo: Option<&str>) -> Value {
+    pub(super) fn row(
+        &self,
+        now: Instant,
+        undo: Option<&str>,
+        forever: Option<(&str, usize)>,
+    ) -> Value {
         let phase = self.shown_phase(now);
         let totals = self.shown.totals;
         let moving = phase == Phase::Running;
@@ -197,9 +211,9 @@ impl Job {
             "kind": self.request.kind.as_str(),
             "phase": phase.as_str(),
             "window": self.request.window,
-            "from": self.request.sources.first().and_then(|source| source.parent()).map(|from| from.to_string_lossy()),
-            "into": self.into().map(|into| into.to_string_lossy().into_owned()),
-            "sources": self.request.sources.iter().take(SHOWN_SOURCES).map(|source| source.to_string_lossy()).collect::<Vec<_>>(),
+            "from": self.request.sources.first().and_then(|source| source.parent()).map(wire_path),
+            "into": self.into().map(|into| wire_path(&into).into_owned()),
+            "sources": self.request.sources.iter().take(SHOWN_SOURCES).map(|source| wire_path(source)).collect::<Vec<_>>(),
             "source_count": self.request.sources.len(),
             "current": self.shown.current.as_ref().filter(|_| !phase.is_over()),
             "items_done": self.shown.items_done,
@@ -213,8 +227,10 @@ impl Job {
             "ask": ask,
             "problems": self.problems.iter().take(SHOWN_PROBLEMS).map(Problem::to_json).collect::<Vec<_>>(),
             "problems_more": self.problems.len().saturating_sub(SHOWN_PROBLEMS),
-            "left_in_both": self.left_in_both.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+            "trashless": forever.map_or(0, |(_, count)| count),
+            "left_in_both": self.left_in_both.iter().map(|path| wire_path(path)).collect::<Vec<_>>(),
             "undo": undo,
+            "forever": forever.map(|(token, _)| token),
             "started": self.started,
             "ended": self.ended,
         })

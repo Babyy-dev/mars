@@ -1,6 +1,7 @@
 pub(crate) mod child;
 pub(crate) mod index;
-mod names;
+pub(crate) mod names;
+pub(crate) mod note;
 pub(crate) mod password;
 pub(crate) mod path;
 pub(crate) mod rebuild;
@@ -10,8 +11,10 @@ pub(crate) mod unpack;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unpack_tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,11 +26,16 @@ use super::Done;
 use super::listing::Listing;
 use super::mime::MimeDb;
 use crate::mailbox::Reply as CmdReply;
-use crate::util::helper::{Call, Failure, Helper, Reply, wire_path};
+use crate::util::fingerprint::Fingerprint;
+use crate::util::helper::{Call, Failure, Helper, Reply};
+use crate::util::inotify::Happened;
+use crate::util::wire_path::wire_path;
 pub(crate) use index::Index;
+use note::ArchiveNote;
 use password::{Lock, Prompter, Waiting};
 pub(crate) use path::Inside;
-use unlocked::{Identity, Unlocked};
+use unlocked::Unlocked;
+use unpack::{Copied, CopyRoots};
 
 const EXITS_WITH_THE_CALL: Duration = Duration::ZERO;
 const ENCRYPTED: &str = "encrypted";
@@ -57,13 +65,32 @@ impl State {
     }
 }
 
+pub(crate) struct StopsOnDrop(Helper);
+
+impl Drop for StopsOnDrop {
+    fn drop(&mut self) {
+        self.0.kill();
+    }
+}
+
+struct Reading {
+    step: AbortHandle,
+    _reader: Option<StopsOnDrop>,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.step.abort();
+    }
+}
+
 struct Opened {
     state: State,
     generation: u64,
-    reading: Option<AbortHandle>,
+    reading: Option<Reading>,
     folders: HashMap<PathBuf, (String, u64)>,
     lock: Lock,
-    identity: Option<Identity>,
+    identity: Option<Fingerprint>,
 }
 
 impl Opened {
@@ -84,13 +111,35 @@ pub(super) struct Archives {
     open: HashMap<PathBuf, Opened>,
     generations: u64,
     prompter: Prompter,
-    copies: PathBuf,
+    copies: CopyRoots,
+    made: HashMap<PathBuf, HashSet<PathBuf>>,
+    stale: Vec<PathBuf>,
     unlocked: Unlocked,
 }
 
 pub(super) struct Shown {
     pub listing: Option<io::Result<Listing>>,
     pub place: Value,
+}
+
+fn retire_other_versions(
+    made: &mut HashMap<PathBuf, HashSet<PathBuf>>,
+    stale: &mut Vec<PathBuf>,
+    archive: &Path,
+    identity: Fingerprint,
+) {
+    let current = identity.to_string();
+    if let Some(folders) = made.get_mut(archive) {
+        let (kept, other): (HashSet<_>, HashSet<_>) = folders
+            .drain()
+            .partition(|folder| folder.file_name().is_some_and(|name| *name == *current));
+        *folders = kept;
+        stale.extend(other);
+    }
+}
+
+fn rewrites(happened: Happened) -> bool {
+    !happened.difference(Happened::ATTRIB).is_empty()
 }
 
 fn unreadable(error: &impl ToString) -> Failure {
@@ -102,19 +151,46 @@ fn unreadable(error: &impl ToString) -> Failure {
 
 impl Archives {
     #[must_use]
-    pub(super) fn new(prompter: Prompter, copies: PathBuf, unlocked: Unlocked) -> Archives {
+    pub(super) fn new(prompter: Prompter, copies: CopyRoots, unlocked: Unlocked) -> Archives {
+        copies.sweep_earlier_runs();
         Archives {
             open: HashMap::new(),
             generations: 0,
             prompter,
             copies,
+            made: HashMap::new(),
+            stale: Vec::new(),
             unlocked,
         }
     }
 
     #[must_use]
-    pub(super) fn copies(&self) -> &Path {
-        &self.copies
+    pub(super) fn declared_size(&self, path: &Path) -> Option<u64> {
+        self.open.iter().find_map(|(archive, opened)| {
+            let inner = path.strip_prefix(archive).ok()?.to_str()?;
+            match &opened.state {
+                State::Loading { index, .. } | State::Ready(index) => index.node(inner)?.size,
+                State::Failed(_) => None,
+            }
+        })
+    }
+
+    #[must_use]
+    pub(super) fn copies(&self) -> CopyRoots {
+        self.copies.clone()
+    }
+
+    #[must_use]
+    pub(super) fn take_stale_copies(&mut self) -> Vec<PathBuf> {
+        let open = &self.open;
+        self.made.retain(|archive, folders| {
+            if open.contains_key(archive) {
+                return true;
+            }
+            self.stale.extend(folders.drain());
+            false
+        });
+        std::mem::take(&mut self.stale)
     }
 
     #[must_use]
@@ -139,7 +215,11 @@ impl Archives {
             .ask(prompter, archive, Some(Waiting { path, reply }));
     }
 
-    pub(super) fn unpacked(&mut self, path: &Path) {
+    pub(super) fn unpacked(&mut self, path: &Path, copied: Copied) {
+        self.made
+            .entry(copied.archive)
+            .or_default()
+            .insert(copied.folder);
         let prompter = &self.prompter;
         if let Some(opened) = self
             .open
@@ -218,10 +298,15 @@ impl Archives {
         }
     }
 
-    pub(super) fn reread(&mut self, archive: &Path, jobs: &mut JoinSet<Done>) {
-        if self.open.contains_key(archive) {
-            self.read(archive, jobs);
+    pub(super) fn reread(&mut self, archive: &Path, happened: Happened, jobs: &mut JoinSet<Done>) {
+        if !self.open.contains_key(archive) {
+            return;
         }
+        if rewrites(happened) {
+            self.stale
+                .extend(self.made.remove(archive).into_iter().flatten());
+        }
+        self.read(archive, jobs);
     }
 
     fn read(&mut self, archive: &Path, jobs: &mut JoinSet<Done>) {
@@ -237,19 +322,22 @@ impl Archives {
         let called = Helper::spawn(EXITS_WITH_THE_CALL)
             .and_then(|helper| helper.call("archives.list", args));
         let archive = archive.to_path_buf();
-        let reading = match called {
-            Ok(call) => jobs.spawn(next_step(archive, generation, call)),
-            Err(error) => jobs.spawn(async move {
-                Done::ArchiveStep {
-                    archive,
-                    generation,
-                    step: Step::Listed(Err(unreadable(&error))),
-                }
-            }),
-        };
-        if let Some(previous) = opened.reading.replace(reading) {
-            previous.abort();
-        }
+        opened.reading = Some(match called {
+            Ok(call) => Reading {
+                _reader: Some(StopsOnDrop(call.helper().clone())),
+                step: jobs.spawn(next_step(archive, generation, call)),
+            },
+            Err(error) => Reading {
+                _reader: None,
+                step: jobs.spawn(async move {
+                    Done::ArchiveStep {
+                        archive,
+                        generation,
+                        step: Step::Listed(Err(unreadable(&error))),
+                    }
+                }),
+            },
+        });
     }
 
     pub(super) fn stepped(
@@ -281,12 +369,19 @@ impl Archives {
                     index.format = format;
                 }
                 index.add_all(&entries);
-                opened.reading = Some(jobs.spawn(next_step(archive, generation, *call)));
+                let step = jobs.spawn(next_step(archive, generation, *call));
+                if let Some(reading) = &mut opened.reading {
+                    reading.step = step;
+                }
                 State::Loading { fraction, index }
             }
-            (State::Loading { index, .. }, Step::Listed(Ok(mut done))) => {
+            (State::Loading { mut index, .. }, Step::Listed(Ok(mut done))) => {
                 opened.reading = None;
+                index.tool = rebuild::Tool::listed_in(&done);
                 opened.identity = serde_json::from_value(done["identity"].take()).ok();
+                if let Some(identity) = opened.identity {
+                    retire_other_versions(&mut self.made, &mut self.stale, &archive, identity);
+                }
                 opened.lock.unlocked(&self.prompter);
                 opened.remember_password(&self.unlocked);
                 State::Ready(index)
@@ -337,9 +432,6 @@ impl Archives {
             if !opened.folders.is_empty() {
                 return true;
             }
-            if let Some(reading) = opened.reading.take() {
-                reading.abort();
-            }
             opened
                 .lock
                 .give_up(&self.prompter, "The archive was closed");
@@ -369,10 +461,11 @@ fn place_of(archive: &Path, state: &State) -> Value {
         ),
         State::Failed(failure) => (false, None, None, false, 0, Some(failure.code.clone())),
     };
+    let writable = matches!(state, State::Ready(index) if index.tool.is_some());
     json!({
         "path": archive.to_string_lossy(),
         "format": format,
-        "writable": format.as_deref().and_then(rebuild::Tool::for_format).is_some(),
+        "writable": writable,
         "loading": loading,
         "fraction": fraction,
         "encrypted": encrypted,
@@ -383,15 +476,15 @@ fn place_of(archive: &Path, state: &State) -> Value {
 
 async fn next_step(archive: PathBuf, generation: u64, mut call: Call) -> Done {
     let step = match call.next().await {
-        Reply::Note(mut note) => Step::Read {
-            format: note["format"].as_str().unwrap_or_default().to_string(),
-            entries: match note["entries"].take() {
-                Value::Array(entries) => entries,
-                _ => Vec::new(),
-            },
-            fraction: note["fraction"].as_f64().unwrap_or(0.0),
-            call: Box::new(call),
-        },
+        Reply::Note(note) => {
+            let note = ArchiveNote::read(note);
+            Step::Read {
+                format: note.format,
+                entries: note.entries,
+                fraction: note.fraction,
+                call: Box::new(call),
+            }
+        }
         Reply::Done(done) => Step::Listed(Ok(done)),
         Reply::Failed(failure) => Step::Listed(Err(failure)),
         Reply::Gone => Step::Listed(Err(unreadable(&"The archive reader stopped"))),

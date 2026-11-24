@@ -3,10 +3,10 @@ use std::ffi::OsStr;
 use rustix::fs::{AtFlags, RenameFlags};
 use rustix::io::Errno;
 
+use super::copied::{Copied, Leftover, Source};
 use super::durable::Durable;
 use super::job::{ClashAnswer, Halt, ItemError};
-use super::placing;
-use super::removing;
+use super::placing::{Swapped, Way};
 use super::tree_copy::{Building, Copier, Landing};
 use super::undo::Undoable;
 use super::walking::{self, Folder, Identity};
@@ -16,9 +16,8 @@ pub(super) fn move_item(
     from: &Folder,
     name: &OsStr,
     into: &Folder,
-    answer: Option<ClashAnswer>,
 ) -> Result<(), Halt> {
-    let moved = moved_entry(copier, from, name, into, answer);
+    let moved = moved_entry(copier, from, name, into);
     copier.work.noted(&from.path_of(name), moved)
 }
 
@@ -27,7 +26,6 @@ fn moved_entry(
     from: &Folder,
     name: &OsStr,
     into: &Folder,
-    answer: Option<ClashAnswer>,
 ) -> Result<(), ItemError> {
     copier.work.checkpoint()?;
     match rustix::fs::renameat_with(from, name, into, name, RenameFlags::NOREPLACE) {
@@ -35,13 +33,13 @@ fn moved_entry(
             copier.note_landed(into, name, name);
             Ok(())
         }
-        Err(Errno::EXIST) => moved_onto_existing(copier, from, name, into, answer),
-        Err(Errno::XDEV) => moved_across(copier, from, name, into, answer),
+        Err(Errno::EXIST) => moved_onto_existing(copier, from, name, into),
+        Err(Errno::XDEV) => moved_across(copier, from, name, into),
         Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP)
             if copier.target.may_check_then_rename() =>
         {
             if into.stat_of(name).is_ok() {
-                return moved_onto_existing(copier, from, name, into, answer);
+                return moved_onto_existing(copier, from, name, into);
             }
             rustix::fs::renameat(from, name, into, name)?;
             copier.note_landed(into, name, name);
@@ -56,7 +54,6 @@ fn moved_onto_existing(
     from: &Folder,
     name: &OsStr,
     into: &Folder,
-    answer: Option<ClashAnswer>,
 ) -> Result<(), ItemError> {
     let ours = from.stat_of(name)?;
     let theirs = into.stat_of(name)?;
@@ -66,9 +63,9 @@ fn moved_onto_existing(
     let ours_is_folder = walking::is_folder(&ours);
     let theirs_is_folder = walking::is_folder(&theirs);
     if ours_is_folder && theirs_is_folder {
-        return merged(copier, from, name, into, answer);
+        return merged(copier, from, name, into);
     }
-    match copier.answers.for_existing(&into.path_of(name)).or(answer) {
+    match copier.answers.for_existing(&into.path_of(name)) {
         Some(ClashAnswer::Skip) => {
             copier.skips += 1;
             Ok(())
@@ -85,12 +82,11 @@ fn merged(
     from: &Folder,
     name: &OsStr,
     into: &Folder,
-    answer: Option<ClashAnswer>,
 ) -> Result<(), ItemError> {
     let source = from.child(name)?;
     let target = into.child(name)?;
     for child in source.names()? {
-        move_item(copier, &source, &child, &target, answer)?;
+        move_item(copier, &source, &child, &target)?;
     }
     match rustix::fs::unlinkat(from, name, AtFlags::REMOVEDIR) {
         Ok(()) | Err(Errno::NOTEMPTY) => Ok(()),
@@ -104,25 +100,22 @@ fn replaced(
     name: &OsStr,
     into: &Folder,
 ) -> Result<(), ItemError> {
-    match rustix::fs::renameat_with(from, name, into, name, RenameFlags::EXCHANGE) {
-        Ok(()) => {
-            if let Some(old) = placing::put_away_replaced(from, name, &into.path_of(name))? {
-                copier.work.undoable(Undoable::Trashed(old));
-            }
-            copier.note_landed(into, name, name);
-            Ok(())
+    let way = Way {
+        from,
+        name,
+        into,
+        target: name,
+    };
+    match copier.placer.replaced_by(copier.work, way)? {
+        Swapped::Trashed(old) => copier.work.undoable(Undoable::Trashed(old)),
+        Swapped::InPlace => {}
+        Swapped::NotReplaced => {
+            copier.skips += 1;
+            return Ok(());
         }
-        Err(Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) if copier.target.may_rename_over() => {
-            rustix::fs::renameat(from, name, into, name)?;
-            copier.work.problem(
-                &into.path_of(name),
-                "replaced_for_good",
-                "This place can't keep the old file, so it was replaced for good".into(),
-            );
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
     }
+    copier.note_landed(into, name, name);
+    Ok(())
 }
 
 fn kept_both(
@@ -152,24 +145,32 @@ fn moved_across(
     from: &Folder,
     name: &OsStr,
     into: &Folder,
-    answer: Option<ClashAnswer>,
 ) -> Result<(), ItemError> {
-    let problems = copier.work.problem_count();
-    let skips = copier.skips;
+    let placed_before = copier.landed.len();
     copier.durable = Some(Durable::default());
-    let copied = copier.copy_entry(from, name, Landing::new(into, Building::Shared, answer));
+    let matched = copier
+        .work
+        .with_mount_table(|table| Source::on(table, from.path()));
+    let source = from.path_of(name);
+    let scanned_entries = std::mem::take(&mut copier.scanned_entries);
+    copier.copied = Some(Copied::new(matched, &source, scanned_entries));
+    let copying = copier.copy_entry(from, name, Landing::new(into, Building::Shared, None));
     let durable = copier.durable.take().unwrap_or_default();
-    copied?;
-    if copier.work.problem_count() != problems {
-        copier.work.left_in_both(&from.path_of(name));
-        return Ok(());
-    }
-    if copier.skips != skips {
-        return Ok(());
-    }
+    let copied = copier
+        .copied
+        .take()
+        .expect("the record set above lasts through the copy");
+    copying?;
     if let Err(error) = durable.finish(into) {
-        copier.work.left_in_both(&from.path_of(name));
+        copier.work.left_in_both(&source);
         return Err(error.into());
     }
-    removing::remove_tree(from, name, Some(copier.work))
+    let leftover = copied
+        .remove_from(from, name, copier.work)
+        .inspect_err(|_| copier.work.left_in_both(&source))?;
+    let placed_but_kept = leftover == Leftover::Untouched && copier.landed.len() != placed_before;
+    if leftover == Leftover::Stayed || placed_but_kept {
+        copier.work.left_in_both(&source);
+    }
+    Ok(())
 }

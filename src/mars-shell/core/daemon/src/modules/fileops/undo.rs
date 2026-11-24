@@ -2,84 +2,60 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustix::fs::{AtFlags, CWD, Stat, StatxFlags};
-use rustix::io::Errno;
 use tokio::time::Instant;
 
 use super::super::files::trash::Trashed;
 use super::super::props::permissions::Before;
 use super::job::{JobId, JobKind};
-use super::walking::{self, Identity};
-use crate::util::random_hex;
+use super::manifest::{Contents, Manifest};
+use crate::util::fingerprint::Fingerprint;
+use crate::util::{random_hex, wire_path};
 
 pub(super) const UNDO_LASTS: Duration = Duration::from_mins(10);
 const MOST_TOKENS: usize = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct Fingerprint {
-    pub identity: Identity,
-    born: Option<(i64, u32)>,
-    size: u64,
-    modified: (i64, u64),
-    changed: (i64, u64),
-}
-
-impl Fingerprint {
-    fn of(stat: &Stat) -> Fingerprint {
-        Fingerprint {
-            identity: Identity::of(stat),
-            born: None,
-            size: walking::size_of(stat),
-            modified: (stat.st_mtime, stat.st_mtime_nsec),
-            changed: (stat.st_ctime, stat.st_ctime_nsec),
-        }
-    }
-
-    pub(super) fn read(path: &Path) -> Result<Fingerprint, Errno> {
-        let stat = rustix::fs::lstat(path)?;
-        Ok(Fingerprint {
-            born: born(path),
-            ..Fingerprint::of(&stat)
-        })
-    }
-
-    #[must_use]
-    pub(super) fn same_item(&self, other: &Fingerprint) -> bool {
-        self.identity == other.identity && self.born == other.born
-    }
-}
-
-fn born(path: &Path) -> Option<(i64, u32)> {
-    let found = rustix::fs::statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, StatxFlags::BTIME).ok()?;
-    let known = StatxFlags::from_bits_retain(found.stx_mask).contains(StatxFlags::BTIME);
-    known.then_some((found.stx_btime.tv_sec, found.stx_btime.tv_nsec))
-}
-
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) enum Undoable {
     Placed {
+        #[serde(with = "wire_path::one")]
         now_at: PathBuf,
+        #[serde(with = "wire_path::one")]
         came_from: PathBuf,
         print: Fingerprint,
+        contents: Contents,
     },
     Trashed(Trashed),
     Mode {
+        #[serde(with = "wire_path::one")]
         path: PathBuf,
-        identity: Identity,
+        print: Fingerprint,
         before: Before,
     },
     Made {
+        #[serde(with = "wire_path::one")]
         path: PathBuf,
         print: Fingerprint,
         folder: bool,
     },
     Forever {
+        #[serde(with = "wire_path::one")]
         path: PathBuf,
-        print: Fingerprint,
+        removal: Removal,
     },
 }
 
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) enum Removal {
+    Whole(Fingerprint),
+    AsMade(Manifest),
+}
+
 impl Undoable {
+    #[must_use]
+    pub(super) fn deletes_for_good(&self) -> bool {
+        matches!(self, Undoable::Forever { .. })
+    }
+
     #[must_use]
     pub(super) fn shown_path(&self) -> &Path {
         match self {
@@ -109,12 +85,25 @@ pub(super) struct UndoPlan {
     pub items: Vec<Undoable>,
 }
 
+impl UndoPlan {
+    #[must_use]
+    pub(super) fn deletes_for_good(&self) -> bool {
+        self.items.iter().any(Undoable::deletes_for_good)
+    }
+}
+
 struct Token {
     text: String,
     job: Option<JobId>,
     window: Option<String>,
     until: Instant,
     plan: Arc<UndoPlan>,
+}
+
+impl Token {
+    fn usable_by(&self, window: Option<&str>) -> bool {
+        !self.plan.deletes_for_good() || (self.window.is_some() && self.window.as_deref() == window)
+    }
 }
 
 #[derive(Default)]
@@ -130,7 +119,8 @@ impl UndoBook {
         plan: UndoPlan,
         now: Instant,
     ) {
-        if plan.undoes == Some(JobKind::Delete) {
+        let ownerless = plan.deletes_for_good() && window.is_none();
+        if plan.undoes == Some(JobKind::Delete) || ownerless {
             return;
         }
         self.keep_for(Some(job), window, plan, now);
@@ -171,15 +161,33 @@ impl UndoBook {
 
     #[must_use]
     pub(super) fn token_of(&self, job: JobId, now: Instant) -> Option<&str> {
-        self.tokens
-            .iter()
-            .find(|token| token.job == Some(job) && token.until > now)
+        self.live_of(job, now, false)
             .map(|token| token.text.as_str())
     }
 
-    pub(super) fn take(&mut self, text: &str, now: Instant) -> Option<Arc<UndoPlan>> {
+    #[must_use]
+    pub(super) fn forever_of(&self, job: JobId, now: Instant) -> Option<(&str, usize)> {
+        self.live_of(job, now, true)
+            .map(|token| (token.text.as_str(), token.plan.items.len()))
+    }
+
+    fn live_of(&self, job: JobId, now: Instant, deleting: bool) -> Option<&Token> {
+        self.tokens.iter().find(|token| {
+            token.job == Some(job) && token.until > now && token.plan.deletes_for_good() == deleting
+        })
+    }
+
+    pub(super) fn take(
+        &mut self,
+        text: &str,
+        window: Option<&str>,
+        now: Instant,
+    ) -> Option<Arc<UndoPlan>> {
         self.forget_expired(now);
-        let at = self.tokens.iter().position(|token| token.text == text)?;
+        let at = self
+            .tokens
+            .iter()
+            .position(|token| token.text == text && token.usable_by(window))?;
         Some(self.tokens.remove(at).plan)
     }
 
@@ -187,7 +195,11 @@ impl UndoBook {
         self.tokens
             .iter()
             .rev()
-            .find(|token| token.until > now && token.window.as_deref() == Some(window))
+            .find(|token| {
+                token.until > now
+                    && token.window.as_deref() == Some(window)
+                    && !token.plan.deletes_for_good()
+            })
             .map(|token| token.text.as_str())
     }
 
@@ -210,6 +222,7 @@ mod tests {
             now_at: PathBuf::from("/b/a"),
             came_from: PathBuf::from("/a/a"),
             print: Fingerprint::read(Path::new("/")).unwrap(),
+            contents: Contents::Unlisted,
         };
         UndoPlan {
             undoes: Some(JobKind::Move),
@@ -229,10 +242,10 @@ mod tests {
         assert_eq!(book.token_of(JobId(1), now), None);
         let token = book.token_of(JobId(2), now).unwrap().to_string();
         assert!(book.token_of(JobId(2), now + UNDO_LASTS).is_none());
-        assert!(book.take(&token, now).is_some());
-        assert!(book.take(&token, now).is_none());
+        assert!(book.take(&token, None, now).is_some());
+        assert!(book.take(&token, None, now).is_none());
         let late = book.token_of(JobId(3), now).unwrap().to_string();
-        assert!(book.take(&late, now + UNDO_LASTS).is_none());
+        assert!(book.take(&late, None, now + UNDO_LASTS).is_none());
     }
 
     #[test]

@@ -2,19 +2,20 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use rustix::fs::{AtFlags, FileType, Statx, StatxFlags, StatxTimestamp};
+use rustix::fs::{AtFlags, Statx, StatxFlags, StatxTimestamp};
 use serde_json::{Value, json};
 
+use super::access::{self, EXECUTE, ItemKind};
 use super::ownership::Ownership;
 use crate::modules::fileops::mounts::MountKind;
-use crate::modules::files::trash::{self, Mount};
+use crate::modules::files::trash::{Mount, MountTable};
 use crate::util::accounts::Accounts;
 
 const PERMISSION_BITS: u32 = 0o7777;
 
 pub(super) struct Reader {
     accounts: Accounts,
-    mounts: Vec<Mount>,
+    mounts: MountTable,
     ownership: Ownership,
 }
 
@@ -23,7 +24,7 @@ impl Reader {
     pub(super) fn now() -> Reader {
         Reader {
             accounts: Accounts::read(),
-            mounts: trash::mount_table(),
+            mounts: MountTable::read(),
             ownership: Ownership::of_this_user(),
         }
     }
@@ -43,19 +44,22 @@ impl Reader {
             Ok(statx) => statx,
             Err(errno) => return failure(path, &io::Error::from(errno)),
         };
-        let is_link = FileType::from_raw_mode(u32::from(statx.stx_mode)) == FileType::Symlink;
-        let mount = self.mount_of(path);
+        let mode = u32::from(statx.stx_mode);
+        let kind = ItemKind::of(mode);
+        let mount = self.mounts.mount_holding(path);
         json!({
             "path": path.to_string_lossy(),
             "owner": {"uid": statx.stx_uid, "name": self.accounts.user_name(statx.stx_uid)},
             "group": {"gid": statx.stx_gid, "name": self.accounts.group_name(statx.stx_gid)},
-            "mode": format!("{:04o}", u32::from(statx.stx_mode) & PERMISSION_BITS),
-            "type_bits": u32::from(statx.stx_mode) & !PERMISSION_BITS,
+            "mode": format!("{:04o}", mode & PERMISSION_BITS),
+            "kind": kind.name(),
+            "access": access::levels(mode),
+            "runnable": mode & EXECUTE != 0,
             "created": created(&statx),
             "accessed": millis(statx.stx_atime),
             "modified": millis(statx.stx_mtime),
             "changed": millis(statx.stx_ctime),
-            "link_target": is_link.then(|| fs::read_link(path).ok()).flatten()
+            "link_target": (kind == ItemKind::Link).then(|| fs::read_link(path).ok()).flatten()
                 .map(|target| target.to_string_lossy().into_owned()),
             "mount": mount.map(|mount| json!({
                 "top": mount.top.to_string_lossy(),
@@ -73,15 +77,6 @@ impl Reader {
             .groups()
             .map(|gid| json!({"gid": gid, "name": self.accounts.group_name(gid)}))
             .collect()
-    }
-
-    fn mount_of(&self, path: &Path) -> Option<&Mount> {
-        let beside = path
-            .parent()
-            .and_then(|folder| fs::canonicalize(folder).ok())
-            .zip(path.file_name())
-            .map_or_else(|| path.to_path_buf(), |(folder, name)| folder.join(name));
-        trash::mount_of(&self.mounts, &beside)
     }
 }
 

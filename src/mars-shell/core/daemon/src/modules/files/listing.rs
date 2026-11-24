@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -11,6 +12,7 @@ use super::archive;
 use super::mime::{self, Kind, MimeDb};
 use super::thumbs::ThumbnailCache;
 use crate::util::ms_since_epoch;
+use crate::util::wire_path::wire_path;
 
 pub(crate) const MOST_ROWS: usize = 100_000;
 const DECODABLE_IMAGES: &[&str] = &[
@@ -29,6 +31,7 @@ pub(crate) fn is_decodable_image(mime: &str, size: Option<u64>) -> bool {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Entry {
+    pub file_name: OsString,
     pub name: String,
     pub kind: Kind,
     pub mime: String,
@@ -53,14 +56,14 @@ pub(crate) struct Readers<'db> {
 }
 
 impl Readers<'_> {
-    pub(super) fn entry(&self, folder: &Path, name: &str) -> io::Result<Entry> {
-        self.entry_as(folder, name, name)
+    pub(super) fn entry(&self, folder: &Path, name: &OsStr) -> io::Result<Entry> {
+        self.entry_as(folder, name, &name.to_string_lossy())
     }
 
     pub(crate) fn entry_as(
         &self,
         folder: &Path,
-        name: &str,
+        name: &OsStr,
         shown_name: &str,
     ) -> io::Result<Entry> {
         let path = folder.join(name);
@@ -86,6 +89,7 @@ impl Readers<'_> {
             .then(|| self.thumbs.fresh(path, facts.modified))
             .flatten();
         Entry {
+            file_name: path.file_name().unwrap_or_default().to_os_string(),
             name: shown_name.to_string(),
             kind,
             mime: mime.to_string(),
@@ -113,10 +117,7 @@ impl Readers<'_> {
             let Ok(found) = found else {
                 continue;
             };
-            let Ok(name) = found.file_name().into_string() else {
-                listing.skipped += 1;
-                continue;
-            };
+            let name = found.file_name();
             if listing.entries.len() == MOST_ROWS {
                 listing.truncated = true;
                 break;
@@ -167,8 +168,7 @@ impl Facts {
 
 #[derive(Default)]
 pub(super) struct Listing {
-    pub entries: BTreeMap<String, Entry>,
-    pub skipped: usize,
+    pub entries: BTreeMap<OsString, Entry>,
     pub truncated: bool,
 }
 
@@ -185,11 +185,12 @@ impl Entry {
 
     #[must_use]
     pub(crate) fn row(&self, folder: &Path, matches: bool) -> Value {
-        let decodable = is_decodable_image(&self.mime, self.size);
+        let path = folder.join(&self.file_name);
+        let decodable = is_decodable_image(&self.mime, self.size) && path.to_str().is_some();
         json!({
-            "id": self.name,
+            "id": wire_path(Path::new(&self.file_name)),
             "name": self.name,
-            "path": folder.join(&self.name).to_string_lossy(),
+            "path": wire_path(&path),
             "kind": self.kind.as_str(),
             "mime": self.mime,
             "size": self.size,

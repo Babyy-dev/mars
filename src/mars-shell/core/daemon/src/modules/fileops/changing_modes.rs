@@ -20,10 +20,9 @@ use crate::util::tree_walk::{
 const MOST_UNDOABLE: usize = 100_000;
 
 fn asked(request: &Request) -> Result<&PermissionsRequest, CmdError> {
-    request
-        .permissions
-        .as_ref()
-        .ok_or_else(|| CmdError::bad_request("recursive: files_mode and folders_mode".into()))
+    request.permissions.as_ref().ok_or_else(|| {
+        CmdError::bad_request("recursive: a level for owner, group and other".into())
+    })
 }
 
 pub(super) fn admitted(request: &Request) -> Result<(), CmdError> {
@@ -101,11 +100,18 @@ impl ModeChanger<'_> {
         self.work.progress.add_item();
         match permissions::changed(handle, self.request) {
             Ok(Some(before)) => {
-                self.keep(Undoable::Mode {
-                    path: handle.path.clone(),
-                    identity: Identity::of(&handle.stat),
-                    before,
-                });
+                match handle.print() {
+                    Ok(print) => self.keep(Undoable::Mode {
+                        path: handle.path.clone(),
+                        print,
+                        before,
+                    }),
+                    Err(error) => self.work.problem(
+                        &handle.path,
+                        "failed",
+                        format!("It was changed, but the change can't be undone: {error}"),
+                    ),
+                }
                 Ok(())
             }
             Ok(None) => Ok(()),

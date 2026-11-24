@@ -5,13 +5,14 @@ use std::sync::{Arc, mpsc};
 
 use serde_json::Value;
 
-use super::super::files::archive::unlocked::{Identity, Unlocked};
+use super::super::files::archive::unlocked::Unlocked;
 use super::job::{Answer, ClashAnswer, JobId, JobKind, Request};
 use super::tests::{Scratch, problems};
 use super::undo::{UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
 use super::work::{Controls, Note, Work};
 use super::worker;
+use crate::util::fingerprint::Fingerprint;
 use crate::util::jobs::{PauseGate, StopOnDrop};
 
 fn zipped(scratch: &Scratch, name: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -82,7 +83,7 @@ fn ran_with_passwords(
             .with_runtime(handle)
             .unlocking_with(unlocked);
         if let Some(plan) = plan {
-            work = work.undoing(Arc::new(plan));
+            work = work.for_job(None, Some(Arc::new(plan)));
         }
         worker::run(&work);
     });
@@ -136,6 +137,11 @@ fn names(folder: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+fn mode_of(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).unwrap().permissions().mode() & 0o7777
 }
 
 fn asked(notes: &[Note]) -> bool {
@@ -208,6 +214,11 @@ fn several_top_items_land_in_a_folder_named_after_the_archive() {
     assert_eq!(names(&into), ["photos", "photos 2"]);
     assert_eq!(names(&into.join("photos 2")), ["a.jpg", "b.jpg", "more"]);
     assert!(names(&into.join("photos")).is_empty());
+    assert_eq!(
+        mode_of(&into.join("photos 2")),
+        mode_of(&into.join("photos")),
+        "the wrapping folder gets the mode any new folder gets"
+    );
 
     let notes = undone(notes);
 
@@ -341,7 +352,7 @@ fn an_archive_unlocked_while_browsing_is_not_asked_for_again() {
     let scratch = Scratch::new("extract-unlocked");
     let unlocked = Unlocked::default();
     let archive = passworded(&scratch, "headers.7z", &["-mhe=on"]);
-    unlocked.keep(Identity::of_file(&archive).unwrap(), "secret");
+    unlocked.keep(Fingerprint::read_through_links(&archive).unwrap(), "secret");
     let into = scratch.dir("into");
     let notes = ran_with_passwords(
         extract(&[archive.join("top/a.txt")], &into),

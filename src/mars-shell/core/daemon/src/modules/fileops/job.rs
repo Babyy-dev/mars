@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits::Edit;
 use super::trashed::TrashedItem;
+use crate::util::wire_path::wire_path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct JobId(pub u64);
@@ -45,6 +46,14 @@ pub(super) enum JobKind {
 
 impl JobKind {
     #[must_use]
+    pub(super) fn reaches_into_trashes(self) -> bool {
+        matches!(
+            self,
+            JobKind::Restore | JobKind::Purge | JobKind::Empty | JobKind::Undo
+        )
+    }
+
+    #[must_use]
     pub(super) fn as_str(self) -> &'static str {
         match self {
             JobKind::Copy => "copy",
@@ -64,7 +73,7 @@ impl JobKind {
     }
 
     #[must_use]
-    pub(super) fn named(name: &str) -> Option<JobKind> {
+    pub(super) fn parse_journaled(name: &str) -> Option<JobKind> {
         [
             JobKind::Copy,
             JobKind::Move,
@@ -73,10 +82,29 @@ impl JobKind {
             JobKind::Trash,
             JobKind::Delete,
             JobKind::Undo,
+            JobKind::Restore,
+            JobKind::Purge,
+            JobKind::Empty,
+            JobKind::Permissions,
             JobKind::Extract,
+            JobKind::ArchiveEdit,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == name)
+    }
+
+    #[must_use]
+    pub(super) fn continues_after_a_restart(self) -> bool {
+        matches!(
+            self,
+            JobKind::Copy
+                | JobKind::Move
+                | JobKind::Duplicate
+                | JobKind::Link
+                | JobKind::Trash
+                | JobKind::Delete
+                | JobKind::Extract
+        )
     }
 
     #[must_use]
@@ -182,7 +210,7 @@ pub(super) struct Problem {
 impl Problem {
     #[must_use]
     pub(super) fn to_json(&self) -> Value {
-        json!({"path": self.path.to_string_lossy(), "code": self.code, "msg": self.msg})
+        json!({"path": wire_path(&self.path), "code": self.code, "msg": self.msg})
     }
 }
 
@@ -210,23 +238,21 @@ impl From<Errno> for ItemError {
         match error {
             Errno::NOSPC | Errno::DQUOT => ItemError::Halt(Halt::NoSpace),
             Errno::ROFS => ItemError::Halt(Halt::ReadOnly),
-            Errno::ACCESS | Errno::PERM => ItemError::Problem {
-                code: "denied",
-                error,
-            },
-            Errno::FBIG => ItemError::Problem {
-                code: "too_big",
-                error,
-            },
-            Errno::NOENT => ItemError::Problem {
-                code: "gone",
-                error,
-            },
             _ => ItemError::Problem {
-                code: "failed",
+                code: problem_code_of(error),
                 error,
             },
         }
+    }
+}
+
+#[must_use]
+pub(super) fn problem_code_of(error: Errno) -> &'static str {
+    match error {
+        Errno::ACCESS | Errno::PERM => "denied",
+        Errno::FBIG => "too_big",
+        Errno::NOENT => "gone",
+        _ => "failed",
     }
 }
 

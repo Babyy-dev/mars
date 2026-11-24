@@ -22,13 +22,60 @@ Browsing folders and the file picker's sessions (INTERFACE 3.1l). Facts the code
 Check-then-rename races with another program creating the same name and overwrites its file.
 `renameat2(RENAME_NOREPLACE)` makes the kernel refuse. A file system that doesn't support the
 flag (some FUSE mounts) gets `failed`, not a racy fallback. The same flag undoes a trash.
+`files.rename` to the entry's own path makes no syscall but an `lstat` (gone: `failed`). An
+`EEXIST` whose target has the source's dev+inode (a case-only change on vfat/exfat/casefold,
+or a hard link) goes in two NOREPLACE steps through a free `.mars-rename-N` sibling: a plain
+`rename` there is a kernel no-op. If the second step is refused (a real other entry, say a
+hard link), the entry is renamed back and `exists` answers; if that rename back fails too,
+`failed` names the hidden path the entry was left at. Tested on a casefold tmpfs in
+`unshare -rm` (skipped where user namespaces or casefold are missing).
 
 ## Trash (Freedesktop Trash spec 1.0, by hand; no GIO in core)
 
-- Home trash `$XDG_DATA_HOME/Trash`, used when the file is on the same device (`st_dev`).
+- One classifier, `MountTable` (the mount table read once per command or job, never per file),
+  decides for trashing, the Trash view, restore, purge and empty alike. A path is placed by
+  its real folder (`MountTable::real_entry`: links in the parent followed, the last component
+  kept), so a folder reached through a link goes to the trash of the drive it is really on.
+  Resolving never touches a FUSE, gvfs, network or virtual mount: past such a mount's top
+  the rest of the path is taken as written. `real_folder` (every link followed) is the same
+  walk for a folder things go into. Every "which mount holds this" (trash places,
+  `MountKind::of`, `stallable_top`, props details) goes through these two.
+- Home trash `$XDG_DATA_HOME/Trash`, used when the file is on the mount that holds it.
 - Otherwise the file's mount top (`/proc/self/mountinfo`, longest prefix): `$top/.Trash/$uid`
   when `$top/.Trash` is a real directory with the sticky bit (not a symlink), else
-  `$top/.Trash-$uid` (made 0700 if missing). gvfs mounts and read-only mounts: `no_trash`.
+  `$top/.Trash-$uid` (made 0700 if missing).
+- `DriveTrash::of` a mount (kinds from `fileops::mounts::MountKind`): local and removable
+  drives are `Usable`; FUSE (sshfs, rclone...) and network (nfs, cifs, smbfs, afs...) mounts
+  are `LeftoverOnly` and read-only ones `ReadOnly`: nothing new goes there, but a
+  `.Trash-$uid` already there
+  (another program's, or one written before this rule) is listed, restored and emptied like
+  any other. gvfs and virtual file systems are `Never`: no trash, not listed. This follows
+  what desktops do with network shares (delete with a warning) while losing nothing already
+  trashed there.
+- Refusals (`usable_place` → `Untrashable`): `TrashPlace::NoTrashHere` (FUSE, network,
+  gvfs, virtual: "network places have no Trash here"), and a drive with no Trash of this
+  user's yet that refuses making one (EACCES/EPERM, e.g. a root-owned top), are code
+  `no_trash_here`, the only one after which the ui offers to delete forever.
+  `TrashPlace::Refused` (in a Trash, read-only drive, no mounted drive), holding the Trash
+  and a trash folder that can't be made for another reason (home Trash, a folder not the
+  user's own, EACCES inside an existing `.Trash-UID` or `.Trash/UID`, I/O errors) are
+  `no_trash`: a plain refusal. `files.trash` refuses before anything moves, `detail.refused`
+  = indices of every refused path; the code is `no_trash_here` only when all of them are.
+  The picker then trashes the rest and sends the refused ones to `fileops.trash`.
+  `fileops.trash` leaves one problem per path and a `forever` token on the ended row (the
+  prints taken at refusal); both windows ask through `ForeverOffer` and spend that token
+  with `fileops.undo` (fileops/CONTEXT.md, Undo).
+- `usable_place` resolves the path once and returns `Usable {place, recorded}`: `recorded`
+  is the info file's `Path` (relative to the drive top for a drive trash, from the real
+  path). `MountTable` resolves the home trash only when first asked (`OnceLock`), so
+  `stallable_top`'s table read costs one mountinfo parse.
+- Anything inside a trash (the home trash, and on a mount other than the home trash's,
+  `$top/.Trash-$uid`, `$top/.Trash`, in any case on vfat/msdos/exfat; their `files/`
+  and `info/`, or those folders themselves) is `no_trash` "it is already in the Trash": it
+  would lose its own info file and restore into the Trash. Both `files.trash` and
+  `fileops.trash` go through `usable_place`, so both refuse. A replaced file is placed by
+  where it lived (`Swap::settled` asks about the target path, not the swap name), so a
+  replace still sends the old file to the Trash.
 - Every trash folder used (`$uid`, `.Trash-$uid`, `files/`, `info/`) must be a real directory
   (lstat, never a symlink) owned by the user; a failing `.Trash/$uid` falls back to
   `.Trash-$uid`, a failing `.Trash-$uid` is `no_trash`. A path that holds its own Trash
@@ -39,9 +86,9 @@ flag (some FUSE mounts) gets `failed`, not a racy fallback. The same flag undoes
   `DeletionDate=` local time `YYYY-MM-DDThh:mm:ss`. Then `rename` into `files/NAME`, never a
   copy. A failed rename removes the info file. `directorysizes` is not kept (the spec allows a
   stale one).
-- Undo tokens live in the module (trash dir, NAME, original path, dev+inode of `files/NAME`)
-  for 10 minutes. Trash names are reused once the Trash is emptied, so untrash refuses a
-  `files/NAME` whose dev+inode differ, then renames back with NOREPLACE and removes the info
+- Undo tokens live in the module (trash dir, NAME, original path, `Fingerprint` of
+  `files/NAME`) for 10 minutes. Trash names and inode numbers are reused once the Trash is
+  emptied, so untrash refuses a `files/NAME` that is not the `same_item` (birth time too), then renames back with NOREPLACE and removes the info
   file. Items that failed stay under a new token.
 - `files.delete` uses `std::fs::remove_dir_all`, which does not follow symlinks. Paths are
   normalised first (`commands::entry_itself`): `link/` would make lstat follow the link and
@@ -55,17 +102,39 @@ empty, no `/` or NUL, not `.`/`..`, at most 255 bytes. `save_many` names come fr
 portal's `SaveFiles` `files`); a `..` or absolute name would otherwise escape the folder.
 xdg-desktop-portal's source was not checked for its own filtering; core doesn't rely on it.
 
+A save answer onto an existing entry (lstat, as `check_name` does) is refused `exists` unless it
+says `replace: true`; onto a folder (`is_dir`, which follows a link) it is always refused. One
+`check_overwrite` covers save's path and each of save_many's joined paths; `exists` carries
+`detail.names` so the ui can name the clashes. The ui asks before setting the flag, so a stale
+`check_name` (the name changed while the check was in flight) can't overwrite silently.
+`check_name`'s `is_folder` follows a link too: a link to a folder is a folder, never "Replace?".
+
+A name that isn't UTF-8 is carried as its bytes everywhere (`Entry::file_name`, listing keys,
+inotify names, helper reads): rows give `id`/`path` in the wire form (`util::wire_path`) and
+`name` lossy. The lossy name is only for showing, MIME by name, sorting and search matching;
+nothing finds a file by it. A rename takes the old path from `path`, never from `name`.
+
 ## Nothing blocks the module task
 
 A dead gvfs/fuse mount can hang a stat for minutes. File-system calls run in blocking jobs:
 `files.place` facts (exists, access, trash place) come with each folder read; a pick's start
-folder and the answer's checks run under a 2 s limit (`timeout` on expiry); recents scans
-(local and devices, and listing the devices) under 3 s, after which the list is `partial`.
+folder and the answer's checks run under `fileops::mounts::FILE_SYSTEM_LIMIT` (2 s, shared
+with the explorer's last-folder check; `timeout` on expiry); recents scans (local and devices,
+and listing the devices) under 3 s, after which the list is `partial`. Nothing slow is awaited
+in the `select!` loop either: a pick's start (app name from `.desktop` files, start folder)
+and its answer's checks are jobs that land as `Done::PickStarted`/`PickChecked`; a pick
+starting is counted in `Picks` (`starting`), so `pick_cancel` by token reaches it. Memory
+writes are one job at a time (`MemoryWrites`; a save during one writes again after it), and
+the tables aren't dropped while one runs (a re-read would miss the write). The first
+`MimeDb`/`Memory` load is still awaited inline (local files, once per use). A job that
+panics is logged; a lost folder read lands as `failed` (`read_or_lost`), never `loading`
+forever. `files.page` renders are tracked per client (`pages::Renders`): a newer ask from
+the same client kills the earlier `pdftoppm`.
 Local recents read at most 5,000 entries per folder and keep only the newest 240 while
 reading.
 
-Folders on `fuse.*`, gvfs and network mounts (`fileops::mounts::stallable_top`, by the
-path's text) are read by a helper process (`helped.rs`, `util/helper.rs`), one per mount
+Folders on `fuse.*`, gvfs and network mounts (`fileops::mounts::stallable_top`: links on
+local mounts followed, nothing on the mount itself touched) are read by a helper process (`helped.rs`, `util/helper.rs`), one per mount
 top, living 15 s after its last read: their stat facts come back in batches of 500, and 2 s
 without a line kills the helper and answers the read with `error: failed`. MIME, kind and
 thumbnails are still worked out in the core from those facts. Such folders get no inotify
@@ -104,12 +173,18 @@ listing the devices still use blocking jobs under their limits.
 ## Watching
 
 - inotify events on a busy folder (a download, a build) arrive in bursts; a folder's changes
-  are coalesced for 150 ms, then each touched name is re-stat'd once. An `ATTRIB` event is
+  are coalesced for 150 ms, then each touched name is re-stat'd once. One read (whole or
+  names) runs per folder at a time (`Folder::reading`); a flush during it adds to
+  `dirtied_while_reading`, which is flushed as soon as the read lands. Restarting a running
+  whole read instead never finished on a folder busier than its read time, and a whole read
+  landing after a name read put back a file the name read had seen. An `ATTRIB` event is
   needed too: `dir_changes()` alone misses size and time changes of files written in place.
 - A followed path that is missing (deleted, not made yet, `/run/media/$USER` before the first
   mount) waits on its nearest existing parent with `IN_MASK_ADD` (the parent may be watched as a
   folder too; a plain add would replace its mask). A create of a name on the path re-arms it
   and re-reads; `MOVE_SELF` drops the old watch, which still follows the moved folder.
+- An add refused for any reason but a missing path (`ENOSPC`: the watch limit; `EACCES`)
+  is a warning once and `live: false` in the place state, not a wait on the parent.
 - A second topic on an already-read folder must be published on open from the cached read,
   not waited for.
 - 20,000 entries: first snapshot about 300 ms, one change about 320 ms including the 150 ms
@@ -125,12 +200,16 @@ listing the devices still use blocking jobs under their limits.
   ("port" in report) only the walk finds.
 - URIs (thumbnail keys, the `~under` prefix, portal results) are `file_uri::uri_of_path`,
   byte for byte GLib's `g_filename_to_uri` (`;` is `%3B`; raw non-UTF-8 bytes kept).
-- The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders.
+- The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders, and only
+  the root's mount (`RootMount`, from the mount table, so a dead mount below is never
+  stat'd; the 2 s check runs between entries and can't end a stuck syscall).
 
 ## Standard folders
 
-`special.rs` reads `user-dirs.dirs` once per published batch of rows (folder, recents, search;
-never trash rows) and marks folder rows whose path equals a configured dir. The Home listing
+`special.rs` reads `user-dirs.dirs` and marks folder rows whose path equals a configured dir
+(folder, recents, search; never trash rows). Folder rows use a copy kept with the module that is
+read again only when the file's modified time moves (one `stat` per publish); recents and search
+read it once per batch. The Home listing
 puts them first only for the default order (`name`, ascending): a stable sort after the normal
 one, so they stay in name order among themselves.
 

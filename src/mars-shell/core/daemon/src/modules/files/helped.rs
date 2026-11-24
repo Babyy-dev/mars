@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,16 +11,16 @@ use super::archive;
 use super::folders::PlaceFacts;
 use super::listing::{Facts, MOST_ROWS};
 use super::mime::MimeDb;
-use crate::util::helper::{self, HelperError, HelperPool, Reply};
+use crate::util::helper::{HelperError, HelperPool, Reply};
 use crate::util::helper_child::Request;
+use crate::util::wire_path::{self, StoredPath};
 
 const STAYS_IDLE: Duration = Duration::from_secs(15);
 const QUIET_LIMIT: Duration = Duration::from_secs(2);
 const BATCH: usize = 500;
 
 pub(super) struct Read {
-    pub entries: io::Result<Vec<(String, Facts)>>,
-    pub skipped: usize,
+    pub entries: io::Result<Vec<(OsString, Facts)>>,
     pub truncated: bool,
     pub facts: PlaceFacts,
     pub inside: Option<archive::Inside>,
@@ -36,10 +37,9 @@ impl Default for FolderHelpers {
 
 impl FolderHelpers {
     pub(super) async fn read_folder(&self, top: &Path, path: &Path) -> Read {
-        let args = json!({"path": helper::wire_path(path)});
+        let args = json!({"path": wire_path::wire_path(path)});
         let mut read = Read {
             entries: Ok(Vec::new()),
-            skipped: 0,
             truncated: false,
             facts: PlaceFacts::default(),
             inside: None,
@@ -54,7 +54,6 @@ impl FolderHelpers {
                 Ok(Reply::Note(batch)) => found.extend(named_facts(&batch)),
                 Ok(Reply::Done(done)) => {
                     read.facts = PlaceFacts::from_wire(&done["facts"]);
-                    read.skipped = count(&done, "skipped");
                     read.truncated = done["truncated"].as_bool().unwrap_or(false);
                     read.inside = inside_from_wire(&done["inside"]);
                     read.entries = match done["error"].as_i64() {
@@ -76,9 +75,13 @@ impl FolderHelpers {
         &self,
         top: &Path,
         path: &Path,
-        names: &[String],
-    ) -> (Vec<(String, Option<Facts>)>, PlaceFacts) {
-        let args = json!({"path": helper::wire_path(path), "names": names});
+        names: &[OsString],
+    ) -> (Vec<(OsString, Option<Facts>)>, PlaceFacts) {
+        let wire_names: Vec<StoredPath> = names
+            .iter()
+            .map(|name| StoredPath::from(name.as_ref()))
+            .collect();
+        let args = json!({"path": wire_path::wire_path(path), "names": wire_names});
         let answered = match self.0.call(&top.to_path_buf(), "files.read_names", args) {
             Ok(call) => call.answer_within(QUIET_LIMIT).await,
             Err(error) => Err(error),
@@ -109,7 +112,7 @@ pub(super) fn helped_top(path: &Path) -> Option<PathBuf> {
 
 fn inside_from_wire(wire: &Value) -> Option<archive::Inside> {
     Some(archive::Inside {
-        archive: helper::path_from_wire(&wire["archive"])?,
+        archive: wire_path::path_from_wire(&wire["archive"])?,
         inner: wire["inner"].as_str()?.to_string(),
     })
 }
@@ -130,15 +133,17 @@ fn os_error(errno: i64) -> io::Error {
     )
 }
 
-fn count(value: &Value, key: &str) -> usize {
-    value[key]
-        .as_u64()
-        .and_then(|count| usize::try_from(count).ok())
-        .unwrap_or(0)
+fn named_facts(value: &Value) -> Vec<(OsString, Facts)> {
+    let named: Vec<(StoredPath, Facts)> =
+        serde_json::from_value(value["entries"].clone()).unwrap_or_default();
+    named
+        .into_iter()
+        .map(|(name, facts)| (PathBuf::from(name).into_os_string(), facts))
+        .collect()
 }
 
-fn named_facts(value: &Value) -> Vec<(String, Facts)> {
-    serde_json::from_value(value["entries"].clone()).unwrap_or_default()
+fn wire_entry(name: &OsString, facts: Facts) -> (StoredPath, Facts) {
+    (StoredPath::from(name.as_ref()), facts)
 }
 
 fn errno_of(error: &io::Error) -> i32 {
@@ -148,7 +153,7 @@ fn errno_of(error: &io::Error) -> i32 {
 }
 
 pub(crate) fn read_folder(request: Request) {
-    let Some(path) = helper::path_from_wire(&request.args["path"]) else {
+    let Some(path) = wire_path::path_from_wire(&request.args["path"]) else {
         return request.fail("bad_request", "path: a path");
     };
     let facts = PlaceFacts::of(&path).to_wire();
@@ -158,26 +163,22 @@ pub(crate) fn read_folder(request: Request) {
             let inside = (error.kind() == io::ErrorKind::NotADirectory)
                 .then(|| archive::path::split(&path, &MimeDb::load()))
                 .flatten()
-                .map(|inside| json!({"archive": helper::wire_path(&inside.archive), "inner": inside.inner}));
+                .map(|inside| json!({"archive": wire_path::wire_path(&inside.archive), "inner": inside.inner}));
             return request
                 .done(json!({"facts": facts, "error": errno_of(&error), "inside": inside}));
         }
     };
     let mut batch = Vec::new();
     let mut listed = 0;
-    let mut skipped = 0_usize;
     let mut truncated = false;
     for entry in found.flatten() {
-        let Ok(name) = entry.file_name().into_string() else {
-            skipped += 1;
-            continue;
-        };
+        let name = entry.file_name();
         if listed == MOST_ROWS {
             truncated = true;
             break;
         }
         if let Ok(facts) = Facts::read(&path.join(&name)) {
-            batch.push((name, facts));
+            batch.push(wire_entry(&name, facts));
             listed += 1;
         }
         if batch.len() == BATCH {
@@ -185,21 +186,20 @@ pub(crate) fn read_folder(request: Request) {
         }
     }
     request.note(json!({"entries": batch}));
-    request.done(json!({"facts": facts, "skipped": skipped, "truncated": truncated}));
+    request.done(json!({"facts": facts, "truncated": truncated}));
 }
 
 pub(crate) fn read_names(request: Request) {
-    let Some(path) = helper::path_from_wire(&request.args["path"]) else {
+    let Some(path) = wire_path::path_from_wire(&request.args["path"]) else {
         return request.fail("bad_request", "path: a path");
     };
-    let names: Vec<String> =
+    let names: Vec<StoredPath> =
         serde_json::from_value(request.args["names"].clone()).unwrap_or_default();
-    let entries: Vec<(String, Facts)> = names
+    let entries: Vec<(StoredPath, Facts)> = names
         .into_iter()
         .filter_map(|name| {
-            Facts::read(&path.join(&name))
-                .ok()
-                .map(|facts| (name, facts))
+            let facts = Facts::read(&path.join(PathBuf::from(name.clone()))).ok()?;
+            Some((name, facts))
         })
         .collect();
     let facts = PlaceFacts::of(&path).to_wire();
@@ -208,6 +208,8 @@ pub(crate) fn read_names(request: Request) {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
     use std::time::Instant;
 
     use super::*;
@@ -236,15 +238,22 @@ mod tests {
         fs::create_dir_all(folder.join("sub")).unwrap();
         fs::write(folder.join("a.txt"), "hi").unwrap();
         std::os::unix::fs::symlink("nowhere", folder.join("broken")).unwrap();
+        let latin1 = OsStr::from_bytes(b"caf\xe9.txt");
+        fs::write(folder.join(latin1), "bytes").unwrap();
         let read = FolderHelpers::default().read_folder(&folder, &folder).await;
         let mut found = read.entries.unwrap();
         found.sort_by(|a, b| a.0.cmp(&b.0));
-        let local: Vec<(String, Facts)> = found
+        let local: Vec<(OsString, Facts)> = found
             .iter()
             .map(|(name, _)| (name.clone(), Facts::read(&folder.join(name)).unwrap()))
             .collect();
         assert_eq!(found, local);
-        assert_eq!(found.len(), 3);
+        assert_eq!(found.len(), 4);
+        assert!(found.iter().any(|(name, _)| name == latin1));
+        let (named, _) = FolderHelpers::default()
+            .read_names(&folder, &folder, &[latin1.to_os_string()])
+            .await;
+        assert!(named[0].1.is_some(), "{named:?}");
         fs::remove_dir_all(&folder).ok();
     }
 }

@@ -85,7 +85,7 @@ fn an_archive_browses_like_a_read_only_folder_and_leaves_nothing_behind() {
         .unwrap()
         .unwrap();
     let copy = Path::new(opened["path"].as_str().unwrap()).to_path_buf();
-    assert!(copy.starts_with(core.dir.join("files/archives")));
+    assert!(copy.starts_with(core.dir.join("memory/files/archives")));
     assert_eq!(fs::read_to_string(&copy).unwrap(), "a");
     let refused = caller
         .call(

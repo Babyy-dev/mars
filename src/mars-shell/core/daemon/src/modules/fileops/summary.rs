@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use crate::util::wire_path::wire_path;
 use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
@@ -77,8 +78,8 @@ fn destinations(active: &[Active]) -> Vec<Value> {
             sum.add(other);
         }
         shown.push(json!({
-            "into": job.into.to_string_lossy(),
-            "place": job.place.as_ref().map(|place| place.to_string_lossy()),
+            "into": wire_path(&job.into),
+            "place": job.place.as_deref().map(wire_path),
             "fraction": sum.fraction(),
             "asking": going_there.into_iter().any(|other| other.asking),
         }));

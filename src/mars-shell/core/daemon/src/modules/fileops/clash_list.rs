@@ -11,6 +11,7 @@ use super::super::files::mime::{self, MimeDb};
 use super::job::ClashAnswer;
 use super::walking;
 use crate::mailbox::CmdError;
+use crate::util::wire_path::wire_path;
 
 pub(super) const TOPIC_FAMILY: &str = "fileops.clashes/";
 
@@ -55,10 +56,10 @@ impl Side {
             mime.by_name(&name)
         };
         json!({
-            "path": self.path.to_string_lossy(),
+            "path": wire_path(&self.path),
             "kind": self.kind,
             "size": self.size,
-            "modified": self.modified,
+            "modified": self.modified * 1000,
             "mime": mime,
             "image": is_decodable_image(mime, Some(self.size)),
         })
@@ -101,7 +102,7 @@ impl Clash {
             "id": id,
             "reason": reason,
             "name": self.name,
-            "into_path": target.map(|target| target.path.to_string_lossy()),
+            "into_path": target.map(|target| wire_path(&target.path)),
             "source": self.source.to_json(mime),
             "target": target.map(|target| target.to_json(mime)),
             "newer": newer,
@@ -148,17 +149,16 @@ pub(super) fn ask_message(clashes: &[Clash]) -> String {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Answers {
-    pub default: Option<ClashAnswer>,
     existing: HashMap<PathBuf, ClashAnswer>,
     renamed: HashMap<PathBuf, ClashAnswer>,
 }
 
 impl Answers {
     #[must_use]
-    pub(super) fn all(answer: Option<ClashAnswer>) -> Answers {
-        Answers {
-            default: answer,
-            ..Answers::default()
+    pub(super) fn all(clashes: &[Clash], answer: Option<ClashAnswer>) -> Answers {
+        match answer {
+            Some(answer) => Answers::each(clashes, &vec![answer; clashes.len()]),
+            None => Answers::default(),
         }
     }
 
@@ -176,12 +176,12 @@ impl Answers {
 
     #[must_use]
     pub(super) fn for_existing(&self, target: &Path) -> Option<ClashAnswer> {
-        self.existing.get(target).copied().or(self.default)
+        self.existing.get(target).copied()
     }
 
     #[must_use]
     pub(super) fn skips_bad_name(&self, source: &Path) -> bool {
-        self.renamed.get(source).copied().or(self.default) == Some(ClashAnswer::Skip)
+        self.renamed.get(source) == Some(&ClashAnswer::Skip)
     }
 }
 
@@ -219,5 +219,46 @@ mod tests {
         assert!(ticks(&json!([[0, "keep_new"]]), 1).is_err());
         assert!(ticks(&json!([[3, "keep_both"]]), 1).is_err());
         assert!(ticks(&json!({"0": "keep_both"}), 1).is_err());
+    }
+
+    fn existing(target: &str) -> Clash {
+        let side = |path: &str| Side {
+            path: PathBuf::from(path),
+            kind: "file",
+            size: 1,
+            modified: 0,
+        };
+        Clash {
+            name: "a.txt".into(),
+            source: side("/from/a.txt"),
+            reason: Reason::Exists(side(target)),
+        }
+    }
+
+    #[test]
+    fn an_answer_for_all_covers_only_the_clashes_the_scan_listed() {
+        let clashes = [existing("/into/a.txt")];
+
+        let answers = Answers::all(&clashes, Some(ClashAnswer::Replace));
+
+        assert_eq!(
+            answers.for_existing(Path::new("/into/a.txt")),
+            Some(ClashAnswer::Replace)
+        );
+        assert_eq!(answers.for_existing(Path::new("/into/b.txt")), None);
+        assert!(!answers.skips_bad_name(Path::new("/from/b.txt")));
+    }
+
+    #[test]
+    fn a_side_sends_its_modified_time_in_milliseconds_like_file_rows() {
+        let side = Side {
+            path: PathBuf::from("/into/a.txt"),
+            kind: "file",
+            size: 1,
+            modified: 1_700_000_000,
+        };
+        let mime = MimeDb::from_folders(Vec::new());
+
+        assert_eq!(side.to_json(&mime)["modified"], 1_700_000_000_000_i64);
     }
 }

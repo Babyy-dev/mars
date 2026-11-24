@@ -1,5 +1,6 @@
 use std::cmp::Reverse;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -55,12 +56,7 @@ impl Found {
         let mut row = self
             .entry
             .row(&self.folder, filter.matches(&self.entry, mime));
-        let path = self
-            .folder
-            .join(&self.entry.name)
-            .to_string_lossy()
-            .into_owned();
-        row["id"] = json!(path);
+        row["id"] = row["path"].clone();
         row["where"] = json!(where_text(&self.folder));
         row
     }
@@ -87,10 +83,8 @@ impl Scan<'_> {
             if self.stop.is_set() {
                 return;
             }
-            let Ok(name) = item.file_name().into_string() else {
-                continue;
-            };
-            if name.starts_with('.') {
+            let name = item.file_name();
+            if name.as_bytes().starts_with(b".") {
                 continue;
             }
             let Ok(entry) = self.readers.entry(folder, &name) else {

@@ -1,10 +1,11 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 
@@ -24,7 +25,8 @@ use super::trash;
 use super::watching::{Change, Watches};
 use crate::module::Ctx;
 use crate::util::arrivals::{self, Arrival, ArrivalBoard};
-use crate::util::inotify::Event;
+use crate::util::inotify::{Event, Happened};
+use crate::util::wire_path::wire_path;
 use crate::util::xdg;
 
 const COALESCE: Duration = Duration::from_millis(150);
@@ -43,13 +45,26 @@ struct Folder {
     users: usize,
     generation: u64,
     reading: Option<AbortHandle>,
+    dirtied_while_reading: Dirty,
     archive: Value,
+    arrivals: Vec<Arrival>,
 }
 
 #[derive(Default)]
 struct Dirty {
-    names: BTreeSet<String>,
+    names: BTreeSet<OsString>,
     whole: bool,
+}
+
+impl Dirty {
+    fn is_empty(&self) -> bool {
+        !self.whole && self.names.is_empty()
+    }
+
+    fn merge(&mut self, other: Dirty) {
+        self.whole |= other.whole;
+        self.names.extend(other.names);
+    }
 }
 
 #[derive(Default)]
@@ -65,7 +80,7 @@ pub(super) struct Folders {
     generations: u64,
     helpers: FolderHelpers,
     watched_archives: HashMap<PathBuf, PathBuf>,
-    touched_archives: BTreeSet<PathBuf>,
+    touched_archives: BTreeMap<PathBuf, Happened>,
 }
 
 pub(super) struct Publishing<'parts> {
@@ -74,6 +89,7 @@ pub(super) struct Publishing<'parts> {
     pub memory: &'parts Memory,
     pub filter: &'parts dyn Fn(&FilterName) -> RowFilter,
     pub arrivals: &'parts ArrivalBoard,
+    pub special: &'parts SpecialDirs,
 }
 
 impl Folders {
@@ -205,7 +221,7 @@ impl Folders {
                     built_listing(read, path, generation, mime).await
                 })
             }
-            None => jobs.spawn_blocking(move || {
+            None => jobs.spawn(read_or_lost(path, generation, move |path| {
                 let thumbs = ThumbnailCache::shared();
                 let listing = Readers {
                     mime: &mime,
@@ -228,11 +244,9 @@ impl Folders {
                     generation,
                     listing,
                 }
-            }),
+            })),
         };
-        if let Some(previous) = folder.reading.replace(reading) {
-            previous.abort();
-        }
+        folder.reading = Some(reading);
     }
 
     pub(super) fn note_events(&mut self, events: Vec<Event>) {
@@ -240,7 +254,10 @@ impl Folders {
             if let Some(name) = &change.name {
                 let touched = change.path.join(name);
                 if self.watched_archives.contains_key(&touched) {
-                    self.touched_archives.insert(touched);
+                    *self
+                        .touched_archives
+                        .entry(touched)
+                        .or_insert(Happened::empty()) |= change.happened;
                 }
             }
             if self.sidebars_watch(&change) {
@@ -280,14 +297,14 @@ impl Folders {
         let mut sidebars_changed = false;
         for (path, dirty) in std::mem::take(&mut self.dirty) {
             sidebars_changed |= places::watched_folders().contains(&path);
-            if !self.open.contains_key(&path) {
+            let Some(folder) = self.open.get_mut(&path) else {
+                continue;
+            };
+            if folder.reading.is_some() {
+                folder.dirtied_while_reading.merge(dirty);
                 continue;
             }
-            let unread = self
-                .open
-                .get(&path)
-                .is_none_or(|folder| folder.listing.is_none());
-            if dirty.whole || unread {
+            if dirty.whole || folder.listing.is_none() {
                 self.read_whole(&path, jobs, mime);
             } else {
                 self.read_names(path, dirty.names, jobs, mime);
@@ -301,46 +318,48 @@ impl Folders {
     }
 
     fn read_names(
-        &self,
+        &mut self,
         path: PathBuf,
-        names: BTreeSet<String>,
+        names: BTreeSet<OsString>,
         jobs: &mut JoinSet<Done>,
         mime: &Arc<MimeDb>,
     ) {
-        let Some(folder) = self.open.get(&path) else {
+        let Some(folder) = self.open.get_mut(&path) else {
             return;
         };
         let generation = folder.generation;
         let mime = Arc::clone(mime);
-        if let Some(top) = helped::helped_top(&path) {
-            let helpers = self.helpers.clone();
-            jobs.spawn(async move {
-                let names: Vec<String> = names.into_iter().collect();
-                let (found, facts) = helpers.read_names(&top, &path, &names).await;
-                built_changes(found, facts, path, generation, mime).await
-            });
-            return;
-        }
-        jobs.spawn_blocking(move || {
-            let thumbs = ThumbnailCache::shared();
-            let readers = Readers {
-                mime: &mime,
-                thumbs: &thumbs,
-            };
-            let entries = names
-                .into_iter()
-                .map(|name| {
-                    let entry = readers.entry(&path, &name).ok();
-                    (name, entry)
+        let reading = match helped::helped_top(&path) {
+            Some(top) => {
+                let helpers = self.helpers.clone();
+                jobs.spawn(async move {
+                    let names: Vec<OsString> = names.into_iter().collect();
+                    let (found, facts) = helpers.read_names(&top, &path, &names).await;
+                    built_changes(found, facts, path, generation, mime).await
                 })
-                .collect();
-            Done::Changed {
-                facts: PlaceFacts::of(&path),
-                path,
-                generation,
-                entries,
             }
-        });
+            None => jobs.spawn(read_or_lost(path, generation, move |path| {
+                local_changes(path, names, generation, &mime)
+            })),
+        };
+        folder.reading = Some(reading);
+    }
+
+    fn read_landed(&mut self, path: &Path, generation: u64) -> Option<&mut Folder> {
+        let folder = self
+            .open
+            .get_mut(path)
+            .filter(|folder| folder.generation == generation)?;
+        folder.reading = None;
+        let dirtied = std::mem::take(&mut folder.dirtied_while_reading);
+        if !dirtied.is_empty() {
+            self.dirty
+                .entry(path.to_path_buf())
+                .or_default()
+                .merge(dirtied);
+            self.flush_at = Some(Instant::now());
+        }
+        self.open.get_mut(path)
     }
 
     pub(super) fn listed(
@@ -350,14 +369,9 @@ impl Folders {
         listing: io::Result<Listing>,
         facts: PlaceFacts,
     ) -> bool {
-        let Some(folder) = self
-            .open
-            .get_mut(path)
-            .filter(|folder| folder.generation == generation)
-        else {
+        let Some(folder) = self.read_landed(path, generation) else {
             return false;
         };
-        folder.reading = None;
         folder.listing = Some(listing);
         folder.facts = facts;
         true
@@ -367,14 +381,10 @@ impl Folders {
         &mut self,
         path: &Path,
         generation: u64,
-        entries: Vec<(String, Option<Entry>)>,
+        entries: Vec<(OsString, Option<Entry>)>,
         facts: PlaceFacts,
     ) -> bool {
-        let Some(folder) = self
-            .open
-            .get_mut(path)
-            .filter(|folder| folder.generation == generation)
-        else {
+        let Some(folder) = self.read_landed(path, generation) else {
             return false;
         };
         folder.facts = facts;
@@ -405,14 +415,9 @@ impl Folders {
         generation: u64,
         shown: Shown,
     ) -> bool {
-        let Some(folder) = self
-            .open
-            .get_mut(path)
-            .filter(|folder| folder.generation == generation)
-        else {
+        let Some(folder) = self.read_landed(path, generation) else {
             return false;
         };
-        folder.reading = None;
         folder.archive = shown.place;
         if let Some(listing) = shown.listing {
             folder.facts = PlaceFacts::inside_archive(listing.is_ok());
@@ -446,34 +451,67 @@ impl Folders {
         }
     }
 
-    pub(super) fn take_touched_archives(&mut self) -> BTreeSet<PathBuf> {
+    pub(super) fn take_touched_archives(&mut self) -> BTreeMap<PathBuf, Happened> {
         std::mem::take(&mut self.touched_archives)
     }
 
-    pub(super) fn publish_folder(&self, path: &Path, with: &Publishing<'_>) {
-        let Some(folder) = self.open.get(path) else {
+    pub(super) fn publish_folder(&mut self, path: &Path, with: &Publishing<'_>) {
+        let Some(folder) = self.open.get_mut(path) else {
             return;
         };
+        folder.arrivals = with.arrivals.in_folder(path);
         for (topic, view) in self.views.iter().filter(|(_, view)| view.path == path) {
             if let Some(Ok(listing)) = &folder.listing {
-                with.ctx.list(topic, view_rows(view, listing, with));
+                with.ctx
+                    .list(topic, view_rows(view, listing, &folder.arrivals, with));
             } else if let Some(Err(_)) = &folder.listing {
                 with.ctx.list(topic, Vec::new());
             }
         }
+        self.publish_place(path, with);
+    }
+
+    pub(super) fn publish_places(&self, with: &Publishing<'_>) {
+        for path in self.open.keys() {
+            self.publish_place(path, with);
+        }
+    }
+
+    fn publish_place(&self, path: &Path, with: &Publishing<'_>) {
+        let Some(folder) = self.open.get(path) else {
+            return;
+        };
         for (topic, _) in self
             .places
             .iter()
             .filter(|(_, place)| place.as_path() == path)
         {
+            let live = self.watches.is_live(path);
             with.ctx
-                .state(topic, place_state(path, folder, with.memory));
+                .state(topic, place_state(path, folder, live, with.memory));
         }
     }
 
-    pub(super) fn publish_all(&self, with: &Publishing<'_>) {
-        for path in self.open.keys() {
-            self.publish_folder(path, with);
+    pub(super) fn publish_arrivals(&mut self, with: &Publishing<'_>) {
+        for (path, folder) in &mut self.open {
+            let arrivals = with.arrivals.in_folder(path);
+            if arrivals == folder.arrivals {
+                continue;
+            }
+            let only_fractions = arrivals::only_fractions_moved(&folder.arrivals, &arrivals);
+            folder.arrivals = arrivals;
+            let Some(Ok(listing)) = &folder.listing else {
+                continue;
+            };
+            for (topic, view) in self.views.iter().filter(|(_, view)| view.path == *path) {
+                if only_fractions {
+                    let fields = arriving_fields(view, listing, &folder.arrivals, with.mime);
+                    with.ctx.merge_rows(topic, &fields);
+                } else {
+                    with.ctx
+                        .list(topic, view_rows(view, listing, &folder.arrivals, with));
+                }
+            }
         }
     }
 
@@ -492,31 +530,65 @@ fn read_sidebar(topic: &str, mode: Mode, recent: &[PathBuf], jobs: &mut JoinSet<
     });
 }
 
-fn view_rows(view: &FolderView, listing: &Listing, with: &Publishing<'_>) -> Vec<Value> {
+fn view_rows(
+    view: &FolderView,
+    listing: &Listing,
+    arrivals: &[Arrival],
+    with: &Publishing<'_>,
+) -> Vec<Value> {
     let filter = (with.filter)(&view.filter);
-    let arrivals = with.arrivals.in_folder(&view.path);
     let mut arriving = Vec::new();
     let mut shown: Vec<&Entry> = Vec::new();
     for entry in listing.entries.values() {
-        match arriving_entry(entry, &arrivals, with.mime) {
+        match arriving_entry(entry, arrivals, with.mime) {
             Some(renamed) => arriving.push(renamed),
             None if view.hidden_shown || !entry.is_hidden() => shown.push(entry),
             None => {}
         }
     }
     shown.extend(arriving.iter());
-    let special = SpecialDirs::read();
-    special.sort(&view.path, view.order, &mut shown);
+    with.special.sort(&view.path, view.order, &mut shown);
     shown
         .into_iter()
         .map(|entry| {
             let mut row = entry.row(&view.path, filter.matches(entry, with.mime));
             let renamed = arriving.iter().any(|arrived| std::ptr::eq(arrived, entry));
-            row["arriving"] = arrival_field(entry, &arrivals, renamed);
-            special.mark(&mut row);
+            row["arriving"] = arrival_field(entry, arrivals, renamed);
+            with.special.mark(&mut row);
             row
         })
         .collect()
+}
+
+fn arriving_fields(
+    view: &FolderView,
+    listing: &Listing,
+    arrivals: &[Arrival],
+    mime: &MimeDb,
+) -> BTreeMap<String, Value> {
+    let mut fields = BTreeMap::new();
+    for arrival in arrivals {
+        let field = if arrival.merging {
+            listing
+                .entries
+                .get(OsStr::new(&arrival.name))
+                .filter(|entry| view.hidden_shown || !entry.is_hidden())
+                .map(|entry| arrival_field(entry, arrivals, false))
+        } else {
+            listing
+                .entries
+                .get(OsStr::new(&arrivals::part_name(
+                    &arrival.name,
+                    &arrival.job,
+                )))
+                .and_then(|entry| arriving_entry(entry, arrivals, mime))
+                .map(|renamed| arrival_field(&renamed, arrivals, true))
+        };
+        if let Some(field) = field {
+            fields.insert(arrival.name.clone(), json!({ "arriving": field }));
+        }
+    }
+    fields
 }
 
 fn arriving_entry(entry: &Entry, arrivals: &[Arrival], mime: &MimeDb) -> Option<Entry> {
@@ -526,6 +598,7 @@ fn arriving_entry(entry: &Entry, arrivals: &[Arrival], mime: &MimeDb) -> Option<
         .find(|arrival| !arrival.merging && arrival.name == name && arrival.job == job)?;
     let mut renamed = entry.clone();
     renamed.name = name.to_string();
+    renamed.file_name = OsString::from(name);
     if !entry.is_folder() {
         let shown_mime = mime.by_name(name);
         renamed.kind = mime.kind(shown_mime);
@@ -557,7 +630,7 @@ fn crumbs(path: &Path) -> Vec<Value> {
     } else {
         (Path::new("/"), "/")
     };
-    let mut crumbs = vec![json!({"name": start_name, "path": start.to_string_lossy()})];
+    let mut crumbs = vec![json!({"name": start_name, "path": wire_path(start)})];
     let mut at = start.to_path_buf();
     for part in path
         .strip_prefix(start)
@@ -565,9 +638,7 @@ fn crumbs(path: &Path) -> Vec<Value> {
         .flat_map(Path::components)
     {
         at.push(part);
-        crumbs.push(
-            json!({"name": part.as_os_str().to_string_lossy(), "path": at.to_string_lossy()}),
-        );
+        crumbs.push(json!({"name": part.as_os_str().to_string_lossy(), "path": wire_path(&at)}));
     }
     crumbs
 }
@@ -607,7 +678,7 @@ impl Default for PlaceFacts {
             exists: false,
             readable: false,
             writable: false,
-            trash: trash::TrashPlace::None { why: "" }.as_str(),
+            trash: trash::TrashPlace::Refused { why: "" }.as_str(),
             space: None,
         }
     }
@@ -616,14 +687,18 @@ impl Default for PlaceFacts {
 impl PlaceFacts {
     #[must_use]
     pub(super) fn to_wire(self) -> Value {
-        json!({
-            "exists": self.exists,
-            "readable": self.readable,
-            "writable": self.writable,
-            "trash": self.trash,
-            "free": self.space.map(|space| space.free),
-            "total": self.space.map(|space| space.total),
-        })
+        Value::Object(self.wire_fields())
+    }
+
+    fn wire_fields(self) -> Map<String, Value> {
+        Map::from_iter([
+            ("exists".into(), json!(self.exists)),
+            ("readable".into(), json!(self.readable)),
+            ("writable".into(), json!(self.writable)),
+            ("trash".into(), json!(self.trash)),
+            ("free".into(), json!(self.space.map(|space| space.free))),
+            ("total".into(), json!(self.space.map(|space| space.total))),
+        ])
     }
 
     #[must_use]
@@ -661,15 +736,14 @@ impl PlaceFacts {
             exists: path.is_dir(),
             readable: access(path, rustix::fs::Access::READ_OK),
             writable: access(path, rustix::fs::Access::WRITE_OK),
-            trash: trash::place_for(path, &trash::mount_table()).as_str(),
+            trash: trash::MountTable::read().place_for(path).as_str(),
             space: Space::of(path),
         }
     }
 }
 
-fn place_state(path: &Path, folder: &Folder, memory: &Memory) -> Value {
+fn place_state(path: &Path, folder: &Folder, live: bool, memory: &Memory) -> Value {
     let listing = folder.listing.as_ref();
-    let facts = folder.facts;
     let name = if path == xdg::home() {
         "Home".to_string()
     } else {
@@ -684,70 +758,66 @@ fn place_state(path: &Path, folder: &Folder, memory: &Memory) -> Value {
         _ => None,
     };
     let read = listing.and_then(|listing| listing.as_ref().ok());
-    let path_text = path.to_string_lossy();
-    json!({
-        "path": path_text,
-        "name": name,
-        "crumbs": crumbs(path),
-        "exists": facts.exists,
-        "readable": facts.readable,
-        "writable": facts.writable,
-        "trash": facts.trash,
-        "free": facts.space.map(|space| space.free),
-        "total": facts.space.map(|space| space.total),
-        "view": memory.view(&path_text),
-        "loading": listing.is_none(),
-        "count": read.map_or(0, |listing| listing.entries.len()),
-        "skipped": read.map_or(0, |listing| listing.skipped),
-        "truncated": read.is_some_and(|listing| listing.truncated),
-        "error": error,
-        "archive": folder.archive,
-    })
+    let path_text = wire_path(path);
+    let mut state = folder.facts.wire_fields();
+    state.extend([
+        ("path".into(), json!(path_text)),
+        ("name".into(), json!(name)),
+        ("crumbs".into(), json!(crumbs(path))),
+        ("live".into(), json!(live)),
+        ("view".into(), json!(memory.view(&path_text))),
+        ("loading".into(), json!(listing.is_none())),
+        (
+            "count".into(),
+            json!(read.map_or(0, |listing| listing.entries.len())),
+        ),
+        (
+            "truncated".into(),
+            json!(read.is_some_and(|listing| listing.truncated)),
+        ),
+        ("error".into(), json!(error)),
+        ("archive".into(), folder.archive.clone()),
+    ]);
+    Value::Object(state)
 }
 
 async fn built_listing(read: Read, path: PathBuf, generation: u64, mime: Arc<MimeDb>) -> Done {
     let facts = read.facts;
-    let building = tokio::task::spawn_blocking(move || {
+    read_or_lost(path, generation, move |path| {
         let thumbs = ThumbnailCache::shared();
         let readers = Readers {
             mime: &mime,
             thumbs: &thumbs,
         };
-        let listing = read.entries.map(|found| {
-            let entries = found
+        let listing = read.entries.map(|found| Listing {
+            entries: found
                 .into_iter()
                 .map(|(name, facts)| {
-                    let entry = readers.entry_from(&path.join(&name), &name, facts);
+                    let entry =
+                        readers.entry_from(&path.join(&name), &name.to_string_lossy(), facts);
                     (name, entry)
                 })
-                .collect();
-            Listing {
-                entries,
-                skipped: read.skipped,
-                truncated: read.truncated,
-            }
+                .collect(),
+            truncated: read.truncated,
         });
-        (path, listing)
-    });
-    let Ok((path, listing)) = building.await else {
-        return Done::Finished;
-    };
-    Done::Listed {
-        facts,
-        path,
-        generation,
-        listing,
-    }
+        Done::Listed {
+            facts,
+            path,
+            generation,
+            listing,
+        }
+    })
+    .await
 }
 
 async fn built_changes(
-    found: Vec<(String, Option<Facts>)>,
+    found: Vec<(OsString, Option<Facts>)>,
     facts: PlaceFacts,
     path: PathBuf,
     generation: u64,
     mime: Arc<MimeDb>,
 ) -> Done {
-    let building = tokio::task::spawn_blocking(move || {
+    read_or_lost(path, generation, move |path| {
         let thumbs = ThumbnailCache::shared();
         let readers = Readers {
             mime: &mime,
@@ -756,19 +826,59 @@ async fn built_changes(
         let entries = found
             .into_iter()
             .map(|(name, facts)| {
-                let entry = facts.map(|facts| readers.entry_from(&path.join(&name), &name, facts));
+                let entry = facts.map(|facts| {
+                    readers.entry_from(&path.join(&name), &name.to_string_lossy(), facts)
+                });
                 (name, entry)
             })
             .collect();
-        (path, entries)
-    });
-    let Ok((path, entries)) = building.await else {
-        return Done::Finished;
+        Done::Changed {
+            facts,
+            path,
+            generation,
+            entries,
+        }
+    })
+    .await
+}
+
+fn local_changes(path: PathBuf, names: BTreeSet<OsString>, generation: u64, mime: &MimeDb) -> Done {
+    let thumbs = ThumbnailCache::shared();
+    let readers = Readers {
+        mime,
+        thumbs: &thumbs,
     };
+    let entries = names
+        .into_iter()
+        .map(|name| {
+            let entry = readers.entry(&path, &name).ok();
+            (name, entry)
+        })
+        .collect();
     Done::Changed {
-        facts,
+        facts: PlaceFacts::of(&path),
         path,
         generation,
         entries,
     }
+}
+
+async fn read_or_lost(
+    path: PathBuf,
+    generation: u64,
+    read: impl FnOnce(PathBuf) -> Done + Send + 'static,
+) -> Done {
+    let reading = tokio::task::spawn_blocking({
+        let path = path.clone();
+        move || read(path)
+    });
+    reading.await.unwrap_or_else(|lost| {
+        log::warn!("files: reading {} failed: {lost}", path.display());
+        Done::Listed {
+            facts: PlaceFacts::default(),
+            path,
+            generation,
+            listing: Err(io::Error::other(lost.to_string())),
+        }
+    })
 }

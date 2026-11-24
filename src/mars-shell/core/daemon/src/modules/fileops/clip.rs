@@ -1,11 +1,11 @@
 use std::path::PathBuf;
-use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
 use super::super::explorer;
 use super::super::files::commands::entries;
 use super::extracting;
+use super::mounts::FILE_SYSTEM_LIMIT;
 use crate::mailbox::CmdError;
 use crate::util::file_uri;
 
@@ -14,9 +14,15 @@ const URI_LIST: &str = "text/uri-list";
 const CUT_SELECTION: &str = "application/x-kde-cutselection";
 const PLAIN_TEXT_UTF8: &str = "text/plain;charset=utf-8";
 const PLAIN_TEXT: &str = "text/plain";
+pub(in crate::modules) const CLIPBOARD_TYPES: [&str; 5] = [
+    COPIED_FILES,
+    URI_LIST,
+    CUT_SELECTION,
+    PLAIN_TEXT_UTF8,
+    PLAIN_TEXT,
+];
 const CUT_MARK: &str = "1";
 const URI_LIST_COMMENT: char = '#';
-const FILE_SYSTEM_LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Gesture {

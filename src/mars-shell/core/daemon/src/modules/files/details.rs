@@ -21,16 +21,13 @@ const GIF_LOOPING: &[u8] = b"NETSCAPE2.0";
 
 pub(super) fn details(path: &Path, mime: &MimeDb) -> io::Result<Value> {
     let folder = path.parent().unwrap_or(path);
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = path.file_name().unwrap_or_default();
     let thumbs = ThumbnailCache::shared();
     let entry = Readers {
         mime,
         thumbs: &thumbs,
     }
-    .entry(folder, &name)?;
+    .entry(folder, name)?;
     let (shown_mime, textual) = by_contents(path, &entry, mime);
     let kind = if shown_mime == entry.mime {
         entry.kind

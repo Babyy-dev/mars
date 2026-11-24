@@ -1,5 +1,7 @@
 use std::ffi::{OsStr, OsString};
+use std::fmt::Display;
 use std::fs::File;
+use std::io;
 use std::os::fd::AsFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -10,23 +12,29 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 
 use super::super::files::archive::index::{Index, NodeKind};
-use super::super::files::archive::rebuild::{self, Changes, Plan, Print, Tool};
-use super::super::files::archive::unlocked::Identity;
-use super::super::files::trash;
-use super::archive_edits::{Edit, joined, parent_of};
+use super::super::files::archive::note::ArchiveNote;
+use super::super::files::archive::path::{joined, name_of, parent_of};
+use super::super::files::archive::rebuild::{self, Changes, Plan, Tool};
+use super::super::files::archive::unpack::bomb_limit;
+use super::super::files::trash::{self, MountTable, Untrashable};
+use super::archive_edits::Edit;
 use super::clash_list::{Answers, Clash, Reason, Side};
 use super::job::{ClashAnswer, Halt, ItemError, Phase};
+use super::manifest::Contents;
 use super::metadata;
 use super::mounts::MountKind;
-use super::placing;
+use super::placing::{self, Swapped, Unswapped, Way};
 use super::plan;
 use super::progress::Totals;
 use super::removing;
 use super::tree_copy::{Building, Copier, Landing};
-use super::undo::{Fingerprint, Undoable};
+use super::undo::Undoable;
 use super::walking::{self, Folder};
+use super::went_in::{Fate, WentIn};
 use super::work::Work;
-use crate::util::helper::{Call, Failure, Helper, Reply, wire_path};
+use crate::util::fingerprint::Fingerprint;
+use crate::util::helper::{Call, Failure, Helper, Reply};
+use crate::util::wire_path::wire_path;
 
 const LINGERS_AFTER_A_CALL: Duration = Duration::from_secs(1);
 const LOOK_AT_CANCEL_EVERY: Duration = Duration::from_millis(250);
@@ -37,7 +45,13 @@ const SEVEN_ZIP_FORMAT: &str = "7-Zip";
 
 struct Staged {
     inner: String,
-    source: Option<PathBuf>,
+    source: Option<Source>,
+}
+
+struct Source {
+    path: PathBuf,
+    moving: bool,
+    whole: bool,
 }
 
 struct Editing<'work> {
@@ -46,13 +60,15 @@ struct Editing<'work> {
     archive: PathBuf,
     folder: Folder,
     name: OsString,
-    print: Print,
+    print: Fingerprint,
+    unlocked_as: Option<Fingerprint>,
     copier: Copier<'work>,
     index: Index,
     password: Option<String>,
     header_encrypted: bool,
     work_folder: Option<Folder>,
     staged: String,
+    went_in: WentIn,
 }
 
 pub(super) fn edit_all(work: &Work) -> Result<(), Halt> {
@@ -68,13 +84,12 @@ pub(super) fn edit_all(work: &Work) -> Result<(), Halt> {
         Ok(found) => found,
         Err(error) => return work.noted(&archive, Err(ItemError::from(error))),
     };
-    let print = match folder.stat_of(&name) {
-        Ok(stat) => Print::of(&stat),
+    let print = match Fingerprint::read_at(&folder, &name) {
+        Ok(print) => print,
         Err(error) => return work.noted(&archive, Err(ItemError::from(error))),
     };
-    let password = Identity::of_file(&archive)
-        .ok()
-        .and_then(|identity| work.unlocked.password_of(identity));
+    let unlocked_as = Fingerprint::read_through_links(&archive).ok();
+    let password = unlocked_as.and_then(|identity| work.unlocked.password_of(identity));
     let mut editing = Editing {
         work,
         runtime,
@@ -83,11 +98,13 @@ pub(super) fn edit_all(work: &Work) -> Result<(), Halt> {
         folder,
         name,
         print,
+        unlocked_as,
         index: Index::new(""),
         password,
         header_encrypted: false,
         work_folder: None,
         staged: STAGED.to_string(),
+        went_in: WentIn::default(),
     };
     let outcome = editing.run();
     let cleaned = editing.copier.placer.clean_up();
@@ -99,18 +116,19 @@ impl Editing<'_> {
         if !self.listed()? {
             return Ok(());
         }
-        let Some(tool) = Tool::for_format(&self.index.format) else {
+        let Some(tool) = self.index.tool else {
             self.refuse("read_only", "Archives of this kind open read-only");
             return Ok(());
         };
         let adding = plan::scanned(self.work, None)?.totals().bytes;
-        let expected = self.print.size + adding;
-        if !self.has_room(expected + adding) {
+        let expected = self.print.size() + adding;
+        let rewriting = rewritten_bytes(tool, self.print.size(), adding);
+        if !self.has_room(adding + rewriting) {
             return Err(Halt::NoSpace);
         }
         self.work.progress.set_totals(Totals {
             items: self.work.request.edits.len() as u64,
-            bytes: adding + expected,
+            bytes: adding + rewriting,
         });
         if let Err(error) = self.made_work_folder() {
             return self.work.noted(&self.archive, Err(error));
@@ -118,8 +136,9 @@ impl Editing<'_> {
         self.work.enter(Phase::Running);
         let mut changes = Changes::default();
         let staged = self.staged_all()?;
-        changes.adds = self.answered(tool, staged, &mut changes.removes)?;
-        self.edits_by_name(&mut changes);
+        let added = self.answered(tool, staged, &mut changes.removes)?;
+        changes.adds = added.iter().map(|top| top.inner.clone()).collect();
+        self.edits_by_name(tool, &mut changes);
         if changes.is_empty() || !self.unlocked(tool, &changes)? {
             return Ok(());
         }
@@ -133,9 +152,8 @@ impl Editing<'_> {
             header_encrypted: self.header_encrypted,
             expected,
         };
-        if self.rebuilt(&plan, adding)? {
-            self.swapped_in()?;
-            self.moved_sources_away();
+        if self.rebuilt(&plan, adding, rewriting)? && self.swapped_in()? {
+            self.moved_sources_away(&added);
         }
         Ok(())
     }
@@ -202,17 +220,24 @@ impl Editing<'_> {
         for edit in self.work.request.edits.clone() {
             self.work.checkpoint()?;
             match edit {
-                Edit::Add { sources, into, .. } => {
+                Edit::Add {
+                    sources,
+                    into,
+                    moving,
+                } => {
                     for source in sources {
-                        if let Some(top) = self.staged_copy(&source, &into)? {
+                        if let Some(top) = self.staged_copy(&source, &into, moving)? {
                             staged.push(top);
                         }
                     }
                 }
+                Edit::NewFolder(inner) if !self.is_folder_node(parent_of(&inner)) => {
+                    self.not_a_folder(&self.archive.join(&inner), parent_of(&inner));
+                }
                 Edit::NewFolder(inner) => {
                     let parent = parent_of(&inner).to_string();
                     let made = self.staged_folder(&parent).and_then(|folder| {
-                        let name = self.free_name(&folder, &parent, naming_of(&inner))?;
+                        let name = self.free_name(&folder, &parent, OsStr::new(name_of(&inner)))?;
                         rustix::fs::mkdirat(&folder, &name, Mode::from_raw_mode(0o755))?;
                         Ok(joined(&parent, &name.to_string_lossy()))
                     });
@@ -231,18 +256,30 @@ impl Editing<'_> {
         Ok(staged)
     }
 
-    fn staged_copy(&mut self, source: &Path, into: &str) -> Result<Option<Staged>, Halt> {
-        if !into.is_empty()
-            && !self
+    fn is_folder_node(&self, inner: &str) -> bool {
+        inner.is_empty()
+            || self
                 .index
-                .node(into)
+                .node(inner)
                 .is_some_and(|node| node.kind == NodeKind::Folder)
-        {
-            self.work.problem(
-                source,
-                "gone",
-                format!("{into} isn't a folder in the archive"),
-            );
+    }
+
+    fn not_a_folder(&self, item: &Path, inner: &str) {
+        self.work.problem(
+            item,
+            "gone",
+            format!("{inner} isn't a folder in the archive"),
+        );
+    }
+
+    fn staged_copy(
+        &mut self,
+        source: &Path,
+        into: &str,
+        moving: bool,
+    ) -> Result<Option<Staged>, Halt> {
+        if !self.is_folder_node(into) {
+            self.not_a_folder(source, into);
             return Ok(None);
         }
         let (parent, name) = match Folder::holding(source) {
@@ -254,7 +291,12 @@ impl Editing<'_> {
             Err(error) => return self.work.noted(source, Err(error)).map(|()| None),
         };
         let landing = Landing::new(&target, Building::Shared, Some(ClashAnswer::KeepBoth));
+        if moving {
+            self.went_in.record(source);
+        }
+        let problems = self.work.problem_count();
         self.copier.copy_item(&parent, &name, landing)?;
+        let whole = self.work.problem_count() == problems;
         let landed = std::mem::take(&mut self.copier.landed);
         Ok(landed
             .into_iter()
@@ -263,7 +305,11 @@ impl Editing<'_> {
                 let name = landed.now_at.file_name()?.to_str()?.to_string();
                 Some(Staged {
                     inner: joined(into, &name),
-                    source: Some(source.to_path_buf()),
+                    source: Some(Source {
+                        path: source.to_path_buf(),
+                        moving,
+                        whole,
+                    }),
                 })
             }))
     }
@@ -290,23 +336,23 @@ impl Editing<'_> {
     }
 
     fn answered(
-        &self,
+        &mut self,
         tool: Tool,
         staged: Vec<Staged>,
         removes: &mut Vec<String>,
-    ) -> Result<Vec<String>, Halt> {
+    ) -> Result<Vec<Staged>, Halt> {
         let mut clashes = Vec::new();
         for top in &staged {
             if let Some(source) = &top.source {
-                self.clashes_of(&top.inner, source, &mut clashes);
+                self.clashes_of(&top.inner, &source.path, &mut clashes);
             }
         }
         let shown: Vec<Clash> = clashes.iter().map(|(clash, _)| clash.clone()).collect();
         let answers = match self.work.request.on_clash {
             None if !shown.is_empty() => self.work.answer_to(&shown)?,
-            answer => Answers::all(answer),
+            answer => Answers::all(&shown, answer),
         };
-        let mut tops: Vec<String> = staged.into_iter().map(|top| top.inner).collect();
+        let mut tops = staged;
         for (clash, inner) in clashes {
             let Reason::Exists(target) = &clash.reason else {
                 continue;
@@ -314,19 +360,28 @@ impl Editing<'_> {
             let answer = answers
                 .for_existing(&target.path)
                 .unwrap_or(ClashAnswer::KeepBoth);
-            let tar_removes = (tool == Tool::Tar).then_some(&mut *removes);
-            let outcome = self.settled(&clash, &inner, answer, tar_removes);
+            let outcome = self.settled(&clash, &inner, answer, tool);
             match outcome {
-                Ok(Settled::Kept) => {}
-                Ok(Settled::Dropped) => tops.retain(|top| *top != inner),
+                Ok(Settled::Kept) => {
+                    if matches!(tool, Tool::Tar(_)) {
+                        removes.push(inner);
+                    }
+                }
+                Ok(Settled::Dropped) => {
+                    tops.retain(|top| top.inner != inner);
+                    self.went_in.held_back(&clash.source.path);
+                }
                 Ok(Settled::Renamed(renamed)) => {
                     for top in &mut tops {
-                        if *top == inner {
-                            top.clone_from(&renamed);
+                        if top.inner == inner {
+                            top.inner.clone_from(&renamed);
                         }
                     }
                 }
-                Err(error) => self.work.noted(&clash.source.path, Err(error))?,
+                Err(error) => {
+                    self.work.noted(&clash.source.path, Err(error))?;
+                    self.went_in.held_back(&clash.source.path);
+                }
             }
         }
         Ok(tops)
@@ -339,7 +394,7 @@ impl Editing<'_> {
         let Ok(staged) = self.staged_folder(parent_of(inner)) else {
             return;
         };
-        let name = OsStr::new(inner.rsplit('/').next().unwrap_or(inner));
+        let name = OsStr::new(name_of(inner));
         let Ok(stat) = staged.stat_of(name) else {
             return;
         };
@@ -348,8 +403,8 @@ impl Editing<'_> {
                 return;
             };
             for child in children {
-                let child = child.to_string_lossy();
-                self.clashes_of(&joined(inner, &child), &source.join(&*child), found);
+                let inner = joined(inner, &child.to_string_lossy());
+                self.clashes_of(&inner, &source.join(&child), found);
             }
             return;
         }
@@ -377,50 +432,66 @@ impl Editing<'_> {
         clash: &Clash,
         inner: &str,
         answer: ClashAnswer,
-        tar_removes: Option<&mut Vec<String>>,
+        tool: Tool,
     ) -> Result<Settled, ItemError> {
         let parent = parent_of(inner);
         let staged = self.staged_folder(parent)?;
-        let name = OsStr::new(inner.rsplit('/').next().unwrap_or(inner));
+        let name = OsStr::new(name_of(inner));
         match answer {
             ClashAnswer::Skip => {
                 removing::remove_tree(&staged, name, None)?;
                 Ok(Settled::Dropped)
             }
-            ClashAnswer::Replace if clash.replaceable() => {
-                if let Some(removes) = tar_removes {
-                    removes.push(inner.to_string());
-                }
+            ClashAnswer::Replace if clash.replaceable() && self.matched_by(tool, inner) => {
                 Ok(Settled::Kept)
             }
             ClashAnswer::Replace | ClashAnswer::KeepBoth => {
                 let free = self.free_name(&staged, parent, name)?;
                 rustix::fs::renameat_with(&staged, name, &staged, &free, RenameFlags::NOREPLACE)?;
-                Ok(Settled::Renamed(joined(parent, &free.to_string_lossy())))
+                let free = free.to_string_lossy();
+                if answer == ClashAnswer::Replace && clash.replaceable() {
+                    self.kept_beside(inner, &free);
+                }
+                Ok(Settled::Renamed(joined(parent, &free)))
             }
         }
     }
 
-    fn edits_by_name(&self, changes: &mut Changes) {
+    fn matched_by(&self, tool: Tool, inner: &str) -> bool {
+        self.index
+            .spelling_under(inner)
+            .is_some_and(|spelling| tool.matches_names(spelling))
+    }
+
+    fn edits_by_name(&self, tool: Tool, changes: &mut Changes) {
         for edit in &self.work.request.edits {
             match edit {
                 Edit::Remove(names) => {
                     for name in names {
-                        if self.index.node(name).is_some() {
-                            changes.removes.push(name.clone());
-                        } else {
+                        if self.index.node(name).is_none() {
                             self.gone(name);
+                        } else if !self.matched_by(tool, name) {
+                            self.unmatched(name);
+                        } else {
+                            changes.removes.push(name.clone());
                         }
+                    }
+                }
+                Edit::Rename { from, to } if from == to => {
+                    if self.index.node(from).is_none() {
+                        self.gone(from);
                     }
                 }
                 Edit::Rename { from, to } => {
                     if self.index.node(from).is_none() {
                         self.gone(from);
+                    } else if !self.matched_by(tool, from) {
+                        self.unmatched(from);
                     } else if self.index.node(to).is_some() {
                         self.work.problem(
                             &self.archive.join(to),
                             "exists",
-                            format!("{} is already there", naming_of(to).to_string_lossy()),
+                            format!("{} is already there", name_of(to)),
                         );
                     } else {
                         changes.renames.push((from.clone(), to.clone()));
@@ -436,6 +507,25 @@ impl Editing<'_> {
             &self.archive.join(inner),
             "gone",
             "It isn't in the archive any more".into(),
+        );
+    }
+
+    fn unmatched(&self, inner: &str) {
+        self.work.problem(
+            &self.archive.join(inner),
+            "failed",
+            "Its name is stored in a way the archive tools can't match, so it was left as it was"
+                .into(),
+        );
+    }
+
+    fn kept_beside(&self, inner: &str, added_as: &str) {
+        self.work.problem(
+            &self.archive.join(inner),
+            "failed",
+            format!(
+                "Its name is stored in a way the archive tools can't match, so it was kept and the new one was added as {added_as}"
+            ),
         );
     }
 
@@ -455,7 +545,7 @@ impl Editing<'_> {
     fn followed(
         &self,
         mut call: Call,
-        mut noted: impl FnMut(Value),
+        mut noted: impl FnMut(ArchiveNote),
     ) -> Result<Result<Value, Failure>, Halt> {
         loop {
             if let Err(halt) = self.work.checkpoint() {
@@ -467,7 +557,7 @@ impl Editing<'_> {
                 .block_on(async { tokio::time::timeout(LOOK_AT_CANCEL_EVERY, call.next()).await });
             match reply {
                 Err(_) => {}
-                Ok(Reply::Note(note)) => noted(note),
+                Ok(Reply::Note(note)) => noted(ArchiveNote::read(note)),
                 Ok(Reply::Done(done)) => return Ok(Ok(done)),
                 Ok(Reply::Failed(failure)) => return Ok(Err(failure)),
                 Ok(Reply::Gone) => {
@@ -481,6 +571,7 @@ impl Editing<'_> {
     }
 
     fn listed(&mut self) -> Result<bool, Halt> {
+        let mut asked = false;
         loop {
             let args = json!({"archive": wire_path(&self.archive), "password": self.password});
             let Some(call) = self.call("archives.list", args) else {
@@ -489,25 +580,25 @@ impl Editing<'_> {
             let mut index = Index::new("");
             let outcome = self.followed(call, |note| {
                 if index.format.is_empty() {
-                    index.format = note["format"].as_str().unwrap_or_default().to_string();
+                    index.format = note.format;
                 }
-                if let Some(entries) = note["entries"].as_array() {
-                    index.add_all(entries);
-                }
+                index.add_all(&note.entries);
             })?;
             match outcome {
-                Ok(_) => {
+                Ok(done) => {
+                    index.tool = Tool::listed_in(&done);
+                    self.header_encrypted = done["header_encrypted"].as_bool().unwrap_or(false);
                     self.index = index;
-                    if self.header_encrypted {
+                    if asked {
                         self.work.password_taken();
                     }
                     return Ok(true);
                 }
                 Err(failure) if failure.code == "encrypted" => {
-                    self.header_encrypted = true;
                     if !self.asked()? {
                         return Ok(false);
                     }
+                    asked = true;
                 }
                 Err(failure) => {
                     self.refuse("unreadable", &failure.msg);
@@ -552,7 +643,7 @@ impl Editing<'_> {
                 "into": wire_path(&checked),
                 "picks": [entry],
                 "strip": parent_of(&entry),
-                "limit": u64::MAX,
+                "limit": bomb_limit(self.print.size()),
                 "password": self.password,
             });
             let Some(call) = self.call("archives.extract", args) else {
@@ -572,13 +663,7 @@ impl Editing<'_> {
         }
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "a fraction of the expected size, between 0 and 1"
-    )]
-    fn rebuilt(&self, plan: &Plan, adding: u64) -> Result<bool, Halt> {
+    fn rebuilt(&self, plan: &Plan, adding: u64, rewriting: u64) -> Result<bool, Halt> {
         let Some(work_folder) = self.work_folder.as_ref() else {
             return Ok(false);
         };
@@ -586,11 +671,9 @@ impl Editing<'_> {
         let Some(call) = self.call("archives.rebuild", args) else {
             return Ok(false);
         };
-        let expected = plan.expected as f64;
         let progress = &self.work.progress;
         let outcome = self.followed(call, |note| {
-            let fraction = note["fraction"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-            let bytes = adding + (fraction * expected) as u64;
+            let bytes = adding + note.share_of(rewriting);
             progress.settle(Totals { items: 0, bytes });
         })?;
         match outcome {
@@ -609,12 +692,14 @@ impl Editing<'_> {
         }
     }
 
-    fn swapped_in(&self) -> Result<(), Halt> {
-        let outcome = self.exchanged();
-        self.work.noted(&self.archive, outcome)
+    fn swapped_in(&self) -> Result<bool, Halt> {
+        match self.exchanged() {
+            Ok(swapped) => Ok(swapped),
+            Err(error) => self.work.noted(&self.archive, Err(error)).map(|()| false),
+        }
     }
 
-    fn exchanged(&self) -> Result<(), ItemError> {
+    fn exchanged(&self) -> Result<bool, ItemError> {
         let work_folder = self.work_folder()?;
         let output = self.name.as_os_str();
         let built = File::options()
@@ -629,68 +714,97 @@ impl Editing<'_> {
         metadata::copy_metadata(old.as_fd(), &old_stat, built.as_fd())?;
         built.sync_all()?;
         drop((built, old));
-        rustix::fs::renameat_with(
-            work_folder,
-            output,
-            &self.folder,
-            &self.name,
-            RenameFlags::EXCHANGE,
-        )?;
-        let swapped_out = work_folder.stat_of(output).map(|stat| Print::of(&stat));
-        if swapped_out.ok() != Some(self.print) {
-            rustix::fs::renameat_with(
-                work_folder,
-                output,
-                &self.folder,
-                &self.name,
-                RenameFlags::EXCHANGE,
-            )?;
-            self.refuse(
-                "changed",
-                "It changed while it was being rewritten, so it was left as it was",
-            );
-            return Ok(());
+        let way = Way {
+            from: work_folder,
+            name: output,
+            into: &self.folder,
+            target: &self.name,
+        };
+        let swap = match self.copier.placer.swapped(self.work, way) {
+            Ok(swap) => swap,
+            Err(Unswapped::Refused(error)) => return Err(error.into()),
+            Err(Unswapped::Stranded) => return Ok(false),
+        };
+        if !swap.old_one().is_ok_and(|old| old.unchanged(&self.print)) {
+            let changed = "It changed while it was being rewritten";
+            if swap.undone(changed) {
+                self.refuse("changed", &format!("{changed}, so it was left as it was"));
+            }
+            return Ok(false);
         }
-        rustix::fs::fsync(&self.folder)?;
-        if let (Some(password), Ok(identity)) = (&self.password, Identity::of_file(&self.archive)) {
-            self.work.unlocked.keep(identity, password);
+        if let Err(error) = rustix::fs::fsync(&self.folder) {
+            if swap.undone(&format!("The new one couldn't be saved ({error})")) {
+                return Err(error.into());
+            }
+            return Ok(false);
+        }
+        match swap.settled() {
+            Swapped::Trashed(old) => self.work.undoable(Undoable::Trashed(old)),
+            Swapped::InPlace => {}
+            Swapped::NotReplaced => return Ok(false),
+        }
+        if let (Some(password), Some(was), Ok(now)) = (
+            &self.password,
+            self.unlocked_as,
+            Fingerprint::read_through_links(&self.archive),
+        ) {
+            self.work.unlocked.carry_over(was, now, password);
         }
         let print = Fingerprint::read(&self.archive)?;
         self.work.undoable(Undoable::Placed {
             now_at: self.archive.clone(),
             came_from: self.archive.clone(),
             print,
+            contents: Contents::Unlisted,
         });
-        if let Some(trashed) = placing::put_away_replaced(work_folder, output, &self.archive)? {
-            self.work.undoable(Undoable::Trashed(trashed));
-        }
-        Ok(())
+        Ok(true)
     }
 
-    fn moved_sources_away(&self) {
-        let mounts = trash::mount_table();
-        for edit in &self.work.request.edits {
-            let Edit::Add {
-                sources,
-                moving: true,
-                ..
-            } = edit
-            else {
+    fn moved_sources_away(&self, added: &[Staged]) {
+        let table = MountTable::read();
+        for top in added {
+            let Some(source) = top.source.as_ref().filter(|source| source.moving) else {
                 continue;
             };
-            for source in sources {
-                let trashed = trash::usable_place(source, &mounts)
-                    .and_then(|place| trash::trashed(source, &place));
-                match trashed {
-                    Ok(trashed) => self.work.undoable(Undoable::Trashed(trashed)),
-                    Err(error) => self.work.problem(
-                        source,
-                        "left_in_both",
-                        format!("It went into the archive but stays here too: {error}"),
-                    ),
+            if !source.whole {
+                self.work.left_in_both(&source.path);
+                continue;
+            }
+            for (path, fate) in self.went_in.fates(&source.path) {
+                match fate {
+                    Fate::Trash => self.trashed_source(&path, &table),
+                    Fate::Changed => {
+                        self.left_here(&path, &io::Error::other("it changed after it went in"));
+                    }
                 }
             }
         }
+    }
+
+    fn trashed_source(&self, source: &Path, table: &MountTable) {
+        let trashed = trash::usable_place(source, table)
+            .and_then(|usable| trash::trashed(source, &usable).map_err(Untrashable::from));
+        match trashed {
+            Ok(trashed) => self.work.undoable(Undoable::Trashed(trashed)),
+            Err(error) => self.left_here(source, &error),
+        }
+    }
+
+    fn left_here(&self, source: &Path, why: &impl Display) {
+        self.work.problem(
+            source,
+            "left_in_both",
+            format!("It went into the archive but stays here too: {why}"),
+        );
+    }
+}
+
+#[must_use]
+pub(super) fn rewritten_bytes(tool: Tool, archive: u64, adding: u64) -> u64 {
+    let rebuilt = archive + adding;
+    match tool {
+        Tool::SevenZip => archive + rebuilt,
+        Tool::Tar(_) => rebuilt,
     }
 }
 
@@ -698,8 +812,4 @@ enum Settled {
     Kept,
     Dropped,
     Renamed(String),
-}
-
-fn naming_of(inner: &str) -> &OsStr {
-    OsStr::new(inner.rsplit('/').next().unwrap_or(inner))
 }

@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::sync::{oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 
-use super::super::files::trash::{self, INFO_SUFFIX, Mount};
+use super::super::files::trash::{self, MountTable};
 use super::super::files::watching::{Change, Watches};
 use super::items::{Item, Reader, TrashListing};
 use super::mount_notice::MountNotice;
@@ -16,11 +18,12 @@ use super::order::TrashOrder;
 use super::roots::{self, Root};
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::Ctx;
+use crate::modules::fileops::mounts::FILE_SYSTEM_LIMIT;
 use crate::util::inotify::Event;
 use crate::util::sleep_until;
+use crate::util::wire_path::wire_path;
 
 const COALESCE: Duration = Duration::from_millis(150);
-const FILE_SYSTEM_LIMIT: Duration = Duration::from_secs(2);
 const WHOLE_SUMMARY: &str = "all";
 const TRASH_PARTS: [&str; 2] = ["info", "files"];
 
@@ -28,12 +31,12 @@ const TRASH_PARTS: [&str; 2] = ["info", "files"];
 enum Dirty {
     #[default]
     Clean,
-    Names(BTreeSet<String>),
+    Names(BTreeSet<OsString>),
     Whole,
 }
 
 enum Touched {
-    Item(String),
+    Item(OsString),
     Whole,
 }
 
@@ -57,7 +60,7 @@ impl Dirty {
 struct Shelf {
     listing: TrashListing,
     held: Option<PathBuf>,
-    busy: bool,
+    reading: Option<u64>,
     unavailable: bool,
     dirty: Dirty,
 }
@@ -73,24 +76,30 @@ struct Following {
 
 enum Read {
     Whole(TrashListing),
-    Named(Vec<(String, Option<Item>)>),
+    Named(Vec<(OsString, Option<Item>)>),
 }
 
 enum Done {
     Mounts {
         epoch: u64,
-        mounts: Vec<Mount>,
+        table: MountTable,
     },
     Read {
-        epoch: u64,
         root: Root,
+        ticket: u64,
         read: Option<Read>,
     },
     Hung {
-        epoch: u64,
         root: Root,
+        ticket: u64,
         still: JoinHandle<Read>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InFlight {
+    Answering,
+    Hung,
 }
 
 pub(super) struct Serving {
@@ -100,6 +109,9 @@ pub(super) struct Serving {
     following: Option<Following>,
     epochs: u64,
     jobs: JoinSet<Done>,
+    in_flight: BTreeMap<Root, InFlight>,
+    tickets: u64,
+    news: watch::Receiver<()>,
 }
 
 async fn watch_events(following: Option<&Following>) -> io::Result<Vec<Event>> {
@@ -134,7 +146,8 @@ fn touched(change: &Change) -> Option<Touched> {
         return Some(Touched::Whole);
     };
     if part == "info" {
-        return Some(Touched::Item(name.strip_suffix(INFO_SUFFIX)?.to_string()));
+        let name = trash::trash_name_of_info(name)?;
+        return Some(Touched::Item(name.to_os_string()));
     }
     Some(Touched::Item(name.clone()))
 }
@@ -178,18 +191,16 @@ impl Following {
     fn summary(&self) -> Value {
         let mut trashes = Vec::new();
         let mut unavailable = Vec::new();
-        let mut skipped = 0;
         let mut truncated = false;
         for (root, shelf) in &self.shelves {
             if shelf.unavailable {
-                unavailable.push(root.top().map(Path::to_string_lossy));
+                unavailable.push(root.top().map(wire_path));
             }
-            skipped += shelf.listing.skipped;
             truncated |= shelf.listing.truncated;
             if let Some(trash) = &shelf.listing.trash {
                 trashes.push(json!({
-                    "top": root.top().map(Path::to_string_lossy),
-                    "path": trash.to_string_lossy(),
+                    "top": root.top().map(wire_path),
+                    "path": wire_path(trash),
                     "count": shelf.listing.items.len(),
                 }));
             }
@@ -203,7 +214,6 @@ impl Following {
             "count": count,
             "empty": count == 0,
             "trashes": trashes,
-            "skipped": skipped,
             "truncated": truncated,
             "unavailable": unavailable,
         })
@@ -211,7 +221,7 @@ impl Following {
 }
 
 impl Serving {
-    pub(super) fn new(ctx: Ctx) -> Serving {
+    pub(super) fn new(ctx: Ctx, news: watch::Receiver<()>) -> Serving {
         Serving {
             ctx,
             lists: HashMap::new(),
@@ -219,6 +229,9 @@ impl Serving {
             following: None,
             epochs: 0,
             jobs: JoinSet::new(),
+            in_flight: BTreeMap::new(),
+            tickets: 0,
+            news,
         }
     }
 
@@ -239,6 +252,7 @@ impl Serving {
                     changed?;
                     self.read_mounts();
                 }
+                Ok(()) = self.news.changed() => self.reread_leftovers(),
                 () = sleep_until(flush_at) => self.flush(),
                 Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
                     if let Ok(done) = done {
@@ -291,6 +305,7 @@ impl Serving {
         if self.following.is_none() {
             self.start_following().await;
         } else {
+            self.reread_leftovers();
             self.publish();
         }
     }
@@ -331,7 +346,7 @@ impl Serving {
         let epoch = following.epoch;
         self.jobs.spawn_blocking(move || Done::Mounts {
             epoch,
-            mounts: trash::mount_table(),
+            table: MountTable::read(),
         });
     }
 
@@ -343,19 +358,28 @@ impl Serving {
 
     fn finished(&mut self, done: Done) {
         match done {
-            Done::Mounts { epoch, mounts } => self.mounts_read(epoch, &mounts),
-            Done::Read { epoch, root, read } => self.trash_read(epoch, &root, read),
-            Done::Hung { epoch, root, still } => {
-                let Some(following) = self.following_in(epoch) else {
-                    return;
-                };
-                if let Some(shelf) = following.shelves.get_mut(&root) {
+            Done::Mounts { epoch, table } => self.mounts_read(epoch, &table),
+            Done::Read { root, ticket, read } => {
+                self.in_flight.remove(&root);
+                self.trash_read(&root, ticket, read);
+            }
+            Done::Hung {
+                root,
+                ticket,
+                still,
+            } => {
+                self.in_flight.insert(root.clone(), InFlight::Hung);
+                if let Some(shelf) = self
+                    .following
+                    .as_mut()
+                    .and_then(|following| following.shelves.get_mut(&root))
+                {
                     shelf.unavailable = true;
                 }
                 self.jobs.spawn(async move {
                     Done::Read {
-                        epoch,
                         root,
+                        ticket,
                         read: still.await.ok(),
                     }
                 });
@@ -364,11 +388,31 @@ impl Serving {
         }
     }
 
-    fn mounts_read(&mut self, epoch: u64, mounts: &[Mount]) {
+    fn flush_soon(&mut self) {
+        if let Some(following) = &mut self.following {
+            following
+                .flush_at
+                .get_or_insert_with(|| Instant::now() + COALESCE);
+        }
+    }
+
+    fn reread_leftovers(&mut self) {
+        let Some(following) = &mut self.following else {
+            return;
+        };
+        for (root, shelf) in &mut following.shelves {
+            if !root.watched() {
+                shelf.dirty.note(Touched::Whole);
+            }
+        }
+        self.flush_soon();
+    }
+
+    fn mounts_read(&mut self, epoch: u64, table: &MountTable) {
         let Some(following) = self.following_in(epoch) else {
             return;
         };
-        let wanted = roots::roots(mounts, &trash::home_trash());
+        let wanted = roots::roots(table);
         let gone: Vec<Root> = following
             .shelves
             .keys()
@@ -390,14 +434,19 @@ impl Serving {
         self.publish();
     }
 
-    fn trash_read(&mut self, epoch: u64, root: &Root, read: Option<Read>) {
-        let Some(following) = self.following_in(epoch) else {
+    fn trash_read(&mut self, root: &Root, ticket: u64, read: Option<Read>) {
+        let Some(following) = &mut self.following else {
             return;
         };
-        let Some(shelf) = following.shelves.get_mut(root) else {
+        let awaited = following
+            .shelves
+            .get_mut(root)
+            .filter(|shelf| shelf.reading == Some(ticket));
+        let Some(shelf) = awaited else {
+            self.flush_soon();
             return;
         };
-        shelf.busy = false;
+        shelf.reading = None;
         shelf.unavailable = false;
         match read {
             Some(Read::Whole(listing)) => {
@@ -437,7 +486,11 @@ impl Serving {
         following.flush_at = None;
         let mut reads = Vec::new();
         for (root, shelf) in &mut following.shelves {
-            if shelf.busy || matches!(shelf.dirty, Dirty::Clean) {
+            if matches!(shelf.dirty, Dirty::Clean) {
+                continue;
+            }
+            if let Some(in_flight) = self.in_flight.get(root) {
+                shelf.unavailable |= *in_flight == InFlight::Hung;
                 continue;
             }
             let read = match (std::mem::take(&mut shelf.dirty), &shelf.listing.trash) {
@@ -447,36 +500,46 @@ impl Serving {
                 }),
                 _ => None,
             };
-            shelf.busy = true;
-            reads.push((root.clone(), read.unwrap_or(Pending::Whole)));
+            self.tickets += 1;
+            shelf.reading = Some(self.tickets);
+            self.in_flight.insert(root.clone(), InFlight::Answering);
+            reads.push((root.clone(), self.tickets, read.unwrap_or(Pending::Whole)));
         }
-        let epoch = following.epoch;
         let reader = Arc::clone(&following.reader);
-        for (root, pending) in reads {
-            self.spawn_read(epoch, root, Arc::clone(&reader), pending);
+        for (root, ticket, pending) in reads {
+            self.spawn_read(root, ticket, Arc::clone(&reader), pending);
         }
     }
 
-    fn spawn_read(&mut self, epoch: u64, root: Root, reader: Arc<Reader>, pending: Pending) {
+    fn spawn_read(&mut self, root: Root, ticket: u64, reader: Arc<Reader>, pending: Pending) {
         let read_root = root.clone();
-        let mut handle = tokio::task::spawn_blocking(move || match pending {
-            Pending::Whole => Read::Whole(reader.whole(&read_root)),
-            Pending::Named { trash, names } => {
-                Read::Named(reader.named(&trash, &read_root, &names))
+        let (answered, probed) = oneshot::channel();
+        let handle = tokio::task::spawn_blocking(move || {
+            let answered = || {
+                answered.send(()).ok();
+            };
+            match pending {
+                Pending::Whole => Read::Whole(reader.whole(&read_root, answered)),
+                Pending::Named { trash, names } => {
+                    Read::Named(reader.named(&trash, &read_root, &names, answered))
+                }
             }
         });
         self.jobs.spawn(async move {
-            match tokio::time::timeout(FILE_SYSTEM_LIMIT, &mut handle).await {
-                Ok(read) => Done::Read {
-                    epoch,
+            if tokio::time::timeout(FILE_SYSTEM_LIMIT, probed)
+                .await
+                .is_err()
+            {
+                return Done::Hung {
                     root,
-                    read: read.ok(),
-                },
-                Err(_) => Done::Hung {
-                    epoch,
-                    root,
+                    ticket,
                     still: handle,
-                },
+                };
+            }
+            Done::Read {
+                root,
+                ticket,
+                read: handle.await.ok(),
             }
         });
     }
@@ -506,5 +569,8 @@ impl Serving {
 
 enum Pending {
     Whole,
-    Named { trash: PathBuf, names: Vec<String> },
+    Named {
+        trash: PathBuf,
+        names: Vec<OsString>,
+    },
 }

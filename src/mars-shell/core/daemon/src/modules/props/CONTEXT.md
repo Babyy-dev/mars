@@ -27,6 +27,11 @@ group files read per call; ids only in other NSS sources show as numbers).
 - Only the caller's own files (`denied` for the whole call otherwise). Special bits are read
   from the file and written back unchanged (chown clears setuid/setgid in the kernel, so the
   mode is always written after a group change).
+- The ui never reads or builds mode bits. `access.rs` turns a mode into each class's level
+  (`write|read|write_only|none`) and a level back into bits; `request.rs` derives every new
+  mode from a level (`set`, `recursive`) or `runnable`, so the rules for folders (execute
+  follows read) and for "Allow running as a program" (owner always, others where they read)
+  live and are tested only here.
 - `props.permissions` changes only the named items. A folder's contents change as a
   `fileops.permissions` job (fileops/changing_modes.rs), which uses `permissions::Handle`,
   `roots`, `changed` and `Request` from here, so both apply the same rules. Undo exists only

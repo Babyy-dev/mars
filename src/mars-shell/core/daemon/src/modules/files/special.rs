@@ -1,4 +1,6 @@
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
@@ -50,6 +52,32 @@ impl SpecialDirs {
                 self.key_of(&folder.join(&entry.name)).is_none() || !entry.is_folder()
             });
         }
+    }
+}
+
+struct Stamped {
+    modified: Option<SystemTime>,
+    dirs: SpecialDirs,
+}
+
+#[derive(Default)]
+pub(super) struct SpecialDirsCache {
+    read: Option<Stamped>,
+}
+
+impl SpecialDirsCache {
+    pub(super) fn current(&mut self) -> &SpecialDirs {
+        let modified = fs::metadata(xdg::user_dirs_file())
+            .and_then(|metadata| metadata.modified())
+            .ok();
+        let read = match self.read.take() {
+            Some(read) if read.modified == modified => read,
+            _ => Stamped {
+                modified,
+                dirs: SpecialDirs::read(),
+            },
+        };
+        &self.read.insert(read).dirs
     }
 }
 

@@ -3,28 +3,33 @@ use std::path::PathBuf;
 use rustix::fs::Stat;
 use serde_json::Value;
 
+use super::access::{self, ALL_BITS, EXECUTE, ItemKind, Level, PEOPLE, READ, WRITE};
 use crate::args;
 use crate::mailbox::CmdError;
-use crate::util::tree_walk::is_folder;
 
-const ALL_BITS: u32 = 0o777;
 const SPECIAL_BITS: u32 = 0o7000;
-const READ: u32 = 0o444;
-const WRITE: u32 = 0o222;
-const EXECUTE: u32 = 0o111;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Change {
     Whole(u32),
-    Bits { add: u32, remove: u32 },
+    Access { people: u32, level: Level },
+    Runnable(bool),
 }
 
 impl Change {
     #[must_use]
-    fn applied_to(self, mode: u32) -> u32 {
+    fn applied_to(self, mode: u32, kind: ItemKind) -> u32 {
         match self {
             Change::Whole(whole) => whole,
-            Change::Bits { add, remove } => (mode & !remove | add) & ALL_BITS,
+            Change::Access { people, level } => {
+                let (touched, granted) = match kind {
+                    ItemKind::Folder => (READ | WRITE | EXECUTE, access::searchable(level.bits())),
+                    _ => (READ | WRITE, level.bits()),
+                };
+                mode & !(touched & people) | granted & people
+            }
+            Change::Runnable(true) => access::runnable(mode),
+            Change::Runnable(false) => mode & !EXECUTE,
         }
     }
 }
@@ -53,7 +58,7 @@ impl Request {
         };
         if parsed.recursive.is_some() && parsed.change.is_some() {
             return Err(CmdError::bad_request(
-                "recursive: replaces mode and set".to_string(),
+                "recursive: replaces mode, set and runnable".to_string(),
             ));
         }
         if parsed.recursive.is_none() && parsed.change.is_none() && parsed.group.is_none() {
@@ -67,10 +72,11 @@ impl Request {
     #[must_use]
     pub(crate) fn wanted(&self, stat: &Stat) -> u32 {
         let current = stat.st_mode & ALL_BITS;
+        let kind = ItemKind::of(stat.st_mode);
         let permissions = match (&self.recursive, &self.change) {
-            (Some(modes), _) if is_folder(stat) => folder_mode(modes.folders_mode),
+            (Some(modes), _) if kind == ItemKind::Folder => folder_mode(modes.folders_mode),
             (Some(modes), _) => modes.files_mode,
-            (None, Some(change)) => change.applied_to(current),
+            (None, Some(change)) => change.applied_to(current, kind),
             (None, None) => current,
         };
         stat.st_mode & SPECIAL_BITS | permissions
@@ -110,37 +116,46 @@ fn mode(text: &str) -> Result<u32, CmdError> {
 
 fn change(request: &Value) -> Result<Option<Change>, CmdError> {
     let whole = args::optional_text(request, "mode")?;
-    let set = request.get("set").filter(|set| !set.is_null());
-    match (whole, set) {
-        (Some(_), Some(_)) => Err(CmdError::bad_request("mode: not with set".to_string())),
-        (Some(whole), None) => Ok(Some(Change::Whole(mode(whole)?))),
-        (None, Some(set)) => bits(set).map(Some),
-        (None, None) => Ok(None),
+    let set = given(request, "set");
+    let running = given(request, "runnable");
+    match (whole, set, running) {
+        (Some(whole), None, None) => Ok(Some(Change::Whole(mode(whole)?))),
+        (None, Some(set), None) => access(set).map(Some),
+        (None, None, Some(running)) => running
+            .as_bool()
+            .map(|on| Some(Change::Runnable(on)))
+            .ok_or_else(|| CmdError::bad_request("runnable: a bool".to_string())),
+        (None, None, None) => Ok(None),
+        _ => Err(CmdError::bad_request(
+            "mode, set and runnable: one at a time".to_string(),
+        )),
     }
 }
 
-fn bits(set: &Value) -> Result<Change, CmdError> {
-    let who = match args::text(set, "who")? {
-        "owner" => 0o700,
-        "group" => 0o070,
-        "other" => 0o007,
+fn given<'request>(request: &'request Value, key: &str) -> Option<&'request Value> {
+    request.get(key).filter(|value| !value.is_null())
+}
+
+fn level(levels: &Value, key: &str) -> Result<Level, CmdError> {
+    use serde::Deserialize;
+    levels
+        .get(key)
+        .and_then(|level| Level::deserialize(level).ok())
+        .ok_or_else(|| CmdError::bad_request(format!("{key}: write, read, write_only or none")))
+}
+
+fn access(set: &Value) -> Result<Change, CmdError> {
+    let people = match args::text(set, "who")? {
         "all" => ALL_BITS,
-        _ => {
-            return Err(CmdError::bad_request(
-                "who: owner, group, other or all".to_string(),
-            ));
-        }
+        who => PEOPLE
+            .into_iter()
+            .find_map(|(name, people)| (name == who).then_some(people))
+            .ok_or_else(|| CmdError::bad_request("who: owner, group, other or all".to_string()))?,
     };
-    let (mut add, mut remove) = (0, 0);
-    for (key, bit) in [("read", READ), ("write", WRITE), ("execute", EXECUTE)] {
-        match set.get(key) {
-            None | Some(Value::Null) => {}
-            Some(Value::Bool(true)) => add |= bit & who,
-            Some(Value::Bool(false)) => remove |= bit & who,
-            Some(_) => return Err(CmdError::bad_request(format!("{key}: a bool"))),
-        }
-    }
-    Ok(Change::Bits { add, remove })
+    Ok(Change::Access {
+        people,
+        level: level(set, "level")?,
+    })
 }
 
 fn group(request: &Value) -> Result<Option<u32>, CmdError> {
@@ -155,12 +170,15 @@ fn group(request: &Value) -> Result<Option<u32>, CmdError> {
 }
 
 fn recursive(request: &Value) -> Result<Option<Recursive>, CmdError> {
-    let Some(modes) = request.get("recursive").filter(|modes| !modes.is_null()) else {
+    let Some(levels) = given(request, "recursive") else {
         return Ok(None);
     };
+    let files_mode = PEOPLE.into_iter().try_fold(0, |mode, (who, people)| {
+        level(levels, who).map(|level| mode | level.bits() & people)
+    })?;
     Ok(Some(Recursive {
-        files_mode: mode(args::text(modes, "files_mode")?)?,
-        folders_mode: mode(args::text(modes, "folders_mode")?)?,
+        files_mode,
+        folders_mode: access::searchable(files_mode),
     }))
 }
 
@@ -210,27 +228,56 @@ mod tests {
         }
     }
 
-    #[test]
-    fn set_changes_only_the_named_class_and_permission() {
-        let parsed = parse(json!({
-            "paths": ["/a"],
-            "set": {"who": "group", "write": true, "read": false}
-        }))
-        .unwrap();
-        let change = parsed.change.unwrap();
-        assert_eq!(change.applied_to(0o644), 0o624);
-        let everyone = parse(json!({"paths": ["/a"], "set": {"who": "all", "execute": true}}))
+    fn changed(request: Value, mode: u32, kind: ItemKind) -> u32 {
+        parse(request)
             .unwrap()
             .change
-            .unwrap();
-        assert_eq!(everyone.applied_to(0o644), 0o755);
+            .unwrap()
+            .applied_to(mode, kind)
+    }
+
+    #[test]
+    fn set_gives_one_class_a_level_and_folders_search_where_they_read() {
+        let group_writes = json!({"paths": ["/a"], "set": {"who": "group", "level": "write"}});
+        assert_eq!(changed(group_writes.clone(), 0o604, ItemKind::File), 0o664);
+        assert_eq!(changed(group_writes, 0o705, ItemKind::Folder), 0o775);
+        let others_none = json!({"paths": ["/a"], "set": {"who": "other", "level": "none"}});
+        assert_eq!(changed(others_none.clone(), 0o755, ItemKind::File), 0o751);
+        assert_eq!(changed(others_none, 0o755, ItemKind::Folder), 0o750);
+        let all_read = json!({"paths": ["/a"], "set": {"who": "all", "level": "read"}});
+        assert_eq!(changed(all_read, 0o751, ItemKind::File), 0o555);
+        assert!(parse(json!({"paths": ["/a"], "set": {"who": "group", "level": "all"}})).is_err());
+        assert!(parse(json!({"paths": ["/a"], "set": {"who": "me", "level": "read"}})).is_err());
+    }
+
+    #[test]
+    fn runnable_follows_reading_and_off_takes_every_execute_bit() {
+        let on = json!({"paths": ["/a"], "runnable": true});
+        assert_eq!(changed(on, 0o640, ItemKind::File), 0o750);
+        let off = json!({"paths": ["/a"], "runnable": false});
+        assert_eq!(changed(off, 0o755, ItemKind::File), 0o644);
+        assert!(parse(json!({"paths": ["/a"], "runnable": true, "mode": "0644"})).is_err());
+        assert!(parse(json!({"paths": ["/a"], "runnable": "yes"})).is_err());
+    }
+
+    #[test]
+    fn recursive_levels_make_the_files_and_folders_modes() {
+        let levels = json!({
+            "paths": ["/a"],
+            "recursive": {"owner": "write", "group": "read", "other": "none"}
+        });
+        let recursive = parse(levels).unwrap().recursive.unwrap();
+        assert_eq!(recursive.files_mode, 0o640);
+        assert_eq!(recursive.folders_mode, 0o750);
+        let missing = json!({"paths": ["/a"], "recursive": {"owner": "write", "group": "read"}});
+        assert!(parse(missing).is_err());
     }
 
     #[test]
     fn recursive_replaces_mode_and_something_must_change() {
         let both = json!({
             "paths": ["/a"], "mode": "0644",
-            "recursive": {"files_mode": "0644", "folders_mode": "0755"}
+            "recursive": {"owner": "write", "group": "read", "other": "read"}
         });
         assert!(parse(both).is_err());
         assert!(parse(json!({"paths": ["/a"]})).is_err());

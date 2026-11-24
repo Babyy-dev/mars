@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -7,26 +7,24 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use tokio::task::JoinSet;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::Instant;
 
 use super::super::files::archive::password::{Asked, Prompter};
 use super::super::files::archive::unlocked::Unlocked;
-use super::super::files::places;
+use super::admission::{self, Admission, Hung, StuckTops};
 use super::archive_edits;
 use super::clash_list::{self, TOPIC_FAMILY};
 use super::clip;
 use super::commands;
-use super::extracting;
 use super::helped::{self, Bridge};
 use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request};
-use super::job_row::{Control, Job};
+use super::job_row::{Asks, Control, Job};
 use super::journal::{self, CutOff};
-use super::lane::{self, Lane, Waiting};
-use super::plan;
+use super::lane::{self, Waiting};
 use super::progress::Progress;
 use super::summary;
-use super::undo::{UndoBook, UndoPlan};
+use super::undo::{UndoBook, UndoPlan, Undoable};
 use super::work::{Controls, End, Note, Work};
 use super::worker;
 use super::{SUMMARY, TOPIC};
@@ -35,21 +33,26 @@ use crate::module::Ctx;
 use crate::util::arrivals::ArrivalBoard;
 use crate::util::jobs::{PauseGate, StopOnDrop};
 use crate::util::send_if_listening;
+use crate::util::trash_news::TrashNews;
+use crate::util::wire_path::wire_path;
 use crate::util::{now_s, sleep_until};
 
 const TICK: Duration = Duration::from_millis(250);
 const FORGET_AFTER: Duration = Duration::from_mins(10);
-const FILE_SYSTEM_LIMIT: Duration = Duration::from_secs(2);
+
+enum Making {
+    Edit(Request),
+    Made(Result<commands::Made, CmdError>),
+}
 
 enum Finished {
     Admitted {
         reply: Reply,
-        request: Box<Request>,
-        verdict: Result<Option<Lane>, CmdError>,
-        place: Option<PathBuf>,
+        admitted: Box<Admission>,
         reused: Option<JobId>,
     },
     Answered,
+    Unstuck(Vec<PathBuf>),
     Edit {
         reply: Reply,
         request: Box<Request>,
@@ -57,6 +60,7 @@ enum Finished {
     Made {
         reply: Reply,
         made: Result<commands::Made, CmdError>,
+        hung: Option<Box<Hung<Making>>>,
     },
 }
 
@@ -69,15 +73,24 @@ pub(super) struct Serving {
     pending: JoinSet<Finished>,
     tick_at: Option<Instant>,
     arrivals: ArrivalBoard,
+    trash_news: TrashNews,
     unlocked: Unlocked,
     undo: UndoBook,
+    stuck: StuckTops,
     journal_folder: PathBuf,
+    sweeping: HashMap<JobId, JoinHandle<()>>,
+    readmitting: HashSet<JobId>,
     clash_lists: HashSet<String>,
 }
 
 impl Serving {
     #[must_use]
-    pub(super) fn new(ctx: Ctx, arrivals: ArrivalBoard, unlocked: Unlocked) -> Serving {
+    pub(super) fn new(
+        ctx: Ctx,
+        arrivals: ArrivalBoard,
+        unlocked: Unlocked,
+        trash_news: TrashNews,
+    ) -> Serving {
         let (notes, noted) = tokio::sync::mpsc::unbounded_channel();
         Serving {
             ctx,
@@ -89,8 +102,12 @@ impl Serving {
             tick_at: None,
             arrivals,
             unlocked,
+            trash_news,
             undo: UndoBook::default(),
+            stuck: StuckTops::default(),
             journal_folder: journal::folder(),
+            sweeping: HashMap::new(),
+            readmitting: HashSet::new(),
             clash_lists: HashSet::new(),
         }
     }
@@ -102,28 +119,47 @@ impl Serving {
         for cut in &mut cut_off {
             let folders = std::mem::take(&mut cut.parts_on_mounts);
             if !folders.is_empty() {
-                let (id, notes) = (cut.id, self.notes.clone());
-                tokio::spawn(async move {
-                    for problem in helped::remove_parts(id, folders).await {
+                let (id, notes, journal) = (cut.id, self.notes.clone(), cut.journal.clone());
+                let sweep = tokio::spawn(async move {
+                    let swept = helped::remove_parts(id, folders).await;
+                    for problem in swept.problems {
                         send_if_listening(&notes, (id, Note::Problem(problem)));
                     }
+                    if swept.answered {
+                        tokio::fs::remove_file(journal).await.ok();
+                    }
                 });
+                self.sweeping.insert(id, sweep);
             }
         }
         self.interrupted(cut_off);
         self.publish();
         loop {
             let forget_at = self.forget_at();
-            tokio::select! {
-                cmd = self.ctx.cmd() => self.answer(cmd),
+            let shown_on_the_tick = tokio::select! {
+                cmd = self.ctx.cmd() => {
+                    self.answer(cmd);
+                    false
+                }
                 Some((job, note)) = self.noted.recv() => self.note(job, note),
                 Some(done) = self.pending.join_next(), if !self.pending.is_empty() => {
-                    if let Ok(finished) = done {
-                        self.finished(finished);
+                    match done {
+                        Ok(finished) => self.finished(finished),
+                        Err(error) => log::error!("a fileops task ended early: {error}"),
                     }
+                    false
                 }
-                () = sleep_until(self.tick_at) => self.tick(),
-                () = sleep_until(forget_at) => self.forget(),
+                () = sleep_until(self.tick_at) => {
+                    self.tick();
+                    false
+                }
+                () = sleep_until(forget_at) => {
+                    self.forget();
+                    false
+                }
+            };
+            if shown_on_the_tick && self.tick_at.is_some() {
+                continue;
             }
             self.start_ready();
             self.keep_undo();
@@ -145,13 +181,17 @@ impl Serving {
             "fileops.permissions" => JobKind::Permissions,
             "fileops.extract" => JobKind::Extract,
             "fileops.rename" => JobKind::ArchiveEdit,
-            "fileops.new_folder" => return self.answer_new_folder(cmd),
-            "fileops.new_file" => return self.answer_making(cmd, commands::new_file),
+            "fileops.new_folder" => return self.answer_making(cmd, making_folder),
+            "fileops.new_file" => {
+                return self.answer_making(cmd, |args| Making::Made(commands::new_file(args)));
+            }
             "fileops.undo" => return self.start_undo(cmd),
             "fileops.continue" => return self.continue_job(cmd),
+            "fileops.retry" => return self.retry_job(cmd),
             "fileops.clip" => return self.answer_clip(cmd),
             "fileops.clipped" => return self.answer_pasted(cmd),
             "prompt.answer" | "prompt.cancel" => return self.answer_password(cmd),
+            "fileops.windows_gone" => return cmd.reply.send(self.windows_gone(&cmd.args)),
             "topic.open" | "topic.close" => return self.follow_clashes(&cmd.verb, &cmd.args),
             _ => {
                 let Cmd {
@@ -163,49 +203,46 @@ impl Serving {
         self.admit(kind, cmd);
     }
 
-    fn answer_making(&mut self, cmd: Cmd, make: fn(&Value) -> Result<commands::Made, CmdError>) {
+    fn answer_making(&mut self, cmd: Cmd, make: fn(&Value) -> Making) {
         if let Err(error) = self.ctx.acting() {
             return cmd.reply.err(error);
         }
         let Cmd { args, reply, .. } = cmd;
-        self.pending.spawn_blocking(move || Finished::Made {
-            reply,
-            made: make(&args),
+        let places = commands::making_places(&args);
+        if self.stuck.waits_on(&places) {
+            return reply.err(admission::no_answer());
+        }
+        self.pending.spawn(async move {
+            let making = tokio::task::spawn_blocking(move || make(&args));
+            let (made, hung) = match admission::answered_unless_stalled(making, &places).await {
+                Ok(Ok(Making::Edit(request))) => {
+                    return Finished::Edit {
+                        reply,
+                        request: Box::new(request),
+                    };
+                }
+                Ok(Ok(Making::Made(made))) => (made, None),
+                Ok(Err(_)) => (
+                    Err(CmdError::new(
+                        "failed",
+                        "It couldn't be made: the shell hit an internal error".into(),
+                    )),
+                    None,
+                ),
+                Err(hung) => (Err(admission::no_answer()), Some(Box::new(hung))),
+            };
+            Finished::Made { reply, made, hung }
         });
-    }
-
-    fn answer_new_folder(&mut self, cmd: Cmd) {
-        if let Err(error) = self.ctx.acting() {
-            return cmd.reply.err(error);
-        }
-        let Cmd { args, reply, .. } = cmd;
-        self.pending
-            .spawn_blocking(move || match archive_edits::new_folder_request(&args) {
-                Some(request) => Finished::Edit {
-                    reply,
-                    request: Box::new(request),
-                },
-                None => Finished::Made {
-                    reply,
-                    made: commands::new_folder(&args),
-                },
-            });
     }
 
     fn answer_clip(&mut self, cmd: Cmd) {
         let Cmd { args, reply, .. } = cmd;
-        self.pending.spawn(async move {
-            reply.send(clip::offer(args).await);
-            Finished::Answered
-        });
+        self.pending.spawn(answered_by(clip::offer(args), reply));
     }
 
     fn answer_pasted(&mut self, cmd: Cmd) {
         let Cmd { args, reply, .. } = cmd;
-        self.pending.spawn(async move {
-            reply.send(clip::pasted(args).await);
-            Finished::Answered
-        });
+        self.pending.spawn(answered_by(clip::pasted(args), reply));
     }
 
     fn admit(&mut self, kind: JobKind, cmd: Cmd) {
@@ -221,47 +258,34 @@ impl Serving {
     }
 
     fn check(&mut self, request: Request, reply: Reply, reused: Option<JobId>) {
-        self.pending.spawn(async move {
-            let checking = request.clone();
-            let checked = tokio::task::spawn_blocking(move || {
-                let mut checking = checking;
-                if let Err(error) = archive_edits::routed(&mut checking) {
-                    return (Err(error), None, checking);
-                }
-                if checking.kind == JobKind::Copy
-                    && checking
-                        .sources
-                        .iter()
-                        .any(|source| extracting::is_inside_an_archive(source))
-                {
-                    checking.kind = JobKind::Extract;
-                }
-                if checking.retrying {
-                    checking
-                        .sources
-                        .retain(|source| source.symlink_metadata().is_ok());
-                }
-                let place = checking.into.as_deref().and_then(places::place_holding);
-                (plan::admitted(&checking), place, checking)
-            });
-            let (verdict, place, request) =
-                match tokio::time::timeout(FILE_SYSTEM_LIMIT, checked).await {
-                    Ok(Ok((verdict, place, checked))) => (verdict, place, checked),
-                    Ok(Err(_)) | Err(_) => (
-                        Err(CmdError::unavailable(
-                            "That place didn't answer in time".into(),
-                        )),
-                        None,
-                        request,
-                    ),
-                };
-            Finished::Admitted {
-                reply,
-                request: Box::new(request),
-                verdict,
-                place,
-                reused,
+        match self.stuck.admission(request) {
+            Ok(admission) => {
+                self.pending.spawn(async move {
+                    Finished::Admitted {
+                        reply,
+                        admitted: Box::new(admission.await),
+                        reused,
+                    }
+                });
             }
+            Err(error) => {
+                self.readmitted(reused);
+                reply.err(error);
+            }
+        }
+    }
+
+    fn readmitted(&mut self, reused: Option<JobId>) {
+        if let Some(id) = reused {
+            self.readmitting.remove(&id);
+        }
+    }
+
+    fn held_until_answered<T: Send + 'static>(&mut self, hung: Hung<T>) {
+        self.stuck.hung(&hung.tops);
+        self.pending.spawn(async move {
+            let _answered_or_gone = hung.check.await;
+            Finished::Unstuck(hung.tops)
         });
     }
 
@@ -269,43 +293,67 @@ impl Serving {
         if let Finished::Edit { reply, request } = finished {
             return self.check(*request, reply, None);
         }
-        if let Finished::Made { reply, made } = finished {
-            return match made {
-                Ok(made) => {
-                    let token = made.item.clone().and_then(|item| {
-                        let plan = UndoPlan {
-                            undoes: None,
-                            items: vec![item],
-                        };
-                        self.undo
-                            .keep_standalone(made.window.clone(), plan, Instant::now())
-                    });
-                    reply.ok(made.reply(token.as_deref()));
-                }
-                Err(error) => reply.err(error),
-            };
+        if let Finished::Made { reply, made, hung } = finished {
+            if let Some(hung) = hung {
+                self.held_until_answered(*hung);
+            }
+            return self.answer_made(reply, made);
+        }
+        if let Finished::Unstuck(tops) = finished {
+            return self.stuck.answered(&tops);
         }
         let Finished::Admitted {
             reply,
-            request,
-            verdict,
-            place,
+            admitted,
             reused,
         } = finished
         else {
             return;
         };
+        let Admission {
+            verdict,
+            place,
+            request,
+            hung,
+        } = *admitted;
+        if let Some(hung) = hung {
+            self.held_until_answered(hung);
+        }
+        self.readmitted(reused);
         match verdict {
             Ok(lane) => {
+                if let Some(id) = reused {
+                    self.jobs.retain(|job| job.id != id);
+                }
                 let Some(reply) = self.coalesced(&request, reply) else {
                     return;
                 };
                 let id = reused.unwrap_or_else(|| self.next_id());
-                let mut job = Job::new(id, *request, lane, now_s());
+                let mut job = Job::new(id, request, lane, now_s());
                 job.place = place;
+                if reused.is_some() {
+                    job.undoable = self.taken_undo(id, job.request.window.as_deref());
+                }
                 let made = archive_edits::new_folder_path(&job.request);
                 self.jobs.push(job);
                 reply.ok(started(id, made.as_deref()));
+            }
+            Err(error) => reply.err(error),
+        }
+    }
+
+    fn answer_made(&mut self, reply: Reply, made: Result<commands::Made, CmdError>) {
+        match made {
+            Ok(made) => {
+                let token = made.item.clone().and_then(|item| {
+                    let plan = UndoPlan {
+                        undoes: None,
+                        items: vec![item],
+                    };
+                    self.undo
+                        .keep_standalone(made.window.clone(), plan, Instant::now())
+                });
+                reply.ok(made.reply(token.as_deref()));
             }
             Err(error) => reply.err(error),
         }
@@ -315,12 +363,11 @@ impl Serving {
         if request.kind != JobKind::ArchiveEdit {
             return Some(reply);
         }
-        let Some(queued) = self.jobs.iter_mut().find(|job| {
-            job.request.kind == JobKind::ArchiveEdit
-                && job.phase == Phase::Queued
-                && job.request.into == request.into
-                && !archive_edits::conflict(&job.request.edits, &request.edits)
-        }) else {
+        let Some(queued) = self
+            .jobs
+            .iter_mut()
+            .find(|job| job.phase == Phase::Queued && archive_edits::joins(&job.request, request))
+        else {
             return Some(reply);
         };
         queued.request.edits.extend(request.edits.iter().cloned());
@@ -342,7 +389,7 @@ impl Serving {
         let now = Instant::now().into_std();
         for cut in cut_off {
             self.last_id = self.last_id.max(cut.id.0);
-            let Some(kind) = JobKind::named(&cut.kind) else {
+            let Some(kind) = JobKind::parse_journaled(&cut.kind) else {
                 continue;
             };
             let request = Request {
@@ -367,19 +414,18 @@ impl Serving {
 
     fn start_undo(&mut self, cmd: Cmd) {
         let Cmd { args, reply, .. } = cmd;
+        let window = crate::args::optional_text(&args, "window").ok().flatten();
         let plan = self.ctx.acting().and_then(|()| {
             let now = Instant::now();
             let token = match crate::args::optional_text(&args, "undo")? {
                 Some(token) => Some(token),
-                None => crate::args::optional_text(&args, "window")?
-                    .and_then(|window| self.undo.latest_of(window, now)),
+                None => window.and_then(|window| self.undo.latest_of(window, now)),
             };
             let token = token.map(str::to_string);
             token
-                .and_then(|token| self.undo.take(&token, now))
+                .and_then(|token| self.undo.take(&token, window, now))
                 .ok_or_else(|| CmdError::not_found("There is nothing to undo".into()))
         });
-        let window = crate::args::optional_text(&args, "window").ok().flatten();
         match plan {
             Ok(plan) => {
                 let id = self.next_id();
@@ -417,16 +463,19 @@ impl Serving {
             if job.undoable.is_empty() {
                 continue;
             }
-            let plan = UndoPlan {
-                undoes: Some(job.request.kind),
-                items: std::mem::take(&mut job.undoable),
+            let undoes = Some(job.request.kind);
+            let (forever, items): (Vec<_>, Vec<_>) = std::mem::take(&mut job.undoable)
+                .into_iter()
+                .partition(Undoable::deletes_for_good);
+            let owner = job.request.window.clone();
+            let latest = owner.clone().filter(|_| job.request.kind != JobKind::Undo);
+            self.undo
+                .keep(job.id, latest, UndoPlan { undoes, items }, now);
+            let forever = UndoPlan {
+                undoes,
+                items: forever,
             };
-            let window = job
-                .request
-                .window
-                .clone()
-                .filter(|_| job.request.kind != JobKind::Undo);
-            self.undo.keep(job.id, window, plan, now);
+            self.undo.keep(job.id, owner, forever, now);
         }
     }
 
@@ -434,10 +483,22 @@ impl Serving {
         let Cmd { args, reply, .. } = cmd;
         let found = self.ctx.acting().and_then(|()| {
             let id = commands::job_id(&args)?;
-            self.jobs
+            let at = self
+                .jobs
                 .iter()
                 .position(|job| job.id == id && job.phase == Phase::Interrupted)
-                .ok_or_else(|| CmdError::not_found(format!("no interrupted job {id}")))
+                .ok_or_else(|| CmdError::not_found(format!("no interrupted job {id}")))?;
+            if !self.jobs[at].request.kind.continues_after_a_restart() {
+                return Err(CmdError::bad_request(format!(
+                    "job {id} can't be continued after a restart"
+                )));
+            }
+            if self.still_sweeping(id) {
+                return Err(CmdError::bad_request(format!(
+                    "job {id}'s unfinished pieces are still being removed; try again shortly"
+                )));
+            }
+            Ok(at)
         });
         match found {
             Ok(at) => self.continue_cut_off(at, reply),
@@ -445,12 +506,75 @@ impl Serving {
         }
     }
 
+    fn retry_job(&mut self, cmd: Cmd) {
+        let Cmd { args, reply, .. } = cmd;
+        let found = self.ctx.acting().and_then(|()| {
+            let id = commands::job_id(&args)?;
+            let at = self
+                .jobs
+                .iter()
+                .position(|job| job.id == id)
+                .ok_or_else(|| CmdError::not_found(format!("no job {id}")))?;
+            retryable(&self.jobs[at]).map(|()| at)
+        });
+        match found {
+            Ok(at) if self.jobs[at].undoing.is_some() => {
+                self.undo_again(at);
+                reply.ok(json!({}));
+            }
+            Ok(at) => self.continue_cut_off(at, reply),
+            Err(error) => reply.err(error),
+        }
+    }
+
+    fn undo_again(&mut self, at: usize) {
+        let id = self.jobs[at].id;
+        let window = self.jobs[at].request.window.clone();
+        let undoable = self.taken_undo(id, window.as_deref());
+        let job = &mut self.jobs[at];
+        job.undoable = undoable;
+        job.problems.clear();
+        job.left_in_both.clear();
+        job.request.retrying = true;
+        job.request.on_clash = Some(ClashAnswer::Skip);
+        job.phase = Phase::Queued;
+        job.scanned = false;
+        job.rate = None;
+        job.ended = None;
+        job.ended_at = None;
+    }
+
     fn continue_cut_off(&mut self, at: usize, reply: Reply) {
-        let job = self.jobs.remove(at);
-        let mut request = job.request;
+        let job = &self.jobs[at];
+        if !self.readmitting.insert(job.id) {
+            return reply.err(being_readmitted(job.id));
+        }
+        let mut request = job.request.clone();
         request.retrying = true;
         request.on_clash = Some(ClashAnswer::Skip);
         self.check(request, reply, Some(job.id));
+    }
+
+    fn still_sweeping(&mut self, id: JobId) -> bool {
+        self.sweeping.retain(|_, sweep| !sweep.is_finished());
+        self.sweeping.contains_key(&id)
+    }
+
+    fn taken_undo(&mut self, id: JobId, window: Option<&str>) -> Vec<Undoable> {
+        let now = Instant::now();
+        let tokens: Vec<String> = [
+            self.undo.token_of(id, now),
+            self.undo.forever_of(id, now).map(|(token, _)| token),
+        ]
+        .into_iter()
+        .flatten()
+        .map(str::to_owned)
+        .collect();
+        tokens
+            .iter()
+            .filter_map(|token| self.undo.take(token, window, now))
+            .flat_map(|plan| plan.items.clone())
+            .collect()
     }
 
     fn answer_password(&mut self, cmd: Cmd) {
@@ -487,12 +611,10 @@ impl Serving {
     fn steer(&mut self, verb: &str, args: &Value) -> Result<Value, CmdError> {
         let id = match verb {
             "fileops.pause" | "fileops.resume" | "fileops.cancel" | "fileops.start_now"
-            | "fileops.dismiss" | "fileops.retry" | "fileops.answer" | "fileops.discard" => {
-                commands::job_id(args)?
-            }
+            | "fileops.dismiss" | "fileops.answer" | "fileops.discard" => commands::job_id(args)?,
             verb => return Err(CmdError::unknown(format!("no command {verb}"))),
         };
-        if matches!(verb, "fileops.retry" | "fileops.answer") {
+        if verb == "fileops.answer" {
             self.ctx.acting()?;
         }
         let at = self
@@ -506,7 +628,6 @@ impl Serving {
             "fileops.resume" => resume(job),
             "fileops.cancel" => cancel(job),
             "fileops.start_now" => job.forced = true,
-            "fileops.retry" => retry(job)?,
             "fileops.answer" => {
                 answer_clashes(job, args)?;
                 self.publish_clashes(id);
@@ -515,16 +636,49 @@ impl Serving {
                 if !job.phase.is_over() {
                     return Err(CmdError::bad_request(format!("job {id} hasn't ended")));
                 }
+                if self.readmitting.contains(&id) {
+                    return Err(being_readmitted(id));
+                }
                 self.jobs.remove(at);
             }
         }
         Ok(json!({}))
     }
 
-    fn note(&mut self, id: JobId, note: Note) {
-        let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) else {
-            return;
+    fn windows_gone(&mut self, args: &Value) -> Result<Value, CmdError> {
+        let prefix = crate::args::text(args, "prefix")?;
+        if prefix.is_empty() {
+            return Err(CmdError::bad_request("prefix: not empty".into()));
+        }
+        let tagged = |job: &&mut Job| {
+            !job.phase.is_over()
+                && job
+                    .request
+                    .window
+                    .as_deref()
+                    .is_some_and(|window| window.starts_with(prefix))
         };
+        for job in self.jobs.iter_mut().filter(tagged) {
+            job.asks = Asks::Nobody;
+            if job.phase == Phase::Asking || job.password_prompt.is_some() {
+                cancel(job);
+            }
+        }
+        Ok(json!({}))
+    }
+
+    fn note(&mut self, id: JobId, note: Note) -> bool {
+        let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) else {
+            return true;
+        };
+        if job.asks == Asks::Nobody && matches!(note, Note::Asking { .. } | Note::Password { .. }) {
+            cancel(job);
+            return false;
+        }
+        let shown_on_the_tick = matches!(
+            note,
+            Note::Problem(_) | Note::LeftInBoth(_) | Note::Undoable(_)
+        );
         let lists_change = matches!(note, Note::Asking { .. } | Note::Ended(_));
         match note {
             Note::Entered(phase) => {
@@ -564,12 +718,16 @@ impl Serving {
                 if let Some((prompt, _)) = job.password_prompt.take() {
                     prompter(&self.ctx).done(&prompt);
                 }
+                if job.request.kind.reaches_into_trashes() {
+                    self.trash_news.touched();
+                }
                 ended(job, end);
             }
         }
         if lists_change {
             self.publish_clashes(id);
         }
+        shown_on_the_tick
     }
 
     fn follow_clashes(&mut self, verb: &str, args: &Value) {
@@ -672,7 +830,10 @@ impl Serving {
             .jobs
             .iter()
             .rev()
-            .map(|job| job.row(now, self.undo.token_of(job.id, at)))
+            .map(|job| {
+                let forever = self.undo.forever_of(job.id, at);
+                job.row(now, self.undo.token_of(job.id, at), forever)
+            })
             .collect();
         self.ctx.list(TOPIC, rows);
         let active: Vec<_> = self.jobs.iter().filter_map(|job| job.active(now)).collect();
@@ -705,12 +866,13 @@ fn start(
             notes: notes.clone(),
         },
     );
-    work = match &job.undoing {
-        Some(plan) => work.undoing(Arc::clone(plan)),
-        None => work.journaled(journal_folder.to_path_buf(), job.started),
-    }
-    .with_runtime(tokio::runtime::Handle::current())
-    .unlocking_with(unlocked.clone());
+    work = work
+        .for_job(
+            Some((journal_folder.to_path_buf(), job.started)),
+            job.undoing.clone(),
+        )
+        .with_runtime(tokio::runtime::Handle::current())
+        .unlocking_with(unlocked.clone());
     let mut control = Control {
         owner,
         pause,
@@ -806,24 +968,46 @@ fn cancel(job: &mut Job) {
     }
 }
 
-fn retry(job: &mut Job) -> Result<(), CmdError> {
-    let has_failures = job.phase == Phase::Failed || !job.problems.is_empty();
-    if !job.phase.is_over() || !has_failures {
+fn being_readmitted(id: JobId) -> CmdError {
+    CmdError::bad_request(format!("job {id} is being checked to start again"))
+}
+
+fn retryable(job: &Job) -> Result<(), CmdError> {
+    if job.phase == Phase::Interrupted {
         return Err(CmdError::bad_request(format!(
-            "job {} has nothing to retry",
+            "job {} was cut off by a restart; use fileops.continue",
             job.id
         )));
     }
-    job.problems.clear();
-    job.left_in_both.clear();
-    job.request.retrying = true;
-    job.request.on_clash = Some(ClashAnswer::Skip);
-    job.phase = Phase::Queued;
-    job.scanned = false;
-    job.rate = None;
-    job.ended = None;
-    job.ended_at = None;
-    Ok(())
+    let has_failures = job.phase == Phase::Failed || !job.problems.is_empty();
+    if job.phase.is_over() && has_failures {
+        return Ok(());
+    }
+    Err(CmdError::bad_request(format!(
+        "job {} has nothing to retry",
+        job.id
+    )))
+}
+
+async fn answered_by(
+    answering: impl Future<Output = Result<Value, CmdError>> + Send + 'static,
+    reply: Reply,
+) -> Finished {
+    match tokio::spawn(answering).await {
+        Ok(answer) => reply.send(answer),
+        Err(_) => reply.err(CmdError::new(
+            "failed",
+            "The shell hit an internal error answering this".into(),
+        )),
+    }
+    Finished::Answered
+}
+
+fn making_folder(args: &Value) -> Making {
+    match archive_edits::new_folder_request(args) {
+        Some(request) => Making::Edit(request),
+        None => Making::Made(commands::new_folder(args)),
+    }
 }
 
 fn answer_clashes(job: &mut Job, args: &Value) -> Result<(), CmdError> {
@@ -849,7 +1033,7 @@ fn answer_clashes(job: &mut Job, args: &Value) -> Result<(), CmdError> {
 
 fn started(id: JobId, made: Option<&Path>) -> Value {
     match made {
-        Some(path) => json!({"job": id.to_string(), "path": path.to_string_lossy()}),
+        Some(path) => json!({"job": id.to_string(), "path": wire_path(path)}),
         None => json!({"job": id.to_string()}),
     }
 }

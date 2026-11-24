@@ -1,11 +1,13 @@
-use std::path::Path;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
 
+use super::super::files::trash::MountTable;
 use super::super::trash::lookup;
 use super::archive_editing;
 use super::changing_modes;
 use super::clash_list::Answers;
 use super::extracting;
-use super::job::{ClashAnswer, Halt, ItemError, JobKind, Phase};
+use super::job::{Halt, ItemError, JobKind, Phase};
 use super::mounts::MountKind;
 use super::plan::{self, Plan};
 use super::progress::Totals;
@@ -20,12 +22,18 @@ use super::walking::{self, Folder, Identity};
 use super::work::{End, Work};
 
 pub(super) fn run(work: &Work) {
+    let _ends_even_on_panic = EndsOnPanic(work);
     work.begin_journal();
     let outcome = match work.request.kind {
         JobKind::Trash => counted(work).and_then(|()| removing::trash_all(work)),
         JobKind::Delete => counted(work).and_then(|()| removing::delete_all(work)),
-        JobKind::Restore => restoring::restore_all(work, lookup::known),
-        JobKind::Purge => purging::purge_all(work, lookup::known),
+        JobKind::Restore => work.with_mount_table(|table| {
+            restoring::restore_all(work, |trash| lookup::known(table, trash))
+        }),
+        JobKind::Purge => {
+            let table = MountTable::read();
+            purging::purge_all(work, |trash| lookup::known(&table, trash))
+        }
         JobKind::Empty => purging::empty(work),
         JobKind::Permissions => counted(work).and_then(|()| changing_modes::change_all(work)),
         JobKind::Copy | JobKind::Move | JobKind::Duplicate | JobKind::Link => placed_all(work),
@@ -42,6 +50,28 @@ pub(super) fn run(work: &Work) {
         Ok(()) => End::Done,
         Err(halt) => End::Halted(halt),
     });
+}
+
+struct EndsOnPanic<'work>(&'work Work);
+
+impl Drop for EndsOnPanic<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        let work = self.0;
+        let request = &work.request;
+        let place = request
+            .into
+            .as_deref()
+            .or(request.sources.first().map(PathBuf::as_path));
+        work.problem(
+            place.unwrap_or(Path::new("/")),
+            "failed",
+            "The job stopped on an internal error; what it finished stays in place".into(),
+        );
+        work.end(End::Halted(Halt::Canceled));
+    }
 }
 
 fn counted(work: &Work) -> Result<(), Halt> {
@@ -67,9 +97,8 @@ fn placed_all(work: &Work) -> Result<(), Halt> {
     work.progress.set_totals(plan.totals());
     let answers = match work.request.on_clash {
         None if !plan.clashes.is_empty() => work.answer_to(&plan.clashes)?,
-        answer => Answers::all(answer),
+        answer => Answers::all(&plan.clashes, answer),
     };
-    let answer = answers.default;
     work.enter(Phase::Running);
     let target_place = work
         .request
@@ -83,30 +112,27 @@ fn placed_all(work: &Work) -> Result<(), Halt> {
         })
         .unwrap_or(Path::new("/"));
     let mut copier = Copier::new(work, MountKind::of(target_place));
-    copier.answers = answers;
-    copier.fat = plan.fat;
-    let placed = every_item(&mut copier, into.as_ref(), answer, &plan)
-        .and_then(|()| flushed(&copier, into.as_ref()));
-    if placed.is_err() {
-        let cleaned = copier.placer.clean_up();
-        work.noted(target_place, cleaned)?;
+    if work.request.kind != JobKind::Move {
+        copier.list_contents_where_no_trash(target_place);
     }
+    copier.answers = Cow::Owned(answers);
+    copier.fat = plan.fat;
+    let placed = every_item(&mut copier, into.as_ref(), &plan)
+        .and_then(|()| flushed(&copier, into.as_ref()));
+    let cleaned = copier.placer.clean_up();
+    work.noted(target_place, cleaned)?;
     placed
 }
 
-fn every_item(
-    copier: &mut Copier<'_>,
-    into: Option<&Folder>,
-    answer: Option<ClashAnswer>,
-    plan: &Plan,
-) -> Result<(), Halt> {
+fn every_item(copier: &mut Copier<'_>, into: Option<&Folder>, plan: &Plan) -> Result<(), Halt> {
     let work = copier.work;
     let mut finished = Totals::default();
     for (source, totals) in work.request.sources.iter().zip(&plan.per_item) {
         work.checkpoint()?;
         work.progress.set_current(removing::name_text(source));
         announce_arrival(work, source, into, totals.bytes);
-        let outcome = one_item(copier, source, into, answer);
+        copier.scanned_entries = usize::try_from(totals.items).unwrap_or_default();
+        let outcome = one_item(copier, source, into);
         work.progress.clear_arriving();
         keep_undoable(copier, source, into);
         outcome?;
@@ -158,6 +184,7 @@ fn keep_undoable(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) 
         name,
         now_at,
         print,
+        contents,
     } in landed
     {
         let Ok(inside) = folder.strip_prefix(top) else {
@@ -167,16 +194,12 @@ fn keep_undoable(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) 
             now_at,
             came_from: from.join(inside).join(name),
             print,
+            contents,
         });
     }
 }
 
-fn one_item(
-    copier: &mut Copier<'_>,
-    source: &Path,
-    into: Option<&Folder>,
-    answer: Option<ClashAnswer>,
-) -> Result<(), Halt> {
+fn one_item(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) -> Result<(), Halt> {
     let work = copier.work;
     let (parent, name) = match Folder::holding(source) {
         Ok(found) => found,
@@ -197,10 +220,10 @@ fn one_item(
             } else {
                 Building::Shared
             };
-            copier.copy_item(&parent, &name, Landing::new(into, building, answer))
+            copier.copy_item(&parent, &name, Landing::new(into, building, None))
         }
-        (JobKind::Move, Some(into)) => tree_move::move_item(copier, &parent, &name, into, answer),
-        (JobKind::Link, Some(into)) => copier.link_item(source, into, answer),
+        (JobKind::Move, Some(into)) => tree_move::move_item(copier, &parent, &name, into),
+        (JobKind::Link, Some(into)) => copier.link_item(source, into),
         _ => Ok(()),
     }
 }
@@ -219,4 +242,35 @@ fn flushed(copier: &Copier<'_>, into: Option<&Folder>) -> Result<(), Halt> {
     copier.work.enter(Phase::Flushing);
     let synced = rustix::fs::syncfs(into).map_err(ItemError::from);
     copier.work.noted(&into.path, synced)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::fileops::tests::{request, work};
+    use crate::modules::fileops::work::Note;
+
+    #[test]
+    fn a_job_thread_that_panics_still_ends_its_job() {
+        let (work, mut noted, _owner) = work(request(JobKind::Copy, &[], None), None);
+
+        let running = std::thread::spawn(move || {
+            let _ends_even_on_panic = EndsOnPanic(&work);
+            panic!("a bug inside the job");
+        });
+
+        assert!(running.join().is_err());
+        let mut notes = Vec::new();
+        while let Ok((_, note)) = noted.try_recv() {
+            notes.push(note);
+        }
+        assert!(
+            matches!(
+                notes.as_slice(),
+                [Note::Problem(problem), Note::Ended(End::Halted(Halt::Canceled))]
+                    if problem.code == "failed"
+            ),
+            "{notes:?}"
+        );
+    }
 }

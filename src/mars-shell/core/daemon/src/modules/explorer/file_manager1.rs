@@ -4,8 +4,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures_util::StreamExt;
 use serde_json::json;
-use zbus::fdo::{RequestNameFlags, RequestNameReply};
+use zbus::fdo::{DBusProxy, NameOwnerChangedStream, RequestNameFlags, RequestNameReply};
+use zbus::names::UniqueName;
 
 use super::request::{self, Request};
 use crate::hub::Hub;
@@ -14,20 +16,47 @@ use crate::modules::files::places;
 use crate::modules::theme::settings_file;
 use crate::options::Profile;
 use crate::util::file_uri;
+use crate::util::wire_path::wire_path;
 
 const PATH: &str = "/org/freedesktop/FileManager1";
 const LIVE_NAME: &str = "org.freedesktop.FileManager1";
 const DEV_NAME: &str = "org.mars.DevFileManager1";
 const GVFS_PROBE: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Copy)]
-pub(super) struct Owner {
+pub(super) struct Served {
+    connection: zbus::Connection,
+    owners: NameOwnerChangedStream,
     pub name: &'static str,
     pub owned: bool,
 }
 
+impl Served {
+    pub(super) async fn owner_changed(&mut self) {
+        let Some(changed) = self.owners.next().await else {
+            return std::future::pending().await;
+        };
+        let Ok(args) = changed.args() else {
+            return;
+        };
+        let owned = args.new_owner().as_ref().map(UniqueName::as_str)
+            == self.connection.unique_name().map(|ours| ours.as_str());
+        if owned != self.owned {
+            log::info!("explorer: {}", taken_or_waiting(self.name, owned));
+        }
+        self.owned = owned;
+    }
+}
+
+fn taken_or_waiting(name: &str, owned: bool) -> String {
+    if owned {
+        format!("{name} is ours")
+    } else {
+        format!("{name} belongs to another file manager: waiting in line for it")
+    }
+}
+
 fn wanted_name(ctx: &Ctx) -> Option<&'static str> {
-    if ctx.opts.profile != Profile::Live && !ctx.opts.allow.contains(ctx.id) {
+    if ctx.opts.profile != Profile::Live {
         return Some(DEV_NAME);
     }
     settings_file::settings_or_default(&settings_file::settings_path())
@@ -36,7 +65,7 @@ fn wanted_name(ctx: &Ctx) -> Option<&'static str> {
         .then_some(LIVE_NAME)
 }
 
-pub(super) async fn served(ctx: &Ctx) -> Option<(zbus::Connection, Owner)> {
+pub(super) async fn served(ctx: &Ctx) -> Option<Served> {
     let name = wanted_name(ctx)?;
     serve(ctx, name)
         .await
@@ -44,7 +73,7 @@ pub(super) async fn served(ctx: &Ctx) -> Option<(zbus::Connection, Owner)> {
         .ok()
 }
 
-async fn serve(ctx: &Ctx, name: &'static str) -> zbus::Result<(zbus::Connection, Owner)> {
+async fn serve(ctx: &Ctx, name: &'static str) -> zbus::Result<Served> {
     let connection = zbus::connection::Builder::session()?
         .serve_at(
             PATH,
@@ -54,21 +83,36 @@ async fn serve(ctx: &Ctx, name: &'static str) -> zbus::Result<(zbus::Connection,
         )?
         .build()
         .await?;
-    let owned = matches!(
-        connection
-            .request_name_with_flags(
-                name,
-                RequestNameFlags::AllowReplacement
-                    | RequestNameFlags::ReplaceExisting
-                    | RequestNameFlags::DoNotQueue,
-            )
-            .await,
-        Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner)
-    );
-    if !owned {
-        log::info!("explorer: {name} belongs to another file manager: not taking it");
-    }
-    Ok((connection, Owner { name, owned }))
+    let owners = DBusProxy::new(&connection)
+        .await?
+        .receive_name_owner_changed_with_args(&[(0, name)])
+        .await?;
+    let asked = connection
+        .request_name_with_flags(
+            name,
+            RequestNameFlags::AllowReplacement | RequestNameFlags::ReplaceExisting,
+        )
+        .await;
+    let owned = match asked {
+        Ok(reply) => {
+            let owned = matches!(
+                reply,
+                RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner
+            );
+            log::info!("explorer: {}", taken_or_waiting(name, owned));
+            owned
+        }
+        Err(error) => {
+            log::warn!("explorer: asking for {name}: {error}");
+            false
+        }
+    };
+    Ok(Served {
+        connection,
+        owners,
+        name,
+        owned,
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -170,7 +214,7 @@ pub(crate) fn is_share(uri: &str) -> bool {
 pub(crate) fn local_path(uri: &str, mounts: &[String]) -> Option<String> {
     if let Some(remote) = Remote::of(uri) {
         let path = remote.mounted_at(mounts, &places::gvfs_folder())?;
-        return path.into_os_string().into_string().ok();
+        return Some(wire_path(&path).into_owned());
     }
     if !uri.starts_with("file:") {
         return None;

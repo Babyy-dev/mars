@@ -1,69 +1,71 @@
-use std::collections::HashMap;
-use std::fmt;
-use std::fs::Metadata;
-use std::os::unix::fs::MetadataExt;
-use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use serde::{Deserialize, Serialize};
+use crate::util::fingerprint::Fingerprint;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(crate) struct Identity {
-    dev: u64,
-    ino: u64,
-    size: u64,
-    modified_ns: i64,
-}
+#[derive(Clone, Default)]
+pub(crate) struct Unlocked(Arc<Mutex<Vec<(Fingerprint, String)>>>);
 
-impl Identity {
-    #[must_use]
-    pub(crate) fn of(meta: &Metadata) -> Identity {
-        Identity {
-            dev: meta.dev(),
-            ino: meta.ino(),
-            size: meta.size(),
-            modified_ns: meta.mtime() * 1_000_000_000 + meta.mtime_nsec(),
+impl Unlocked {
+    pub(crate) fn keep(&self, archive: Fingerprint, password: &str) {
+        let mut known = self.lock();
+        known.retain(|(print, _)| !print.unchanged(&archive));
+        known.push((archive, password.to_string()));
+    }
+
+    pub(crate) fn carry_over(&self, was: Fingerprint, now: Fingerprint, password: &str) {
+        let mut known = self.lock();
+        if let Some(entry) = known.iter_mut().find(|(print, _)| print.unchanged(&was)) {
+            *entry = (now, password.to_string());
         }
     }
 
-    pub(crate) fn of_file(path: &Path) -> std::io::Result<Identity> {
-        std::fs::metadata(path).map(|meta| Identity::of(&meta))
+    pub(crate) fn forget(&self, archive: Fingerprint) {
+        self.lock().retain(|(print, _)| !print.unchanged(&archive));
     }
 
     #[must_use]
-    pub(crate) fn size(&self) -> u64 {
-        self.size
-    }
-}
-
-impl fmt::Display for Identity {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            out,
-            "{}-{}-{}-{}",
-            self.dev, self.ino, self.size, self.modified_ns
-        )
-    }
-}
-
-#[derive(Clone, Default)]
-pub(crate) struct Unlocked(Arc<Mutex<HashMap<Identity, String>>>);
-
-impl Unlocked {
-    pub(crate) fn keep(&self, archive: Identity, password: &str) {
-        self.lock().insert(archive, password.to_string());
+    pub(crate) fn password_of(&self, archive: Fingerprint) -> Option<String> {
+        self.lock()
+            .iter()
+            .find(|(print, _)| print.unchanged(&archive))
+            .map(|(_, password)| password.clone())
     }
 
-    pub(crate) fn forget(&self, archive: Identity) {
-        self.lock().remove(&archive);
-    }
-
-    #[must_use]
-    pub(crate) fn password_of(&self, archive: Identity) -> Option<String> {
-        self.lock().get(&archive).cloned()
-    }
-
-    fn lock(&self) -> MutexGuard<'_, HashMap<Identity, String>> {
+    fn lock(&self) -> MutexGuard<'_, Vec<(Fingerprint, String)>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn print_of(path: &std::path::Path) -> Fingerprint {
+        Fingerprint::read_through_links(path).unwrap()
+    }
+
+    #[test]
+    fn a_changed_archive_keeps_its_password_only_while_it_is_still_unlocked() {
+        let folder = std::env::temp_dir().join(format!("mars-unlocked-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let archive = folder.join("a.7z");
+        std::fs::write(&archive, b"old").unwrap();
+        let was = print_of(&archive);
+        std::fs::write(&archive, b"rebuilt").unwrap();
+        let now = print_of(&archive);
+        let unlocked = Unlocked::default();
+
+        unlocked.carry_over(was, now, "secret");
+        assert_eq!(
+            unlocked.password_of(now),
+            None,
+            "a closed archive's password isn't kept"
+        );
+
+        unlocked.keep(was, "secret");
+        unlocked.carry_over(was, now, "secret");
+        assert_eq!(unlocked.password_of(now).as_deref(), Some("secret"));
+        assert_eq!(unlocked.password_of(was), None);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -1,82 +1,153 @@
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::io::Write as _;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 
 use jiff::Zoned;
 
+use super::super::fileops::mounts::{self, MountKind};
 use super::moving::{self, MoveError};
+use crate::util::fingerprint::Fingerprint;
 use crate::util::http::{self, Quoting};
+use crate::util::wire_path;
+#[cfg(not(test))]
 use crate::util::xdg;
 
 pub(crate) const MOUNT_TABLE: &str = "/proc/self/mountinfo";
 pub(crate) const GVFS_FILE_SYSTEM: &str = "fuse.gvfsd-fuse";
 const STICKY: u32 = 0o1000;
 const PRIVATE: u32 = 0o700;
-const LONGEST_NAME_BYTES: usize = 255;
+pub(crate) const LONGEST_NAME_BYTES: usize = 255;
+const MOST_LINKS: usize = 40;
 pub(crate) const INFO_SUFFIX: &str = ".trashinfo";
+const SHARED_TRASH: &str = ".Trash";
+pub(crate) const NO_TRASH_HERE: &str = "no_trash_here";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Mount {
     pub top: PathBuf,
     pub file_system: String,
+    pub super_options: String,
     pub read_only: bool,
 }
 
 #[must_use]
-pub(crate) fn mounts(table: &str) -> Vec<Mount> {
+pub(crate) fn mounts(table: impl AsRef<[u8]>) -> Vec<Mount> {
     table
-        .lines()
-        .filter_map(|line| {
-            let (before, after) = line.split_once(" - ")?;
-            let fields: Vec<&str> = before.split(' ').collect();
-            let top = unescape_octal(fields.get(4)?);
-            let read_only = fields.get(5)?.split(',').any(|option| option == "ro");
-            let file_system = after.split(' ').next()?.to_string();
-            Some(Mount {
-                top: PathBuf::from(top),
-                file_system,
-                read_only,
-            })
-        })
+        .as_ref()
+        .split(|byte| *byte == b'\n')
+        .filter_map(mount_line)
         .collect()
 }
 
-fn unescape_octal(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find('\\') {
-        out.push_str(&rest[..at]);
-        let code = rest
-            .get(at + 1..at + 4)
+fn mount_line(line: &[u8]) -> Option<Mount> {
+    let split = line.windows(3).position(|window| window == b" - ")?;
+    let (before, after) = (&line[..split], &line[split + 3..]);
+    let fields: Vec<&[u8]> = before.split(|byte| *byte == b' ').collect();
+    let read_only = fields
+        .get(5)?
+        .split(|byte| *byte == b',')
+        .any(|option| option == b"ro");
+    let mut described = after.split(|byte| *byte == b' ');
+    let file_system = String::from_utf8_lossy(described.next()?).into_owned();
+    let super_options = String::from_utf8_lossy(described.nth(1).unwrap_or_default()).into_owned();
+    Some(Mount {
+        top: PathBuf::from(OsString::from_vec(unescape_octal(fields.get(4)?))),
+        file_system,
+        super_options,
+        read_only,
+    })
+}
+
+fn unescape_octal(field: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(field.len());
+    let mut at = 0;
+    while at < field.len() {
+        let code = (field[at] == b'\\')
+            .then(|| field.get(at + 1..at + 4))
+            .flatten()
+            .and_then(|digits| std::str::from_utf8(digits).ok())
             .and_then(|digits| u8::from_str_radix(digits, 8).ok());
         if let Some(code) = code {
-            out.push(char::from(code));
-            rest = &rest[at + 4..];
+            out.push(code);
+            at += 4;
         } else {
-            out.push('\\');
-            rest = &rest[at + 1..];
+            out.push(field[at]);
+            at += 1;
         }
     }
-    out.push_str(rest);
     out
 }
 
-#[must_use]
-pub(crate) fn mount_of<'table>(mounts: &'table [Mount], path: &Path) -> Option<&'table Mount> {
+fn mount_of<'table>(mounts: &'table [Mount], path: &Path) -> Option<&'table Mount> {
     mounts
         .iter()
         .filter(|mount| path.starts_with(&mount.top))
         .max_by_key(|mount| mount.top.as_os_str().len())
 }
 
+#[must_use]
+fn real_entry(path: &Path, untouched: &[Mount]) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => real_folder(parent, untouched).join(name),
+        _ => path.to_path_buf(),
+    }
+}
+
+#[must_use]
+fn real_folder(path: &Path, untouched: &[Mount]) -> PathBuf {
+    let mut real = PathBuf::from(if path.is_absolute() { "/" } else { "" });
+    let mut ahead = parts_of(path);
+    let mut links = 0;
+    while let Some(part) = ahead.pop() {
+        if part == ".." {
+            real.pop();
+            continue;
+        }
+        let next = real.join(&part);
+        let target = (links < MOST_LINKS && touchable(&next, untouched))
+            .then(|| fs::read_link(&next).ok())
+            .flatten();
+        let Some(target) = target else {
+            real = next;
+            continue;
+        };
+        links += 1;
+        if target.is_absolute() {
+            real = PathBuf::from("/");
+        }
+        ahead.extend(parts_of(&target));
+    }
+    real
+}
+
+fn parts_of(path: &Path) -> Vec<OsString> {
+    path.components()
+        .rev()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_os_string()),
+            Component::ParentDir => Some(OsString::from("..")),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => None,
+        })
+        .collect()
+}
+
+fn touchable(path: &Path, untouched: &[Mount]) -> bool {
+    !mount_of(untouched, path).is_some_and(|mount| {
+        MountKind::from_file_system(&mount.file_system).known_by_its_path_only()
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TrashPlace {
     Home,
     Drive { top: PathBuf },
-    None { why: &'static str },
+    NoTrashHere { why: &'static str },
+    Refused { why: &'static str },
 }
 
 impl TrashPlace {
@@ -85,69 +156,244 @@ impl TrashPlace {
         match self {
             TrashPlace::Home => "home",
             TrashPlace::Drive { .. } => "drive",
-            TrashPlace::None { .. } => "none",
+            TrashPlace::NoTrashHere { .. } | TrashPlace::Refused { .. } => "none",
         }
     }
 }
 
 pub(crate) fn home_trash() -> PathBuf {
-    xdg::data().join("Trash")
+    data_home().join("Trash")
 }
 
-fn device_of_nearest(path: &Path) -> Option<u64> {
-    path.ancestors()
-        .find_map(|ancestor| ancestor.symlink_metadata().ok())
-        .map(|metadata| metadata.dev())
+#[cfg(not(test))]
+fn data_home() -> PathBuf {
+    xdg::data()
 }
 
-#[must_use]
-pub(crate) fn place_for(path: &Path, mounts: &[Mount]) -> TrashPlace {
-    let device = device_of_nearest(path);
-    if device.is_some() && device == device_of_nearest(&home_trash()) {
-        return TrashPlace::Home;
-    }
-    let Some(mount) = mount_of(mounts, path) else {
-        return TrashPlace::None {
-            why: "it is on no mounted drive",
-        };
+#[cfg(test)]
+const TEST_DATA: &str = "mars-test-data-";
+
+#[cfg(test)]
+fn data_home() -> PathBuf {
+    static HOME: OnceLock<PathBuf> = OnceLock::new();
+    HOME.get_or_init(|| {
+        forget_test_data_of_ended_runs();
+        std::env::temp_dir().join(format!("{TEST_DATA}{}", std::process::id()))
+    })
+    .clone()
+}
+
+#[cfg(test)]
+fn forget_test_data_of_ended_runs() {
+    let Ok(found) = fs::read_dir(std::env::temp_dir()) else {
+        return;
     };
-    if mount.file_system == GVFS_FILE_SYSTEM {
-        return TrashPlace::None {
-            why: "network places and phones have no Trash here",
-        };
-    }
-    if mount.read_only {
-        return TrashPlace::None {
-            why: "its drive is read-only",
-        };
-    }
-    TrashPlace::Drive {
-        top: mount.top.clone(),
+    for entry in found.flatten() {
+        let name = entry.file_name();
+        let ended = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(TEST_DATA))
+            .and_then(|pid| pid.parse::<u32>().ok())
+            .is_some_and(|pid| !Path::new(&format!("/proc/{pid}")).exists());
+        if ended && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            fs::remove_dir_all(entry.path()).ok();
+        }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-struct Identity {
-    device: u64,
-    inode: u64,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DriveTrash {
+    Usable,
+    ReadOnly,
+    LeftoverOnly { why: &'static str },
+    Never { why: &'static str },
 }
 
-impl Identity {
-    fn of(path: &Path) -> io::Result<Identity> {
-        let metadata = path.symlink_metadata()?;
-        Ok(Identity {
-            device: metadata.dev(),
-            inode: metadata.ino(),
+impl DriveTrash {
+    #[must_use]
+    fn of(mount: &Mount) -> DriveTrash {
+        if mounts::mirrors_other_files(&mount.file_system) {
+            return DriveTrash::Never {
+                why: "its file system has no Trash",
+            };
+        }
+        match MountKind::from_file_system(&mount.file_system) {
+            MountKind::Virtual => DriveTrash::Never {
+                why: "its file system has no Trash",
+            },
+            MountKind::Gvfs => DriveTrash::Never {
+                why: "network places and phones have no Trash here",
+            },
+            MountKind::Fuse | MountKind::Network => DriveTrash::LeftoverOnly {
+                why: "network places have no Trash here",
+            },
+            MountKind::Local | MountKind::Removable if mount.read_only => DriveTrash::ReadOnly,
+            MountKind::Local | MountKind::Removable => DriveTrash::Usable,
+        }
+    }
+}
+
+pub(crate) struct MountTable {
+    mounts: Vec<Mount>,
+    home_trash_named: PathBuf,
+    home: OnceLock<HomeTrash>,
+}
+
+struct HomeTrash {
+    real: PathBuf,
+    top: Option<PathBuf>,
+}
+
+impl MountTable {
+    #[must_use]
+    pub(crate) fn read() -> MountTable {
+        MountTable::try_read().unwrap_or_else(|_| MountTable::new(Vec::new(), &home_trash()))
+    }
+
+    pub(crate) fn try_read() -> io::Result<MountTable> {
+        let table = fs::read(MOUNT_TABLE)
+            .inspect_err(|error| log::warn!("The mount table can't be read: {error}"))?;
+        Ok(MountTable::new(mounts(&table), &home_trash()))
+    }
+
+    #[must_use]
+    pub(crate) fn new(mounts: Vec<Mount>, home_trash: &Path) -> MountTable {
+        MountTable {
+            mounts,
+            home_trash_named: home_trash.to_path_buf(),
+            home: OnceLock::new(),
+        }
+    }
+
+    fn home(&self) -> &HomeTrash {
+        self.home.get_or_init(|| {
+            let real = real_entry(&self.home_trash_named, &self.mounts);
+            let top = mount_of(&self.mounts, &real).map(|mount| mount.top.clone());
+            HomeTrash { real, top }
         })
+    }
+
+    #[must_use]
+    pub(crate) fn mount_of(&self, real: &Path) -> Option<&Mount> {
+        mount_of(&self.mounts, real)
+    }
+
+    #[must_use]
+    pub(crate) fn real_entry(&self, path: &Path) -> PathBuf {
+        real_entry(path, &self.mounts)
+    }
+
+    #[must_use]
+    pub(crate) fn real_folder(&self, path: &Path) -> PathBuf {
+        real_folder(path, &self.mounts)
+    }
+
+    #[must_use]
+    pub(crate) fn mount_holding(&self, path: &Path) -> Option<&Mount> {
+        self.mount_of(&self.real_entry(path))
+    }
+
+    #[must_use]
+    pub(crate) fn mount_inside(&self, folder: &Path) -> Option<&Mount> {
+        self.mount_of(&self.real_folder(folder))
+    }
+
+    pub(crate) fn drives(&self) -> impl Iterator<Item = (&Path, DriveTrash)> {
+        self.mounts
+            .iter()
+            .enumerate()
+            .filter(|(at, mount)| {
+                !self.mounts[at + 1..]
+                    .iter()
+                    .any(|later| later.top == mount.top)
+            })
+            .filter(|(_, mount)| !self.holds_home_trash(mount))
+            .map(|(_, mount)| (mount.top.as_path(), DriveTrash::of(mount)))
+    }
+
+    fn holds_home_trash(&self, mount: &Mount) -> bool {
+        Some(&mount.top) == self.home().top.as_ref()
+    }
+
+    #[must_use]
+    pub(crate) fn place_for(&self, path: &Path) -> TrashPlace {
+        self.place_of(&self.real_entry(path))
+    }
+
+    fn place_of(&self, real: &Path) -> TrashPlace {
+        let mount = self.mount_of(real);
+        if self.in_a_trash(real, mount) {
+            return TrashPlace::Refused {
+                why: "it is already in the Trash",
+            };
+        }
+        let Some(mount) = mount else {
+            return TrashPlace::Refused {
+                why: "it is on no mounted drive",
+            };
+        };
+        if self.holds_home_trash(mount) {
+            return TrashPlace::Home;
+        }
+        match DriveTrash::of(mount) {
+            DriveTrash::Usable => TrashPlace::Drive {
+                top: mount.top.clone(),
+            },
+            DriveTrash::ReadOnly => TrashPlace::Refused {
+                why: "its drive is read-only",
+            },
+            DriveTrash::LeftoverOnly { why } | DriveTrash::Never { why } => {
+                TrashPlace::NoTrashHere { why }
+            }
+        }
+    }
+
+    fn in_a_trash(&self, real: &Path, mount: Option<&Mount>) -> bool {
+        if real.starts_with(&self.home().real) {
+            return true;
+        }
+        let Some(mount) = mount.filter(|mount| !self.holds_home_trash(mount)) else {
+            return false;
+        };
+        let Some(Component::Normal(first)) = real
+            .strip_prefix(&mount.top)
+            .ok()
+            .and_then(|inside| inside.components().next())
+        else {
+            return false;
+        };
+        let first = first.to_string_lossy();
+        let folds_case = mounts::folds_case(&mount.file_system);
+        [own_drive_trash_name(), SHARED_TRASH.to_string()]
+            .iter()
+            .any(|trash| {
+                if folds_case {
+                    first.eq_ignore_ascii_case(trash)
+                } else {
+                    first == trash.as_str()
+                }
+            })
+    }
+
+    #[must_use]
+    fn holds_its_trash(&self, real: &Path, place: &TrashPlace) -> bool {
+        match place {
+            TrashPlace::Home => self.home().real.starts_with(real),
+            TrashPlace::Drive { top } => top.starts_with(real),
+            TrashPlace::NoTrashHere { .. } | TrashPlace::Refused { .. } => false,
+        }
     }
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Trashed {
+    #[serde(with = "wire_path::one")]
     pub trash: PathBuf,
-    pub name: String,
+    #[serde(with = "wire_path::one")]
+    pub name: OsString,
+    #[serde(with = "wire_path::one")]
     pub original: PathBuf,
-    identity: Identity,
+    print: Fingerprint,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -190,7 +436,7 @@ struct DriveTrashes {
 impl DriveTrashes {
     fn of(top: &Path) -> DriveTrashes {
         let uid = rustix::process::getuid().as_raw();
-        let shared = top.join(".Trash");
+        let shared = top.join(SHARED_TRASH);
         let usable_shared = shared
             .symlink_metadata()
             .is_ok_and(|metadata| metadata.file_type().is_dir() && metadata.mode() & STICKY != 0);
@@ -198,6 +444,14 @@ impl DriveTrashes {
             in_shared: usable_shared.then(|| shared.join(uid.to_string())),
             own: own_drive_trash(top),
         }
+    }
+
+    fn none_there(&self) -> bool {
+        let gone = |path: &PathBuf| {
+            path.symlink_metadata()
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+        };
+        self.in_shared.iter().all(gone) && gone(&self.own)
     }
 
     fn chosen(self, usable: impl Fn(&Path) -> io::Result<()>) -> io::Result<PathBuf> {
@@ -217,8 +471,12 @@ fn drive_trash(top: &Path) -> io::Result<PathBuf> {
 
 #[must_use]
 pub(crate) fn own_drive_trash(top: &Path) -> PathBuf {
+    top.join(own_drive_trash_name())
+}
+
+fn own_drive_trash_name() -> String {
     let uid = rustix::process::getuid().as_raw();
-    top.join(format!(".Trash-{uid}"))
+    format!(".Trash-{uid}")
 }
 
 pub(super) fn trash_folder(place: &TrashPlace) -> io::Result<PathBuf> {
@@ -229,7 +487,9 @@ pub(super) fn trash_folder(place: &TrashPlace) -> io::Result<PathBuf> {
             trash
         }
         TrashPlace::Drive { top } => drive_trash(top)?,
-        TrashPlace::None { why } => return Err(io::Error::other(*why)),
+        TrashPlace::NoTrashHere { why } | TrashPlace::Refused { why } => {
+            return Err(io::Error::other(*why));
+        }
     };
     private_dir(&trash.join("files"), Parents::MustExist)?;
     private_dir(&trash.join("info"), Parents::MustExist)?;
@@ -245,36 +505,77 @@ pub(crate) fn trash_folder_if_present(place: &TrashPlace) -> Option<PathBuf> {
             trash
         }
         TrashPlace::Drive { top } => DriveTrashes::of(top).chosen(own_dir).ok()?,
-        TrashPlace::None { .. } => return None,
+        TrashPlace::NoTrashHere { .. } | TrashPlace::Refused { .. } => return None,
     };
     own_dir(&trash.join("files")).ok()?;
     own_dir(&trash.join("info")).ok()?;
     Some(trash)
 }
 
-pub(crate) fn usable_place(path: &Path, mounts: &[Mount]) -> io::Result<TrashPlace> {
-    let place = place_for(path, mounts);
-    match &place {
-        TrashPlace::None { why } => Err(io::Error::other(*why)),
-        _ if holds_its_trash(path, &place) => Err(io::Error::other("the Trash is inside it")),
-        TrashPlace::Home | TrashPlace::Drive { .. } => trash_folder(&place).map(|_| place),
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Untrashable {
+    #[error("{0}")]
+    NoTrashHere(&'static str),
+    #[error("{0}")]
+    Refused(&'static str),
+    #[error(transparent)]
+    Failed(#[from] io::Error),
+}
+
+impl Untrashable {
+    #[must_use]
+    pub(crate) fn code(&self) -> &'static str {
+        match self {
+            Untrashable::NoTrashHere(_) => NO_TRASH_HERE,
+            Untrashable::Refused(_) | Untrashable::Failed(_) => "no_trash",
+        }
     }
 }
 
-#[must_use]
-pub(super) fn holds_its_trash(path: &Path, place: &TrashPlace) -> bool {
-    match place {
-        TrashPlace::Home => home_trash().starts_with(path),
-        TrashPlace::Drive { top } => top.starts_with(path),
-        TrashPlace::None { .. } => false,
-    }
+#[derive(Debug)]
+pub(crate) struct Usable {
+    place: TrashPlace,
+    recorded: PathBuf,
 }
 
-fn info_text(original: &Path, place: &TrashPlace) -> String {
-    let recorded = match place {
-        TrashPlace::Drive { top } => original.strip_prefix(top).unwrap_or(original),
-        TrashPlace::Home | TrashPlace::None { .. } => original,
+pub(crate) fn usable_place(path: &Path, table: &MountTable) -> Result<Usable, Untrashable> {
+    let real = table.real_entry(path);
+    let place = table.place_of(&real);
+    if table.holds_its_trash(&real, &place) {
+        return Err(Untrashable::Refused("the Trash is inside it"));
+    }
+    usable_at(place, &real, path)
+}
+
+#[cfg(test)]
+pub(crate) fn usable_in(place: TrashPlace, path: &Path) -> Result<Usable, Untrashable> {
+    usable_at(place, path, path)
+}
+
+fn usable_at(place: TrashPlace, real: &Path, path: &Path) -> Result<Usable, Untrashable> {
+    let recorded = match &place {
+        TrashPlace::NoTrashHere { why } => return Err(Untrashable::NoTrashHere(why)),
+        TrashPlace::Refused { why } => return Err(Untrashable::Refused(why)),
+        TrashPlace::Drive { top } => real
+            .strip_prefix(top)
+            .map_or_else(|_| path.to_path_buf(), Path::to_path_buf),
+        TrashPlace::Home => path.to_path_buf(),
     };
+    trash_folder(&place).map_err(|error| unmade(&place, error))?;
+    Ok(Usable { place, recorded })
+}
+
+fn unmade(place: &TrashPlace, error: io::Error) -> Untrashable {
+    let not_allowed = error.kind() == io::ErrorKind::PermissionDenied;
+    match place {
+        TrashPlace::Drive { top } if not_allowed && DriveTrashes::of(top).none_there() => {
+            Untrashable::NoTrashHere("its drive doesn't let you make a Trash on it")
+        }
+        _ => Untrashable::Failed(error),
+    }
+}
+
+fn info_text(recorded: &Path) -> String {
     let deleted = Zoned::now().strftime("%Y-%m-%dT%H:%M:%S");
     format!(
         "[Trash Info]\nPath={}\nDeletionDate={deleted}\n",
@@ -282,13 +583,17 @@ fn info_text(original: &Path, place: &TrashPlace) -> String {
     )
 }
 
-fn reserved_info(info: &Path, name: &str, number: u32) -> io::Result<Option<(String, fs::File)>> {
+fn reserved_info(
+    info: &Path,
+    name: &OsStr,
+    number: u32,
+) -> io::Result<Option<(OsString, fs::File)>> {
     let candidate = trash_name(name, number);
     let opened = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(info.join(format!("{candidate}{INFO_SUFFIX}")));
+        .open(info.join(info_name(&candidate)));
     match opened {
         Ok(file) => Ok(Some((candidate, file))),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(None),
@@ -296,67 +601,89 @@ fn reserved_info(info: &Path, name: &str, number: u32) -> io::Result<Option<(Str
     }
 }
 
-fn trash_name(name: &str, number: u32) -> String {
+fn trash_name(name: &OsStr, number: u32) -> OsString {
     let suffix = if number == 1 {
         String::new()
     } else {
         format!(".{number}")
     };
     let room = LONGEST_NAME_BYTES - INFO_SUFFIX.len() - suffix.len();
-    let mut end = name.len().min(room);
-    while !name.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{suffix}", &name[..end])
+    let mut kept = OsStr::from_bytes(cut_to_fit(name.as_bytes(), room)).to_os_string();
+    kept.push(suffix);
+    kept
 }
 
-pub(crate) fn trashed(original: &Path, place: &TrashPlace) -> io::Result<Trashed> {
-    trashed_as(original, original, place)
+#[must_use]
+pub(crate) fn cut_to_fit(name: &[u8], room: usize) -> &[u8] {
+    let cut = std::str::from_utf8(name)
+        .map_or(name.len().min(room), |text| text.floor_char_boundary(room));
+    &name[..cut]
 }
 
-pub(crate) fn trashed_as(
-    current: &Path,
-    original: &Path,
-    place: &TrashPlace,
-) -> io::Result<Trashed> {
-    let trash = trash_folder(place)?;
+pub(crate) fn trashed(original: &Path, usable: &Usable) -> io::Result<Trashed> {
+    trashed_as(original, original, usable)
+}
+
+pub(crate) fn trashed_as(current: &Path, original: &Path, usable: &Usable) -> io::Result<Trashed> {
+    let trash = trash_folder(&usable.place)?;
     let info = trash.join("info");
     let name = original
         .file_name()
-        .ok_or_else(|| io::Error::other("it has no name"))?
-        .to_string_lossy()
-        .into_owned();
+        .ok_or_else(|| io::Error::other("it has no name"))?;
     let mut number = 1;
     loop {
-        let Some((candidate, mut file)) = reserved_info(&info, &name, number)? else {
+        let Some((candidate, file)) = reserved_info(&info, name, number)? else {
             number += 1;
             continue;
         };
-        let info_file = info.join(format!("{candidate}{INFO_SUFFIX}"));
+        let info_file = info.join(info_name(&candidate));
         let inside = trash.join("files").join(&candidate);
-        let written = file.write_all(info_text(original, place).as_bytes());
-        let moved = written
-            .map_err(MoveError::Failed)
-            .and_then(|()| moving::moved_without_replacing(current, &inside));
-        match moved {
-            Ok(()) => {
+        let moved = recorded(file, &usable.recorded).and_then(|()| {
+            let print =
+                Fingerprint::read(current).map_err(|error| MoveError::Failed(error.into()))?;
+            moving::moved_without_replacing(current, &inside).map(|()| print)
+        });
+        let error = match moved {
+            Ok(print) => {
                 return Ok(Trashed {
-                    identity: Identity::of(&inside)?,
+                    print,
                     trash,
                     name: candidate,
                     original: original.to_path_buf(),
                 });
             }
-            Err(error) => {
-                fs::remove_file(&info_file)?;
-                match error {
-                    MoveError::Taken => number += 1,
-                    MoveError::Failed(error) => return Err(error),
-                    MoveError::NoReplaceUnsupported => return Err(io::Error::other(error)),
-                }
-            }
+            Err(error) => error,
+        };
+        if let Err(cleanup) = fs::remove_file(&info_file) {
+            log::warn!("{} was left behind: {cleanup}", info_file.display());
+        }
+        match error {
+            MoveError::Taken => number += 1,
+            MoveError::Failed(error) => return Err(error),
+            MoveError::NoReplaceUnsupported => return Err(io::Error::other(error)),
         }
     }
+}
+
+fn recorded(mut file: fs::File, original: &Path) -> Result<(), MoveError> {
+    file.write_all(info_text(original).as_bytes())
+        .and_then(|()| file.sync_data())
+        .map_err(MoveError::Failed)
+}
+
+#[must_use]
+pub(crate) fn info_name(trash_name: &OsStr) -> OsString {
+    let mut name = trash_name.to_os_string();
+    name.push(INFO_SUFFIX);
+    name
+}
+
+#[must_use]
+pub(crate) fn trash_name_of_info(info_name: &OsStr) -> Option<&OsStr> {
+    info_name
+        .as_bytes()
+        .strip_suffix(INFO_SUFFIX.as_bytes())
+        .map(OsStr::from_bytes)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -369,20 +696,15 @@ pub(crate) enum RestoreError {
 
 pub(crate) fn restored(trashed: &Trashed) -> Result<(), RestoreError> {
     let inside = trashed.trash.join("files").join(&trashed.name);
-    if Identity::of(&inside).ok() != Some(trashed.identity) {
+    if !Fingerprint::read(&inside).is_ok_and(|now| now.same_item(&trashed.print)) {
         return Err(RestoreError::Gone);
     }
     moving::moved_without_replacing(&inside, &trashed.original)?;
     let info = trashed
         .trash
         .join("info")
-        .join(format!("{}{INFO_SUFFIX}", trashed.name));
+        .join(info_name(OsStr::new(&trashed.name)));
     fs::remove_file(info).map_err(|error| RestoreError::Move(MoveError::Failed(error)))
-}
-
-#[must_use]
-pub(crate) fn mount_table() -> Vec<Mount> {
-    mounts(&fs::read_to_string(MOUNT_TABLE).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -410,26 +732,38 @@ mod tests {
     }
 
     #[test]
+    fn a_mount_point_that_is_not_utf8_keeps_its_bytes_and_the_rest_of_the_table() {
+        let mut table = TABLE.as_bytes().to_vec();
+        table.extend_from_slice(
+            b"44 22 8:3 / /run/media/me/caf\xe9\\040disk rw - ext4 /dev/sdb1 rw\n",
+        );
+        let mounts = mounts(&table);
+        assert_eq!(mounts.len(), 6);
+        assert_eq!(
+            mounts[5].top.as_os_str().as_bytes(),
+            b"/run/media/me/caf\xe9 disk"
+        );
+    }
+
+    #[test]
     fn long_names_are_shortened_on_a_character_boundary_to_leave_room_for_the_info_suffix() {
         let name = format!("{}é.pdf", "a".repeat(244));
-        let first = trash_name(&name, 1);
+        let first = trash_name(OsStr::new(&name), 1);
         assert_eq!(first.len() + INFO_SUFFIX.len(), LONGEST_NAME_BYTES - 1);
-        assert!(name.starts_with(&first));
-        let numbered = trash_name(&name, 12);
-        assert!(numbered.ends_with(".12"));
+        assert!(name.as_bytes().starts_with(first.as_bytes()));
+        let numbered = trash_name(OsStr::new(&name), 12);
+        assert!(numbered.as_bytes().ends_with(b".12"));
         assert!(numbered.len() + INFO_SUFFIX.len() <= LONGEST_NAME_BYTES);
-        assert_eq!(trash_name("short.txt", 2), "short.txt.2");
+        assert_eq!(trash_name(OsStr::new("short.txt"), 2), "short.txt.2");
+        assert_eq!(
+            trash_name(OsStr::from_bytes(b"caf\xe9.txt"), 2).as_bytes(),
+            b"caf\xe9.txt.2"
+        );
     }
 
     #[test]
     fn the_info_file_keeps_the_raw_bytes_of_the_path() {
-        let path = Path::new(std::ffi::OsStr::from_bytes(b"/d/l\xe9n;.txt"));
-        let info = info_text(
-            path,
-            &TrashPlace::Drive {
-                top: PathBuf::from("/d"),
-            },
-        );
+        let info = info_text(Path::new(OsStr::from_bytes(b"l\xe9n;.txt")));
         assert!(info.contains("\nPath=l%E9n%3B.txt\n"), "{info}");
     }
 
@@ -457,22 +791,5 @@ mod tests {
             root.join(format!("top/.Trash-{uid}"))
         );
         fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn read_only_and_network_mounts_have_no_trash() {
-        let mounts = mounts(TABLE);
-        let place = |path: &str| place_for(Path::new(path), &mounts);
-        assert_eq!(place("/run/media/me/CD/x").as_str(), "none");
-        assert_eq!(
-            place("/run/user/1000/gvfs/smb-share:server=a,share=b/x").as_str(),
-            "none"
-        );
-        assert_eq!(
-            place("/run/media/me/My Stick/x"),
-            TrashPlace::Drive {
-                top: PathBuf::from("/run/media/me/My Stick")
-            }
-        );
     }
 }

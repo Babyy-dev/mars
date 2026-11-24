@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::super::mime::{Kind, MimeDb};
-use super::unlocked::Identity;
-use crate::util::helper::{path_from_wire, wire_path};
+use crate::util::fingerprint::Fingerprint;
 use crate::util::helper_child::Request;
+use crate::util::wire_path::{path_from_wire, wire_path};
 
 const SINGLE_STREAMS: &[&str] = &[
     "application/gzip",
@@ -48,10 +48,44 @@ pub(crate) fn split(path: &Path, mime: &MimeDb) -> Option<Inside> {
         {
             return None;
         }
-        let inner = parts.as_path().to_str()?.trim_end_matches('/').to_string();
-        return Some(Inside { archive, inner });
+        let inner = parts.as_path().to_str()?.trim_end_matches('/');
+        if !inner.is_empty() && !inner.split('/').all(is_plain_part) {
+            return None;
+        }
+        return Some(Inside {
+            archive,
+            inner: inner.to_string(),
+        });
     }
     None
+}
+
+fn is_plain_part(part: &str) -> bool {
+    !matches!(part, "" | "." | "..")
+}
+
+#[must_use]
+pub(crate) fn parent_and_name(inner: &str) -> (&str, &str) {
+    inner.rsplit_once('/').unwrap_or(("", inner))
+}
+
+#[must_use]
+pub(crate) fn parent_of(inner: &str) -> &str {
+    parent_and_name(inner).0
+}
+
+#[must_use]
+pub(crate) fn name_of(inner: &str) -> &str {
+    parent_and_name(inner).1
+}
+
+#[must_use]
+pub(crate) fn joined(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
 }
 
 pub(crate) fn split_in_child(request: Request) {
@@ -63,7 +97,7 @@ pub(crate) fn split_in_child(request: Request) {
         .iter()
         .map(|path| {
             let inside = path_from_wire(path).and_then(|path| split(&path, &mime))?;
-            let identity = Identity::of_file(&inside.archive).ok();
+            let identity = Fingerprint::read_through_links(&inside.archive).ok();
             Some(json!({
                 "archive": wire_path(&inside.archive),
                 "inner": inside.inner,
@@ -76,7 +110,7 @@ pub(crate) fn split_in_child(request: Request) {
 }
 
 #[must_use]
-pub(crate) fn split_from_wire(wire: &Value) -> Option<(Inside, Option<Identity>)> {
+pub(crate) fn split_from_wire(wire: &Value) -> Option<(Inside, Option<Fingerprint>)> {
     let inside = Inside {
         archive: path_from_wire(&wire["archive"])?,
         inner: wire["inner"].as_str()?.to_string(),
@@ -97,7 +131,7 @@ mod tests {
 
     #[test]
     fn the_archive_is_the_first_regular_file_on_the_path() {
-        let folder = tempfile_folder();
+        let folder = tempfile_folder("split");
         std::fs::write(folder.join("a.zip"), b"PK").unwrap();
         std::fs::write(folder.join("notes.txt"), b"x").unwrap();
         std::fs::write(folder.join("one.gz"), b"x").unwrap();
@@ -119,8 +153,25 @@ mod tests {
         std::fs::remove_dir_all(folder).unwrap();
     }
 
-    fn tempfile_folder() -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("mars-archive-path-{}", std::process::id()));
+    #[test]
+    fn inner_paths_that_climb_or_have_empty_parts_are_not_inside() {
+        let folder = tempfile_folder("climb");
+        std::fs::write(folder.join("a.zip"), b"PK").unwrap();
+        let mime = system_types();
+        for inner in ["..", "../x", "d/../../x", "d/./x", "d//x", "d/.."] {
+            let path = PathBuf::from(format!("{}/a.zip/{inner}", folder.display()));
+            assert_eq!(split(&path, &mime), None, "{inner}");
+        }
+        assert_eq!(
+            split(&folder.join("a.zip/d/x/"), &mime).map(|inside| inside.inner),
+            Some("d/x".into())
+        );
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    fn tempfile_folder(name: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("mars-archive-path-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         folder
     }

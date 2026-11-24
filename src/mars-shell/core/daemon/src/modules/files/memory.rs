@@ -8,7 +8,7 @@ use serde::de::{MapAccess, Visitor};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::util::xdg;
+use crate::util::{wire_path, xdg};
 
 const MOST_APPS: usize = 64;
 const MOST_VIEWS: usize = 256;
@@ -18,6 +18,7 @@ const DEFAULT_ORDER: &str = "name";
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct AppMemory {
+    #[serde(default, with = "wire_path::maybe")]
     pub folder: Option<PathBuf>,
     pub width: Option<u32>,
     pub height: Option<u32>,
@@ -26,6 +27,7 @@ pub(super) struct AppMemory {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct FolderUse {
+    #[serde(with = "wire_path::one")]
     path: PathBuf,
     used: i64,
 }

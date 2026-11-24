@@ -1,5 +1,4 @@
-use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -12,20 +11,23 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::JoinHandle;
 
+use super::super::files::trash::MountTable;
 use super::super::props::request::{Change, Recursive, Request as PermissionsRequest};
+use super::super::trash::lookup;
 use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request};
-use super::journal::{self, StoredPath};
+use super::journal;
 use super::mounts;
 use super::progress::{Mirror, Progress};
 use super::trashed::TrashedItem;
 use super::undo::{UndoPlan, Undoable};
-use super::walking::Identity;
 use super::work::{Controls, End, Note, Work};
 use super::worker;
+use crate::util::fingerprint::ItemId;
 use crate::util::helper::{Call, Helper, HelperError, Reply, Teller};
 use crate::util::helper_child;
 use crate::util::jobs::{PauseGate, StopFlag};
 use crate::util::send_if_listening;
+use crate::util::wire_path::{StoredPath, path_from_wire};
 
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const SILENT_AFTER_CANCEL: Duration = Duration::from_secs(3);
@@ -42,12 +44,16 @@ const KNOWN_CODES: &[&str] = &[
     "no_original",
     "no_space",
     "no_trash",
+    "no_trash_here",
     "not_a_file",
     "not_mounted",
+    "not_replaced",
     "read_only",
     "replaced_for_good",
     "special",
     "too_big",
+    "unavailable",
+    "unlisted",
 ];
 const EVERY_KIND: [JobKind; 11] = [
     JobKind::Copy,
@@ -84,8 +90,8 @@ struct JobWire {
 #[derive(Serialize, Deserialize)]
 struct TrashedWire {
     trash: StoredPath,
-    name: Vec<u8>,
-    identity: Identity,
+    name: StoredPath,
+    identity: ItemId,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -137,6 +143,13 @@ pub(super) fn wants_helper(request: &Request, undoing: Option<&UndoPlan>) -> boo
     if request.kind == JobKind::Extract {
         return false;
     }
+    let table = MountTable::read();
+    let mut asked = HashSet::new();
+    let every_trash = if request.kind == JobKind::Empty && request.sources.is_empty() {
+        lookup::drive_tops(&table)
+    } else {
+        Vec::new()
+    };
     let planned = undoing
         .into_iter()
         .flat_map(|plan| &plan.items)
@@ -153,9 +166,11 @@ pub(super) fn wants_helper(request: &Request, undoing: Option<&UndoPlan>) -> boo
         .sources
         .iter()
         .chain(&request.into)
+        .chain(&every_trash)
         .map(PathBuf::as_path)
         .chain(planned)
-        .any(|path| mounts::stallable_top(path).is_some())
+        .filter(|path| asked.insert(*path))
+        .any(|path| mounts::stallable_top_in(&table, path).is_some())
 }
 
 pub(super) struct Bridge {
@@ -272,7 +287,12 @@ fn ended_without_answer(bridge: &Bridge, gone: String) {
     send_if_listening(&bridge.notes, (bridge.id, Note::Ended(end)));
 }
 
-pub(super) async fn remove_parts(job: JobId, folders: Vec<PathBuf>) -> Vec<Problem> {
+pub(super) struct PartsSwept {
+    pub problems: Vec<Problem>,
+    pub answered: bool,
+}
+
+pub(super) async fn remove_parts(job: JobId, folders: Vec<PathBuf>) -> PartsSwept {
     let args = json!({
         "job": job.0,
         "folders": folders.iter().map(|folder| StoredPath::from(folder.as_path())).collect::<Vec<_>>(),
@@ -284,23 +304,29 @@ pub(super) async fn remove_parts(job: JobId, folders: Vec<PathBuf>) -> Vec<Probl
         Err(error) => Err(error),
     };
     match answered {
-        Ok(answer) => answer["problems"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|wire| match note_from_wire(wire) {
-                Some(Note::Problem(problem)) => Some(problem),
-                _ => None,
-            })
-            .collect(),
-        Err(error) => folders
-            .into_iter()
-            .map(|path| Problem {
-                path,
-                code: "failed",
-                msg: format!("Unfinished pieces here couldn't be removed: {error}"),
-            })
-            .collect(),
+        Ok(answer) => PartsSwept {
+            problems: answer["problems"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|wire| match note_from_wire(wire) {
+                    Some(Note::Problem(problem)) => Some(problem),
+                    _ => None,
+                })
+                .collect(),
+            answered: true,
+        },
+        Err(error) => PartsSwept {
+            problems: folders
+                .into_iter()
+                .map(|path| Problem {
+                    path,
+                    code: "failed",
+                    msg: format!("Unfinished pieces here couldn't be removed: {error}"),
+                })
+                .collect(),
+            answered: false,
+        },
     }
 }
 
@@ -383,7 +409,7 @@ fn note_from_wire(wire: &Value) -> Option<Note> {
     if let Some(problem) = wire.get("problem") {
         let code = problem["code"].as_str()?;
         return Some(Note::Problem(Problem {
-            path: stored_path(&problem["path"])?,
+            path: path_from_wire(&problem["path"])?,
             code: KNOWN_CODES
                 .iter()
                 .find(|known| **known == code)
@@ -393,7 +419,7 @@ fn note_from_wire(wire: &Value) -> Option<Note> {
         }));
     }
     if let Some(path) = wire.get("left_in_both") {
-        return Some(Note::LeftInBoth(stored_path(path)?));
+        return Some(Note::LeftInBoth(path_from_wire(path)?));
     }
     if let Some(item) = wire.get("undoable") {
         return serde_json::from_value(item.clone())
@@ -429,12 +455,6 @@ fn phase_named(name: &str) -> Option<Phase> {
     .find(|phase| phase.as_str() == name)
 }
 
-fn stored_path(wire: &Value) -> Option<PathBuf> {
-    serde_json::from_value::<StoredPath>(wire.clone())
-        .ok()
-        .map(PathBuf::from)
-}
-
 fn kind_named(name: &str) -> Option<JobKind> {
     EVERY_KIND.into_iter().find(|kind| kind.as_str() == name)
 }
@@ -442,8 +462,8 @@ fn kind_named(name: &str) -> Option<JobKind> {
 fn trashed_to_wire(item: &TrashedItem) -> TrashedWire {
     TrashedWire {
         trash: StoredPath::from(item.trash.as_path()),
-        name: item.name.as_bytes().to_vec(),
-        identity: item.identity,
+        name: StoredPath::from(Path::new(&item.name)),
+        identity: item.item,
     }
 }
 
@@ -483,8 +503,8 @@ fn request_from_wire(wire: JobWire) -> Option<Wired> {
             .into_iter()
             .map(|item| TrashedItem {
                 trash: PathBuf::from(item.trash),
-                name: OsString::from_vec(item.name),
-                identity: item.identity,
+                name: PathBuf::from(item.name).into_os_string(),
+                item: item.identity,
             })
             .collect(),
         permissions: wire.permissions.map(|asked| PermissionsRequest {
@@ -545,7 +565,7 @@ pub(crate) fn run_job(mut request: helper_child::Request) {
             notes,
         },
     );
-    let work = placed_in(work, undoing, journal);
+    let work = work.for_job(journal, undoing.map(Arc::new));
     if let Some(told) = request.take_told() {
         let steering = Steering {
             stop: stop.flag(),
@@ -577,14 +597,6 @@ pub(crate) fn run_job(mut request: helper_child::Request) {
         drop(finished);
     });
     request.done(json!({}));
-}
-
-fn placed_in(work: Work, undoing: Option<UndoPlan>, journal: Journaled) -> Work {
-    match (undoing, journal) {
-        (Some(plan), _) => work.undoing(Arc::new(plan)),
-        (None, Some((folder, started))) => work.journaled(folder, started),
-        (None, None) => work,
-    }
 }
 
 fn report_progress(progress: &Progress, writer: &helper_child::Writer, finishing: &Receiver<()>) {

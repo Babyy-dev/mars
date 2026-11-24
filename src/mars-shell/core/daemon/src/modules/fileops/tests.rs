@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{Seek, SeekFrom, Write};
+use std::ops::Deref;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Request};
 use super::mounts::MountKind;
 use super::plan;
 use super::tree_copy::{Building, Copier, Landing};
+use super::undo_tests::forget_trashed_from;
 use super::walking::Folder;
 use super::work::{Controls, End, Note, Work};
 use super::worker;
@@ -27,7 +29,7 @@ impl Scratch {
         Scratch::under(&std::env::temp_dir(), name)
     }
 
-    fn under(base: &Path, name: &str) -> Scratch {
+    pub(super) fn under(base: &Path, name: &str) -> Scratch {
         let root = base.join(format!("mars-fileops-{}-{name}", std::process::id()));
         fs::remove_dir_all(&root).ok();
         fs::create_dir_all(&root).unwrap();
@@ -41,8 +43,17 @@ impl Scratch {
     }
 }
 
+impl Deref for Scratch {
+    type Target = PathBuf;
+
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
 impl Drop for Scratch {
     fn drop(&mut self) {
+        forget_trashed_from(&self.0);
         for entry in walk(&self.0) {
             fs::set_permissions(&entry, fs::Permissions::from_mode(0o755)).ok();
         }
@@ -65,7 +76,7 @@ fn walk(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-fn request(kind: JobKind, sources: &[&Path], into: Option<&Path>) -> Request {
+pub(super) fn request(kind: JobKind, sources: &[&Path], into: Option<&Path>) -> Request {
     Request {
         kind,
         sources: sources.iter().map(|source| source.to_path_buf()).collect(),
@@ -107,7 +118,7 @@ pub(super) fn work(
     (work, noted, owner)
 }
 
-fn run(request: Request, answer: Option<ClashAnswer>) -> Vec<Note> {
+pub(super) fn run(request: Request, answer: Option<ClashAnswer>) -> Vec<Note> {
     let (work, mut noted, _owner) = work(request, answer.map(Answer::All));
     worker::run(&work);
     let mut notes = Vec::new();
@@ -117,7 +128,7 @@ fn run(request: Request, answer: Option<ClashAnswer>) -> Vec<Note> {
     notes
 }
 
-fn run_asked(request: Request, answer: impl Fn(&[Value]) -> Answer) -> Vec<Note> {
+pub(super) fn run_asked(request: Request, answer: impl Fn(&[Value]) -> Answer) -> Vec<Note> {
     let (notes, mut noted) = tokio::sync::mpsc::unbounded_channel();
     let (answers, answered) = mpsc::channel();
     let owner = StopOnDrop::default();
@@ -169,7 +180,7 @@ pub(super) fn problems(notes: &[Note]) -> Vec<&'static str> {
         .collect()
 }
 
-fn ended(notes: &[Note]) -> End {
+pub(super) fn ended(notes: &[Note]) -> End {
     notes
         .iter()
         .find_map(|note| match note {
@@ -407,8 +418,8 @@ fn a_canceled_copy_leaves_no_part_files() {
     assert_eq!(copied, Err(Halt::Canceled));
     assert_eq!(
         part_files(&into).len(),
-        2,
-        "the half-made folder and its file"
+        1,
+        "the half-made folder; its unfinished file is already gone"
     );
     copier.placer.clean_up().unwrap();
     assert!(part_files(&into).is_empty());
@@ -648,7 +659,7 @@ fn names_fat_cant_hold_are_listed_and_land_under_the_proposed_name() {
     ticks[skip_me] = ClashAnswer::Skip;
     let mut copier = Copier::new(&work, MountKind::Local);
     copier.fat = plan.fat;
-    copier.answers = clash_list::Answers::each(&plan.clashes, &ticks);
+    copier.answers = std::borrow::Cow::Owned(clash_list::Answers::each(&plan.clashes, &ticks));
     let from = Folder::open(&scratch.0.join("from")).unwrap();
     copier
         .copy_item(

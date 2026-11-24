@@ -1,6 +1,8 @@
 mod info;
 mod items;
 pub(super) mod lookup;
+#[cfg(test)]
+mod lookup_tests;
 mod mount_notice;
 mod order;
 mod roots;
@@ -9,9 +11,10 @@ mod serving;
 use mars_core_proto::Kind;
 
 use crate::module::{BoxFuture, Ctx, Module};
+use crate::util::trash_news::TrashNews;
 use serving::Serving;
 
-pub(super) struct Trash;
+pub(super) struct Trash(pub TrashNews);
 
 const FAMILIES: &[(&str, Kind)] = &[
     ("trash.items/*", Kind::List),
@@ -31,6 +34,7 @@ impl Module for Trash {
     }
 
     fn run(&self, ctx: Ctx) -> BoxFuture {
-        Box::pin(async move { Serving::new(ctx).run().await })
+        let news = self.0.follow();
+        Box::pin(async move { Serving::new(ctx, news).run().await })
     }
 }

@@ -1,5 +1,5 @@
-use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -7,8 +7,10 @@ use serde_json::Value;
 
 use super::super::listing::{Contents, Entry, Listing};
 use super::super::mime::{self, MimeDb};
-use super::names::{Legacy, shown_path};
-use crate::util::helper::path_from_wire;
+use super::names::{Legacy, Spelling, is_within, shown_path, spelling_of};
+use super::path::parent_and_name;
+use super::rebuild::Tool;
+use crate::util::wire_path::path_from_wire;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NodeKind {
@@ -18,12 +20,13 @@ pub(crate) enum NodeKind {
     Other,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Node {
     pub kind: NodeKind,
     pub size: Option<u64>,
     pub modified_ms: u64,
     pub encrypted: bool,
+    pub spelling: Spelling,
 }
 
 impl Node {
@@ -33,6 +36,7 @@ impl Node {
             size: None,
             modified_ms,
             encrypted: false,
+            spelling: Spelling::AsShown,
         }
     }
 }
@@ -42,18 +46,12 @@ pub(crate) struct Index {
     pub format: String,
     pub skipped: usize,
     pub encrypted: bool,
+    pub tool: Option<Tool>,
     folders: HashMap<String, BTreeMap<String, Node>>,
 }
 
-fn raw_name(value: &Value) -> Option<Cow<'_, [u8]>> {
-    match value {
-        Value::String(text) => Some(Cow::Borrowed(text.as_bytes())),
-        _ => path_from_wire(value).map(|path| Cow::Owned(path.into_os_string().into_vec())),
-    }
-}
-
-fn parent_and_name(path: &str) -> (&str, &str) {
-    path.rsplit_once('/').unwrap_or(("", path))
+fn raw_name(value: &Value) -> Option<Vec<u8>> {
+    path_from_wire(value).map(|path| path.into_os_string().into_vec())
 }
 
 impl Index {
@@ -70,9 +68,17 @@ impl Index {
     pub(crate) fn add_all(&mut self, entries: &[Value]) {
         let legacy = Legacy::for_format(&self.format);
         for entry in entries {
-            match raw_name(&entry[0]).and_then(|raw| shown_path(&raw, legacy)) {
+            let Some(raw) = raw_name(&entry[0]) else {
+                self.skipped += 1;
+                continue;
+            };
+            match shown_path(&raw, legacy) {
                 Some(shown) if shown.is_empty() => {}
-                Some(shown) => self.add(&shown, node_of(entry)),
+                Some(shown) => {
+                    let mut node = node_of(entry);
+                    node.spelling = spelling_of(&raw, &shown);
+                    self.add(&shown, node);
+                }
                 None => self.skipped += 1,
             }
         }
@@ -98,7 +104,10 @@ impl Index {
             Some(_) => self.skipped += 1,
         }
         let is_folder = node.kind == NodeKind::Folder;
-        siblings.insert(name.to_string(), node);
+        let spelling = siblings
+            .get(name)
+            .map_or(node.spelling, |old| old.spelling.max(node.spelling));
+        siblings.insert(name.to_string(), Node { spelling, ..node });
         if is_folder {
             self.folders.entry(shown.to_string()).or_default();
         }
@@ -130,6 +139,19 @@ impl Index {
     pub(crate) fn node(&self, inner: &str) -> Option<&Node> {
         let (parent, name) = parent_and_name(inner);
         self.folders.get(parent)?.get(name)
+    }
+
+    #[must_use]
+    pub(crate) fn spelling_under(&self, inner: &str) -> Option<Spelling> {
+        let own = self.node(inner)?.spelling;
+        let below = self
+            .folders
+            .iter()
+            .filter(|(parent, _)| is_within(parent, inner))
+            .flat_map(|(_, children)| children.values())
+            .map(|node| node.spelling)
+            .max();
+        Some(below.map_or(own, |below| below.max(own)))
     }
 
     #[must_use]
@@ -165,7 +187,7 @@ impl Index {
         for (name, node) in children {
             listing
                 .entries
-                .insert(name.clone(), entry_of(name, node, mime));
+                .insert(OsString::from(name), entry_of(name, node, mime));
         }
         Some(listing)
     }
@@ -183,6 +205,7 @@ fn node_of(entry: &Value) -> Node {
         size: entry[2].as_u64().filter(|_| kind != NodeKind::Folder),
         modified_ms: entry[3].as_u64().unwrap_or(0),
         encrypted: entry[4].as_bool().unwrap_or(false),
+        spelling: Spelling::AsShown,
     }
 }
 
@@ -193,6 +216,7 @@ fn entry_of(name: &str, node: &Node, mime: &MimeDb) -> Entry {
     };
     let kind = mime.kind(shown_mime);
     Entry {
+        file_name: OsString::from(name),
         name: name.to_string(),
         kind,
         mime: shown_mime.to_string(),

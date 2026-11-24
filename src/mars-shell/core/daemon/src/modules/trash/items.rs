@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
@@ -10,25 +10,25 @@ use super::super::files::listing::{self, Entry, Readers};
 use super::super::files::mime::MimeDb;
 use super::super::files::recent;
 use super::super::files::thumbs::ThumbnailCache;
-use super::super::files::trash::{self, INFO_SUFFIX};
+use super::super::files::trash;
 use super::info::{self, TrashInfo};
 use super::roots::Root;
+use crate::util::fingerprint::{Fingerprint, ItemId};
+use crate::util::wire_path::wire_path;
 
 #[derive(Clone, Debug)]
 pub(super) struct Item {
-    pub trash_name: String,
+    pub trash_name: OsString,
     pub entry: Entry,
     pub info: Option<TrashInfo>,
-    pub device: u64,
-    pub inode: u64,
+    pub id: ItemId,
 }
 
 #[derive(Default)]
 pub(super) struct TrashListing {
     pub trash: Option<PathBuf>,
     pub waited_for: Option<PathBuf>,
-    pub items: BTreeMap<String, Item>,
-    pub skipped: usize,
+    pub items: BTreeMap<OsString, Item>,
     pub truncated: bool,
 }
 
@@ -49,15 +49,17 @@ impl Reader {
     }
 
     #[must_use]
-    pub(super) fn whole(&self, root: &Root) -> TrashListing {
-        let Some(trash) = trash::trash_folder_if_present(&root.place()) else {
+    pub(super) fn whole(&self, root: &Root, answered: impl FnOnce()) -> TrashListing {
+        let found = trash::trash_folder_if_present(&root.place());
+        answered();
+        let Some(trash) = found else {
             return TrashListing {
                 waited_for: root.trash_to_wait_for(),
                 ..TrashListing::default()
             };
         };
         let mut listing = TrashListing {
-            waited_for: Some(trash.clone()),
+            waited_for: root.watched().then(|| trash.clone()),
             ..TrashListing::default()
         };
         let Ok(found) = fs::read_dir(trash.join("files")) else {
@@ -65,10 +67,7 @@ impl Reader {
             return listing;
         };
         for found in found.flatten() {
-            let Ok(name) = found.file_name().into_string() else {
-                listing.skipped += 1;
-                continue;
-            };
+            let name = found.file_name();
             if listing.items.len() == listing::MOST_ROWS {
                 listing.truncated = true;
                 break;
@@ -86,38 +85,42 @@ impl Reader {
         &self,
         trash: &Path,
         root: &Root,
-        names: &[String],
-    ) -> Vec<(String, Option<Item>)> {
+        names: &[OsString],
+        answered: impl FnOnce(),
+    ) -> Vec<(OsString, Option<Item>)> {
+        let found = trash.symlink_metadata();
+        answered();
+        if found.is_err() {
+            return names.iter().map(|name| (name.clone(), None)).collect();
+        }
         names
             .iter()
             .map(|name| (name.clone(), self.item(trash, root, name)))
             .collect()
     }
 
-    fn item(&self, trash: &Path, root: &Root, name: &str) -> Option<Item> {
+    fn item(&self, trash: &Path, root: &Root, name: &OsStr) -> Option<Item> {
         let files = trash.join("files");
-        let own = files.join(name).symlink_metadata().ok()?;
-        let info_file = trash.join("info").join(format!("{name}{INFO_SUFFIX}"));
+        let id = Fingerprint::read(&files.join(name)).ok()?.item();
+        let info_file = trash.join("info").join(trash::info_name(name));
         let info = info::read(&info_file, root, &self.zone);
         let shown_name = info
             .as_ref()
             .and_then(|info| info.original.as_deref())
             .and_then(Path::file_name)
-            .map_or_else(
-                || name.to_string(),
-                |shown| shown.to_string_lossy().into_owned(),
-            );
+            .unwrap_or(name)
+            .to_string_lossy()
+            .into_owned();
         let readers = Readers {
             mime: &self.mime,
             thumbs: &self.thumbs,
         };
         let entry = readers.entry_as(&files, name, &shown_name).ok()?;
         Some(Item {
-            trash_name: name.to_string(),
+            trash_name: name.to_os_string(),
             entry,
             info,
-            device: own.dev(),
-            inode: own.ino(),
+            id,
         })
     }
 }
@@ -130,7 +133,7 @@ impl Item {
 
     #[must_use]
     pub(super) fn row(&self, trash: &Path, root: &Root) -> Value {
-        let path = self.path(trash).to_string_lossy().into_owned();
+        let path = self.path(trash);
         let original = self.info.as_ref().and_then(|info| info.original.as_deref());
         let deleted = self
             .info
@@ -138,17 +141,18 @@ impl Item {
             .and_then(|info| info.deleted)
             .map(jiff::Timestamp::as_millisecond);
         let mut row = self.entry.row(&trash.join("files"), true);
-        row["id"] = json!(path);
-        row["path"] = json!(path);
-        row["original"] = json!(original.map(|original| original.to_string_lossy()));
+        row["id"] = json!(wire_path(&path));
+        row["path"] = json!(wire_path(&path));
+        row["original"] = json!(original.map(wire_path));
         row["original_folder"] = json!(original.and_then(Path::parent).map(recent::where_text));
         row["deleted"] = json!(deleted);
         row["drive"] = json!(root.drive_label());
         row["orphan"] = json!(self.info.is_none());
-        row["trash"] = json!(trash.to_string_lossy());
-        row["trash_name"] = json!(self.trash_name);
-        row["device"] = json!(self.device);
-        row["inode"] = json!(self.inode);
+        row["trash"] = json!(wire_path(trash));
+        row["trash_name"] = json!(wire_path(Path::new(&self.trash_name)));
+        row["device"] = json!(self.id.device);
+        row["inode"] = json!(self.id.inode);
+        row["born"] = json!(self.id.born);
         row
     }
 }

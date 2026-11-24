@@ -179,7 +179,14 @@ fn details_describe_a_link_a_fifo_and_a_missing_path() {
     let entries = answer["details"].as_array().unwrap();
     assert_eq!(entries[0]["link_target"], file.to_string_lossy().as_ref());
     assert_eq!(entries[0]["mine"], true);
+    assert_eq!(entries[0]["kind"], "link");
     assert_eq!(entries[1]["mode"], "0600");
+    assert_eq!(entries[1]["kind"], "other");
+    assert_eq!(
+        entries[1]["access"],
+        json!({"owner": "write", "group": "none", "other": "none"})
+    );
+    assert_eq!(entries[1]["runnable"], false);
     assert_eq!(entries[1]["link_target"], json!(null));
     assert_eq!(entries[2]["error"], "not_found");
     assert!(
@@ -190,13 +197,26 @@ fn details_describe_a_link_a_fifo_and_a_missing_path() {
 }
 
 #[test]
+fn runnable_is_refused_on_a_folder() {
+    let tree = Tree::new("runnable-folder");
+    tree.file("target/inner", 1);
+    let request =
+        Request::parse(&json!({"paths": [tree.path("target")], "runnable": false})).unwrap();
+    let refused = permissions::apply(&request, &Ownership::of_this_user()).unwrap_err();
+    assert_eq!(refused.code, "bad_request");
+    assert_ne!(mode_of(&tree.path("target")) & 0o100, 0);
+}
+
+#[test]
 fn permissions_change_one_class_or_the_whole_mode() {
     let tree = Tree::new("mode");
     let target = tree.file("target", 1);
     fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
-    let outcome = change(&tree, json!({"set": {"who": "all", "execute": true}}));
+    let outcome = change(&tree, json!({"runnable": true}));
     assert_eq!(outcome.changed, 1);
     assert_eq!(mode_of(&target), 0o755);
+    change(&tree, json!({"set": {"who": "group", "level": "write"}}));
+    assert_eq!(mode_of(&target), 0o775);
     change(&tree, json!({"mode": "0640"}));
     assert_eq!(mode_of(&target), 0o640);
     let unchanged = change(&tree, json!({"mode": "0640"}));

@@ -6,6 +6,7 @@
 pub mod common;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 
 use common::LONG_WAIT;
 use common::files::{Tree, Watcher};
@@ -114,4 +115,90 @@ fn refusals_come_before_a_job_and_a_dev_core_changes_nothing() {
         .unwrap_err();
     assert_eq!(denied.code, "denied");
     assert!(folder.is_dir());
+}
+
+fn copied_with_b_unreadable(tree: &Tree, watcher: &mut Watcher) -> String {
+    let from = tree.folder("From");
+    let into = tree.folder("Into");
+    fs::write(from.join("a.txt"), "a").unwrap();
+    fs::write(from.join("b.txt"), "b").unwrap();
+    fs::set_permissions(from.join("b.txt"), fs::Permissions::from_mode(0o000)).unwrap();
+    watcher.follow(JOBS);
+    let sources = json!([from.join("a.txt"), from.join("b.txt")]);
+    let started = watcher
+        .client
+        .call(
+            "fileops.copy",
+            json!({"sources": sources, "into": into, "window": "w1"}),
+        )
+        .unwrap()
+        .unwrap();
+    let job = started["job"].as_str().unwrap().to_string();
+    watcher.until(JOBS, LONG_WAIT, |rows| {
+        row(rows, &job).is_some_and(|row| {
+            row["problems"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty())
+        }) && phase_of(rows, &job).as_deref() == Some("done")
+    });
+    assert!(into.join("a.txt").exists());
+    assert!(!into.join("b.txt").exists());
+    job
+}
+
+#[test]
+fn after_a_retry_the_rows_undo_takes_back_both_runs() {
+    let tree = Tree::new("fileops-retry-undo");
+    let core = tree.core_with_modules("fileops", &[], &[]);
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    let job = copied_with_b_unreadable(&tree, &mut watcher);
+    let (from, into) = (tree.home.join("From"), tree.home.join("Into"));
+
+    fs::set_permissions(from.join("b.txt"), fs::Permissions::from_mode(0o644)).unwrap();
+    watcher
+        .client
+        .call("fileops.retry", json!({"job": job}))
+        .unwrap()
+        .unwrap();
+    let retried = watcher.until(JOBS, LONG_WAIT, |rows| {
+        row(rows, &job).is_some_and(|row| {
+            row["phase"] == "done" && row["problems"] == json!([]) && row["undo"].is_string()
+        })
+    });
+    assert_eq!(fs::read_to_string(into.join("b.txt")).unwrap(), "b");
+    let token = row(&retried, &job).unwrap()["undo"].clone();
+
+    let undoing = watcher
+        .client
+        .call("fileops.undo", json!({"undo": token, "window": "w1"}))
+        .unwrap()
+        .unwrap();
+    let undo = undoing["job"].as_str().unwrap().to_string();
+    watcher.until(JOBS, LONG_WAIT, |rows| {
+        phase_of(rows, &undo).as_deref() == Some("done")
+    });
+    assert!(!into.join("a.txt").exists());
+    assert!(!into.join("b.txt").exists());
+}
+
+#[test]
+fn a_retry_the_check_refuses_leaves_the_row_as_it_was() {
+    let tree = Tree::new("fileops-retry-refused");
+    let core = tree.core_with_modules("fileops", &[], &[]);
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    let job = copied_with_b_unreadable(&tree, &mut watcher);
+    fs::remove_dir_all(tree.home.join("Into")).unwrap();
+
+    let refused = watcher
+        .client
+        .call("fileops.retry", json!({"job": job}))
+        .unwrap()
+        .unwrap_err();
+
+    assert_eq!(refused.code, "not_found");
+    let dismissed = watcher
+        .client
+        .call("fileops.dismiss", json!({"job": job}))
+        .unwrap();
+    assert_eq!(dismissed.unwrap(), json!({}));
 }

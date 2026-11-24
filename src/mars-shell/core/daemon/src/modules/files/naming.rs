@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-const LONGEST_NAME_BYTES: usize = 255;
+use super::trash::LONGEST_NAME_BYTES;
+
 pub(crate) const NEW_FOLDER: &str = "New folder";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,14 +52,15 @@ pub(crate) fn extension(name: &str) -> &str {
 
 #[must_use]
 pub(super) fn name_check(folder: &Path, name: &str, original: Option<&str>) -> Value {
-    let found = folder.join(name).symlink_metadata().ok();
+    let path = folder.join(name);
+    let found = path.symlink_metadata().is_ok();
     let extension_change = original
         .map(|original| (extension(original), extension(name)))
         .filter(|(was, now)| !was.eq_ignore_ascii_case(now))
         .map(|(was, now)| json!({"was": was, "now": now}));
     json!({
-        "exists": problem(name).is_none() && found.is_some(),
-        "is_folder": found.is_some_and(|metadata| metadata.is_dir()),
+        "exists": problem(name).is_none() && found,
+        "is_folder": path.is_dir(),
         "problem": problem(name).map(NameProblem::as_str),
         "extension": extension_change,
     })

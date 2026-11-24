@@ -23,6 +23,7 @@ struct Copy<'work> {
     target: BorrowedFd<'work>,
     work: &'work Work,
     unsynced: Option<u64>,
+    size: u64,
 }
 
 pub(super) fn copy_data(
@@ -42,16 +43,18 @@ pub(super) fn copy_data(
         target,
         work,
         unsynced: path.syncs_as_it_goes.then_some(0),
+        size,
     };
     let allocated = u64::try_from(stat.st_blocks).unwrap_or_default() * BLOCK_BYTES;
     if path.keeps_holes && allocated < size {
-        return copy.sparse(size);
+        return copy.sparse();
     }
     copy.range(0, None)
 }
 
 impl Copy<'_> {
-    fn sparse(&mut self, size: u64) -> Result<(), ItemError> {
+    fn sparse(&mut self) -> Result<(), ItemError> {
+        let size = self.size;
         let mut offset = 0;
         while offset < size {
             let data = match rustix::fs::seek(self.source, SeekFrom::Data(offset)) {
@@ -87,6 +90,7 @@ impl Copy<'_> {
                 Some(&mut write_at),
                 step,
             ) {
+                Ok(0) if self.reached_the_end(at) => return Ok(()),
                 Ok(0) | Err(Errno::XDEV | Errno::INVAL | Errno::NOSYS | Errno::OPNOTSUPP) => {
                     return self.read_write(at, end);
                 }
@@ -97,6 +101,10 @@ impl Copy<'_> {
                 Err(error) => return Err(error.into()),
             }
         }
+    }
+
+    fn reached_the_end(&self, at: u64) -> bool {
+        at > 0 && at >= self.size
     }
 
     fn read_write(&mut self, start: u64, end: Option<u64>) -> Result<(), ItemError> {

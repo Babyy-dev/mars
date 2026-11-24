@@ -1,4 +1,6 @@
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -6,12 +8,14 @@ use serde_json::{Value, json};
 use super::bookmarks;
 use super::moving::{self, MoveError};
 use super::naming;
-use super::trash::{self, RestoreError, Trashed};
+use super::trash::{self, RestoreError, Trashed, Untrashable};
 use crate::args;
 use crate::mailbox::CmdError;
+use crate::util::wire_path::{path_from_text, wire_path};
 use crate::util::xdg;
 
 const MOST_FOLDER_SUGGESTIONS: usize = 6;
+const MOST_FREE_NAME_TRIES: usize = 100;
 
 fn failed(doing: &str, path: &Path, error: &dyn std::fmt::Display) -> CmdError {
     CmdError::new(
@@ -21,7 +25,7 @@ fn failed(doing: &str, path: &Path, error: &dyn std::fmt::Display) -> CmdError {
 }
 
 pub(crate) fn absolute(args: &Value, key: &str) -> Result<PathBuf, CmdError> {
-    let path = PathBuf::from(args::text(args, key)?);
+    let path = path_from_text(args::text(args, key)?);
     if path.is_absolute() {
         Ok(path)
     } else {
@@ -57,7 +61,7 @@ fn absolute_list(args: &Value, key: &str) -> Result<Vec<PathBuf>, CmdError> {
             paths
                 .iter()
                 .filter_map(Value::as_str)
-                .map(PathBuf::from)
+                .map(path_from_text)
                 .collect()
         })
         .unwrap_or_default();
@@ -74,40 +78,114 @@ pub(super) fn check_name(args: &Value) -> Result<Value, CmdError> {
     Ok(naming::name_check(&folder, name, original))
 }
 
-fn expanded(text: &str) -> Option<PathBuf> {
+enum Lookup {
+    Found(PathBuf),
+    Missing,
+    Ambiguous,
+}
+
+enum OnDisk {
+    Path(PathBuf),
+    Ambiguous { folder: PathBuf, rest: PathBuf },
+}
+
+fn typed_from(under: Option<PathBuf>, text: &str) -> Option<(PathBuf, PathBuf)> {
+    if let Some(under) = under {
+        return Some((under, PathBuf::from(text)));
+    }
     match text.strip_prefix('~') {
-        Some(rest) => Some(xdg::home().join(rest.trim_start_matches('/'))),
-        None => text.starts_with('/').then(|| PathBuf::from(text)),
+        Some(rest) => Some((xdg::home(), PathBuf::from(rest.trim_start_matches('/')))),
+        None if text.starts_with('/') => Some((PathBuf::new(), PathBuf::from(text))),
+        None => None,
+    }
+}
+
+fn as_on_disk(start: PathBuf, typed: &Path) -> OnDisk {
+    let mut found = start;
+    let mut parts = typed.components();
+    while let Some(part) = parts.next() {
+        match entry_named(&found, part.as_os_str()) {
+            Lookup::Found(path) => found = path,
+            Lookup::Missing => found.push(part),
+            Lookup::Ambiguous => {
+                let rest = Path::new(part.as_os_str()).join(parts.as_path());
+                return OnDisk::Ambiguous {
+                    folder: found,
+                    rest,
+                };
+            }
+        }
+    }
+    OnDisk::Path(found)
+}
+
+fn entry_named(folder: &Path, part: &OsStr) -> Lookup {
+    let literal = folder.join(part);
+    match part.to_str() {
+        Some(shown) if shown.contains(char::REPLACEMENT_CHARACTER) => {
+            only_entry(folder, |name| name == shown)
+        }
+        _ if literal.symlink_metadata().is_ok() => Lookup::Found(literal),
+        _ => Lookup::Missing,
+    }
+}
+
+fn only_entry(folder: &Path, shown: impl Fn(&str) -> bool) -> Lookup {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Lookup::Missing;
+    };
+    let mut matching = entries
+        .flatten()
+        .filter(|entry| shown(&entry.file_name().to_string_lossy()));
+    match (matching.next(), matching.next()) {
+        (Some(only), None) => Lookup::Found(only.path()),
+        (None, _) => Lookup::Missing,
+        (Some(_), Some(_)) => Lookup::Ambiguous,
     }
 }
 
 pub(super) fn resolve(args: &Value) -> Result<Value, CmdError> {
     let text = args::text(args, "text")?;
-    let Some(asked) = expanded(text) else {
+    let under = match args::optional_text(args, "under")? {
+        Some(_) => Some(absolute(args, "under")?),
+        None => None,
+    };
+    let Some((start, typed)) = typed_from(under, text) else {
         return Ok(json!({"folder": null, "rest": text, "target": null, "folders": []}));
     };
-    let mut folder = if text.ends_with('/') {
-        asked.clone()
+    let (folder, rest, target) = match as_on_disk(start, &typed) {
+        OnDisk::Path(asked) => {
+            let folder = deepest_folder(&asked, text.is_empty() || text.ends_with('/'));
+            let rest = asked
+                .strip_prefix(&folder)
+                .map(|rest| rest.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let target = exact_match(&folder, &rest, &asked);
+            (folder, rest, target)
+        }
+        OnDisk::Ambiguous { folder, rest } => (folder, rest.to_string_lossy().into_owned(), None),
+    };
+    let mut folders = folders_starting_with(&folder, &rest);
+    folders.truncate(MOST_FOLDER_SUGGESTIONS);
+    Ok(json!({
+        "folder": wire_path(&folder),
+        "rest": rest,
+        "target": target.as_deref().map(wire_path),
+        "folders": folders,
+    }))
+}
+
+fn deepest_folder(asked: &Path, is_folder: bool) -> PathBuf {
+    let mut folder = if is_folder {
+        asked.to_path_buf()
     } else {
-        asked.parent().unwrap_or(&asked).to_path_buf()
+        asked.parent().unwrap_or(asked).to_path_buf()
     };
     while !folder.is_dir() {
         let Some(parent) = folder.parent() else { break };
         folder = parent.to_path_buf();
     }
-    let rest = asked
-        .strip_prefix(&folder)
-        .map(|rest| rest.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let target = exact_match(&folder, &rest, &asked);
-    let mut folders = folders_starting_with(&folder, &rest);
-    folders.truncate(MOST_FOLDER_SUGGESTIONS);
-    Ok(json!({
-        "folder": folder.to_string_lossy(),
-        "rest": rest,
-        "target": target.map(|target| target.to_string_lossy().into_owned()),
-        "folders": folders,
-    }))
+    folder
 }
 
 fn exact_match(folder: &Path, rest: &str, asked: &Path) -> Option<PathBuf> {
@@ -117,11 +195,11 @@ fn exact_match(folder: &Path, rest: &str, asked: &Path) -> Option<PathBuf> {
     if rest.is_empty() || rest.contains('/') {
         return None;
     }
-    fs::read_dir(folder)
-        .ok()?
-        .flatten()
-        .find(|found| found.file_name().to_string_lossy().to_lowercase() == rest.to_lowercase())
-        .map(|found| found.path())
+    let rest = rest.to_lowercase();
+    let Lookup::Found(only) = only_entry(folder, |name| name.to_lowercase() == rest) else {
+        return None;
+    };
+    Some(only)
 }
 
 fn folders_starting_with(folder: &Path, rest: &str) -> Vec<Value> {
@@ -132,19 +210,24 @@ fn folders_starting_with(folder: &Path, rest: &str) -> Vec<Value> {
     let Ok(found) = fs::read_dir(folder) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = found
+    let mut named: Vec<(String, PathBuf)> = found
         .flatten()
         .filter(|found| found.path().is_dir())
-        .filter_map(|found| found.file_name().into_string().ok())
-        .filter(|name| {
+        .map(|found| {
+            (
+                found.file_name().to_string_lossy().into_owned(),
+                found.path(),
+            )
+        })
+        .filter(|(name, _)| {
             name.to_lowercase().starts_with(&start)
                 && (!name.starts_with('.') || rest.starts_with('.'))
         })
         .collect();
-    names.sort_by(|a, b| naming::natural_order(a, b));
-    names
+    named.sort_by(|(a, _), (b, _)| naming::natural_order(a, b));
+    named
         .into_iter()
-        .map(|name| json!({"path": folder.join(&name).to_string_lossy(), "name": name}))
+        .map(|(name, path)| json!({"path": wire_path(&path), "name": name}))
         .collect()
 }
 
@@ -153,7 +236,7 @@ pub(super) fn mkdir(args: &Value) -> Result<Value, CmdError> {
     let made = naming::made_new_folder(&folder)
         .map_err(|error| failed("make a folder in", &folder, &error))?;
     Ok(
-        json!({"path": made.to_string_lossy(), "name": made.file_name().map(|name| name.to_string_lossy())}),
+        json!({"path": wire_path(&made), "name": made.file_name().map(|name| name.to_string_lossy())}),
     )
 }
 
@@ -164,15 +247,75 @@ pub(super) fn rename(args: &Value) -> Result<Value, CmdError> {
         return Err(CmdError::bad_request(format!("name: {}", problem.as_str())));
     }
     let renamed = path.with_file_name(name);
-    match moving::moved_without_replacing(&path, &renamed) {
-        Ok(()) => Ok(json!({"path": renamed.to_string_lossy()})),
-        Err(MoveError::Taken) => Err(CmdError::new("exists", format!("{name} is already here"))),
-        Err(MoveError::NoReplaceUnsupported) => Err(CmdError::new(
+    match renamed_in_place(&path, &renamed) {
+        Ok(()) => Ok(json!({"path": wire_path(&renamed)})),
+        Err(RenameError::Move(MoveError::Taken)) => {
+            Err(CmdError::new("exists", format!("{name} is already here")))
+        }
+        Err(RenameError::Move(MoveError::NoReplaceUnsupported)) => Err(CmdError::new(
             "failed",
             "This place can't rename without risking another file".into(),
         )),
-        Err(MoveError::Failed(error)) => Err(failed("rename", &path, &error)),
+        Err(error) => Err(failed("rename", &path, &error)),
     }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum RenameError {
+    #[error(transparent)]
+    Move(#[from] MoveError),
+    #[error("it was left hidden as {}", .0.display())]
+    LeftHidden(PathBuf),
+}
+
+fn renamed_in_place(path: &Path, renamed: &Path) -> Result<(), RenameError> {
+    if path == renamed {
+        return Ok(path
+            .symlink_metadata()
+            .map(drop)
+            .map_err(MoveError::Failed)?);
+    }
+    match moving::moved_without_replacing(path, renamed) {
+        Err(MoveError::Taken) if is_the_same_entry(path, renamed) => {
+            renamed_through_a_free_name(path, renamed)
+        }
+        moved => Ok(moved?),
+    }
+}
+
+#[must_use]
+fn is_the_same_entry(path: &Path, other: &Path) -> bool {
+    match (path.symlink_metadata(), other.symlink_metadata()) {
+        (Ok(one), Ok(two)) => one.dev() == two.dev() && one.ino() == two.ino(),
+        _ => false,
+    }
+}
+
+fn renamed_through_a_free_name(path: &Path, renamed: &Path) -> Result<(), RenameError> {
+    let free = moved_to_a_free_name(path)?;
+    match moving::moved_without_replacing(&free, renamed) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            put_back(&free, path)?;
+            Err(error.into())
+        }
+    }
+}
+
+pub(super) fn put_back(hidden: &Path, path: &Path) -> Result<(), RenameError> {
+    moving::moved_without_replacing(hidden, path)
+        .map_err(|_| RenameError::LeftHidden(hidden.to_path_buf()))
+}
+
+fn moved_to_a_free_name(path: &Path) -> Result<PathBuf, MoveError> {
+    for attempt in 0..MOST_FREE_NAME_TRIES {
+        let free = path.with_file_name(format!(".mars-rename-{attempt}"));
+        match moving::moved_without_replacing(path, &free) {
+            Err(MoveError::Taken) => {}
+            moved => return moved.map(|()| free),
+        }
+    }
+    Err(MoveError::Taken)
 }
 
 pub(super) fn delete(args: &Value) -> Result<Value, CmdError> {
@@ -206,43 +349,52 @@ pub(super) fn unpin(args: &Value) -> Result<Value, CmdError> {
 pub(super) struct TrashFailure {
     pub error: CmdError,
     pub moved: Vec<Trashed>,
+    pub refused: Vec<usize>,
 }
 
 pub(super) fn trash(paths: &[PathBuf]) -> Result<Vec<Trashed>, TrashFailure> {
-    let mounts = trash::mount_table();
+    let table = trash::MountTable::read();
     let mut planned = Vec::new();
-    for path in paths {
-        let place = match trash::usable_place(path, &mounts) {
-            Ok(place) => place,
-            Err(why) => {
-                let name = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy())
-                    .unwrap_or_default();
-                return Err(TrashFailure {
-                    error: CmdError::new(
-                        "no_trash",
-                        format!("{name} can't go to the Trash: {why}"),
-                    ),
-                    moved: Vec::new(),
-                });
-            }
-        };
-        planned.push((path, place));
+    let mut refusals = Vec::new();
+    for (at, path) in paths.iter().enumerate() {
+        match trash::usable_place(path, &table) {
+            Ok(usable) => planned.push((path, usable)),
+            Err(why) => refusals.push((at, path, why)),
+        }
+    }
+    if !refusals.is_empty() {
+        return Err(refused_trash(&refusals));
     }
     let mut moved = Vec::new();
-    for (path, place) in planned {
-        match trash::trashed(path, &place) {
+    for (path, usable) in planned {
+        match trash::trashed(path, &usable) {
             Ok(trashed) => moved.push(trashed),
             Err(error) => {
                 return Err(TrashFailure {
                     error: failed("move to the Trash", path, &error),
                     moved,
+                    refused: Vec::new(),
                 });
             }
         }
     }
     Ok(moved)
+}
+
+fn refused_trash(refusals: &[(usize, &PathBuf, Untrashable)]) -> TrashFailure {
+    let (_, path, why) = refusals
+        .iter()
+        .find(|(_, _, why)| why.code() != trash::NO_TRASH_HERE)
+        .unwrap_or(&refusals[0]);
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy())
+        .unwrap_or_default();
+    TrashFailure {
+        error: CmdError::new(why.code(), format!("{name} can't go to the Trash: {why}")),
+        moved: Vec::new(),
+        refused: refusals.iter().map(|(at, _, _)| *at).collect(),
+    }
 }
 
 pub(super) struct Untrashed {

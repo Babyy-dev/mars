@@ -105,7 +105,11 @@ impl MimeDb {
             }
             None => {
                 self.patterns.push(Pattern {
-                    glob: glob.to_string(),
+                    glob: if case_sensitive {
+                        glob.to_string()
+                    } else {
+                        glob.to_lowercase()
+                    },
                     case_sensitive,
                     mime: mime.to_string(),
                     weight,
@@ -167,11 +171,8 @@ impl MimeDb {
             .patterns
             .iter()
             .filter(|pattern| {
-                if pattern.case_sensitive {
-                    glob_matches(&pattern.glob, name)
-                } else {
-                    glob_matches(&pattern.glob.to_lowercase(), &lower)
-                }
+                let against = if pattern.case_sensitive { name } else { &lower };
+                glob_matches(&pattern.glob, against)
             })
             .map(|pattern| (pattern.mime.as_str(), pattern.weight))
             .reduce(|known, candidate| {

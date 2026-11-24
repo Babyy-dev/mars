@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,32 +14,35 @@ use super::archive::unlocked::Unlocked;
 use super::archive::{self, Archives};
 use super::commands;
 use super::details;
-use super::filter::{FilterName, RowFilter};
+use super::filter::FilterName;
 use super::folders::{FolderView, Folders, Publishing};
 use super::index::SessionBus;
 use super::listing;
 use super::memory::{self, Memory};
 use super::mime::MimeDb;
 use super::pages;
-use super::picks::{self, PickEnd, Picks};
+use super::picks::{self, PickEnd, Picks, Request};
 use super::places::{self, Mode};
 use super::recent::{self, DeviceFinds, Found};
 use super::search::Search;
+use super::special::SpecialDirsCache;
 use super::trash::Trashed;
 use super::{Done, answered};
+use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
+use crate::modules::fileops::mounts::FILE_SYSTEM_LIMIT;
 use crate::options::Profile;
 use crate::util::arrivals::ArrivalBoard;
 use crate::util::file_chooser::PickArgs;
 use crate::util::jobs::{StopFlag, StopOnDrop};
+use crate::util::wire_path::{path_from_text, wire_path, wire_paths};
 use crate::util::{random_hex, sleep_until, xdg};
 
 const NO_UI_FOR: Duration = Duration::from_secs(10);
 const NO_UI_FOR_IN_TESTS: Duration = Duration::from_secs(1);
 const DROP_TABLES_AFTER: Duration = Duration::from_secs(30);
 const SCAN_LIMIT: Duration = Duration::from_secs(3);
-const FILE_SYSTEM_LIMIT: Duration = Duration::from_secs(2);
 const UNDO_LASTS: Duration = Duration::from_mins(10);
 
 struct Recents {
@@ -53,6 +58,12 @@ struct Undo {
     until: Instant,
 }
 
+#[derive(Default)]
+struct MemoryWrites {
+    writing: bool,
+    again: bool,
+}
+
 pub(super) struct Serving {
     ctx: Ctx,
     folders: Folders,
@@ -63,11 +74,14 @@ pub(super) struct Serving {
     jobs: JoinSet<Done>,
     mime: Option<Arc<MimeDb>>,
     memory: Option<Memory>,
+    memory_writes: MemoryWrites,
+    renders: pages::Renders,
     drop_tables_at: Option<Instant>,
     undo: HashMap<String, Undo>,
     bus: Option<SessionBus>,
     arrivals: ArrivalBoard,
     arrivals_changed: watch::Receiver<()>,
+    special_dirs: SpecialDirsCache,
 }
 
 fn topic_args(topic: &str) -> Vec<String> {
@@ -91,7 +105,7 @@ impl Serving {
                     hub: ctx.hub.clone(),
                     owner: ctx.id,
                 },
-                archive::unpack::copies_root(&ctx.opts),
+                archive::unpack::CopyRoots::of(&ctx.opts),
                 unlocked,
             ),
             recents: HashMap::new(),
@@ -100,10 +114,13 @@ impl Serving {
             jobs: JoinSet::new(),
             mime: None,
             memory: None,
+            memory_writes: MemoryWrites::default(),
+            renders: pages::Renders::default(),
             drop_tables_at: None,
             undo: HashMap::new(),
             bus: None,
             arrivals_changed: arrivals.subscribe(),
+            special_dirs: SpecialDirsCache::default(),
             arrivals,
             ctx,
         }
@@ -118,22 +135,24 @@ impl Serving {
                 () = sleep_until(self.folders.flush_at()) => {
                     let mime = self.mime().await;
                     self.folders.flush(&mut self.jobs, &mime);
-                    for archive in self.folders.take_touched_archives() {
-                        self.archives.reread(&archive, &mut self.jobs);
+                    for (archive, happened) in self.folders.take_touched_archives() {
+                        self.archives.reread(&archive, happened, &mut self.jobs);
                     }
+                    self.forget_stale_copies();
                 }
-                Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => {
-                    if let Ok(done) = done {
-                        self.finished(done).await;
-                    }
-                }
-                Ok(()) = self.arrivals_changed.changed() => self.publish_all_folders(),
+                Some(done) = self.jobs.join_next(), if !self.jobs.is_empty() => match done {
+                    Ok(done) => self.finished(done).await,
+                    Err(lost) if !lost.is_cancelled() => log::warn!("files: a job failed: {lost}"),
+                    Err(_) => {}
+                },
+                Ok(()) = self.arrivals_changed.changed() => self.publish_arrivals(),
                 () = self.picks.ui_changed() => self.picks.note_ui(),
                 () = sleep_until(give_up_at) => self.picks.give_up(),
                 () = sleep_until(self.drop_tables_at) => {
                     self.mime = None;
                     self.memory = None;
                     self.bus = None;
+                    self.special_dirs = SpecialDirsCache::default();
                     self.drop_tables_at = None;
                 }
             }
@@ -145,7 +164,8 @@ impl Serving {
         !(self.folders.is_empty()
             && self.recents.is_empty()
             && self.searches.is_empty()
-            && self.picks.is_empty())
+            && self.picks.is_empty()
+            && !self.memory_writes.writing)
     }
 
     fn settle_idle(&mut self) {
@@ -181,51 +201,68 @@ impl Serving {
         self.memory.get_or_insert_with(Memory::default)
     }
 
-    async fn save_memory(&self) {
+    fn save_memory(&mut self) {
+        if self.memory_writes.writing {
+            self.memory_writes.again = true;
+            return;
+        }
         let Some(memory) = &self.memory else {
             return;
         };
         let memory = memory.clone();
-        let written = tokio::task::spawn_blocking(move || memory.write(&memory::file())).await;
-        if let Ok(Err(error)) = written {
+        self.memory_writes.writing = true;
+        self.jobs.spawn(async move {
+            let writing = tokio::task::spawn_blocking(move || memory.write(&memory::file()));
+            Done::MemorySaved(
+                writing
+                    .await
+                    .unwrap_or_else(|lost| Err(io::Error::other(lost))),
+            )
+        });
+    }
+
+    fn memory_saved(&mut self, written: io::Result<()>) {
+        if let Err(error) = written {
             log::warn!(
                 "files: couldn't write {}: {error}",
                 memory::file().display()
             );
         }
-    }
-
-    fn row_filter(&self, name: &FilterName) -> RowFilter {
-        match name {
-            FilterName::All => RowFilter::All,
-            FilterName::Folders => RowFilter::Folders,
-            FilterName::Pick { pick, index } => self
-                .picks
-                .filter(pick, *index)
-                .map_or(RowFilter::All, RowFilter::Pick),
+        self.memory_writes.writing = false;
+        if std::mem::take(&mut self.memory_writes.again) {
+            self.save_memory();
         }
     }
 
-    fn publish_folder(&self, path: &Path) {
-        self.publishing(|with| self.folders.publish_folder(path, with));
+    fn publish_folder(&mut self, path: &Path) {
+        self.publishing(|folders, with| folders.publish_folder(path, with));
     }
 
-    fn publish_all_folders(&self) {
-        self.publishing(|with| self.folders.publish_all(with));
+    fn publish_arrivals(&mut self) {
+        self.publishing(Folders::publish_arrivals);
     }
 
-    fn publishing(&self, publish: impl FnOnce(&Publishing)) {
+    fn publish_places(&mut self) {
+        self.publishing(|folders, with| folders.publish_places(with));
+    }
+
+    fn publishing(&mut self, publish: impl FnOnce(&mut Folders, &Publishing)) {
         let (Some(mime), Some(memory)) = (&self.mime, &self.memory) else {
             return;
         };
-        let filter = |name: &FilterName| self.row_filter(name);
-        publish(&Publishing {
-            ctx: &self.ctx,
-            mime,
-            memory,
-            filter: &filter,
-            arrivals: &self.arrivals,
-        });
+        let picks = &self.picks;
+        let filter = |name: &FilterName| picks.row_filter(name);
+        publish(
+            &mut self.folders,
+            &Publishing {
+                ctx: &self.ctx,
+                mime,
+                memory,
+                filter: &filter,
+                arrivals: &self.arrivals,
+                special: self.special_dirs.current(),
+            },
+        );
     }
 
     async fn finished(&mut self, done: Done) {
@@ -277,6 +314,13 @@ impl Serving {
             }
             Done::Trashed { reply, result } => self.trashed(reply, result),
             Done::Untrashed { reply, done } => self.untrashed(reply, done),
+            Done::PickStarted { .. } | Done::PickChecked { .. } => self.pick_finished(done).await,
+            Done::Paged {
+                client,
+                asked,
+                result,
+            } => self.renders.finished(client, asked, result),
+            Done::MemorySaved(written) => self.memory_saved(written),
             Done::Finished => {}
         }
     }
@@ -304,6 +348,7 @@ impl Serving {
                 {
                     return;
                 }
+                self.forget_stale_copies();
                 archive
             }
             _ => return,
@@ -325,14 +370,20 @@ impl Serving {
         let dropped = self
             .archives
             .keep_only(|folder| self.folders.is_open(folder));
-        if dropped.is_empty() {
+        if !dropped.is_empty() {
+            self.folders.watch_archives(&self.archives.archives());
+        }
+        self.forget_stale_copies();
+    }
+
+    fn forget_stale_copies(&mut self) {
+        let stale = self.archives.take_stale_copies();
+        if stale.is_empty() {
             return;
         }
-        self.folders.watch_archives(&self.archives.archives());
-        let copies = self.archives.copies().to_path_buf();
         self.jobs.spawn_blocking(move || {
-            for archive in &dropped {
-                archive::unpack::forget_copies(&copies, archive);
+            for folder in &stale {
+                archive::unpack::remove_folder(folder);
             }
             Done::Finished
         });
@@ -354,7 +405,8 @@ impl Serving {
         let mime = self.mime().await;
         let asked = archive::unpack::Unpacking {
             password: self.archives.password_for(&path),
-            copies: self.archives.copies().to_path_buf(),
+            copies: self.archives.copies(),
+            declared_size: self.archives.declared_size(&path),
             path: path.clone(),
             most,
         };
@@ -367,16 +419,20 @@ impl Serving {
         });
     }
 
-    fn unpack_finished(&mut self, path: PathBuf, reply: Reply, result: Result<Value, CmdError>) {
+    fn unpack_finished(
+        &mut self,
+        path: PathBuf,
+        reply: Reply,
+        result: Result<archive::unpack::Copied, CmdError>,
+    ) {
         match result {
             Err(error) if error.code == "encrypted" => {
                 self.archives.wait_for_password(path, reply);
             }
-            result => {
-                if result.is_ok() {
-                    self.archives.unpacked(&path);
-                }
-                reply.send(result);
+            Err(error) => reply.err(error),
+            Ok(copied) => {
+                reply.ok(json!({"path": wire_path(&copied.path)}));
+                self.archives.unpacked(&path, copied);
             }
         }
     }
@@ -411,7 +467,7 @@ impl Serving {
         let Some(recents) = self.recents.get(topic) else {
             return;
         };
-        let filter = self.row_filter(&recents.filter);
+        let filter = self.picks.row_filter(&recents.filter);
         let rows = recent::rows(
             &recents.local,
             &recents.devices,
@@ -435,8 +491,8 @@ impl Serving {
             "files.view" | "files.order" | "files.hidden" => self.remember_choice(cmd).await,
             "files.check_name" => self.answer_blocking(cmd, commands::check_name),
             "files.resolve" => self.answer_blocking(cmd, commands::resolve),
-            "files.details" => self.answer_details(cmd).await,
-            "files.peek" => self.answer_peek(cmd).await,
+            "files.details" => self.answer_about(cmd, details::details).await,
+            "files.peek" => self.answer_about(cmd, details::peek).await,
             "files.page" => self.answer_page(cmd).await,
             "files.unpack" => self.answer_unpack(cmd).await,
             "files.mkdir" | "files.rename" | "files.delete" | "files.pin" | "files.unpin"
@@ -453,25 +509,16 @@ impl Serving {
             .spawn_blocking(move || answered(reply, answer(&args)));
     }
 
-    async fn answer_details(&mut self, cmd: Cmd) {
+    async fn answer_about<E: Display + 'static>(
+        &mut self,
+        cmd: Cmd,
+        about: fn(&Path, &MimeDb) -> Result<Value, E>,
+    ) {
         let mime = self.mime().await;
         let Cmd { args, reply, .. } = cmd;
         self.jobs.spawn_blocking(move || {
             let answer = commands::absolute(&args, "path").and_then(|path| {
-                details::details(&path, &mime)
-                    .map_err(|error| CmdError::new("failed", error.to_string()))
-            });
-            answered(reply, answer)
-        });
-    }
-
-    async fn answer_peek(&mut self, cmd: Cmd) {
-        let mime = self.mime().await;
-        let Cmd { args, reply, .. } = cmd;
-        self.jobs.spawn_blocking(move || {
-            let answer = commands::absolute(&args, "path").and_then(|path| {
-                details::peek(&path, &mime)
-                    .map_err(|error| CmdError::new("failed", error.to_string()))
+                about(&path, &mime).map_err(|error| CmdError::new("failed", error.to_string()))
             });
             answered(reply, answer)
         });
@@ -479,14 +526,20 @@ impl Serving {
 
     async fn answer_page(&mut self, cmd: Cmd) {
         let mime = self.mime().await;
-        let Cmd { args, reply, .. } = cmd;
-        self.jobs.spawn(async move {
-            let answer = match commands::absolute(&args, "path") {
-                Ok(path) => pages::first_page(&path, &mime).await,
-                Err(error) => Err(error),
-            };
-            answered(reply, answer)
-        });
+        let Cmd {
+            args, reply, from, ..
+        } = cmd;
+        match commands::absolute(&args, "path") {
+            Ok(pdf) => {
+                let ask = pages::PageAsk {
+                    client: from.client,
+                    pdf,
+                    reply,
+                };
+                self.renders.start(ask, mime, &mut self.jobs);
+            }
+            Err(error) => reply.err(error),
+        }
     }
 
     fn act(&mut self, cmd: Cmd) {
@@ -500,7 +553,11 @@ impl Serving {
             "pin" => commands::pin,
             "unpin" => commands::unpin,
             "trash" => return self.start_trash(cmd),
-            _ => return self.untrash(cmd),
+            "untrash" => return self.untrash(cmd),
+            _ => {
+                let unknown = CmdError::unknown(format!("no command {}", cmd.verb));
+                return cmd.reply.err(unknown);
+            }
         };
         self.answer_blocking(cmd, answer);
     }
@@ -536,7 +593,11 @@ impl Serving {
             }
             Err(failure) => {
                 let token = self.kept_undo(failure.moved);
-                reply.err(failure.error.with_detail(json!({"undo": token})));
+                reply.err(
+                    failure
+                        .error
+                        .with_detail(json!({"undo": token, "refused": failure.refused})),
+                );
             }
         }
     }
@@ -562,9 +623,12 @@ impl Serving {
     fn untrashed(&mut self, reply: Reply, done: commands::Untrashed) {
         let token = self.kept_undo(done.left);
         match done.problem {
-            None => reply.ok(json!({"paths": done.restored})),
+            None => reply.ok(json!({"paths": wire_paths(&done.restored)})),
             Some(problem) => {
-                reply.err(problem.with_detail(json!({"paths": done.restored, "undo": token})));
+                reply.err(
+                    problem
+                        .with_detail(json!({"paths": wire_paths(&done.restored), "undo": token})),
+                );
             }
         }
     }
@@ -602,8 +666,8 @@ impl Serving {
         if let Err(why) = chosen {
             return cmd.reply.err(CmdError::bad_request(why.into()));
         }
-        self.save_memory().await;
-        self.publish_all_folders();
+        self.save_memory();
+        self.publish_places();
         cmd.reply.ok(json!({}));
     }
 
@@ -621,27 +685,29 @@ impl Serving {
             ("files.places", [mode]) => mode
                 .parse::<Mode>()
                 .map(|mode| self.folders.open_sidebar(&topic, mode, &mut self.jobs)),
-            ("files.place", [path]) if path.starts_with('/') => {
+            ("files.place", [path]) if path_from_text(path).is_absolute() => {
                 self.folders
-                    .open_place(&topic, PathBuf::from(path), &mut self.jobs, &mime);
+                    .open_place(&topic, path_from_text(path), &mut self.jobs, &mime);
                 Ok(())
             }
-            ("files.folder", [order, hidden, filter, path]) if path.starts_with('/') => {
+            ("files.folder", [order, hidden, filter, path])
+                if path_from_text(path).is_absolute() =>
+            {
                 folder_view(order, hidden, filter, path)
                     .map(|view| self.folders.open_view(&topic, view, &mut self.jobs, &mime))
             }
             ("files.recent", [filter]) => filter
                 .parse()
                 .map(|filter| self.open_recents(&topic, filter, &mime)),
-            ("files.search", [filter, path, query]) if path.starts_with('/') => {
+            ("files.search", [filter, path, query]) if path_from_text(path).is_absolute() => {
                 let hidden_shown = self.memory.as_ref().is_some_and(Memory::hidden_shown);
                 filter.parse().map(|filter: FilterName| {
                     let search = Search {
                         topic: topic.clone(),
-                        root: PathBuf::from(path),
+                        root: path_from_text(path),
                         query: query.trim().to_string(),
                         hidden_shown,
-                        filter: self.row_filter(&filter),
+                        filter: self.picks.row_filter(&filter),
                         mime: Arc::clone(&mime),
                         hub: self.ctx.hub.clone(),
                         bus: self.bus.get_or_insert_with(SessionBus::default).clone(),
@@ -653,7 +719,7 @@ impl Serving {
         };
         let shows_a_folder = family == "files.folder" || family == "files.place";
         if let (Ok(()), true, Some(path)) = (&opened, shows_a_folder, parts.last()) {
-            self.publish_folder(Path::new(path));
+            self.publish_folder(&path_from_text(path));
         }
         if opened.is_err() {
             log::info!("files: {topic} names nothing to show");
@@ -726,21 +792,54 @@ impl Serving {
 
     async fn start_pick(&mut self, cmd: Cmd) {
         let Cmd { args, reply, .. } = cmd;
-        let mut args: PickArgs = match serde_json::from_value(args) {
+        let args: PickArgs = match serde_json::from_value(args) {
             Ok(args) => args,
             Err(error) => return reply.err(CmdError::bad_request(format!("files.pick: {error}"))),
         };
-        args.app = picks::named(args.app, &self.ctx.hub).await;
-        let request = match picks::request(args) {
-            Ok(request) => request,
+        self.mime().await;
+        let memory = self.memory().await.clone();
+        let ticket = self.picks.starting(args.pick.clone());
+        let hub = self.ctx.hub.clone();
+        self.jobs.spawn(async move {
+            Done::PickStarted {
+                ticket,
+                started: prepared_pick(args, &memory, &hub).await,
+                reply,
+            }
+        });
+    }
+
+    async fn pick_finished(&mut self, done: Done) {
+        match done {
+            Done::PickStarted {
+                ticket,
+                reply,
+                started,
+            } => self.pick_started(ticket, reply, started).await,
+            Done::PickChecked {
+                end,
+                filter,
+                paths,
+                reply,
+            } => self.pick_checked(&end, filter, paths, reply).await,
+            _ => {}
+        }
+    }
+
+    async fn pick_started(
+        &mut self,
+        ticket: u64,
+        reply: Reply,
+        started: Result<(Request, PathBuf), CmdError>,
+    ) {
+        if !self.picks.started(ticket) {
+            return reply.err(CmdError::canceled("the app closed its request".into()));
+        }
+        let (request, folder) = match started {
+            Ok(started) => started,
             Err(error) => return reply.err(error),
         };
         self.mime().await;
-        let candidates = request.start_folders(self.memory().await);
-        let folder = within_limit(move || candidates.into_iter().find(|folder| folder.is_dir()))
-            .await
-            .flatten()
-            .unwrap_or_else(xdg::home);
         self.memory().await;
         let memory = self.memory.get_or_insert_with(Memory::default);
         self.picks.add(request, memory, &folder, reply);
@@ -768,15 +867,32 @@ impl Serving {
             Err(error) => return reply.err(error),
         };
         let filter = asked.filter;
-        let paths = within_limit(move || asked.paths(&mime))
-            .await
-            .unwrap_or_else(|| {
-                Err(CmdError::new(
-                    "timeout",
-                    "the chosen place didn't answer in time".into(),
-                ))
-            });
-        let ending = match paths.and_then(|paths| self.picks.answer(&end, filter, paths)) {
+        self.jobs.spawn(async move {
+            let paths = within_limit(move || asked.paths(&mime))
+                .await
+                .unwrap_or_else(|| {
+                    Err(CmdError::new(
+                        "timeout",
+                        "the chosen place didn't answer in time".into(),
+                    ))
+                });
+            Done::PickChecked {
+                end,
+                filter,
+                paths,
+                reply,
+            }
+        });
+    }
+
+    async fn pick_checked(
+        &mut self,
+        end: &PickEnd,
+        filter: Option<usize>,
+        paths: Result<Vec<PathBuf>, CmdError>,
+        reply: Reply,
+    ) {
+        let ending = match paths.and_then(|paths| self.picks.answer(end, filter, paths)) {
             Ok(ending) => ending,
             Err(error) => return reply.err(error),
         };
@@ -787,7 +903,7 @@ impl Serving {
         }
         let recent = memory.recent_folders();
         self.folders.set_recent_folders(recent, &mut self.jobs);
-        self.save_memory().await;
+        self.save_memory();
         reply.ok(json!({}));
     }
 
@@ -805,7 +921,7 @@ impl Serving {
                 .and_then(|app| app.folder.clone());
         }
         memory.remember_app(&ending.memory_key, remembered);
-        self.save_memory().await;
+        self.save_memory();
         reply.ok(json!({}));
     }
 }
@@ -825,8 +941,23 @@ fn folder_view(order: &str, hidden: &str, filter: &str, path: &str) -> Result<Fo
         order: order.parse()?,
         hidden_shown,
         filter: filter.parse()?,
-        path: PathBuf::from(path),
+        path: path_from_text(path),
     })
+}
+
+async fn prepared_pick(
+    mut args: PickArgs,
+    memory: &Memory,
+    hub: &Hub,
+) -> Result<(Request, PathBuf), CmdError> {
+    args.app = picks::named(args.app, hub).await;
+    let request = picks::request(args)?;
+    let candidates = request.start_folders(memory);
+    let folder = within_limit(move || candidates.into_iter().find(|folder| folder.is_dir()))
+        .await
+        .flatten()
+        .unwrap_or_else(xdg::home);
+    Ok((request, folder))
 }
 
 async fn within_limit<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {

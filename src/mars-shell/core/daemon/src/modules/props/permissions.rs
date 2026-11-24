@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{Gid, Mode, OFlags, Stat};
 use rustix::io::Errno;
 
+use super::access::ItemKind;
 use super::ownership::Ownership;
-use super::request::Request;
+use super::request::{Change, Request};
 use crate::mailbox::CmdError;
+use crate::util::fingerprint::Fingerprint;
 use crate::util::tree_walk::{FOLDER_FLAGS, is_link};
 
 const HANDLE_FLAGS: OFlags = OFlags::PATH.union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC);
@@ -78,6 +80,10 @@ impl Handle {
         rustix::fs::chmod(self.through_proc().as_str(), Mode::from_raw_mode(mode))
     }
 
+    pub(crate) fn print(&self) -> Result<Fingerprint, Errno> {
+        Fingerprint::of_open(&self.fd)
+    }
+
     pub(crate) fn put_back(&self, before: Before) -> Result<(), Errno> {
         let gid = Some(before.gid).filter(|gid| *gid != self.stat.st_gid);
         self.set(before.mode, gid)
@@ -114,6 +120,13 @@ pub(crate) fn roots(request: &Request, ownership: &Ownership) -> Result<Roots, C
         let handle = Handle::at_path(path).map_err(|errno| failed(path, errno))?;
         if is_link(&handle.stat) {
             roots.links += 1;
+        } else if matches!(request.change, Some(Change::Runnable(_)))
+            && ItemKind::of(handle.stat.st_mode) == ItemKind::Folder
+        {
+            return Err(CmdError::bad_request(format!(
+                "runnable: {} is a folder, which is opened through its execute bits",
+                path.display()
+            )));
         } else if ownership.owns(handle.stat.st_uid) {
             roots.handles.push(handle);
         } else {

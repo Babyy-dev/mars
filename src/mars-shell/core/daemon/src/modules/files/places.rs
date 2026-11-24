@@ -6,6 +6,7 @@ use std::str::FromStr;
 use serde_json::{Value, json};
 
 use super::bookmarks;
+use crate::util::wire_path::wire_path;
 use crate::util::xdg;
 
 const USER_DIRS_IN_ORDER: &[(&str, &str)] = &[
@@ -135,7 +136,7 @@ fn place(id: &str, name: &str, path: Option<&Path>, glyph: &str, removable: bool
     json!({
         "id": id,
         "name": name,
-        "path": path.map(Path::to_string_lossy),
+        "path": path.map(wire_path),
         "glyph": glyph,
         "removable": removable,
         "home": false,
@@ -143,7 +144,7 @@ fn place(id: &str, name: &str, path: Option<&Path>, glyph: &str, removable: bool
 }
 
 fn folder_place(path: &Path, name: &str, glyph: &str, removable: bool) -> Value {
-    place(&path.to_string_lossy(), name, Some(path), glyph, removable)
+    place(&wire_path(path), name, Some(path), glyph, removable)
 }
 
 #[must_use]

@@ -32,7 +32,7 @@ pub(super) fn read(info_file: &Path, root: &Root, zone: &TimeZone) -> Option<Tra
     file.take(LARGEST_INFO_BYTES + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    if u64::try_from(bytes.len()).ok()? > LARGEST_INFO_BYTES {
+    if bytes.len() as u64 > LARGEST_INFO_BYTES {
         return None;
     }
     parse(&String::from_utf8_lossy(&bytes), root, zone)
@@ -69,7 +69,7 @@ fn original(recorded: &[u8], root: &Root) -> Option<PathBuf> {
     let path = match root {
         Root::Home if recorded.is_absolute() => normalised(recorded)?,
         Root::Home => return None,
-        Root::Drive(top) => {
+        Root::Drive(top) | Root::Leftovers(top) => {
             normalised(&top.join(recorded)).filter(|path| path.starts_with(top) && path != top)?
         }
     };

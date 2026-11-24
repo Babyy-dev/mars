@@ -1,20 +1,23 @@
+use std::ffi::OsStr;
 use std::path::Path;
 
 use rustix::fs::{CWD, RenameFlags};
 use rustix::io::Errno;
 
 use super::super::files::moving::MoveError;
-use super::super::files::trash::{self, Mount, RestoreError};
+use super::super::files::trash::{self, MountTable, RestoreError, Untrashable};
 use super::super::props::permissions::{Before, Handle};
 use super::job::{Halt, ItemError, JobKind, Phase};
+use super::manifest::{Contents, Manifest};
 use super::mounts::MountKind;
 use super::progress::Totals;
-use super::removing::{self, name_text};
+use super::removing::{self, Keeper, name_text};
 use super::tree_copy::Copier;
 use super::tree_move;
-use super::undo::{Fingerprint, UndoPlan, Undoable};
-use super::walking::{Folder, Identity};
+use super::undo::{Removal, UndoPlan, Undoable};
+use super::walking::Folder;
 use super::work::Work;
+use crate::util::fingerprint::Fingerprint;
 
 pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
     work.enter(Phase::Running);
@@ -22,7 +25,7 @@ pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
         items: plan.items.len() as u64,
         bytes: 0,
     });
-    let mounts = trash::mount_table();
+    let table = MountTable::read();
     let (put_backs, others): (Vec<_>, Vec<_>) = plan
         .items
         .iter()
@@ -34,24 +37,27 @@ pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
             Undoable::Trashed(trashed) => put_back(work, trashed),
             Undoable::Mode {
                 path,
-                identity,
+                print,
                 before,
-            } => mode_put_back(work, path, *identity, *before),
+            } => mode_put_back(work, path, *print, *before),
             Undoable::Placed {
                 now_at,
                 came_from,
                 print,
+                contents,
             } => match plan.undoes {
                 Some(JobKind::Move) => moved_back(work, now_at, came_from, *print)?,
-                _ => put_aside(work, now_at, *print, &mounts),
+                _ => put_aside(work, now_at, *print, contents, &table),
             },
             Undoable::Made {
                 path,
                 print,
                 folder: true,
             } => folder_removed(work, path, *print)?,
-            Undoable::Made { path, print, .. } => put_aside(work, path, *print, &mounts),
-            Undoable::Forever { path, print } => deleted_for_good(work, path, *print)?,
+            Undoable::Made { path, print, .. } => {
+                put_aside(work, path, *print, &Contents::Unlisted, &table);
+            }
+            Undoable::Forever { path, removal } => deleted_for_good(work, path, removal)?,
         }
         work.progress.add_item();
     }
@@ -72,10 +78,10 @@ fn put_back(work: &Work, trashed: &trash::Trashed) {
     }
 }
 
-fn mode_put_back(work: &Work, path: &Path, identity: Identity, before: Before) {
+fn mode_put_back(work: &Work, path: &Path, print: Fingerprint, before: Before) {
     let handle = Handle::at_path(path)
         .ok()
-        .filter(|handle| Identity::of(&handle.stat) == identity);
+        .filter(|handle| handle.print().is_ok_and(|now| now.same_item(&print)));
     let Some(handle) = handle else {
         return changed(work, path);
     };
@@ -84,28 +90,39 @@ fn mode_put_back(work: &Work, path: &Path, identity: Identity, before: Before) {
     }
 }
 
-fn put_aside(work: &Work, now_at: &Path, print: Fingerprint, mounts: &[Mount]) {
-    if Fingerprint::read(now_at).ok() != Some(print) {
+fn put_aside(
+    work: &Work,
+    now_at: &Path,
+    print: Fingerprint,
+    contents: &Contents,
+    table: &MountTable,
+) {
+    if !Fingerprint::read(now_at).is_ok_and(|now| now.unchanged(&print)) {
         return changed(work, now_at);
     }
-    match trash::usable_place(now_at, mounts) {
-        Ok(place) => {
-            if let Err(error) = trash::trashed(now_at, &place) {
+    match work.usable_trash_in(table, now_at) {
+        Ok(usable) => {
+            if let Err(error) = trash::trashed(now_at, &usable) {
                 work.problem(now_at, "failed", error.to_string());
             }
         }
-        Err(why) => {
-            work.problem(
-                now_at,
-                "no_trash",
-                format!("It can't go to the Trash: {why}"),
-            );
-            work.undoable(Undoable::Forever {
-                path: now_at.to_path_buf(),
-                print,
-            });
-        }
+        Err(why) => match (&why, Manifest::of_item(print, contents)) {
+            (Untrashable::NoTrashHere(_), None) => {
+                work.problem(now_at, "unlisted", unlisted_reason(&why, contents));
+            }
+            (_, made) => removing::refused_trash(work, now_at, &why, made.map(Removal::AsMade)),
+        },
     }
+}
+
+fn unlisted_reason(why: &Untrashable, contents: &Contents) -> String {
+    let unknown = match contents {
+        Contents::TooMany => "too many items arrived inside it to keep track of",
+        Contents::Unlisted | Contents::Listed(_) => "what arrived inside it wasn't recorded",
+    };
+    format!(
+        "It can't go to the Trash: {why}. It stays, because {unknown}, so what was added since can't be told apart"
+    )
 }
 
 fn folder_removed(work: &Work, path: &Path, print: Fingerprint) -> Result<(), Halt> {
@@ -122,8 +139,15 @@ fn folder_removed(work: &Work, path: &Path, print: Fingerprint) -> Result<(), Ha
     }
 }
 
-fn deleted_for_good(work: &Work, path: &Path, print: Fingerprint) -> Result<(), Halt> {
-    if Fingerprint::read(path).ok() != Some(print) {
+fn deleted_for_good(work: &Work, path: &Path, removal: &Removal) -> Result<(), Halt> {
+    match removal {
+        Removal::Whole(print) => deleted_whole(work, path, print),
+        Removal::AsMade(made) => deleted_as_made(work, path, made),
+    }
+}
+
+fn deleted_whole(work: &Work, path: &Path, print: &Fingerprint) -> Result<(), Halt> {
+    if !Fingerprint::read(path).is_ok_and(|now| now.untouched(print)) {
         changed(work, path);
         return Ok(());
     }
@@ -131,6 +155,49 @@ fn deleted_for_good(work: &Work, path: &Path, print: Fingerprint) -> Result<(), 
         .map_err(ItemError::from)
         .and_then(|(folder, name)| removing::remove_tree(&folder, &name, Some(work)));
     work.noted(path, removed)
+}
+
+fn deleted_as_made(work: &Work, path: &Path, made: &Manifest) -> Result<(), Halt> {
+    let mut keeper = AsMade {
+        work,
+        top: path,
+        made,
+    };
+    let removed = Folder::holding(path)
+        .map_err(ItemError::from)
+        .and_then(|(folder, name)| {
+            removing::removed_unless_kept(&folder, &name, Some(work), &mut keeper)
+        })
+        .map(drop);
+    work.noted(path, removed)
+}
+
+struct AsMade<'undo> {
+    work: &'undo Work,
+    top: &'undo Path,
+    made: &'undo Manifest,
+}
+
+impl Keeper for AsMade<'_> {
+    fn keeps(&mut self, folder: &Folder, name: &OsStr, print: &Fingerprint) -> bool {
+        let path = folder.path_of(name);
+        let ours = path
+            .strip_prefix(self.top)
+            .is_ok_and(|inside| self.made.still_as_made(inside, print));
+        if !ours {
+            changed(self.work, &path);
+        }
+        !ours
+    }
+
+    fn missed(&mut self, folder: &Folder, name: &OsStr, error: Errno) -> Result<bool, ItemError> {
+        let path = folder.path_of(name);
+        match error {
+            Errno::NOENT | Errno::NOTEMPTY | Errno::EXIST => changed(self.work, &path),
+            error => self.work.noted(&path, Err(error.into()))?,
+        }
+        Ok(false)
+    }
 }
 
 fn moved_back(
@@ -175,11 +242,9 @@ fn moved_across_back(work: &Work, now_at: &Path, came_from: &Path) -> Result<(),
         Err(error) => return work.noted(now_at, Err(ItemError::from(error))),
     };
     let mut copier = Copier::new(work, MountKind::of(into.path.as_path()));
-    let moved = tree_move::move_item(&mut copier, &from, &name, &into, None);
-    if moved.is_err() {
-        let cleaned = copier.placer.clean_up();
-        work.noted(&into.path, cleaned)?;
-    }
+    let moved = tree_move::move_item(&mut copier, &from, &name, &into);
+    let cleaned = copier.placer.clean_up();
+    work.noted(&into.path, cleaned)?;
     moved
 }
 

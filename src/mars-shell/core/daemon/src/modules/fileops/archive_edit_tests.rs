@@ -7,9 +7,11 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::super::files::trash::TrashPlace;
 use super::archive_edits::{self, Edit};
 use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, Request};
 use super::plan;
+use super::replace_tests::unplugged;
 use super::tests::{Scratch, problems};
 use super::undo::{UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
@@ -167,6 +169,7 @@ struct Run {
     answer: Option<ClashAnswer>,
     plan: Option<UndoPlan>,
     when_running: Option<Act>,
+    trashes_into: Option<TrashPlace>,
 }
 
 impl Run {
@@ -176,6 +179,7 @@ impl Run {
             answer: None,
             plan: None,
             when_running: None,
+            trashes_into: None,
         }
     }
 }
@@ -193,6 +197,7 @@ fn ran(request: Request, run: Run) -> Vec<Note> {
         answer,
         plan,
         mut when_running,
+        trashes_into,
     } = run;
     let running = std::thread::spawn(move || {
         let controls = Controls {
@@ -203,7 +208,10 @@ fn ran(request: Request, run: Run) -> Vec<Note> {
         };
         let mut work = Work::new(JobId(7), request, Arc::default(), controls).with_runtime(handle);
         if let Some(plan) = plan {
-            work = work.undoing(Arc::new(plan));
+            work = work.for_job(None, Some(Arc::new(plan)));
+        }
+        if let Some(place) = trashes_into {
+            work = work.trashing_into(place);
         }
         worker::run(&work);
     });
@@ -587,24 +595,353 @@ fn moving_files_in_sends_them_to_the_trash_once_the_archive_holds_them() {
 }
 
 #[test]
-fn read_only_kinds_are_refused_before_a_job_exists() {
+fn moving_files_in_trashes_only_what_went_in_and_keeps_skipped_clashes() {
+    let scratch = Scratch::new("archive-edit-move-skip");
+    let archive = packed(&scratch, "s.tar", &START);
+    let disk = tree(
+        &scratch,
+        "disk",
+        &[
+            ("a.txt", "mine"),
+            ("fresh.txt", "f"),
+            ("dir/b.txt", "mine"),
+            ("dir/new.txt", "n"),
+        ],
+    );
+    let sources = [disk.join("a.txt"), disk.join("fresh.txt"), disk.join("dir")];
+    let request = routed(JobKind::Move, &sources, Some(&archive));
+
+    let notes = ran(
+        request,
+        Run {
+            answer: Some(ClashAnswer::Skip),
+            ..Run::plain()
+        },
+    );
+
+    assert!(problems(&notes).is_empty(), "{:?}", messages(&notes));
+    assert_eq!(read(&archive, "a.txt"), "a");
+    assert_eq!(read(&archive, "dir/b.txt"), "b");
+    assert_eq!(read(&archive, "fresh.txt"), "f");
+    assert_eq!(read(&archive, "dir/new.txt"), "n");
+    assert_eq!(fs::read_to_string(disk.join("a.txt")).unwrap(), "mine");
+    assert_eq!(fs::read_to_string(disk.join("dir/b.txt")).unwrap(), "mine");
+    assert!(!disk.join("fresh.txt").exists());
+    assert!(!disk.join("dir/new.txt").exists());
+    forget_trashed_from(&scratch.0);
+}
+
+fn moved_dir_in(name: &str, answer: ClashAnswer) -> (Scratch, PathBuf, PathBuf, Vec<Note>) {
+    let scratch = Scratch::new(name);
+    let archive = packed(&scratch, "k.tar", &START);
+    let disk = tree(
+        &scratch,
+        "disk",
+        &[("dir/b.txt", "mine"), ("dir/sub", "a file")],
+    );
+    let request = routed(JobKind::Move, &[disk.join("dir")], Some(&archive));
+    let notes = ran(
+        request,
+        Run {
+            answer: Some(answer),
+            ..Run::plain()
+        },
+    );
+    (scratch, archive, disk, notes)
+}
+
+#[test]
+fn moving_a_folder_in_whose_clashes_are_kept_both_trashes_all_of_it() {
+    let (scratch, archive, disk, notes) =
+        moved_dir_in("archive-edit-move-keep-both", ClashAnswer::KeepBoth);
+
+    assert!(problems(&notes).is_empty(), "{:?}", messages(&notes));
+    assert_eq!(read(&archive, "dir/b.txt"), "b");
+    assert_eq!(read(&archive, "dir/b 2.txt"), "mine");
+    assert_eq!(read(&archive, "dir/sub 2"), "a file");
+    assert!(!disk.join("dir").exists());
+    forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn moving_a_folder_in_whose_file_replaces_a_folder_keeps_both_and_trashes_all_of_it() {
+    let (scratch, archive, disk, notes) =
+        moved_dir_in("archive-edit-move-replace", ClashAnswer::Replace);
+
+    assert!(problems(&notes).is_empty(), "{:?}", messages(&notes));
+    assert_eq!(read(&archive, "dir/b.txt"), "mine");
+    assert_eq!(read(&archive, "dir/sub/c.txt"), "c");
+    assert_eq!(read(&archive, "dir/sub 2"), "a file");
+    assert!(!disk.join("dir").exists());
+    forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn an_old_archive_the_trash_refuses_stays_and_nothing_moved_in_leaves_its_place() {
+    let scratch = Scratch::new("archive-edit-no-trash");
+    let archive = packed(&scratch, "t.zip", &START);
+    let before = fs::read(&archive).unwrap();
+    let disk = tree(&scratch, "disk", &[("moved.txt", "m")]);
+    let sources = [disk.join("moved.txt")];
+    let adding = Edit::Add {
+        sources: sources.to_vec(),
+        into: String::new(),
+        moving: true,
+    };
+    let request = edit(&archive, &sources, vec![adding]);
+
+    let notes = ran(
+        request,
+        Run {
+            trashes_into: Some(unplugged(&scratch)),
+            ..Run::plain()
+        },
+    );
+
+    assert_eq!(problems(&notes), ["not_replaced"], "{:?}", messages(&notes));
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert!(disk.join("moved.txt").exists());
+    assert!(leftovers(&scratch.0).is_empty());
+}
+
+#[test]
+fn read_only_kinds_are_refused_by_the_job_and_left_as_they_were() {
     let scratch = Scratch::new("archive-edit-refused");
-    let from = tree(&scratch, "iso-tree", &[("a.txt", "a")]);
+    let from = tree(&scratch, "kinds-tree", &[("a.txt", "a")]);
     let iso = scratch.0.join("disc.iso");
+    let uuencoded = scratch.0.join("u.tar.gz");
+    for (archive, switches) in [
+        (&iso, &["--format", "iso9660"][..]),
+        (&uuencoded, &["--uuencode", "--format", "ustar"][..]),
+    ] {
+        let made = Command::new("bsdtar")
+            .args(switches)
+            .arg("-cf")
+            .arg(archive)
+            .arg("-C")
+            .arg(&from)
+            .arg("a.txt")
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let before = fs::read(archive).unwrap();
+        let mut request = Request {
+            kind: JobKind::Trash,
+            ..edit(Path::new("/"), &[archive.join("a.txt")], Vec::new())
+        };
+        archive_edits::routed(&mut request).unwrap();
+        plan::admitted(&request).unwrap();
+
+        let notes = ran(request, Run::plain());
+
+        assert_eq!(problems(&notes), ["read_only"], "{}", archive.display());
+        assert_eq!(fs::read(archive).unwrap(), before);
+        assert!(leftovers(&scratch.0).is_empty());
+    }
+}
+
+fn raw_names(archive: &Path) -> Vec<String> {
+    let listed = Command::new("bsdtar")
+        .arg("-tf")
+        .arg(archive)
+        .output()
+        .unwrap();
+    let mut found: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn tar_names_stored_with_a_leading_slash_are_edited_and_others_kept_as_stored() {
+    let scratch = Scratch::new("archive-edit-stored-names");
+    let from = tree(
+        &scratch,
+        "stored-tree",
+        &[
+            ("abs.txt", "a"),
+            ("other.txt", "o"),
+            ("x.txt", "x"),
+            ("keep.txt", "k"),
+        ],
+    );
+    let archive = scratch.0.join("stored.tar");
     let made = Command::new("bsdtar")
-        .args(["--format", "iso9660", "-cf"])
-        .arg(&iso)
+        .args(["-cPf"])
+        .arg(&archive)
+        .args([
+            "-s",
+            ",^abs.txt$,/abs.txt,",
+            "-s",
+            ",^other.txt$,/other.txt,",
+        ])
+        .args(["-s", ",^x.txt$,dir//x.txt,"])
         .arg("-C")
         .arg(&from)
-        .arg("a.txt")
+        .args(["abs.txt", "other.txt", "x.txt", "keep.txt"])
         .status()
         .unwrap();
     assert!(made.success());
-    let mut request = Request {
-        kind: JobKind::Trash,
-        ..edit(Path::new("/"), &[iso.join("a.txt")], Vec::new())
+    let edits = vec![
+        Edit::Remove(vec!["abs.txt".into()]),
+        Edit::Rename {
+            from: "keep.txt".into(),
+            to: "kept.txt".into(),
+        },
+    ];
+
+    let notes = ran(edit(&archive, &[], edits), Run::plain());
+
+    assert!(problems(&notes).is_empty(), "{:?}", messages(&notes));
+    assert_eq!(
+        raw_names(&archive),
+        ["/other.txt", "dir//x.txt", "kept.txt"]
+    );
+
+    let before = fs::read(&archive).unwrap();
+    let notes = ran(
+        edit(&archive, &[], vec![Edit::Remove(vec!["dir/x.txt".into()])]),
+        Run::plain(),
+    );
+
+    assert_eq!(problems(&notes), ["failed"], "{:?}", messages(&notes));
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert!(leftovers(&scratch.0).is_empty());
+    forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn a_compressed_tar_keeps_its_compression_through_an_edit() {
+    let scratch = Scratch::new("archive-edit-filters");
+    for (name, magic) in [
+        ("a.tar.gz", &b"\x1f\x8b"[..]),
+        ("a.tar.bz2", b"BZh"),
+        ("a.tar.xz", b"\xfd7zXZ\0"),
+        ("a.tar.zst", b"\x28\xb5\x2f\xfd"),
+        ("a.tar.lz4", b"\x04\x22\x4d\x18"),
+        ("a.tar.lz", b"LZIP"),
+        ("a.tar.lzma", b"\x5d\0\0"),
+        ("a.tar.Z", b"\x1f\x9d"),
+    ] {
+        let archive = packed(&scratch, name, &START);
+        assert!(
+            fs::read(&archive).unwrap().starts_with(magic),
+            "{name} made"
+        );
+        let edits = vec![Edit::NewFolder(String::from("New folder"))];
+
+        let notes = ran(edit(&archive, &[], edits), Run::plain());
+
+        assert!(
+            problems(&notes).is_empty(),
+            "{name}: {:?}",
+            messages(&notes)
+        );
+        assert!(
+            fs::read(&archive).unwrap().starts_with(magic),
+            "{name} kept"
+        );
+        assert!(
+            names(&archive).contains(&"New folder".to_string()),
+            "{name}"
+        );
+    }
+    forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn a_new_folder_under_an_entry_that_is_not_a_folder_is_refused() {
+    let scratch = Scratch::new("archive-edit-new-folder-parent");
+    let archive = packed(&scratch, "a.tar.gz", &START);
+    let before = fs::read(&archive).unwrap();
+    let edits = vec![Edit::NewFolder(String::from("a.txt/New folder"))];
+
+    let notes = ran(edit(&archive, &[], edits), Run::plain());
+
+    assert_eq!(problems(&notes), ["gone"], "{:?}", messages(&notes));
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    forget_trashed_from(&scratch.0);
+}
+
+#[test]
+fn an_edit_joins_a_queued_one_only_with_the_same_archive_answer_and_window() {
+    let rename = |from: &str| Edit::Rename {
+        from: from.into(),
+        to: format!("{from}-renamed"),
     };
-    archive_edits::routed(&mut request).unwrap();
-    let refused = plan::admitted(&request).unwrap_err();
-    assert_eq!(refused.code, "read_only");
+    let queued = edit(Path::new("/a.zip"), &[], vec![rename("a.txt")]);
+    let joining = edit(Path::new("/a.zip"), &[], vec![rename("b.txt")]);
+    assert!(archive_edits::joins(&queued, &joining));
+
+    let other_archive = edit(Path::new("/b.zip"), &[], vec![rename("b.txt")]);
+    let other_answer = Request {
+        on_clash: Some(ClashAnswer::Skip),
+        ..edit(Path::new("/a.zip"), &[], vec![rename("b.txt")])
+    };
+    let other_window = Request {
+        window: Some("w2".into()),
+        ..edit(Path::new("/a.zip"), &[], vec![rename("b.txt")])
+    };
+    let same_entry = edit(Path::new("/a.zip"), &[], vec![rename("a.txt")]);
+    for (why, apart) in [
+        ("archive", other_archive),
+        ("answer", other_answer),
+        ("window", other_window),
+        ("entry", same_entry),
+    ] {
+        assert!(!archive_edits::joins(&queued, &apart), "{why}");
+    }
+}
+
+#[test]
+fn a_7z_edit_needs_room_for_a_copy_of_the_archive_and_a_tar_edit_does_not() {
+    use super::super::files::archive::rebuild::{Compression, Tool};
+    let archive = 100;
+    let adding = 10;
+    let room = |tool| adding + super::archive_editing::rewritten_bytes(tool, archive, adding);
+    assert_eq!(room(Tool::SevenZip), 2 * archive + 2 * adding);
+    assert_eq!(room(Tool::Tar(Compression::Gzip)), archive + 2 * adding);
+}
+
+#[test]
+fn a_replace_of_an_entry_whose_stored_name_the_tool_cant_match_adds_the_new_one_beside_it() {
+    let scratch = Scratch::new("archive-edit-unmatched-replace");
+    let from = tree(&scratch, "stored-tree", &[("x.txt", "old")]);
+    let archive = scratch.0.join("unmatched.tar");
+    let made = Command::new("bsdtar")
+        .args(["-cPf"])
+        .arg(&archive)
+        .args(["-s", ",^x.txt$,dir//x.txt,"])
+        .arg("-C")
+        .arg(&from)
+        .arg("x.txt")
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let disk = tree(&scratch, "disk", &[("x.txt", "new")]);
+    let request = routed(
+        JobKind::Copy,
+        &[disk.join("x.txt")],
+        Some(&archive.join("dir")),
+    );
+
+    let notes = ran(
+        request,
+        Run {
+            answer: Some(ClashAnswer::Replace),
+            ..Run::plain()
+        },
+    );
+
+    assert_eq!(problems(&notes), ["failed"], "{:?}", messages(&notes));
+    assert!(
+        messages(&notes)[0].ends_with("the new one was added as x 2.txt"),
+        "{:?}",
+        messages(&notes)
+    );
+    assert_eq!(raw_names(&archive), ["dir//x.txt", "dir/x 2.txt"]);
+    assert_eq!(read(&archive, "dir/x 2.txt"), "new");
+    forget_trashed_from(&scratch.0);
 }

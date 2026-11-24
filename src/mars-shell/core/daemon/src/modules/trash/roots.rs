@@ -3,35 +3,15 @@ use std::path::{Path, PathBuf};
 
 use rustix::fs::{Access, FsWord};
 
-use super::super::files::trash::{self, Mount, TrashPlace};
+use super::super::files::trash::{self, DriveTrash, MountTable, TrashPlace};
 
 const TMPFS_MAGIC: FsWord = 0x0102_1994;
-
-const NETWORK_FILE_SYSTEMS: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "9p", "afs", "ceph"];
-const VIRTUAL_FILE_SYSTEMS: &[&str] = &[
-    "proc",
-    "sysfs",
-    "cgroup2",
-    "devpts",
-    "devtmpfs",
-    "securityfs",
-    "debugfs",
-    "tracefs",
-    "bpf",
-    "pstore",
-    "efivarfs",
-    "mqueue",
-    "hugetlbfs",
-    "configfs",
-    "fusectl",
-    "autofs",
-    "binfmt_misc",
-];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Root {
     Home,
     Drive(PathBuf),
+    Leftovers(PathBuf),
 }
 
 impl Root {
@@ -39,7 +19,7 @@ impl Root {
     pub(super) fn place(&self) -> TrashPlace {
         match self {
             Root::Home => TrashPlace::Home,
-            Root::Drive(top) => TrashPlace::Drive { top: top.clone() },
+            Root::Drive(top) | Root::Leftovers(top) => TrashPlace::Drive { top: top.clone() },
         }
     }
 
@@ -47,8 +27,13 @@ impl Root {
     pub(super) fn top(&self) -> Option<&Path> {
         match self {
             Root::Home => None,
-            Root::Drive(top) => Some(top),
+            Root::Drive(top) | Root::Leftovers(top) => Some(top),
         }
+    }
+
+    #[must_use]
+    pub(super) fn watched(&self) -> bool {
+        !matches!(self, Root::Leftovers(_))
     }
 
     #[must_use]
@@ -56,6 +41,7 @@ impl Root {
         match self {
             Root::Home => Some(trash::home_trash()),
             Root::Drive(top) => worth_waiting_on(top).then(|| trash::own_drive_trash(top)),
+            Root::Leftovers(_) => None,
         }
     }
 
@@ -78,20 +64,15 @@ fn in_memory(top: &Path) -> bool {
     rustix::fs::statfs(top).is_ok_and(|found| found.f_type == TMPFS_MAGIC)
 }
 
-fn holds_no_trash(file_system: &str) -> bool {
-    file_system.starts_with("fuse.")
-        || NETWORK_FILE_SYSTEMS.contains(&file_system)
-        || VIRTUAL_FILE_SYSTEMS.contains(&file_system)
-}
-
 #[must_use]
-pub(super) fn roots(mounts: &[Mount], home_trash: &Path) -> BTreeSet<Root> {
-    let home_top = trash::mount_of(mounts, home_trash).map(|mount| mount.top.as_path());
-    let drives = mounts
-        .iter()
-        .filter(|mount| !holds_no_trash(&mount.file_system))
-        .filter(|mount| Some(mount.top.as_path()) != home_top)
-        .map(|mount| Root::Drive(mount.top.clone()));
+pub(super) fn roots(table: &MountTable) -> BTreeSet<Root> {
+    let drives = table.drives().filter_map(|(top, kind)| match kind {
+        DriveTrash::Usable => Some(Root::Drive(top.to_path_buf())),
+        DriveTrash::ReadOnly | DriveTrash::LeftoverOnly { .. } => {
+            Some(Root::Leftovers(top.to_path_buf()))
+        }
+        DriveTrash::Never { .. } => None,
+    });
     std::iter::once(Root::Home).chain(drives).collect()
 }
 
@@ -113,27 +94,52 @@ mod tests {
 45 22 0:52 / /mnt/sshfs rw - fuse.sshfs me@host: rw
 ";
 
-    fn drives(home_trash: &str) -> Vec<String> {
-        roots(&trash::mounts(TABLE), Path::new(home_trash))
-            .into_iter()
-            .map(|root| {
-                root.top()
-                    .map(|top| top.display().to_string())
-                    .unwrap_or_default()
-            })
-            .collect()
+    fn roots_of(home_trash: &str) -> Vec<Root> {
+        roots(&MountTable::new(
+            trash::mounts(TABLE),
+            Path::new(home_trash),
+        ))
+        .into_iter()
+        .collect()
+    }
+
+    fn drive(top: &str) -> Root {
+        Root::Drive(PathBuf::from(top))
+    }
+
+    fn leftovers(top: &str) -> Root {
+        Root::Leftovers(PathBuf::from(top))
     }
 
     #[test]
-    fn network_fuse_and_virtual_mounts_and_the_home_mount_are_never_roots() {
+    fn virtual_and_gvfs_mounts_and_the_home_mount_are_never_roots() {
         assert_eq!(
-            drives("/home/me/.local/share/Trash"),
-            ["", "/run/media/me/My Stick", "/run/media/me/Win", "/tmp"]
+            roots_of("/home/me/.local/share/Trash"),
+            [
+                Root::Home,
+                drive("/run/media/me/My Stick"),
+                drive("/run/media/me/Win"),
+                drive("/tmp"),
+                leftovers("/mnt/share"),
+                leftovers("/mnt/sshfs"),
+            ]
         );
         assert_eq!(
-            drives("/tmp/home/.local/share/Trash"),
-            ["", "/", "/run/media/me/My Stick", "/run/media/me/Win"]
+            roots_of("/tmp/home/.local/share/Trash"),
+            [
+                Root::Home,
+                drive("/"),
+                drive("/run/media/me/My Stick"),
+                drive("/run/media/me/Win"),
+                leftovers("/mnt/share"),
+                leftovers("/mnt/sshfs"),
+            ]
         );
+    }
+
+    #[test]
+    fn a_leftover_trash_is_never_waited_for() {
+        assert_eq!(leftovers("/mnt/sshfs").trash_to_wait_for(), None);
     }
 
     struct Top {

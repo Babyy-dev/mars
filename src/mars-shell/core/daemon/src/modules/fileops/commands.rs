@@ -10,9 +10,11 @@ use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits;
 use super::job::{ClashAnswer, JobId, JobKind, Request};
 use super::trashed;
-use super::undo::{Fingerprint, Undoable};
+use super::undo::Undoable;
 use crate::args;
 use crate::mailbox::CmdError;
+use crate::util::fingerprint::Fingerprint;
+use crate::util::wire_path::wire_path;
 
 pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> {
     let (sources_key, into) = match kind {
@@ -42,7 +44,7 @@ fn permissions_request(args: &Value) -> Result<Request, CmdError> {
     let permissions = PermissionsRequest::parse(args)?;
     if permissions.recursive.is_none() {
         return Err(CmdError::bad_request(
-            "recursive: files_mode and folders_mode (one item changes with props.permissions)"
+            "recursive: a level for owner, group and other (one item changes with props.permissions)"
                 .into(),
         ));
     }
@@ -109,7 +111,7 @@ impl Made {
     }
 
     pub(super) fn reply(&self, undo: Option<&str>) -> Value {
-        json!({"path": self.path.to_string_lossy(), "undo": undo})
+        json!({"path": wire_path(&self.path), "undo": undo})
     }
 }
 
@@ -123,8 +125,17 @@ fn failed_in(folder: &Path, error: &io::Error) -> CmdError {
     )
 }
 
+#[must_use]
+pub(super) fn making_places(args: &Value) -> Vec<PathBuf> {
+    ["folder", "template"]
+        .into_iter()
+        .filter_map(|key| absolute(args, key).ok())
+        .collect()
+}
+
 pub(super) fn new_folder(args: &Value) -> Result<Made, CmdError> {
     let folder = absolute(args, "folder")?;
+    let window = window(args)?;
     let path = if args.get("name").is_none_or(Value::is_null) {
         naming::made_new_folder(&folder)
     } else {
@@ -132,12 +143,13 @@ pub(super) fn new_folder(args: &Value) -> Result<Made, CmdError> {
         fs::create_dir(&path).map(|()| path)
     }
     .map_err(|error| failed_in(&folder, &error))?;
-    Ok(Made::new(path, true, window(args)?))
+    Ok(Made::new(path, true, window))
 }
 
 pub(super) fn new_file(args: &Value) -> Result<Made, CmdError> {
     let folder = absolute(args, "folder")?;
     let path = folder.join(checked_name(args, "name")?);
+    let window = window(args)?;
     let template: Option<PathBuf> = match args::optional_text(args, "template")? {
         Some(_) => Some(absolute(args, "template")?),
         None => None,
@@ -154,5 +166,5 @@ pub(super) fn new_file(args: &Value) -> Result<Made, CmdError> {
         }
     }
     drop(file);
-    Ok(Made::new(path, false, window(args)?))
+    Ok(Made::new(path, false, window))
 }

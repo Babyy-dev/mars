@@ -54,6 +54,46 @@ pub(crate) fn shown_path(raw: &[u8], legacy: Legacy) -> Option<String> {
     Some(parts.join("/"))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Spelling {
+    AsShown,
+    Led,
+    Altered,
+}
+
+#[must_use]
+pub(crate) fn spelling_of(raw: &[u8], shown: &str) -> Spelling {
+    let bare = raw.strip_suffix(b"/").unwrap_or(raw);
+    if bare == shown.as_bytes() {
+        return Spelling::AsShown;
+    }
+    let mut rest = bare;
+    while let Some(after) = rest.strip_prefix(b"/") {
+        rest = after;
+    }
+    while let Some(after) = rest.strip_prefix(b"./") {
+        rest = after;
+    }
+    if rest == shown.as_bytes() {
+        Spelling::Led
+    } else {
+        Spelling::Altered
+    }
+}
+
+#[must_use]
+pub(crate) fn is_within(inner: &str, top: &str) -> bool {
+    inner == top
+        || inner
+            .strip_prefix(top)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+#[must_use]
+pub(crate) fn overlap(one: &str, other: &str) -> bool {
+    is_within(one, other) || is_within(other, one)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +128,20 @@ mod tests {
             Some("ünï")
         );
         assert_eq!(CP437_HIGH.chars().count(), 128);
+    }
+
+    #[test]
+    fn stored_names_are_told_apart_from_shown_ones() {
+        let spelled = |raw: &[u8]| {
+            let shown = shown_path(raw, Legacy::Cp437).unwrap_or_default();
+            spelling_of(raw, &shown)
+        };
+        assert_eq!(spelled(b"dir/a.txt"), Spelling::AsShown);
+        assert_eq!(spelled(b"dir/"), Spelling::AsShown);
+        assert_eq!(spelled(b"./dir/a.txt"), Spelling::Led);
+        assert_eq!(spelled(b"/abs.txt"), Spelling::Led);
+        assert_eq!(spelled(b"dir//a.txt"), Spelling::Altered);
+        assert_eq!(spelled(b"dir/./a.txt"), Spelling::Altered);
+        assert_eq!(spelled(b"Gr\x81\xe1e.txt"), Spelling::Altered);
     }
 }

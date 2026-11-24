@@ -46,7 +46,9 @@ pub(super) fn copy_link_times(folder: &Folder, name: &OsStr, stat: &Stat) -> Res
 
 fn copy_xattrs(source: BorrowedFd<'_>, target: BorrowedFd<'_>) -> Result<(), Errno> {
     let mut names = vec![0; XATTR_BUFFER_BYTES];
-    let listed = rustix::fs::flistxattr(source, &mut names)?;
+    let Some(listed) = held_by_source(rustix::fs::flistxattr(source, &mut names))? else {
+        return Ok(());
+    };
     let mut value = vec![0; XATTR_BUFFER_BYTES];
     for name in names[..listed]
         .split(|byte| *byte == 0)
@@ -55,7 +57,9 @@ fn copy_xattrs(source: BorrowedFd<'_>, target: BorrowedFd<'_>) -> Result<(), Err
         let mut with_nul = name.to_vec();
         with_nul.push(0);
         let name = CStr::from_bytes_with_nul(&with_nul).map_err(|_| Errno::INVAL)?;
-        let length = rustix::fs::fgetxattr(source, name, &mut value)?;
+        let Some(length) = held_by_source(rustix::fs::fgetxattr(source, name, &mut value))? else {
+            continue;
+        };
         rustix::fs::fsetxattr(
             target,
             name,
@@ -66,8 +70,31 @@ fn copy_xattrs(source: BorrowedFd<'_>, target: BorrowedFd<'_>) -> Result<(), Err
     Ok(())
 }
 
+fn held_by_source(read: Result<usize, Errno>) -> Result<Option<usize>, Errno> {
+    match read {
+        Ok(length) => Ok(Some(length)),
+        Err(Errno::OPNOTSUPP | Errno::NODATA) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 fn kept(name: &[u8]) -> bool {
     KEPT_XATTR_PREFIXES
         .iter()
         .any(|prefix| name.starts_with(prefix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_source_without_xattrs_has_nothing_to_copy_but_a_failed_read_is_a_problem() {
+        assert_eq!(held_by_source(Ok(12)), Ok(Some(12)));
+        assert_eq!(held_by_source(Err(Errno::OPNOTSUPP)), Ok(None));
+        assert_eq!(held_by_source(Err(Errno::NOTSUP)), Ok(None));
+        assert_eq!(held_by_source(Err(Errno::NODATA)), Ok(None));
+        assert_eq!(held_by_source(Err(Errno::IO)), Err(Errno::IO));
+        assert_eq!(held_by_source(Err(Errno::RANGE)), Err(Errno::RANGE));
+    }
 }

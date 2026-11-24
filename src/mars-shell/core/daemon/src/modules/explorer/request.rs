@@ -1,8 +1,7 @@
-use std::path::PathBuf;
-
 use serde::{Deserialize, Serialize};
 
 use crate::util::file_uri;
+use crate::util::wire_path::{path_from_text, wire_path};
 
 const PLACE_SCHEMES: [&str; 2] = ["trash:", "phone://"];
 const FILE_SCHEME: &str = "file:";
@@ -69,12 +68,12 @@ pub(super) fn local_path(text: &str) -> Option<String> {
     let path = if text.starts_with(FILE_SCHEME) {
         file_uri::uri_path_buf(text)?
     } else {
-        PathBuf::from(text)
+        path_from_text(text)
     };
     if !path.is_absolute() {
         return None;
     }
-    path.into_os_string().into_string().ok()
+    Some(wire_path(&path).into_owned())
 }
 
 #[must_use]

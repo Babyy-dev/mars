@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -10,6 +11,7 @@ const OVERFLOW: i32 = -1;
 struct Armed {
     wd: Option<i32>,
     waiting_on: Option<i32>,
+    refused: bool,
 }
 
 impl Armed {
@@ -25,13 +27,15 @@ struct Watched {
 
 pub(crate) struct Change {
     pub path: PathBuf,
-    pub name: Option<String>,
+    pub name: Option<OsString>,
+    pub happened: Happened,
 }
 
 #[derive(Default)]
 pub(crate) struct Watches {
     inotify: Option<Inotify>,
     watched: HashMap<PathBuf, Watched>,
+    warned: bool,
 }
 
 fn folder_mask() -> Watch {
@@ -47,8 +51,15 @@ fn parent_mask() -> Watch {
         | Watch::MASK_ADD
 }
 
-fn on_the_way(path: &Path, name: &str) -> bool {
+fn on_the_way(path: &Path, name: &OsStr) -> bool {
     path.components().any(|part| part.as_os_str() == name)
+}
+
+fn missing(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 fn gone(flags: Happened) -> bool {
@@ -71,17 +82,15 @@ impl Watches {
             Some(inotify) => inotify,
             None => match Inotify::new() {
                 Ok(inotify) => inotify,
-                Err(error) => {
-                    log::debug!("files: not watching {}: {error}", path.display());
-                    return Armed::default();
-                }
+                Err(error) => return self.refused(path, &error),
             },
         };
         let armed = match inotify.add(path, folder_mask()) {
             Ok(wd) => Armed {
                 wd: Some(wd),
-                waiting_on: None,
+                ..Armed::default()
             },
+            Err(error) if !missing(&error) => self.refused(path, &error),
             Err(error) => {
                 log::debug!("files: waiting for {}: {error}", path.display());
                 let waiting_on = path
@@ -95,18 +104,44 @@ impl Watches {
                         }
                         Armed {
                             wd: Some(wd),
-                            waiting_on: None,
+                            ..Armed::default()
                         }
                     }
                     Err(_) => Armed {
                         wd: None,
                         waiting_on,
+                        refused: waiting_on.is_none(),
                     },
                 }
             }
         };
         self.inotify = Some(inotify);
         armed
+    }
+
+    fn refused(&mut self, path: &Path, error: &io::Error) -> Armed {
+        if !std::mem::replace(&mut self.warned, true) {
+            let limit = if error.raw_os_error() == Some(rustix::io::Errno::NOSPC.raw_os_error()) {
+                " (the inotify watch limit, fs.inotify.max_user_watches, is used up)"
+            } else {
+                ""
+            };
+            log::warn!(
+                "files: {} won't update live: {error}{limit}",
+                path.display()
+            );
+        }
+        Armed {
+            refused: true,
+            ..Armed::default()
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn is_live(&self, path: &Path) -> bool {
+        self.watched
+            .get(path)
+            .is_none_or(|watched| !watched.armed.refused)
     }
 
     fn in_use(&self, wd: i32) -> bool {
@@ -157,6 +192,7 @@ impl Watches {
                     changes.push(Change {
                         path: path.clone(),
                         name: if all { None } else { event.name.clone() },
+                        happened: event.flags,
                     });
                 }
                 let lost = watched.armed.wd == Some(event.wd) && gone(event.flags);
@@ -172,7 +208,11 @@ impl Watches {
             }
             for path in rearm {
                 if self.rearmed(&path, event.flags) {
-                    changes.push(Change { path, name: None });
+                    changes.push(Change {
+                        path,
+                        name: None,
+                        happened: event.flags,
+                    });
                 }
             }
         }
@@ -190,8 +230,8 @@ impl Watches {
             self.disarm(old);
         } else if let Some(waiting_on) = old.waiting_on {
             self.disarm(Armed {
-                wd: None,
                 waiting_on: Some(waiting_on),
+                ..Armed::default()
             });
         }
         let armed = self.armed(path);

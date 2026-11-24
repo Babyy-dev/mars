@@ -100,14 +100,14 @@ fn a_save_needs_a_good_name_and_save_many_joins_the_names() {
         .client
         .call(
             "prompt.answer",
-            json!({"id": row["id"], "paths": [folder.join("..")]}),
+            json!({"id": row["id"], "paths": [folder], "name": ".."}),
         )
         .unwrap();
     assert_eq!(bad.unwrap_err().code, "bad_request");
     ui.client
         .call(
             "prompt.answer",
-            json!({"id": row["id"], "paths": [folder.join("final.txt")]}),
+            json!({"id": row["id"], "paths": [folder], "name": "final.txt"}),
         )
         .unwrap()
         .unwrap();
@@ -237,7 +237,7 @@ fn save_picks_list_the_folders_picks_were_answered_in() {
         ui.client
             .call(
                 "prompt.answer",
-                json!({"id": row["id"], "paths": [folder.join("a.txt")]}),
+                json!({"id": row["id"], "paths": [folder], "name": "a.txt"}),
             )
             .unwrap()
             .unwrap();

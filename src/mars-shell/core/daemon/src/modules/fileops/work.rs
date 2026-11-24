@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,9 +11,12 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::super::files::archive::unlocked::Unlocked;
 use super::super::files::mime::MimeDb;
+#[cfg(test)]
+use super::super::files::trash::TrashPlace;
+use super::super::files::trash::{self, MountTable, Trashed, Untrashable, Usable};
 use super::clash_list::{self, Answers, Clash};
 use super::job::{Answer, Halt, ItemError, JobId, Phase, Problem, Request};
-use super::journal::Journal;
+use super::journal::{self, Journal};
 use super::progress::Progress;
 use super::undo::{UndoPlan, Undoable};
 use crate::util::jobs::{PauseGate, StopFlag};
@@ -57,6 +60,11 @@ pub(super) struct Work {
     pub undoing: Option<Arc<UndoPlan>>,
     pub runtime: Option<Handle>,
     pub unlocked: Unlocked,
+    mounts: OnceCell<MountTable>,
+    #[cfg(test)]
+    trashes_into: Option<TrashPlace>,
+    #[cfg(test)]
+    at_trash_step: Option<Box<dyn Fn() + Send>>,
 }
 
 pub(super) struct Controls {
@@ -88,13 +96,12 @@ impl Work {
             undoing: None,
             runtime: None,
             unlocked: Unlocked::default(),
+            mounts: OnceCell::new(),
+            #[cfg(test)]
+            trashes_into: None,
+            #[cfg(test)]
+            at_trash_step: None,
         }
-    }
-
-    #[must_use]
-    pub(super) fn journaled(mut self, folder: PathBuf, started: f64) -> Work {
-        self.journaling = Some((folder, started));
-        self
     }
 
     #[must_use]
@@ -110,15 +117,91 @@ impl Work {
     }
 
     #[must_use]
-    pub(super) fn undoing(mut self, plan: Arc<UndoPlan>) -> Work {
-        self.undoing = Some(plan);
+    pub(super) fn for_job(
+        mut self,
+        journal: Option<(PathBuf, f64)>,
+        undoing: Option<Arc<UndoPlan>>,
+    ) -> Work {
+        self.journaling = journal;
+        self.undoing = undoing;
         self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(super) fn trashing_into(mut self, place: TrashPlace) -> Work {
+        self.trashes_into = Some(place);
+        self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(super) fn with_cached_mounts(self, table: MountTable) -> Work {
+        self.mounts.get_or_init(|| table);
+        self
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(super) fn calling_at_trash_step(mut self, hook: impl Fn() + Send + 'static) -> Work {
+        self.at_trash_step = Some(Box::new(hook));
+        self
+    }
+
+    pub(super) fn usable_trash(&self, path: &Path) -> Result<Usable, Untrashable> {
+        self.usable_trash_in(&fresh_mount_table()?, path)
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(clippy::unused_self, reason = "tests pin the Trash place on the job")
+    )]
+    pub(super) fn usable_trash_in(
+        &self,
+        table: &MountTable,
+        path: &Path,
+    ) -> Result<Usable, Untrashable> {
+        #[cfg(test)]
+        if let Some(place) = &self.trashes_into {
+            return trash::usable_in(place.clone(), path);
+        }
+        trash::usable_place(path, table)
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(clippy::unused_self, reason = "tests watch the trash step on the job")
+    )]
+    pub(super) fn trashed(&self, original: &Path, usable: &Usable) -> io::Result<Trashed> {
+        #[cfg(test)]
+        if let Some(hook) = &self.at_trash_step {
+            hook();
+        }
+        trash::trashed(original, usable)
+    }
+
+    pub(super) fn with_mount_table<T>(&self, reading: impl FnOnce(&MountTable) -> T) -> T {
+        match self.mount_table() {
+            Ok(table) => reading(table),
+            Err(_) => reading(&MountTable::read()),
+        }
+    }
+
+    fn mount_table(&self) -> io::Result<&MountTable> {
+        if let Some(table) = self.mounts.get() {
+            return Ok(table);
+        }
+        let table = fresh_mount_table()?;
+        Ok(self.mounts.get_or_init(|| table))
     }
 
     pub(super) fn begin_journal(&self) {
         let Some((folder, started)) = &self.journaling else {
             return;
         };
+        for problem in journal::earlier_run_swept(folder, self.id, self.request.kind) {
+            self.send(Note::Problem(problem));
+        }
         match Journal::begin(folder, self.id, &self.request, *started) {
             Ok(journal) => *self.journal.borrow_mut() = Some(journal),
             Err(error) => self.journal_failed(&error),
@@ -131,6 +214,18 @@ impl Work {
 
     pub(super) fn journal_temp_folder(&self, folder: &Path) {
         self.journal_write(|journal| journal.temp_folder(folder));
+    }
+
+    pub(super) fn journal_aside_folder(&self, folder: &Path) {
+        self.journal_write(|journal| journal.aside_folder(folder));
+    }
+
+    pub(super) fn journal_replacing(&self, target: &Path) {
+        self.journal_write(|journal| journal.replacing(target));
+    }
+
+    pub(super) fn journal_replaced(&self) {
+        self.journal_write(Journal::replaced);
     }
 
     pub(super) fn end_journal(&self) {
@@ -195,9 +290,9 @@ impl Work {
         let answer = self.answers.recv().map_err(|_| Halt::Canceled)?;
         self.checkpoint()?;
         Ok(match answer {
-            Answer::All(answer) => Answers::all(Some(answer)),
+            Answer::All(answer) => Answers::all(clashes, Some(answer)),
             Answer::Each(ticks) => Answers::each(clashes, &ticks),
-            Answer::Password(_) => Answers::all(None),
+            Answer::Password(_) => Answers::default(),
         })
     }
 
@@ -252,4 +347,9 @@ impl Work {
     fn send(&self, note: Note) {
         send_if_listening(&self.notes, (self.id, note));
     }
+}
+
+fn fresh_mount_table() -> io::Result<MountTable> {
+    MountTable::try_read()
+        .map_err(|error| io::Error::other(format!("its drive can't be looked up ({error})")))
 }

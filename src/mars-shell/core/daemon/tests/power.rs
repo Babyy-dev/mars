@@ -335,10 +335,7 @@ fn observe_mode_denies_every_write() {
     ] {
         assert_eq!(refusal(&mut c, verb, args), "denied", "{verb}");
     }
-    assert_eq!(
-        snap(&core.socket(), "power.awake"),
-        json!({"on": false, "until": null})
-    );
+    assert_eq!(snap(&core.socket(), "power.awake"), json!({"on": false}));
     assert_eq!(file(&root, PROFILE), "performance\n", "nothing written");
     assert_eq!(file(&root, LIMIT_FILE), "80\n");
     fs::remove_dir_all(&base).unwrap();
