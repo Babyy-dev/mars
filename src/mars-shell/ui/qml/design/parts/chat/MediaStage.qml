@@ -132,7 +132,7 @@ FocusScope {
                         glyphSize: Tokens.glyph
                         activeFocusOnTab: false
                         onClicked: modelData.then()
-                        TipHover { text: action.modelData.tip }
+                        tip: action.modelData.tip
                     }
                 }
             }

@@ -13,7 +13,7 @@ Item {
     implicitHeight: words.implicitHeight + Tokens.controlGap
     activeFocusOnTab: true
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (ListKeys.activates(event)) {
             event.accepted = true
             label.picked()
         }

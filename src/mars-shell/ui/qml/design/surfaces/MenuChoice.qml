@@ -23,6 +23,11 @@ Item {
                                                     + Tokens.controlGap + ends.implicitWidth + ends.anchors.rightMargin
 
     height: line ? entry.owner.lineHeight : entry.owner.rowHeight
+    Accessible.role: entry.line ? Accessible.Separator : Accessible.MenuItem
+    Accessible.name: label.text
+    Accessible.checkable: entry.ticks
+    Accessible.checked: entry.styles.indexOf("current") >= 0
+    Accessible.onPressAction: entry.owner.choose(entry.modelData)
     transform: Reordered { order: entry.owner.arrangement; index: entry.place }
 
     Rectangle {

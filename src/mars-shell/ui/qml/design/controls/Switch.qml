@@ -11,6 +11,11 @@ Item {
 
     implicitWidth: 2 * (Tokens.switchKnob + 2 * knobInset)
     implicitHeight: Tokens.switchKnob + 2 * knobInset
+    Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
+    Accessible.checked: sw.checked
+    Accessible.onToggleAction: sw.flip(!sw.checked)
+    Accessible.onPressAction: sw.flip(!sw.checked)
     opacity: enabled ? 1 : 0.5
     layer.enabled: !enabled
     PixelSnap.active: layer.enabled

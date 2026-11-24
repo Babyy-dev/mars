@@ -244,7 +244,7 @@ InboxPage {
                 enabled: !page.sending
                 activeFocusOnTab: false
                 onClicked: page.chooseFile()
-                TipHover { text: "Attach a file (or drop it here)" }
+                tip: "Attach a file (or drop it here)"
             }
             Row {
                 id: actions
@@ -272,7 +272,7 @@ InboxPage {
                     text: "Send"
                     enabled: !page.sending
                     onClicked: page.send()
-                    TipHover { text: "Send (Ctrl+Enter)" }
+                    tip: "Send (Ctrl+Enter)"
                 }
             }
         }

@@ -3,9 +3,8 @@
 The Python under `src/mars-legacy/mars_shell/shared/` (tokens.py, theme.py, rows.py, motion.py,
 menu.py, marquee.py, elastic.py, swipe.py, detach.py, frost.py, lightbox.py, window.py) is the
 spec. Numbers here were measured against today's GTK pixels unless the note says otherwise.
-Other notes: MOTION.md (PanelSlot memory, elastic and gestures, wheels, Pager, Zoomable) and
-PARTS.md (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen,
-Settings parts).
+Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable), PARTS.md
+(Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts).
 
 ## Folders
 
@@ -13,7 +12,7 @@ One QML module (`Mars`): a type is found by its name from any folder, so where a
 never changes how it is used. New parts go in the folder whose first line fits them.
 - `base/`: the singletons (`Tokens`, `Format`, `Tip`, `ListKeys`, `EmojiAsk`), text, tints,
   focus, hairlines and gaps. `Format` is the one place for shared words (`count`, `failure`
-  of a call, file `jobVerb`, `nameIn`, sizes, times).
+  of a call, file `jobVerb`, `nameIn`, sizes, times); shown counts use `count` or `number` (10,000).
 - `glyphs/`: glyphs, icons, keycaps and marks.
 - `controls/`: buttons, switches, sliders, checks, choice tiles, pill rows, tabs.
 - `fields/`: anything typed into.
@@ -21,7 +20,7 @@ never changes how it is used. New parts go in the folder whose first line fits t
 - `pages/`: a page's frame: pages, headers, footers, groups of settings, empty states.
 - `rows/`: one line of a list or a form, and sortable columns.
 - `scroll/`: scrolling, elastic edges, wheels, paging, zoom.
-- `drag/`: swipes, reordering, drops, moving and detaching cards.
+- `drag/`: swipes, reordering, drops (`DropZone`; `bare` keeps only its drop and light), moving and detaching cards.
 - `motion/`: things arriving, leaving, growing and moving.
 - `status/`: spinners, progress, gauges, badges, counts, state dots, curves.
 - `pictures/`: avatars, rounded and recoloured pictures, wallpapers, QR codes.
@@ -67,8 +66,7 @@ full size or jump.
 ## Motion decisions
 
 - Pages and SlideStack retarget: a second go/show while sliding starts the outgoing page (and an
-  incoming page that was on screen) from where it is, so it never snaps back. The fixed ease
-  restarts its time, as GTK's stack does.
+  incoming one on screen) from where it is, never snapping back; the ease restarts (GTK's stack).
 - Pages move `pageShift` (60 px) and fade, not a full width as GTK's stack slid: the user chose a
   web prototype's push (2026-11-17). The leaving page keeps its own height while it fades, so a
   taller one is cut by the card, not by Pages.
@@ -79,8 +77,7 @@ full size or jump.
   around the card, because a layer only holds its item's rect: a Glass shadow outside it was cut
   off while moving and appeared once the card settled. It snaps into place once within half a
   pixel and slow, as the springs' tail would keep it up ~300 ms longer. The compositor's blur
-  stays on while it enters and while leaving until half faded (motion.py's stand-ins); BlurArea
-  reads `blurGate`.
+  stays on while entering and leaving until half faded (motion.py's stand-ins; BlurArea reads `blurGate`).
 - The Marquee is the one motion not on the frame clock: constant speed reads as text moving past
   (a spring wouldn't). It steps whole device pixels on a timer (~45 a second at scale 1.6), timed
   from the clock so a late timer doesn't slow it, and only while running and on screen.
@@ -117,72 +114,77 @@ Only an inner item moves to the window's content, never the Menu itself: a Row o
 hidden child `culled` (not drawn, no pointer events) and clears that only while it is still its
 child, so a Menu that left one while hidden took the keyboard and never showed. `WindowDialog`
 still moves itself: don't declare one inside a positioner (ScrollBox's and PanelCard's children are).
+`scrimDismisses: false` keeps it open on a scrim press (a question holding a job). A SettingsRow
+naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 
 ## Controls copied from GTK
 
 - `Tint` is a rectangle filled with the foreground: `level` (hover, resting fill) follows on
   `stateMs`, `firm` (pressed, chosen, active, keyboard cursor) is drawn at once; the higher wins.
-  Text colour fades and opacity crossfades stay their own `Behavior`s. `ChoiceTint` is the one
-  chosen/hover/cursor look of a row, tile or cell (neutral, never accent); `ListRow.held` is its cursor.
+  A theme change snaps every Tint: only `level` eases. Text colour fades stay `Behavior`s. `ChoiceTint`
+  is the one chosen/hover/cursor look of a row, tile or cell (neutral, never accent); `ListRow.held` its cursor.
 - Button: primary is accent with bg ink at 600, hover shade 1.08, 14 px in; plain is bare until
   hovered, 4/8 px in; `tone: "danger"` turns the label red (Status tones); icon is 24 px square with SMALL corners. Disabled controls fade as one picture.
-- Buttons and Tiles take Tab focus and show `FocusRing` (fg at `focusRingAlpha`, 2 px). GTK
-  showed its own focus ring on keyboard focus; the accent stays for "on".
-- Keyboard selection is drawn at once; only the hover fill tints in.
+- Button, GlyphButton, CheckLine and Tiles take Tab focus, show `FocusRing` (fg at `focusRingAlpha`,
+  2 px; accent stays for "on"), press on `ListKeys.activates` (CheckLine: Space), set `Accessible` role,
+  name (Button: text, else `tip`) and press; `activeFocusOnTab: false` where a panel's keys own Tab or Space (media, lens, composer).
+- RowGroup: one Tab stop over the ListRows inside it, found by walking its children on a key
+  (nothing kept). Entering focuses the selected row, else the first; Up/Down/Home/End move,
+  Enter/Space click, Menu/Shift+F10 emit the row's `menuAsked(x, y)` at its lower left, Shift+Tab leaves; `moved(row)` lets the owner scroll. A focused ListRow
+  draws as its cursor; outside a group it takes no Tab. Panels set a row's `Accessible.name`.
 - Tile (theme.py `.tile`): fg at HOVER, twice on hover, solid fg when chosen with bg ink.
-- Field: a search field keeps the clear icon's room while it is hidden, as Gtk.SearchEntry does.
-  Its text sits 1 px lower (`translateY(0.5px)` on both sides in the CSS). The hero's images keep
-  6 px to their right.
+- Field: a search field keeps the clear icon's room while hidden (Gtk.SearchEntry); its text sits
+  1 px lower (CSS `translateY(0.5px)`); the hero's images keep 6 px to their right.
 - Slider: laid out as GTK lays out a Gtk.Scale (6 px above, 2 at the sides, trough 9 px down). A
   press on the trough warps the knob there. Not focusable: the keys belong to the OSD.
 - ListKeys (singleton): `step(event)` is +1 for Down, Tab, Ctrl+J, Ctrl+N and -1 for Up, Backtab,
-  Ctrl+K, Ctrl+P, else 0. Launcher and Clipboard move their selection by it.
+  Ctrl+K, Ctrl+P, else 0 (Launcher, Clipboard). `activates` is Space/Enter, `asksMenu` the Menu
+  key or Shift+F10; `leaveBack(scope)` sends Shift+Tab to before a scope that is one Tab stop.
 - Switch: `toggled` fires only when the user flips it, as Gtk.Switch's state-set. It is
   controlled: it never writes `checked`, so the caller's binding stays the truth. A flip shows at
   once. A command-backed switch sets `act: (on, done) => ...` and hands `done` to its own
   Core.call as the reply (or as `then` of `run()`/a wrapper). A failed reply re-syncs it to
-  `checked` (the topic is the truth); after a successful one the flip stays until `checked`
-  changes, because core doesn't promise the topic's change comes before the reply (a module
-  answering from another daemon hears the new state after it replies). Replies of an older flip
-  and other commands are ignored. An `act` that bails without calling Core must call `done(false)`.
+  `checked` (the topic is the truth); after a success the flip stays until `checked` changes
+  (core doesn't promise the topic changes before the reply). Replies of an older flip and other
+  commands are ignored. An `act` that bails without calling Core must call `done(false)`.
   `holdFlip` keeps the flip until the caller calls `snapBack()` (a confirm dialog in between).
-  A switch with no state elsewhere keeps its own:
-  `onToggled: on => checked = on`.
+  A switch with no state elsewhere keeps its own: `onToggled: on => checked = on`.
 - SettingsPage: the skeleton of a Settings page. SettingsApp sets its `title` and `glyph` from the section list and the page draws the one `PageTitle` above `head` (`titled: false` for Theme, whose preview carries it). It owns `contentWidth`/`inset`, `error` with the
   one red banner (under `head`, above the list), `run(verb, args, then)` (clears the error, calls
   core, `then(ok, reply)`, shows `failure(reply)` when refused), the top margin and the scroll box
   (`scroller`, `reach`, `endReached`, `listShown`). Children are the list's rows; `head` is the
   fixed top (preview, title, search); `aside` takes menus and dialogs, which are not rows.
 - MultilineField: no scrollbar (GTK's EXTERNAL policy). Caret draws GTK's blink; the input's own is hidden.
-- SettingsRow: the half-pixel offset is rows.py's even-row fix. Its hover fill rounds itself at a
-  Group's ends because GTK clips to the group's corners. An inline-edited title keeps at most half
-  the row. Disabled, only its words and value fade to half: its controls fade themselves, so none
-  fades twice. Settings pages put rows in a `SettingsGroup` (a roomy Group): at least `roomyRow`
-  tall, `roomyRowRoom` above and below the words; rows in a detail inherit it. Panels stay dense.
+- SettingsRow: the half-pixel offset is rows.py's even-row fix; its hover fill rounds at a Group's
+  ends (GTK clips to them); an inline-edited title keeps at most half the row. Disabled, only its
+  words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`
+  (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
 - ConfirmDialog is the in-window question before an action that disrupts something outside the
   window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
   dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
   `askBeforeDestroying` is the same question for what can't be undone (deleting forever,
   emptying the Trash): Cancel takes focus, so Enter keeps things, and the action is red.
-  A question asked while another is open waits and shows when that one closes (answered,
-  dismissed or withdrawn); it never replaces it. A waiting question keeps the text it was
-  asked with (a count in it may be stale by then); the dialog is modal, so only window
-  shortcuts can queue one.
-  `InlineConfirm` is the third case: a yes/no that takes over a footer or bar in place (the
-  picker's permanent delete and save-over). It owns the question, as ConfirmDialog does:
-  `ask(words, action, then, back)`, `answer(confirmed)`, `withdraw()`, `asking`; `back` puts the
-  keyboard back after an answer, and after a withdraw only if the confirm held it. Its
-  questions are destructive: Keep is the primary button and takes the keyboard on `ask` (Enter
-  keeps), the action is red, and the question wraps (the owner sizes to `implicitHeight`). `UndoToast` is the in-window pill after an undoable action; it
-  goes after `undoToastMs`.
+  A question asked while another is open waits until that one closes (answered, dismissed or
+  withdrawn), never replacing it, and keeps the text it was asked with (a count may be stale);
+  the dialog is modal, so only window shortcuts can queue one.
+  `InlineConfirm` is the third case: a yes/no taking over a footer or bar in place (the picker's
+  permanent delete and save-over). It owns the question, as ConfirmDialog does: `ask(words,
+  action, then, back)`, `answer(confirmed)`, `withdraw()`, `forget()`, `asking`; `back` puts the
+  keyboard back after an answer, and after a withdraw only if the confirm held it; `forget`
+  drops the question and moves nothing. Its questions are destructive: Keep is primary and takes
+  the keyboard on `ask` (Enter keeps), the action is red, the question wraps (the owner sizes to
+  `implicitHeight`). `UndoToast` is the in-window pill after an undoable action: an `Appear`
+  rising from its bottom edge as SaveBar does, gone after `undoToastMs`.
+- `WrappedName`: a file name over `lines` lines, cut in the middle when too long (the extension
+  stays). `Format.stemLength` (`.tar.gz` is one extension) backs `Field.selectStem`.
 - Tip copies GTK 4.24's gtktooltip.c: 500 ms, or 60 ms while browsing within 500 ms of the last
   tip. The anchor is the widget grown by 4 px (MAX(4, cursor size 24 - 32)); over 56 px tall it is
   the cursor's square at the pointer less 4 instead; the tip hangs centred under it, pushed
   sideways to stay within 32 px of the pointer, flipped above or slid sideways when it doesn't
   fit. A tip shown without a pointer position takes the widget's middle. Its words wrap at 50
-  average characters (GTK's max-width-chars 50) and stop at 8 lines with an ellipsis (GTK has no
-  limit; 8 fits the bar's Claude list, the longest tip written on purpose, and keeps a pasted
-  prompt from filling the screen).
+  average characters (GTK's max-width-chars 50) and stop at 8 lines with an ellipsis (GTK has
+  no limit; 8 fits the bar's Claude list, the longest tip on purpose, and stops a pasted prompt
+  filling the screen).
 - Tip is an xdg_popup of the owner's window (`TipWindow`, Qt's `_q_waylandPopup*` window
   properties), so the compositor places it: a client can't know where its layer surface or app
   window sits on screen, so a tip on screen coordinates landed elsewhere for anything not at the
@@ -191,8 +193,8 @@ still moves itself: don't declare one inside a positioner (ScrollBox's and Panel
   touchpad's travel adds up to notches (QtWayland gives it 12 angle units per pixel, so a step per
   10 px, as GTK's DISCRETE scroll controller). Wheel up is -1, as GTK's dy < 0. A changed glyph
   pops from 0.72, the first one doesn't. WheelSteps sits under a cursor-setting MouseArea, never
-  inside it: Qt 6.12 shows the arrow of a MouseArea nested in the hovered one, even a disabled
-  one, so the bar never showed the hand.
+  inside it: Qt 6.12 shows the arrow of a MouseArea nested in the hovered one (even disabled),
+  so the bar never showed the hand.
 - A MouseArea's own `enabled` only stops its mouse handling; Qt 6.12 still shows its
   `cursorShape`, so every Settings row showed the hand. A MouseArea that sets its own `enabled`
   writes `cursorShape: enabled ? Qt.PointingHandCursor : undefined` (`undefined` unsets it, so
@@ -247,10 +249,9 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
 - Popover `placing`: a panel that must ask where it opens (the emoji picker) calls `placed()` in
   `opening`; the window is shown then, or after `appearWaitMs`.
 - Popover: a left press on another bar icon closes this panel and opens that one; on its own icon
-  it only closes. With the bar hidden the card hangs at its side's corner. Under the right half of
-  the bar it is held by its right edge. `seenUntilGone`: the panel stays in `ui.shown` until its
-  leave ends, for data core drops when the panel goes (the clipboard's history, clipboard.py's
-  on_hide).
+  it only closes. With the bar hidden the card hangs at its side's corner; under the bar's right
+  half it is held by its right edge. `seenUntilGone`: the panel stays in `ui.shown` until its
+  leave ends, for data core drops when it goes (clipboard history, clipboard.py's on_hide).
 - Sheet and Frost: the frost is its own layer, drawn once; the sheet comes after its first frame
   or a fallback timer. Hyprland fades both layers on the way out (animate_leave False). Sheet
   closes on a press outside its card and hands keys out as `keyPressed`, as Popover.
@@ -266,8 +267,7 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   (`hypr.active.pid` against `Shell.pid`): another window clicked, a workspace switched. Layer
   surfaces taking the keyboard don't change the active window, so a shell layer never trips it.
 - Detach: off the bar its bottom edge stays where it was left, so what opens inside grows it
-  upward, never past the bar; only the card takes the pointer, the keyboard on demand, on the top
-  layer.
+  upward, never past the bar; only the card takes the pointer (keyboard on demand, top layer).
 - AppWindow: Hyprland draws its corners, border, shadow and blur, and sizes it by title through
   window rules. Its ground is GlassFace at `glassAlpha` with no hairline (Hyprland's border is
   the edge). Inner parts of an app window paint no full-bleed ground of their own, or the glass
@@ -300,9 +300,10 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   Contain): reveals follow the keyboard cursor, and a glide trailed a held arrow by rows.
   `WindowPage.below` is the height of the bar above the page; a page with nothing above it
   (Properties) leaves it 0 and sits `appSide` from the top, as from the sides.
-  `WindowListPage` is `WindowPage`'s twin for a page that is one long list (Dictation's history, 400 rows over 7 days): a ScrollList with
-  `header` and `footer`, so only the rows in view are made. As a WindowPage's Repeater it made
-  every row with its app icons on each open, +100 MB at the peak.
+  `WindowListPage` is `WindowPage`'s twin for a page that is one long list (Dictation's history,
+  400 rows over 7 days): a ScrollList with `header` and `footer`, so only the rows in view are
+  made. As a WindowPage's Repeater it made every row with its app icons on each open, +100 MB
+  at the peak.
 
 ## Card frame, headers, empty and error states
 
@@ -318,8 +319,7 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   `picture` (a Component, Claude's sleeping mascot), `tone: "danger"` for failures (red text, an
   alert glyph when none is given). With no glyph or picture it is a short block (padding
   `emptyInline`, the failure's own alert glyph included); with one it is a page-sized state
-  (`emptyAbove`). Settings pages still use
-  `Txt { role: "empty" }`.
+  (`emptyAbove`). Settings pages still use `Txt { role: "empty" }`.
 - `Pages.stepBack()` is Escape-back for every multi-page panel: false on "main", otherwise it
   emits `back()` as the back button does. A panel handles its own first steps (a pairing ask, a
   search query) and then returns `pages.stepBack()`.
@@ -345,11 +345,19 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   naming the target, and "Drop to send to NAME" while the drag is over it.
 - `DragBadge` is the pill beside the pointer during a file drag that says what the drop will do
   (`glyph`, `word`: Move, Copy, Move to Trash), placed at `at` in its parent's coordinates.
+  `refused` is the target that won't take the drop: a muted pill with the block glyph, no word.
+- `CarriedPicture` is what a file drag shows under the pointer (picture, name, a count when
+  several go): a Qt Quick drag with no `Drag.imageSource` gives the Wayland drag no icon, so
+  nothing moves on screen. It draws off stage while `wanted` and grabs itself; the owner binds
+  `Drag.imageSource: url`, `Drag.hotSpot: hotSpot` and holds `Drag.active` until `ready`,
+  because the icon is fixed when the drag starts. A thumbnail still loading gets `waitMs`
+  before the grab goes without it. It floats above the pointer so `DragBadge` stays visible.
 - An item drawn through `layer.enabled` sets `PixelSnap.active` with it (src/design/CONTEXT.md):
   on a half device pixel its text draws with doubled and dropped columns. The offscreen rig
   (`QT_QPA_PLATFORM=offscreen`) draws with the software backend and shows layers shifted and
   clipped at fractional scale; judge layers on a headless output instead.
-- `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items.
+- `TipHover { text }` as a child of any item gives it a Tip on hover; it is the only way to make a tooltip (never call `Tip.hover`/`Tip.leave` yourself). Empty text shows none, so a conditional tip is a binding (`text: truncated ? full : ""`) and multi-line text is `\n` in the binding. `muted` hides it for the rest of a hover once true (bind it to a press), `pinned` keeps it up without hover (keyboard focus). It anchors at the pointer on tall items. Button and GlyphButton take `tip` instead (also their accessible name).
+- `SecondaryTap { onAsked: (x, y) => ... }` is the only way to give an item a right-click action (a menu, a secondary verb): right button on a mouse or touchpad, a long press on a touchscreen. A bare `TapHandler { acceptedButtons: Qt.RightButton }` is wrong: buttons don't filter touch, so it takes every finger tap. `holds: false` where the hold already means something else (Files ticking) or the row clicks through a `MouseArea`, which still clicks when a hold lets go.
 - A state topic's array arrives whole on every change, and a Repeater given a new array makes
   every delegate again (a panel full of them empties and refills for a frame, which the blur
   behind it shows as a flicker). `KeyOrder.follow(keys)` keeps one row per key, moving,
@@ -378,12 +386,11 @@ Made for Settings > Activity; any page showing levels or a table of rows can opt
   zero width, so the parts never get recreated and jump. `Hatch` is a Canvas drawn at the part's
   target width and clipped by the gliding part, so it repaints only when the target, size or
   colours change; it rounds its own ends, so a hatched last part keeps the bar's corners.
-- `ShareBar`: a label, its percent and a `LevelBar` in the accent; the bar glides on `GLIDE`,
-  the number changes in place.
+- `ShareBar`: a label, its percent and an accent `LevelBar` gliding on `GLIDE`; the number
+  changes in place.
 - `ProgressLine`: the thin accent bar of something still arriving (a file row, a job row), a
   `LevelBar` that glides on `GLIDE` and starts where it is when made. `RingButton`: a small
-  `ProgressRing` that can be tapped (hover and press tint, round), gone with the ring once the
-  progress is -1.
+  tappable `ProgressRing` (hover and press tint, round), gone with the ring at progress -1.
 - `ColumnCells` is a row's right-aligned number columns (fixed `cellWidth`, an optional
   caption under a number) and an end slot for a switch or button. Rows put it in their `trail`;
   `SortHeads` uses the same component for its labels, so header and rows line up. A row without

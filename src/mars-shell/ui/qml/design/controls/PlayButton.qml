@@ -27,8 +27,11 @@ Nudge {
     implicitWidth: diameter
     implicitHeight: diameter
     activeFocusOnTab: shown
+    Accessible.role: Accessible.Button
+    Accessible.name: button.tip
+    Accessible.onPressAction: button.play()
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (ListKeys.activates(event)) {
             event.accepted = true
             button.play()
         }

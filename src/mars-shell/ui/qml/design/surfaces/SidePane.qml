@@ -86,7 +86,7 @@ Item {
                         glyph: Tokens.glyphClose
                         activeFocusOnTab: false
                         onClicked: side.closeAsked()
-                        TipHover { text: "Close (Escape)" }
+                        tip: "Close (Escape)"
                     }
                 }
             }

@@ -13,8 +13,22 @@ Item {
 
     implicitWidth: check.implicitWidth + row.spacing + words.implicitWidth + 2 * padX
     implicitHeight: row.implicitHeight + 2 * padY
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space) {
+            event.accepted = true
+            line.toggled()
+        }
+    }
+    Accessible.role: Accessible.CheckBox
+    Accessible.name: line.text
+    Accessible.checkable: true
+    Accessible.checked: line.chosen
+    Accessible.onToggleAction: line.toggled()
+    Accessible.onPressAction: line.toggled()
 
     Tint {
+        id: ground
         anchors.fill: parent
         radius: Tokens.small
         level: hover.hovered ? Tokens.hoverBare : 0
@@ -44,5 +58,10 @@ Item {
         id: tap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: line.toggled()
+    }
+    FocusRing {
+        visible: line.activeFocus
+        around: ground
+        cornerRadius: ground.radius
     }
 }

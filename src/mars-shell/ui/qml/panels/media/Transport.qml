@@ -36,6 +36,7 @@ Item {
         GlyphButton {
             id: previous
             objectName: "media.previous"
+            activeFocusOnTab: false
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.mediaControl
             height: Tokens.mediaControl
@@ -47,6 +48,7 @@ Item {
         GlyphButton {
             id: play
             objectName: "media.play"
+            activeFocusOnTab: false
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.mediaPlay
             height: Tokens.mediaPlay
@@ -58,6 +60,7 @@ Item {
         GlyphButton {
             id: next
             objectName: "media.next"
+            activeFocusOnTab: false
             anchors.verticalCenter: parent.verticalCenter
             width: Tokens.mediaControl
             height: Tokens.mediaControl
@@ -71,6 +74,7 @@ Item {
     GlyphButton {
         id: toggle
         objectName: "media.lyrics"
+        activeFocusOnTab: false
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: Tokens.mediaToggleWidth

@@ -12,4 +12,14 @@ QtObject {
             return -1
         return 0
     }
+    function activates(event: var): bool {
+        const k = event.key
+        return k === Qt.Key_Space || k === Qt.Key_Return || k === Qt.Key_Enter
+    }
+    function leaveBack(scope: Item): void {
+        scope.nextItemInFocusChain(false)?.forceActiveFocus(Qt.BacktabFocusReason)
+    }
+    function asksMenu(event: var): bool {
+        return event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier) !== 0)
+    }
 }

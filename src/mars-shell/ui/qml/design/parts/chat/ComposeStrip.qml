@@ -39,6 +39,6 @@ Item {
         x: strip.width - width - strip.padEnd
         y: strip.above + (strip.height - strip.above - height) / 2
         onClicked: strip.closed()
-        TipHover { text: strip.closeTip }
+        tip: strip.closeTip
     }
 }

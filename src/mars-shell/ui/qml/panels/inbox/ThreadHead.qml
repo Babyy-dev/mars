@@ -119,13 +119,10 @@ Item {
         anchors.verticalCenter: face.verticalCenter
         spacing: Tokens.controlGap
         component HeadButton: Button {
-            id: headButton
-            property string tip
             kind: "icon"
             width: Tokens.threadHeadButton
             height: Tokens.threadHeadButton
             glyphSize: Tokens.glyph
-            TipHover { text: headButton.tip }
         }
         HeadButton {
             objectName: "inbox.find"

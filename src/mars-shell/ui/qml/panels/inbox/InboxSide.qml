@@ -103,7 +103,7 @@ Item {
                     side.switcherShown = false
                     menu.under(allFilter, side.allFilterChoices(), "Show in All")
                 }
-                TipHover { text: "Choose accounts" }
+                tip: "Choose accounts"
             }
             Button {
                 id: creator
@@ -122,7 +122,7 @@ Item {
                     side.switcherShown = false
                     side.offerCreates()
                 }
-                TipHover { text: creator.creates.length === 1 ? side.createTip(creator.creates[0]) : "New" }
+                tip: creator.creates.length === 1 ? side.createTip(creator.creates[0]) : "New"
             }
         }
         Field {

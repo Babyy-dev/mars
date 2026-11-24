@@ -212,6 +212,8 @@ Item {
             height: h
             opacity: Math.max(0, Math.min(1, alpha.value))
             enabled: !menu.leaving
+            Accessible.role: Accessible.PopupMenu
+            Accessible.name: menu.heading
             transform: [
                 Scale {
                     origin.x: menu.at.x - card.x

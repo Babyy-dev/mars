@@ -21,6 +21,6 @@ Item {
         glyphSize: slot.danger ? Tokens.glyph : 0
         rotation: slot.turned ? 90 : 0
         onClicked: slot.clicked()
-        TipHover { text: slot.tip }
+        tip: slot.tip
     }
 }

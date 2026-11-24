@@ -69,7 +69,7 @@ Page {
                     kind: "icon"
                     glyph: Tokens.glyphRefresh
                     onClicked: Core.call("wifi.scan", {}, page.panel.reply("scan"))
-                    TipHover { text: "Scan again" }
+                    tip: "Scan again"
                 }
             }
         }

@@ -8,10 +8,25 @@ Item {
     readonly property bool hovered: hover.hovered
     default property alias content: body.data
     signal clicked()
+    signal menuAsked(real x, real y)
 
     readonly property real padY: 9
     property real padX: Tokens.rowPad
     readonly property real rowGap: 1
+
+    Keys.onPressed: event => {
+        if (ListKeys.activates(event)) {
+            event.accepted = true
+            row.clicked()
+        } else if (ListKeys.asksMenu(event)) {
+            event.accepted = true
+            row.menuAsked(row.padX, row.height)
+        }
+    }
+    Accessible.role: Accessible.ListItem
+    Accessible.selectable: true
+    Accessible.selected: row.selected
+    Accessible.onPressAction: row.clicked()
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: body.childrenRect.height + 2 * (padY + rowGap)
@@ -23,7 +38,7 @@ Item {
         anchors.bottomMargin: row.rowGap
         chosen: row.selected
         hovered: hover.hovered
-        cursor: row.held
+        cursor: row.held || row.activeFocus
     }
 
     Item {

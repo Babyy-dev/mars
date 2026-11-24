@@ -51,7 +51,7 @@ Row {
             glyphSize: Tokens.composeGlyph
             activeFocusOnTab: false
             onClicked: reply.send()
-            TipHover { text: "Send (Enter)" }
+            tip: "Send (Enter)"
         }
         Spinner {
             anchors.centerIn: parent

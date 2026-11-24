@@ -117,7 +117,7 @@ Item {
                 glyphColor: head.starred ? Theme.accent : "transparent"
                 activeFocusOnTab: false
                 onClicked: head.chatView.act("star", { message: head.message.id, starred: !head.starred })
-                TipHover { text: head.starred ? "Unstar" : "Star" }
+                tip: head.starred ? "Unstar" : "Star"
             }
         }
         Row {
@@ -130,7 +130,7 @@ Item {
                 glyph: Tokens.glyphOutward
                 activeFocusOnTab: false
                 onClicked: head.chatView.openOriginal(head.message)
-                TipHover { text: "Open the original in the browser" }
+                tip: "Open the original in the browser"
             }
             Button {
                 id: moreButton
@@ -138,7 +138,7 @@ Item {
                 glyph: Tokens.glyphMore
                 activeFocusOnTab: false
                 onClicked: head.menuAsked(moreButton)
-                TipHover { text: "More" }
+                tip: "More"
             }
         }
     }

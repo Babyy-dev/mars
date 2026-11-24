@@ -324,6 +324,7 @@ FocusScope {
         CheckLine {
             visible: composing.chatView.inReplies
             width: Math.min(implicitWidth, column.width)
+            activeFocusOnTab: false
             text: composing.alsoWords
             chosen: composing.alsoInChat
             onToggled: {

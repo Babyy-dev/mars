@@ -8,6 +8,7 @@ Nudge {
     property string tone: ""
     property string text
     property string glyph
+    property string tip
     property bool filled: false
     property bool sinks: false
     property bool checked: false
@@ -26,11 +27,14 @@ Nudge {
     PixelSnap.active: layer.enabled
     activeFocusOnTab: true
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (ListKeys.activates(event)) {
             event.accepted = true
             button.clicked()
         }
     }
+    Accessible.role: Accessible.Button
+    Accessible.name: button.text !== "" ? button.text : button.tip
+    Accessible.onPressAction: if (button.enabled) button.clicked()
     readonly property real naturalWidth: isIcon ? Math.max(Tokens.iconButton, row.implicitWidth)
                                                 : row.implicitWidth + 2 * padX
     readonly property real naturalHeight: isIcon ? Tokens.iconButton
@@ -87,7 +91,7 @@ Nudge {
             }
         }
 
-        HoverHandler { id: hover; parent: button.hits; cursorShape: Qt.PointingHandCursor }
+        TipHover { id: hover; parent: button.hits; text: button.tip; cursorShape: Qt.PointingHandCursor }
         TapHandler {
             id: tap
             parent: button.hits

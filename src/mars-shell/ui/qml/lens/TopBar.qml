@@ -21,6 +21,7 @@ Appear {
             pill: true
             GlyphButton {
                 objectName: "lens.close"
+                activeFocusOnTab: false
                 width: bar.closeSide
                 height: bar.closeSide
                 glyph: Tokens.glyphClose

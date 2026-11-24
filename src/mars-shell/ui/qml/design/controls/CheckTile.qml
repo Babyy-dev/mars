@@ -12,8 +12,13 @@ Item {
 
     implicitHeight: Math.max(check.implicitHeight, body.childrenRect.height) + 2 * pad
     activeFocusOnTab: true
+    Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
+    Accessible.checked: tile.chosen
+    Accessible.onToggleAction: tile.toggled()
+    Accessible.onPressAction: tile.toggled()
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (ListKeys.activates(event)) {
             event.accepted = true
             tile.toggled()
         }
