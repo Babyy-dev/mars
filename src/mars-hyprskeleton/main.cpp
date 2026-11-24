@@ -37,13 +37,21 @@
 #include <hyprland/src/config/shared/animation/AnimationTree.hpp>
 #include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+#include <hyprland/src/desktop/rule/Engine.hpp>
+#include <hyprland/src/desktop/rule/windowRule/WindowRule.hpp>
+#include <hyprland/src/helpers/math/Expression.hpp>
+#include <hyprland/src/helpers/TagKeeper.hpp>
 #include <hyprgraphics/image/Image.hpp>
 #include <lua.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <ranges>
 #include <regex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
@@ -145,6 +153,8 @@ struct SCard {
     PHLWORKSPACEREF              workspace;
     CBox                         box;
     bool                         mars = false;
+    bool                         floating = false;
+    bool                         landing = false;
     Time::steady_tp              bornAt;
     std::optional<Time::steady_tp> leaveAt;
     PHLWINDOWREF                 handoff;
@@ -229,9 +239,44 @@ class CPlaceholder : public Layout::ITarget {
     CBox        m_lastBox;
 };
 
+struct SPlacement {
+    bool                                 floating = false;
+    Math::SExpressionVec2                size;
+    std::optional<Math::SExpressionVec2> position;
+};
+
+struct SLaunch {
+    std::string workspace, icon, name, appClass, scope, caption;
+    bool        mars = false;
+};
+
 struct SReservation {
+    std::string               token;
+    SLaunch                   launch;
     SP<CPlaceholder>          target;
+    WP<SCard>                 card;
+    std::optional<SPlacement> floating;
+    CBox                      floatArea;
+    bool                      lost = false;
     std::optional<std::regex> claim;
+    bool                      held = false;
+    PHLWINDOWREF              focusedAtReserve;
+    SP<CEventLoopTimer>       showTimer;
+
+    PHLWORKSPACE workspace() const {
+        if (held)
+            return nullptr;
+        if (target)
+            return target->workspace();
+        const auto CARD = card.lock();
+        return CARD ? CARD->workspace.lock() : nullptr;
+    }
+    CBox box() const {
+        if (target)
+            return target->box();
+        const auto CARD = card.lock();
+        return CARD ? CARD->box : CBox{};
+    }
 };
 
 std::vector<SReservation> g_reservations;
@@ -239,6 +284,7 @@ CHyprSignalListener       g_openEarlyListener;
 CHyprSignalListener       g_workspaceRemovedListener;
 CHyprSignalListener       g_stageListener;
 UP<SEventLoopDoLaterLock> g_tidy;
+UP<SEventLoopDoLaterLock> g_lostTidy;
 
 void damageCard(const SCard& c) {
     if (c.box.empty())
@@ -428,7 +474,7 @@ void CPlaceholder::setPositionGlobal(const Layout::STargetBox& box, uint8_t flag
     const auto B = m_box.visualBox.empty() ? windowBoxFor(m_box.logicalBox, m_space) : m_box.visualBox;
     if (m_announced && B == m_lastBox)
         return;
-    post(std::format("{},{},{}", m_announced ? "moved" : "reserved", m_token, boxText(B)));
+    post(std::format("{},{},{},tiled", m_announced ? "moved" : "reserved", m_token, boxText(B)));
     m_announced = true;
     m_lastBox   = B;
     if (const auto CARD = m_card.lock()) {
@@ -441,7 +487,7 @@ void CPlaceholder::setPositionGlobal(const Layout::STargetBox& box, uint8_t flag
 
 SReservation* find(const std::string& token) {
     for (auto& r : g_reservations)
-        if (r.target->token() == token)
+        if (r.token == token)
             return &r;
     return nullptr;
 }
@@ -473,20 +519,36 @@ void dropCard(const SP<SCard>& card) {
     std::erase(g_cards, card);
 }
 
+void stopShowTimer(SReservation& r) {
+    if (!r.showTimer)
+        return;
+    r.showTimer->cancel();
+    g_pEventLoopManager->removeTimer(r.showTimer);
+    r.showTimer.reset();
+}
+
+bool placedAny() {
+    return std::ranges::any_of(g_reservations, [](const auto& r) { return !r.held; });
+}
+
 void drop(const std::string& token, bool relayout) {
-    const auto IT = std::ranges::find_if(g_reservations, [&](const auto& r) { return r.target->token() == token; });
+    const auto IT = std::ranges::find_if(g_reservations, [&](const auto& r) { return r.token == token; });
     if (IT == g_reservations.end())
         return;
+    stopShowTimer(*IT);
     const auto TARGET = IT->target;
+    const auto CARD   = IT->card.lock();
+    const bool PLACED = TARGET ? TARGET->space() && TARGET->workspace() : !!IT->workspace();
     g_reservations.erase(IT);
-    letFocusGo(TARGET->card(), relayout);
-    if (relayout && TARGET->space() && TARGET->workspace()) {
-        g_layoutManager->removeTarget(TARGET->self());
-        startLeaving(TARGET->card());
+    letFocusGo(CARD, relayout);
+    if (relayout && PLACED) {
+        if (TARGET)
+            g_layoutManager->removeTarget(TARGET->self());
+        startLeaving(CARD);
     } else
-        dropCard(TARGET->card());
+        dropCard(CARD);
     post("released," + token);
-    setHooks(!g_cards.empty(), !g_reservations.empty());
+    setHooks(!g_cards.empty(), placedAny());
 }
 
 bool isDwindle(const Layout::ITiledAlgorithm* algo) {
@@ -518,6 +580,7 @@ using PredictSizeFn     = std::optional<Vector2D> (*)(Layout::CLayoutManager*);
 using SetGradientFn     = void (*)(CAnimatedDecorationGradient*, const Config::CGradientValueData&, bool);
 using BorderDrawFn      = void (*)(CHyprBorderDecoration*, Render::CRenderContext&, PHLMONITOR, float const&, const Render::SWindowRenderPresentation&);
 using CloseWindowFn     = Config::Actions::ActionResult (*)(std::optional<PHLWINDOW>);
+using RenderFadeoutsFn  = void (*)(Render::IHyprRenderer*, Render::CRenderContext&, PHLMONITOR, Desktop::eFadeoutPlane, PHLWORKSPACE, Render::eSceneMode);
 
 CFunctionHook*          g_updateTiledAlgoHook = nullptr;
 CFunctionHook*          g_renderWindowsHook   = nullptr;
@@ -526,6 +589,7 @@ CFunctionHook*          g_predictSizeHook     = nullptr;
 CFunctionHook*          g_setGradientHook     = nullptr;
 CFunctionHook*          g_borderDrawHook      = nullptr;
 CFunctionHook*          g_closeWindowHook     = nullptr;
+CFunctionHook*          g_renderFadeoutsHook  = nullptr;
 UP<SEventLoopDoLaterLock> g_snapTidy;
 Desktop::View::CWindow* g_committing          = nullptr;
 
@@ -533,8 +597,8 @@ void onUpdateTiledAlgo(Layout::CAlgorithm* self, UP<Layout::ITiledAlgorithm>&& a
     if (!isDwindle(algo.get())) {
         std::vector<std::string> leaving;
         for (const auto& r : g_reservations)
-            if (r.target->space() && r.target->space()->algorithm().get() == self)
-                leaving.push_back(r.target->token());
+            if (r.target && r.target->space() && r.target->space()->algorithm().get() == self)
+                leaving.push_back(r.token);
         for (const auto& t : leaving)
             drop(t, true);
     }
@@ -600,6 +664,35 @@ PHLWORKSPACE predictedWorkspace() {
     return MON->m_activeSpecialWorkspace ? MON->m_activeSpecialWorkspace : MON->m_activeWorkspace;
 }
 
+std::string cgroupOf(pid_t pid) {
+    if (pid <= 0)
+        return "";
+    std::ifstream in(std::format("/proc/{}/cgroup", pid));
+    std::string   line;
+    while (std::getline(in, line))
+        if (line.starts_with("0::"))
+            return line.substr(3);
+    return "";
+}
+
+struct SNewWindow {
+    std::string                appClass;
+    pid_t                      pid = -1;
+    std::optional<std::string> cgroup;
+};
+
+bool launchedBy(const SReservation& r, SNewWindow& w) {
+    if (!r.claim)
+        return false;
+    if (std::regex_search(w.appClass, *r.claim))
+        return true;
+    if (r.launch.scope.empty())
+        return false;
+    if (!w.cgroup)
+        w.cgroup = cgroupOf(w.pid);
+    return std::ranges::any_of(std::views::split(*w.cgroup, '/'), [&](const auto& part) { return std::string_view{part} == r.launch.scope; });
+}
+
 void onCommitWindow(Desktop::View::CWindow* self, bool initial) {
     const auto PREV = g_committing;
     if (initial)
@@ -610,10 +703,10 @@ void onCommitWindow(Desktop::View::CWindow* self, bool initial) {
 
 std::optional<Vector2D> onPredictSize(Layout::CLayoutManager* self) {
     if (g_committing) {
-        const auto CLASS = g_committing->backend().metadata().appID;
-        const auto WS    = predictedWorkspace();
+        SNewWindow facts{.appClass = g_committing->backend().metadata().appID, .pid = g_committing->backend().pid(), .cgroup = std::nullopt};
+        const auto WS = predictedWorkspace();
         for (const auto& r : g_reservations) {
-            if (!r.claim || !std::regex_search(CLASS, *r.claim) || r.target->workspace() != WS || r.target->box().empty())
+            if (!r.target || r.target->workspace() != WS || r.target->box().empty() || !launchedBy(r, facts))
                 continue;
             return r.target->box().size() - Vector2D{2.0 * borderSize(), 2.0 * borderSize()};
         }
@@ -621,15 +714,24 @@ std::optional<Vector2D> onPredictSize(Layout::CLayoutManager* self) {
     return reinterpret_cast<PredictSizeFn>(g_predictSizeHook->m_original)(self);
 }
 
-void drawCards(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode);
+void drawCards(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode, bool floating);
+void refreshFloating();
 void drawHandoffBorders(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode);
 
 void onRenderWindows(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, PHLWORKSPACE ws, const Time::steady_tp& time, Render::eSceneMode mode) {
     if (mon && ws && !g_cards.empty())
-        drawCards(ctx, mon, ws, mode);
+        drawCards(ctx, mon, ws, mode, false);
     reinterpret_cast<RenderWindowsFn>(g_renderWindowsHook->m_original)(self, ctx, mon, ws, time, mode);
     if (mon && ws && !g_cards.empty())
         drawHandoffBorders(ctx, mon, ws, mode);
+}
+
+void onRenderFadeouts(Render::IHyprRenderer* self, Render::CRenderContext& ctx, PHLMONITOR mon, Desktop::eFadeoutPlane plane, PHLWORKSPACE ws, Render::eSceneMode mode) {
+    reinterpret_cast<RenderFadeoutsFn>(g_renderFadeoutsHook->m_original)(self, ctx, mon, plane, ws, mode);
+    if (plane != Desktop::FADEOUT_PLANE_WINDOW_TILED || !mon || !ws || g_cards.empty())
+        return;
+    refreshFloating();
+    drawCards(ctx, mon, ws, mode, true);
 }
 
 std::unordered_map<CFunctionHook*, bool> g_hooked;
@@ -645,8 +747,10 @@ void setCloseHook(bool on) {
 }
 
 void setHooks(bool cards, bool claims) {
-    if (cards)
+    if (cards) {
         setHook(g_renderWindowsHook, true);
+        setHook(g_renderFadeoutsHook, true);
+    }
     if (claims) {
         setHook(g_commitWindowHook, true);
         setHook(g_predictSizeHook, true);
@@ -654,11 +758,13 @@ void setHooks(bool cards, bool claims) {
     if (cards && claims)
         return;
     g_tidy = g_pEventLoopManager->doLaterLock([] {
-        if (g_cards.empty())
+        if (g_cards.empty()) {
             setHook(g_renderWindowsHook, false);
+            setHook(g_renderFadeoutsHook, false);
+        }
         if (!handingOff())
             setHook(g_borderDrawHook, false);
-        if (g_reservations.empty()) {
+        if (!placedAny()) {
             setHook(g_commitWindowHook, false);
             setHook(g_predictSizeHook, false);
         }
@@ -705,6 +811,10 @@ CBox scaledAbout(const CBox& b, double s) {
 
 CBox toLocal(const CBox& global, const PHLMONITOR& mon) {
     return global.copy().translate(-mon->m_position).scale(mon->m_scale).round();
+}
+
+CBox pixelBox(const Vector2D& topLeft, const Vector2D& size) {
+    return {std::round(topLeft.x), std::round(topLeft.y), std::round(size.x), std::round(size.y)};
 }
 
 void addTexture(Render::CRenderContext& ctx, const SP<Render::ITexture>& tex, const CBox& box, double alpha) {
@@ -801,8 +911,9 @@ void drawCard(Render::CRenderContext& ctx, SCard& c, const PHLMONITOR& mon, cons
     rect.color         = colorOf(cfg.bg, cfg.glassAlpha->value() * ALPHA);
     rect.round         = sc<int>(std::round(ROUND));
     rect.roundingPower = POWER;
+    static auto PXRAY  = CConfigValue<Config::INTEGER>("decoration:blur:xray");
     rect.blur          = true;
-    rect.xray          = true;
+    rect.xray          = !c.floating || *PXRAY;
     rect.blurA         = ALPHA;
     Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(rect));
 
@@ -814,8 +925,8 @@ void drawCard(Render::CRenderContext& ctx, SCard& c, const PHLMONITOR& mon, cons
     const double S        = P.scale;
     const double GROUP_H  = ICON_PX + CAPTION_GAP + CAPTION_PX * CAPTION_LINE;
     const auto   CENTER   = GLOBAL.middle();
-    const CBox   ICON     = {CENTER.x - ICON_PX * S / 2, CENTER.y - GROUP_H * S / 2, ICON_PX * S, ICON_PX * S};
-    const CBox   ICON_LOC = toLocal(ICON, mon);
+    const auto   ICON_AT  = (Vector2D{CENTER.x - ICON_PX * S / 2, CENTER.y - GROUP_H * S / 2} - mon->m_position) * SCALE;
+    const CBox   ICON_LOC = pixelBox(ICON_AT, Vector2D{ICON_PX, ICON_PX} * S * SCALE);
 
     if (c.iconTex)
         addTexture(ctx, c.iconTex, ICON_LOC, ALPHA);
@@ -828,7 +939,7 @@ void drawCard(Render::CRenderContext& ctx, SCard& c, const PHLMONITOR& mon, cons
         Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(tile));
         if (c.letterTex) {
             const auto SZ = c.letterTex->m_size * S;
-            addTexture(ctx, c.letterTex, CBox{ICON_LOC.middle() - SZ / 2, SZ}.round(), ALPHA);
+            addTexture(ctx, c.letterTex, pixelBox(ICON_LOC.middle() - SZ / 2, SZ), ALPHA);
         }
     }
 
@@ -837,15 +948,15 @@ void drawCard(Render::CRenderContext& ctx, SCard& c, const PHLMONITOR& mon, cons
         const auto   SZ    = c.captionTex->m_size * S;
         const double LINE  = CAPTION_PX * CAPTION_LINE * S * SCALE;
         const double TOP   = ICON_LOC.y + ICON_LOC.h + CAPTION_GAP * S * SCALE;
-        addTexture(ctx, c.captionTex, CBox{Vector2D{ICON_LOC.middle().x - SZ.x / 2, TOP + (LINE - SZ.y) / 2}, SZ}.round(), ALPHA * CAP_A);
+        addTexture(ctx, c.captionTex, pixelBox(Vector2D{ICON_LOC.middle().x - SZ.x / 2, TOP + (LINE - SZ.y) / 2}, SZ), ALPHA * CAP_A);
     }
 }
 
-void drawCards(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode) {
+void drawCards(Render::CRenderContext& ctx, const PHLMONITOR& mon, const PHLWORKSPACE& ws, Render::eSceneMode mode, bool floating) {
     const auto NOW = Time::steadyNow();
     for (const auto& c : g_cards) {
         const auto CARD_WS = c->workspace.lock();
-        if (CARD_WS && shownOn(CARD_WS, mon, ws, mode))
+        if (c->floating == floating && CARD_WS && shownOn(CARD_WS, mon, ws, mode))
             drawCard(ctx, *c, mon, CARD_WS, NOW);
     }
 }
@@ -880,17 +991,19 @@ void afterFrame() {
         return true;
     });
     if (g_cards.size() != BEFORE)
-        setHooks(!g_cards.empty(), !g_reservations.empty());
+        setHooks(!g_cards.empty(), placedAny());
     if (!any)
         g_tidy = g_pEventLoopManager->doLaterLock([] {
             const auto NOW = Time::steadyNow();
             if (std::ranges::none_of(g_cards, [&](const auto& c) { return animating(*c, NOW) || c->settledFrameOwed; }))
                 g_stageListener.reset();
-            if (g_cards.empty())
+            if (g_cards.empty()) {
                 setHook(g_renderWindowsHook, false);
+                setHook(g_renderFadeoutsHook, false);
+            }
             if (!handingOff())
                 setHook(g_borderDrawHook, false);
-            if (g_reservations.empty()) {
+            if (!placedAny()) {
                 setHook(g_commitWindowHook, false);
                 setHook(g_predictSizeHook, false);
             }
@@ -907,12 +1020,9 @@ void ensureStageListener() {
         damageCard(*c);
 }
 
-PHLWORKSPACE workspaceFrom(lua_State* L, int idx) {
-    if (lua_gettop(L) >= idx && !lua_isnil(L, idx)) {
-        const char* s = lua_tolstring(L, idx, nullptr);
-        if (!s)
-            return nullptr;
-        const auto TARGET = State::Workspace::resolver()->getWorkspaceTargetFromString(s);
+PHLWORKSPACE workspaceNamed(const std::string& name) {
+    if (!name.empty()) {
+        const auto TARGET = State::Workspace::resolver()->getWorkspaceTargetFromString(name);
         return TARGET.valid() ? State::Workspace::state()->find(TARGET) : nullptr;
     }
     const auto MON = Desktop::focusState()->monitor();
@@ -939,36 +1049,455 @@ int ok(lua_State* L) {
     return 1;
 }
 
+struct SRuleEngines : Desktop::Rule::IRule {
+    static Desktop::Rule::IMatchEngine* of(Desktop::Rule::IRule& rule, Desktop::Rule::eRuleProperty prop) {
+        auto&      engines = rule.*(&SRuleEngines::m_matchEngines);
+        const auto IT      = engines.find(prop);
+        return IT == engines.end() ? nullptr : IT->second.get();
+    }
+};
+
+struct SStaticRules {
+    std::optional<bool>                  floating, fullscreen, maximize, pseudo, center;
+    std::optional<int>                   fullscreenInternal, fullscreenClient;
+    std::optional<Math::SExpressionVec2> size, position;
+    std::string                          monitor, workspace, group;
+    bool                                 reshaped = false;
+};
+
+template <typename T>
+bool readEffect(const Desktop::Rule::SWindowRuleEffect& e, T& out) {
+    const auto* V = std::get_if<T>(&e.value);
+    if (V)
+        out = *V;
+    return V;
+}
+
+bool applyEffect(SStaticRules& s, const Desktop::Rule::SWindowRuleEffect& e) {
+    using namespace Desktop::Rule;
+    bool                  flag = false;
+    Math::SExpressionVec2 expr;
+    std::string           text;
+    switch (e.key) {
+        case WINDOW_RULE_EFFECT_FLOAT:
+        case WINDOW_RULE_EFFECT_TILE:
+            if (!readEffect(e, flag))
+                return false;
+            s.floating = e.key == WINDOW_RULE_EFFECT_FLOAT ? flag : !flag;
+            return true;
+        case WINDOW_RULE_EFFECT_FULLSCREEN: return readEffect(e, flag) && (s.fullscreen = flag, true);
+        case WINDOW_RULE_EFFECT_MAXIMIZE: return readEffect(e, flag) && (s.maximize = flag, true);
+        case WINDOW_RULE_EFFECT_PSEUDO: return readEffect(e, flag) && (s.pseudo = flag, true);
+        case WINDOW_RULE_EFFECT_FULLSCREENSTATE: {
+            SFullscreenStateRule fs;
+            if (!readEffect(e, fs))
+                return false;
+            s.fullscreenInternal = fs.internal;
+            if (fs.client)
+                s.fullscreenClient = *fs.client;
+            return true;
+        }
+        case WINDOW_RULE_EFFECT_MOVE:
+            if (!readEffect(e, expr))
+                return false;
+            s.center.reset();
+            s.position = expr.empty() ? std::nullopt : std::optional{expr};
+            return true;
+        case WINDOW_RULE_EFFECT_SIZE:
+            if (!readEffect(e, expr))
+                return false;
+            s.size = expr.empty() ? std::nullopt : std::optional{expr};
+            return true;
+        case WINDOW_RULE_EFFECT_CENTER:
+            if (!readEffect(e, flag))
+                return false;
+            s.position.reset();
+            s.center = flag;
+            return true;
+        case WINDOW_RULE_EFFECT_MONITOR: return readEffect(e, s.monitor);
+        case WINDOW_RULE_EFFECT_WORKSPACE: return readEffect(e, s.workspace);
+        case WINDOW_RULE_EFFECT_GROUP: return readEffect(e, s.group);
+        case WINDOW_RULE_EFFECT_BORDER_SIZE:
+        case WINDOW_RULE_EFFECT_DECORATE:
+        case WINDOW_RULE_EFFECT_MIN_SIZE:
+        case WINDOW_RULE_EFFECT_MAX_SIZE: s.reshaped = true; return true;
+        default: return true;
+    }
+}
+
+bool placesWindow(Desktop::Rule::CWindowRuleEffectContainer::storageType e) {
+    using namespace Desktop::Rule;
+    switch (e) {
+        case WINDOW_RULE_EFFECT_FLOAT:
+        case WINDOW_RULE_EFFECT_TILE:
+        case WINDOW_RULE_EFFECT_FULLSCREEN:
+        case WINDOW_RULE_EFFECT_MAXIMIZE:
+        case WINDOW_RULE_EFFECT_FULLSCREENSTATE:
+        case WINDOW_RULE_EFFECT_PSEUDO:
+        case WINDOW_RULE_EFFECT_MONITOR:
+        case WINDOW_RULE_EFFECT_WORKSPACE:
+        case WINDOW_RULE_EFFECT_GROUP: return true;
+        default: return false;
+    }
+}
+
+bool shapesFloat(Desktop::Rule::CWindowRuleEffectContainer::storageType e) {
+    using namespace Desktop::Rule;
+    switch (e) {
+        case WINDOW_RULE_EFFECT_MOVE:
+        case WINDOW_RULE_EFFECT_SIZE:
+        case WINDOW_RULE_EFFECT_CENTER:
+        case WINDOW_RULE_EFFECT_BORDER_SIZE:
+        case WINDOW_RULE_EFFECT_DECORATE:
+        case WINDOW_RULE_EFFECT_MIN_SIZE:
+        case WINDOW_RULE_EFFECT_MAX_SIZE: return true;
+        default: return false;
+    }
+}
+
+std::string propName(uint32_t mask) {
+    for (const auto& NAME : Desktop::Rule::allMatchPropStrings())
+        if (const auto P = Desktop::Rule::matchPropFromString(NAME); P && (mask & *P))
+            return std::string{NAME};
+    return "an unknown property";
+}
+
+std::string tagName(std::string tag) {
+    if (tag.starts_with('+') || tag.starts_with('-'))
+        tag.erase(0, 1);
+    if (tag.ends_with('*'))
+        tag.pop_back();
+    return tag;
+}
+
+struct SRuleWalk {
+    std::string           appClass;
+    PHLWORKSPACE          ws;
+    bool                  focused = false;
+    bool                  tagged  = false;
+    CTagKeeper            tags;
+    std::set<std::string> unsureTags;
+    SStaticRules          rules;
+    std::string           unsurePlace, unsureShape, unreadable;
+};
+
+enum eWalk : uint8_t {
+    WALK_FIRST = 0,
+    WALK_RECHECK,
+    WALK_MAYBE_RECHECK,
+};
+
+enum eVerdict : uint8_t {
+    VERDICT_NO = 0,
+    VERDICT_YES,
+    VERDICT_UNSURE,
+};
+
+eVerdict verdict(SRuleWalk& walk, const SP<Desktop::Rule::CWindowRule>& rule, uint32_t mask, std::string& why) {
+    using namespace Desktop::Rule;
+    constexpr uint32_t KNOWN = RULE_PROP_CLASS | RULE_PROP_INITIAL_CLASS | RULE_PROP_ON_WORKSPACE | RULE_PROP_TAG;
+    if (mask & (RULE_PROP_TITLE | RULE_PROP_INITIAL_TITLE))
+        return VERDICT_NO;
+    if (((mask & RULE_PROP_CLASS) && !rule->matches(RULE_PROP_CLASS, walk.appClass)) ||
+        ((mask & RULE_PROP_INITIAL_CLASS) && !rule->matches(RULE_PROP_INITIAL_CLASS, walk.appClass)))
+        return VERDICT_NO;
+    if (mask & RULE_PROP_ON_WORKSPACE) {
+        auto* engine = SRuleEngines::of(*rule, RULE_PROP_ON_WORKSPACE);
+        if (!engine || !engine->match(walk.ws))
+            return VERDICT_NO;
+    }
+    bool unsureTag = false;
+    if (mask & RULE_PROP_TAG) {
+        auto* engine = SRuleEngines::of(*rule, RULE_PROP_TAG);
+        if (!engine)
+            return VERDICT_NO;
+        const bool NOW = engine->match(walk.tags);
+        for (const auto& t : walk.unsureTags) {
+            for (const auto* op : {"+", "-"}) {
+                auto other = walk.tags;
+                other.applyTag(op + t, true);
+                unsureTag = unsureTag || engine->match(other) != NOW;
+            }
+        }
+        if (!NOW && !unsureTag)
+            return VERDICT_NO;
+    }
+    if (mask & ~KNOWN)
+        why = propName(mask & ~KNOWN);
+    else if (unsureTag)
+        why = "a tag another rule may set";
+    else if ((mask & RULE_PROP_ON_WORKSPACE) && !walk.focused)
+        why = "workspace";
+    else
+        return VERDICT_YES;
+    return VERDICT_UNSURE;
+}
+
+void walkRules(SRuleWalk& walk, eWalk pass) {
+    using namespace Desktop::Rule;
+    size_t index = 0;
+    for (const auto& r : ruleEngine()->rules()) {
+        ++index;
+        if (r->type() != RULE_TYPE_WINDOW || r->isExecRule() || !r->isEnabled())
+            continue;
+        const auto RULE = reinterpretPointerCast<CWindowRule>(r);
+        const auto MASK = RULE->getPropertiesMask();
+        if (!MASK || (pass != WALK_FIRST && !(MASK & RULE_PROP_TAG)))
+            continue;
+        std::string why;
+        auto        v     = verdict(walk, RULE, MASK, why);
+        const auto  LABEL = RULE->name().empty() ? std::format("#{}", index) : RULE->name();
+        if (v == VERDICT_NO)
+            continue;
+        if (v == VERDICT_YES && pass == WALK_MAYBE_RECHECK) {
+            v   = VERDICT_UNSURE;
+            why = "a tag another rule may set";
+        }
+        if (v == VERDICT_UNSURE) {
+            const auto WHY = std::format("rule {} matches on {}", LABEL, why);
+            for (const auto& e : RULE->effects()) {
+                if (placesWindow(e.key) && walk.unsurePlace.empty())
+                    walk.unsurePlace = WHY;
+                if (shapesFloat(e.key) && walk.unsureShape.empty())
+                    walk.unsureShape = WHY;
+                if (const auto* TAG = std::get_if<std::string>(&e.value); TAG && e.key == WINDOW_RULE_EFFECT_TAG && pass == WALK_FIRST)
+                    walk.unsureTags.insert(tagName(*TAG));
+            }
+            continue;
+        }
+        for (const auto& e : RULE->effects()) {
+            if (!applyEffect(walk.rules, e) && walk.unreadable.empty())
+                walk.unreadable = std::format("rule {} is unreadable", LABEL);
+            if (const auto* TAG = std::get_if<std::string>(&e.value); TAG && e.key == WINDOW_RULE_EFFECT_TAG && pass == WALK_FIRST) {
+                walk.tags.applyTag(*TAG, true);
+                walk.tagged = true;
+            }
+        }
+    }
+}
+
+std::expected<SPlacement, std::string> placementFor(const std::string& appClass, const PHLWORKSPACE& ws) {
+    SRuleWalk walk;
+    walk.appClass = appClass;
+    walk.ws       = ws;
+    walk.focused  = ws == predictedWorkspace();
+    walkRules(walk, WALK_FIRST);
+    if (walk.tagged)
+        walkRules(walk, WALK_RECHECK);
+    else if (!walk.unsureTags.empty())
+        walkRules(walk, WALK_MAYBE_RECHECK);
+    const auto& s = walk.rules;
+    if (!walk.unreadable.empty())
+        return std::unexpected(walk.unreadable);
+    if (!walk.unsurePlace.empty())
+        return std::unexpected(walk.unsurePlace);
+    if (s.fullscreen.value_or(false) || s.maximize.value_or(false) || s.fullscreenInternal.value_or(0) || s.fullscreenClient.value_or(0))
+        return std::unexpected("fullscreen rule");
+    if (!s.group.empty())
+        return std::unexpected("group rule");
+    if (!s.monitor.empty() && s.monitor != "unset")
+        return std::unexpected("monitor rule");
+    if (!s.workspace.empty() && s.workspace != "unset") {
+        const auto NAME   = s.workspace.substr(0, s.workspace.find(' '));
+        const auto TARGET = State::Workspace::resolver()->getWorkspaceTargetFromString(NAME, ws->m_monitor.lock());
+        if (!walk.focused || !TARGET.valid() || State::Workspace::state()->find(TARGET) != ws)
+            return std::unexpected("workspace rule");
+    }
+    if (!s.floating.value_or(false)) {
+        if (s.pseudo.value_or(false))
+            return std::unexpected("pseudo rule");
+        return SPlacement{};
+    }
+    if (!walk.unsureShape.empty())
+        return std::unexpected(walk.unsureShape);
+    if (!walk.focused)
+        return std::unexpected("floats, but not on the focused workspace");
+    if (s.reshaped)
+        return std::unexpected("floats with a border, decorate or size limit rule");
+    if (!s.size)
+        return std::unexpected("floats without a size rule");
+    if (!s.position && !s.center.value_or(false))
+        return std::unexpected("floats without center or move");
+    return SPlacement{.floating = true, .size = *s.size, .position = s.position};
+}
+
+std::optional<Vector2D> evaluate(const Math::SExpressionVec2& expr, const PHLMONITOR& mon, std::optional<Vector2D> windowSize) {
+    std::optional<Vector2D> first;
+    for (const double SEED : {0.0, 1.0}) {
+        const auto AT = [&](const std::string& text) {
+            Math::CExpression e;
+            e.addVariable("window_w", windowSize ? windowSize->x : 640 + 977 * SEED);
+            e.addVariable("window_h", windowSize ? windowSize->y : 400 + 613 * SEED);
+            e.addVariable("window_x", 37 + 1153 * SEED);
+            e.addVariable("window_y", 23 + 719 * SEED);
+            e.addVariable("monitor_w", mon->m_size.x);
+            e.addVariable("monitor_h", mon->m_size.y);
+            e.addVariable("cursor_x", 101 + 887 * SEED);
+            e.addVariable("cursor_y", 59 + 431 * SEED);
+            return e.compute(text);
+        };
+        const auto X = AT(expr.x);
+        const auto Y = AT(expr.y);
+        if (!X || !Y || !std::isfinite(*X) || !std::isfinite(*Y))
+            return std::nullopt;
+        const Vector2D V{*X, *Y};
+        if (first && *first != V)
+            return std::nullopt;
+        first = V;
+    }
+    return first;
+}
+
+std::expected<CBox, std::string> floatingBox(const SPlacement& plan, const PHLWORKSPACE& ws) {
+    static auto PONSCREEN = CConfigValue<Config::INTEGER>("misc:new_float_force_onscreen");
+    static auto PGRAB     = CConfigValue<Config::INTEGER>("general:extend_border_grab_area");
+    const auto  MON       = ws ? ws->m_monitor.lock() : nullptr;
+    const auto  SPACE     = ws ? ws->space() : nullptr;
+    if (!MON || !SPACE)
+        return std::unexpected("no monitor");
+    const auto SIZE = evaluate(plan.size, MON, std::nullopt);
+    if (!SIZE || SIZE->x < 1 || SIZE->y < 1)
+        return std::unexpected("size rule depends on the window or cursor");
+    const auto& AREA = SPACE->workArea(true);
+    CBox        box{AREA.middle() - *SIZE / 2.F, *SIZE};
+    if (plan.position) {
+        const auto POS = evaluate(*plan.position, MON, *SIZE);
+        if (!POS)
+            return std::unexpected("move rule depends on the window or cursor");
+        box.x = POS->x + MON->logicalBox().x;
+        box.y = POS->y + MON->logicalBox().y;
+    }
+    const CBox OUTER = box.copy().expand(2.0 * borderSize() + std::max<Config::INTEGER>(0, *PGRAB));
+    if (*PONSCREEN == 2 && (OUTER.x < AREA.x || OUTER.y < AREA.y || OUTER.x + OUTER.w > AREA.x + AREA.w || OUTER.y + OUTER.h > AREA.y + AREA.h))
+        return std::unexpected("too close to the screen edge");
+    if (*PONSCREEN == 1 && box.intersection(AREA).empty())
+        return std::unexpected("off screen");
+    return box.round().expand(borderSize());
+}
+
+struct SPlace {
+    PHLWORKSPACE ws;
+    SPlacement   plan;
+    CBox         floatBox;
+};
+
+std::expected<SPlace, std::string> placeFor(const SLaunch& launch) {
+    const auto WS = workspaceNamed(launch.workspace);
+    if (!WS || !WS->m_monitor)
+        return std::unexpected("no such workspace");
+    if (!isDwindle(WS->space()))
+        return std::unexpected("layout is not dwindle");
+    if (Fullscreen::controller()->hasFullscreen(WS, std::nullopt))
+        return std::unexpected("workspace has a fullscreen window");
+    SPlace place{.ws = WS, .plan = {}, .floatBox = {}};
+    if (!launch.appClass.empty()) {
+        const auto FOUND = placementFor(launch.appClass, WS);
+        if (!FOUND)
+            return std::unexpected(FOUND.error());
+        place.plan = *FOUND;
+    }
+    if (place.plan.floating) {
+        const auto BOX = floatingBox(place.plan, WS);
+        if (!BOX)
+            return std::unexpected(BOX.error());
+        place.floatBox = *BOX;
+    }
+    return place;
+}
+
+void show(const std::string& token, const SPlace& place, bool delayed) {
+    auto* r = find(token);
+    if (!r)
+        return;
+    const auto& WS     = place.ws;
+    const auto  LAUNCH = r->launch;
+    auto        card   = makeShared<SCard>();
+    card->token        = token;
+    card->workspace    = WS;
+    card->mars         = LAUNCH.mars;
+    card->iconScale    = WS->m_monitor->m_scale;
+    card->iconPixels   = rasterIcon(LAUNCH.icon, card->iconScale);
+    card->letter       = card->iconPixels ? "" : firstLetter(LAUNCH.name);
+    if (!card->mars && !LAUNCH.caption.empty()) {
+        card->caption   = LAUNCH.caption;
+        card->captionAt = Time::steadyNow();
+    }
+    Animation::mgr()->createAnimation(0.F, card->focus, Config::animationTree()->getAnimationPropertyConfig("border"), AVARDAMAGE_NONE);
+    g_cards.push_back(card);
+
+    const auto FOCUSED      = Desktop::focusState()->window();
+    const bool FOCUS_STAYED = !delayed || !FOCUSED || FOCUSED == r->focusedAtReserve.lock();
+    r->held                 = false;
+    r->card                 = card;
+    r->focusedAtReserve.reset();
+    if (place.plan.floating) {
+        card->floating = true;
+        card->box      = place.floatBox;
+        r->floating    = place.plan;
+        r->floatArea   = WS->space()->workArea(true);
+        setHooks(true, true);
+        post(std::format("reserved,{},{},floating", token, boxText(place.floatBox)));
+    } else {
+        auto target = CPlaceholder::create(token, card);
+        r->target   = target;
+        r->floating.reset();
+        setHooks(true, true);
+        g_layoutManager->newTarget(target, WS->space());
+    }
+    card->bornAt = Time::steadyNow();
+    if (WS == predictedWorkspace() && FOCUS_STAYED)
+        holdFocus(card);
+    ensureStageListener();
+}
+
+void appear(const std::string& token) {
+    auto* r = find(token);
+    if (!r || !r->held)
+        return;
+    stopShowTimer(*r);
+    if (const auto PLACE = placeFor(r->launch))
+        show(token, *PLACE, true);
+}
+
 int luaReserve(lua_State* L) {
     const auto TOKEN = stringArg(L, 1);
     if (TOKEN.empty())
         return fail(L, "token required");
     if (find(TOKEN))
         return fail(L, "token in use");
-    const auto WS = workspaceFrom(L, 2);
-    if (!WS || !WS->m_monitor)
-        return fail(L, "no such workspace");
-    if (!isDwindle(WS->space()))
-        return fail(L, "layout is not dwindle");
+    double delayMs = 0;
+    if (lua_gettop(L) >= 8 && !lua_isnil(L, 8)) {
+        if (!lua_isnumber(L, 8))
+            return fail(L, "show_after_ms must be a number");
+        delayMs = lua_tonumber(L, 8);
+        if (!std::isfinite(delayMs) || delayMs < 0)
+            return fail(L, "show_after_ms must be 0 or more");
+    }
+    SLaunch launch{.workspace = stringArg(L, 2),
+                   .icon      = stringArg(L, 3),
+                   .name      = stringArg(L, 4),
+                   .appClass  = stringArg(L, 6),
+                   .scope     = stringArg(L, 7),
+                   .caption   = "",
+                   .mars      = lua_gettop(L) >= 5 && lua_toboolean(L, 5)};
+    const auto PLACE = placeFor(launch);
+    if (!PLACE)
+        return fail(L, PLACE.error());
 
-    auto card        = makeShared<SCard>();
-    card->token      = TOKEN;
-    card->workspace  = WS;
-    card->mars       = lua_gettop(L) >= 5 && lua_toboolean(L, 5);
-    card->iconScale  = WS->m_monitor->m_scale;
-    card->iconPixels = rasterIcon(stringArg(L, 3), card->iconScale);
-    card->letter     = card->iconPixels ? "" : firstLetter(stringArg(L, 4));
-    Animation::mgr()->createAnimation(0.F, card->focus, Config::animationTree()->getAnimationPropertyConfig("border"), AVARDAMAGE_NONE);
-    g_cards.push_back(card);
-
-    auto target = CPlaceholder::create(TOKEN, card);
-    g_reservations.push_back({.target = target, .claim = std::nullopt});
-    setHooks(true, true);
-    g_layoutManager->newTarget(target, WS->space());
-    card->bornAt = Time::steadyNow();
-    if (WS == predictedWorkspace())
-        holdFocus(card);
-    ensureStageListener();
+    auto& r  = g_reservations.emplace_back();
+    r.token  = TOKEN;
+    r.launch = std::move(launch);
+    if (delayMs <= 0) {
+        show(TOKEN, *PLACE, false);
+        return ok(L);
+    }
+    r.held             = true;
+    r.focusedAtReserve = Desktop::focusState()->window();
+    if (PLACE->plan.floating)
+        r.floating = PLACE->plan;
+    r.showTimer = makeShared<CEventLoopTimer>(std::chrono::duration_cast<Time::steady_dur>(std::chrono::duration<double, std::milli>(delayMs)),
+                                              [TOKEN](SP<CEventLoopTimer>, void*) { appear(TOKEN); }, nullptr);
+    g_pEventLoopManager->addTimer(r.showTimer);
     return ok(L);
 }
 
@@ -986,6 +1515,10 @@ int luaClaimNext(lua_State* L) {
 }
 
 int luaSetCaption(lua_State* L) {
+    if (auto* r = find(stringArg(L, 1)); r && r->held) {
+        r->launch.caption = stringArg(L, 2);
+        return ok(L);
+    }
     const auto CARD = cardFor(stringArg(L, 1));
     if (!CARD)
         return fail(L, "no such reservation");
@@ -1008,8 +1541,11 @@ int luaRelease(lua_State* L) {
 
 int luaList(lua_State* L) {
     std::string out;
-    for (const auto& r : g_reservations)
-        out += std::format("{} {} {}\n", r.target->token(), r.target->workspace() ? r.target->workspace()->addressableName() : "-", boxText(r.target->position()));
+    for (const auto& r : g_reservations) {
+        const auto WS = r.workspace();
+        out += std::format("{} {} {} {}\n", r.token, WS ? WS->addressableName() : "-", boxText(r.target ? r.target->position() : r.box()),
+                           r.held ? "held" : r.target ? "tiled" : "floating");
+    }
     for (const auto& c : g_cards)
         out += std::format("card {} {}{}\n", c->token, boxText(c->box), c->claimed ? " handoff" : c->leaveAt ? " leaving" : "");
     lua_pushstring(L, out.c_str());
@@ -1021,24 +1557,57 @@ bool wouldAutoGroup(const PHLWINDOW& w) {
     return FOCUSED && FOCUSED->grouping().group() && FOCUSED->m_workspace == w->m_workspace;
 }
 
+UP<SEventLoopDoLaterLock> g_landingCheck;
+
+void checkLandings() {
+    for (const auto& c : g_cards) {
+        if (!c->landing)
+            continue;
+        c->landing   = false;
+        const auto W = c->handoff.lock();
+        if (!W || !W->mapped())
+            continue;
+        const auto GOT = W->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL).expand(borderSize());
+        if (std::abs(GOT.x - c->box.x) < 1 && std::abs(GOT.y - c->box.y) < 1 && std::abs(GOT.w - c->box.w) < 1 && std::abs(GOT.h - c->box.h) < 1)
+            continue;
+        post(std::format("mismatch,{},{},{}", c->token, boxText(c->box), boxText(GOT)));
+        damageCard(*c);
+        c->box = GOT;
+        damageCard(*c);
+    }
+}
+
+void openedElsewhere(const std::string& token, const PHLWINDOW& w) {
+    post(std::format("claimed,{},{:x}", token, rc<uintptr_t>(w.get())));
+    if (const auto* r = find(token))
+        letFocusGo(r->card.lock(), false);
+    drop(token, true);
+}
+
 void onOpenEarly(PHLWINDOW w) {
     if (!w || g_reservations.empty())
         return;
     const auto WT = w->windowTarget();
-    if (!WT || WT->floating() || WT->space() || wouldAutoGroup(w))
+    if (!WT)
         return;
-    const auto& CLASS = w->metadata().appID();
+    SNewWindow  facts{.appClass = w->metadata().appID(), .pid = w->backend().pid(), .cgroup = std::nullopt};
+    std::string elsewhere;
     for (auto& r : g_reservations) {
-        if (!r.claim || !std::regex_search(CLASS, *r.claim))
+        if (r.floating.has_value() != WT->floating() || !launchedBy(r, facts))
             continue;
-        if (!r.target->space() || r.target->workspace() != w->m_workspace)
+        if (r.held || (r.target && !r.target->space()) || r.workspace() != w->m_workspace || WT->space() || wouldAutoGroup(w)) {
+            if (elsewhere.empty())
+                elsewhere = r.token;
             continue;
+        }
         const auto TARGET = r.target;
-        const auto TOKEN  = TARGET->token();
-        std::erase_if(g_reservations, [&](const auto& x) { return x.target == TARGET; });
-        TARGET->swap(WT);
+        const auto TOKEN  = r.token;
+        const auto CARD   = r.card.lock();
+        std::erase_if(g_reservations, [&](const auto& x) { return x.token == TOKEN; });
+        if (TARGET)
+            TARGET->swap(WT);
         w->m_ruleApplicator->animationStyle().set("popin 100%", Desktop::Types::PRIORITY_SET_PROP);
-        if (const auto CARD = TARGET->card()) {
+        if (CARD) {
             if (g_hold.card.lock() == CARD)
                 stopHold();
             g_snapping = w;
@@ -1049,20 +1618,60 @@ void onOpenEarly(PHLWINDOW w) {
             });
             CARD->claimed = true;
             CARD->handoff = w;
+            if (CARD->floating) {
+                CARD->landing  = true;
+                g_landingCheck = g_pEventLoopManager->doLaterLock([] { checkLandings(); });
+            }
             setHook(g_borderDrawHook, true);
             ensureStageListener();
         }
         post(std::format("claimed,{},{:x}", TOKEN, rc<uintptr_t>(w.get())));
-        setHooks(!g_cards.empty(), !g_reservations.empty());
+        setHooks(!g_cards.empty(), placedAny());
         return;
     }
+    if (!elsewhere.empty())
+        openedElsewhere(elsewhere, w);
+}
+
+void refreshFloating() {
+    bool lost = false;
+    for (auto& r : g_reservations) {
+        const auto WS   = r.workspace();
+        const auto CARD = r.card.lock();
+        if (!r.floating || r.lost || !WS || !WS->space() || !CARD)
+            continue;
+        const auto AREA = WS->space()->workArea(true);
+        if (AREA == r.floatArea)
+            continue;
+        r.floatArea    = AREA;
+        const auto BOX = floatingBox(*r.floating, WS);
+        if (!BOX) {
+            r.lost = lost = true;
+            continue;
+        }
+        if (*BOX == CARD->box)
+            continue;
+        damageCard(*CARD);
+        CARD->box = *BOX;
+        damageCard(*CARD);
+        post(std::format("moved,{},{},floating", r.token, boxText(*BOX)));
+    }
+    if (lost)
+        g_lostTidy = g_pEventLoopManager->doLaterLock([] {
+            std::vector<std::string> gone;
+            for (const auto& r : g_reservations)
+                if (r.lost)
+                    gone.push_back(r.token);
+            for (const auto& t : gone)
+                drop(t, true);
+        });
 }
 
 void onWorkspaceRemoved() {
     std::vector<std::string> gone;
     for (const auto& r : g_reservations)
-        if (!r.target->workspace())
-            gone.push_back(r.target->token());
+        if (!r.held && !r.workspace())
+            gone.push_back(r.token);
     for (const auto& t : gone)
         drop(t, false);
     std::erase_if(g_cards, [](const SP<SCard>& c) {
@@ -1071,7 +1680,7 @@ void onWorkspaceRemoved() {
         liftOpenStyle(*c);
         return true;
     });
-    setHooks(!g_cards.empty(), !g_reservations.empty());
+    setHooks(!g_cards.empty(), placedAny());
 }
 
 void registerConfig() {
@@ -1119,6 +1728,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_setGradientHook     = makeHook("setTarget", "CAnimatedDecorationGradient::setTarget(", rc<void*>(&onSetGradient));
     g_borderDrawHook      = makeHook("draw", "CHyprBorderDecoration::draw(", rc<void*>(&onBorderDraw));
     g_closeWindowHook     = makeHook("closeWindow", "Config::Actions::closeWindow(", rc<void*>(&onCloseWindow));
+    g_renderFadeoutsHook  = makeHook("renderFadeouts",
+                                     "Render::IHyprRenderer::renderFadeouts(Render::CRenderContext&, Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>, Desktop::eFadeoutPlane, "
+                                      "Hyprutils::Memory::CSharedPointer<Workspace::CHLWorkspace>, Render::eSceneMode)",
+                                     rc<void*>(&onRenderFadeouts));
     if (!g_updateTiledAlgoHook->hook())
         throw std::runtime_error("[mars-hyprskeleton] could not hook updateTiledAlgo");
 
@@ -1137,14 +1750,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 APICALL EXPORT void PLUGIN_EXIT() {
     g_openEarlyListener.reset();
     g_workspaceRemovedListener.reset();
-    for (auto* hook : {g_updateTiledAlgoHook, g_renderWindowsHook, g_commitWindowHook, g_predictSizeHook, g_setGradientHook, g_borderDrawHook, g_closeWindowHook})
+    for (auto* hook : {g_updateTiledAlgoHook, g_renderWindowsHook, g_commitWindowHook, g_predictSizeHook, g_setGradientHook, g_borderDrawHook, g_closeWindowHook, g_renderFadeoutsHook})
         if (hook)
             HyprlandAPI::removeFunctionHook(PHANDLE, hook);
-    g_updateTiledAlgoHook = g_renderWindowsHook = g_commitWindowHook = g_predictSizeHook = g_setGradientHook = g_borderDrawHook = g_closeWindowHook = nullptr;
+    g_updateTiledAlgoHook = g_renderWindowsHook = g_commitWindowHook = g_predictSizeHook = g_setGradientHook = g_borderDrawHook = g_closeWindowHook = g_renderFadeoutsHook =
+        nullptr;
     g_hooked.clear();
     std::vector<std::string> tokens;
     for (const auto& r : g_reservations)
-        tokens.push_back(r.target->token());
+        tokens.push_back(r.token);
     for (const auto& t : tokens)
         drop(t, true);
     for (const auto& c : g_cards) {
@@ -1158,6 +1772,8 @@ APICALL EXPORT void PLUGIN_EXIT() {
     g_tidy.reset();
     g_holdTidy.reset();
     g_snapTidy.reset();
+    g_lostTidy.reset();
+    g_landingCheck.reset();
     for (const auto* fn : {"reserve", "claim_next", "set_caption", "release", "list"})
         HyprlandAPI::removeLuaFunction(PHANDLE, "mars_hyprskeleton", fn);
 }
