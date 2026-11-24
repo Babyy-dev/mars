@@ -149,7 +149,10 @@ QtObject {
     readonly property int leadIcon: 24
     readonly property int rowPad: 16
 
-    readonly property size pickerMin: Qt.size(880, 600)
+    readonly property size pickerMin: Qt.size(720, 440)
+    readonly property size pickerFirst: Qt.size(1000, 640)
+    readonly property int pickerListLeast: 360
+    readonly property int pickerAcceptMost: 260
     readonly property real pickerMostOfOutput: 0.9
     readonly property int pickerSide: 200
     readonly property int pickerPreview: 236
@@ -696,6 +699,7 @@ QtObject {
     readonly property real pictureLabelAlpha: 0.55
     readonly property int pictureLabelInset: 10
     readonly property int shimmerMs: 1200
+    readonly property int spinMs: 900
     readonly property int settingsCardPad: 12
     readonly property int settingsContentMax: 900
     readonly property int roomyRow: 52
@@ -805,6 +809,14 @@ QtObject {
     readonly property int factBarWidth: 120
     readonly property int factBarGap: 5
     readonly property real outOfReachAlpha: 0.55
+    readonly property int lookRings: 3
+    readonly property int lookRingMs: 1800
+    readonly property int lookRingGapMs: 600
+    readonly property int lookRingReach: 10
+    readonly property real lookRingLine: 1.5
+    readonly property real lookRingAlpha: 0.7
+    readonly property real lookRingStillAlpha: 0.4
+    readonly property int lookBadgeOut: 5
     readonly property int warmGap: 3
     readonly property real dropTint: 0.10
     readonly property real dropTintHot: 0.20
@@ -812,6 +824,7 @@ QtObject {
     readonly property real dropEdge: 1.5
     readonly property int dropPillPadX: 12
     readonly property int dropPillPadY: 6
+    readonly property real dropRefusedMix: 0.55
     readonly property int deviceTileGlyph: 20
     readonly property int batteryMarkWidth: 20
     readonly property int batteryMarkHeight: 11
@@ -825,6 +838,7 @@ QtObject {
     readonly property real ringedShrink: 0.78
     readonly property real finishedPop: 0.72
     readonly property int transferBar: 3
+    readonly property int transferListMax: 250
     readonly property int progressLine: 2
     readonly property int arrivingLineMost: 140
     readonly property real arrivingCellLine: 0.7

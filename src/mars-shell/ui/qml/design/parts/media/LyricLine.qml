@@ -96,9 +96,5 @@ Item {
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: line.clicked()
     }
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        acceptedButtons: Qt.RightButton
-        onTapped: line.marked()
-    }
+    SecondaryTap { onAsked: line.marked() }
 }

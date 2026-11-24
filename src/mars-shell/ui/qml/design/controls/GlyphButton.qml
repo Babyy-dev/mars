@@ -10,6 +10,7 @@ Nudge {
     property real corner: Tokens.pill
     property bool on: false
     property bool filled: false
+    property bool turning: false
     property string tip
     signal clicked()
 
@@ -18,6 +19,16 @@ Nudge {
     readonly property real popFrom: 0.72
 
     pressed: tap.pressed
+    activeFocusOnTab: true
+    Keys.onPressed: event => {
+        if (ListKeys.activates(event)) {
+            event.accepted = true
+            button.clicked()
+        }
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: button.tip
+    Accessible.onPressAction: if (button.enabled) button.clicked()
     implicitWidth: Tokens.iconButton
     implicitHeight: Tokens.iconButton
 
@@ -39,7 +50,8 @@ Nudge {
         Nudge {
             id: mark
             anchors.centerIn: parent
-            Glyph {
+            TurningGlyph {
+                turning: button.turning
                 text: button.glyph
                 font.pixelSize: button.glyphSize
                 color: button.on ? Theme.bg : Theme.alpha(Theme.fg, button.enabled ? button.glyphAlpha : button.faded)
@@ -60,5 +72,11 @@ Nudge {
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: button.clicked()
         }
+    }
+
+    FocusRing {
+        visible: button.activeFocus
+        around: body
+        cornerRadius: body.radius
     }
 }

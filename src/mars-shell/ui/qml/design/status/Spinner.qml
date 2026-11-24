@@ -6,7 +6,6 @@ Item {
 
     property bool spinning: false
     property color color: Theme.alpha(Theme.fg, 0.55)
-    readonly property real turnS: 0.9
     readonly property bool mapped: OnScreen.shown
 
     implicitWidth: 14
@@ -24,7 +23,7 @@ Item {
         RotationAnimator on rotation {
             from: 0
             to: 360
-            duration: spinner.turnS * 1000
+            duration: Tokens.spinMs
             loops: Animation.Infinite
             running: spinner.spinning && spinner.mapped
         }

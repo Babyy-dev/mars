@@ -70,6 +70,6 @@ Nudge {
             cursorShape: Qt.PointingHandCursor
         }
         TapHandler { id: tap; parent: pill.hits; enabled: pill.enabledPill; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: pill.clicked() }
-        TapHandler { parent: pill.hits; enabled: pill.enabledPill; acceptedButtons: Qt.RightButton; gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: pill.secondaryClicked() }
+        SecondaryTap { parent: pill.hits; enabled: pill.enabledPill; onAsked: pill.secondaryClicked() }
     }
 }

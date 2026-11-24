@@ -8,6 +8,7 @@ QtObject {
     readonly property string datePattern: "ddd d MMM"
     readonly property string timePattern: "HH:mm"
     readonly property real dayMs: 86400000
+    readonly property real hourMs: 3600000
     readonly property int dateFromDays: 7
 
     function two(n: int): string {
@@ -103,6 +104,14 @@ QtObject {
     function lastSeen(seconds: var): string {
         return seconds ? `Last seen ${since(seconds * 1000)}` : "Not nearby"
     }
+    function lookWords(look: string): string {
+        return ({ looking: "Looking…", not_found: "Not found" })[look] ?? ""
+    }
+    function seenOrLook(seconds: var, look: string): string {
+        if (look === "looking" || (look !== "" && !seconds))
+            return lookWords(look)
+        return [lookWords(look), lastSeen(seconds)].filter(part => part !== "").join(" · ")
+    }
     function dateAgo(seconds: real): string {
         return shortDate(new Date(Date.now() - seconds * 1000), "MMM yyyy")
     }
@@ -123,6 +132,13 @@ QtObject {
     function since(ms: real): string {
         void Clock.minute
         return ago((Date.now() - ms) / 1000)
+    }
+    function recent(ms: real): string {
+        void Clock.minute
+        const when = new Date(ms)
+        return Date.now() - ms < hourMs ? since(ms)
+             : daysBack(when) === 0 ? `at ${timeOfDay(when)}`
+             : modified(ms)
     }
     function joined(ms: real): string {
         return ms ? `Joined ${since(ms)}` : "Never joined"
@@ -162,8 +178,11 @@ QtObject {
         const shown = Shell.shownPath(path)
         return shown.slice(shown.lastIndexOf("/") + 1)
     }
+    function number(n: real): string {
+        return Number(n).toLocaleString(Qt.locale(), "f", 0)
+    }
     function count(n: int, one: string, many: string): string {
-        return n === 1 ? `1 ${one}` : `${n} ${many}`
+        return n === 1 ? `1 ${one}` : `${number(n)} ${many}`
     }
     function failure(reply: var): string {
         return reply.msg ?? reply.code ?? ""
@@ -176,6 +195,11 @@ QtObject {
                   trash: "Moving to Trash", delete: "Deleting", undo: "Undoing", restore: "Putting back",
                   purge: "Deleting", empty: "Emptying the Trash", permissions: "Changing permissions",
                   extract: "Extracting", archive_edit: "Updating" })[kind] ?? "Copying"
+    }
+    function stemLength(name: string): int {
+        const compressedTar = /\.tar\.(gz|bz2|xz|zst)$/i.exec(name)
+        const dot = compressedTar && compressedTar.index > 0 ? compressedTar.index : name.lastIndexOf(".")
+        return dot > 0 ? dot : name.length
     }
     function fileKind(kind: string): string {
         return ({ folder: "Folder", image: "Image", video: "Video", audio: "Audio", pdf: "PDF document",

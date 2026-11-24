@@ -13,6 +13,9 @@ Rectangle {
     property string label
     property string tip
     property bool busy: false
+    property bool turning: false
+    property bool lit: false
+    readonly property bool hovered: (hover.hovered && clickable) || lit
     readonly property real tintAlpha: 0.16
     readonly property real spinnerShare: 0.45
     signal clicked()
@@ -24,14 +27,15 @@ Rectangle {
     border.width: small ? 2 : 0
     border.color: Theme.bg
     color: tint !== "" ? Theme.alpha(Theme.role(tint), tintAlpha)
-         : tone === "on" && hover.hovered && clickable ? Theme.shade(Theme.accent, 1.08)
+         : tone === "on" && hovered ? Theme.shade(Theme.accent, 1.08)
          : tone !== "" ? Tokens.tone(tone, "transparent")
-         : Theme.alpha(Theme.fg, Tokens.badgeAlpha + (hover.hovered && clickable ? Tokens.hover : 0))
+         : Theme.alpha(Theme.fg, Tokens.badgeAlpha + (hovered ? Tokens.hover : 0))
     Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
-    Glyph {
+    TurningGlyph {
         anchors.centerIn: parent
         visible: badge.label === "" && !badge.busy
+        turning: badge.turning
         text: badge.glyph
         font.pixelSize: badge.small ? 11 : badge.large ? Tokens.display : 15
         color: badge.tint !== "" ? Theme.role(badge.tint) : badge.large ? Theme.fg : badge.tone !== "" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
@@ -59,5 +63,5 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
     }
     TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; onTapped: badge.clicked() }
-    TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; enabled: badge.clickable; acceptedButtons: Qt.RightButton; onTapped: badge.secondaryClicked() }
+    SecondaryTap { enabled: badge.clickable; onAsked: badge.secondaryClicked() }
 }

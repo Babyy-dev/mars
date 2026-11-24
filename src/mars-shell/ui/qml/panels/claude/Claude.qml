@@ -78,7 +78,7 @@ Popover {
                     kind: "plain"
                     text: "Clear"
                     onClicked: claude.markSeen(claude.sessionList.filter(s => s.unseen).map(s => s.id))
-                    TipHover { text: "Mark the finished ones as seen" }
+                    tip: "Mark the finished ones as seen"
                 }
             }
         }
@@ -123,11 +123,10 @@ Popover {
                                     TipHover { text: row.modelData.badge_tip ?? "" }
                                 }
                             }
-                            TapHandler {
-                                gesturePolicy: TapHandler.ReleaseWithinBounds
-                                acceptedButtons: Qt.RightButton
+                            SecondaryTap {
                                 enabled: !!row.modelData.unseen
-                                onTapped: claude.markSeen([row.modelData.id])
+                                holds: false
+                                onAsked: claude.markSeen([row.modelData.id])
                             }
                         }
                     }

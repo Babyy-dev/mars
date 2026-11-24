@@ -6,7 +6,6 @@ Item {
 
     property string code
     property string description
-    property bool copied: false
     signal copy()
 
     implicitHeight: Math.max(words.implicitHeight, button.implicitHeight)
@@ -32,22 +31,10 @@ Item {
             text: usage.description
         }
     }
-    GlyphButton {
+    CopyButton {
         id: button
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        glyph: usage.copied ? Tokens.glyphCheck : Tokens.glyphCopy
-        tip: usage.copied ? "Copied" : "Copy"
-        onClicked: {
-            usage.copy()
-            usage.copied = true
-            reset.restart()
-            button.pop()
-        }
-    }
-    Timer {
-        id: reset
-        interval: Tokens.copiedMs
-        onTriggered: usage.copied = false
+        onCopy: usage.copy()
     }
 }
