@@ -50,6 +50,14 @@ windows only.
 nothing with them: `mars-game` (mars/.local/share/mars/bin) reads them when Steam starts a game
 whose launch options are `mars-game %command%`, so they take effect at the game's next start.
 
+## How a game reaches the screen
+
+Not core's: a Hyprland window rule (hypr/.config/hypr/windows.lua) makes `steam_app_*` and
+`gamescope` windows fully opaque and tags them as games. Opaque lets Hyprland hand their frames
+straight to the display (`render:direct_scanout = 2`, games only); the tag switches variable
+refresh on (`vrr = 3`), which XWayland games can't ask for. A game inside a nested gamescope
+gets variable refresh but never direct scanout: gamescope draws through subsurfaces.
+
 ## Every game's launch options
 
 `gamemode.launch_options` puts `mars-game %command%` into the launch options of every installed

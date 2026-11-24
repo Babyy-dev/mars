@@ -130,3 +130,7 @@ hl.animation({ leaf = "workspaces", enabled = true, speed = 2.6, bezier = "easeO
 -- mars-nightlight fades the night light itself, a step each frame; Hyprland's own fade would
 -- restart on every step and lag behind it.
 hl.config({ render = { ctm_animation = 0 } })
+
+-- A fullscreen game's frames go straight to the display, skipping Hyprland's composite: only
+-- for windows tagged as games (windows.lua), since other apps flicker with it on some drivers.
+hl.config({ render = { direct_scanout = 2 } })
