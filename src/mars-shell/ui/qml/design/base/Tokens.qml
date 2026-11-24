@@ -149,7 +149,7 @@ QtObject {
     readonly property int leadIcon: 24
     readonly property int rowPad: 16
 
-    readonly property size pickerMin: Qt.size(720, 440)
+    readonly property size pickerMin: Qt.size(880, 600)
     readonly property real pickerMostOfOutput: 0.9
     readonly property int pickerSide: 200
     readonly property int pickerPreview: 236

@@ -87,6 +87,11 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   Every answer and cancel carries the folder it ended in and the browser's size, which core
   remembers per app. A refused save shows in the save box's note line; other refusals in the
   browser's error line.
+- Dragging: `FileCarry` lifts rows when the browser `lifts` and takes drops onto folders and
+  places only when it `carries` (the explorer). The picker lifts and never carries, so a row
+  drags onto the Pinned drop zone or out to another app, while a drop from elsewhere still falls
+  through to the card's `DropArea` and is picked; a row dropped back on its own picker is ignored.
+  A press that moves on blank card moves the window.
 - Save mode grows the card, not the window: the Glass's size switches between the save box and
   the browser, its springs (`fitFeel`: `FIT` out, `LEAVE` back) draw it held at the top centre,
   and only while `folding` (`fitsContent` is on just for the grow or collapse; at rest the card

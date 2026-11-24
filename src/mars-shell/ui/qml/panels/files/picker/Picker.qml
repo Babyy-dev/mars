@@ -121,6 +121,8 @@ AppWindow {
         answer(fileBrowser.multiple && fileBrowser.pickable && fileBrowser.chosen.indexOf(path) >= 0 ? fileBrowser.chosen : [path])
     }
     function takeDrop(drop: var): void {
+        if (drop.source?.browser === fileBrowser)
+            return
         const paths = drop.urls.map(url => Shell.localPath(url)).filter(path => path !== "")
         if (paths.length > 0)
             answer(fileBrowser.multiple ? paths : paths.slice(0, 1))
@@ -188,6 +190,7 @@ AppWindow {
                     filter: picker.filters.length > 0 ? `${picker.request.id}.${picker.filterIndex}` : picker.choosingFolder ? "folders" : "all"
                     folder: picker.request.folder ?? ""
                     multiple: picker.request.multiple ?? false
+                    lifts: true
                     asker: picker.saving ? ({}) : { name: picker.request.app?.name ?? "", icon: picker.request.app?.icon ?? "", title: picker.request.title ?? "" }
                     order: picker.request.order ?? "name"
                     hiddenShown: picker.request.hidden ?? false
