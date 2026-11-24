@@ -1,7 +1,8 @@
 # mars-swipe
 
 Makes the three-finger workspace swipe follow the fingers and hand off to physics on
-release, instead of jumping into a fixed animation.
+release, instead of jumping into a fixed animation, and keeps every workspace slide
+from tearing.
 
 What changes compared to plain Hyprland:
 - **The page stays under the fingers.** Hyprland moves the page by libinput's gesture
@@ -30,13 +31,21 @@ What changes compared to plain Hyprland:
 - **Catch it mid-flight.** Starting a new swipe while a page is still settling picks it up
   where it is on screen, so swipe-swipe moves two workspaces without a jump.
 
+- **No torn strip while a workspace slides.** Hyprland's workspace animation redraws only
+  the boxes of the windows that move, and on this machine that left a strip of the
+  previous frame on screen (seen at the left edge, swiping between Zen playing a video and
+  VS Code; it showed in a wf-recorder capture and went away with
+  `debug:damage_tracking 0`). While a workspace on a monitor is sliding or fading, or a
+  swipe is in progress there, the plugin marks that whole monitor for redrawing just before
+  each frame. This covers keyboard switches too, and holds with `enabled = false`.
+
 Keyboard switches, the touchscreen edge swipe and everything else keep Hyprland's own
 animation. The spring is Hyprland's own (`spring:mars_swipe`): the plugin only gives the
 two workspaces a private copy of their animation settings with the curve swapped, starts
 it with the finger speed, and puts the shared settings back when it ends.
 
 What it costs: nothing while idle (three function hooks on the trackpad workspace
-gesture, no timers; after the first swipe the touchpad node stays open but unwatched, so
+gesture and a check of the workspaces before each frame Hyprland draws anyway, no timers; after the first swipe the touchpad node stays open but unwatched, so
 it never wakes the compositor). During a swipe, a little arithmetic per touchpad frame
 (~145 a second on this pad).
 

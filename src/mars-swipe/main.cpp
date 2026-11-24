@@ -8,12 +8,14 @@
 #include <hyprland/src/animation/AnimationManager.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/devices/IPointer.hpp>
+#include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/helpers/signal/Signal.hpp>
 #include <hyprland/src/managers/input/trackpad/GestureTypes.hpp>
 #include <hyprland/src/managers/input/trackpad/gestures/ITrackpadGesture.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/state/WorkspaceState.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprutils/animation/AnimatedVariable.hpp>
 #include <hyprutils/animation/AnimationConfig.hpp>
@@ -82,6 +84,7 @@ HANDLE         PHANDLE      = nullptr;
 CFunctionHook* g_beginHook  = nullptr;
 CFunctionHook* g_updateHook = nullptr;
 CFunctionHook* g_endHook    = nullptr;
+CHyprSignalListener g_renderListener;
 
 SP<Config::Values::CBoolValue>  g_enabled;
 SP<Config::Values::CFloatValue> g_response;
@@ -840,6 +843,18 @@ void onEnd(CWorkspaceSwipeGesture* self, const ITrackpadGesture::STrackpadGestur
         applySpring(neighbor, FROM + neighbor->m_renderOffset->goal(), SETTLE, VERTICAL, false);
 }
 
+bool workspaceMoving(const PHLMONITOR& mon) {
+    if (g_pUnifiedWorkspaceSwipe && g_pUnifiedWorkspaceSwipe->isGestureInProgress() && g_pUnifiedWorkspaceSwipe->m_monitor.lock() == mon)
+        return true;
+    for (const auto& ws : State::Workspace::state()->workspaces()) {
+        if (ws->m_monitor.lock() != mon)
+            continue;
+        if ((ws->m_renderOffset && ws->m_renderOffset->isBeingAnimated()) || (ws->m_alpha && ws->m_alpha->isBeingAnimated()))
+            return true;
+    }
+    return false;
+}
+
 CFunctionHook* hookMember(const std::string& owner, const std::string& name, void* dest) {
     const std::string wanted = owner + "::" + name + "(";
     const std::string mangled = "_ZN" + std::to_string(owner.size()) + owner + std::to_string(name.size()) + name + "E";
@@ -903,10 +918,16 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         throw std::runtime_error("[mars-swipe] hooking failed");
     }
 
+    g_renderListener = Event::bus()->m_events.render.pre.listen([](PHLMONITOR mon) {
+        if (mon && workspaceMoving(mon))
+            g_pHyprRenderer->damageMonitor(mon);
+    });
+
     return {"mars-swipe", "workspace swipes follow the fingers and settle with a spring", "marsian", "0.1"};
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
+    g_renderListener.reset();
     g_swipe = {};
     closePad();
     releaseTracked();
