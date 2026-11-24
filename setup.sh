@@ -500,6 +500,29 @@ moved_to_slice clipboard mars-clipboard.service mars-clipboard.service
 if changed xdg-portal-config ~/.config/xdg-desktop-portal ~/.local/share/xdg-desktop-portal; then
   systemctl --user try-restart xdg-desktop-portal.service
 fi
+# "Show in folder" from other apps reaches the explorer through org.freedesktop.FileManager1
+# (mars/.local/share/mars/dbus). The user-level activation file shadows every other file
+# manager's, so it is there only while settings.toml leaves [files] file_manager on (read as
+# mars-core reads it: anything but a plain false is on). Off, mars-core never takes the name,
+# and a request must start the other file manager instead of waiting on mars-core.
+fm1=~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
+if python3 -I - ~/.config/mars/settings.toml <<'EOF'; then
+import sys, tomllib
+try:
+    files = tomllib.load(open(sys.argv[1], "rb")).get("files")
+except (OSError, ValueError):
+    sys.exit(1)
+sys.exit(0 if isinstance(files, dict) and files.get("file_manager") is False else 1)
+EOF
+  grep -qsx 'SystemdService=mars-core.service' "$fm1" && rm "$fm1"
+else
+  mkdir -p "${fm1%/*}"
+  cmp -s mars/.local/share/mars/dbus/org.freedesktop.FileManager1.service "$fm1" ||
+    cp mars/.local/share/mars/dbus/org.freedesktop.FileManager1.service "$fm1"
+fi
+changed file-manager1-activation "$fm1" &&
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null
 # folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
   xdg-mime default mars-files.desktop inode/directory

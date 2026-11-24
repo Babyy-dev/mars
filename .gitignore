@@ -53,6 +53,10 @@ src/mars-shell/**/target/
 src/mars-shell/**/build/
 src/mars-link/target/
 
+# copied by setup.sh from mars/.local/share/mars/dbus while [files] file_manager is on
+# (where ~/.local/share/dbus-1 is stow's link into this package, the copy lands here)
+mars/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
+
 # installed by src/mars-link/install.sh from src/mars-link/app
 mars/.local/share/mars/link/
 

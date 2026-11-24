@@ -1,0 +1,10 @@
+# Showing a folder or a file from another app ("Show in folder", a download's folder) is the
+# explorer's: mars-core holds the name (src/mars-shell/core, module explorer). setup.sh copies
+# this file into ~/.local/share/dbus-1/services while settings.toml leaves [files]
+# file_manager on, and takes it out when that is off. There it wins over any system file, so a
+# request sent while nobody holds the name (at login, mid-restart) starts mars-core.service
+# instead of another file manager.
+[D-BUS Service]
+Name=org.freedesktop.FileManager1
+Exec=/usr/bin/systemctl --user start mars-core.service
+SystemdService=mars-core.service
