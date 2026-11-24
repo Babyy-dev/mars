@@ -217,7 +217,7 @@ const APPS: [App; 4] = [
     App {
         name: "Telegram",
         glyph: "\u{F2C6}",
-        tint: "accent_alt",
+        tint: "teal",
         status: true,
         status_text: false,
         calls: false,
