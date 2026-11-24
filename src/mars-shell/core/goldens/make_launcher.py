@@ -435,11 +435,11 @@ def apply_state(st):
     settings.Audio = FakeAudio
     settings.backlight = (lambda: "intel_backlight") if st.get("backlight") is not None else (lambda: None)
     settings.read_brightness = lambda dev: (st["backlight"], 100) if st.get("backlight") is not None else (0, 0)
-    night = TMP / "night-off"
+    night = TMP / "night-on"
     night.unlink(missing_ok=True)
-    if not st["night_light"]:
+    if st["night_light"]:
         night.write_text("")
-    settings.NIGHT_OFF = str(night)
+    settings.NIGHT_ON = str(night)
     v = st.get("vpn") or {}
     settings.target = lambda: v.get("target")
     settings.key_title = lambda k: v.get("target_title", "") if k else ""

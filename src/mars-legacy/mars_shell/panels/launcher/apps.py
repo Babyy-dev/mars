@@ -6,6 +6,7 @@ used are suggested. An app's own actions ("New Private Window") show when the qu
 names them. Apps start through uwsm-app, each in its own scope, as the old launcher
 did; a terminal app opens in $TERMINAL."""
 
+from collections import Counter
 import math
 import os
 import time
@@ -91,20 +92,22 @@ class Apps:
         out = []
         for e in self.entries:
             score = best(words, e.fields)
-            used = None  # (frecency, worked out only for an app that matched)
             if score is not None:  # (a tie goes to the shorter name: "k" finds kitty first)
                 used = self.used_bonus(e.id, now)
                 out.append(self.app_result(e.app, score + used - len(e.name) / 100))
-            # an action shows when the query names it: "firefox private", "private window"
+            # an action shows when the query names it: "firefox private", "private window";
+            # its app's frecency isn't its own (games played don't lift Steam's "Settings")
             for action, label, text, fields in e.actions:
                 if not any(text_score(w, text) for w in words):
                     continue
                 s = best(words, fields)
                 if s is not None:
-                    if used is None:
-                        used = self.used_bonus(e.id, now)
-                    out.append(self.action_result(e.app, action, label, s * ACTION_WEIGHT + used))
+                    out.append(self.action_result(e.app, action, label, s * ACTION_WEIGHT))
+        per_app = Counter(app.get_id() for _, app, _, _ in self.windows if app is not None)
         for w, app, name, fields in self.windows:
+            # an app's only window titled just its name is the app's own row already
+            if app is not None and per_app[app.get_id()] == 1 and w["title"].lower() == name.lower():
+                continue
             s = best(words, fields)  # (scattered letters: the name only)
             if s is not None:
                 out.append(self.window_result(w, app, name, s * WINDOW_WEIGHT))

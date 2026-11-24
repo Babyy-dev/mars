@@ -32,6 +32,8 @@ projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
 - An app's icon is a theme name or a path (Gio's `GIcon.to_string()`); a path goes out as
   `lead.path`, a name as `lead.icons`.
 - A `Symbol` row's glyph is drawn large in the text font (`lead.symbol`).
+- Our own apps lead with a glyph like the Panel rows: `X-Mars-Glyph=` in their desktop entry
+  (Settings: U+F0493, the cog) replaces `Icon=` in the launcher only; `Icon=` stays for the rest.
 - `keep` asks the ui to leave the selection where it is (a slow answer joined, a Thing changed
   while shown, a row was armed).
 
@@ -91,6 +93,9 @@ Shift+Enter opens another the same way. An entry with `Terminal=true` runs in `$
 splits it (util/shell_words.rs; field codes like `%F` dropped). An Exec line that doesn't split
 (an open quote) falls back to `spawn.app`, as apps.py did. Each opening counts as a use in
 `launcher.json` (frecency.py's `record`: 20 stamps kept per app, written through a `.tmp`).
+An action ranks on its words alone: its app's uses don't lift it (Steam's games once put its
+"Settings" action over the system's Settings). A window whose title is just its app's name, and
+the app's only window, gets no row of its own: the app's Running row already goes to it.
 Going to a window (a window's row, a running app's or open project's Enter) is
 `hypr.focus_window {address}`; a running app's Enter counts a use, a window's or project's
 doesn't (apps.py's go_to vs focus).

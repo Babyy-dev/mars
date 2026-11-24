@@ -294,9 +294,8 @@ impl Apps {
         }
         let mut found = Vec::new();
         for app in &self.installed {
-            let used = || self.used_bonus(&app.entry.id, now);
             if let Some(score) = text::best(words, &app.fields, Letters::MayScatter) {
-                let score = score + used() - app.name_tiebreak();
+                let score = score + self.used_bonus(&app.entry.id, now) - app.name_tiebreak();
                 found.push(self.app_row(app, score, "Application"));
             }
             found.extend(
@@ -305,16 +304,23 @@ impl Apps {
                     .filter(|action| names_action(words, action))
                     .filter_map(|action| {
                         let score = text::best(words, &action.fields, Letters::MayScatter)?;
-                        Some(action_row(app, action, score * ACTION_WEIGHT + used()))
+                        Some(action_row(app, action, score * ACTION_WEIGHT))
                     }),
             );
         }
-        for window in &self.windows {
+        for window in self.windows.iter().filter(|w| !self.stands_for_its_app(w)) {
             if let Some(score) = text::best(words, &window.fields, Letters::MayScatter) {
                 found.push(self.window_row(window, score * WINDOW_WEIGHT));
             }
         }
         found
+    }
+
+    fn stands_for_its_app(&self, window: &Window) -> bool {
+        window.app.is_some_and(|app| {
+            text::lower(&window.title) == text::lower(&self.installed[app].entry.name)
+                && self.windows.iter().filter(|w| w.app == Some(app)).count() == 1
+        })
     }
 
     #[must_use]
@@ -366,7 +372,10 @@ impl Apps {
             score,
             format!("app:{}", app.entry.id),
         );
-        row.icon.clone_from(&app.entry.icon);
+        match &app.entry.glyph {
+            Some(glyph) => row.glyph.clone_from(glyph),
+            None => row.icon.clone_from(&app.entry.icon),
+        }
         row.app_used = Some(app.entry.id.clone());
         if let Some(window) = window {
             row.running = true;
@@ -455,5 +464,52 @@ fn opening(entry: &Entry, action: Option<&str>) -> Act {
             json!({"desktop_id": entry.id, "action": action}),
         ),
         None => Act::command("spawn.app", json!({"desktop_id": entry.id})),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings_app() -> Apps {
+        let entry = Entry {
+            id: "dev.marsian.settings.desktop".into(),
+            name: "Settings".into(),
+            icon: Some("preferences-system".into()),
+            glyph: Some("\u{F0493}".into()),
+            ..Entry::default()
+        };
+        Apps::load(vec![entry], &[], Uses::default())
+    }
+
+    fn window(address: &str, title: &str) -> Value {
+        json!({"address": address, "class": "dev.marsian.settings", "title": title,
+               "workspace": {"name": "5"}, "focusHistoryID": 0})
+    }
+
+    fn found(apps: &Apps) -> Vec<(String, String)> {
+        apps.rows(&["settings".into()], 0.0)
+            .iter()
+            .map(|row| (row.key.clone(), row.wire()["lead"]["glyph"].to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn an_app_with_a_glyph_leads_with_it_instead_of_its_icon() {
+        let rows = settings_app().rows(&["settings".into()], 0.0);
+        let lead = &rows[0].wire()["lead"];
+        assert_eq!(lead["glyph"], "\u{F0493}");
+        assert!(lead.get("icons").is_none(), "{lead}");
+    }
+
+    #[test]
+    fn an_only_window_titled_as_its_app_is_the_apps_row_alone() {
+        let mut apps = settings_app();
+        apps.set_windows(&[window("0x1", "Settings")]);
+        let keys: Vec<String> = found(&apps).into_iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, ["app:dev.marsian.settings.desktop"]);
+
+        apps.set_windows(&[window("0x1", "Settings"), window("0x2", "Settings")]);
+        assert_eq!(found(&apps).len(), 3);
     }
 }
