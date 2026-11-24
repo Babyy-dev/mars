@@ -19,6 +19,8 @@ use super::unit_name::app_identifier;
 use super::unit_name::plain_name;
 use super::unit_name::shorter_guesses;
 use super::unit_name::without_random_suffix;
+use crate::modules::settings;
+use crate::util::app_scope;
 use crate::util::desktop::App;
 
 const APP_SLICE: &str = "app.slice";
@@ -29,7 +31,6 @@ const COUNTED_UNITS: [&str; 2] = [".service", ".scope"];
 const CORE_UNIT: &str = "mars-core.service";
 const CORE_ROW: &str = "core";
 const SHELL_UNIT: &str = "mars-ui.service";
-const SETTINGS_SCOPE: &str = "app-mars\\x2dsettings";
 const MARS_PROGRAM: &str = "mars-";
 const WORK_SCOPE: &str = "-work-";
 const SCOPE: &str = ".scope";
@@ -272,11 +273,15 @@ fn shell_row(app_units: &[Unit]) -> Row {
     let mut row = Row::plain("shell".into(), RowKind::Shell, "Shell".into());
     let shell_units = app_units
         .iter()
-        .filter(|unit| unit.name == SHELL_UNIT || unit.name.starts_with(SETTINGS_SCOPE));
+        .filter(|unit| unit.name == SHELL_UNIT || is_settings_scope(&unit.name));
     for unit in shell_units {
         row.add_unit(&unit.name, unit.path.clone());
     }
     row
+}
+
+fn is_settings_scope(unit: &str) -> bool {
+    app_scope::desktop_id_of_unit(unit).as_deref() == Some(settings::DESKTOP_ID)
 }
 
 fn app_rows(
@@ -406,7 +411,7 @@ mod tests {
         "user/app.slice/mars-camera.service",
         "user/app.slice/mars-core.service",
         "user/app.slice/mars-ui.service",
-        "user/app.slice/app-mars\\x2dsettings-77.scope",
+        "user/app.slice/app-Hyprland-dev.marsian.settings-0a1b2c3d.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-zen\\x2dbrowser-81da4feb.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-hypridle-459da4d5.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-code-652c42b4.scope",
@@ -578,7 +583,10 @@ mod tests {
         );
         assert_eq!(
             folders(row(&rows, "shell")),
-            ["app-mars\\x2dsettings-77.scope", "mars-ui.service"]
+            [
+                "app-Hyprland-dev.marsian.settings-0a1b2c3d.scope",
+                "mars-ui.service"
+            ]
         );
         let accounts: Vec<(&str, State)> = row(&rows, "inbox")
             .accounts

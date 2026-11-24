@@ -48,6 +48,12 @@ pub(crate) struct Target<'a> {
     pub interface: &'a str,
 }
 
+#[derive(Clone, Copy)]
+enum ServiceStart {
+    Never,
+    WhenNotRunning,
+}
+
 pub(crate) async fn call<B>(
     connection: &Connection,
     target: &Target<'_>,
@@ -58,8 +64,62 @@ pub(crate) async fn call<B>(
 where
     B: serde::Serialize + DynamicType,
 {
+    let call = Call {
+        method,
+        within,
+        start: ServiceStart::Never,
+    };
+    answered(connection, target, &call, body).await
+}
+
+pub(crate) async fn call_starting_service<B>(
+    connection: &Connection,
+    target: &Target<'_>,
+    method: &str,
+    body: &B,
+    within: Duration,
+) -> Result<(), CallError>
+where
+    B: serde::Serialize + DynamicType,
+{
+    let call = Call {
+        method,
+        within,
+        start: ServiceStart::WhenNotRunning,
+    };
+    answered(connection, target, &call, body).await
+}
+
+struct Call<'a> {
+    method: &'a str,
+    within: Duration,
+    start: ServiceStart,
+}
+
+async fn answered<B>(
+    connection: &Connection,
+    target: &Target<'_>,
+    call: &Call<'_>,
+    body: &B,
+) -> Result<(), CallError>
+where
+    B: serde::Serialize + DynamicType,
+{
+    let Call {
+        method,
+        within,
+        start,
+    } = *call;
     let proxy = objmgr::plain(connection, target.service, target.path, target.interface).await?;
-    let answer = proxy.call_with_flags::<_, B, ()>(method, MethodFlags::NoAutoStart.into(), body);
+    let answer = async {
+        match start {
+            ServiceStart::Never => proxy
+                .call_with_flags::<_, B, ()>(method, MethodFlags::NoAutoStart.into(), body)
+                .await
+                .map(drop),
+            ServiceStart::WhenNotRunning => proxy.call::<_, B, ()>(method, body).await,
+        }
+    };
     time::timeout(within, answer)
         .await
         .map_err(|_| CallError::TimedOut(within))??;

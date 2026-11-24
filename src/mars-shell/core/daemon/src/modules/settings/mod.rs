@@ -10,6 +10,7 @@ use crate::modules::theme::trial::SettingsFiles;
 use watched::Watched;
 
 const APP_ID: &str = "dev.marsian.settings";
+pub(super) const DESKTOP_ID: &str = "dev.marsian.settings.desktop";
 const LOCK_FILE: &str = "settings.pid";
 const EVENTS: &str = "settings.events";
 const PAGE: &str = "settings.page";
@@ -129,7 +130,7 @@ impl Window {
     }
 
     fn started(&mut self, ctx: &Ctx) -> Result<(), CmdError> {
-        self.watched = Some(Watched::started(ctx, "settings", None)?);
+        self.watched = Some(Watched::started(ctx, "settings", DESKTOP_ID, None)?);
         Ok(())
     }
 }

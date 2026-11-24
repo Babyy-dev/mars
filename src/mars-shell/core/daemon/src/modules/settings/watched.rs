@@ -11,7 +11,9 @@ use tokio::process::Child;
 use crate::mailbox::CmdError;
 use crate::module::Ctx;
 use crate::options::Profile;
-use crate::util::user_manager::UserManager;
+use crate::util::app_scope;
+use crate::util::app_scope::AppScope;
+use crate::util::user_manager::{ScopeError, UserManager};
 use crate::util::{self, xdg};
 
 const PROGRAM: &str = "mars-ui";
@@ -35,6 +37,7 @@ impl Watched {
     pub(in crate::modules) fn started(
         ctx: &Ctx,
         app: &str,
+        desktop_id: &str,
         token: Option<&str>,
     ) -> Result<Watched, CmdError> {
         let profile = match ctx.opts.profile {
@@ -56,7 +59,7 @@ impl Watched {
         })?;
         log::info!("{app} started (pid {:?})", child.id());
         if let Some(pid) = child.id() {
-            ctx.spawn(into_app_scope(app.to_string(), pid));
+            ctx.spawn(into_app_scope(window_scope(desktop_id), pid));
         }
         Ok(Watched::Child(child))
     }
@@ -106,13 +109,26 @@ impl Watched {
     }
 }
 
-async fn into_app_scope(app: String, pid: u32) {
-    let scope = format!("app-mars\\x2d{app}-{pid}.scope");
-    let moved = match UserManager::connect().await {
-        Ok(manager) => manager.start_scope(&scope, WINDOW_SLICE, &[pid]).await,
-        Err(error) => Err(error),
+fn window_scope(desktop_id: &str) -> AppScope {
+    let app = app_scope::app_of_entry(desktop_id);
+    AppScope {
+        unit: app_scope::fresh_unit_name(app),
+        slice: WINDOW_SLICE.to_string(),
+        description: app.to_string(),
+        source_path: None,
+    }
+}
+
+async fn into_app_scope(scope: AppScope, pid: u32) {
+    let moved = match UserManager::shared().await {
+        Ok(manager) => {
+            manager
+                .started_scope(&scope.unit, scope.properties(pid))
+                .await
+        }
+        Err(error) => Err(ScopeError::from(error)),
     };
     if let Err(error) = moved {
-        log::warn!("{app} (pid {pid}) not moved to {scope}: {error}");
+        log::warn!("pid {pid} not moved to {}: {error}", scope.unit);
     }
 }

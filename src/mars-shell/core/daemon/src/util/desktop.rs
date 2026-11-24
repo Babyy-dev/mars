@@ -212,6 +212,7 @@ pub(crate) struct Entry {
     pub icon: Option<String>,
     pub wm_class: Option<String>,
     pub terminal: bool,
+    pub dbus_activatable: bool,
     pub no_display: bool,
     pub only_show_in: Vec<String>,
     pub not_show_in: Vec<String>,
@@ -407,6 +408,7 @@ fn entry(id: &str, text: &str, langs: &[String], path: &[PathBuf]) -> Option<Ent
             .filter(|class| !class.is_empty())
             .map(String::from),
         terminal: field("Terminal") == Some("true"),
+        dbus_activatable: field("DBusActivatable") == Some("true"),
         no_display: field("NoDisplay") == Some("true"),
         only_show_in: semicolon_list(field("OnlyShowIn")),
         not_show_in: semicolon_list(field("NotShowIn")),

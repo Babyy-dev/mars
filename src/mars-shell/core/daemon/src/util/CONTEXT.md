@@ -93,11 +93,38 @@ A process another program forked and holds (`spawn.adopt`, GLib's helper waiting
 answer before it execs) gets the same scope by `AppScope::properties(pid)` alone: it is the
 caller's child, held by the caller, so the same before-exec guarantee holds without the pair.
 
-Every scope core starts (`started_scope`, `start_scope`, whichever connection) is noted in
-`UNITS_MADE_HERE` before StartTransientUnit and dropped if the call fails; launch's watcher takes
-the name out when its `UnitNew` arrives, so it can tell its own scopes from other launchers'.
+`fresh_unit_name` is the one place an app scope gets its name (launcher part from
+`XDG_CURRENT_DESKTOP`, else `mars`; 8 random hex digits): spawn's scopes and the Settings and
+explorer windows' all use it, so launch reads every one back from the user manager's signals
+the way it reads other launchers' (no list of scopes made here).
 `desktop_id_of_unit` reads the convention back (systemd.special's `app-[LAUNCHER-]ID-RANDOM.scope`,
 `\xNN` unescaped); it needs the ID escaped, which uwsm, flatpak and this file do.
+
+## Apps started on the bus (activatable_app.rs)
+
+The Desktop Entry spec's D-Bus activation: an entry with `DBusActivatable=true` is started by
+calling `org.freedesktop.Application` on the session bus, not by its Exec line. The bus name is
+the desktop id without `.desktop` (an id that isn't a valid well-known name stays an Exec app),
+the object path `/` + that name with `.` as `/` and `-` as `_`. `ActivateAction(action, [],
+platform_data)` for an action, `Open(uris, platform_data)` for files (a path as a `file://`
+URI, as `%u` gives it), `Activate(platform_data)` for neither; an action with files has no
+method and stays an Exec launch. `platform_data` carries the launch's XDG activation token as
+both `activation-token` and `desktop-startup-id`, so the window may take focus.
+
+- Reachable means a service file or an owner now. The file is looked for as
+  `dbus-1/services/NAME.service` under `XDG_DATA_HOME` and each `XDG_DATA_DIRS` folder (the
+  session bus's own service folders; by file name, as dbus-broker and dbus-daemon expect it to
+  match `Name=`). A flagged entry with neither (`org.gnome.Zenity` here) runs its Exec line.
+- The call may start the app: no NO_AUTO_START, so the bus starts the service first (Ghostty's
+  is `SystemdService=app-com.mitchellh.ghostty.service`, run with `--initial-window=false`, so
+  the action makes the only window).
+- `ServiceUnknown`, `NameHasNoOwner`, `UnknownMethod`, `UnknownObject` mean nobody there can
+  take it (`ActivationError::NotOnTheBus`), and the caller runs the Exec line once instead.
+- No answer within 15 s is a failure. A running app answers in milliseconds and a cold one as
+  soon as it owns its name; by 15 s the launch card is gone (12 s give-up + 1.6 s hold), so the
+  wait never cuts a card short, and the caller (`mars-app` on a key binding) hears of a hung
+  app ten seconds before the bus's own 25 s.
+- `session()` is one shared session-bus connection, made on the first activation.
 
 ## Steam's files (steam/)
 

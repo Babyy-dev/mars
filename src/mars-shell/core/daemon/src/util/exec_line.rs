@@ -122,7 +122,7 @@ fn expanded_word(
     Ok(argument)
 }
 
-fn uri_of(file: &str) -> String {
+pub(crate) fn uri_of(file: &str) -> String {
     if file.starts_with('/') {
         file_uri::uri_of_path(Path::new(file))
     } else {

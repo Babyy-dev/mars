@@ -227,8 +227,12 @@ impl FakeUserManager {
         self.scopes.stops.lock().unwrap().clone()
     }
 
-    pub fn start_scope_elsewhere(&self, unit: &str, pid: u32) {
+    pub fn wait_for_a_subscriber(&self) {
         eventually(LONG_WAIT, || self.scopes.subscribed.load(Ordering::Relaxed));
+    }
+
+    pub fn start_scope_elsewhere(&self, unit: &str, pid: u32) {
+        self.wait_for_a_subscriber();
         self.scopes.started.lock().unwrap().push(ScopeStart {
             unit: unit.to_string(),
             slice: "app.slice".into(),

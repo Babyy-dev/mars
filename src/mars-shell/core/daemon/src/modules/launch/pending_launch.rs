@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::app_identity::AppIdentity;
-use super::commands::Started;
+use super::commands::{Asked, Started};
+use crate::util;
 
 pub(super) const STARTING_TEXT_AFTER: Duration = Duration::from_secs(3);
 pub(super) const GIVE_UP_AFTER: Duration = Duration::from_secs(12);
@@ -29,6 +30,12 @@ impl Phase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AppWas {
+    Closed,
+    Open,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fate {
     Keep,
     Remove,
@@ -38,13 +45,17 @@ pub(super) enum Fate {
 pub(super) struct PendingLaunch {
     pub token: String,
     desktop_id: String,
-    pid: u32,
+    processes: Vec<String>,
+    pid: Option<u32>,
     pub unit: Option<String>,
+    pub asked: Asked,
+    pub app_was: AppWas,
     started_at_ms: i64,
     pub identity: AppIdentity,
     started: Instant,
     pub phase: Phase,
     pub reserved: bool,
+    pub card_shown: bool,
     gave_up_at: Option<Instant>,
     exit_grace_ends: Option<Instant>,
 }
@@ -52,26 +63,70 @@ pub(super) struct PendingLaunch {
 impl PendingLaunch {
     pub(super) fn new(
         started: Started,
-        started_at_ms: i64,
         identity: AppIdentity,
+        open_classes: &[String],
         now: Instant,
     ) -> PendingLaunch {
+        let app_was = if has_class_among(&identity, open_classes) {
+            AppWas::Open
+        } else {
+            AppWas::Closed
+        };
+        let processes = if started.pid.is_some() {
+            vec![started.token.clone()]
+        } else {
+            Vec::new()
+        };
         PendingLaunch {
+            processes,
             token: started.token,
             desktop_id: started.desktop_id,
             pid: started.pid,
             unit: started.unit,
-            started_at_ms,
+            asked: started.asked,
+            app_was,
+            started_at_ms: started.at_ms,
             identity,
             started: now,
             phase: Phase::Waiting,
             reserved: false,
+            card_shown: false,
             gave_up_at: None,
             exit_grace_ends: None,
         }
     }
 
+    pub(super) fn desktop_id(&self) -> &str {
+        &self.desktop_id
+    }
+
+    pub(super) fn is_waiting_for(&self, desktop_id: &str) -> bool {
+        self.desktop_id == desktop_id && self.phase != Phase::GaveUp
+    }
+
+    pub(super) fn handed_on_to(&mut self, later: PendingLaunch) {
+        self.pid = later.pid.or(self.pid);
+        self.unit = later.unit.or_else(|| self.unit.take());
+        self.processes.extend(later.processes);
+        self.exit_grace_ends = None;
+    }
+
+    pub(super) fn follows(&self, process: &str) -> bool {
+        self.processes.iter().any(|followed| followed == process)
+    }
+
+    pub(super) fn forget_process(&mut self, process: &str) {
+        self.processes.retain(|followed| followed != process);
+    }
+
+    pub(super) fn has_processes(&self) -> bool {
+        !self.processes.is_empty()
+    }
+
     pub(super) fn caption(&self) -> Option<String> {
+        if self.identity.mars {
+            return None;
+        }
         let name = &self.identity.name;
         match self.phase {
             Phase::Waiting => None,
@@ -81,15 +136,30 @@ impl PendingLaunch {
     }
 
     pub(super) fn has_window_among(&self, open_classes: &[String]) -> bool {
-        open_classes
-            .iter()
-            .any(|class| self.identity.classes.contains(class))
+        has_class_among(&self.identity, open_classes)
+    }
+
+    pub(super) fn exits_tell_the_outcome(&self) -> bool {
+        self.app_was == AppWas::Closed
     }
 
     pub(super) fn process_exited(&mut self, now: Instant) {
         if self.phase != Phase::GaveUp {
             self.exit_grace_ends = Some(now + EXIT_GRACE);
         }
+    }
+
+    pub(super) fn log_first_window(&self) {
+        let waited_ms = util::now_ms().saturating_sub(self.started_at_ms).max(0);
+        let card = if self.card_shown {
+            "card shown"
+        } else {
+            "no card"
+        };
+        log::info!(
+            "{}: first window after {waited_ms} ms ({card})",
+            self.identity.name
+        );
     }
 
     pub(super) fn next_deadline(&self) -> Instant {
@@ -142,13 +212,21 @@ impl PendingLaunch {
     }
 }
 
+fn has_class_among(identity: &AppIdentity, open_classes: &[String]) -> bool {
+    open_classes
+        .iter()
+        .any(|class| identity.classes.contains(class))
+}
+
 #[cfg(test)]
 pub(super) fn sample(token: &str, mars: bool, classes: &[&str]) -> (Started, AppIdentity) {
     let started = Started {
         token: token.into(),
-        desktop_id: "sample.desktop".into(),
-        pid: 1,
+        desktop_id: format!("{token}.desktop"),
+        pid: Some(1),
         unit: Some(format!("app-Hyprland-sample-{token}.scope")),
+        asked: Asked::AnyWindow,
+        at_ms: 0,
     };
     let identity = AppIdentity {
         name: "Sample".into(),
@@ -167,7 +245,7 @@ mod tests {
     fn launch(mars: bool) -> (PendingLaunch, Instant) {
         let start = Instant::now();
         let (started, identity) = sample("t", mars, &["sample"]);
-        (PendingLaunch::new(started, 0, identity, start), start)
+        (PendingLaunch::new(started, identity, &[], start), start)
     }
 
     #[test]
@@ -224,6 +302,22 @@ mod tests {
         let deadline = pending.next_deadline();
         pending.process_exited(start + GIVE_UP_AFTER);
         assert_eq!(pending.next_deadline(), deadline);
+    }
+
+    #[test]
+    fn a_launch_without_a_process_follows_none_and_joins_without_losing_the_scope() {
+        let (mut pending, _) = launch(false);
+        let (mut activated, identity) = sample("bus", false, &["sample"]);
+        activated.pid = None;
+        activated.unit = None;
+        let activated = PendingLaunch::new(activated, identity, &[], Instant::now());
+        assert!(!activated.has_processes());
+        assert_eq!(activated.row()["pid"], Value::Null);
+        pending.handed_on_to(activated);
+        assert_eq!(pending.unit.as_deref(), Some("app-Hyprland-sample-t.scope"));
+        assert_eq!(pending.row()["pid"], 1);
+        assert!(pending.follows("t"));
+        assert!(!pending.follows("bus"));
     }
 
     #[test]

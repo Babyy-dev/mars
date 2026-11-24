@@ -4,8 +4,10 @@ use super::pending_launch::PendingLaunch;
 use crate::modules::hypr::socket;
 
 const EVAL_TIMEOUT: Duration = Duration::from_millis(300);
+const SHOW_CARD_AFTER: Duration = Duration::from_millis(150);
 const EVAL_OK: &str = "ok";
 const PLUGIN: &str = "p";
+const LUA_NIL: &str = "nil";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Effect {
@@ -37,24 +39,32 @@ pub(super) enum Eval {
 
 impl Eval {
     pub(super) async fn reserve(&self, launch: &PendingLaunch) -> bool {
-        self.send(&reserve_code(launch)).await
+        let Some(why) = self.refusal(&reserve_code(launch)).await else {
+            return true;
+        };
+        log::info!("{}: no launch card ({why})", launch.identity.name);
+        false
     }
 
     pub(super) async fn apply(&self, effects: Vec<Effect>) {
         for effect in effects {
-            self.send(&effect.code()).await;
+            if let Some(why) = self.refusal(&effect.code()).await {
+                log::debug!("{effect:?} not applied: {why}");
+            }
         }
     }
 
-    async fn send(&self, code: &str) -> bool {
+    async fn refusal(&self, code: &str) -> Option<String> {
         match self {
-            Eval::Hyprland => socket::eval_within(code, EVAL_TIMEOUT)
-                .await
-                .is_ok_and(|answer| answer == EVAL_OK),
+            Eval::Hyprland => match socket::eval_within(code, EVAL_TIMEOUT).await {
+                Ok(answer) if answer == EVAL_OK => None,
+                Ok(answer) => Some(answer),
+                Err(error) => Some(error.to_string()),
+            },
             #[cfg(test)]
             Eval::Recorded(sent) => {
                 sent.lock().unwrap().push(code.to_string());
-                true
+                None
             }
         }
     }
@@ -66,17 +76,33 @@ fn reserve_code(launch: &PendingLaunch) -> String {
         .identity
         .icon_path
         .as_deref()
-        .map_or_else(|| "nil".to_string(), lua_string);
+        .map_or_else(lua_nil, lua_string);
     let name = lua_string(&launch.identity.name);
+    let mars = launch.identity.mars;
+    let class = lua_or_nil(&launch.identity.class_hint);
+    let scope = launch.unit.as_deref().map_or_else(lua_nil, lua_string);
+    let show_after_ms = SHOW_CARD_AFTER.as_millis();
     let pattern = lua_string(&class_pattern(&launch.identity.classes));
     format!(
         "local {PLUGIN} = hl.plugin and hl.plugin.mars_hyprskeleton; \
          if not {PLUGIN} then error('mars_hyprskeleton is not loaded') end; \
-         local ok, why = {PLUGIN}.reserve({token}, nil, {icon}, {name}, false); \
+         local ok, why = {PLUGIN}.reserve({token}, nil, {icon}, {name}, {mars}, {class}, \
+         {scope}, {show_after_ms}); \
          if not ok then error(tostring(why)) end; \
          ok, why = {PLUGIN}.claim_next({token}, {pattern}); \
          if not ok then {PLUGIN}.release({token}); error(tostring(why)) end"
     )
+}
+
+fn lua_nil() -> String {
+    LUA_NIL.to_string()
+}
+
+fn lua_or_nil(text: &str) -> String {
+    if text.is_empty() {
+        return lua_nil();
+    }
+    lua_string(text)
 }
 
 pub(super) fn lua_string(text: &str) -> String {

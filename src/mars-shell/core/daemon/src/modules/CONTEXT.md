@@ -33,10 +33,15 @@ open in Settings > Phones & Tablets). The live miss this covers: `make install` 
 was open; the window closed unwatched and its trial stayed in effect.
 
 The window is started as core's child (so the pid stays the `mars-ui` process that `settings.pid`
-and the pidfd watch), then moved right away into its own transient scope
-`app-mars\x2d<app>-<pid>.scope` in `app.slice` (`settings::watched::Watched::started`, which the
-explorer's `files` process goes through too) with `StartTransientUnit` (`util::user_manager`,
-shared with the focus module). Without that it would count as mars-core.service's cgroup, and
+and the pidfd watch), then moved right away into its own transient scope in `app.slice`, named
+for the caller's desktop entry the way spawn names app scopes (`app_scope::fresh_unit_name`:
+`app-Hyprland-dev.marsian.settings-<8 hex>.scope`, the explorer's `app-Hyprland-mars\x2dfiles-...`),
+by `settings::watched::Watched::started`, which the explorer's `files` process goes through too,
+with `StartTransientUnit` (`util::user_manager`, shared with the focus module). The name is what
+gives the window a launch card (launch below). The move lands after exec, a few ms in: mars-ui
+maps its first window only after Qt starts, so the card is reserved first, but nothing holds
+the process the way spawn's scopes do (making `started` async would ripple through settings
+and explorer). Without that it would count as mars-core.service's cgroup, and
 Activity would bill the window to Mars core. The scope is an app scope like any other: focus
 boosts it to 500 while it has focus. A failed move is logged and the window still works. The
 scope's weight is left at the default (it ran inside mars-core's 1000 before).
@@ -215,6 +220,12 @@ The environment is `child_env()`'s only: uwsm-app ran systemd-run in its caller'
 (it drops `DESKTOP_ENTRY_*` only from its own daemon's). Each answers once the program has been
 exec'd (a missing program is `failed` "NAME: No such file or directory", as `launch()`'s False),
 not when it ends. `mars-app` (mars/bin) asks for the same launch from key bindings and scripts.
+An entry with `DBusActivatable=true` whose bus name has a service file or an owner is instead
+called on the session bus (util/activatable_app.rs; `spawn.app`, so also `spawn.open` and
+`handlers.open`): no scope, no process of ours. Running Exec on a running single-instance app
+starts a second process that hands over and exits: slow, and five quick `ghostty:new-window`
+launches gave two windows. A name nobody can take runs Exec once instead; any other error is
+`failed`. Here only `com.mitchellh.ghostty` changes; every other entry runs Exec as before.
 
 `spawn.open {uri}` (and `open_as_app`, calendar's and link's) asks `handlers::default_opening`
 for the URI's default app (handlers/uri_opener.rs: a file's type, or `x-scheme-handler/SCHEME`)
@@ -243,50 +254,97 @@ GLib calls `Activate`/`Open` on the bus and the app's D-Bus service starts it.
 
 ## launch (launch/, INTERFACE 3.1t)
 
-Which started apps are still waiting for their first window. `spawn` tells it of every desktop
-entry it starts (`spawn.app`, `spawn.open` with a default app, and `handlers.open` through
-`start_app_with_files`) or adopts (`spawn.adopt`, GLib's launches) and when that process exits (`tell_started`); `hypr` tells it of
-`openwindow` and `hyprskeleton>>claimed` lines. Programs started without an entry (`spawn.cmd`,
-`spawn.open` falling back to xdg-open, terminal launches) are not tracked: there is no name, icon
-or class to show.
+Which started apps are still waiting for their first window. It hears of launches from the
+user manager's app scopes (`app_scopes.rs`), whoever started them, and of bus activations from
+spawn; `hypr` tells it of `openwindow` and the `hyprskeleton>>` lines. Nothing names an app
+here: a scope named for an installed entry is a launch.
 
-- Other launchers (`launched_elsewhere.rs`): core subscribes to the user manager's signals
-  (`Subscribe`; systemd sends `UnitNew` only to subscribers) and reads `UnitNew`, `JobRemoved`
-  and `UnitRemoved` in one ordered stream. A new `.scope` named by the XDG app-unit convention
+- `app_scopes.rs`: core subscribes to the user manager's signals (`Subscribe`; systemd sends
+  `UnitNew` only to subscribers) and reads `UnitNew`, `JobRemoved` and `UnitRemoved` in one
+  ordered stream. A new `.scope` named by the XDG app-unit convention
   (`app_scope::desktop_id_of_unit`: `app-[LAUNCHER-]ID(-|@)RANDOM.scope`, the ID escaped, so
   exactly one or two dash-separated parts before RANDOM; the same split xdg-desktop-portal uses
   to find an app id) waits for its start job; when that is `done` and the entry is installed,
   the scope's first process (`GetUnitProcesses`) is followed through a pidfd for its exit.
-  Units core starts itself are noted before `StartTransientUnit` (user_manager.rs
-  `UNITS_MADE_HERE`, taken out by their `UnitNew`), so spawn's own launches never count twice.
-  Seen on this machine: ghostty's `app-ghostty-transient-PID.scope` per terminal (entry
+  Core's own scopes are named by the same rule (`app_scope::fresh_unit_name`, the one naming
+  function): spawn's apps and adoptions, and the Settings and explorer windows
+  (`Watched::started` takes the caller's desktop id). Before 2026-11-24 spawn told the board
+  directly and the stream skipped core's scopes; one path replaced both.
+- Timing: spawn holds the child before exec until the scope's job is `done`, then releases it.
+  The stream sees the same `JobRemoved`, then asks `GetUnitProcesses` (one bus round trip) and
+  reads the installed entries (cached), so the board hears of a launch about when the app execs,
+  as the direct call did (it ran after `spawn()` returned, i.e. after exec): the stream adds
+  well under a frame, far less than any app needs to map a window. A `spawn.cmd` as an app whose
+  program is an installed entry's id is a launch too.
+- Intents: spawn gives a unit at most one `app_scope::Intent` before the scope exists
+  (`set_intent`), and the stream takes it at `UnitNew` (`take_intent`, also when the unit names
+  no entry, so none is left behind). `NoWindow`: `spawn::start_in_background` (gamemode's
+  `steam -silent`, Activity's feature switches), dropped, no card. `NewWindow`: a `spawn.app`
+  (launcher, `mars-app ID:ACTION`) of an entry action whose id is `new-…window` (`new-window`,
+  `new-private-window`, `new-empty-window`): the app's own word that the launch opens a window
+  even when it runs already. No intent (other launchers, plain launches) is `any_window`.
+- Seen on this machine: ghostty's `app-ghostty-transient-PID.scope` per terminal (entry
   `transient` doesn't exist, ignored), VS Code's nested `app-ID-PID-work-PID.scope` (too many
   parts), flatpak's `app-flatpak-ID-PID.scope` follows the convention. GLib 2.90 makes no scope
-  at all (libgio has no StartTransientUnit): an app a GTK app or the portal's OpenURI starts stays
-  in the caller's or xdg-desktop-portal.service's cgroup and is not seen here.
-- A dev core in observe mode doesn't follow other launchers: it would reserve cards on the live
-  plugin.
+  at all (libgio has no StartTransientUnit): an app a GTK app or the portal's OpenURI starts
+  stays in the caller's or xdg-desktop-portal.service's cgroup and is seen only through
+  `spawn.adopt`.
+- Bus activations (`activation_launch.rs`): spawn tells `launch.started` itself, with no pid
+  or unit, the intent as for a scope, `at_ms` when the call is sent (before it, so a running
+  app's quick window finds the row). An activation of a running app makes no scope; a cold one
+  runs in the app's D-Bus service unit (`app-ID.service`, which `desktop_id_of_unit` ignores),
+  so the stream never announces it again. A failed call (`launch.failed`) ends the row and
+  releases the card at once, before a fallback Exec, whose scope is a launch of its own. With no
+  process there is no exit grace: a window, a claim, a cancel or the 12 s give-up ends it. A
+  cancel only drops the card (no scope to stop); the window may still open later. A launch
+  without a scope that joins a row keeps that row's pid and scope.
+- A dev core in observe mode doesn't follow scopes (it would reserve cards on the live plugin)
+  and refuses `launch.started`, so it tracks no launch at all, its own included.
 
 - A window matches by class: the lowercased `StartupWMClass`, id, id's last dotted part and
   exec basename (also without `-bin`), as `Entry::window_classes` lists them; both `class` and
   `initialClass` of a mapped client count.
-- The started process is the app's own (core holds it before exec until its scope exists), so
-  its exit is the app's. A single-instance app that hands over to a running copy exits at once (Zen, Ghostty
-  with `--gtk-single-instance`); that case never gets a row, because a window of it is open.
-  A wrapper that forks and exits would give up after the 2 s grace while the real app is still
-  loading.
-- The mars-hyprskeleton plugin (`skeleton.rs`): `started()` sends one eval per launch that is
-  not `mars` (`hl.plugin.mars_hyprskeleton` checked inside it, `reserve` then `claim_next` with
-  the classes as an anchored, case-blind regex: plain `(?i)` does not exist in ECMAScript).
-  Success is the answer `ok`; the Lua `error()`s on a missing plugin or a refusal, and then the
-  row is never reserved, so no caption or release follows. `Board` returns `Effect`s (caption on
-  a phase change, release on removal) and the loop sends them; a claimed row sends nothing (the
-  plugin consumed the slot). The eval answer `ok` for success is assumed from `windows.rs`'s
-  `dofile` and not yet seen against the real plugin. Names are used as the entry gives them.
+- Which launches get a row: app closed (no mapped window of its classes) -> always (cold
+  start). App open -> only a `new_window` launch; a plain launch of an open app only raises its
+  window in a single-instance app, so a card would never be claimed.
+- A process gone before `GetUnitProcesses` (a single-instance app handing over to its running
+  copy at once) leaves an empty scope: no row. For a cold start its exit starts the 2 s grace; a
+  window of the app already open ends the row at once. For an open app's new window the started
+  process is a messenger (Zen's remoting, Ghostty's `--gtk-single-instance`, `code
+  --new-window`) that exits at once while the running copy opens the window, so its exit is
+  forgotten and only the 12 s give-up ends a row that gets no window.
+- A plain launch of an entry whose row has not given up joins that row (its pid, unit and
+  process to follow), whatever order the scopes and exits arrive in. That is how a client that
+  hands off works: the launcher's Settings entry runs `mars-shell open settings`, which exits
+  once core has started the window in a second scope of the same entry. A `new_window` launch
+  never joins: each opens its own window, so each gets its own card.
+- One window ends one row, the oldest it matches: the plugin also claims for the oldest
+  reservation whose class matches, and Hyprland posts `openwindow` before `window.openEarly`, so
+  the `openwindow` line comes before the `claimed` one and ends the same row.
+- Show delay: the plugin shows a card only when no window came within 150 ms of the reserve
+  (`skeleton::SHOW_CARD_AFTER`); `reserved` is posted when it shows (`launch.card_shown`). A
+  quicker window comes as `openwindow`, `claimed`, `released` with no `reserved`. Each row that a
+  window ends logs `NAME: first window after N ms (card shown|no card)` at info, N from the
+  scope's `JobRemoved` (`Started.at_ms`, stamped by the stream) to that window, to tune the
+  delay from real use.
+- Cancel of an open app's new window: the scope holds only the messenger, usually gone by then
+  (`NoSuchUnit`, quiet). The running copy may still open the window; it then opens without a
+  card. Closing it for the user was rejected: a window of a running app can't be told apart
+  from one the user opened there.
+- The mars-hyprskeleton plugin (`skeleton.rs`): `started()` sends one eval per launch
+  (`hl.plugin.mars_hyprskeleton` checked inside it, `reserve(token, nil, icon, name, mars,
+  class_hint or nil, scope unit or nil, 150)` (the plugin also claims a window whose process is
+  in that scope) then `claim_next` with the classes as an anchored, case-blind regex: plain
+  `(?i)` does not exist in ECMAScript). Success is the answer `ok`; the Lua `error()`s on a
+  missing plugin or a refusal (`reserve` answers `false, why` when the spot is uncertain), which
+  is logged at info, and then the row is never reserved, so no caption or release follows; the
+  launch is still tracked. `mars` rows get a card but no caption at all. `Board` returns
+  `Effect`s (caption on a phase change, release on removal) and the loop sends them; a claimed
+  row sends nothing (the plugin consumed the slot). Names are used as the entry gives them.
 - Cancel (`cancelling.rs`): the plugin sends `released` then `cancelled` for a card closed with
   the close-window binding, so the slot is already free when the cancel comes; a release is
-  sent only if the row still holds one. `spawn` names the scope before starting the app and
-  passes its unit with `launch.started`, so the scope stopped is the one this launch made.
+  sent only if the row still holds one. The unit is the launch's own scope (the latest one
+  after a join), named before the app runs, so the scope stopped is the one this launch made.
   Every mapped client's pid is checked first (`/proc/PID/cgroup`, a path component equal to the
   unit): a window there means the scope is not only this launch's, and nothing is stopped. When
   the clients can't be read, nothing is stopped either. `NoSuchUnit` (the scope was collected

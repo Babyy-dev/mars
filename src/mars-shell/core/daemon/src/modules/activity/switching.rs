@@ -228,7 +228,7 @@ impl Switcher<'_> {
             .map_err(|error| failed(&error))?;
         for command in &feature.start {
             let argv: Vec<&str> = command.split_whitespace().collect();
-            spawn::start_as_app(&argv, feature.slice.as_deref()).await?;
+            spawn::start_in_background(&argv, feature.slice.as_deref()).await?;
         }
         for module in &feature.core_modules {
             mark_module_on(module).map_err(|error| CmdError::new("failed", error.to_string()))?;

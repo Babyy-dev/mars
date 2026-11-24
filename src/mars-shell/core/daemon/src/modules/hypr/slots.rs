@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::monitor::{Monitor, focused_or_first};
-use crate::modules::launch::WindowEvent;
+use crate::modules::launch::{Placement, WindowEvent};
 use crate::util::py;
 
 #[derive(Default)]
@@ -15,7 +15,10 @@ impl Slots {
     pub(super) fn apply(&mut self, events: &[WindowEvent], monitors: &Value) {
         for event in events {
             match event {
-                WindowEvent::Reserved { token } => {
+                WindowEvent::Reserved {
+                    token,
+                    placement: Placement::Tiled,
+                } => {
                     if let Some(workspace) = focused_workspace(monitors) {
                         self.workspace_of.insert(token.clone(), workspace);
                     }
@@ -23,7 +26,12 @@ impl Slots {
                 WindowEvent::Claimed { token } | WindowEvent::Released { token } => {
                     self.workspace_of.remove(token);
                 }
-                WindowEvent::Opened { .. } | WindowEvent::Cancelled { .. } => {}
+                WindowEvent::Reserved {
+                    placement: Placement::Floating,
+                    ..
+                }
+                | WindowEvent::Opened { .. }
+                | WindowEvent::Cancelled { .. } => {}
             }
         }
     }
@@ -55,6 +63,7 @@ mod tests {
     fn reserved(token: &str) -> WindowEvent {
         WindowEvent::Reserved {
             token: token.into(),
+            placement: Placement::Tiled,
         }
     }
 
@@ -91,6 +100,19 @@ mod tests {
     }
 
     #[test]
+    fn a_floating_card_takes_no_slot() {
+        let mut slots = Slots::default();
+        let floating = WindowEvent::Reserved {
+            token: "f".into(),
+            placement: Placement::Floating,
+        };
+        slots.apply(&[floating], &monitors());
+        assert_eq!(windows_of(&slots.without_slots(workspaces())), [1, 2]);
+        slots.apply(&[WindowEvent::Released { token: "f".into() }], &monitors());
+        assert_eq!(windows_of(&slots.without_slots(workspaces())), [1, 2]);
+    }
+
+    #[test]
     fn a_claim_or_a_release_counts_the_workspace_again() {
         let mut slots = Slots::default();
         slots.apply(&[reserved("a"), reserved("b")], &monitors());
@@ -102,6 +124,20 @@ mod tests {
             &monitors(),
         );
         assert_eq!(windows_of(&slots.without_slots(workspaces())), [1, 2]);
+    }
+
+    #[test]
+    fn a_window_that_beat_its_card_leaves_every_count_alone() {
+        let mut slots = Slots::default();
+        slots.apply(&[reserved("a")], &monitors());
+        slots.apply(
+            &[
+                WindowEvent::Claimed { token: "b".into() },
+                WindowEvent::Released { token: "b".into() },
+            ],
+            &monitors(),
+        );
+        assert_eq!(windows_of(&slots.without_slots(workspaces())), [1, 1]);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::io;
 use std::os::fd::AsRawFd;
@@ -8,6 +9,7 @@ use std::os::unix::net::UnixStream as StdUnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
 
 use rustix::io::Errno;
 use rustix::net::AddressFamily;
@@ -19,7 +21,8 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 use zbus::zvariant::Value;
 
-use super::Spawned;
+use super::desktop;
+use super::random_hex;
 use super::reaped_when_done;
 use super::user_manager::ScopeError;
 use super::user_manager::UserManager;
@@ -32,10 +35,13 @@ const RANDOM_PART_LENGTH: usize = 8;
 const COLLECT_WHEN_INACTIVE_OR_FAILED: &str = "inactive-or-failed";
 const RELEASE: u8 = 1;
 const ENTRY_SUFFIX: &str = ".desktop";
+const NO_DESKTOP: &str = "mars";
 const RANDOM_AFTER_INSTANCE: char = '@';
 const PARTS_APART: char = '-';
 const ESCAPE: u8 = b'\\';
 const ESCAPED_BYTE: &[u8] = b"x";
+
+static UNIT_INTENTS: Mutex<BTreeMap<String, Intent>> = Mutex::new(BTreeMap::new());
 const ESCAPED_DIGITS: usize = 2;
 const HEX: u32 = 16;
 const PID_BYTES: usize = size_of::<u32>();
@@ -46,6 +52,12 @@ pub(crate) struct AppScope {
     pub slice: String,
     pub description: String,
     pub source_path: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Intent {
+    NoWindow,
+    NewWindow,
 }
 
 #[derive(Debug, Error)]
@@ -74,8 +86,35 @@ impl AppScope {
     }
 }
 
+pub(crate) fn set_intent(unit: &str, intent: Intent) {
+    unit_intents(|intents| intents.insert(unit.to_string(), intent));
+}
+
 #[must_use]
-pub(crate) fn unit_name(desktop: &str, app: &str, random_hex: &str) -> String {
+pub(crate) fn take_intent(unit: &str) -> Option<Intent> {
+    unit_intents(|intents| intents.remove(unit))
+}
+
+fn unit_intents<T>(change: impl FnOnce(&mut BTreeMap<String, Intent>) -> T) -> T {
+    let mut intents = UNIT_INTENTS.lock().unwrap_or_else(PoisonError::into_inner);
+    change(&mut intents)
+}
+
+#[must_use]
+pub(crate) fn fresh_unit_name(app: &str) -> String {
+    let launcher = desktop::current_desktops()
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| NO_DESKTOP.to_string());
+    unit_name(&launcher, app, &random_hex())
+}
+
+#[must_use]
+pub(crate) fn app_of_entry(desktop_id: &str) -> &str {
+    desktop_id.strip_suffix(ENTRY_SUFFIX).unwrap_or(desktop_id)
+}
+
+fn unit_name(desktop: &str, app: &str, random_hex: &str) -> String {
     let random = random_hex.get(..RANDOM_PART_LENGTH).unwrap_or(random_hex);
     let desktop = escaped(desktop, LONGEST_UNIT_NAME);
     let named = |app: &str| format!("{UNIT_PREFIX}{desktop}-{app}-{random}{UNIT_SUFFIX}");
@@ -144,7 +183,7 @@ pub(crate) async fn spawn_in_new_scope(
     mut command: Command,
     scope: &AppScope,
     manager: &UserManager,
-) -> Result<Spawned, AppStartError> {
+) -> Result<(), AppStartError> {
     let (core_end, child_end) = rustix::net::socketpair(
         AddressFamily::UNIX,
         SocketType::STREAM,
@@ -180,7 +219,8 @@ pub(crate) async fn spawn_in_new_scope(
     if let Some(Err(error)) = placed {
         return Err(error.into());
     }
-    Ok(reaped_when_done(spawned?))
+    reaped_when_done(spawned?);
+    Ok(())
 }
 
 fn async_stream(end: OwnedFd) -> io::Result<UnixStream> {
@@ -213,6 +253,15 @@ fn held_until_released(core_end: RawFd, child_end: RawFd) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_units_intent_is_taken_once() {
+        let unit = fresh_unit_name("steam");
+        assert_eq!(take_intent(&unit), None);
+        set_intent(&unit, Intent::NewWindow);
+        assert_eq!(take_intent(&unit), Some(Intent::NewWindow));
+        assert_eq!(take_intent(&unit), None);
+    }
 
     #[test]
     fn units_are_named_as_uwsm_names_them() {

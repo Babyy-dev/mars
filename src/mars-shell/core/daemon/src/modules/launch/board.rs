@@ -14,25 +14,34 @@ impl Board {
         self.launches.push(launch);
     }
 
+    pub(super) fn waiting_launch_of(&mut self, desktop_id: &str) -> Option<&mut PendingLaunch> {
+        self.launches
+            .iter_mut()
+            .find(|launch| launch.is_waiting_for(desktop_id))
+    }
+
     #[must_use]
     pub(super) fn window_opened(&mut self, class: &str) -> Vec<Effect> {
-        let class = class.to_lowercase();
-        let mut effects = Vec::new();
-        self.launches.retain(|launch| {
-            let done = launch.has_window_among(std::slice::from_ref(&class));
-            if done {
-                effects.extend(release_of(launch));
-            }
-            !done
-        });
-        effects
+        let class = [class.to_lowercase()];
+        let Some(at) = self
+            .launches
+            .iter()
+            .position(|launch| launch.has_window_among(&class))
+        else {
+            return Vec::new();
+        };
+        let launch = self.launches.remove(at);
+        launch.log_first_window();
+        release_of(&launch).into_iter().collect()
     }
 
     pub(super) fn claimed(&mut self, token: &str) {
-        self.launches.retain(|launch| launch.token != token);
+        if let Some(launch) = self.take(token) {
+            launch.log_first_window();
+        }
     }
 
-    pub(super) fn cancelled(&mut self, token: &str) -> Option<PendingLaunch> {
+    pub(super) fn take(&mut self, token: &str) -> Option<PendingLaunch> {
         let at = self
             .launches
             .iter()
@@ -40,31 +49,44 @@ impl Board {
         Some(self.launches.remove(at))
     }
 
+    pub(super) fn card_shown(&mut self, token: &str) {
+        if let Some(launch) = self.launch_mut(token) {
+            launch.card_shown = true;
+        }
+    }
+
     pub(super) fn slot_released(&mut self, token: &str) {
-        if let Some(launch) = self
-            .launches
-            .iter_mut()
-            .find(|launch| launch.token == token)
-        {
+        if let Some(launch) = self.launch_mut(token) {
             launch.reserved = false;
         }
+    }
+
+    fn launch_mut(&mut self, token: &str) -> Option<&mut PendingLaunch> {
+        self.launches
+            .iter_mut()
+            .find(|launch| launch.token == token)
     }
 
     #[must_use]
     pub(super) fn process_exited(
         &mut self,
-        token: &str,
+        process: &str,
         now: Instant,
         open_classes: &[String],
     ) -> Vec<Effect> {
         let Some(at) = self
             .launches
             .iter()
-            .position(|launch| launch.token == token)
+            .position(|launch| launch.follows(process))
         else {
             return Vec::new();
         };
-        if self.launches[at].has_window_among(open_classes) {
+        let launch = &mut self.launches[at];
+        launch.forget_process(process);
+        if launch.has_processes() || !launch.exits_tell_the_outcome() {
+            return Vec::new();
+        }
+        if launch.has_window_among(open_classes) {
             return release_of(&self.launches.remove(at)).into_iter().collect();
         }
         self.launches[at].process_exited(now);
@@ -122,7 +144,7 @@ mod tests {
         let mut board = Board::default();
         for (token, class) in tokens_and_classes {
             let (started, identity) = sample(token, false, &[class]);
-            board.add(PendingLaunch::new(started, 0, identity, start));
+            board.add(PendingLaunch::new(started, identity, &[], start));
         }
         (board, start)
     }
@@ -147,7 +169,7 @@ mod tests {
         let (mut board, start) = board_with(&[("a", "one")]);
         let later = start + Duration::from_secs(1);
         let (started, identity) = sample("b", false, &["two"]);
-        board.add(PendingLaunch::new(started, 0, identity, later));
+        board.add(PendingLaunch::new(started, identity, &[], later));
         assert_eq!(board.next_deadline(), Some(start + STARTING_TEXT_AFTER));
         drop(board.advance(start + STARTING_TEXT_AFTER));
         assert_eq!(board.next_deadline(), Some(later + STARTING_TEXT_AFTER));
@@ -172,16 +194,52 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_hands_back_only_the_launch_with_that_token() {
+    fn taking_a_launch_hands_back_only_the_one_with_that_token() {
         let (mut board, _) = board_with(&[("a", "one"), ("b", "two")]);
-        let cancelled = board.cancelled("a").unwrap();
+        let cancelled = board.take("a").unwrap();
         assert_eq!(cancelled.token, "a");
         assert_eq!(
             cancelled.unit.as_deref(),
             Some("app-Hyprland-sample-a.scope")
         );
         assert_eq!(tokens(&board), ["b"]);
-        assert!(board.cancelled("a").is_none());
+        assert!(board.take("a").is_none());
+    }
+
+    #[test]
+    fn a_window_ends_only_the_oldest_launch_it_matches() {
+        let (mut board, _) = board_with(&[("a", "one"), ("b", "one")]);
+        drop(board.window_opened("one"));
+        assert_eq!(tokens(&board), ["b"]);
+        drop(board.window_opened("one"));
+        assert!(board.rows().is_empty());
+    }
+
+    #[test]
+    fn a_shown_card_is_remembered_only_for_its_own_launch() {
+        let (mut board, _) = board_with(&[("a", "one"), ("b", "two")]);
+        board.card_shown("b");
+        board.card_shown("nobody");
+        let shown: Vec<bool> = board
+            .launches
+            .iter()
+            .map(|launch| launch.card_shown)
+            .collect();
+        assert_eq!(shown, [false, true]);
+    }
+
+    #[test]
+    fn the_exit_of_a_launch_for_an_open_app_neither_ends_it_nor_starts_the_grace() {
+        let start = Instant::now();
+        let mut board = Board::default();
+        let (started, identity) = sample("a", false, &["one"]);
+        let open = ["one".to_string()];
+        board.add(PendingLaunch::new(started, identity, &open, start));
+        drop(board.process_exited("a", start, &open));
+        assert_eq!(tokens(&board), ["a"]);
+        assert_eq!(board.next_deadline(), Some(start + STARTING_TEXT_AFTER));
+        drop(board.advance(start + EXIT_GRACE));
+        assert_eq!(board.rows()[0]["phase"], "waiting");
     }
 
     #[test]
@@ -208,6 +266,26 @@ mod tests {
         drop(board.process_exited("a", start, &[]));
         drop(board.window_opened("one"));
         assert!(board.rows().is_empty());
+    }
+
+    #[test]
+    fn a_launch_without_a_process_ends_by_a_window_or_gives_up_at_twelve_seconds() {
+        let start = Instant::now();
+        let mut board = Board::default();
+        for token in ["a", "b"] {
+            let (mut started, identity) = sample(token, false, &["one"]);
+            started.pid = None;
+            started.unit = None;
+            board.add(PendingLaunch::new(started, identity, &[], start));
+        }
+        drop(board.process_exited("a", start, &[]));
+        assert_eq!(board.next_deadline(), Some(start + STARTING_TEXT_AFTER));
+        drop(board.window_opened("one"));
+        assert_eq!(tokens(&board), ["b"]);
+        drop(board.advance(start + GIVE_UP_AFTER - Duration::from_millis(1)));
+        assert_eq!(board.rows()[0]["phase"], "starting");
+        drop(board.advance(start + GIVE_UP_AFTER));
+        assert_eq!(board.rows()[0]["phase"], "gave_up");
     }
 
     #[test]

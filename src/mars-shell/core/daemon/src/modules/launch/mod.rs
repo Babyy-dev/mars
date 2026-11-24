@@ -1,9 +1,10 @@
+mod activation_launch;
 mod app_identity;
+mod app_scopes;
 mod board;
 mod cancelling;
 mod commands;
 mod icon_file;
-mod launched_elsewhere;
 mod pending_launch;
 mod skeleton;
 mod theme_cache;
@@ -22,15 +23,17 @@ use crate::util;
 use crate::util::desktop;
 use app_identity::AppIdentity;
 use board::Board;
-use commands::{Cancelled, Claimed, Exited, SlotReleased, WindowOpened, arguments};
+use commands::{Asked, Cancelled, CardShown, Claimed, Exited, Failed, SlotReleased, WindowOpened};
+use commands::{
+    CANCELLED, CARD_SHOWN, CLAIMED, EXITED, FAILED, MODULE, SLOT_RELEASED, STARTED, Started,
+    WINDOW_OPENED, arguments,
+};
 use icon_file::IconFolders;
-use pending_launch::PendingLaunch;
+use pending_launch::{AppWas, PendingLaunch};
 use skeleton::Eval;
 
-use commands::{
-    CANCELLED, CLAIMED, EXITED, MODULE, SLOT_RELEASED, STARTED, Started, WINDOW_OPENED,
-};
-pub(super) use commands::{WindowEvent, tell_started};
+pub(super) use activation_launch::ActivationLaunch;
+pub(super) use commands::{Placement, WindowEvent};
 
 const TOPIC: &str = "launch";
 
@@ -50,12 +53,12 @@ impl Module for Launch {
             let mut board = Board::default();
             let eval = Eval::Hyprland;
             if ctx.acting().is_ok() {
-                ctx.spawn(launched_elsewhere::follow(ctx.hub.clone()));
+                ctx.spawn(app_scopes::follow(ctx.hub.clone()));
             }
             ctx.list(TOPIC, board.rows());
             loop {
                 tokio::select! {
-                    cmd = ctx.cmd() => answer(&mut board, &eval, cmd).await,
+                    cmd = ctx.cmd() => answer(&ctx, &mut board, &eval, cmd).await,
                     () = util::sleep_until(board.next_deadline()) => {
                         eval.apply(board.advance(Instant::now())).await;
                     }
@@ -66,7 +69,7 @@ impl Module for Launch {
     }
 }
 
-async fn answer(board: &mut Board, eval: &Eval, cmd: Cmd) {
+async fn answer(ctx: &Ctx, board: &mut Board, eval: &Eval, cmd: Cmd) {
     let Cmd {
         verb,
         args,
@@ -75,14 +78,21 @@ async fn answer(board: &mut Board, eval: &Eval, cmd: Cmd) {
     } = cmd;
     let internal = from.role.is_none();
     let done = match verb.as_str() {
-        STARTED if internal => started(board, eval, args).await,
+        STARTED if internal => match ctx.acting() {
+            Ok(()) => started(board, eval, args).await,
+            Err(observing) => Err(observing),
+        },
         EXITED if internal => exited(board, eval, args).await,
+        FAILED if internal => failed(board, eval, args).await,
         WINDOW_OPENED if internal => window_opened(board, eval, args).await,
         CLAIMED if internal => {
             arguments::<Claimed>(args).map(|claimed| board.claimed(&claimed.token))
         }
         SLOT_RELEASED if internal => {
             arguments::<SlotReleased>(args).map(|released| board.slot_released(&released.token))
+        }
+        CARD_SHOWN if internal => {
+            arguments::<CardShown>(args).map(|shown| board.card_shown(&shown.token))
         }
         CANCELLED if internal => cancelled(board, eval, args).await,
         _ => Err(CmdError::unknown(format!("no command {verb}"))),
@@ -101,16 +111,23 @@ async fn started(board: &mut Board, eval: &Eval, args: Value) -> Result<(), CmdE
     let (Some(identity), Ok(open_classes)) = (identity, clients) else {
         return Ok(());
     };
-    let launch = PendingLaunch::new(started, util::now_ms(), identity, Instant::now());
-    admit(board, eval, launch, &open_classes).await;
+    let launch = PendingLaunch::new(started, identity, &open_classes, Instant::now());
+    admit(board, eval, launch).await;
     Ok(())
 }
 
-async fn admit(board: &mut Board, eval: &Eval, mut launch: PendingLaunch, open_classes: &[String]) {
-    if launch.has_window_among(open_classes) {
-        return;
+async fn admit(board: &mut Board, eval: &Eval, mut launch: PendingLaunch) {
+    match (launch.asked, launch.app_was) {
+        (Asked::AnyWindow, AppWas::Open) => return,
+        (Asked::AnyWindow, AppWas::Closed) => {
+            if let Some(waiting) = board.waiting_launch_of(launch.desktop_id()) {
+                waiting.handed_on_to(launch);
+                return;
+            }
+        }
+        (Asked::NewWindow, _) => {}
     }
-    launch.reserved = !launch.identity.mars && eval.reserve(&launch).await;
+    launch.reserved = eval.reserve(&launch).await;
     board.add(launch);
 }
 
@@ -122,13 +139,22 @@ async fn window_opened(board: &mut Board, eval: &Eval, args: Value) -> Result<()
 
 async fn cancelled(board: &mut Board, eval: &Eval, args: Value) -> Result<(), CmdError> {
     let cancelled: Cancelled = arguments(args)?;
-    let Some(launch) = board.cancelled(&cancelled.token) else {
+    let Some(launch) = board.take(&cancelled.token) else {
         return Ok(());
     };
     eval.apply(board::release_of(&launch).into_iter().collect())
         .await;
     if let Some(unit) = &launch.unit {
         cancelling::stop_unless_it_has_a_window(unit).await;
+    }
+    Ok(())
+}
+
+async fn failed(board: &mut Board, eval: &Eval, args: Value) -> Result<(), CmdError> {
+    let failed: Failed = arguments(args)?;
+    if let Some(launch) = board.take(&failed.token) {
+        eval.apply(board::release_of(&launch).into_iter().collect())
+            .await;
     }
     Ok(())
 }
@@ -189,8 +215,16 @@ mod tests {
 
     async fn start(board: &mut Board, eval: &Eval, token: &str, mars: bool, now: Instant) {
         let (started, identity) = sample(token, mars, &["zen", "zen-browser"]);
-        let launch = PendingLaunch::new(started, 0, identity, now);
-        admit(board, eval, launch, &[]).await;
+        let launch = PendingLaunch::new(started, identity, &[], now);
+        admit(board, eval, launch).await;
+    }
+
+    async fn start_with_open(eval: &Eval, board: &mut Board, token: &str, asked: Asked) {
+        let (mut started, identity) = sample(token, false, &["zen"]);
+        started.desktop_id = "zen.desktop".into();
+        started.asked = asked;
+        let launch = PendingLaunch::new(started, identity, &["zen".to_string()], Instant::now());
+        admit(board, eval, launch).await;
     }
 
     #[tokio::test]
@@ -203,7 +237,8 @@ mod tests {
             [concat!(
                 "local p = hl.plugin and hl.plugin.mars_hyprskeleton; ",
                 "if not p then error('mars_hyprskeleton is not loaded') end; ",
-                "local ok, why = p.reserve(\"ab12\", nil, nil, \"Sample\", false); ",
+                "local ok, why = p.reserve(\"ab12\", nil, nil, \"Sample\", false, \"zen\", ",
+                "\"app-Hyprland-sample-ab12.scope\", 150); ",
                 "if not ok then error(tostring(why)) end; ",
                 "ok, why = p.claim_next(\"ab12\", \"^(?:[zZ][eE][nN]|[zZ][eE][nN]-[bB][rR][oO][wW][sS][eE][rR])$\"); ",
                 "if not ok then p.release(\"ab12\"); error(tostring(why)) end"
@@ -254,12 +289,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_open_app_launched_plainly_gets_no_card() {
+        let (eval, sent) = recorded();
+        let mut board = Board::default();
+        start_with_open(&eval, &mut board, "plain", Asked::AnyWindow).await;
+        assert!(sent_so_far(&sent).is_empty());
+        assert!(board.rows().is_empty());
+    }
+
+    #[tokio::test]
+    async fn each_new_window_of_an_open_app_gets_its_own_card_and_window() {
+        let (eval, sent) = recorded();
+        let mut board = Board::default();
+        start_with_open(&eval, &mut board, "one", Asked::NewWindow).await;
+        start_with_open(&eval, &mut board, "two", Asked::NewWindow).await;
+        let reserved = sent_so_far(&sent);
+        assert_eq!(reserved.len(), 2, "{reserved:?}");
+        assert!(reserved[0].contains("p.reserve(\"one\""), "{reserved:?}");
+        assert!(reserved[1].contains("p.reserve(\"two\""), "{reserved:?}");
+        eval.apply(board.window_opened("zen")).await;
+        assert_eq!(
+            sent_so_far(&sent),
+            ["local p = hl.plugin.mars_hyprskeleton; p.release(\"one\")"]
+        );
+        assert_eq!(board.rows().len(), 1);
+        assert_eq!(board.rows()[0]["id"], "two");
+    }
+
+    #[tokio::test]
+    async fn a_window_that_beat_the_card_ends_its_launch_with_nothing_more_to_send() {
+        let (eval, sent) = recorded();
+        let (mut board, start_at) = (Board::default(), Instant::now());
+        start(&mut board, &eval, "t", false, start_at).await;
+        sent_so_far(&sent);
+        board.claimed("t");
+        board.slot_released("t");
+        assert!(board.rows().is_empty());
+        eval.apply(board.advance(start_at + GIVE_UP_AFTER + GAVE_UP_HOLD))
+            .await;
+        assert!(sent_so_far(&sent).is_empty());
+    }
+
+    #[tokio::test]
     async fn a_window_or_an_exit_with_a_window_releases_the_slot() {
         let (eval, sent) = recorded();
         let (mut board, start_at) = (Board::default(), Instant::now());
         start(&mut board, &eval, "a", false, start_at).await;
         start(&mut board, &eval, "b", false, start_at).await;
         sent_so_far(&sent);
+        eval.apply(board.window_opened("Zen")).await;
         eval.apply(board.window_opened("Zen")).await;
         assert_eq!(sent_so_far(&sent).len(), 2);
         assert!(board.rows().is_empty());
@@ -290,17 +368,63 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn our_own_windows_send_nothing_at_all() {
+    async fn our_own_windows_get_a_card_without_text() {
         let (eval, sent) = recorded();
         let (mut board, start_at) = (Board::default(), Instant::now());
         start(&mut board, &eval, "m", true, start_at).await;
+        let reserved = sent_so_far(&sent);
+        assert_eq!(reserved.len(), 1);
+        assert!(
+            reserved[0].contains("p.reserve(\"m\", nil, nil, \"Sample\", true, \"zen\", "),
+            "{reserved:?}"
+        );
         eval.apply(board.advance(start_at + STARTING_TEXT_AFTER))
             .await;
         eval.apply(board.advance(start_at + GIVE_UP_AFTER)).await;
+        assert!(sent_so_far(&sent).is_empty());
         eval.apply(board.advance(start_at + GIVE_UP_AFTER + GAVE_UP_HOLD))
             .await;
-        assert!(sent_so_far(&sent).is_empty());
+        assert_eq!(
+            sent_so_far(&sent),
+            ["local p = hl.plugin.mars_hyprskeleton; p.release(\"m\")"]
+        );
         assert!(board.rows().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_later_launch_of_a_waiting_app_joins_its_card() {
+        let (eval, sent) = recorded();
+        let (mut board, start_at) = (Board::default(), Instant::now());
+        start(&mut board, &eval, "first", true, start_at).await;
+        sent_so_far(&sent);
+        eval.apply(board.process_exited("first", start_at, &[]))
+            .await;
+        let (mut started, identity) = sample("later", true, &["zen"]);
+        started.desktop_id = "first.desktop".into();
+        let later = PendingLaunch::new(started, identity, &[], start_at);
+        admit(&mut board, &eval, later).await;
+        assert!(sent_so_far(&sent).is_empty(), "one card for the app");
+        let rows = board.rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], "first");
+        eval.apply(board.advance(start_at + EXIT_GRACE)).await;
+        assert_eq!(board.rows()[0]["phase"], "waiting");
+        eval.apply(board.process_exited("later", start_at + EXIT_GRACE, &[]))
+            .await;
+        eval.apply(board.advance(start_at + EXIT_GRACE * 2)).await;
+        assert_eq!(board.rows()[0]["phase"], "gave_up");
+    }
+
+    #[tokio::test]
+    async fn a_class_hint_that_is_empty_goes_to_the_plugin_as_nil() {
+        let (eval, sent) = recorded();
+        let (started, mut identity) = sample("n", false, &["zen"]);
+        identity.class_hint = String::new();
+        let launch = PendingLaunch::new(started, identity, &[], Instant::now());
+        admit(&mut Board::default(), &eval, launch).await;
+        assert!(
+            sent_so_far(&sent)[0].contains("p.reserve(\"n\", nil, nil, \"Sample\", false, nil, ")
+        );
     }
 
     #[tokio::test]
@@ -324,11 +448,31 @@ mod tests {
         start(&mut board, &eval, "t", false, start_at).await;
         sent_so_far(&sent);
         board.slot_released("t");
-        let launch = board.cancelled("t").unwrap();
+        let launch = board.take("t").unwrap();
         eval.apply(board::release_of(&launch).into_iter().collect())
             .await;
         assert!(sent_so_far(&sent).is_empty());
         assert!(board.rows().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failed_launch_ends_at_once_and_lets_its_card_go() {
+        let (eval, sent) = recorded();
+        let mut board = Board::default();
+        start(&mut board, &eval, "t", false, Instant::now()).await;
+        sent_so_far(&sent);
+        failed(&mut board, &eval, json!({"token": "t"}))
+            .await
+            .unwrap();
+        assert!(board.rows().is_empty());
+        assert_eq!(
+            sent_so_far(&sent),
+            ["local p = hl.plugin.mars_hyprskeleton; p.release(\"t\")"]
+        );
+        failed(&mut board, &eval, json!({"token": "t"}))
+            .await
+            .unwrap();
+        assert!(sent_so_far(&sent).is_empty());
     }
 
     #[test]

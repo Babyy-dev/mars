@@ -1,3 +1,4 @@
+pub mod application;
 pub mod demo;
 pub mod files;
 pub mod game;
@@ -204,10 +205,15 @@ pub fn eventually(within: Duration, mut holds: impl FnMut() -> bool) {
 pub fn snap(socket: &Path, topic: &str) -> serde_json::Value {
     let mut client = Client::connect(socket, Role::Ctl).unwrap();
     client.sub(&[topic]).unwrap().unwrap();
-    match client.recv().unwrap() {
+    match until(&mut client, LONG_WAIT, is_published_snap) {
         FromCore::Snap { data, .. } => data.into_owned(),
         other => panic!("expected a snap, got {other:?}"),
     }
+}
+
+#[must_use]
+pub fn is_published_snap(msg: &Msg) -> bool {
+    matches!(msg, FromCore::Snap { ready, .. } if *ready != Some(false))
 }
 
 #[derive(Clone, Copy)]

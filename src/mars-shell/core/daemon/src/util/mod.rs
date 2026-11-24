@@ -1,4 +1,5 @@
 pub(super) mod accounts;
+pub(super) mod activatable_app;
 pub(super) mod age;
 pub(super) mod app_scope;
 pub(super) mod arrivals;
@@ -48,9 +49,7 @@ mod which;
 pub(super) use clock::{
     mono, ms_since_epoch, now_ms, now_s, now_whole_s, sleep_until, time_asleep,
 };
-pub(super) use detached::{
-    Spawned, reaped_when_done, spawn_detached, spawn_detached_watched, spawn_in_own_session,
-};
+pub(super) use detached::{reaped_when_done, spawn_detached, spawn_in_own_session};
 pub(super) use fd::{process_exit, readable_fd};
 pub(super) use random::random_hex;
 pub(super) use send_if_listening::send_if_listening;

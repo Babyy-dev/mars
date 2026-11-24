@@ -1,6 +1,3 @@
-use std::collections::HashSet;
-use std::sync::{LazyLock, Mutex, PoisonError};
-
 use futures_util::{Stream, StreamExt};
 use thiserror::Error;
 use tokio::sync::OnceCell;
@@ -25,7 +22,6 @@ const UNIT_NEW: &str = "UnitNew";
 const UNIT_REMOVED: &str = "UnitRemoved";
 
 static SHARED: OnceCell<UserManager> = OnceCell::const_new();
-static UNITS_MADE_HERE: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
 #[derive(Debug, Error)]
 pub(crate) enum ScopeError {
@@ -78,30 +74,6 @@ impl UnitChange {
     }
 }
 
-fn units_made_here<T>(change: impl FnOnce(&mut HashSet<String>) -> T) -> T {
-    let mut made = UNITS_MADE_HERE
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    change(&mut made)
-}
-
-#[must_use]
-pub(crate) fn forget_unit_made_here(unit: &str) -> bool {
-    units_made_here(|made| made.remove(unit))
-}
-
-async fn starting_here<T>(
-    unit: &str,
-    start: impl Future<Output = zbus::Result<T>>,
-) -> zbus::Result<T> {
-    units_made_here(|made| made.insert(unit.to_string()));
-    let started = start.await;
-    if started.is_err() {
-        units_made_here(|made| made.remove(unit));
-    }
-    started
-}
-
 pub(crate) struct UserManager {
     proxy: Proxy<'static>,
 }
@@ -149,8 +121,7 @@ impl UserManager {
         let mut removed_jobs = self.proxy.receive_signal(JOB_REMOVED).await?;
         let no_auxiliary_units: Vec<(&str, Properties<'_>)> = Vec::new();
         let body = (name, FAIL_IF_TAKEN, properties, no_auxiliary_units);
-        let job: OwnedObjectPath =
-            starting_here(name, self.proxy.call("StartTransientUnit", &body)).await?;
+        let job: OwnedObjectPath = self.proxy.call("StartTransientUnit", &body).await?;
         while let Some(signal) = removed_jobs.next().await {
             let (_, removed, _, result): (u32, OwnedObjectPath, String, String) =
                 signal.body().deserialize()?;
@@ -180,12 +151,9 @@ impl UserManager {
         ];
         let no_auxiliary_units: Vec<(&str, Vec<(&str, Value)>)> = Vec::new();
         let body = (name, FAIL_IF_TAKEN, properties, no_auxiliary_units);
-        starting_here(
-            name,
-            self.proxy
-                .call::<_, _, OwnedObjectPath>("StartTransientUnit", &body),
-        )
-        .await?;
+        self.proxy
+            .call::<_, _, OwnedObjectPath>("StartTransientUnit", &body)
+            .await?;
         Ok(())
     }
 

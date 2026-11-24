@@ -18,6 +18,7 @@ pub(crate) use file_manager1::{gvfs_mounts, is_share, local_path};
 use request::{Front, Request};
 
 const APP: &str = "files";
+const DESKTOP_ID: &str = "mars-files.desktop";
 const LOCK_FILE: &str = "files.pid";
 const STATE: &str = "explorer";
 const EVENTS: &str = "explorer.events";
@@ -214,7 +215,7 @@ impl Process {
 
     fn start(&mut self, ctx: &Ctx, token: Option<&str>) -> Result<(), CmdError> {
         self.ready = false;
-        match Watched::started(ctx, APP, token) {
+        match Watched::started(ctx, APP, DESKTOP_ID, token) {
             Ok(started) => {
                 self.watched = Some(started);
                 Ok(())

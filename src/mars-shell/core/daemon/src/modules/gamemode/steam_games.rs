@@ -175,7 +175,7 @@ async fn shut_down_steam(proc: &Path) -> Result<(), CmdError> {
 }
 
 async fn start_steam_again() -> Result<(), CmdError> {
-    spawn::start_as_app(&[STEAM, "-silent"], None)
+    spawn::start_in_background(&[STEAM, "-silent"], None)
         .await
         .map_err(|error| {
             CmdError::new("failed", format!("Steam didn't start again: {}", error.msg))

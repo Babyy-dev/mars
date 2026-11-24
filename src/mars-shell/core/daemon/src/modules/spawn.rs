@@ -5,20 +5,23 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+use rustix::process::Pid;
 use serde_json::{Value, json};
+use zbus::Connection;
 
 use super::handlers;
 use super::handlers::AppOpening;
-use super::launch;
+use super::launch::ActivationLaunch;
 use crate::args;
 use crate::hub::Hub;
 use crate::mailbox::{Cmd, CmdError};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::options;
 use crate::util;
-use crate::util::Spawned;
+use crate::util::activatable_app;
+use crate::util::activatable_app::{ActivatableApp, Activation, ActivationError};
 use crate::util::app_scope;
-use crate::util::app_scope::{APP_SLICE, AppScope, AppStartError};
+use crate::util::app_scope::{APP_SLICE, AppScope, AppStartError, Intent};
 use crate::util::desktop;
 use crate::util::desktop::{AppIndex, Entry, StartError};
 use crate::util::user_manager::UserManager;
@@ -43,10 +46,10 @@ impl Module for Spawn {
 
 const TERMINAL: &str = "ghostty";
 const TERMINAL_RUNS: &str = "-e";
-const DESKTOP_ENTRY_SUFFIX: &str = ".desktop";
-const NO_DESKTOP: &str = "mars";
 const XDG_OPEN: &str = "xdg-open";
 const SHIMS: &str = ".local/share/mars/shims";
+const NEW_WINDOW_ACTION_START: &str = "new-";
+const NEW_WINDOW_ACTION_END: &str = "window";
 
 #[derive(Debug, Clone, PartialEq)]
 enum Asked {
@@ -108,13 +111,16 @@ struct Launch {
     argv: Vec<String>,
     cwd: Option<PathBuf>,
     token: Option<String>,
-    desktop_id: Option<String>,
     scope: Option<ScopeFor>,
+    intent: Option<Intent>,
 }
 
-struct Running {
-    spawned: Spawned,
-    unit: Option<String>,
+#[derive(Debug, PartialEq)]
+struct BusLaunch {
+    desktop_id: String,
+    app: ActivatableApp,
+    activation: Activation,
+    intent: Option<Intent>,
 }
 
 struct Args<'args>(&'args Value);
@@ -293,8 +299,8 @@ fn launches(
                 argv,
                 cwd,
                 token,
-                desktop_id: None,
                 scope,
+                intent: None,
             }]);
         }
         Program::Entry { id, action, files } => (id, action, files),
@@ -309,6 +315,7 @@ fn launches(
             StartError::Exec { .. } => CmdError::new("failed", error.to_string()),
         })?;
     let scope = entry_scope(entry);
+    let intent = intent_of_action(action.as_deref());
     let cwd = entry.working_dir.clone().or(cwd);
     Ok(lines
         .into_iter()
@@ -323,19 +330,41 @@ fn launches(
             },
             cwd: cwd.clone(),
             token: token.clone(),
-            desktop_id: Some(id.clone()),
             scope: Some(scope.clone()),
+            intent,
         })
         .collect())
 }
 
+fn bus_launch_of(request: &Request, apps: &AppIndex) -> Option<BusLaunch> {
+    let Program::Entry { id, action, files } = &request.program else {
+        return None;
+    };
+    let entry = apps.entry(id)?;
+    let app = ActivatableApp::of(entry)?;
+    if let Some(action) = action
+        && !entry.actions.iter().any(|listed| &listed.id == action)
+    {
+        return None;
+    }
+    Some(BusLaunch {
+        desktop_id: id.clone(),
+        app,
+        activation: Activation::of(action.as_deref(), files)?,
+        intent: intent_of_action(action.as_deref()),
+    })
+}
+
+fn intent_of_action(action: Option<&str>) -> Option<Intent> {
+    let opens_a_new_window = action?
+        .strip_prefix(NEW_WINDOW_ACTION_START)?
+        .ends_with(NEW_WINDOW_ACTION_END);
+    opens_a_new_window.then_some(Intent::NewWindow)
+}
+
 fn entry_scope(entry: &Entry) -> ScopeFor {
     ScopeFor {
-        app: entry
-            .id
-            .strip_suffix(DESKTOP_ENTRY_SUFFIX)
-            .unwrap_or(&entry.id)
-            .to_string(),
+        app: app_scope::app_of_entry(&entry.id).to_string(),
         slice: APP_SLICE.to_string(),
         description: entry.description(),
         source_path: Some(entry.file.clone()),
@@ -374,7 +403,7 @@ fn handle(ctx: &Ctx, cmd: Cmd) {
         let started = match asked {
             Asked::Start(request) => start_all(&hub, request).await,
             Asked::Open { uri, token } => open(&hub, uri, token).await,
-            Asked::Adopt(adoption) => adopt(&hub, adoption).await,
+            Asked::Adopt(adoption) => adopt(adoption).await,
         };
         cmd.reply.send(started.map(|()| json!({})));
     });
@@ -417,7 +446,7 @@ fn opening_program(
     })
 }
 
-async fn adopt(hub: &Hub, adoption: Adoption) -> Result<(), CmdError> {
+async fn adopt(adoption: Adoption) -> Result<(), CmdError> {
     let Adoption { pid, desktop_file } = adoption;
     let apps = installed_apps().await?;
     let entry = apps
@@ -425,8 +454,11 @@ async fn adopt(hub: &Hub, adoption: Adoption) -> Result<(), CmdError> {
         .iter()
         .find(|entry| entry.file == desktop_file)
         .ok_or_else(|| CmdError::not_found(format!("no app in {}", desktop_file.display())))?;
-    let exit = util::process_exit(pid)
-        .map_err(|error| CmdError::new("failed", format!("process {pid}: {}", io_text(&error))))?;
+    let alive = Pid::from_raw(pid.cast_signed())
+        .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok());
+    if !alive {
+        return Err(CmdError::new("failed", format!("process {pid} is gone")));
+    }
     let app_scope = app_scope_of(&entry_scope(entry));
     let manager = UserManager::shared()
         .await
@@ -436,15 +468,6 @@ async fn adopt(hub: &Hub, adoption: Adoption) -> Result<(), CmdError> {
         .await
         .map_err(|error| CmdError::new("failed", error.to_string()))?;
     log::info!("{} adopted process {pid} in {}", entry.id, app_scope.unit);
-    launch::tell_started(
-        hub,
-        entry.id.clone(),
-        pid,
-        Some(app_scope.unit),
-        async move {
-            let _exited = exit.readable().await;
-        },
-    );
     Ok(())
 }
 
@@ -460,6 +483,21 @@ async fn start_all(hub: &Hub, request: Request) -> Result<(), CmdError> {
     } else {
         Arc::default()
     };
+    if let Some(bus_launch) = bus_launch_of(&request, &apps)
+        && let Some(session) = reachable_session(&bus_launch.app).await
+    {
+        let desktop_id = &bus_launch.desktop_id;
+        match activate(hub, session, &bus_launch, request.token.as_deref()).await {
+            Ok(()) => return Ok(()),
+            Err(ActivationError::NotOnTheBus(error)) => {
+                log::info!("{desktop_id}: {error}; starting its Exec line instead");
+            }
+            Err(ActivationError::Failed(error)) => {
+                log::warn!("{desktop_id}: {error}");
+                return Err(CmdError::new("failed", format!("{desktop_id}: {error}")));
+            }
+        }
+    }
     let launches = launches(request, &apps, &|name| env::var(name).ok())?;
     if let Some(cwd) = launches.iter().find_map(|launch| launch.cwd.as_ref())
         && !cwd.is_dir()
@@ -471,10 +509,43 @@ async fn start_all(hub: &Hub, request: Request) -> Result<(), CmdError> {
     }
     for launch in &launches {
         log::info!("starting {:?}", launch.argv);
-        let running = start(launch).await?;
-        announce(hub, launch, running);
+        start(launch).await?;
     }
     Ok(())
+}
+
+async fn reachable_session(app: &ActivatableApp) -> Option<&'static Connection> {
+    let session = match activatable_app::session().await {
+        Ok(session) => session,
+        Err(error) => {
+            log::warn!("no session bus to activate apps on: {error}");
+            return None;
+        }
+    };
+    app.is_reachable(session).await.then_some(session)
+}
+
+async fn activate(
+    hub: &Hub,
+    session: &Connection,
+    bus_launch: &BusLaunch,
+    token: Option<&str>,
+) -> Result<(), ActivationError> {
+    let BusLaunch {
+        desktop_id,
+        app,
+        activation,
+        intent,
+    } = bus_launch;
+    log::info!("activating {desktop_id} on the session bus: {activation}");
+    let launch = ActivationLaunch::told(hub, desktop_id, *intent);
+    let activated = app.activate(session, activation, token).await;
+    if activated.is_err()
+        && let Some(launch) = launch
+    {
+        launch.failed();
+    }
+    activated
 }
 
 pub(super) async fn open_as_app(
@@ -503,7 +574,10 @@ pub(super) async fn start_app_with_files(
     start_all(hub, request).await
 }
 
-pub(super) async fn start_as_app(argv: &[&str], slice: Option<&str>) -> Result<(), CmdError> {
+pub(super) async fn start_in_background(
+    argv: &[&str],
+    slice: Option<&str>,
+) -> Result<(), CmdError> {
     let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
     let launch = Launch {
         scope: Some(command_scope(
@@ -513,22 +587,12 @@ pub(super) async fn start_as_app(argv: &[&str], slice: Option<&str>) -> Result<(
         argv,
         cwd: None,
         token: None,
-        desktop_id: None,
+        intent: Some(Intent::NoWindow),
     };
-    start(&launch).await.map(drop)
+    start(&launch).await
 }
 
-fn announce(hub: &Hub, launch: &Launch, running: Running) {
-    let Running { spawned, unit } = running;
-    let (Some(desktop_id), Some(pid)) = (&launch.desktop_id, spawned.pid) else {
-        return;
-    };
-    launch::tell_started(hub, desktop_id.clone(), pid, unit, async move {
-        spawned.exited.await.ok();
-    });
-}
-
-async fn start(launch: &Launch) -> Result<Running, CmdError> {
+async fn start(launch: &Launch) -> Result<(), CmdError> {
     let mut command = Command::new(&launch.argv[0]);
     command
         .args(&launch.argv[1..])
@@ -539,39 +603,40 @@ async fn start(launch: &Launch) -> Result<Running, CmdError> {
     if let Some(dir) = launch.cwd.clone().or_else(home_dir) {
         command.current_dir(dir);
     }
-    let app_scope = launch.scope.as_ref().map(app_scope_of);
-    let spawned = match &app_scope {
-        None => util::spawn_detached_watched(command).map_err(AppStartError::from),
-        Some(app_scope) => in_new_scope(command, app_scope).await,
+    let started = match launch.scope.as_ref().map(app_scope_of) {
+        None => util::spawn_detached(command).map_err(AppStartError::from),
+        Some(app_scope) => {
+            if let Some(intent) = launch.intent {
+                app_scope::set_intent(&app_scope.unit, intent);
+            }
+            let placed = in_new_scope(command, &app_scope).await;
+            if placed.is_err() {
+                let _forgotten = app_scope::take_intent(&app_scope.unit);
+            }
+            placed
+        }
     };
-    let unit = app_scope.map(|app_scope| app_scope.unit);
-    spawned
-        .map(|spawned| Running { spawned, unit })
-        .map_err(|error| {
-            let name = &launch.argv[0];
-            log::warn!("{name}: {error}");
-            let reason = match &error {
-                AppStartError::Start(error) => io_text(error),
-                AppStartError::Scope(error) => error.to_string(),
-            };
-            CmdError::new("failed", format!("{name}: {reason}"))
-        })
+    started.map_err(|error| {
+        let name = &launch.argv[0];
+        log::warn!("{name}: {error}");
+        let reason = match &error {
+            AppStartError::Start(error) => io_text(error),
+            AppStartError::Scope(error) => error.to_string(),
+        };
+        CmdError::new("failed", format!("{name}: {reason}"))
+    })
 }
 
 fn app_scope_of(scope: &ScopeFor) -> AppScope {
-    let desktop = desktop::current_desktops()
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| NO_DESKTOP.to_string());
     AppScope {
-        unit: app_scope::unit_name(&desktop, &scope.app, &util::random_hex()),
+        unit: app_scope::fresh_unit_name(&scope.app),
         slice: scope.slice.clone(),
         description: scope.description.clone(),
         source_path: scope.source_path.clone(),
     }
 }
 
-async fn in_new_scope(command: Command, app_scope: &AppScope) -> Result<Spawned, AppStartError> {
+async fn in_new_scope(command: Command, app_scope: &AppScope) -> Result<(), AppStartError> {
     let manager = UserManager::shared()
         .await
         .map_err(|error| AppStartError::Scope(error.into()))?;
@@ -855,13 +920,13 @@ mod goldens {
                 argv: vec!["/usr/bin/pavucontrol".into(), "-t".into(), "3".into()],
                 cwd: None,
                 token: None,
-                desktop_id: None,
                 scope: Some(ScopeFor {
                     app: "pavucontrol".into(),
                     slice: APP_SLICE.into(),
                     description: "pavucontrol".into(),
                     source_path: None,
                 }),
+                intent: None,
             }]
         );
         let terminal = launched(
@@ -922,7 +987,6 @@ mod goldens {
                 argv: vec!["gnome-text-editor".into(), "file:///t/a%20b.txt".into()],
                 cwd: None,
                 token: Some("tok".into()),
-                desktop_id: Some("org.gnome.TextEditor.desktop".into()),
                 scope: Some(ScopeFor {
                     app: "org.gnome.TextEditor".into(),
                     slice: APP_SLICE.into(),
@@ -931,6 +995,7 @@ mod goldens {
                         "/usr/share/applications/org.gnome.TextEditor.desktop".into()
                     ),
                 }),
+                intent: None,
             }]
         );
         let action = launched(
@@ -941,9 +1006,36 @@ mod goldens {
         .unwrap();
         assert_eq!(action[0].argv, ["gnome-text-editor", "--new-window"]);
         assert_eq!(
-            action[0].desktop_id.as_deref(),
-            Some("org.gnome.TextEditor.desktop")
+            action[0].scope.as_ref().unwrap().app,
+            "org.gnome.TextEditor"
         );
+        assert_eq!(action[0].intent, Some(Intent::NewWindow));
+    }
+
+    #[test]
+    fn only_an_action_named_new_something_window_asks_for_a_new_window() {
+        for action in [
+            "new-window",
+            "new-private-window",
+            "new-blank-window",
+            "new-empty-window",
+        ] {
+            assert_eq!(
+                intent_of_action(Some(action)),
+                Some(Intent::NewWindow),
+                "{action}"
+            );
+        }
+        for action in [
+            None,
+            Some("new-tab"),
+            Some("open-window"),
+            Some("newwindow"),
+            Some("new-window-x"),
+            Some("New-Window"),
+        ] {
+            assert_eq!(intent_of_action(action), None, "{action:?}");
+        }
     }
 
     #[test]
@@ -989,6 +1081,48 @@ mod goldens {
             (scope.app.as_str(), scope.description.as_str()),
             ("btop", "btop++")
         );
+    }
+
+    fn bus_launch_for(args: &Value) -> Option<BusLaunch> {
+        let term = Entry {
+            id: "org.example.Term.desktop".into(),
+            name: "Term".into(),
+            exec: "term".into(),
+            dbus_activatable: true,
+            actions: vec![Action {
+                id: "new-window".into(),
+                label: "New Window".into(),
+                exec: "term --new-window".into(),
+            }],
+            ..Entry::default()
+        };
+        let mut apps = installed().entries().to_vec();
+        apps.push(term);
+        bus_launch_of(
+            &request_of(plan("spawn.app", args, &no_env).unwrap()),
+            &AppIndex::of(&apps),
+        )
+    }
+
+    #[test]
+    fn only_a_dbus_activatable_entry_starts_on_the_bus_and_its_action_keeps_its_intent() {
+        let launch = bus_launch_for(
+            &json!({"desktop_id": "org.example.Term.desktop", "action": "new-window"}),
+        )
+        .unwrap();
+        assert_eq!(launch.desktop_id, "org.example.Term.desktop");
+        assert_eq!(launch.activation, Activation::Action("new-window".into()));
+        assert_eq!(launch.intent, Some(Intent::NewWindow));
+        let plain = bus_launch_for(&json!({"desktop_id": "org.example.Term.desktop"})).unwrap();
+        assert_eq!((plain.activation, plain.intent), (Activation::Plain, None));
+        for args in [
+            json!({"desktop_id": "org.gnome.TextEditor.desktop", "action": "new-window"}),
+            json!({"desktop_id": "org.example.Term.desktop", "action": "print"}),
+            json!({"desktop_id": "org.example.Term.desktop", "action": "new-window", "files": ["/a"]}),
+            json!({"desktop_id": "nothing.desktop"}),
+        ] {
+            assert_eq!(bus_launch_for(&args), None, "{args}");
+        }
     }
 
     #[test]

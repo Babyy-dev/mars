@@ -87,14 +87,19 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   after its own list of events (focus, fullscreen, title, window open and close, workspace and
   monitor focus).
 
-- `openwindow` and `hyprskeleton>>claimed`, `released` and `cancelled` lines are told to the
-  `launch` module as commands, in the order they came, before the queries that follow them.
-  `cancelled` changes no slot: the `released` before it does.
-- A reserved slot (the plugin's `hyprskeleton>>reserved`) is a window to Hyprland's counts but
-  not to ours: `slots.rs` remembers the focused monitor's active workspace when the line comes
-  (the event carries none) and forgets it at `claimed` or `released`; those three lines force a
-  workspaces re-read, and `hypr.workspaces` and so the bar are published with the slots taken
-  off `windows`. `moved` is not heard: a workspace id does not change with its monitor.
+- `openwindow` and `hyprskeleton>>reserved`, `claimed`, `released` and `cancelled` lines are
+  told to the `launch` module as commands, in the order they came, before the queries that follow
+  them (`reserved` as `launch.card_shown`). `cancelled` changes no slot: the `released` before it
+  does.
+- A reserved slot (the plugin's `hyprskeleton>>reserved,TOKEN,X,Y,W,H,tiled|floating`) is a
+  window to Hyprland's counts but not to ours: `slots.rs` remembers the focused monitor's active
+  workspace when a `tiled` line comes (the event carries none) and forgets it at `claimed` or
+  `released`; those lines force a workspaces re-read, and `hypr.workspaces` and so the bar are
+  published with the slots taken off `windows`. A `floating` card is no layout slot and is not
+  counted; a line without the word (the plugin before 2026-11-24) is `tiled`. `moved` is not
+  heard: a workspace id does not change with its monitor. A window that beats a card's show
+  delay comes as `claimed` + `released` with no `reserved` before them: nothing was remembered,
+  so nothing is taken off.
 
 ## Topics
 

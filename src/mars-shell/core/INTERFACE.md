@@ -761,6 +761,12 @@ Glyphs are sent as the exact Nerd Font code points today's shell draws.
   user's; no parent-death signal; reaped by core. Reply `{}` once exec'd; a program that isn't there
   is `failed` "NAME: No such file or directory". `mars-app` (mars/bin) is the same launch from a
   key binding or a script.
+  An entry with `DBusActivatable=true` whose bus name has a session service file or an owner
+  (2026-11-24) is called on the session bus instead, as the Desktop Entry spec says:
+  `org.freedesktop.Application` `ActivateAction` (action), `Open` (files, as URIs) or `Activate`,
+  with the `token` in `platform_data` (`activation-token`, `desktop-startup-id`). Reply `{}` once
+  the app answered; `failed` for an error or no answer within 15 s; a name nobody can take runs
+  the Exec line as above. An action with files runs the Exec line.
   `spawn.adopt {pid, desktop_file: absolute path}` (2026-11-23) moves a running process that is
   about to exec an app into a new scope named after the installed entry whose file is
   `desktop_file` (the same unit, slice, description and `SourcePath` `spawn.app` gives it) and
@@ -1836,35 +1842,49 @@ placeholder. Nothing runs while the list is empty.
 - List `launch`: empty when idle. Row `{id, desktop_id, name, started_at_ms, pid, mars,
   class_hint, icon_path, phase}`:
   - `id`: the launch's token (16 hex digits), the one the plugin is told and answers with.
-  - `name`: the entry's `Name`. `started_at_ms`: Unix time. `pid`: the started process.
+  - `name`: the entry's `Name`. `started_at_ms`: Unix time. `pid`: the started process, null
+    for an app started on the session bus (2026-11-24).
   - `mars`: our own window (desktop id or `StartupWMClass` under `dev.marsian.`, or a program
-    named `mars-*`); it never reaches `starting`.
+    named `mars-*`); it gets a card but never reaches `starting` and never gets a caption.
   - `class_hint`: `StartupWMClass`, else the desktop id without `.desktop`, lowercased.
   - `icon_path`: an absolute PNG (about 128 px) or SVG file, else null.
   - `phase`: `waiting`, then `starting` after 3 s (not `mars`), `gave_up` at 12 s, and the row
     goes 1.6 s after that.
-- No row appears when a window of the app is open already (a class from the entry's
-  `window_classes` matches a mapped client) or when the entry is unknown.
-- A row ends (is removed) when a window of the app opens, when `hyprskeleton>>claimed,TOKEN,ADDR`
-  arrives, or when the process has exited and no window came within 2 s (that one goes to
-  `gave_up` first); at the exit itself a window already there ends it at once.
+- No row appears when the entry is unknown, or when a window of the app is open already (a class
+  from the entry's `window_classes` matches a mapped client) and the launch is not an entry
+  action named `new-…window` started through `spawn.app` (2026-11-24: launcher, `mars-app
+  ID:ACTION`). A plain launch of an app that already has a row not yet `gave_up` joins that row
+  (2026-11-24): the row keeps its `id` and card, takes the newer `pid` and scope, and its exit
+  grace waits for every process it follows (a launcher's `mars-shell open settings` that hands
+  off to the Settings window). A new-window launch always gets a row of its own.
+- A row ends (is removed) when a window of the app opens (one window ends the oldest row it
+  matches), when `hyprskeleton>>claimed,TOKEN,ADDR` arrives, or when the process has exited and
+  no window came within 2 s (that one goes to `gave_up` first); at the exit itself a window
+  already there ends it at once. A new-window row of an open app ignores the exit (the process
+  hands the request to the running app and ends) and ends by a window or at 12 s.
+- The plugin shows the card only if no window came within 150 ms (2026-11-24); a quicker window
+  is `claimed` then `released` with no `reserved`, and ends the row the same way.
 - `hyprskeleton>>cancelled,TOKEN` (the user closed the card with the close-window binding while
   it held focus) ends the row and stops the app: its scope is stopped (systemd `StopUnit`, mode
   `replace`), which ends every process in it, children included. Not stopped when a mapped
   window's process is in that scope; a scope already gone (the app handed off and exited) is
   just forgotten.
 - Commands `launch.started`, `launch.exited`, `launch.window_opened`, `launch.claimed`,
-  `launch.slot_released`, `launch.cancelled` are internal (core's own modules tell them; a
-  client's call is `unknown`). `spawn` starts a launch for every `spawn.app`, `handlers.open`
-  and `spawn.open` that found a default app, with the scope it made; `hypr` passes on
-  `openwindow` and the `hyprskeleton>>claimed`, `released` and `cancelled` lines.
-- Apps other launchers start (2026-11-23): a new `.scope` unit in the user manager named as the
-  XDG app-unit convention names one, `app-[LAUNCHER-]ID-RANDOM.scope` or
+  `launch.slot_released`, `launch.cancelled`, `launch.card_shown` are internal (core's own
+  modules tell them; a client's call is `unknown`). `hypr` passes on `openwindow` and the
+  `hyprskeleton>>reserved` (as `card_shown`), `claimed`, `released` and `cancelled` lines.
+- Every launch comes from one place (2026-11-24): a new `.scope` unit in the user manager named
+  as the XDG app-unit convention names one, `app-[LAUNCHER-]ID-RANDOM.scope` or
   `app-[LAUNCHER-]ID@RANDOM.scope` (ID systemd-escaped, RANDOM letters and digits), whose ID is
-  an installed desktop entry, starts a launch too once its start job is done: the scope's first
-  process is its pid, the scope its unit (so a cancel stops it). Scopes core made itself
-  (`spawn`, the settings and explorer windows) are skipped. Not followed by a dev core in
-  observe mode.
+  an installed desktop entry, starts a launch once its start job is done: the scope's first
+  process is its pid, the scope its unit (so a cancel stops it). Core's own scopes are named the
+  same way and come through the same stream: `spawn.app`, `handlers.open`, `spawn.open` with a
+  default app, `spawn.adopt`, the Settings window (`dev.marsian.settings.desktop`) and the
+  explorer's window process (`mars-files.desktop`); so does a `spawn.cmd` as an app whose
+  program is also an installed entry's id. Not followed by a dev core in observe mode.
+- An entry with `DBusActivatable=true` that `spawn.app` (or `spawn.open`, `handlers.open`)
+  starts on the session bus (3.0) is told by spawn itself (2026-11-24): no pid, no scope, so no
+  exit is followed and a cancel only ends the row. A failed call ends its row at once.
 
 **Events**: none.
 
