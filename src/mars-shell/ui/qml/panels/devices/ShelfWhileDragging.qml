@@ -5,7 +5,7 @@ QtObject {
     id: slot
 
     property bool held: false
-    readonly property bool linked: bar.value !== null && bar.value !== undefined
+    readonly property bool linked: bar.data.glyph !== undefined
     readonly property bool panelOpen: Shell.shown.includes("devices")
     readonly property bool wanted: drag.data.active === true && drag.data.sendable === true && linked && !panelOpen
 
