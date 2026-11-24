@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+class KeptSelection;
 class LayerSurface;
 class QScreen;
 class QJSEngine;
@@ -68,11 +69,18 @@ public:
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE bool copyFile(const QString &path) const;
     Q_INVOKABLE void offerFiles(const QVariantMap &types, const QString &imagePath) const;
+    Q_INVOKABLE QVariantMap ownFilesOffer() const;
+    Q_INVOKABLE void keepFiles(const QVariantMap &types, const QString &imagePath,
+                               const QString &mark);
+    Q_INVOKABLE void dropFiles(const QVariantMap &types);
     Q_INVOKABLE QVariantMap clipboardFiles() const;
     Q_INVOKABLE QString pastedPicture() const;
     Q_INVOKABLE void clearClipboardHolding(const QVariantMap &types) const;
     Q_INVOKABLE QUrl fileUrl(const QString &path) const;
     Q_INVOKABLE QString localPath(const QUrl &url) const;
+    Q_INVOKABLE QString parentPath(const QString &path) const;
+    Q_INVOKABLE QString shownPath(const QString &path) const;
+    Q_INVOKABLE bool pathWithin(const QString &path, const QString &folder) const;
     Q_INVOKABLE double devicePixelRatio(QQuickItem *item) const;
 
     Q_INVOKABLE void registerIcon(const QString &output, const QString &panel, QQuickItem *item);
@@ -102,6 +110,7 @@ private:
     explicit Shell(QObject *parent = nullptr);
     void screensChanged();
     bool dresses(const QScreen *screen) const;
+    void forgetKeptFiles(KeptSelection *kept);
 
     Options m_options;
     QStringList m_outputs, m_bareOutputs;
@@ -111,5 +120,6 @@ private:
     QHash<QString, QHash<QString, QPointer<QQuickItem>>> m_iconsByOutput;
     QHash<QString, double> m_pointer;
     QTimer m_trim;
+    KeptSelection *m_kept = nullptr;
     bool m_barVisible = true;
 };

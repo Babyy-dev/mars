@@ -8,11 +8,9 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
-#include <QImageReader>
 #include <QJSEngine>
 #include <QKeyEvent>
 #include <QMimeData>
-#include <QMimeDatabase>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSaveFile>
@@ -27,7 +25,9 @@
 #include <malloc.h>
 
 #include "core/client.h"
+#include "fileoffer.h"
 #include "frametiming.h"
+#include "keptselection.h"
 #include "layersurface.h"
 #include "measurementswitches.h"
 #include "spring.h"
@@ -39,6 +39,8 @@ namespace {
 constexpr std::array kFileClipboardTypes{"x-special/gnome-copied-files"_L1, "text/uri-list"_L1,
                                          "application/x-kde-cutselection"_L1,
                                          "text/plain;charset=utf-8"_L1, "text/plain"_L1};
+
+constexpr auto kFilesOffer = "filesOffer";
 struct PictureType {
     QLatin1StringView type;
     QLatin1StringView extension;
@@ -47,21 +49,6 @@ constexpr std::array kPastedPictureTypes{PictureType{"image/png"_L1, "png"_L1}, 
                                          PictureType{"image/gif"_L1, "gif"_L1}, PictureType{"image/webp"_L1, "webp"_L1}};
 constexpr auto kPastedFolder = "/mars/pasted"_L1;
 constexpr std::chrono::hours kPastedKeptFor{24};
-
-void addImage(QMimeData &data, const QString &path, const QByteArray &bytes)
-{
-    const QImage image = QImageReader(path).read();
-    if (image.isNull())
-        return;
-    QByteArray png;
-    QBuffer buffer(&png);
-    image.save(&buffer, "PNG");
-    data.setData(u"image/png"_s, png);
-    const QString type = QMimeDatabase().mimeTypeForFileNameAndData(path, bytes).name();
-    if (type != u"image/png")
-        data.setData(type, bytes);
-}
-
 constexpr std::chrono::milliseconds kTrimAfterLastClose{500};
 constexpr double kBarHeight = 30;
 
@@ -101,6 +88,7 @@ Shell::Shell(QObject *parent) : QObject(parent)
     connect(app, &QGuiApplication::screenAdded, this, &Shell::screensChanged);
     connect(app, &QGuiApplication::screenRemoved, this, &Shell::screensChanged,
             Qt::QueuedConnection);
+    connect(app, &QCoreApplication::aboutToQuit, this, &KeptClipboard::settleBeforeQuit);
 }
 
 void Shell::configure(const Options &options)
@@ -305,19 +293,125 @@ QString Shell::clipboardText() const
     return QGuiApplication::clipboard()->text();
 }
 
+namespace {
+
+constexpr QChar BYTES_MARK = QChar(0);
+
+QByteArray pathBytes(const QString &path)
+{
+    if (path.startsWith(BYTES_MARK))
+        return QByteArray::fromPercentEncoding(path.mid(1).toUtf8());
+    return path.toUtf8();
+}
+
+struct Utf8Run {
+    qsizetype length;
+    bool valid;
+};
+
+Utf8Run utf8Run(const QByteArray &bytes, qsizetype at)
+{
+    const auto lead = static_cast<unsigned char>(bytes[at]);
+    if (lead < 0x80)
+        return {1, true};
+    qsizetype length = 0;
+    unsigned char low = 0x80;
+    unsigned char high = 0xBF;
+    if (lead >= 0xC2 && lead <= 0xDF) {
+        length = 2;
+    } else if (lead >= 0xE0 && lead <= 0xEF) {
+        length = 3;
+        low = lead == 0xE0 ? 0xA0 : 0x80;
+        high = lead == 0xED ? 0x9F : 0xBF;
+    } else if (lead >= 0xF0 && lead <= 0xF4) {
+        length = 4;
+        low = lead == 0xF0 ? 0x90 : 0x80;
+        high = lead == 0xF4 ? 0x8F : 0xBF;
+    } else {
+        return {1, false};
+    }
+    qsizetype taken = 1;
+    while (taken < length && at + taken < bytes.size()) {
+        const auto next = static_cast<unsigned char>(bytes[at + taken]);
+        if (next < (taken == 1 ? low : 0x80) || next > (taken == 1 ? high : 0xBF))
+            break;
+        ++taken;
+    }
+    return {taken, taken == length};
+}
+
+QString markedBytes(const QByteArray &bytes)
+{
+    QByteArray out;
+    for (qsizetype at = 0; at < bytes.size();) {
+        const Utf8Run run = utf8Run(bytes, at);
+        if (!run.valid)
+            out += bytes.mid(at, run.length).toPercentEncoding();
+        else if (bytes[at] == '%')
+            out += "%25";
+        else
+            out += bytes.mid(at, run.length);
+        at += run.length;
+    }
+    return BYTES_MARK + QString::fromUtf8(out);
+}
+
+QString shownText(const QByteArray &bytes)
+{
+    QByteArray out;
+    for (qsizetype at = 0; at < bytes.size();) {
+        const Utf8Run run = utf8Run(bytes, at);
+        out += run.valid ? bytes.mid(at, run.length) : QByteArrayLiteral("\xEF\xBF\xBD");
+        at += run.length;
+    }
+    return QString::fromUtf8(out);
+}
+
+QString wirePath(const QByteArray &bytes)
+{
+    const QString text = QString::fromUtf8(bytes);
+    if (text.toUtf8() == bytes)
+        return text;
+    return markedBytes(bytes);
+}
+
+}
+
 QUrl Shell::fileUrl(const QString &path) const
 {
-    return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+    if (path.isEmpty())
+        return {};
+    return QUrl::fromEncoded("file://" + pathBytes(path).toPercentEncoding("/"));
 }
 
 QString Shell::localPath(const QUrl &url) const
 {
     if (!url.isLocalFile())
         return {};
-    QUrl local = url;
-    if (local.host() == u"localhost")
-        local.setHost({});
-    return local.toLocalFile();
+    if (!url.host().isEmpty() && url.host() != u"localhost")
+        return {};
+    return wirePath(QByteArray::fromPercentEncoding(url.path(QUrl::FullyEncoded).toUtf8()));
+}
+
+QString Shell::parentPath(const QString &path) const
+{
+    const QByteArray bytes = pathBytes(path);
+    const qsizetype cut = bytes.lastIndexOf('/');
+    return cut > 0 ? wirePath(bytes.left(cut)) : u"/"_s;
+}
+
+QString Shell::shownPath(const QString &path) const
+{
+    return shownText(pathBytes(path));
+}
+
+bool Shell::pathWithin(const QString &path, const QString &folder) const
+{
+    if (path.isEmpty() || folder.isEmpty())
+        return false;
+    const QByteArray inner = pathBytes(path);
+    const QByteArray outer = pathBytes(folder);
+    return inner == outer || inner.startsWith(outer.endsWith('/') ? outer : outer + '/');
 }
 
 bool Shell::copyFile(const QString &path) const
@@ -325,27 +419,55 @@ bool Shell::copyFile(const QString &path) const
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return false;
-    const QByteArray bytes = file.readAll();
     const QUrl url = QUrl::fromLocalFile(path);
-    auto *data = new QMimeData;
-    addImage(*data, path, bytes);
+    fileoffer::Offer offer = fileoffer::ofImage(path, file.readAll());
+    offer.append({u"x-special/gnome-copied-files"_s, "copy\n" + url.toEncoded()});
+    std::unique_ptr<QMimeData> data = fileoffer::mimeData(offer);
     data->setUrls({url});
-    data->setData(u"x-special/gnome-copied-files"_s, "copy\n" + url.toEncoded());
-    QGuiApplication::clipboard()->setMimeData(data);
+    QGuiApplication::clipboard()->setMimeData(data.release());
     return true;
 }
 
 void Shell::offerFiles(const QVariantMap &types, const QString &imagePath) const
 {
-    auto *data = new QMimeData;
-    if (!imagePath.isEmpty()) {
-        QFile file(imagePath);
-        if (file.open(QIODevice::ReadOnly))
-            addImage(*data, imagePath, file.readAll());
-    }
-    for (auto type = types.cbegin(); type != types.cend(); ++type)
-        data->setData(type.key(), type.value().toString().toUtf8());
-    QGuiApplication::clipboard()->setMimeData(data);
+    const QString mark = fileoffer::newMark();
+    std::unique_ptr<QMimeData> data = fileoffer::mimeData(fileoffer::ofFiles(types, imagePath));
+    data->setData(fileoffer::markType(mark), mark.toUtf8());
+    data->setProperty(kFilesOffer, QVariantMap{{u"types"_s, types},
+                                               {u"image"_s, imagePath},
+                                               {u"mark"_s, mark}});
+    QGuiApplication::clipboard()->setMimeData(data.release());
+}
+
+QVariantMap Shell::ownFilesOffer() const
+{
+    const QClipboard *clipboard = QGuiApplication::clipboard();
+    if (!clipboard->ownsClipboard())
+        return {};
+    return clipboard->mimeData()->property(kFilesOffer).toMap();
+}
+
+void Shell::keepFiles(const QVariantMap &types, const QString &imagePath, const QString &mark)
+{
+    delete m_kept;
+    auto *kept = new KeptSelection({types, imagePath, mark}, this);
+    m_kept = kept;
+    connect(kept, &KeptSelection::ended, this, [this, kept] { forgetKeptFiles(kept); });
+}
+
+void Shell::dropFiles(const QVariantMap &types)
+{
+    if (m_kept && m_kept->holds(types))
+        forgetKeptFiles(m_kept);
+}
+
+void Shell::forgetKeptFiles(KeptSelection *kept)
+{
+    if (kept != m_kept)
+        return;
+    m_kept->deleteLater();
+    m_kept = nullptr;
+    scheduleTrim();
 }
 
 QVariantMap Shell::clipboardFiles() const

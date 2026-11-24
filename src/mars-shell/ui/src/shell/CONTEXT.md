@@ -202,6 +202,74 @@ Each reload logs `qml: reloaded after <file>`.
 - By hand, from a tty: `hyprctl --instance 0 eval 'hl.clear_crashed_lockscreen()'` clears the
   lock-died screen.
 
+## Kept selection (KeptSelection, ext-data-control-v1)
+
+- The explorer's own process offers copied files through Qt's clipboard and quits with its
+  last window; it hands a files offer it still owns to the resident shell (`ui.keep_files`,
+  core explorer CONTEXT). Not through Qt's clipboard: `wl_data_device.set_selection` wants the
+  serial of an input event the client got, which the bar's layers rarely have (Hyprland 0.57
+  doesn't check it, wlroots compositors do), and Qt writes every paste on the GUI thread.
+  ext-data-control is the clipboard-manager protocol: a selection set without focus or serial.
+- `Shell` owns one `KeptSelection` (GUI thread) per kept copy and deletes it when the copy
+  ends; nothing kept = no object, thread or connection. Its `KeptClipboard` starts a detached
+  thread (`CopyServer`) that opens its OWN Wayland connection (`wl_display_connect(nullptr)`,
+  disconnected by that thread when the copy ends) and binds the data-control manager and the
+  first `wl_seat` there (`CopyGlobals`). One seat (Hyprland has one), so the first is Qt's
+  seat; a multi-seat compositor would need the seat matched by name. Qt's `wl_display` is never
+  touched: Qt's teardown at quit can't free anything the thread uses, and the thread is the
+  only reader of its connection. The shell itself pastes through Qt (a Field's Ctrl+V,
+  `Shell.clipboardText`), and Qt reads the pipe blocking on the GUI thread, so a `send`
+  handled on the GUI thread would wait out Qt's pipe timeout.
+- The GUI thread never joins these threads: they may be reading the picture, and a disk
+  can hang. Stopping a copy (a newer `keep`, `ui.drop_files`, the copy's own end, `aboutToQuit`)
+  clears its end callback and writes its stop eventfd (`CopyLink`, shared by the copy's threads,
+  which free it). The copy thread then destroys its objects and disconnects itself. The end callback
+  is only called under the link's lock, so it can't reach a deleted `KeptSelection`. `Shell`
+  forgets only the `KeptSelection` that ended (`forgetKeptFiles(kept)`): a late `ended` from
+  one already forgotten never drops a newer copy.
+- Qt's image and mime code (`imageTypes`, `pngOf`, `isOriginalType`) runs in copy threads
+  only inside a `QtWork` (keptclipboard.cpp), which refuses once the copy is stopped or the app
+  quits. At `aboutToQuit` `Shell` calls `KeptClipboard::settleBeforeQuit`: it closes the gate
+  (a never-freed global, so a late `leave` is safe) and waits at most 1 s for work inside to
+  finish, so no decode or mime lookup outlives Qt's statics. That is a bounded wait, not a
+  join: a picture read stuck on a hung disk past 1 s is left behind. Raw file copies
+  (`streamFile`) and pipe writes stay outside it (no Qt statics); a writer waiting on a slow
+  reader wakes on the stop eventfd.
+- Bytes are made per `send`, each paste by its own detached writer thread (`writeOnItsOwn`),
+  so a slow reader holds only its own paste and never the dispatch of `cancelled`. At most 4
+  pastes are written at once (`CopyLink::admitPaste`); above that the fd is closed at once and
+  that paste gets nothing (a client asking without reading can't grow the shell). Only the
+  types, the picture's path and the mark are kept, never a decoded picture. A PNG paste decodes
+  and encodes into its own buffer in turn (`CopyLink::pngInTurn`, a timed mutex until the
+  paste's deadline), drops the decoded picture, then writes outside the turn: one decoded
+  picture at a time, and a slow reader never holds another paste's turn. The picture's own
+  type is copied from the file in chunks (`fileoffer::streamFile`).
+  `fileoffer::imageTypes` names the same types, in the same order, that `offerFiles`
+  offers. Core never hands over a picture on a mount that may stall.
+- `PipeWriter` makes the fd non-blocking and polls it with the stop eventfd under one deadline
+  per paste (`kPasteLimit`, 10 s in all, not per stall): then the rest is cut off, and stopping
+  never waits on a reader. Each writer thread blocks SIGPIPE (a reader that closes early must
+  not end the shell; a pending thread-directed SIGPIPE dies with the thread).
+- Each explorer offer carries a unique mark (`fileoffer::newMark`), offered as the type
+  `application/x-mars-offer-MARK` (`fileoffer::markType`), and the kept copy offers it too.
+  Taking the selection: the device is made and a roundtrip reads the current selection's
+  types first. Only an empty selection or one carrying this mark is taken over: anyone else's
+  copy made after the explorer left wins and nothing is kept. After `set_selection` a second
+  roundtrip delivers the compositor's echo of our own selection to the device, then the device
+  is destroyed (a local in `takeSelection`): the source alone serves pastes and hears
+  `cancelled`, and no later copy or text selection anywhere wakes the thread. Core drops a
+  hand-over overtaken by a newer one, so an older copy never replaces a newer kept one. The
+  mark type is visible to type-listing clients (`wl-paste -l`) and each copy mints a new
+  name, which Xwayland and GTK intern for the session (bytes per copy); a fixed type
+  would need a pipe read to check.
+- The copy ends when the source is `cancelled` (anyone else sets a selection, incl. a paste-of-
+  cut's clear), the device is `finished` while the selection is being taken, `ui.drop_files`
+  names every type it keeps with the same text (`KeptSelection::holds`: a cut moved by an
+  explorer process that has since quit or died; a superset, since Qt may read more names than
+  were offered), or the app quits. Then the shell schedules a malloc
+  trim. Offers the device announces are destroyed after their
+  `selection`/`primary_selection` event, never read.
+
 ## Pasted pictures
 
 - `Shell.pastedPicture()` saves the clipboard's picture for a chat box to attach (inbox

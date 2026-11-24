@@ -73,6 +73,10 @@ qt_add_qml_module(mars-ui
         src/shell/layersurface.h src/shell/layersurface.cpp
         src/shell/blurarea.h src/shell/blurarea.cpp
         src/shell/backgroundeffect.h src/shell/backgroundeffect.cpp
+        src/shell/fileoffer.h src/shell/fileoffer.cpp
+        src/shell/keptclipboard.h src/shell/keptclipboard.cpp
+        src/shell/keptselection.h src/shell/keptselection.cpp
+        src/shell/pipewriter.h src/shell/pipewriter.cpp
         src/shell/launch.h src/shell/launch.cpp
         src/shell/wayland.cpp
         src/shell/appsurface.h src/shell/appsurface.cpp
@@ -153,6 +157,7 @@ qt_add_shaders(mars-ui "shaders"
 qt_generate_wayland_protocol_client_sources(mars-ui
     FILES
         ${WL_PROTOCOLS}/staging/ext-background-effect/ext-background-effect-v1.xml
+        ${WL_PROTOCOLS}/staging/ext-data-control/ext-data-control-v1.xml
         ${WL_PROTOCOLS}/stable/presentation-time/presentation-time.xml
         ${WL_PROTOCOLS}/staging/ext-session-lock/ext-session-lock-v1.xml
         ${WL_PROTOCOLS}/staging/xdg-activation/xdg-activation-v1.xml

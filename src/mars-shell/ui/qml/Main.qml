@@ -58,7 +58,11 @@ QtObject {
                     Shell.log(`event ${name} ${JSON.stringify(data)}`)
                 const args = (data && data.args) ? data.args : []
                 const panel = data ? (data.panel ?? "") : ""
-                if (name === "ui.send") {
+                if (name === "ui.keep_files") {
+                    Shell.keepFiles(data.types, data.image, data.mark)
+                } else if (name === "ui.drop_files") {
+                    Shell.dropFiles(data.types)
+                } else if (name === "ui.send") {
                     if (panel === "bar")
                         main.sendBar(args)
                     else if (main.panels[panel] && main.panels[panel].send)
