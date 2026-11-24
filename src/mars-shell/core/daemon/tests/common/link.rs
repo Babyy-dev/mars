@@ -67,6 +67,7 @@ pub struct State {
     pub sound: Vec<SoundRow>,
     pub together: TogetherRow,
     pub transfers: Vec<TransferRow>,
+    pub refuse_look: Option<String>,
 }
 
 struct LinkIface {
@@ -206,6 +207,15 @@ impl LinkIface {
             .devices
             .iter()
             .any(|row| row.0 == device && !row.2.is_empty())
+    }
+
+    fn look_now(&self) -> fdo::Result<()> {
+        let mut state = self.state.lock().unwrap();
+        state.calls.push("LookNow".into());
+        match state.refuse_look.clone() {
+            Some(words) => Err(fdo::Error::Failed(words)),
+            None => Ok(()),
+        }
     }
 
     fn transfers(&self) -> Vec<TransferRow> {

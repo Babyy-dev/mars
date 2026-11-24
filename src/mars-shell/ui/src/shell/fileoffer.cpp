@@ -41,7 +41,7 @@ Offer ofImage(const QString &path, const QByteArray &bytes)
 Offer ofFiles(const QVariantMap &types, const QString &imagePath)
 {
     Offer offer;
-    if (!imagePath.isEmpty()) {
+    if (!imagePath.isEmpty() && !QImageReader::imageFormat(imagePath).isEmpty()) {
         QFile file(imagePath);
         if (file.open(QIODevice::ReadOnly))
             offer = ofImage(imagePath, file.readAll());

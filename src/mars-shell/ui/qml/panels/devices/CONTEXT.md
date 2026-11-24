@@ -11,7 +11,9 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
 - A transfer's second line (`detail`) and the bar tooltip come ready-made; sizes do not:
   the UI words `storage_free` ("82 GB free"), storage of total, temperature, the link
   (`Format.linkName`, `Tokens.linkGlyph`) and a transfer's size (when `sized`) with
-  `Format.bytes` / `Format.bytesOf`, and joins parts with " · ".
+  `Format.bytes` / `Format.bytesOf`, adds when it ended (`Format.recent`: "5 min ago", "at
+  22:04", "Yesterday 22:04"), and joins parts with " · ". A finished row names no device (the
+  user's pick: size and time); a running one does. Long file names wrap to two lines.
 - Webcam and Microphone go to one device at a time; core enforces it. Tiles and switches show
   the topic and keep no local state while a command is out.
 - Device `screen` and `face` are the arrangement module's own records, copied as they are, so
@@ -55,6 +57,13 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   nothing blocked, no `temperature`/`hot`/`pointer`/`seen` means not shown or off.
 - A device out of reach (`reachable` false) shows its picture and name dimmed and "Last seen
   ..." instead of the battery line; no summary, details or tiles. Its ⋯ menu has only Forget.
+- Looking again: an out-of-reach device's picture is the button (`link.look {key}`, tip "Look
+  again"), marked by an undimmed accent `Badge` with the refresh glyph on its lower-right corner.
+  While its `look` is "looking", accent rings leave the picture (`LookRings`), the badge's glyph
+  turns and the seen line reads "Looking…"; "not_found" reads "Not found · Last seen …"
+  (`Format.seenOrLook`). Core owns the state and its 20 s end (link/CONTEXT.md, "Looking
+  again"); Settings > Phones & Tablets reads the same `look` from `link` and shows a round
+  refresh `GlyphButton` before Remove… instead.
 - The ⋯ menu: "Send Files…" closes the panel first, then sends `link.send {key}` with no urls:
   core opens the portal's file chooser, as with `vpn.import`, since a picker opened from an
   overlay layer would sit behind it. "Forget This Device" asks again in a second menu before
@@ -63,9 +72,13 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   (`DropCover`); a drop sends what `DroppedThings` reads from it, as the shelf does. The shelf
   stays away while the panel is open, so the two never stack under the icon.
 - Transfer rows: `sending`/`receiving` show a bar and a cancel button
-  (`link.cancel_transfer {id}`; plain `link.cancel` is the pairing cancel). A received `done`
-  row offers "Show in Folder" (`link.reveal {id}`). A received file has no name while it
-  runs; the row says "Incoming File".
+  (`link.cancel_transfer {id}`; plain `link.cancel` is the pairing cancel). A row with a
+  `path` (a received `done` file) opens on click (`handlers.open`, as the explorer opens a
+  file), drags out as a `text/uri-list`, and has two icon buttons:
+  Copy (`fileops.clip` + `Shell.offerFiles`, as the explorer copies, so a picture also pastes
+  as an image) and Show in Folder (`link.reveal {id}`). A received file has no name while it
+  runs; the row says "Incoming File". The list scrolls past `Tokens.transferListMax`; core
+  keeps every row until Clear, so the panel must not grow with it.
 - Not shown on purpose (the user's choice): battery health, signal strength, a panel-wide
   Send Files button.
 

@@ -49,6 +49,11 @@ fn without_the_service_it_says_so_and_pairing_is_unavailable() {
     let mut ui = core.client(Role::Ui);
     let refused = ui.call("link.pair", json!({})).unwrap().unwrap_err();
     assert_eq!(refused.code, "unavailable");
+    let refused = ui
+        .call("link.look", json!({"key": "tablet-key"}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, "unavailable");
 }
 
 #[test]
@@ -286,6 +291,7 @@ fn an_observing_core_changes_nothing() {
         ("link.setup", json!({})),
         ("link.forget", json!({"key": "phone-key"})),
         ("link.ping", json!({"key": "phone-key"})),
+        ("link.look", json!({"key": "tablet-key"})),
         (
             "link.together",
             json!({"sinks": ["a", "b"], "description": "A + B"}),
@@ -294,6 +300,40 @@ fn an_observing_core_changes_nothing() {
         assert_eq!(ui.call(verb, args).unwrap().unwrap_err().code, "denied");
     }
     assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn a_look_mars_link_refuses_fails_with_its_words_and_stops_looking() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(
+        &bus.address,
+        State {
+            refuse_look: Some("Wi-Fi is off".into()),
+            ..three_devices()
+        },
+    ));
+    let core = link_core(&bus);
+    eventually(LONG_WAIT, || {
+        link(&core)["devices"][2]["key"] == "tablet-key"
+    });
+    let mut ui = core.client(Role::Ui);
+
+    let refused = ui
+        .call("link.look", json!({"key": "tablet-key"}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        (refused.code.as_str(), refused.msg.contains("Wi-Fi is off")),
+        ("failed", true)
+    );
+    assert_eq!(link(&core)["devices"][2]["look"], "");
+    let unknown = ui
+        .call("link.look", json!({"key": "nobody"}))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(unknown.code, "not_found");
+    assert_eq!(fake.calls(), ["LookNow"]);
 }
 
 fn sound_row(state: &str, microphone_state: &str) -> common::link::SoundRow {

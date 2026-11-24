@@ -118,6 +118,17 @@ The Settings-only parts (`FlowTile`, `ScreenPreview`, `Desk*`, shortcut demos, t
   a label then sits on a scrim. `mark` draws only an ink stroke (no face, holes or folds).
 - `DevicePortrait` puts one in a filled tile with a status mark (spinner, check, red cross or
   exclamation, popping on POP).
+- `LookRings` (behind a device picture, sized to `DeviceOutline.drawn`, its `corners`): thin
+  accent copies of the outline grow `lookRingReach` px past its longer side and fade, one every
+  `lookRingGapMs`, each over `lookRingMs`. A fixed loop nobody touches, so it runs on Animators
+  (render thread) with an ease-out on the scale, only while shown and on screen; it fades out
+  through `Fade` when the look ends instead of stopping mid-ring. Reduced motion: one still ring
+  halfway out.
+- `TurningGlyph`: a glyph turning once per `spinMs` (the `Spinner`'s turn) while `turning`; it
+  finishes its turn when stopped, so it always comes to rest upright. It draws with QtRendering while it
+  moves (native glyphs turn jagged) and natively at rest, like every other glyph. `Badge.turning` and
+  `GlyphButton.turning` use it; `Badge.lit` gives a badge the hover shade of a bigger hit area
+  around it (a device picture that is the button).
 - `BlurFade`: one of several stacked faces swapping in place. The leaving face's sharp copy
   fades faster than a blurred copy of it (`BlurredCopy`, made visible only while moving), so it
   dissolves; the arriving one comes the same way back from 0.97 on ENTER. FADE drives both.

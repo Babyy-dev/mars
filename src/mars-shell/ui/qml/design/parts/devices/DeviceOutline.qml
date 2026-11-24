@@ -21,6 +21,7 @@ Item {
     readonly property list<string> colours: face && !mark ? face.colours ?? [] : []
     readonly property string picture: face && !mark ? face.picture ?? "" : ""
     readonly property bool painted: colours.length > 0 || picture !== ""
+    readonly property rect drawn: Qt.rect(body.x, body.y, body.width, body.height)
 
     Item {
         id: body

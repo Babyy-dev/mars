@@ -50,14 +50,30 @@ SettingsPage {
         lead: Tokens.glyphPhone
         title: modelData.name
         titleLines: 2
-        sub: modelData.link === "" ? "Not nearby" : `Connected · ${Format.linkName(modelData.link)}`
-        subDot: modelData.link !== "" ? "on" : ""
+        readonly property bool away: modelData.link === ""
+        readonly property string look: away ? modelData.look ?? "" : ""
+        sub: away ? Format.lookWords(look) || "Not nearby" : `Connected · ${Format.linkName(modelData.link)}`
+        subDot: away ? "" : "on"
         trail: Component {
-            Button {
-                id: removeButton
-                text: "Remove…"
-                filled: true
-                onClicked: page.remove(removeButton, phoneRow.modelData)
+            Row {
+                spacing: Tokens.controlGap
+                GlyphButton {
+                    objectName: "link.look." + phoneRow.modelData.name
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: phoneRow.away
+                    filled: true
+                    glyph: Tokens.glyphRefresh
+                    turning: phoneRow.look === "looking"
+                    tip: "Look again"
+                    onClicked: page.call("link.look", { key: phoneRow.modelData.key })
+                }
+                Button {
+                    id: removeButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Remove…"
+                    filled: true
+                    onClicked: page.remove(removeButton, phoneRow.modelData)
+                }
             }
         }
     }

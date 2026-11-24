@@ -1,8 +1,10 @@
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::time;
 
 use super::devices::{self, Device};
 use super::group::GroupState;
+use super::look::{LOOK_LIMIT, LookNumber, Looks};
 use super::pairing::{Asking, Ending, Pairing};
 use super::reach::{self, Reach};
 use super::service::{Heard, Said, Service};
@@ -63,6 +65,18 @@ pub(super) enum Came {
         text: String,
         rows: Option<Vec<String>>,
     },
+    Looked(LookAnswer),
+    LookRanOut {
+        key: String,
+        number: LookNumber,
+    },
+}
+
+pub(super) struct LookAnswer {
+    key: String,
+    number: LookNumber,
+    answer: Result<(), CallError>,
+    reply: Reply,
 }
 
 pub(super) struct ShownCode {
@@ -76,6 +90,7 @@ pub(super) struct Linking {
     came: UnboundedSender<Came>,
     owner: Option<String>,
     devices: Vec<Device>,
+    looks: Looks,
     pairing: Pairing,
     setup: Option<Setup>,
     setup_owned: bool,
@@ -105,6 +120,7 @@ impl Linking {
             reach,
             owner: None,
             devices: Vec::new(),
+            looks: Looks::default(),
             pairing: Pairing::Closed,
             setup: None,
             setup_owned: false,
@@ -171,6 +187,7 @@ impl Linking {
     fn owner_changed(&mut self, owner: Option<String>) {
         self.close_pairing();
         self.devices.clear();
+        self.looks.clear();
         self.sound = Sound::default();
         self.sound_shown = self.sound_asked;
         self.setup = None;
@@ -259,6 +276,10 @@ impl Linking {
             },
             "link.ping" => match self.device_named_in(&cmd.args) {
                 Ok(device) => self.ping(device, cmd.reply),
+                Err(error) => cmd.reply.err(error),
+            },
+            "link.look" => match self.device_named_in(&cmd.args) {
+                Ok(device) => self.look(device.key, cmd.reply),
                 Err(error) => cmd.reply.err(error),
             },
             verb => cmd
@@ -396,6 +417,49 @@ impl Linking {
         });
     }
 
+    fn look(&mut self, key: String, reply: Reply) {
+        let number = self.looks.start(&key);
+        self.show_looks();
+        let (service, came) = (self.service.clone(), self.came.clone());
+        self.ctx.spawn(async move {
+            let answer = service.look_now().await;
+            let looked = LookAnswer {
+                key,
+                number,
+                answer,
+                reply,
+            };
+            send_if_listening(&came, Came::Looked(looked));
+        });
+    }
+
+    fn looked(&mut self, looked: LookAnswer) {
+        let LookAnswer {
+            key,
+            number,
+            answer,
+            reply,
+        } = looked;
+        if let Err(error) = answer {
+            if self.looks.failed(&key, number) {
+                self.show_looks();
+            }
+            return reply.err(refused(&error));
+        }
+        let came = self.came.clone();
+        self.ctx.spawn(async move {
+            time::sleep(LOOK_LIMIT).await;
+            send_if_listening(&came, Came::LookRanOut { key, number });
+        });
+        reply.send(Ok(json!({})));
+    }
+
+    fn look_ran_out(&mut self, key: &str, number: LookNumber) {
+        if self.looks.ran_out(key, number) {
+            self.show_looks();
+        }
+    }
+
     pub(super) fn came(&mut self, came: Came) {
         match came {
             Came::Devices { asked, rows } => self.devices_came(asked, rows),
@@ -434,6 +498,8 @@ impl Linking {
                 }
             }
             Came::Sound { asked, sound } => self.sound_came(asked, sound),
+            Came::Looked(looked) => self.looked(looked),
+            Came::LookRanOut { key, number } => self.look_ran_out(&key, number),
             Came::Together { answer, reply } => match answer {
                 Ok(sound) => {
                     self.sound_asked += 1;
@@ -483,6 +549,11 @@ impl Linking {
 
     fn show_devices(&mut self, rows: Vec<devices::Row>) {
         self.devices = devices::listed(rows);
+        self.show_looks();
+    }
+
+    fn show_looks(&mut self) {
+        self.looks.show_on(&mut self.devices);
         self.reach.devices_changed(&self.devices);
         self.publish();
     }

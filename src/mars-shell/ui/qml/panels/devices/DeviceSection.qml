@@ -53,6 +53,8 @@ Item {
             face: section.device.face ?? null
             reachable: section.reachable
             seen: section.device.seen ?? null
+            look: section.device.look ?? ""
+            onLookAsked: Core.call("link.look", { key: section.device.key }, Core.logged("link.look"))
             battery: section.device.battery ?? -1
             charging: !!section.device.charging
             seconds: section.device.seconds ?? null

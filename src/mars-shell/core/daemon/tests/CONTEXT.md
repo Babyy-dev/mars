@@ -387,7 +387,9 @@ acting call. `AnswerPairing(false)` ends the pairing itself (`PairingEnded`), as
 does; `AnswerPairing(true)` doesn't: the test ends it with `end_pairing`, standing for the phone
 finishing. `Ping` reaches only a device whose `via` isn't empty. `StartSetup` is refused with
 the real words unless `State.app`; `Setup()` is always off, and the test sends progress with
-`report_setup` and a new code with `change_code`. Needs `qrencode` on PATH.
+`report_setup` and a new code with `change_code`. Needs `qrencode` on PATH. `LookNow` is logged
+and refused with `State.refuse_look`'s words when set. The 20 s end of a look is not waited out
+here; `link/look.rs`'s unit tests cover it.
 
 ## Shared bus
 

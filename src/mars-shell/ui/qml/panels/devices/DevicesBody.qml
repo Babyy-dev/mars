@@ -11,6 +11,7 @@ Column {
 
     signal filesAsked(string key)
     signal folderAsked(var id)
+    signal fileAsked(string path)
 
     readonly property var listed: view.devices ?? []
     readonly property var transfers: view.transfers ?? []
@@ -74,13 +75,18 @@ Column {
             }
         }
     }
-    Group {
+    ScrollBox {
         visible: body.transfers.length > 0
         width: body.width
-        Repeater {
-            model: body.transfers
-            TransferRow {
-                onFolderAsked: body.folderAsked(modelData.id)
+        maxHeight: Tokens.transferListMax
+        Group {
+            width: parent.width
+            Repeater {
+                model: body.transfers
+                TransferRow {
+                    onFolderAsked: body.folderAsked(modelData.id)
+                    onOpenAsked: body.fileAsked(modelData.path)
+                }
             }
         }
     }

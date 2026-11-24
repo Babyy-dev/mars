@@ -116,6 +116,10 @@ impl Service {
         self.call("Ping", &(id,), ANSWER_LIMIT).await
     }
 
+    pub(in crate::modules) async fn look_now(&self) -> Result<(), CallError> {
+        self.call("LookNow", &(), ANSWER_LIMIT).await
+    }
+
     pub(in crate::modules) async fn transfers(&self) -> Result<Vec<TransferRow>, CallError> {
         self.call("Transfers", &(), ANSWER_LIMIT).await
     }

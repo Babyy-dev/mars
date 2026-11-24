@@ -18,6 +18,11 @@ Popover {
         Launch.call("link.reveal", { id: id }, Core.logged("link.reveal"))
     }
 
+    function open(path: string): void {
+        close()
+        Launch.call("handlers.open", { paths: [path] }, Core.logged("handlers.open"))
+    }
+
     Topic { id: info; name: "link.devices" }
     Topic { id: drag; name: "drag" }
 
@@ -29,6 +34,7 @@ Popover {
             dropping: drag.data.active === true && drag.data.sendable === true
             onFilesAsked: key => devices.sendFiles(key)
             onFolderAsked: id => devices.reveal(id)
+            onFileAsked: path => devices.open(path)
         }
     }
 }

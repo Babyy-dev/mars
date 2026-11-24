@@ -9,6 +9,7 @@ Item {
     property var face: null
     property bool reachable: true
     property var seen: null
+    property string look
     property int battery: -1
     property bool charging: false
     property var seconds: null
@@ -23,10 +24,27 @@ Item {
     property Component trail: null
     readonly property string chargeNote: Format.charge(charging, seconds)
     readonly property real wordsX: picture.width + Tokens.deviceHeadGap
+    readonly property bool looking: look === "looking" && !reachable
     signal toggled()
+    signal lookAsked()
 
     readonly property real rowHeight: Math.max(picture.height, words.implicitHeight)
     implicitHeight: rowHeight
+
+    Spring {
+        id: reach
+        feel: Feels.fade
+        target: head.reachable ? 1 : Tokens.outOfReachAlpha
+    }
+
+    LookRings {
+        x: picture.x + picture.drawn.x
+        y: picture.y + picture.drawn.y
+        width: picture.drawn.width
+        height: picture.drawn.height
+        corners: picture.corners
+        running: head.looking
+    }
 
     DeviceOutline {
         id: picture
@@ -35,8 +53,34 @@ Item {
         height: Tokens.devicePictureHeight
         screen: head.screen
         face: head.face
-        opacity: head.reachable ? 1 : Tokens.outOfReachAlpha
-        Behavior on opacity { NumberAnimation { duration: Tokens.slideMs; easing.type: Easing.OutCubic } }
+        opacity: reach.value
+    }
+
+    Fade {
+        x: picture.x
+        y: picture.y
+        width: picture.width
+        height: picture.height
+        current: !head.reachable
+
+        TipHover {
+            id: lookHover
+            text: "Look again"
+            cursorShape: Qt.PointingHandCursor
+        }
+        TapHandler {
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: head.lookAsked()
+        }
+        Badge {
+            x: picture.drawn.x + picture.drawn.width - width + Tokens.lookBadgeOut
+            y: picture.drawn.y + picture.drawn.height - height + Tokens.lookBadgeOut
+            small: true
+            tone: "on"
+            glyph: Tokens.glyphRefresh
+            turning: head.looking
+            lit: lookHover.hovered
+        }
     }
 
     Column {
@@ -50,8 +94,7 @@ Item {
             width: parent.width - trailLoader.width - Tokens.controlGap
             role: "title"
             elide: Text.ElideRight
-            opacity: head.reachable ? 1 : Tokens.outOfReachAlpha
-            Behavior on opacity { NumberAnimation { duration: Tokens.slideMs; easing.type: Easing.OutCubic } }
+            opacity: reach.value
             text: head.name
         }
         Item {
@@ -127,7 +170,7 @@ Item {
                         id: seenWords
                         role: "meta"
                         num: true
-                        text: Format.lastSeen(head.seen)
+                        text: Format.seenOrLook(head.seen, head.reachable ? "" : head.look)
                     }
                 }
             }

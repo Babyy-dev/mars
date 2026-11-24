@@ -190,3 +190,32 @@ fn the_devices_topic_is_built_only_while_the_panel_or_shelf_shows() {
     });
     assert_eq!(devices()["transfers"], json!([]));
 }
+
+#[test]
+fn a_look_shows_in_the_list_and_the_panel_and_ends_when_the_device_is_reached() {
+    let bus = Bus::start(BusKind::Session);
+    let rt = runtime();
+    let fake = rt.block_on(Fake::start(&bus.address, phone_and_tablet("wifi")));
+    let core = link_core(&bus);
+    let listed = || snap(&core.socket(), "link")["devices"][1].clone();
+    let pictured = || snap(&core.socket(), "link.devices")["devices"][1].clone();
+    eventually(LONG_WAIT, || listed()["key"] == "tab-key");
+    assert_eq!(listed()["look"], "");
+    let mut ui = core.client(Role::Ui);
+
+    ui.call("link.look", json!({"key": "tab-key"}))
+        .unwrap()
+        .unwrap();
+    assert_eq!(listed()["look"], "looking");
+    assert_eq!(fake.calls(), ["LookNow"]);
+    ui.call("ui.shown", json!({"surfaces": ["bar", "devices"]}))
+        .unwrap()
+        .unwrap();
+    eventually(LONG_WAIT, || pictured()["look"] == "looking");
+    assert_eq!(pictured()["reachable"], false);
+
+    rt.block_on(fake.set_via("tab-key", "wifi_direct"));
+    eventually(LONG_WAIT, || pictured()["reachable"] == true);
+    assert_eq!(pictured()["look"], "");
+    assert_eq!(listed()["look"], "");
+}

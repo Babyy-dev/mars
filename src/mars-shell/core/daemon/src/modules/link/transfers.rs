@@ -3,6 +3,8 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use crate::util::now_ms;
+
 pub(in crate::modules) type Row = (u64, String, bool, String, u64, u64, String);
 
 const SERVICE_STOPPED: &str = "mars-link stopped";
@@ -56,6 +58,7 @@ struct Transfer {
     total: u64,
     detail: String,
     name: String,
+    ended_at: Option<i64>,
 }
 
 impl Transfer {
@@ -69,7 +72,12 @@ impl Transfer {
             total,
             detail,
             name: String::new(),
+            ended_at: None,
         }
+    }
+
+    fn ended_at(&self, before: Option<i64>) -> Option<i64> {
+        before.or_else(|| (!self.stage.is_running()).then(now_ms))
     }
 
     fn saved_file(&self) -> Option<&Path> {
@@ -103,7 +111,8 @@ impl Transfer {
             format!("From {device}")
         };
         match self.stage {
-            Stage::Sending | Stage::Receiving | Stage::Done => toward,
+            Stage::Sending | Stage::Receiving => toward,
+            Stage::Done => String::new(),
             Stage::Canceled => "Cancelled".to_string(),
             Stage::Refused => format!("{device} said no"),
             Stage::Failed if self.detail.is_empty() => "Failed".to_string(),
@@ -123,6 +132,8 @@ impl Transfer {
             "name": self.shown_name(),
             "detail": self.line(device),
             "sized": self.shows_size(),
+            "path": self.saved_file(),
+            "ended": self.ended_at,
         })
     }
 }
@@ -145,6 +156,7 @@ impl Transfers {
         let mut came = Transfer::from_row(row);
         let Some(held) = self.newest_first.iter_mut().find(|held| held.id == came.id) else {
             came.name = self.names_before_rows.remove(&came.id).unwrap_or_default();
+            came.ended_at = came.ended_at(None);
             if came.stage == Stage::Done {
                 self.finished += 1;
             }
@@ -155,6 +167,7 @@ impl Transfers {
             self.finished += 1;
         }
         came.name = std::mem::take(&mut held.name);
+        came.ended_at = came.ended_at(held.ended_at);
         *held = came;
         Arrival::Known
     }
@@ -164,6 +177,7 @@ impl Transfers {
             if held.stage.is_running() && !rows.iter().any(|row| row.0 == held.id) {
                 held.stage = Stage::Failed;
                 held.detail = SERVICE_STOPPED.to_string();
+                held.ended_at = Some(now_ms());
             }
         }
         rows.into_iter()
@@ -326,10 +340,45 @@ mod tests {
             [
                 (json!("Failed · the link dropped"), json!(false)),
                 (json!("Cancelled"), json!(true)),
-                (json!("From Tab"), json!(true)),
+                (json!(""), json!(true)),
                 (json!("To Tab"), json!(true)),
             ]
         );
+    }
+
+    #[test]
+    fn only_a_received_file_names_where_it_was_saved() {
+        let mut transfers = Transfers::default();
+        transfers.merge((1, "k".into(), false, "done".into(), 9, 9, "/d/a.jpg".into()));
+        transfers.merge((
+            2,
+            "k".into(),
+            false,
+            "receiving".into(),
+            1,
+            9,
+            String::new(),
+        ));
+        transfers.merge(row(3, "done", 9, 9));
+        let paths: Vec<Value> = transfers
+            .json(&|_| "Tab".into())
+            .iter()
+            .map(|t| t["path"].clone())
+            .collect();
+        assert_eq!(paths, [Value::Null, Value::Null, json!("/d/a.jpg")]);
+    }
+
+    #[test]
+    fn a_transfer_is_stamped_once_when_it_ends() {
+        let mut transfers = Transfers::default();
+        let ended = |transfers: &Transfers| transfers.json(&|_| "Tab".into())[0]["ended"].clone();
+        transfers.merge(row(1, "sending", 1, 9));
+        assert_eq!(ended(&transfers), Value::Null);
+        transfers.merge(row(1, "done", 9, 9));
+        let stamp = ended(&transfers);
+        assert!(stamp.as_i64().is_some_and(|ms| ms > 0));
+        transfers.merge(row(1, "done", 9, 9));
+        assert_eq!(ended(&transfers), stamp);
     }
 
     #[test]

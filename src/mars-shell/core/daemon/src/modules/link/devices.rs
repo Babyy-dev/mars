@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 
+use super::look::Look;
+
 pub(in crate::modules) type Row = (String, String, String, String);
 
 const UNNAMED: &str = "Unnamed device";
@@ -37,6 +39,7 @@ impl Link {
 pub(super) struct Device {
     pub key: String,
     pub name: String,
+    pub look: Look,
     link: Link,
 }
 
@@ -49,6 +52,7 @@ impl Device {
         Device {
             key,
             name,
+            look: Look::Idle,
             link: Link::named(&link),
         }
     }
@@ -62,6 +66,7 @@ impl Device {
             "key": self.key,
             "name": self.name,
             "link": self.link.as_str(),
+            "look": self.look.as_str(),
         })
     }
 }
@@ -90,10 +95,10 @@ mod tests {
         assert_eq!(
             shown,
             vec![
-                json!({"key": "a", "name": "phone", "link": "cable"}),
-                json!({"key": "b", "name": "Phone", "link": "wifi"}),
-                json!({"key": "c", "name": "Pad", "link": "wifi_direct"}),
-                json!({"key": "d", "name": "Tablet", "link": ""}),
+                json!({"key": "a", "name": "phone", "link": "cable", "look": ""}),
+                json!({"key": "b", "name": "Phone", "link": "wifi", "look": ""}),
+                json!({"key": "c", "name": "Pad", "link": "wifi_direct", "look": ""}),
+                json!({"key": "d", "name": "Tablet", "link": "", "look": ""}),
             ]
         );
     }
@@ -112,7 +117,7 @@ mod tests {
         let devices = listed(vec![row("a", "  ", "radio")]);
         assert_eq!(
             devices[0].json(),
-            json!({"key": "a", "name": UNNAMED, "link": "wifi"})
+            json!({"key": "a", "name": UNNAMED, "link": "wifi", "look": ""})
         );
     }
 

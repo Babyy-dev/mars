@@ -4,6 +4,7 @@ pub(in crate::modules) mod devices;
 mod group;
 mod info;
 mod linking;
+mod look;
 mod pairing;
 mod panel;
 mod reach;

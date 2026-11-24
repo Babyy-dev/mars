@@ -17,7 +17,7 @@ commands.
 - One client of the service: `service.rs` (`Service` for the calls, `Signals` for the owner and
   every signal) serves this module and `arrangement`, which reads `Pointers`, `Displays` and
   `Faces` and calls `PlacePointers`, `PairBluetooth` and `SetDisplay` through it.
-- Every topic that shows a device builds it from `Device::json`: `{key, name, link}`;
+- Every topic that shows a device builds it from `Device::json`: `{key, name, link, look}`;
   `link.devices` adds the per-device fields. Field names are snake_case, `key` is the device's
   key everywhere (commands take `key` too), and the wording of a link ("Wi-Fi Direct") is the
   UI's (`Format.linkName`).
@@ -53,6 +53,20 @@ commands.
 - Signals are matched by interface and path and taken only from the name's current owner, so
   a restarted service (new unique name) is followed through `NameOwnerChanged`, which also
   ends any pairing that was open.
+
+## Looking again (look.rs)
+
+- `LookNow()` (no arguments, no answer) makes mars-link look for every paired device that isn't
+  linked at once, past its backoffs (announce rounds back off to 5 min; the direct group gives
+  up on a channel). It names no device, so which one is "looking" is ours: the key `link.look`
+  was sent for. A service without the method answers UnknownMethod: the verb fails with it.
+- `Looks` lives in `Linking` beside the device list and is written onto each `Device` before
+  either topic is published, so Settings and the Devices panel read one state, and it outlives
+  `link.devices` going unshown. Each look is numbered: a timer (`LOOK_LIMIT`, started once the
+  call was taken) or a failed call ends only the look it was started for, never a newer one on
+  the same device.
+- A look ends when the device's row comes back linked (any `DevicesChanged` read), when it is
+  forgotten, or when the service's owner changes (looks are cleared with the device list).
 
 ## Pairing belongs to the Settings window
 
