@@ -4,11 +4,10 @@ use serde_json::{Value, json};
 use tokio::fs;
 
 use super::acts;
-use super::codes;
-use super::ocr;
-use super::picture::{self, Picture, PictureError};
+use super::language;
+use super::picture::{self, Picture};
 use super::sections::SectionFinder;
-use super::selection::{self, Selection};
+use super::selection::{self, Chosen, Selection};
 use super::session::{Lens, Opened, Overlay, Screen, Step, language_name};
 use super::shot::{self, Area};
 use super::translate;
@@ -44,21 +43,14 @@ fn not_open() -> CmdError {
     CmdError::unavailable("lens isn't open".into())
 }
 
-async fn cropped_with_thumb(
-    shot: Arc<shot::Shot>,
-    area: Area,
-    thumb: std::path::PathBuf,
-) -> Result<Picture, CmdError> {
-    let picture = tokio::task::spawn_blocking(move || {
-        let picture = shot.crop(area);
-        let small = selection::thumbnail(&picture).to_png()?;
-        Ok::<_, PictureError>((picture, small))
-    })
-    .await
-    .map_err(|e| failed(&e))?
-    .map_err(|e| failed(&e))?;
-    fs::write(&thumb, picture.1).await.map_err(|e| failed(&e))?;
-    Ok(picture.0)
+fn nothing_chosen() -> CmdError {
+    CmdError::unavailable("nothing is chosen".into())
+}
+
+async fn cropped(shot: Arc<shot::Shot>, area: Area) -> Result<Picture, CmdError> {
+    tokio::task::spawn_blocking(move || shot.crop(area))
+        .await
+        .map_err(|e| failed(&e))
 }
 
 impl Lens {
@@ -75,6 +67,7 @@ impl Lens {
             "lens.section" => self.section(&cmd.args).await,
             "lens.translate" => self.translate(&cmd.args),
             "lens.translate_screen" => self.translate_screen(&cmd.args),
+            "lens.language" => self.choose_language(&cmd.args).await,
             verb if verb.starts_with("lens.") => match self.ctx.acting() {
                 Ok(()) => self.act(verb, &cmd.args).await,
                 Err(denied) => Err(denied),
@@ -121,7 +114,7 @@ impl Lens {
             next_selection: 0,
         });
         self.start_screen_reading();
-        self.publish();
+        self.publish_all();
         Ok(answer)
     }
 
@@ -130,7 +123,7 @@ impl Lens {
             return;
         }
         fs::remove_dir_all(&self.dir).await.ok();
-        self.publish();
+        self.publish_all();
     }
 
     fn new_selection_id(&mut self) -> Result<(u64, Arc<shot::Shot>), CmdError> {
@@ -144,31 +137,31 @@ impl Lens {
         let area = area_of(args)?;
         let (id, shot) = self.new_selection_id()?;
         let thumb = self.dir.join(format!("thumb-{id}.png"));
-        let picture = cropped_with_thumb(shot, area, thumb.clone()).await?;
-        let scan_file = self.dir.join(format!("area-{id}.ppm"));
-        let chosen = Selection::of_area(id, picture, thumb);
+        let picture = cropped(shot, area).await?;
+        let opened = self.opened()?;
+        let known: Vec<_> = match &opened.screen {
+            Screen::Read { words, .. } => words
+                .iter()
+                .filter(|w| selection::inside(area, w.centre_x(), w.centre_y()))
+                .cloned()
+                .collect(),
+            Screen::Reading | Screen::Failed(_) => Vec::new(),
+        };
+        let codes = opened
+            .codes
+            .iter()
+            .filter(|c| selection::inside(area, c.bounds.centre_x(), c.bounds.centre_y()))
+            .map(|c| c.text.clone())
+            .collect();
+        let chosen = Chosen {
+            id,
+            picture,
+            thumb: thumb.clone(),
+        };
+        let chosen = Selection::of_area(chosen, &known, codes);
         let picture = Arc::clone(&chosen.picture);
-        let steps = self.steps.clone();
-        let opened = self.opened.as_mut().ok_or_else(not_open)?;
-        let generation = opened.generation;
         opened.selection = Some(chosen);
-        opened.tasks.push(self.ctx.spawn(async move {
-            let ppm = picture.to_ppm();
-            let codes = match fs::write(&scan_file, ppm).await {
-                Ok(()) => codes::distinct_texts(codes::scan(&scan_file).await),
-                Err(_) => Vec::new(),
-            };
-            let words = ocr::read((*picture).clone())
-                .await
-                .map_err(|e| e.to_string());
-            let step = Step::AreaRead {
-                generation,
-                id,
-                words,
-                codes,
-            };
-            steps.send(step).ok();
-        }));
+        self.start_area_reading(id, &picture, thumb);
         self.publish();
         Ok(json!({}))
     }
@@ -187,8 +180,16 @@ impl Lens {
         let (id, shot) = self.new_selection_id()?;
         let area = selection::words_area(&shot, &chosen);
         let thumb = self.dir.join(format!("thumb-{id}.png"));
-        let picture = cropped_with_thumb(shot, area, thumb.clone()).await?;
-        self.opened()?.selection = Some(Selection::of_words(id, picture, thumb, &chosen));
+        let picture = cropped(shot, area).await?;
+        let picked = Chosen {
+            id,
+            picture,
+            thumb: thumb.clone(),
+        };
+        let picked = Selection::of_words(picked, &chosen);
+        let picture = Arc::clone(&picked.picture);
+        self.opened()?.selection = Some(picked);
+        self.start_thumbnail(id, &picture, thumb);
         self.publish();
         Ok(json!({}))
     }
@@ -228,10 +229,10 @@ impl Lens {
         let language = text(args, "language")?.to_string();
         let steps = self.steps.clone();
         let opened = self.opened.as_mut().ok_or_else(not_open)?;
-        let id = opened.selection.as_ref().ok_or_else(not_open)?.id;
+        let id = opened.selection.as_ref().ok_or_else(nothing_chosen)?.id;
         opened.translation = Some(json!({"state": "working", "meta": "translating…"}));
         let generation = opened.generation;
-        opened.tasks.push(self.ctx.spawn(async move {
+        opened.keep(self.ctx.spawn(async move {
             let answer = translation_answer(&words, &language).await;
             steps
                 .send(Step::Translated {
@@ -254,7 +255,18 @@ impl Lens {
             opened.overlay_request += 1;
             opened.overlay = Overlay::Off;
         }
+        self.publish_overlay();
+        Ok(json!({}))
+    }
+
+    async fn choose_language(&mut self, args: &Value) -> Result<Value, CmdError> {
+        let code = text(args, "code")?;
+        if !language::known(code) {
+            return Err(CmdError::bad_request(format!("no language {code}")));
+        }
+        self.language = code.to_string();
         self.publish();
+        language::save(code).await.map_err(|e| failed(&e))?;
         Ok(json!({}))
     }
 
@@ -272,7 +284,11 @@ impl Lens {
                 let page = acts::image_search_page(self.chosen()?)
                     .await
                     .map_err(|e| failed(&e))?;
-                self.open_uri(&page);
+                self.open_uri(&format!("file://{}", page.display()));
+                self.ctx.spawn(async move {
+                    tokio::time::sleep(acts::KEEP_UPLOAD_PAGE).await;
+                    fs::remove_file(page).await.ok();
+                });
             }
             "lens.save" => {
                 let path = acts::save(self.chosen()?).await.map_err(|e| failed(&e))?;
@@ -288,10 +304,10 @@ impl Lens {
         Ok(json!({}))
     }
 
-    fn chosen(&mut self) -> Result<Picture, CmdError> {
+    fn chosen(&mut self) -> Result<Arc<Picture>, CmdError> {
         let opened = self.opened()?;
-        let chosen = opened.selection.as_ref().ok_or_else(not_open)?;
-        Ok((*chosen.picture).clone())
+        let chosen = opened.selection.as_ref().ok_or_else(nothing_chosen)?;
+        Ok(Arc::clone(&chosen.picture))
     }
 
     fn open_uri(&self, uri: &str) {

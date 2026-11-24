@@ -19,7 +19,7 @@ MouseArea {
 
     acceptedButtons: Qt.LeftButton
     preventStealing: true
-    cursorShape: lens.mode === "text" ? Qt.IBeamCursor : Qt.CrossCursor
+    cursorShape: lens.waitingForWords ? Qt.BusyCursor : lens.mode === "text" ? Qt.IBeamCursor : Qt.CrossCursor
 
     function textGestureAt(p: point, shift: bool): void {
         const onWord = choice.wordAt(p.x, p.y, onWordSlack)

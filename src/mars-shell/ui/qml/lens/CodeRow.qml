@@ -8,10 +8,12 @@ Row {
     required property var code
     property bool spread: false
     readonly property int widestChars: 34
+    readonly property var glyphs: ({ code: Tokens.glyphQr, link: Tokens.glyphLink, email: Tokens.glyphEmail, phone: Tokens.glyphPhone })
+    readonly property bool opens: (code.uri ?? null) !== null
 
     spacing: 8
 
-    Glyph { id: mark; text: Tokens.glyphQr; anchors.verticalCenter: parent.verticalCenter }
+    Glyph { id: mark; text: row.glyphs[row.code.kind] ?? Tokens.glyphQr; anchors.verticalCenter: parent.verticalCenter }
     Txt {
         id: content
         anchors.verticalCenter: parent.verticalCenter
@@ -24,11 +26,11 @@ Row {
     Button {
         id: open
         anchors.verticalCenter: parent.verticalCenter
-        visible: row.code.link
+        visible: row.opens
         rounded: true
-        glyph: Tokens.glyphEarth
-        text: "Open"
-        onClicked: row.lens.act("open:" + row.code.text)
+        glyph: row.code.kind === "email" ? Tokens.glyphNewMail : Tokens.glyphEarth
+        text: row.code.kind === "email" ? "Email" : "Open"
+        onClicked: row.lens.act("open:" + row.code.uri)
     }
     Button {
         id: copy

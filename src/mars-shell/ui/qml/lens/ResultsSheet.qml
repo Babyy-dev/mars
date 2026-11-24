@@ -88,17 +88,18 @@ Appear {
                     leftPadding: sheet.fieldPad
                     spacing: sheet.fieldGap
                     RoundImage {
-                        width: sheet.thumbSide
+                        id: thumb
+                        width: Math.round(sheet.thumbSide * (sheet.selection ? sheet.selection.thumbAspect : 1))
                         height: sheet.thumbSide
                         anchors.verticalCenter: parent.verticalCenter
                         radius: Tokens.small
-                        source: sheet.selection ? "file://" + sheet.selection.thumb : ""
+                        source: sheet.selection && sheet.selection.thumb !== "" ? "file://" + sheet.selection.thumb : ""
                     }
                     Field {
                         id: queryField
                         objectName: "lens.query"
                         kind: "bare"
-                        width: parent.width - sheet.fieldPad - sheet.thumbSide - spin.width - sheet.searchSide - 3 * sheet.fieldGap
+                        width: parent.width - sheet.fieldPad - thumb.width - spin.width - sheet.searchSide - 3 * sheet.fieldGap
                         anchors.verticalCenter: parent.verticalCenter
                         placeholder: sheet.selection && sheet.selection.kind === "area" ? "Search this image, or type a question" : ""
                         onAccepted: sheet.lens.sheetQuery(text.trim())

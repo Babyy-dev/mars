@@ -15,6 +15,12 @@ QtObject {
     readonly property int first: picked ? Math.min(anchorWord, focusWord) : -1
     readonly property int last: picked ? Math.max(anchorWord, focusWord) : -1
     readonly property bool chosen: boxed || picked
+    property int changes: 0
+    property bool pickSent: false
+    property bool pickOwed: false
+    readonly property bool syncing: pickSent || pickOwed
+    property point heldTap
+    property bool tapHeld: false
     readonly property real growsFrom: 0.35
     readonly property int handle: 7
     readonly property int handleReach: 10
@@ -34,9 +40,31 @@ QtObject {
 
     function reset(): void {
         unfolding.jump(1)
+        moved()
         boxed = false
         anchorWord = -1
         focusWord = -1
+    }
+
+    function moved(): void {
+        ++changes
+        tapHeld = false
+    }
+
+    function sendPick(): void {
+        if (pickSent) {
+            pickOwed = true
+            return
+        }
+        pickSent = true
+        pickOwed = false
+        Core.call("lens.pick", { first: first, last: last }, () => {
+            choice.pickSent = false
+            if (choice.pickOwed && choice.picked)
+                choice.sendPick()
+            else
+                choice.pickOwed = false
+        })
     }
 
     function pickedBox(): rect {
@@ -80,13 +108,16 @@ QtObject {
     }
 
     function pick(from: int, to: int): void {
+        moved()
         boxed = false
         anchorWord = from
         focusWord = to
-        lens.wordsChosen(first, last)
+        sendPick()
     }
 
     function selectRegion(x: real, y: real, w: real, h: real): void {
+        moved()
+        pickOwed = false
         boxFrom = boxed ? boxShown : Qt.rect(x + w * growsFrom, y + h * growsFrom, w * (1 - 2 * growsFrom), h * (1 - 2 * growsFrom))
         box = Qt.rect(x, y, w, h)
         boxed = true
@@ -98,6 +129,8 @@ QtObject {
     }
 
     function clear(): void {
+        moved()
+        pickOwed = false
         boxed = false
         anchorWord = -1
         focusWord = -1
@@ -126,13 +159,28 @@ QtObject {
             pick(0, lens.words.length - 1)
     }
 
+    function releaseHeldTap(): void {
+        if (!tapHeld)
+            return
+        tapHeld = false
+        tap(heldTap.x, heldTap.y)
+    }
+
     function tap(x: real, y: real): void {
+        if (lens.screenReading) {
+            heldTap = Qt.point(x, y)
+            tapHeld = true
+            return
+        }
         const i = wordAt(x, y, tapSlack)
         if (i >= 0) {
             pick(i, i)
             return
         }
+        const asked = changes
         Core.call("lens.section", { x: x, y: y }, (ok, r) => {
+            if (asked !== choice.changes)
+                return
             if (ok && r.box)
                 choice.selectRegion(r.box[0], r.box[1], r.box[2], r.box[3])
             else if (choice.chosen)

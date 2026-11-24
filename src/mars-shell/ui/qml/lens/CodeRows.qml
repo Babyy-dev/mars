@@ -5,7 +5,7 @@ Column {
     id: part
 
     required property Lens lens
-    readonly property var codes: lens.selection ? lens.selection.codes : []
+    readonly property var codes: lens.selection ? lens.selection.finds : []
     readonly property int sectionAbove: 12
     readonly property int titleSide: 4
 

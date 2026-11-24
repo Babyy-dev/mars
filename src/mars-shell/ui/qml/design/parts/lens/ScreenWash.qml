@@ -13,6 +13,7 @@ ShaderEffect {
     property color red: Theme.red
     property color purple: Theme.purple
     property color yellow: Theme.yellow
+    readonly property int driftEveryMs: 40
 
     opacity: strength
     visible: strength > 0.002
@@ -20,6 +21,7 @@ ShaderEffect {
 
     FrameTicker {
         running: wash.mapped
+        interval: wash.driftEveryMs
         onTick: wash.time = Shell.now()
     }
 }

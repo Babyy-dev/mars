@@ -2,6 +2,7 @@ use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 
 use serde_json::Value;
 use thiserror::Error;
@@ -40,7 +41,7 @@ pub(super) struct Area {
 }
 
 pub(super) struct Shot {
-    pub picture: Picture,
+    pub picture: Arc<Picture>,
     pub output: String,
     pub width: f64,
     pub height: f64,
@@ -95,13 +96,13 @@ async fn screen() -> Result<(Vec<u8>, Monitor), ShotError> {
 pub(super) async fn take(path: &Path) -> Result<Shot, ShotError> {
     let (bytes, monitor) = screen().await?;
     fs::write(path, &bytes).await.map_err(ShotError::Keep)?;
-    let picture = tokio::task::spawn_blocking(move || Picture::from_ppm(&bytes))
+    let picture = tokio::task::spawn_blocking(move || Picture::from_ppm(bytes))
         .await
         .map_err(|e| ShotError::Keep(io::Error::other(e)))??;
     Ok(Shot {
         width: (picture.width as f64 / monitor.scale).round(),
         height: (picture.height as f64 / monitor.scale).round(),
-        picture,
+        picture: Arc::new(picture),
         output: monitor.name,
         path: path.to_path_buf(),
     })

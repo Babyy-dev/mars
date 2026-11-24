@@ -10,23 +10,26 @@ LayerSurface {
     property real shotWidth
     property real shotHeight
     property string mode: "circle"
-    property int languageIndex: 0
+    property int opening: 0
+    property string waitingAct: ""
     readonly property var lensState: topic.data
-    readonly property var words: lensState.words ?? []
-    readonly property var codes: lensState.codes ?? []
+    readonly property var words: wordsTopic.data.words ?? []
+    readonly property var codes: codesTopic.data.codes ?? []
     readonly property var selection: lensState.selection ?? null
     readonly property var translation: lensState.translation ?? null
-    readonly property string overlayState: lensState.overlay ? lensState.overlay.state : "off"
-    readonly property var laidOver: overlayState === "shown" ? lensState.overlay.items : []
+    readonly property string overlayState: overlayTopic.data.state ?? "off"
+    readonly property var laidOver: overlayTopic.data.items ?? []
     readonly property bool overlayOn: overlayState !== "off"
     readonly property string screenError: lensState.screenError ?? ""
-    readonly property bool screenReading: (lensState.screen ?? "reading") === "reading"
+    readonly property bool screenReading: isOpen && (lensState.screen ?? "reading") === "reading"
+    readonly property bool waitingForWords: screenReading && (mode === "text" || picks.tapHeld)
     readonly property var languages: lensState.languages ?? []
-    readonly property string languageCode: languages.length ? languages[languageIndex].code : "en"
+    readonly property string languageCode: lensState.language ?? "en"
+    readonly property int languageIndex: Math.max(0, languages.findIndex(l => l.code === languageCode))
     readonly property string languageName: languages.length ? languages[languageIndex].name : "English"
     readonly property string translationText: translation && translation.state === "done" ? translation.text : ""
     readonly property bool sheetUp: picks.chosen
-    readonly property bool busy: (mode === "text" && screenReading) || overlayState === "waiting" || overlayState === "working"
+    readonly property bool busy: waitingForWords || overlayState === "waiting" || overlayState === "working"
                                  || (selection !== null && selection.reading) || (translation !== null && translation.state === "working")
     readonly property alias keys: keyHandling
     readonly property int sheetWidest: 860
@@ -50,8 +53,9 @@ LayerSurface {
         if (isOpen)
             return
         isOpen = true
+        const asked = ++opening
         Core.call("lens.open", {}, (ok, shot) => {
-            if (!panel.isOpen)
+            if (!panel.isOpen || asked !== panel.opening)
                 return
             if (!ok) {
                 panel.close()
@@ -80,7 +84,7 @@ LayerSurface {
         Core.call("lens.close", {}, Core.logged("lens: close"))
         shotPath = ""
         mode = "circle"
-        languageIndex = 0
+        waitingAct = ""
         picks.reset()
         toast.shown = false
         searchPill.field.clear()
@@ -91,21 +95,29 @@ LayerSurface {
     function regionChosen(r: rect): void {
         Core.call("lens.select", { x: r.x, y: r.y, w: r.width, h: r.height }, Core.logged("lens: select"))
     }
-    function wordsChosen(first: int, last: int): void {
-        Core.call("lens.pick", { first: first, last: last }, Core.logged("lens: pick"))
-    }
     function cleared(): void { Core.call("lens.clear", {}, Core.logged("lens: clear")) }
     function setMode(m: string): void { mode = m }
     function translateScreen(on: bool): void {
-        Core.call("lens.translate_screen", on ? { language: languageCode } : {}, Core.logged("lens: translate screen"))
+        translateScreenInto(on ? languageCode : "")
+    }
+    function translateScreenInto(code: string): void {
+        Core.call("lens.translate_screen", code !== "" ? { language: code } : {}, Core.logged("lens: translate screen"))
+    }
+    function translateInto(code: string): void {
+        const text = sheet.text.trim()
+        if (text !== "")
+            Core.call("lens.translate", { text: text, language: code }, Core.logged("lens: translate"))
     }
     function cycleLanguage(step: int): void {
-        languageIndex = (languageIndex + step + languages.length) % Math.max(languages.length, 1)
-        toast.say(`Translate into ${languageName}`, Tokens.copiedMs)
+        if (!languages.length)
+            return
+        const next = languages[(languageIndex + step + languages.length) % languages.length]
+        Core.call("lens.language", { code: next.code }, Core.logged("lens: language"))
+        toast.say(`Translate into ${next.name}`, Tokens.copiedMs)
         if (overlayOn)
-            translateScreen(true)
+            translateScreenInto(next.code)
         if (sheetUp && translation !== null)
-            act("translate")
+            translateInto(next.code)
     }
     function typeIntoSearch(text: string): void {
         searchPill.field.focusField()
@@ -134,13 +146,17 @@ LayerSurface {
         else if (name === "search")
             query !== "" ? finish("lens.search", { text: query }) : act("lens")
         else if (name === "translate" && text !== "")
-            Core.call("lens.translate", { text: text, language: languageCode }, Core.logged("lens: translate"))
+            translateInto(languageCode)
         else if (name === "lang+" || name === "lang-")
             cycleLanguage(name === "lang+" ? 1 : -1)
         else if (name === "image" || name === "save" || name === "lens")
             finish({ image: "lens.copy_image", save: "lens.save", lens: "lens.image_search" }[name], {})
     }
     function act(name: string): void {
+        if (picks.syncing) {
+            waitingAct = name
+            return
+        }
         if (name.startsWith("open:"))
             finish("lens.open_link", { url: name.slice(5) })
         else if (name.startsWith("copy:"))
@@ -160,12 +176,27 @@ LayerSurface {
         return Math.min(0, pan)
     }
 
+    onScreenReadingChanged: if (!screenReading) picks.releaseHeldTap()
+
     Topic {
         id: topic
         name: "lens"
         onEvent: (name, data) => {
             if (name === "lens.note")
                 toast.say(data.text, panel.noteMs)
+        }
+    }
+    Topic { id: wordsTopic; name: "lens.words" }
+    Topic { id: codesTopic; name: "lens.codes" }
+    Topic { id: overlayTopic; name: "lens.overlay" }
+    Connections {
+        target: picks
+        function onSyncingChanged(): void {
+            if (picks.syncing || panel.waitingAct === "")
+                return
+            const name = panel.waitingAct
+            panel.waitingAct = ""
+            panel.act(name)
         }
     }
     Choice { id: picks; lens: panel }

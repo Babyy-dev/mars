@@ -1,5 +1,6 @@
 use std::io;
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -173,7 +174,7 @@ async fn tesseract(pgm: Vec<u8>) -> Result<String, OcrError> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-pub(super) async fn read(picture: Picture) -> Result<Vec<Word>, OcrError> {
+pub(super) async fn read(picture: Arc<Picture>) -> Result<Vec<Word>, OcrError> {
     let ready = tokio::task::spawn_blocking(move || prepared(&picture))
         .await
         .map_err(|e| OcrError::Failed(e.to_string()))?;

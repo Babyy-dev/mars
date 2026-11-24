@@ -86,7 +86,12 @@ Item {
             asynchronous: true
             cache: false
             smooth: true
-            onStatusChanged: if (status === Image.Ready) canvas.lens.frozenReady()
+            onStatusChanged: {
+                if (status === Image.Ready)
+                    canvas.lens.frozenReady()
+                else if (status === Image.Error)
+                    canvas.lens.close()
+            }
         }
 
         Repeater {

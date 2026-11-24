@@ -1,8 +1,8 @@
 # qml/lens
 
-Circle to search (SUPER+A, `mars-shell toggle lens`). `src/mars-lens` (Python) is the spec:
-canvas.py for the frozen screen, panel.py for the pills and the sheet, app.py for the wiring
-and the keys. Core's side: `core/daemon/src/modules/lens/CONTEXT.md`.
+Circle to search (SUPER+A, `mars-shell toggle lens`). It was ported from a Python/GTK lens
+(removed 2026-11-24); its numbers are kept below. Core's side and the topics:
+`core/daemon/src/modules/lens/CONTEXT.md`.
 
 ## Coordinates
 
@@ -16,10 +16,12 @@ Everything chosen is in "doc" coordinates: logical px of the frozen shot. The ca
   first frame; the wash fades in with it.
 - An area grows out of its middle 30% (or glides from the last one, re-circled) over
   the `reveal` spring (`Feels.reveal`).
-- The rest follow first-order lags, canvas.py's `approach()` rates as envelopes: the wash in
+- The rest follow first-order lags (the Python's rates) as envelopes: the wash in
   at 10/s and out at 14/s (`Feels.wash`), the area's shade and the words' highlight 16/s
   (`shade`), the pan and the laid-over translation 12/s (`shift`), the stroke 18/s once let go
   (`ink`), which first drops to 0.6. The aura turns 140°/s only while something is busy.
+- The wash's drift moves about 0.3 px a frame at 120 Hz, so its ticker runs at 25 Hz
+  (`FrameTicker.interval`); a still wash draws nothing.
 
 ## Behaviour kept from the Python
 
@@ -32,8 +34,19 @@ Everything chosen is in "doc" coordinates: logical px of the frozen shot. The ca
   (84 + 50 px).
 - Keys (LensKeys): Escape steps back one thing at a time; letters are shortcuts only while the
   sheet is up and no field has the keyboard; typing with nothing chosen goes into the search
-  pill. A field forwards its keys first, as GTK's capture phase gave app.py every key.
+  pill. A field forwards its keys first, as GTK's capture phase gave the Python every key.
 - The sheet's text is the user's to edit: copy, translate and search use what it holds now.
+
+## Waiting on core
+
+- Choice keeps at most one `lens.pick` in flight and one owed (held Shift+arrows coalesce), and
+  an action asked for meanwhile (Enter, a letter) runs once the picks are through, so it acts
+  on the sheet's text for the last pick.
+- A tap's `lens.section` answer is dropped if the choice changed since the tap.
+- A tap while the screen is still being read waits for the words (the badge for text mode
+  spins, the pointer is busy), so a tap on a word picks the word, not a pixel section.
+- The frozen picture failing to load closes the lens, so the next SUPER+A opens it again.
+- The translation language lives in core (`lens.language`), so it outlasts the lens and the ui.
 
 ## Not kept
 

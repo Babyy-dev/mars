@@ -1,5 +1,4 @@
-"""Colors from mars-theme's colors.css, as CSS text (for widgets) and Gdk.RGBA (for drawing).
-(Same as mars-lens's; kept separate so each project stands alone.)"""
+"""Colors from mars-theme's colors.css, as CSS text (for widgets) and Gdk.RGBA (for drawing)."""
 
 import re
 

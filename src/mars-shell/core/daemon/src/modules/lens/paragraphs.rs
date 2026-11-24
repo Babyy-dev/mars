@@ -22,6 +22,14 @@ pub(super) struct Bounds {
 }
 
 impl Bounds {
+    pub(super) fn centre_x(&self) -> f64 {
+        f64::midpoint(self.left, self.right)
+    }
+
+    pub(super) fn centre_y(&self) -> f64 {
+        f64::midpoint(self.top, self.bottom)
+    }
+
     fn of(word: &Word) -> Bounds {
         Bounds {
             left: word.x,

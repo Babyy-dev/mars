@@ -55,7 +55,9 @@ Appear {
                 glyph: Tokens.glyphLanguage
                 clickable: true
                 tone: bottomPill.lens.mode === "text" ? "on" : ""
-                tip: bottomPill.lens.screenError !== "" ? bottomPill.lens.screenError : "Select text (Tab)"
+                busy: bottomPill.lens.waitingForWords
+                tip: bottomPill.lens.screenError !== "" ? bottomPill.lens.screenError
+                   : bottomPill.lens.waitingForWords ? "Reading the screen's text…" : "Select text (Tab)"
                 onClicked: bottomPill.lens.setMode(bottomPill.lens.mode === "text" ? "circle" : "text")
             }
             Badge {

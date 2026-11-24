@@ -20,6 +20,9 @@ pub(super) const LANGUAGES: [(&str, &str); 7] = [
     ("ja", "Japanese"),
 ];
 const GIVE_UP_AFTER: Duration = Duration::from_secs(25);
+const RETRY_AFTER: Duration = Duration::from_millis(1500);
+const SHIELD_OPEN: char = '\u{2045}';
+const SHIELD_CLOSE: char = '\u{2046}';
 const CHUNK_CHARS: usize = 1800;
 const AT_ONCE: usize = 3;
 const FLAGS: [&str; 20] = [
@@ -51,6 +54,9 @@ static ESCAPE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\\u\{([0-9a-fA-F]+)\}").expect("the escape is valid"));
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\[【［]\s*(\d+)\s*[\]】］]").expect("the marker is valid"));
+static SHIELDED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\x{2045}\s*(\d+)\s*\x{2046}").expect("the shielded marker is valid")
+});
 static NOT_WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\W_]+").expect("the word pattern is valid"));
 
@@ -58,8 +64,15 @@ static NOT_WORD: LazyLock<Regex> =
 pub(super) enum TranslateError {
     #[error("needs translate-shell:  sudo pacman -S translate-shell")]
     Missing,
+    #[error("translation took too long (offline?)")]
+    TooSlow,
     #[error("{0}")]
     Failed(String),
+}
+
+pub(super) struct Translations {
+    pub texts: Vec<Option<String>>,
+    pub failure: Option<TranslateError>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -110,6 +123,7 @@ pub(super) async fn translate(text: &str, target: &str) -> Result<Translation, T
     let run = Command::new("trans")
         .args(FLAGS)
         .arg(format!(":{target}"))
+        .arg("--")
         .arg(text)
         .env_remove("LD_PRELOAD")
         .stdin(Stdio::null())
@@ -119,7 +133,7 @@ pub(super) async fn translate(text: &str, target: &str) -> Result<Translation, T
         .output();
     let output = tokio::time::timeout(GIVE_UP_AFTER, run)
         .await
-        .map_err(|_| TranslateError::Failed("translation took too long (offline?)".into()))?
+        .map_err(|_| TranslateError::TooSlow)?
         .map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => TranslateError::Missing,
             _ => TranslateError::Failed(e.to_string()),
@@ -144,7 +158,7 @@ pub(super) fn packed(texts: &[String]) -> Vec<String> {
     let mut size = 0;
     for (i, text) in texts.iter().enumerate() {
         let words: Vec<&str> = text.split_whitespace().collect();
-        let piece = format!("[{}] {}", i + 1, words.join(" "));
+        let piece = format!("[{}] {}", i + 1, shielded(&words.join(" ")));
         if !current.is_empty() && size + piece.chars().count() > CHUNK_CHARS {
             chunks.push(current.join(" "));
             current.clear();
@@ -157,6 +171,18 @@ pub(super) fn packed(texts: &[String]) -> Vec<String> {
         chunks.push(current.join(" "));
     }
     chunks
+}
+
+fn shielded(text: &str) -> String {
+    MARKER
+        .replace_all(text, |found: &regex::Captures| {
+            format!("{SHIELD_OPEN}{}{SHIELD_CLOSE}", &found[1])
+        })
+        .into_owned()
+}
+
+fn unshielded(text: &str) -> String {
+    SHIELDED.replace_all(text, "[$1]").into_owned()
 }
 
 pub(super) fn unpack(translated: &str, into: &mut [Option<String>]) {
@@ -177,30 +203,54 @@ pub(super) fn unpack(translated: &str, into: &mut [Option<String>]) {
             continue;
         };
         if !body.is_empty() {
-            *slot = Some(body.to_string());
+            *slot = Some(unshielded(body));
         }
+    }
+}
+
+async fn translate_with_one_retry(
+    chunk: &str,
+    target: &str,
+) -> Result<Translation, TranslateError> {
+    match translate(chunk, target).await {
+        Err(TranslateError::Failed(_)) => {
+            tokio::time::sleep(RETRY_AFTER).await;
+            translate(chunk, target).await
+        }
+        answer => answer,
     }
 }
 
 pub(super) async fn translate_many(
     texts: &[String],
     target: &str,
-) -> Result<Vec<Option<String>>, TranslateError> {
+) -> Result<Translations, TranslateError> {
     let turns = Arc::new(Semaphore::new(AT_ONCE));
     let mut running = JoinSet::new();
-    for chunk in packed(texts) {
+    let chunks = packed(texts);
+    let chunk_count = chunks.len();
+    for chunk in chunks {
         let (turns, target) = (Arc::clone(&turns), target.to_string());
         running.spawn(async move {
             let _turn = turns.acquire_owned().await;
-            translate(&chunk, &target).await
+            translate_with_one_retry(&chunk, &target).await
         });
     }
     let mut out = vec![None; texts.len()];
+    let mut failures = Vec::new();
     while let Some(finished) = running.join_next().await {
-        let translated = finished.map_err(|e| TranslateError::Failed(e.to_string()))??;
-        unpack(&translated.text, &mut out);
+        match finished.map_err(|e| TranslateError::Failed(e.to_string())) {
+            Ok(Ok(translated)) => unpack(&translated.text, &mut out),
+            Ok(Err(error)) | Err(error) => failures.push(error),
+        }
     }
-    Ok(out)
+    if failures.len() == chunk_count {
+        return Err(failures.pop().expect("at least one chunk was sent"));
+    }
+    Ok(Translations {
+        texts: out,
+        failure: failures.pop(),
+    })
 }
 
 #[must_use]
@@ -229,6 +279,22 @@ mod tests {
         let mut out = vec![None, None];
         unpack("【1】 eins zwei [ 2 ] drei", &mut out);
         assert_eq!(out, [Some("eins zwei".into()), Some("drei".into())]);
+    }
+
+    #[test]
+    fn brackets_in_the_text_stay_in_their_paragraph() {
+        let texts = vec!["the capital[2] of France".to_string(), "next".to_string()];
+        let chunk = &packed(&texts)[0];
+        assert_eq!(chunk.matches('[').count(), 2);
+        let mut out = vec![None, None];
+        unpack(&chunk.replace("capital", "Hauptstadt"), &mut out);
+        assert_eq!(
+            out,
+            [
+                Some("the Hauptstadt[2] of France".into()),
+                Some("next".into())
+            ]
+        );
     }
 
     #[test]

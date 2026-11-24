@@ -3,12 +3,14 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use super::finds::{self, Find};
 use super::ocr::{self, Word};
-use super::picture::{Picture, PixelArea};
+use super::picture::{Picture, PixelArea, whole};
 use super::resample::Filter;
 use super::shot::{Area, Shot};
 
-const THUMB_SIDE: usize = 96;
+const THUMB_HEIGHT: usize = 96;
+const THUMB_WIDEST: f64 = 2.5;
 const WORDS_PAD: f64 = 6.0;
 const QUERY_MOST_CHARS: usize = 300;
 const LENS_GLYPH: &str = "\u{f0977}";
@@ -24,6 +26,7 @@ pub(super) struct Selection {
     pub kind: Kind,
     pub picture: Arc<Picture>,
     pub thumb: PathBuf,
+    pub thumb_ready: bool,
     pub query: String,
     pub reading: bool,
     pub text: String,
@@ -33,17 +36,25 @@ pub(super) struct Selection {
 }
 
 #[must_use]
+pub(super) fn thumb_aspect(picture: &Picture) -> f64 {
+    let aspect = picture.width.max(1) as f64 / picture.height.max(1) as f64;
+    aspect.clamp(1.0 / THUMB_WIDEST, THUMB_WIDEST)
+}
+
+#[must_use]
 pub(super) fn thumbnail(picture: &Picture) -> Picture {
-    let side = picture.width.min(picture.height);
-    let left = (picture.width - side) / 2;
-    let top = (picture.height - side) / 2;
-    let square = picture.crop(PixelArea {
-        left,
-        top,
-        right: left + side,
-        bottom: top + side,
+    let aspect = thumb_aspect(picture);
+    let kept_width = whole((picture.height as f64 * aspect).round()).clamp(1, picture.width.max(1));
+    let kept_height =
+        whole((picture.width as f64 / aspect).round()).clamp(1, picture.height.max(1));
+    let start = picture.crop(PixelArea {
+        left: 0,
+        top: 0,
+        right: kept_width,
+        bottom: kept_height,
     });
-    square.resized(THUMB_SIDE, THUMB_SIDE, Filter::Bicubic)
+    let width = whole((THUMB_HEIGHT as f64 * aspect).round()).max(1);
+    start.resized(width, THUMB_HEIGHT, Filter::Bicubic)
 }
 
 #[must_use]
@@ -70,6 +81,11 @@ pub(super) fn words_area(shot: &Shot, words: &[Word]) -> Area {
 }
 
 #[must_use]
+pub(super) fn inside(area: Area, x: f64, y: f64) -> bool {
+    x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h
+}
+
+#[must_use]
 pub(super) fn single_line(text: &str, most_chars: usize) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ").chars().take(most_chars).collect()
@@ -80,15 +96,22 @@ fn words_meta(count: usize) -> String {
     format!("{count} word{plural}")
 }
 
+pub(super) struct Chosen {
+    pub id: u64,
+    pub picture: Picture,
+    pub thumb: PathBuf,
+}
+
 impl Selection {
     #[must_use]
-    pub(super) fn of_words(id: u64, picture: Picture, thumb: PathBuf, words: &[Word]) -> Selection {
+    pub(super) fn of_words(chosen: Chosen, words: &[Word]) -> Selection {
         let text = ocr::text_of(words);
         Selection {
-            id,
+            id: chosen.id,
             kind: Kind::Words,
-            picture: Arc::new(picture),
-            thumb,
+            picture: Arc::new(chosen.picture),
+            thumb: chosen.thumb,
+            thumb_ready: false,
             query: single_line(&text, QUERY_MOST_CHARS),
             reading: false,
             meta: words_meta(words.len()),
@@ -99,40 +122,54 @@ impl Selection {
     }
 
     #[must_use]
-    pub(super) fn of_area(id: u64, picture: Picture, thumb: PathBuf) -> Selection {
+    pub(super) fn of_area(chosen: Chosen, known: &[Word], codes: Vec<String>) -> Selection {
         Selection {
-            id,
+            id: chosen.id,
             kind: Kind::Area,
-            picture: Arc::new(picture),
-            thumb,
+            picture: Arc::new(chosen.picture),
+            thumb: chosen.thumb,
+            thumb_ready: false,
             query: String::new(),
             reading: true,
-            text: String::new(),
+            text: ocr::text_of(known),
             error: None,
             meta: String::new(),
-            codes: Vec::new(),
+            codes,
         }
     }
 
-    pub(super) fn read(&mut self, found: Result<Vec<Word>, String>, codes: Vec<String>) {
+    fn size(&self) -> String {
+        format!("{}×{}", self.picture.width, self.picture.height)
+    }
+
+    pub(super) fn read(&mut self, found: Result<Vec<Word>, String>) {
         self.reading = false;
-        self.codes = codes;
-        let size = format!("{}×{}", self.picture.width, self.picture.height);
+        let size = self.size();
         match found {
-            Ok(words) => {
-                let count = if words.is_empty() {
-                    String::new()
-                } else {
-                    format!("{} words · ", words.len())
-                };
-                self.meta = format!("{count}{size} · {}", ocr::LANGUAGES);
+            Ok(words) if !words.is_empty() => {
+                self.meta = format!("{} words · {size} · {}", words.len(), ocr::LANGUAGES);
                 self.text = ocr::text_of(&words);
             }
+            Ok(_) => self.meta = format!("{size} · {}", ocr::LANGUAGES),
             Err(error) => {
                 self.meta = format!("{size} · {}", ocr::LANGUAGES);
-                self.error = Some(error);
+                if self.text.is_empty() {
+                    self.error = Some(error);
+                }
             }
         }
+    }
+
+    pub(super) fn add_codes(&mut self, found: Vec<String>) {
+        for code in found {
+            if !self.codes.contains(&code) {
+                self.codes.push(code);
+            }
+        }
+    }
+
+    fn finds(&self) -> Vec<Find> {
+        finds::finds_in(&self.text, &self.codes)
     }
 
     #[must_use]
@@ -142,27 +179,47 @@ impl Selection {
         } else {
             format!("No text found. Try {LENS_GLYPH} Lens to search the image.")
         };
-        let codes: Vec<Value> = self
-            .codes
-            .iter()
-            .map(|code| json!({"text": code, "link": is_link(code)}))
-            .collect();
+        let finds: Vec<Value> = self.finds().iter().map(Find::json).collect();
+        let thumb = if self.thumb_ready {
+            self.thumb.to_string_lossy().into_owned()
+        } else {
+            String::new()
+        };
         json!({
             "id": self.id,
             "kind": match self.kind { Kind::Area => "area", Kind::Words => "words" },
-            "thumb": self.thumb.to_string_lossy(),
+            "thumb": thumb,
+            "thumbAspect": thumb_aspect(&self.picture),
             "query": self.query,
             "reading": self.reading,
             "text": self.text,
             "empty": self.error.clone().unwrap_or(empty),
             "failed": self.error.is_some(),
             "meta": self.meta,
-            "codes": codes,
+            "finds": finds,
         })
     }
 }
 
-#[must_use]
-pub(super) fn is_link(text: &str) -> bool {
-    text.starts_with("http://") || text.starts_with("https://")
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(width: usize, height: usize) -> Picture {
+        Picture {
+            width,
+            height,
+            rgb: vec![0; width * height * 3],
+        }
+    }
+
+    #[test]
+    fn a_thumbnail_keeps_the_shape_up_to_a_limit() {
+        let wide = thumbnail(&picture(400, 100));
+        assert_eq!((wide.width, wide.height), (240, THUMB_HEIGHT));
+        let square = thumbnail(&picture(50, 50));
+        assert_eq!((square.width, square.height), (THUMB_HEIGHT, THUMB_HEIGHT));
+        let tall = thumbnail(&picture(100, 1000));
+        assert_eq!((tall.width, tall.height), (38, THUMB_HEIGHT));
+    }
 }

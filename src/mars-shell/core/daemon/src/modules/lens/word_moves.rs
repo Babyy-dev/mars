@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use super::ocr::Word;
@@ -32,23 +34,20 @@ fn first_lowest<I: Iterator<Item = (usize, f64)>>(scored: I) -> Option<usize> {
     best.map(|(index, _)| index)
 }
 
-fn row_neighbour(words: &[Word], from: usize, way: Way) -> usize {
+struct Neighbourhood<'words> {
+    words: &'words [Word],
+    same_block: &'words [usize],
+}
+
+fn row_neighbour(near: &Neighbourhood, from: usize, way: Way) -> usize {
+    let words = near.words;
     let current = &words[from];
     let (cx, cy) = (current.centre_x(), current.centre_y());
-    let ahead: Vec<usize> = (0..words.len())
-        .filter(|&k| (words[k].centre_y() - cy) * way.sign() > current.h * NEXT_ROW_PAST)
-        .collect();
-    let same_block: Vec<usize> = ahead
-        .iter()
-        .copied()
-        .filter(|&k| words[k].line.block == current.line.block)
-        .collect();
     let rise = |k: usize| (words[k].centre_y() - cy).abs();
-    if let Some(gap) = same_block.iter().map(|&k| rise(k)).reduce(f64::min) {
-        let row = same_block
-            .iter()
-            .copied()
-            .filter(|&k| rise(k) - gap < current.h * SAME_ROW_WITHIN);
+    let is_ahead = |k: usize| (words[k].centre_y() - cy) * way.sign() > current.h * NEXT_ROW_PAST;
+    let same_block = || near.same_block.iter().copied().filter(|&k| is_ahead(k));
+    if let Some(gap) = same_block().map(rise).reduce(f64::min) {
+        let row = same_block().filter(|&k| rise(k) - gap < current.h * SAME_ROW_WITHIN);
         return first_lowest(row.map(|k| (k, (words[k].centre_x() - cx).abs()))).unwrap_or(from);
     }
     let cost = |k: usize| {
@@ -56,14 +55,32 @@ fn row_neighbour(words: &[Word], from: usize, way: Way) -> usize {
         let sideways = (word.x - cx).max(0.0).max(cx - word.right());
         rise(k) + SIDEWAYS_COST * sideways
     };
-    first_lowest(ahead.into_iter().map(|k| (k, cost(k)))).unwrap_or(from)
+    let ahead = (0..words.len()).filter(|&k| is_ahead(k));
+    first_lowest(ahead.map(|k| (k, cost(k)))).unwrap_or(from)
 }
 
-fn line_ends(words: &[Word], at: usize) -> (usize, usize) {
-    let line = words[at].line;
-    let first = words.iter().position(|w| w.line == line).unwrap_or(at);
-    let last = words.iter().rposition(|w| w.line == line).unwrap_or(at);
-    (first, last)
+fn blocks(words: &[Word]) -> HashMap<i64, Vec<usize>> {
+    let mut out: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, word) in words.iter().enumerate() {
+        out.entry(word.line.block).or_default().push(i);
+    }
+    out
+}
+
+fn line_ends(words: &[Word]) -> Vec<(usize, usize)> {
+    let mut ends = vec![(0, 0); words.len()];
+    let mut start = 0;
+    for at in 0..=words.len() {
+        let line_goes_on = at < words.len() && words[at].line == words[start].line;
+        if line_goes_on {
+            continue;
+        }
+        for slot in &mut ends[start..at] {
+            *slot = (start, at - 1);
+        }
+        start = at;
+    }
+    ends
 }
 
 fn joins_previous(words: &[Word], at: usize) -> bool {
@@ -77,14 +94,20 @@ fn joins_previous(words: &[Word], at: usize) -> bool {
 
 #[must_use]
 pub(super) fn screen_words(words: &[Word]) -> Vec<Value> {
+    let ends = line_ends(words);
+    let blocks = blocks(words);
     (0..words.len())
         .map(|i| {
             let word = &words[i];
-            let (home, end) = line_ends(words, i);
+            let (home, end) = ends[i];
+            let near = Neighbourhood {
+                words,
+                same_block: &blocks[&word.line.block],
+            };
             json!({
                 "x": word.x, "y": word.y, "w": word.w, "h": word.h,
-                "up": row_neighbour(words, i, Way::Up),
-                "down": row_neighbour(words, i, Way::Down),
+                "up": row_neighbour(&near, i, Way::Up),
+                "down": row_neighbour(&near, i, Way::Down),
                 "home": home,
                 "end": end,
                 "joins": joins_previous(words, i),
@@ -123,10 +146,12 @@ mod tests {
             word(0.0, 20.0, 1, 2),
             word(50.0, 20.0, 1, 2),
         ];
-        assert_eq!(row_neighbour(&words, 1, Way::Down), 5);
-        assert_eq!(row_neighbour(&words, 5, Way::Up), 1);
-        assert_eq!(row_neighbour(&words, 0, Way::Up), 0);
-        assert_eq!(line_ends(&words, 5), (4, 5));
+        let moves = screen_words(&words);
+        assert_eq!(moves[1]["down"], 5);
+        assert_eq!(moves[5]["up"], 1);
+        assert_eq!(moves[0]["up"], 0);
+        assert_eq!(line_ends(&words)[5], (4, 5));
+        assert_eq!(line_ends(&words)[2], (2, 2));
     }
 
     #[test]

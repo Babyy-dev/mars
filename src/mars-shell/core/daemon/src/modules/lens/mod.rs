@@ -2,6 +2,8 @@ mod acts;
 mod base64;
 mod codes;
 mod commands;
+mod finds;
+mod language;
 mod ocr;
 mod paragraphs;
 mod picture;
@@ -30,7 +32,15 @@ impl Module for Lens {
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
-        vec![(session::TOPIC.into(), Kind::State)]
+        [
+            session::TOPIC,
+            session::WORDS_TOPIC,
+            session::CODES_TOPIC,
+            session::OVERLAY_TOPIC,
+        ]
+        .into_iter()
+        .map(|topic| (topic.into(), Kind::State))
+        .collect()
     }
 
     fn latest_key(&self, _verb: &str, _args: &Value) -> Option<String> {

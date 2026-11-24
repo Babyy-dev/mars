@@ -56,23 +56,31 @@ fn item(shot: &Shot, group: &Group, translated: &str) -> Value {
     })
 }
 
+pub(super) struct LaidOver {
+    pub items: Vec<Value>,
+    pub failure: Option<TranslateError>,
+}
+
 pub(super) async fn translated_screen(
     shot: Arc<Shot>,
     words: Arc<[Word]>,
     language: String,
-) -> Result<Vec<Value>, TranslateError> {
+) -> Result<LaidOver, TranslateError> {
     let groups: Vec<Group> = paragraphs::paragraphs(&words)
         .iter()
         .filter_map(group_of)
         .collect();
     if groups.is_empty() {
-        return Ok(Vec::new());
+        return Ok(LaidOver {
+            items: Vec::new(),
+            failure: None,
+        });
     }
     let texts: Vec<String> = groups.iter().map(|g| g.text.clone()).collect();
-    let outs = translate::translate_many(&texts, &language).await?;
+    let translated = translate::translate_many(&texts, &language).await?;
     let changed: Vec<(Group, String)> = groups
         .into_iter()
-        .zip(outs)
+        .zip(translated.texts)
         .filter_map(|(group, out)| {
             let out = out?;
             (!translate::same_text(&out, &group.text)).then_some((group, out))
@@ -86,5 +94,8 @@ pub(super) async fn translated_screen(
     })
     .await
     .map_err(|e| TranslateError::Failed(e.to_string()))?;
-    Ok(items)
+    Ok(LaidOver {
+        items,
+        failure: translated.failure,
+    })
 }

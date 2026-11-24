@@ -56,7 +56,7 @@ noto-fonts adwaita-fonts noto-fonts-cjk
 aur: otf-geist
 # screenshots (hyprpicker freezes the screen while you pick), recording, overview fallback
 grim slurp hyprpicker wf-recorder
-# GTK apps (mars-media, mars-overview, mars-emoji, mars-power, mars-lens, ...)
+# GTK apps (mars-media, mars-overview, mars-emoji, mars-power, ...)
 python-gobject gtk4 gtk4-layer-shell gtk-layer-shell python-cairo python-pillow
 # now playing: MPRIS + visualizer, and pactl for what an app plays beyond its MPRIS player
 playerctl cava pipewire-pulse

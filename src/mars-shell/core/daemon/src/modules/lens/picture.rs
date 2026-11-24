@@ -65,21 +65,26 @@ fn header_fields(bytes: &[u8]) -> Option<(Vec<usize>, usize)> {
 }
 
 impl Picture {
-    pub(super) fn from_ppm(bytes: &[u8]) -> Result<Picture, PictureError> {
+    pub(super) fn from_ppm(mut bytes: Vec<u8>) -> Result<Picture, PictureError> {
         if !bytes.starts_with(b"P6") {
             return Err(PictureError::NotPpm);
         }
-        let (fields, start) = header_fields(bytes).ok_or(PictureError::NotPpm)?;
+        let (fields, start) = header_fields(&bytes).ok_or(PictureError::NotPpm)?;
         if fields[2] != usize::from(u8::MAX) {
             return Err(PictureError::Depth);
         }
         let (width, height) = (fields[0], fields[1]);
         let size = width * height * RGB;
-        let rgb = bytes
-            .get(start..start + size)
-            .ok_or(PictureError::Short)?
-            .to_vec();
-        Ok(Picture { width, height, rgb })
+        if bytes.len() < start + size {
+            return Err(PictureError::Short);
+        }
+        bytes.truncate(start + size);
+        bytes.drain(..start);
+        Ok(Picture {
+            width,
+            height,
+            rgb: bytes,
+        })
     }
 
     #[must_use]
@@ -224,11 +229,11 @@ mod tests {
     fn reads_what_grim_writes() {
         let mut bytes = b"P6\n2 1\n255\n".to_vec();
         bytes.extend_from_slice(&[255, 0, 0, 0, 0, 255]);
-        let picture = Picture::from_ppm(&bytes).unwrap();
+        let picture = Picture::from_ppm(bytes).unwrap();
         assert_eq!((picture.width, picture.height), (2, 1));
         assert_eq!(picture.pixel(1, 0), [0, 0, 255]);
         assert_eq!(
-            Picture::from_ppm(&picture.to_ppm()).unwrap().rgb,
+            Picture::from_ppm(picture.to_ppm()).unwrap().rgb,
             picture.rgb
         );
     }
