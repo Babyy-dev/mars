@@ -110,26 +110,26 @@ pub(super) fn rows(places: &Places, lookup: &Lookup<'_>) -> Vec<Row> {
         app: &app_units,
         system: &system_units,
     };
+    let session_units = units_below(&places.user.join(SESSION_SLICE));
+    let shell_candidates: Vec<&Unit> = app_units.iter().chain(&session_units).collect();
     let mut mars: Vec<Row> = lookup
         .features
         .iter()
         .map(|feature| feature_row(feature, &units, lookup))
         .collect();
-    mars.push(core_row(&app_units));
-    mars.push(shell_row(&app_units));
+    mars.push(core_row(&shell_candidates));
+    mars.push(shell_row(&shell_candidates));
     let claimed: Vec<&Path> = mars
         .iter()
         .flat_map(|row| &row.cgroups)
         .map(PathBuf::as_path)
         .collect();
-    let unclaimed: Vec<&Unit> = app_units
-        .iter()
-        .filter(|unit| !claimed.iter().any(|root| unit.path.starts_with(root)))
-        .collect();
+    let is_unclaimed = |unit: &&Unit| !claimed.iter().any(|root| unit.path.starts_with(root));
+    let unclaimed: Vec<&Unit> = app_units.iter().filter(is_unclaimed).collect();
     let mut system = BTreeMap::new();
     let apps = app_rows(&unclaimed, &places.proc, lookup, &mut system);
-    for unit in units_below(&places.user.join(SESSION_SLICE)) {
-        add_system_unit(&mut system, &unit);
+    for unit in session_units.iter().filter(is_unclaimed) {
+        add_system_unit(&mut system, unit);
     }
     let background = places.user.join(BACKGROUND_SLICE);
     if background.is_dir() {
@@ -261,17 +261,17 @@ fn accounts(feature: &Feature, app_units: &[Unit], off: &OffList) -> Vec<Account
     accounts.into_values().collect()
 }
 
-fn core_row(app_units: &[Unit]) -> Row {
+fn core_row(candidates: &[&Unit]) -> Row {
     let mut row = Row::plain(CORE_ROW.into(), RowKind::Core, "Mars core".into());
-    for unit in app_units.iter().filter(|unit| unit.name == CORE_UNIT) {
+    for unit in candidates.iter().filter(|unit| unit.name == CORE_UNIT) {
         row.add_unit(&unit.name, unit.path.clone());
     }
     row
 }
 
-fn shell_row(app_units: &[Unit]) -> Row {
+fn shell_row(candidates: &[&Unit]) -> Row {
     let mut row = Row::plain("shell".into(), RowKind::Shell, "Shell".into());
-    let shell_units = app_units
+    let shell_units = candidates
         .iter()
         .filter(|unit| unit.name == SHELL_UNIT || is_settings_scope(&unit.name));
     for unit in shell_units {
@@ -409,8 +409,8 @@ mod tests {
         "user/app.slice/app-mars\\x2ddictation.slice/mars-dictate.service",
         "user/app.slice/app-mars\\x2dinbox.slice/mars-inbox@gmail.service",
         "user/app.slice/mars-camera.service",
-        "user/app.slice/mars-core.service",
-        "user/app.slice/mars-ui.service",
+        "user/session.slice/mars-core.service",
+        "user/session.slice/mars-ui.service",
         "user/app.slice/app-Hyprland-dev.marsian.settings-0a1b2c3d.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-zen\\x2dbrowser-81da4feb.scope",
         "user/app.slice/app-graphical.slice/app-Hyprland-hypridle-459da4d5.scope",

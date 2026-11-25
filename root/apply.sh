@@ -49,6 +49,11 @@ swapfile=/swapfile
 # the first after-sleep repair for the Galaxy Book: systemd-sleep only runs hooks from
 # /usr/lib, so this one never ran. mars-galaxybook.service replaced it.
 old_sleep_hook=/etc/systemd/system-sleep/mars-galaxybook
+# systemd-oomd rules installed by hand before this repo held them: the one on user@.service let
+# it kill anything in the session, Hyprland and the shell included. root/etc/systemd/oomd.conf.d
+# and the slices' ManagedOOM settings replace them.
+old_oomd_files=(/etc/systemd/system/user@.service.d/90-oomd-hangfix.conf
+  /etc/systemd/system/-.slice.d/90-oomd-hangfix.conf)
 # /etc/mars/sleep-hook (the sleep log; Bluetooth and the card reader off while asleep), linked where
 # systemd-sleep looks
 sleep_hook=/usr/lib/systemd/system-sleep/mars
@@ -152,6 +157,7 @@ if [ "$mode" = check ]; then
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
     root/etc/pacman.d/hooks/*.hook root/etc/mars/* root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf \
     root/etc/systemd/networkd.conf.d/*.conf root/etc/systemd/sleep.conf.d/*.conf \
+    root/etc/systemd/oomd.conf.d/*.conf \
     root/etc/sysctl.d/*.conf root/etc/modprobe.d/*.conf root/etc/modules-load.d/*.conf \
     root/etc/tmpfiles.d/*.conf root/etc/pam.d/*; do
     [ -d "$f" ] && continue
@@ -166,6 +172,11 @@ if [ "$mode" = check ]; then
   mapfile -t -O ${#pending[@]} pending < <(root/etc/mars/galaxybook check)
   systemctl is-enabled -q mars-galaxybook.service 2>/dev/null || pending+=("enable mars-galaxybook (after every sleep)")
   [ -e $old_sleep_hook ] && pending+=("remove $old_sleep_hook (systemd never ran it)")
+  for f in "${old_oomd_files[@]}"; do
+    [ -e "$f" ] && pending+=("remove $f (root/etc/systemd/oomd.conf.d and the slices replace it)")
+  done
+  systemctl is-enabled -q systemd-oomd.service 2>/dev/null ||
+    pending+=("enable systemd-oomd (closes the app stalling the desktop on memory)")
   [ "$(readlink $sleep_hook)" = /etc/mars/sleep-hook ] || pending+=("link $sleep_hook (sleep log; Bluetooth, card reader off while asleep)")
   for f in root/etc/mkinitcpio.conf.d/*.conf; do
     changed "$f" && pending+=("${f#root} (boot image; rebuilds it)")
@@ -392,12 +403,25 @@ for src in root/etc/polkit-1/rules.d/*.rules; do
 done
 units=0
 energy_socket=0
+for f in "${old_oomd_files[@]}"; do
+  [ -e "$f" ] && rm -f "$f" && units=1
+done
 changed root/etc/systemd/system/mars-energy.socket && energy_socket=1
 for src in root/etc/systemd/system/* root/etc/systemd/system/*.d/*.conf; do
   [ -d "$src" ] && continue
   changed "$src" && install -Dm644 "$src" "/${src#root/}" && units=1
 done
 [ $units = 1 ] && systemctl daemon-reload
+# systemd-oomd: kills the app (app.slice) or build (background.slice) that keeps the desktop
+# stalled on memory; the limits are in root/etc/systemd/oomd.conf.d, read when it starts
+oomd_conf=0
+for src in root/etc/systemd/oomd.conf.d/*.conf; do
+  changed "$src" && install -Dm644 "$src" "/${src#root/}" && oomd_conf=1
+done
+systemctl is-enabled -q systemd-oomd.service || systemctl enable -q systemd-oomd.service
+if [ $oomd_conf = 1 ] || ! systemctl is-active -q systemd-oomd.service; then
+  systemctl restart systemd-oomd.service || pkg_failed=1
+fi
 # Activity's energy readings: the counters stay root-only, and mars-energy.socket hands a
 # user one reading (/etc/mars/energy) per connection, at most once a second. Nothing runs
 # until something connects. A changed socket file takes effect once the socket restarts.

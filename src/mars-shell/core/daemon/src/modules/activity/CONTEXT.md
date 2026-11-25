@@ -66,7 +66,8 @@ counters of what the last layout found.
   the slices existed (`app-Hyprland-mars\x2dcaret-HASH.scope`, cliphist's `wl-paste`) stay
   there until the next login. A command's programs are its first word and the word after
   `-c`, `exec`, `;`, `&&`, `||` and `|`. `core` is mars-core.service; `shell` is
-  mars-ui.service and every scope named for Settings' entry (`dev.marsian.settings.desktop`, by
+  mars-ui.service (both in session.slice since the oomd rules, still found in app.slice too) and
+  every scope named for Settings' entry (`dev.marsian.settings.desktop`, by
   the app-unit convention): its window's and the launcher's `mars-shell open settings`.
 - Apps: every other `app-*.scope`/`app-*.service` under `app.slice` (at any slice depth). The
   unit name gives an identifier (escapes decoded, `app-`, the desktop name uwsm puts first and
@@ -109,6 +110,20 @@ leaves it null.
   module files removed. Features it `requires` that are off come on first.
 - Off for a feature others `require` answers `required` with `detail.dependents` unless the
   request says `with_dependents` (the page asks the user first); then they go off first.
+
+## Memory kills (memory_kill.rs)
+
+systemd-oomd may kill from app.slice and background.slice only (their slice.d drop-ins in
+mars/.config/systemd/user; limits in root/etc/systemd/oomd.conf.d). The one exception to
+"nothing runs while nobody looks": an acting core keeps one `journalctl --user --follow` open on
+two message ids, so a kill becomes a notification without polling. The user manager logs
+`d989611b…` (systemd-oomd killed N processes, `USER_UNIT`) and, when the unit stops, `ae8f7b86…`
+(its resources, `MEMORY_PEAK` and `MEMORY_SWAP_PEAK`, summed for "it was using"). oomd's own log
+says nothing the user journal doesn't, and a unit's properties are gone by the time D-Bus would
+tell us. A unit that doesn't stop within 5 s is told without a size. Names: an app scope by
+the same lookup as its row (a `-work-` scope is "a task in" its app, which stays open);
+anything else by the program in its "Started [systemd-run] …" message (the build shims'
+scopes), else its unit name.
 
 ## Energy (energy.rs, energy/)
 

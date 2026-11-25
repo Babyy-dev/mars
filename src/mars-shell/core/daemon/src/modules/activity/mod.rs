@@ -5,6 +5,7 @@ mod detail;
 mod drm_client;
 mod energy;
 mod layout;
+mod memory_kill;
 mod off_list;
 mod pending;
 mod process;
@@ -69,6 +70,7 @@ impl Module for Activity {
                 .expect("the module declares its topic before it runs");
             if ctx.acting().is_ok() {
                 mark_modules_of_off_features();
+                ctx.spawn(memory_kill::watch(ctx.hub.clone()));
             }
             let mut watching = None;
             loop {

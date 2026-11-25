@@ -681,9 +681,11 @@ if [ "$running" = "$installed" ]; then
     ./mars/.local/share/mars/bin/mars-theme restyle-zen
   fi
   # The shell holds its code from when it started: when the build above installed new
-  # binaries (or the session's environment changed), restart it on them (a panel open right
-  # now just closes). The legacy one reads the theme at start as well.
-  if changed mars-shell ~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env; then
+  # binaries (or the session's environment or its units' drop-ins changed: a new Slice= only
+  # moves a running service on restart), restart it on them (a panel open right now just
+  # closes). The legacy one reads the theme at start as well.
+  if changed mars-shell ~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env \
+    mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d; then
     systemctl --user try-restart mars-core.service mars-ui.service
   fi
   if changed mars-legacy src/mars-legacy "$theme/colors.css" uwsm/.config/uwsm/env; then
