@@ -28,7 +28,7 @@ Item {
         if (!shown)
             return false
         shown = false
-        card.leave()
+        card.leave(null)
         return true
     }
 

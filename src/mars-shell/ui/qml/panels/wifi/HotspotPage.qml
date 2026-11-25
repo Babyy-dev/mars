@@ -76,7 +76,7 @@ ScrollBox {
             if (edit)
                 edit.resolve(ok ? "" : (r.msg || r.code))
             else
-                reply("set")(ok, r)
+                reply("set", null)(ok, r)
             if (ok) {
                 page.editMsg = ""
                 if (page.qrShown)
@@ -251,7 +251,7 @@ ScrollBox {
         id: nameEdit
         row: nameRow
         maxLength: Tokens.hotspotNameMax
-        commit: t => page.set({ name: t.trim() }, nameEdit)
+        commit: t => page.set({ name: t.trim() }, nameEdit, null)
         onFailed: why => page.editMsg = why
     }
     InlineEdit {
@@ -259,7 +259,7 @@ ScrollBox {
         row: passRow
         mono: true
         maxLength: Tokens.hotspotPasswordMax
-        commit: t => page.set({ password: t }, passEdit)
+        commit: t => page.set({ password: t }, passEdit, null)
         onFailed: why => page.editMsg = why
     }
 

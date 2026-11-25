@@ -51,7 +51,7 @@ Page {
                 titleColor: Theme.accent
                 clickable: true
                 onClicked: {
-                    Launch.call("wifi.signin", {}, page.panel.reply("signin"))
+                    Launch.call("wifi.signin", {}, page.panel.reply("signin", null))
                     page.panel.close()
                 }
             }
@@ -68,7 +68,7 @@ Page {
                     objectName: "wifi.rescan"
                     kind: "icon"
                     glyph: Tokens.glyphRefresh
-                    onClicked: Core.call("wifi.scan", {}, page.panel.reply("scan"))
+                    onClicked: Core.call("wifi.scan", {}, page.panel.reply("scan", null))
                     tip: "Scan again"
                 }
             }

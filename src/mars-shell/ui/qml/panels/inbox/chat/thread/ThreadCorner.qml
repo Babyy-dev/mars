@@ -17,7 +17,7 @@ Column {
     }
 
     Component.onCompleted: {
-        down.leave()
+        down.leave(null)
         judgeDown()
     }
     onLoadingChanged: judgeDown()
@@ -27,7 +27,7 @@ Column {
 
     onDownShownChanged: {
         downEverShown = downEverShown || downShown
-        downShown ? down.enter() : down.leave()
+        downShown ? down.enter() : down.leave(null)
     }
 
     Connections {

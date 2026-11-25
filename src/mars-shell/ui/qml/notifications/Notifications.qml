@@ -41,7 +41,7 @@ Popover {
     }
     function reply(note: var, text: string): void { Core.call("notify.reply", { id: note.id, text: text }, logged("reply")) }
     function clear(group: var): void {
-        if (group === undefined)
+        if (group === null)
             Core.call("notify.clear", {}, logged("clear"))
         else
             Core.call("notify.clear_group", { group: group }, logged("clear"))
@@ -55,7 +55,7 @@ Popover {
 
     onKeyPressed: event => {
         if (event.key === Qt.Key_Delete && (event.modifiers & Qt.ControlModifier)) {
-            center.clear()
+            center.clear(null)
             event.accepted = true
         }
     }
@@ -162,7 +162,7 @@ Popover {
                 filled: true
                 text: "Clear All"
                 width: parent.width
-                onClicked: center.clear()
+                onClicked: center.clear(null)
             }
         }
 

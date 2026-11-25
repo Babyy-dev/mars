@@ -84,12 +84,12 @@ PanelCard {
         const field = askField()
         if (!ask || !field || field.text === "")
             return
-        Core.call("prompt.answer", { id: ask.id, text: field.text }, reply("answer"))
+        Core.call("prompt.answer", { id: ask.id, text: field.text }, reply("answer", null))
         field.clear()
     }
     function cancelAsk(): void {
         if (ask)
-            Core.call("prompt.cancel", { id: ask.id }, reply("cancel"))
+            Core.call("prompt.cancel", { id: ask.id }, reply("cancel", null))
     }
     function askField(): var { return findIn(wifi, "wifi.ask.password") }
     function findIn(item: var, name: string): var {
@@ -207,7 +207,7 @@ PanelCard {
             const row = wifi.asker
             const r = row ? row.mapToItem(mainPage.list.flick.contentItem, 0, 0, row.width, row.height) : null
             if (r)
-                mainPage.list.intoView(r.y, r.y + r.height)
+                mainPage.list.intoView(r.y, r.y + r.height, false)
         }
     }
 

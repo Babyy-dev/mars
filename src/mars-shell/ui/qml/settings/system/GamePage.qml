@@ -152,7 +152,7 @@ SettingsPage {
                 PillRow {
                     choices: [{ key: 0.5, name: "Performance" }, { key: 0.67, name: "Balanced" }, { key: 0.77, name: "Quality" }]
                     chosen: page.choices.render_scale ?? null
-                    onPicked: key => page.set({ render_scale: key })
+                    onPicked: key => page.set({ render_scale: key }, null)
                 }
             }
         }

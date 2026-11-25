@@ -129,7 +129,7 @@ FocusScope {
         Core.call("clipboard.copy", { text: text }, Core.logged("inbox: copy"))
         composer.say("Copied")
     }
-    function react(messageId: string, emoji: string): void { act("react", { message: messageId, emoji: emoji }) }
+    function react(messageId: string, emoji: string): void { act("react", { message: messageId, emoji: emoji }, null, null) }
     function askReactors(message: var, then: var): void {
         Core.call("inbox.call_method", { service: service, method: "Reactors", args: [chatId, message.id] }, (ok, answer) => {
             if (ok)
@@ -139,28 +139,28 @@ FocusScope {
     function namesLine(names: var): string {
         return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
     }
-    function vote(message: var, options: var): void { act("vote", { message: message.id, options: options }) }
+    function vote(message: var, options: var): void { act("vote", { message: message.id, options: options }, null, null) }
     function press(message: var, row: int, column: int): void {
         act("press", { message: message.id, row: row, column: column }, answer => {
             if (answer.answer)
                 complain(answer.answer)
-        })
+        }, null)
     }
     function reply(message: var): void { composer.replyTo(message, false) }
     function replyAll(message: var): void { composer.replyTo(message, true) }
-    function openOriginal(message: var): void { act("original", { message: message.id }) }
+    function openOriginal(message: var): void { act("original", { message: message.id }, null, null) }
     function openAttachment(message: var, index: int, settled: var): void {
         act("attachment", { message: message.id, index: index }, null, settled)
     }
     function edit(message: var): void { composer.edit(message) }
-    function sendAgain(message: var): void { act("send_again", { message: message.id }) }
-    function dropUnsent(message: var): void { act("drop_unsent", { message: message.id }) }
+    function sendAgain(message: var): void { act("send_again", { message: message.id }, null, null) }
+    function dropUnsent(message: var): void { act("drop_unsent", { message: message.id }, null, null) }
     function forwardMessage(message: var): void {
         forward.ask("Forward to", false, to => act("forward", { message: message.id, to: to.chat },
-                                                    () => complain(`Forwarded to ${to.name}`)))
+                                                    () => complain(`Forwarded to ${to.name}`), null))
     }
     function shareContact(): void {
-        forward.ask("Share a contact", true, person => act("send_contact", { person: person.chat }))
+        forward.ask("Share a contact", true, person => act("send_contact", { person: person.chat }, null, null))
     }
     function copyMedia(message: var): void {
         const copied = path => {
@@ -170,9 +170,9 @@ FocusScope {
         if (message.media)
             copied(message.media)
         else
-            act("fetch", { message: message.id, open: false }, answer => copied(answer.path ?? ""))
+            act("fetch", { message: message.id, open: false }, answer => copied(answer.path ?? ""), null)
     }
-    function fetch(message: var): void { act("fetch", { message: message.id, open: true }) }
+    function fetch(message: var): void { act("fetch", { message: message.id, open: true }, null, null) }
     function openLink(message: var, link: string): void {
         if (link.startsWith("mention:"))
             openMention(message, Number(link.slice("mention:".length)))

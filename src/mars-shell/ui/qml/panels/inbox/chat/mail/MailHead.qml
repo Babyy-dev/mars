@@ -116,7 +116,7 @@ Item {
                 glyph: head.starred ? Tokens.glyphStar : Tokens.glyphStarred
                 glyphColor: head.starred ? Theme.accent : "transparent"
                 activeFocusOnTab: false
-                onClicked: head.chatView.act("star", { message: head.message.id, starred: !head.starred })
+                onClicked: head.chatView.act("star", { message: head.message.id, starred: !head.starred }, null, null)
                 tip: head.starred ? "Unstar" : "Star"
             }
         }

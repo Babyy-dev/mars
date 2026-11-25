@@ -24,8 +24,8 @@ Column {
                 trail: Component {
                     Row {
                         spacing: Tokens.controlGap
-                        Button { kind: "plain"; text: "Block"; onClicked: Core.call("hotspot.block", { mac: waitingRow.modelData.mac }, waiting.hotspot.reply("block")) }
-                        Button { kind: "primary"; text: "Allow"; onClicked: Core.call("hotspot.allow", { mac: waitingRow.modelData.mac }, waiting.hotspot.reply("allow")) }
+                        Button { kind: "plain"; text: "Block"; onClicked: Core.call("hotspot.block", { mac: waitingRow.modelData.mac }, waiting.hotspot.reply("block", null)) }
+                        Button { kind: "primary"; text: "Allow"; onClicked: Core.call("hotspot.allow", { mac: waitingRow.modelData.mac }, waiting.hotspot.reply("allow", null)) }
                     }
                 }
             }

@@ -67,7 +67,7 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: page.calendar.today !== "" && (page.calendar.year !== Number(page.calendar.today.slice(0, 4)) || page.calendar.month !== Number(page.calendar.today.slice(5, 7)))
                         text: "Today"
-                        onClicked: page.calendar.select(page.calendar.today)
+                        onClicked: page.calendar.select(page.calendar.today, null)
                     }
                     Item { width: Tokens.small; height: 1; visible: todayPill.visible }
                     Button { objectName: "calendar.prev"; kind: "icon"; glyph: Tokens.glyphBack; anchors.verticalCenter: parent.verticalCenter; onClicked: page.calendar.stepMonth(-1) }
@@ -83,7 +83,7 @@ Page {
                 MonthGrid {
                     today: page.calendar.today
                     selected: page.calendar.selected
-                    onPicked: day => page.calendar.select(day)
+                    onPicked: day => page.calendar.select(day, null)
                 }
             }
             WheelSteps {

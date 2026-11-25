@@ -26,7 +26,7 @@ SettingsPage {
                 PillRow {
                     choices: [{ key: "none", name: "None" }, { key: "compact", name: "Compact" }, { key: "roomy", name: "Roomy" }]
                     chosen: page.spacing
-                    onPicked: key => page.set({ spacing: key })
+                    onPicked: key => page.set({ spacing: key }, null)
                 }
             }
         }

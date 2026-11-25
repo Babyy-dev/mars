@@ -48,7 +48,7 @@ ComposeStrip {
     function send(place: var): void {
         close()
         chatView.act("send_place", { latitude: place.latitude, longitude: place.longitude, name: place.name,
-                                     address: place.address })
+                                     address: place.address }, null, null)
     }
 
     Timer { id: settle; interval: Tokens.placeSettleMs; onTriggered: form.search() }

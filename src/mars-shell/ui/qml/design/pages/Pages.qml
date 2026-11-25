@@ -49,7 +49,7 @@ Item {
             return
         const incoming = find(name)
         const outgoing = currentPage
-        _dir = (forward === undefined ? name !== "main" : forward) ? 1 : -1
+        _dir = (forward === null ? name !== "main" : forward) ? 1 : -1
         _inFrom = incoming && _onScreen(name) ? incoming.x : _dir * Tokens.pageShift
         _outFrom = outgoing ? outgoing.x : 0
         _from = current

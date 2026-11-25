@@ -47,14 +47,14 @@ Item {
                 panel.failed = `Couldn't get the details: ${answer.msg ?? ""}`
         })
     }
-    function change(verb: string, extra: var): void { chatView.act(verb, extra, () => panel.load()) }
+    function change(verb: string, extra: var): void { chatView.act(verb, extra, () => panel.load(), null) }
     function copyLink(): void {
         linkSaid = "Asking for it…"
         chatView.act("invite_link", {}, answer => {
             panel.chatView.copy(answer.link ?? "")
             panel.linkSaid = "Copied"
             linkReset.restart()
-        })
+        }, null)
     }
 
     Timer { id: linkReset; interval: Tokens.copiedMs; onTriggered: panel.linkSaid = "Copy it, to share" }

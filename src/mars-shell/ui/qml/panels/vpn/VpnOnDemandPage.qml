@@ -41,7 +41,7 @@ Page {
                             danger: true
                             glyph: Tokens.glyphRemove
                             tip: "Stop trusting it"
-                            onClicked: page.menu.confirm(um, "Stop trusting", `Stop trusting “${trusted.modelData}”?`, () => Core.call("vpn.untrust", { ssid: trusted.modelData }, page.panel.reply("untrust")))
+                            onClicked: page.menu.confirm(um, "Stop trusting", `Stop trusting “${trusted.modelData}”?`, () => Core.call("vpn.untrust", { ssid: trusted.modelData }, page.panel.reply("untrust", null)))
                         }
                     }
                 }
@@ -52,7 +52,7 @@ Page {
                 title: `Trust “${page.panel.s.trust_offer ?? ""}”`
                 titleColor: Theme.accent
                 clickable: true
-                onClicked: Core.call("vpn.trust", { ssid: page.panel.s.trust_offer }, page.panel.reply("trust"))
+                onClicked: Core.call("vpn.trust", { ssid: page.panel.s.trust_offer }, page.panel.reply("trust", null))
             }
             SettingsRow {
                 visible: !(page.panel.s.trusted && page.panel.s.trusted.length) && !page.panel.s.trust_offer

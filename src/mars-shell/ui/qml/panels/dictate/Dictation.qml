@@ -56,7 +56,7 @@ AppWindow {
     }
     function setSetting(key: string, value: var, then: var): void { cmd("dictate.setting", { key: key, value: value }, then) }
     function clearHistory(item: Item): void {
-        confirmMenu.confirm(item, "Clear All", "Clear all dictation history?", () => cmd("dictate.history_clear", {}))
+        confirmMenu.confirm(item, "Clear All", "Clear all dictation history?", () => cmd("dictate.history_clear", {}, null))
     }
     Menu { id: confirmMenu }
     Timer { id: copiedTimer; interval: Tokens.copiedMs; onTriggered: win.copied = "" }
@@ -90,7 +90,7 @@ AppWindow {
             PillRow {
                 choices: choiceRow.options.map(option => ({ key: option[0], name: option[1] }))
                 chosen: win.settings[choiceRow.key] ?? null
-                onPicked: key => win.setSetting(choiceRow.key, key)
+                onPicked: key => win.setSetting(choiceRow.key, key, null)
             }
         }
     }
@@ -120,7 +120,7 @@ AppWindow {
                     visible: win.settings.history === false
                     text: "History is off: nothing new is kept."
                     action: "Turn On"
-                    onActed: win.setSetting("history", true)
+                    onActed: win.setSetting("history", true, null)
                 }
             }
             delegate: Column {
@@ -141,11 +141,11 @@ AppWindow {
                     tip: "Click to copy"
                     clickable: true
                     onClicked: {
-                        win.cmd("dictate.copy", { text: entry.modelData.text })
+                        win.cmd("dictate.copy", { text: entry.modelData.text }, null)
                         win.copied = entry.modelData.id
                         copiedTimer.restart()
                     }
-                    onRemoved: win.cmd("dictate.forget", { t: entry.modelData.t })
+                    onRemoved: win.cmd("dictate.forget", { t: entry.modelData.t }, null)
                 }
             }
             footer: Column {
@@ -172,7 +172,7 @@ AppWindow {
             windowWidth: win.width
             windowHeight: win.height
             Header { first: true; text: "Add a Word" }
-            PairAdder { first: "Heard as (Judie)"; second: "Written as (Judy)"; onAdded: (heard, meant) => win.cmd("dictate.word_add", { heard: heard, meant: meant }) }
+            PairAdder { first: "Heard as (Judie)"; second: "Written as (Judy)"; onAdded: (heard, meant) => win.cmd("dictate.word_add", { heard: heard, meant: meant }, null) }
             Footer { text: "Names and words it gets wrong for you. Fix one right after a dictation and it's learned; or select your fix and press Ctrl+Alt+Copilot." }
             Header { text: "Your Words" }
             Group {
@@ -184,7 +184,7 @@ AppWindow {
                         required property var modelData
                         title: modelData.meant
                         sub: `heard as “${modelData.id}”`
-                        onRemoved: win.cmd("dictate.word_remove", { heard: modelData.id })
+                        onRemoved: win.cmd("dictate.word_remove", { heard: modelData.id }, null)
                     }
                 }
             }
@@ -197,7 +197,7 @@ AppWindow {
             windowWidth: win.width
             windowHeight: win.height
             Header { first: true; text: "Add a Snippet" }
-            PairAdder { first: "Say (my email)"; second: "Puts in (\\n for a new line)"; onAdded: (phrase, text) => win.cmd("dictate.snippet_add", { phrase: phrase, text: text }) }
+            PairAdder { first: "Say (my email)"; second: "Puts in (\\n for a new line)"; onAdded: (phrase, text) => win.cmd("dictate.snippet_add", { phrase: phrase, text: text }, null) }
             Footer { text: "Say the phrase on its own, as a whole sentence, and the text goes in instead. In a longer sentence it's just words." }
             Header { text: "Your Snippets" }
             Group {
@@ -209,7 +209,7 @@ AppWindow {
                         required property var modelData
                         title: `“${modelData.id}”`
                         sub: String(modelData.text).replace(/\n/g, " ↵ ")
-                        onRemoved: win.cmd("dictate.snippet_remove", { phrase: modelData.id })
+                        onRemoved: win.cmd("dictate.snippet_remove", { phrase: modelData.id }, null)
                     }
                 }
             }

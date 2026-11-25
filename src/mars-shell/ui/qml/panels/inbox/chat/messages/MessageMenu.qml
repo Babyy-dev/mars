@@ -79,43 +79,43 @@ Item {
         if (about.me && text && now < (about.edit_until ?? 0))
             acts.push(["Edit", () => chatView.edit(about)])
         if (known) {
-            acts.push([about.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !about.starred })])
+            acts.push([about.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !about.starred }, null, null)])
             acts.push(chatView.pins.some(pin => pin.id === id)
-                      ? ["Unpin", () => chatView.act("pin_message", { message: id, length: "" })]
+                      ? ["Unpin", () => chatView.act("pin_message", { message: id, length: "" }, null, null)]
                       : ["Pin…", ["Pin for", pinLengths(id)]])
             if (about.me)
-                acts.push(["Info", () => chatView.act("message_info", { message: id }, answer => showInfo(about, answer.sections ?? []))])
+                acts.push(["Info", () => chatView.act("message_info", { message: id }, answer => showInfo(about, answer.sections ?? []), null)])
         }
-        const whom = [["Delete for me", () => chatView.act("delete", { message: id, everyone: false }), "danger"]]
+        const whom = [["Delete for me", () => chatView.act("delete", { message: id, everyone: false }, null, null), "danger"]]
         if (known && about.me && now < (about.delete_until ?? 0))
-            whom.unshift(["Delete for everyone", () => chatView.act("delete", { message: id, everyone: true }), "danger"])
+            whom.unshift(["Delete for everyone", () => chatView.act("delete", { message: id, everyone: true }, null, null), "danger"])
         const groups = [answer, acts, [["Delete…", ["Delete this message?", whom], "danger"]]].filter(group => group.length)
         return groups.reduce((all, group) => all.length ? all.concat([null], group) : group, [])
     }
     function mailChoices(about: var, copy: var): var {
         const id = about.id ?? ""
         const mail = about.mail ?? ({})
-        const acts = [[mail.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !mail.starred })]]
+        const acts = [[mail.starred ? "Unstar" : "Star", () => chatView.act("star", { message: id, starred: !mail.starred }, null, null)]]
         if (mail.original)
             acts.push(["Open original", () => chatView.openOriginal(about)])
         if (about.text)
             acts.push(copy)
         if (labels.offered)
             acts.push(labels.entry(chatView.chatId, chatView.chatState.labels ?? []))
-        const trash = [["Move to Trash", () => chatView.act("delete", { message: id, everyone: false }), "danger"]]
+        const trash = [["Move to Trash", () => chatView.act("delete", { message: id, everyone: false }, null, null), "danger"]]
         return [["Reply", () => chatView.reply(about)], ["Reply all", () => chatView.replyAll(about)], null]
             .concat(acts, [null, ["Move to Trash…", ["Move this mail to the Trash?", trash], "danger"]])
     }
     function scheduledChoices(about: var, copy: var): var {
         const id = about.id ?? ""
-        const gone = [["Delete", () => chatView.act("delete", { message: id, everyone: true }), "danger"]]
-        return [["Send now", () => chatView.act("reschedule", { id: id, at: 0 })],
-                ["Edit time…", () => later.ask(anchorRow ?? chatView, "Send at", "Reschedule", at => chatView.act("reschedule", { id: id, at: at }))],
+        const gone = [["Delete", () => chatView.act("delete", { message: id, everyone: true }, null, null), "danger"]]
+        return [["Send now", () => chatView.act("reschedule", { id: id, at: 0 }, null, null)],
+                ["Edit time…", () => later.ask(anchorRow ?? chatView, "Send at", "Reschedule", at => chatView.act("reschedule", { id: id, at: at }, null, null))],
                 copy, null, ["Delete…", ["Delete this scheduled message?", gone], "danger"]]
     }
     function pinLengths(id: string): var {
         return [[Format.duration(86400), "day"], [Format.duration(7 * 86400), "week"], [Format.duration(30 * 86400), "month"]]
-            .map(([name, length]) => [name, () => chatView.act("pin_message", { message: id, length: length })])
+            .map(([name, length]) => [name, () => chatView.act("pin_message", { message: id, length: length }, null, null)])
     }
 
     Menu { id: menu }

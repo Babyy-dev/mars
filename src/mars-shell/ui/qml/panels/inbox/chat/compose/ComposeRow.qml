@@ -17,7 +17,7 @@ Row {
         composer.chatView.act("choose_file", {}, answer => {
             if (answer.path)
                 row.composer.attach(answer.path)
-        })
+        }, null)
     }
 
     Menu { id: attachMenu }

@@ -50,7 +50,7 @@ InsetCard {
                     visible: (person.modelData.chat ?? "") !== ""
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Message"
-                    onClicked: card.chatView.openChat(person.modelData.chat, person.modelData.name)
+                    onClicked: card.chatView.openChat(person.modelData.chat)
                 }
             }
         }

@@ -35,8 +35,8 @@ FocusScope {
         entrance.enter()
     }
     function leave(): void {
-        ground.leave()
-        entrance.leave()
+        ground.leave(null)
+        entrance.leave(null)
     }
     function tappedInRoom(at: point): void {
         const onMedia = at.x >= media.x && at.x <= media.x + media.width && at.y >= media.y && at.y <= media.y + media.height

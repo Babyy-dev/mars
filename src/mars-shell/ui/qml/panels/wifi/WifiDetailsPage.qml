@@ -69,7 +69,7 @@ Page {
                 titleColor: Theme.accent
                 clickable: true
                 onClicked: {
-                    Core.call("wifi.disconnect", {}, page.panel.reply("disconnect"))
+                    Core.call("wifi.disconnect", {}, page.panel.reply("disconnect", null))
                     page.panel.go("main")
                 }
             }
@@ -82,7 +82,7 @@ Page {
                 clickable: true
                 onClicked: page.menu.confirm(forget, "Forget", "Forget this network?", () => {
                     if (page.panel.detailKnown)
-                        Core.call("wifi.forget", { known: page.panel.detailKnown.id }, page.panel.reply("forget"))
+                        Core.call("wifi.forget", { known: page.panel.detailKnown.id }, page.panel.reply("forget", null))
                     page.panel.back()
                 })
             }

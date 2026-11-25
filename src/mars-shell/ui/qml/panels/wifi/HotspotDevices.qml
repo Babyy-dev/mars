@@ -28,7 +28,7 @@ Column {
                         kind: "plain"
                         text: "Block"
                         onClicked: devices.hotspot.menu.confirm(blockButton, "Block", `Block “${client.title}”?`,
-                                                () => Core.call("hotspot.block", { mac: client.modelData.mac }, devices.hotspot.reply("block")))
+                                                () => Core.call("hotspot.block", { mac: client.modelData.mac }, devices.hotspot.reply("block", null)))
                     }
                 }
             }
@@ -47,7 +47,7 @@ Column {
                 required property var modelData
                 title: String(modelData).toUpperCase()
                 trail: Component {
-                    Button { kind: "plain"; text: "Unblock"; onClicked: Core.call("hotspot.unblock", { mac: blockedRow.modelData }, devices.hotspot.reply("unblock")) }
+                    Button { kind: "plain"; text: "Unblock"; onClicked: Core.call("hotspot.unblock", { mac: blockedRow.modelData }, devices.hotspot.reply("unblock", null)) }
                 }
             }
         }

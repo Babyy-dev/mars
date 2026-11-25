@@ -200,18 +200,18 @@ FocusScope {
         const mentioned = picked
         clear()
         if (text !== "" && text !== (message.text ?? "").trim())
-            chatView.act("edit", { message: message.id, text: text, mentions: mentioned })
+            chatView.act("edit", { message: message.id, text: text, mentions: mentioned }, null, null)
     }
     function startRecording(): void {
         recording = true
         recordedSeconds = 0
-        chatView.act("record", placed({}))
+        chatView.act("record", placed({}), null, null)
     }
     function endRecording(send: bool): void {
         recording = false
         if (send)
             chatView.followEnd()
-        chatView.act("stop_recording", { send: send })
+        chatView.act("stop_recording", { send: send }, null, null)
     }
 
     onTypedChanged: if (typed !== "") said = ""
@@ -293,7 +293,7 @@ FocusScope {
             width: column.width
             onSent: (question, options, selectable) => {
                 composing.focusField()
-                composing.chatView.act("send_poll", { question: question, options: options, selectable: selectable })
+                composing.chatView.act("send_poll", { question: question, options: options, selectable: selectable }, null, null)
             }
             onClosed: composing.focusField()
         }

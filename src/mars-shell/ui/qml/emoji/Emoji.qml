@@ -142,7 +142,7 @@ Popover {
                 lineRows.push(i)
         const k = lineRows.indexOf(c.row)
         const target = rows[lineRows[Math.max(0, Math.min(lineRows.length - 1, k + lines))]]
-        select(target.start + Math.min(c.col, target.cells.length - 1))
+        select(target.start + Math.min(c.col, target.cells.length - 1), true)
     }
 
     function reply(what: string): var { return Core.logged(`emoji: ${what}`) }

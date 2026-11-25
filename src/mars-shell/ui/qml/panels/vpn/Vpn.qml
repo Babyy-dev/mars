@@ -53,7 +53,7 @@ Popover {
     }
     function pick(key: string): void {
         go("main")
-        act(key, "vpn.pick", { place: key })
+        act(key, "vpn.pick", { place: key }, null)
     }
     function killswitch(on: bool, then: var): void {
         if (ksBusy || on === !!s.killswitch) {
@@ -75,7 +75,7 @@ Popover {
         Core.call(verb, args, reply(verb, () => vpn.open(["servers"])))
     }
     function go(page: string): void {
-        pages.go(page)
+        pages.go(page, null)
     }
 
     onOpening: words => {

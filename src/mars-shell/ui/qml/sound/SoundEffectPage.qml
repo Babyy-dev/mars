@@ -94,19 +94,19 @@ Page {
     }
     function bandMenu(item: Item, index: int): void {
         const shapes = Object.keys(names.shapes).map(shape => [names.shapes[shape], () => page.panel.setEffect(`${page.at}/bands/${index}/shape`, shape)])
-        shapes.push(["Remove Band", () => page.panel.editEffects("audio.effects.remove", { path: `${page.at}/bands/${index}` }), "danger"])
+        shapes.push(["Remove Band", () => page.panel.editEffects("audio.effects.remove", { path: `${page.at}/bands/${index}` }, null), "danger"])
         menu.under(item, shapes, `Band ${index + 1}`)
     }
     function move(by: int): void {
         const from = panel.stageIndex
-        panel.editEffects("audio.effects.move", { from: from, to: from + by })
+        panel.editEffects("audio.effects.move", { from: from, to: from + by }, null)
         panel.stageIndex = from + by
     }
     function removeStage(item: Item): void {
         const index = panel.stageIndex
         menu.confirm(item, "Remove", `Remove ${title}?`, () => {
             page.panel.back()
-            page.panel.editEffects("audio.effects.remove", { path: `/${index}` })
+            page.panel.editEffects("audio.effects.remove", { path: `/${index}` }, null)
         })
     }
 
@@ -170,7 +170,7 @@ Page {
             onMoved: (index, freq, dbChange) => page.moveBand(index, freq, dbChange)
             following: page.draft !== null
             addable: page.kind === "equalizer"
-            onAdded: (freq, db) => page.panel.editEffects("audio.effects.insert", { path: `${page.at}/bands/-`, value: { shape: "bell", freq: page.names.rounded("Hz", freq), gain: page.names.rounded("dB", db), q: page.newBand.q } })
+            onAdded: (freq, db) => page.panel.editEffects("audio.effects.insert", { path: `${page.at}/bands/-`, value: { shape: "bell", freq: page.names.rounded("Hz", freq), gain: page.names.rounded("dB", db), q: page.newBand.q } }, null)
         }
 
         TransferCurve {
@@ -221,7 +221,7 @@ Page {
                 title: "Add Band"
                 titleColor: Theme.accent
                 clickable: true
-                onClicked: page.panel.editEffects("audio.effects.insert", { path: `${page.at}/bands/-`, value: page.newBand })
+                onClicked: page.panel.editEffects("audio.effects.insert", { path: `${page.at}/bands/-`, value: page.newBand }, null)
             }
         }
 
@@ -271,7 +271,7 @@ Page {
                 objectName: "sound.effect.reset"
                 title: "Reset"
                 clickable: true
-                onClicked: page.panel.editEffects("audio.effects.set", { path: page.at, value: { kind: page.kind, on: !!page.stage && page.stage.on } })
+                onClicked: page.panel.editEffects("audio.effects.set", { path: page.at, value: { kind: page.kind, on: !!page.stage && page.stage.on } }, null)
             }
             SettingsRow {
                 id: removeRow

@@ -17,6 +17,7 @@ step "rust format" bash -c 'cd core && cargo fmt --check -q'
 step "rust lints" bash -c 'cd core && cargo clippy --profile quick --locked --workspace --all-targets -q -- -D warnings'
 step "rust tests" bash -c 'cd core && cargo test --profile quick --locked --no-fail-fast -q'
 step "qml lint" bash -c 'out="${MARS_UI_BUILD_DIR:-$HOME/.cache/mars/ui-build}" && cmake -S ui -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build "$out" --target all_qmllint'
+step "qml calls pass every argument" bash -c 'out="${MARS_UI_BUILD_DIR:-$HOME/.cache/mars/ui-build}" && cd ui && ! /usr/lib/qt6/bin/qmllint @"$out/.rcc/qmllint/mars-ui.rsp" --compiler warning 2>&1 | grep "arguments, but"'
 if command -v clang-format >/dev/null; then
   step "c++ format" bash -c 'clang-format --dry-run -Werror ui/src/*/*.cpp ui/src/*/*.h ui/src/*.cpp'
 else

@@ -38,7 +38,7 @@ QtObject {
         const panel = keys.panel
         const empty = panel.searchEmpty
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
-            panel.select(panel.sel + (event.key === Qt.Key_Right ? 1 : -1))
+            panel.select(panel.sel + (event.key === Qt.Key_Right ? 1 : -1), true)
         else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
             panel.moveVertical(event.key === Qt.Key_Down ? 1 : -1)
         else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)

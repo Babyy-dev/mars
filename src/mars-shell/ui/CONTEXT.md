@@ -19,6 +19,16 @@
   Spring ids in `design/parts/voice/VoicePill.qml` and the properties that take their values are named
   apart for that reason (`workingAmount`, `armedAmount`, `auraAmount`, `checkAmount`).
 
+## Every call passes every argument
+
+Qt 6.12.1 (QTBUG-152699) does not run an AOT-compiled typed function at all when a call leaves
+out an argument: no error, the call just returns undefined. 6.12.0 ran it with the argument
+undefined. So no QML function has optional parameters: a caller with nothing to pass passes
+`null` (no callback, or "work it out", as `Pages.go`'s direction), and the function tests
+`=== null`. `tools/check` runs qmllint's compiler pass and fails on "Function expects N
+arguments, but M were provided"; it can't see calls through `var` or `Loader.item`, so those
+need the same care by hand.
+
 ## Where QML stays loosely typed
 
 - `PanelSlot.object` and a `Pages` entry's `page` are the panel or page a `Component` made, so

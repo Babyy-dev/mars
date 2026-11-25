@@ -19,7 +19,7 @@ Popover {
         openChat = opens ? { service: chat.service, chat: opens.chat || chat.chat, name: chat.name ?? "" } : chat
         askedChat = null
         if (slide)
-            pages.go("thread")
+            pages.go("thread", null)
         else
             pages.jump("thread")
         thread.focusField()
@@ -50,7 +50,7 @@ Popover {
             thread.openRepliesIn(asked.chat, asked.replies)
     }
     function back(): void {
-        pages.go("main")
+        pages.go("main", null)
         openChat = null
         thread.focus = false
     }

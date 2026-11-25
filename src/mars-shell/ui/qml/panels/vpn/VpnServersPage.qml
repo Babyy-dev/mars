@@ -69,7 +69,7 @@ Page {
                     clickable: true
                     onClicked: {
                         page.panel.close()
-                        Launch.call("spawn.cmd", { argv: ["xdg-open", modelData[1]], app: true }, page.panel.reply("open"))
+                        Launch.call("spawn.cmd", { argv: ["xdg-open", modelData[1]], app: true }, page.panel.reply("open", null))
                     }
                     extra: Component { RowMark { outward: true; text: Tokens.glyphOutward } }
                 }

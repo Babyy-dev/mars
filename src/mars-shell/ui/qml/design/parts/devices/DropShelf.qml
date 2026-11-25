@@ -94,7 +94,7 @@ Item {
         phase = "leaving"
         if (opened < 0.5)
             presence.setHome(0, 0)
-        presence.leave()
+        presence.leave(null)
     }
 
     onPointerChanged: follow()

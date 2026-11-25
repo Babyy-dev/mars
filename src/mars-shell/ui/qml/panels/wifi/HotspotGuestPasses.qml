@@ -45,7 +45,7 @@ Column {
                         kind: "plain"
                         text: "Remove"
                         onClicked: guests.hotspot.menu.confirm(removeButton, "Remove", "Remove this guest pass?" + (passRow2.modelData.used ? " Its device is sent off." : ""),
-                                                () => Core.call("hotspot.pass_remove", { id: passRow2.modelData.id }, guests.hotspot.reply("pass_remove")))
+                                                () => Core.call("hotspot.pass_remove", { id: passRow2.modelData.id }, guests.hotspot.reply("pass_remove", null)))
                     }
                 }
             }

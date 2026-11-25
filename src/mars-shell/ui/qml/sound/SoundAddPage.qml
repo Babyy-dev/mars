@@ -13,7 +13,7 @@ Page {
     function add(kind: string): void {
         const rack = panel.rack
         const limiterLast = rack.length > 0 && rack[rack.length - 1].kind === "limiter" && kind !== "limiter"
-        panel.editEffects("audio.effects.insert", { path: limiterLast ? `/${rack.length - 1}` : "/-", value: { kind: kind } })
+        panel.editEffects("audio.effects.insert", { path: limiterLast ? `/${rack.length - 1}` : "/-", value: { kind: kind } }, null)
         panel.back()
     }
 

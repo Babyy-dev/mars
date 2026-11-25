@@ -44,7 +44,7 @@ Item {
             replies.focusField()
     }
     function follow(on: bool): void {
-        chatView.act("follow", { chat: chat, parent: parentId, on: on })
+        chatView.act("follow", { chat: chat, parent: parentId, on: on }, null, null)
     }
 
     onNeededChanged: {

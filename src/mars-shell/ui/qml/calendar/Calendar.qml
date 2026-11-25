@@ -57,7 +57,7 @@ Popover {
         selected = s
         const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7))
         if (y !== year || m !== month)
-            showMonth(y, m, dir === undefined ? (y * 12 + m > year * 12 + month ? 1 : -1) : dir)
+            showMonth(y, m, dir === null ? (y * 12 + m > year * 12 + month ? 1 : -1) : dir)
     }
     function stepMonth(n: int): void {
         const k = year * 12 + month - 1 + n
@@ -110,7 +110,7 @@ Popover {
                 return
             }
             listPage.adder.text = ""
-            pages.go("main")
+            pages.go("main", null)
         })
     }
     function clipboardLink(): string {
@@ -120,7 +120,7 @@ Popover {
     }
     function openCalendars(prefill: string): void {
         addError = ""
-        pages.go("calendars")
+        pages.go("calendars", null)
         listPage.adder.focusField()
         if (prefill !== "")
             listPage.adder.text = prefill
@@ -152,11 +152,11 @@ Popover {
         }
         const step = { [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -7, [Qt.Key_Down]: 7 }[event.key]
         if (step !== undefined)
-            select(addDays(selected, step))
+            select(addDays(selected, step), null)
         else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)
             stepMonth(event.key === Qt.Key_PageUp ? -1 : 1)
         else if (event.key === Qt.Key_Home)
-            select(today)
+            select(today, null)
         else
             return
         event.accepted = true
@@ -191,7 +191,7 @@ Popover {
             id: pages
             width: card.contentWidth
             backLabel: "Calendar"
-            onBack: go("main")
+            onBack: go("main", null)
 
             MonthPage { id: monthPage; calendar: cal }
             CalendarListPage { id: listPage; calendar: cal }

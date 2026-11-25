@@ -57,15 +57,15 @@ Popover {
                 box.focusAnswer()
             const r = row ? row.mapToItem(list.flick.contentItem, 0, 0, row.width, row.height) : null
             if (r)
-                list.intoView(r.y, r.y + r.height)
+                list.intoView(r.y, r.y + r.height, false)
         }
     }
     function openDetails(d: var): void {
         detail = d.id
-        pages.go("details")
+        pages.go("details", null)
     }
     function back(): void {
-        pages.go("main")
+        pages.go("main", null)
         detail = ""
     }
 

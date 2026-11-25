@@ -45,7 +45,7 @@ Page {
     }
     function wps(): void {
         if (wpsOn) {
-            Core.call("wifi.wps", { on: false }, page.panel.reply("wps"))
+            Core.call("wifi.wps", { on: false }, page.panel.reply("wps", null))
             return
         }
         wpsOn = true

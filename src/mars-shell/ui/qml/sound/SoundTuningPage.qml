@@ -41,7 +41,7 @@ Page {
 
     Reorder {
         id: stageOrder
-        onMoved: (from, to) => page.panel.editEffects("audio.effects.move", { from: from, to: to })
+        onMoved: (from, to) => page.panel.editEffects("audio.effects.move", { from: from, to: to }, null)
     }
     Connections {
         target: page.panel
