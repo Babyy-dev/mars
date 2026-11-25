@@ -252,6 +252,16 @@ for f in $(old_camera_build); do
   rm "$f"
 done
 rmdir /usr/libexec/libcamera /usr/local/share/camera-relay 2>/dev/null || true
+# what this setup replaced (anyrun: mars-shell's launcher), removed before the installs: a
+# replaced package can provide its replacement's name (ghostty-git: "ghostty"), which hides
+# that one from missing until it's gone. -n drops its config backups too; no -s: its
+# dependencies stay (anyrun's gtk4-layer-shell is mars-shell's as well)
+if [ -n "${gone// }" ]; then
+  # shellcheck disable=SC2086
+  pacman -Rn --noconfirm $gone || pkg_failed=1
+  # shellcheck disable=SC2086
+  missing=$(pacman -T $packages | tr '\n' ' ')
+fi
 # setup.sh is a refresh, not an update (that's mars-update): it installs what's missing
 # against the package lists as they are, and leaves everything else at its version. Only
 # when that can't work does it sync and upgrade, the one way Arch supports (-Sy alone is a
@@ -292,13 +302,6 @@ fi
 # for this install only, since installing a package we listed is the point.
 if [ ${#aur_built[@]} -gt 0 ]; then
   pacman -U --needed --noconfirm --ask=4 "${aur_built[@]}" || pkg_failed=1
-fi
-
-# what this setup replaced (anyrun: mars-shell's launcher). -n drops its config backups
-# too; no -s: its dependencies stay (anyrun's gtk4-layer-shell is mars-shell's as well)
-if [ -n "${gone// }" ]; then
-  # shellcheck disable=SC2086
-  pacman -Rn --noconfirm $gone || pkg_failed=1
 fi
 
 # VS Code's stylesheet loader (mars-vscode.hook reapplies it after every update)

@@ -1,6 +1,5 @@
 # Arch packages these dotfiles need. setup.sh installs any that are missing
 # (one password prompt), so a new dependency only has to be added here.
-# Not listed: ghostty, whose build differs per machine (-git).
 # "aur: <pkg>" lines are AUR packages: setup.sh builds them (makepkg, as you) and
 # root/apply.sh installs the result in the same password prompt.
 
@@ -44,6 +43,8 @@ stow python jq
 # completion menus, zoxide behind cd, eza behind ls, bat behind cat, keychain for the ssh
 # key, tmux for the plugin of that name
 zsh fzf zoxide eza bat keychain tmux
+# the terminal (ghostty/; the repo's prebuilt one, so updates never compile it)
+ghostty
 # game mode (mars-game, Settings > Game mode): mangohud is the frame rate overlay, GE-Proton
 # (Steam's default Proton once "Use for every game" is on) scales a game up with FSR
 mangohud
@@ -126,6 +127,9 @@ gtk-update-icon-cache
 # gamescope: GE-Proton's FSR upscales games instead (a game in a nested gamescope never goes
 # straight to the display).
 gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-displays nwg-look gamescope
+# ghostty-git: built from source on every update (Zig, plus ~240 Haskell packages for
+# pandoc), where the repo's ghostty is a download. It provides "ghostty", so it goes first.
+gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git
 # editor (its look: root/etc/mars/vscode-patch + mars-theme)
 aur: visual-studio-code-bin
 # browser (its look, shared settings, mods and extensions: root/opt/zen-browser-bin + mars/.local/share/mars/zen)
