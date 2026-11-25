@@ -15,6 +15,10 @@ kernel_package=$(pacman -Qqo "/usr/lib/modules/$(uname -r)/vmlinuz" 2>/dev/null)
   packages+=" $kernel_package-headers"
 # shellcheck disable=SC2086  # word-splitting the package list is the point
 missing=$(pacman -T $packages | tr '\n' ' ')
+# listed packages pacman holds as another package's dependency (that package installed them
+# first): removing it with -Rns would take them along, so they're marked explicitly installed
+# shellcheck disable=SC2086
+as_deps=$(comm -12 <(printf '%s\n' $packages | sed 's/[<>=].*//' | sort -u) <(pacman -Qqd | sort) | tr '\n' ' ')
 # packages.txt "gone:" lines: replaced, so removed where they're still installed ("name?":
 # only while it's an orphaned dependency)
 gone=""
@@ -152,6 +156,7 @@ old_camera_build() {
 if [ "$mode" = check ]; then
   pending=()
   [ -n "${missing// }" ] && pending+=("install: $missing")
+  [ -n "${as_deps// }" ] && pending+=("keep when other apps are removed: $as_deps")
   [ -n "${gone// }" ] && pending+=("remove: $gone")
   [ ${#aur_built[@]} -gt 0 ] && pending+=("install (AUR): ${aur_built[*]##*/}")
   for f in root/etc/udev/rules.d/*.rules root/etc/udev/hwdb.d/*.hwdb root/etc/keyd/*.conf \
@@ -276,6 +281,10 @@ if [ -n "${missing// }" ]; then
     pacman -Su --needed --noconfirm "${known[@]}" || pkg_failed=1
   fi
   [ ${#unknown[@]} -gt 0 ] && { echo "not in the repos: ${unknown[*]}" >&2; pkg_failed=1; }
+fi
+if [ -n "${as_deps// }" ]; then
+  # shellcheck disable=SC2086
+  pacman -D --asexplicit $as_deps >/dev/null || pkg_failed=1
 fi
 # AUR packages setup.sh built; -U pulls their dependencies from the repos. --noconfirm
 # answers no to "X and Y are in conflict. Remove Y?" and the install fails (a listed package
