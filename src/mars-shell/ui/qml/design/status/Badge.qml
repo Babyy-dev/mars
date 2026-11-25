@@ -33,13 +33,18 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
 
     TurningGlyph {
-        anchors.centerIn: parent
+        id: mark
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: Math.round((badge.height - height) / 2)
+        height: lineBox.ascent + lineBox.descent
+        verticalAlignment: Text.AlignTop
         visible: badge.label === "" && !badge.busy
         turning: badge.turning
         text: badge.glyph
         font.pixelSize: badge.small ? 11 : badge.large ? Tokens.display : 15
         color: badge.tint !== "" ? Theme.role(badge.tint) : badge.large ? Theme.fg : badge.tone !== "" ? Theme.bg : Theme.alpha(Theme.fg, 0.85)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
+        FontMetrics { id: lineBox; font: mark.font }
     }
     Spinner {
         anchors.centerIn: parent

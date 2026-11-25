@@ -341,6 +341,10 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   as two clipped pieces (left of the cut, and above it to the right), which keeps it as crisp
   as a plain glyph and costs no layer. The cut is rectangular around the front glyph's ink
   (an MDI glyph's 14 x 22 of its 24 grid for a phone).
+- `Badge` places its glyph by the font's own line box (ascent + descent), not `centerIn`: Qt
+  reports a Text's height rounded up (14.28 → 15 at 11 px), and centring that in an 18 px badge
+  lands on a half pixel that snaps up, so the glyph sat about 1 px high (1.5 px at scale 1.6).
+  MDI glyphs are centred on that line box, and the glyph turns about its centre while `turning`.
 - `DropCover` turns any area into a drop target while `live`: an accent tint and edge, a pill
   naming the target, and "Drop to send to NAME" while the drag is over it.
   A bar icon that takes drags through a shelf sets `BarModule.dropReady` for the same tint and
