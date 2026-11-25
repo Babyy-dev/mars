@@ -4,11 +4,14 @@ use std::process::Stdio;
 use std::time::{Duration, SystemTime};
 
 use tokio::process::Command;
+use tokio::sync::Semaphore;
 
 use crate::util::xdg;
 
 const WIDEST_PX: u32 = 640;
 const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
+
+static ONE_AT_A_TIME: Semaphore = Semaphore::const_new(1);
 
 fn stills_dir() -> PathBuf {
     xdg::user_cache().join("mars").join("inbox-video-stills")
@@ -41,13 +44,14 @@ pub(super) async fn first_frame(video: &str) -> Option<String> {
     let video = Path::new(video);
     let dir = stills_dir();
     let still = dir.join(still_name(video).await?);
+    let _one_at_a_time = ONE_AT_A_TIME.acquire().await.ok()?;
     if tokio::fs::try_exists(&still).await.unwrap_or(false) {
         return Some(still.to_string_lossy().into_owned());
     }
     tokio::fs::create_dir_all(&dir).await.ok()?;
     forget_old_stills(&dir).await;
     let made = Command::new("ffmpeg")
-        .args(["-nostdin", "-v", "error", "-i"])
+        .args(["-nostdin", "-v", "error", "-threads", "1", "-i"])
         .arg(video)
         .args(["-frames:v", "1", "-vf"])
         .arg(format!("scale='min({WIDEST_PX},iw)':-2"))

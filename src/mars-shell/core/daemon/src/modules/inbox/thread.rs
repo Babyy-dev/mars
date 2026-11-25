@@ -69,6 +69,7 @@ struct Bubble {
     album_members: Option<Vec<String>>,
     made: u64,
     shown_first_as: Option<String>,
+    own_files: Msg,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -237,18 +238,6 @@ fn expecting_file(mine: &mut Msg, path: &str) {
     }
 }
 
-fn keep_known_media(old: &Msg, new: &mut Msg) {
-    if kind(old) != kind(new) {
-        return;
-    }
-    for field in ["media", "poster"] {
-        let known = text(old, field);
-        if !known.is_empty() && !py::truthy_opt(new.get(field)) {
-            new.insert(field.into(), known.into());
-        }
-    }
-}
-
 fn groups(m: &Msg) -> bool {
     matches!(kind(m), "image" | "video")
         && !py::truthy_opt(m.get("gif"))
@@ -390,6 +379,7 @@ impl Thread {
             album_members: None,
             made: 0,
             shown_first_as: None,
+            own_files: Msg::new(),
         });
     }
 
@@ -682,6 +672,7 @@ impl Thread {
                 album_members: None,
                 made: self.mades,
                 shown_first_as: None,
+                own_files: Msg::new(),
             },
         );
         match album_head {
@@ -850,8 +841,13 @@ impl Thread {
     }
 
     fn redo(&mut self, id: &str, mut m: Msg) {
+        let b = self.bubbles.get_mut(id).expect("redone bubbles exist");
+        if kind(&b.msg) == kind(&m) {
+            m.extend(b.own_files.clone());
+        } else {
+            b.own_files.clear();
+        }
         let old = &self.bubbles[id];
-        keep_known_media(&old.msg, &mut m);
         if old.msg == m {
             return;
         }
@@ -999,7 +995,15 @@ impl Thread {
             }
             Outgoing::Text { .. } => {}
         }
+        let own_files: Msg = mine
+            .get("media")
+            .map(|path| ("media".to_string(), path.clone()))
+            .into_iter()
+            .collect();
         self.add(mine);
+        if let Some(b) = self.bubbles.get_mut(&id) {
+            b.own_files = own_files;
+        }
         self.expected.push(Expected {
             id: id.clone(),
             sent_id: None,
@@ -1058,8 +1062,9 @@ impl Thread {
         else {
             return false;
         };
-        let mut m = self.bubbles[&id].msg.clone();
-        m.insert("poster".into(), still.into());
+        let b = self.bubbles.get_mut(&id).expect("found above");
+        b.own_files.insert("poster".into(), still.into());
+        let m = b.msg.clone();
         self.redo(&id, m);
         true
     }
@@ -1807,5 +1812,29 @@ mod expecting_a_file {
         let sending = sent_picture(&mut t, "/tmp/clip.mp4");
         assert!(t.first_frame_made(&sending, "/cache/still.jpg"));
         assert_eq!(row(&t, &sending)["poster"], "/cache/still.jpg");
+        t.sent_as(&sending, "m9");
+        let copy = json!({"id": "m9", "sender": "a@x", "name": "A", "me": true,
+                          "ts": 1_794_729_001, "kind": "video", "text": "",
+                          "media": "/tmp/clip.mp4", "poster": "/wa/m9.poster.jpg"})
+        .as_object()
+        .unwrap()
+        .clone();
+        t.message(copy, Instant::now());
+        assert_eq!(row(&t, "m9")["poster"], "/cache/still.jpg");
+    }
+
+    #[test]
+    fn a_replaced_picture_is_fetched_again() {
+        let mut t = opened();
+        let picture = |media: &str| {
+            json!({"id": "p1", "sender": "b@x", "name": "B", "me": false,
+                   "ts": 1_794_729_001, "kind": "image", "text": "", "media": media})
+            .as_object()
+            .unwrap()
+            .clone()
+        };
+        t.message(picture("/media/old.jpg"), Instant::now());
+        t.message(picture(""), Instant::now());
+        assert_eq!(row(&t, "p1")["media"], "");
     }
 }

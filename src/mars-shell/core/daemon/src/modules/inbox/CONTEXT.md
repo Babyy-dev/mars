@@ -53,12 +53,16 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   a `sending-N` whose `kind` is the path's extension (image/video/audio, else document) with the
   local `path` as `media`, its own preview while it uploads. SendFile's answer names it and the
   daemon's Message replaces it by id; failure, `send_again` and drop work as for text. A video's
-  `poster` is its first frame (`video_stills`: ffmpeg, at most 640 px wide, kept a week in
-  `~/.cache/mars/inbox-video-stills`).
+  `poster` is its first frame (`video_stills`: ffmpeg on one thread, one video at a time, at
+  most 640 px wide, kept a week in `~/.cache/mars/inbox-video-stills`). About 0.1 s and 90 MB
+  for a 1080p clip, 150 MB for 4K HEVC, only when a video is sent.
 - The message that replaces a `sending-N` keeps `list_id: sending-N`, so the ui updates that row
-  in place: a new row would play the arrival a second time. Any update of the same kind that
-  names no `media`/`poster` keeps the known one, so a picture isn't fetched again and doesn't
-  fall back to its blurred thumb in between.
+  in place: a new row would play the arrival a second time. The bubble also keeps the files the
+  shell sent with it (`media`, the video's `poster`) over whatever the service's updates name
+  while the thread is open: a picture whose file changes shows its blurred thumb until the new
+  one loads, even when both are the same frame (WhatsApp makes its own poster of a sent video).
+  Only the shell's own sends: Telegram clears `media` when a photo is replaced, and that must
+  fetch the new one.
 - `inbox.reply` (Gmail's Reply) shows at once the same way, as a `sending-N` of kind "mail" that
   keeps `everyone` and `files`, so `send_again` repeats the same reply. The daemon's copy of a
   reply carries the quoted original below the words, so it is matched by id alone: a Message
