@@ -2,7 +2,9 @@
 
 #include <QGuiApplication>
 #include <QJSEngine>
+#include <QPointer>
 #include <QTimer>
+#include <QWindow>
 #include <QtWaylandClient/QWaylandClientExtensionTemplate>
 #include <QtWaylandClient/private/qwaylanddisplay_p.h>
 #include <QtWaylandClient/private/qwaylandintegration_p.h>
@@ -78,6 +80,20 @@ void withActivationToken(const std::function<void(const QString &)> &use)
     request->commit();
 }
 
+}
+
+void activateWindow(QWindow *window)
+{
+    if (!window || !window->handle())
+        return;
+    QPointer<QWindow> guard(window);
+    withActivationToken([guard](const QString &token) {
+        if (!guard || token.isEmpty() || !Activation::get()->isActive())
+            return;
+        auto *platform = static_cast<QtWaylandClient::QWaylandWindow *>(guard->handle());
+        if (::wl_surface *surface = platform ? platform->wlSurface() : nullptr)
+            Activation::get()->activate(token, surface);
+    });
 }
 
 Launch *Launch::create(QQmlEngine *, QJSEngine *)

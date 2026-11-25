@@ -7,6 +7,7 @@
 #include <QSurfaceFormat>
 
 #include "backgroundeffect.h"
+#include "launch.h"
 #include "shell.h"
 #include "spring.h"
 
@@ -138,6 +139,7 @@ void AppSurface::raise()
     if (m_window) {
         m_window->raise();
         m_window->requestActivate();
+        activateWindow(m_window);
     }
 }
 

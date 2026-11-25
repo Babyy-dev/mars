@@ -8,6 +8,9 @@
 
 class QJSEngine;
 class QQmlEngine;
+class QWindow;
+
+void activateWindow(QWindow *window);
 
 class Launch : public QObject
 {

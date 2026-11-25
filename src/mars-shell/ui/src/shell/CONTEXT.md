@@ -89,6 +89,12 @@ Windows, layer surfaces, frame pacing and measuring: what QML can't do itself.
 - Hyprland answers `done` inside the commit, so a token costs one roundtrip; after 100 ms the
   call goes without one. Without the global it goes at once. A token from an old serial is
   "urgent-only" in Hyprland, never refused.
+- `activateWindow` activates one of our own surfaces with such a token, and
+  `AppSurface::raise()` (open while already open) uses it. Qt's `requestActivate()` alone
+  doesn't bring the window forward here: an `open` is triggered from a layer surface (the panel
+  icon, the peek's "Open Inbox"), so no toplevel of ours holds focus for Qt to source a serial
+  from, and the request is dropped. The token carries the triggering click's serial, so the
+  Python's always-`present()` behaviour (`panel.py`, even when reopening) is kept.
 
 ## Frame pacing (FramePacer, P3b2)
 
