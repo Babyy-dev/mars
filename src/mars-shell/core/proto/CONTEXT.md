@@ -35,7 +35,9 @@ from patches are equal byte for byte. `diff` expects both sides normalized.
 
 ## List topics: index ops
 
-Rows carry string ids. Modules publish whole lists; `list::diff` turns a change into
+Rows carry string ids. A row's list identity is its `list_id` when it has one, else its `id`: a
+row whose `id` changes (a sent message's stand-in getting the service's id) keeps a `list_id`, so it
+is updated in place instead of removed and inserted again. Modules publish whole lists; `list::diff` turns a change into
 insert/remove/update/move ops that map one to one onto a toolkit's list model, so a row that
 only changed is updated in place and a row that moved keeps its widget and animation.
 

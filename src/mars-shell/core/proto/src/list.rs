@@ -9,7 +9,9 @@ use crate::patch;
 
 #[must_use]
 pub fn id_of(row: &Value) -> Option<&str> {
-    row.get("id").and_then(Value::as_str)
+    row.get("list_id")
+        .or_else(|| row.get("id"))
+        .and_then(Value::as_str)
 }
 
 #[must_use]
@@ -300,6 +302,24 @@ mod tests {
                 at: 1,
                 id: "b".into(),
                 set: json!({"v":5})
+            }]
+        );
+    }
+
+    #[test]
+    fn a_row_keeps_its_place_by_list_id_while_its_id_changes() {
+        let old = vec![json!({"id": "a"}), json!({"id": "sending-1"})];
+        let new = vec![
+            json!({"id": "a"}),
+            json!({"id": "m9", "list_id": "sending-1"}),
+        ];
+        let ops = check(&old, &new);
+        assert_eq!(
+            ops,
+            vec![ListOp::Update {
+                at: 1,
+                id: "sending-1".into(),
+                set: json!({"id": "m9", "list_id": "sending-1"})
             }]
         );
     }

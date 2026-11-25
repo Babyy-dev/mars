@@ -49,6 +49,11 @@ QString familyOf(const QString &topic)
     return slash > 0 ? topic.left(slash) + u"/*"_s : QString();
 }
 
+QString listIdOf(const QVariantMap &row)
+{
+    return row.value(u"list_id"_s, row.value(u"id"_s)).toString();
+}
+
 }
 
 int RowModel::rowCount(const QModelIndex &parent) const
@@ -158,7 +163,7 @@ bool RowModel::update(const QVariantMap &op)
 {
     const int at = op.value(u"at"_s).toInt();
     if (at < 0 || at >= m_rows.size()
-        || m_rows.at(at).value(u"id"_s).toString() != op.value(u"id"_s).toString())
+        || listIdOf(m_rows.at(at)) != op.value(u"id"_s).toString())
         return false;
     QVariant row = m_rows.at(at);
     patch::merge(row, op.value(u"set"_s));
