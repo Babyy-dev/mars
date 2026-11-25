@@ -86,14 +86,19 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
 
 - `ShelfWhileDragging` makes `Shelf` (an overlay layer surface under the Devices icon) while
   `drag.active && drag.sendable` and a device is linked, and holds it until the send ends.
-- The shelf opens full for a moment, then folds; it unfolds as the pointer comes near
-  (distance to the shelf or the icon). The pointer comes from the `drag` topic's `x`, `y`
+- The shelf opens full for 2 s, then folds away entirely (no tab: a drop target behind it must
+  stay reachable). While the drag lasts, the bar icon wears the drop-target tint
+  (`BarModule.dropReady`). The shelf unfolds again only when the pointer reaches the icon
+  (`iconGrace` around it), stays while the pointer is within `stayPx` of the shelf or a tile
+  holds the drag, and folds when it moves off. Growing with mere nearness was tried and
+  dropped: heading for anything near the corner brought it back over the target.
+  The pointer comes from the `drag` topic's `x`, `y`
   (global layout px, from the mars-drag plugin), made local with the shelf's output in
   `hypr.monitors`. The input region is only the drawn card (`setInputItems`), so a drop
   anywhere else reaches the app under it. An earlier build took input over a 560 px zone to
   see the pointer and swallowed drops into apps near the corner.
-- Only a tile takes a drop; the pill and the card's padding refuse it. Devices out of reach
-  get no tile.
+- Only a tile takes a drop; the card's padding refuses it. Folded, the card is hidden, so the
+  input region is empty. Devices out of reach get no tile.
 - The `drag` topic's end (plugin → core → ui socket) can beat Hyprland's own Wayland drop to
   the shelf. So while a tile holds the drag (`DropShelf.holdsDrag`, from its `DropArea`'s
   enter/exit/drop), the end of the drag does not close the shelf; it waits for that tile's

@@ -19,6 +19,7 @@ BarModule {
     }
 
     tooltip: link.tooltip ?? ""
+    dropReady: drag.data.active === true && drag.data.sendable === true
     icon: Component {
         RingedGlyph {
             glyph: module.glyphs[module.link.glyph] ?? Tokens.glyphPhone
@@ -29,4 +30,6 @@ BarModule {
         }
     }
     leftClick: () => Shell.dispatch("toggle", "devices")
+
+    Topic { id: drag; name: "drag" }
 }

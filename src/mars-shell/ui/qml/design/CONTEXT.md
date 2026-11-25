@@ -343,6 +343,8 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   (an MDI glyph's 14 x 22 of its 24 grid for a phone).
 - `DropCover` turns any area into a drop target while `live`: an accent tint and edge, a pill
   naming the target, and "Drop to send to NAME" while the drag is over it.
+  A bar icon that takes drags through a shelf sets `BarModule.dropReady` for the same tint and
+  edge on its tile.
 - `DragBadge` is the pill beside the pointer during a file drag that says what the drop will do
   (`glyph`, `word`: Move, Copy, Move to Trash), placed at `at` in its parent's coordinates.
   `refused` is the target that won't take the drop: a muted pill with the block glyph, no word.

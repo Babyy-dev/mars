@@ -24,35 +24,31 @@ Item {
 
     readonly property real tileSide: 150
     readonly property real tileGap: 6
-    readonly property real foldHeight: 46
-    readonly property real foldPad: 14
-    readonly property real markSlot: 30
-    readonly property real markGap: 12
-    readonly property real markWidth: 32
-    readonly property real markHeight: 24
-    readonly property real markDrop: 10
+    readonly property real seedHeight: 24
     readonly property real foldedScale: 0.5
     readonly property real overOpen: 1.2
     readonly property real hotFrom: 0.85
+    readonly property real shownFrom: 0.02
     readonly property int holdMs: 2000
-    readonly property real farPx: 560
-    readonly property real nearPx: 40
+    readonly property real iconGrace: 28
+    readonly property real stayPx: 40
     readonly property int sendingMs: 1500
     readonly property int sentMs: 700
 
     readonly property int count: devices.length
     readonly property real fullWidth: 2 * Tokens.pad + count * tileSide + (count - 1) * tileGap
     readonly property real fullHeight: 2 * Tokens.pad + tileSide
-    readonly property real foldWidth: 2 * foldPad + count * markSlot + (count - 1) * markGap
+    readonly property real seedWidth: Math.max(seedHeight, iconWidth)
     readonly property real centreX: iconWidth > 0 ? iconLeft + iconWidth / 2 : width - Tokens.gap - fullWidth / 2
     readonly property real cardTop: Tokens.barHeight + Tokens.gap
     readonly property rect fullRect: Qt.rect(leftFor(fullWidth), cardTop, fullWidth, fullHeight)
     readonly property rect iconRect: Qt.rect(iconWidth > 0 ? iconLeft : centreX, 0, iconWidth, Tokens.barHeight)
     readonly property real opened: open.value
     readonly property real openShare: Tokens.unit(opened)
-    readonly property real cardWidth: foldWidth + (fullWidth - foldWidth) * opened
-    readonly property real cardHeight: foldHeight + (fullHeight - foldHeight) * opened
-    readonly property real nearness: pointed ? 1 - smoothstep(nearPx, farPx, Math.min(distance(fullRect, pointer), distance(iconRect, pointer))) : 0
+    readonly property real cardWidth: seedWidth + (fullWidth - seedWidth) * opened
+    readonly property real cardHeight: seedHeight + (fullHeight - seedHeight) * opened
+    property bool summoned: false
+    readonly property bool wanted: summoned || holdsDrag
     readonly property bool takesHot: live && opened > hotFrom && !presence.leaving
 
     function leftFor(cardSpan: real): real {
@@ -67,8 +63,18 @@ Item {
         const dy = Math.max(area.y - at.y, 0, at.y - area.y - area.height)
         return Math.hypot(dx, dy)
     }
+    function follow(): void {
+        if (!pointed) {
+            summoned = false
+            return
+        }
+        const nearIcon = distance(iconRect, pointer) <= iconGrace
+        const onShelf = distance(fullRect, pointer) <= stayPx
+        summoned = nearIcon || (summoned && onShelf)
+    }
     function enter(): void {
         phase = "hold"
+        summoned = false
         open.jump(1)
         presence.clearHome()
         presence.enter()
@@ -91,10 +97,13 @@ Item {
         presence.leave()
     }
 
+    onPointerChanged: follow()
+    onPointedChanged: follow()
+
     Spring {
         id: open
-        feel: open.target > open.value ? Feels.track : Feels.glide
-        target: shelf.phase === "after" ? shelf.nearness : shelf.phase === "leaving" ? shelf.leftOpen : 1
+        feel: open.target > open.value ? Feels.unfold : Feels.leave
+        target: shelf.phase === "after" ? (shelf.wanted ? 1 : 0) : shelf.phase === "leaving" ? shelf.leftOpen : 1
     }
     Timer { id: hold; interval: shelf.holdMs; onTriggered: shelf.phase = "after" }
     Timer { id: sendingLimit; interval: shelf.sendingMs; onTriggered: if (!sent.running) shelf.settled() }
@@ -118,37 +127,12 @@ Item {
             x: shelf.leftFor(shelf.cardWidth) - shelf.fullRect.x
             width: shelf.cardWidth
             height: shelf.cardHeight
-            corner: shelf.foldHeight / 2 + (Tokens.card - shelf.foldHeight / 2) * shelf.openShare
+            visible: shelf.opened > shelf.shownFrom
+            opacity: shelf.smoothstep(shelf.shownFrom, 0.3, shelf.opened)
+            corner: shelf.seedHeight / 2 + (Tokens.card - shelf.seedHeight / 2) * shelf.openShare
             backdrop: Item {
                 anchors.fill: parent
                 clip: true
-
-                Row {
-                    x: shelf.centreX - shelf.leftFor(shelf.cardWidth) - shelf.foldWidth / 2
-                    height: shelf.foldHeight
-                    width: shelf.foldWidth
-                    leftPadding: shelf.foldPad
-                    spacing: shelf.markGap
-                    opacity: 1 - shelf.smoothstep(0.04, 0.38, shelf.opened)
-                    visible: opacity > 0
-                    transform: Translate { y: shelf.markDrop * shelf.opened }
-
-                    Repeater {
-                        model: shelf.devices
-                        Item {
-                            required property var modelData
-                            width: shelf.markSlot
-                            height: shelf.foldHeight
-                            DeviceOutline {
-                                anchors.centerIn: parent
-                                width: shelf.markWidth
-                                height: shelf.markHeight
-                                mark: true
-                                screen: parent.modelData.screen ?? null
-                            }
-                        }
-                    }
-                }
 
                 Row {
                     readonly property real foldedX: shelf.centreX - shelf.leftFor(shelf.cardWidth) - shelf.fullWidth / 2

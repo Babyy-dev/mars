@@ -16,6 +16,7 @@ Item {
     property color textColor: Theme.fg
     property Component icon: null
     property bool hoverTint: true
+    property bool dropReady: false
     readonly property bool hovered: mouse.containsMouse
     readonly property alias nudge: glyphNudge
     property var leftClick: null
@@ -47,9 +48,13 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Tokens.small
-        color: module.hoverTint && module.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
-                                                  : Theme.alpha(Theme.fg, 0)
+        color: module.dropReady ? Theme.alpha(Theme.accent, Tokens.dropTintHot)
+             : module.hoverTint && module.hovered ? Theme.alpha(Theme.fg, Tokens.hoverBare)
+             : Theme.alpha(Theme.fg, 0)
+        border.width: Tokens.dropEdge
+        border.color: Theme.alpha(Theme.accent, module.dropReady ? Tokens.dropEdgeAlpha : 0)
         Behavior on color { ColorAnimation { duration: Tokens.stateMs } }
+        Behavior on border.color { ColorAnimation { duration: Tokens.stateMs } }
     }
 
     Nudge {
