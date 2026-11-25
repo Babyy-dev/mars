@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::acting::{Request, flag, needed_flag};
+use super::acting::{Request, needed_flag};
 use super::commands::arg;
 use super::look;
 use super::status::STATUS_CHAT;
@@ -140,20 +140,6 @@ fn sent_words(cmd: &Cmd, name: &str) -> Value {
         .into()
 }
 
-fn sent_file(cmd: &Cmd) -> Request {
-    let (path, words) = (arg(cmd, "path").into(), sent_words(cmd, "text"));
-    let parent = arg(cmd, "parent");
-    if parent.is_empty() {
-        return Request::about_chat(cmd, "SendFile", vec![path, words]);
-    }
-    let in_chat = flag(cmd, "in_chat").unwrap_or(false);
-    Request::about_chat(
-        cmd,
-        "SendReplyFile",
-        vec![parent.into(), path, words, in_chat.into()],
-    )
-}
-
 pub(super) fn request(cmd: &Cmd) -> Option<Result<Request, CmdError>> {
     let about = |method, more| Ok(Request::about_chat(cmd, method, more));
     Some(match cmd.verb.as_str() {
@@ -185,7 +171,6 @@ pub(super) fn request(cmd: &Cmd) -> Option<Result<Request, CmdError>> {
         "inbox.record" => about("Record", vec![]),
         "inbox.stop_recording" => needed_flag(cmd, "send")
             .map(|send| Request::of_service(cmd, "StopRecording", vec![send.into()])),
-        "inbox.send_file" => Ok(sent_file(cmd)),
         "inbox.follow" => needed_flag(cmd, "on")
             .and_then(|on| about("Follow", vec![arg(cmd, "parent").into(), on.into()])),
         "inbox.send_poll" => strings(cmd, "options").and_then(|options| {

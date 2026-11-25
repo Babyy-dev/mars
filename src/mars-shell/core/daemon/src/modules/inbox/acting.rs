@@ -105,6 +105,7 @@ impl Reader {
     fn request_for(&mut self, cmd: &Cmd) -> Result<Request, CmdError> {
         match cmd.verb.as_str() {
             "inbox.send" => self.send(cmd),
+            "inbox.send_file" => self.send_file(cmd),
             "inbox.reply" => self.reply(cmd),
             "inbox.send_again" => self.send_again(cmd),
             "inbox.fetch" => Ok(self.fetch(cmd)),
@@ -192,6 +193,24 @@ impl Reader {
         Ok(self.sending(&arg_key(cmd), words, &arg(cmd, "message"), outgoing))
     }
 
+    fn send_file(&mut self, cmd: &Cmd) -> Result<Request, CmdError> {
+        let path = arg(cmd, "path");
+        if path.is_empty() {
+            return Err(CmdError::bad_request("path: nothing to send".into()));
+        }
+        let words = message_acts::words_of(&arg(cmd, "text"), cmd.args.get("mentions"));
+        let key = arg_key(cmd);
+        let outgoing = if key.is_replies() {
+            Outgoing::ReplyFile {
+                path,
+                in_chat: flag(cmd, "in_chat").unwrap_or(false),
+            }
+        } else {
+            Outgoing::File { path }
+        };
+        Ok(self.sending(&key, words, "", outgoing))
+    }
+
     fn sending(
         &mut self,
         key: &ChatKey,
@@ -219,6 +238,17 @@ impl Reader {
                 vec![
                     chat,
                     key.parent.clone().into(),
+                    words.as_sent.into(),
+                    in_chat.into(),
+                ],
+            ),
+            Outgoing::File { path } => ("SendFile", vec![chat, path.into(), words.as_sent.into()]),
+            Outgoing::ReplyFile { path, in_chat } => (
+                "SendReplyFile",
+                vec![
+                    chat,
+                    key.parent.clone().into(),
+                    path.into(),
                     words.as_sent.into(),
                     in_chat.into(),
                 ],

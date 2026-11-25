@@ -49,6 +49,10 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   (status 9), and the `failed` reply carries `detail.message` (its id). Python dropped it when the
   words went back into an empty field; core can't see the field, so the ui drops it
   (`inbox.drop_unsent`) when it puts the words back. `inbox.send_again` sends its words again.
+- `inbox.send_file` shows at once the same way (through `sending()`/`expect`, not `Acted::Done`):
+  a `sending-N` whose `kind` is the path's extension (image/video/audio, else document) with the
+  local `path` as `media`, its own preview while it uploads. SendFile's answer names it and the
+  daemon's Message replaces it by id; failure, `send_again` and drop work as for text.
 - `inbox.reply` (Gmail's Reply) shows at once the same way, as a `sending-N` of kind "mail" that
   keeps `everyone` and `files`, so `send_again` repeats the same reply. The daemon's copy of a
   reply carries the quoted original below the words, so it is matched by id alone: a Message

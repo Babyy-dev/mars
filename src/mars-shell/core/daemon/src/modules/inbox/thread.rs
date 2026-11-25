@@ -105,6 +105,8 @@ pub(super) struct Words {
 pub(super) enum Outgoing {
     Text { preview: bool },
     Reply { in_chat: bool },
+    File { path: String },
+    ReplyFile { path: String, in_chat: bool },
     Mail { everyone: bool, files: Vec<String> },
 }
 
@@ -209,6 +211,29 @@ impl About {
 
 fn kind(m: &Msg) -> &str {
     m.get("kind").and_then(Value::as_str).unwrap_or("text")
+}
+
+fn file_kind(path: &str) -> &'static str {
+    let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match extension.as_str() {
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "avif" => "image",
+        "mp4" | "mov" | "webm" | "mkv" | "m4v" | "3gp" => "video",
+        "mp3" | "ogg" | "opus" | "m4a" | "wav" | "flac" | "aac" => "audio",
+        _ => "document",
+    }
+}
+
+fn basename(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+fn expecting_file(mine: &mut Msg, path: &str) {
+    let kind = file_kind(path);
+    mine.insert("kind".into(), kind.into());
+    mine.insert("media".into(), path.into());
+    if kind == "document" {
+        mine.insert("title".into(), basename(path).into());
+    }
 }
 
 fn groups(m: &Msg) -> bool {
@@ -950,6 +975,12 @@ impl Thread {
                 mine.insert("parent".into(), self.parent.as_str().into());
                 mine.insert("in_chat".into(), (*in_chat).into());
             }
+            Outgoing::File { path } => expecting_file(&mut mine, path),
+            Outgoing::ReplyFile { path, in_chat } => {
+                expecting_file(&mut mine, path);
+                mine.insert("parent".into(), self.parent.as_str().into());
+                mine.insert("in_chat".into(), (*in_chat).into());
+            }
             Outgoing::Text { .. } => {}
         }
         self.add(mine);
@@ -1033,10 +1064,20 @@ impl Thread {
             .bubbles
             .get(id)
             .filter(|b| id.starts_with("sending-") && int(b.msg.get("status")) == FAILED)?;
+        let path = text(&b.msg, "media");
         let outgoing = if kind(&b.msg) == MAIL {
             Outgoing::Mail {
                 everyone: py::truthy_opt(b.msg.get("everyone")),
                 files: strings(&b.msg, "files"),
+            }
+        } else if !path.is_empty() && self.is_replies() {
+            Outgoing::ReplyFile {
+                path: path.to_string(),
+                in_chat: py::truthy_opt(b.msg.get("in_chat")),
+            }
+        } else if !path.is_empty() {
+            Outgoing::File {
+                path: path.to_string(),
             }
         } else if self.is_replies() {
             Outgoing::Reply {
@@ -1615,5 +1656,87 @@ mod fetching {
         assert_eq!(shown.get("progress"), None);
         assert_eq!(shown["caption"], "the view");
         assert!(!t.progress("p1", 5, 10));
+    }
+}
+
+#[cfg(test)]
+mod expecting_a_file {
+    use super::*;
+
+    fn opened() -> Thread {
+        let mut t = Thread::new(
+            json!({"id": "a@x"}).as_object().unwrap().clone(),
+            TimeZone::UTC,
+        );
+        t.open();
+        let seed = json!({"id": "s1", "sender": "b@x", "name": "B", "me": false,
+                          "ts": 1_794_728_000, "kind": "text", "text": "hi"})
+        .as_object()
+        .unwrap()
+        .clone();
+        t.page(t.serial, vec![seed], PageKind::Opening);
+        t
+    }
+
+    fn words(shown: &str) -> Words {
+        Words {
+            shown: shown.to_string(),
+            as_sent: shown.to_string(),
+            mentions: Vec::new(),
+        }
+    }
+
+    fn row(t: &Thread, id: &str) -> Value {
+        let maps = Maps::new();
+        t.rows(1_794_729_600, &maps, None)
+            .into_iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+    }
+
+    #[test]
+    fn an_image_send_shows_at_once_with_a_sending_clock() {
+        let mut t = opened();
+        let id = t
+            .expect(
+                &words("the view"),
+                "",
+                &Outgoing::File {
+                    path: "/tmp/pic.jpg".into(),
+                },
+                1_794_729_000,
+            )
+            .expect("an open thread expects the send");
+        let shown = row(&t, &id);
+        assert_eq!(shown["kind"], "image");
+        assert_eq!(shown["media"], "/tmp/pic.jpg");
+        assert_eq!(shown["me"], true);
+        assert_eq!(shown["ticks"], "sending");
+    }
+
+    #[test]
+    fn a_failed_image_keeps_its_path_to_send_again() {
+        let mut t = opened();
+        let id = t
+            .expect(
+                &words(""),
+                "",
+                &Outgoing::File {
+                    path: "/tmp/clip.mp4".into(),
+                },
+                1_794_729_000,
+            )
+            .expect("an open thread expects the send");
+        assert_eq!(row(&t, &id)["kind"], "video");
+        t.not_sent(&id);
+        assert_eq!(row(&t, &id)["ticks"], "failed");
+        let unsent = t.unsent(&id).expect("a failed file is unsent");
+        assert_eq!(
+            unsent.outgoing,
+            Outgoing::File {
+                path: "/tmp/clip.mp4".into()
+            }
+        );
+        assert!(t.drop_unsent(&id));
     }
 }
