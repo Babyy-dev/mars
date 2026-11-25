@@ -4,7 +4,7 @@
 
   History   the last 7 days of dictations by day, each with the app it went to: click one
             to copy it, delete one, clear them all
-  Words     what it has learned to write your way ("Rhea" → "Judy"): add, remove
+  Words     what it has learned to write your way ("Judie" → "Judy"): add, remove
   Snippets  a phrase said on its own puts in a text: add, remove
   Settings  mars-dictate's switches (mars_dictate/settings.py says what each does)
 
@@ -312,7 +312,7 @@ class DictationWindow(Panel):
     def build_words(self):
         page = self.pages["words"]
         page.append(label("Add a Word", "header", "first"))
-        self.adder(page, "Heard as (Rhea)", "Written as (Judy)", store.add_word)
+        self.adder(page, "Heard as (Judie)", "Written as (Judy)", store.add_word)
         page.append(label("Names and words it gets wrong for you. Fix one right after a dictation and "
                           "it's learned; or select your fix and press Ctrl+Alt+Copilot.", "footer", wrap=True))
         page.append(label("Your Words", "header"))

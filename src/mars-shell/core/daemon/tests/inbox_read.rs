@@ -32,14 +32,14 @@ const READ: [&str; 15] = [
     "MutedStatuses",
 ];
 
-const THREAD: &str = "inbox.thread/Demo/asha@demo";
-const CHAT: &str = "inbox.chat/Demo/asha@demo";
+const THREAD: &str = "inbox.thread/Demo/alice@demo";
+const CHAT: &str = "inbox.chat/Demo/alice@demo";
 
 const STATUS_LOAD_SETTLE: Duration = Duration::from_millis(300);
 const FETCH_WOULD_HAVE_COME: Duration = Duration::from_millis(500);
 const PEEK_OF_TWO: &str = "inbox.chats/peek/2";
 const PEEK_ORDER: [&str; 4] = [
-    "Demo/asha@demo",
+    "Demo/alice@demo",
     "Demo/trek@demo",
     "Demo/bo@demo",
     "Demo/mum@demo",
@@ -48,15 +48,15 @@ const PEEK_ORDER: [&str; 4] = [
 fn check_chat_lists(ui: &mut Follow) {
     ui.until(10, "recent", |f| f.ids("inbox.recent").len() == 4);
     ui.until(10, "peek", |f| f.ids("inbox.chats/peek") == PEEK_ORDER);
-    let asha = ui.row("inbox.chats/peek", "Demo/asha@demo");
+    let alice = ui.row("inbox.chats/peek", "Demo/alice@demo");
     assert_eq!(
         (
-            asha["chat"].clone(),
-            asha["count"].clone(),
-            asha["line"].clone()
+            alice["chat"].clone(),
+            alice["count"].clone(),
+            alice["line"].clone()
         ),
         (
-            json!("asha@demo"),
+            json!("alice@demo"),
             json!("2"),
             json!("Are we still on for Saturday?")
         )
@@ -66,7 +66,7 @@ fn check_chat_lists(ui: &mut Follow) {
         "You: Photo: the receipt"
     );
     ui.until(10, "for you", |f| {
-        f.ids("inbox.chats/you") == ["#heading/Waiting for you", "Demo/asha@demo", "#vacancy"]
+        f.ids("inbox.chats/you") == ["#heading/Waiting for you", "Demo/alice@demo", "#vacancy"]
     });
     assert_eq!(
         ui.row("inbox.chats/you", "#vacancy")["text"],
@@ -86,13 +86,13 @@ fn check_peek_says_when_more_exist(ui: &mut Follow) {
 fn check_search_and_archive(ui: &mut Follow) {
     ui.client
         .sub(&[
-            "inbox.chats/all/80/search/as",
+            "inbox.chats/all/80/search/al",
             "inbox.chats/you/80/archived",
         ])
         .unwrap()
         .unwrap();
     ui.until(5, "search", |f| {
-        f.ids("inbox.chats/all/80/search/as") == ["Demo/asha@demo"]
+        f.ids("inbox.chats/all/80/search/al") == ["Demo/alice@demo"]
     });
     ui.until(5, "archived", |f| {
         f.ids("inbox.chats/you/80/archived") == ["#vacancy"]
@@ -145,7 +145,7 @@ fn check_demo_signals(ui: &mut Follow, setup: &Setup) {
         last_text_is(f, "And bring the good coffee ☕")
     });
     ui.until(5, "peek count", |f| {
-        f.row("inbox.chats/peek", "Demo/asha@demo")["count"] == "3"
+        f.row("inbox.chats/peek", "Demo/alice@demo")["count"] == "3"
     });
     setup.demo_does("typing");
     ui.until(5, "typing", |f| {
@@ -163,13 +163,13 @@ fn check_demo_signals(ui: &mut Follow, setup: &Setup) {
     setup.demo_does("delete");
     ui.until(5, "delete", |f| f.ids(THREAD).len() == n - 1);
     ui.until(8, "recent again", |f| {
-        f.row("inbox.recent", "Demo/asha@demo")["last"] == "And bring the good coffee ☕"
+        f.row("inbox.recent", "Demo/alice@demo")["last"] == "And bring the good coffee ☕"
     });
     assert_eq!(
         ui.client
             .call(
                 "inbox.more",
-                json!({"service": "Demo", "chat": "asha@demo"})
+                json!({"service": "Demo", "chat": "alice@demo"})
             )
             .unwrap()
             .unwrap(),
@@ -186,18 +186,18 @@ fn check_status(ui: &mut Follow, setup: &Setup) -> zbus::Connection {
     ui.until(1, "no status", |f| f.ids("inbox.status").is_empty());
     let whatsapp = setup.rt.block_on(whatsapp(&setup.bus.address));
     ui.until(5, "status", |f| {
-        f.ids("inbox.status") == ["WhatsApp/", "WhatsApp/asha@x", "WhatsApp/bo@x"]
-            && f.row("inbox.status", "WhatsApp/asha@x")["name"] == "Asha R."
+        f.ids("inbox.status") == ["WhatsApp/", "WhatsApp/alice@x", "WhatsApp/bo@x"]
+            && f.row("inbox.status", "WhatsApp/alice@x")["name"] == "Alice S."
     });
-    let a = ui.row("inbox.status", "WhatsApp/asha@x");
+    let a = ui.row("inbox.status", "WhatsApp/alice@x");
     assert_eq!(
         (a["name"].clone(), a["unseen"].clone(), a["short"].clone()),
-        (json!("Asha R."), json!(true), json!("Asha"))
+        (json!("Alice S."), json!(true), json!("Alice"))
     );
     assert_eq!(ui.row("inbox.status", "WhatsApp/bo@x")["muted"], true);
     assert_eq!(ui.row("inbox.status", "WhatsApp/")["text_posts"], true);
     assert_eq!(
-        ui.row("inbox.status", "WhatsApp/asha@x").get("text_posts"),
+        ui.row("inbox.status", "WhatsApp/alice@x").get("text_posts"),
         None
     );
     assert!(
@@ -224,11 +224,11 @@ fn check_passthrough(ui: &mut Follow) {
     let got = call_method(ui, "Members", &json!(["trek@demo"])).unwrap();
     assert_eq!(
         got["result"],
-        json!([["dev@demo", "Dev"], ["mira@demo", "Mira Shah"]])
+        json!([["dev@demo", "Dev"], ["grace@demo", "Grace Evans"]])
     );
     for (method, args) in [
-        ("SendText", json!(["asha@demo", "hi", "", true])),
-        ("MarkRead", json!(["asha@demo"])),
+        ("SendText", json!(["alice@demo", "hi", "", true])),
+        ("MarkRead", json!(["alice@demo"])),
         ("Logout", json!([])),
     ] {
         let e = call_method(ui, method, &args).unwrap_err();
@@ -309,9 +309,9 @@ fn a_dev_core_never_fetches() {
     ui.until(10, "thread", |f| f.ids(THREAD).len() == 11);
     std::thread::sleep(FETCH_WOULD_HAVE_COME);
     assert_eq!(ui.row(THREAD, "m4")["media"], "");
-    let e = call_method(&mut ui, "Media", &json!(["asha@demo", "m4"])).unwrap_err();
+    let e = call_method(&mut ui, "Media", &json!(["alice@demo", "m4"])).unwrap_err();
     assert_eq!(e.code, "denied");
-    assert!(call_method(&mut ui, "Pins", &json!(["asha@demo"])).is_ok());
+    assert!(call_method(&mut ui, "Pins", &json!(["alice@demo"])).is_ok());
     drop(ui);
     drop(core);
     let methods: HashSet<String> = setup

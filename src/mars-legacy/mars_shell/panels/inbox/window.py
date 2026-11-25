@@ -580,7 +580,7 @@ class InboxWindow(Panel):
         self.head_tag_name.set_label(account_name(service, self.switcher.accounts()))
         self.head_sub.set_label(self.head_plain)
         if chat.get("group") and chat.get("kind", "") in ("", "group"):  # (not a channel's thousands)
-            # who's in it, as the phone says it: "Asha, Ravi, Meera and 5 others"
+            # who's in it, as the phone says it: "Alice, Frank, Olivia and 5 others"
             def got(rows, chat_id=chat["id"]) -> None:
                 if self.thread.chat is None or self.thread.chat["id"] != chat_id or not rows:
                     return

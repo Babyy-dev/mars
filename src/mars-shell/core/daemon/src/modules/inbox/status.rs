@@ -300,7 +300,7 @@ mod tests {
     const NOW: i64 = 1_794_729_600;
 
     fn post(id: &str, me: bool, status: i64) -> Msg {
-        json!({"id": id, "sender": if me { "" } else { "asha" }, "me": me, "ts": NOW - 60, "kind": "text", "status": status})
+        json!({"id": id, "sender": if me { "" } else { "alice" }, "me": me, "ts": NOW - 60, "kind": "text", "status": status})
             .as_object()
             .unwrap()
             .clone()

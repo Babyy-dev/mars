@@ -3,7 +3,7 @@
 //! A message is read from its `blocks` (rich_text) when it has them, else from its `text`
 //! (mrkdwn). Bold, italic, struck and code are the same characters both ways (`*`, `_`,
 //! `~`, `` ` ``); what differs is Slack's `<…>`: people, channels, @here and links, which read
-//! as "@Asha", "#general", "@here" and the link's words (set apart by `mentions` and
+//! as "@Alice", "#general", "@here" and the link's words (set apart by `mentions` and
 //! `links`), and `:name:` emoji, which read as the character (a workspace's own stay
 //! ":name:", listed in `emoji`).
 
@@ -25,7 +25,7 @@ pub trait Names {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Read {
     pub text: String,
-    /// Whom it names, as they read after their sign ("Asha" for "@Asha", "general" for
+    /// Whom it names, as they read after their sign ("Alice" for "@Alice", "general" for
     /// "#general", "here"), and in the same order their ids ("U…", "C…", "!here", "S…").
     pub mentions: Vec<String>,
     pub mention_ids: Vec<String>,
@@ -505,8 +505,8 @@ mod tests {
     impl Names for Known {
         fn person(&self, id: &str) -> Option<String> {
             match id {
-                "U1" => Some("Asha".into()),
-                "U2" => Some("Ravi Kumar".into()),
+                "U1" => Some("Alice".into()),
+                "U2" => Some("Frank Brown".into()),
                 _ => None,
             }
         }
@@ -537,10 +537,10 @@ mod tests {
         );
         assert_eq!(
             read.text,
-            "hey @Asha, see #general and #random; @here @eng & 1 < 2 > 0 😄 :partyparrot: 👍🏼 at 10:30:45 the doc \
-             https://y.io a@b.co Feb 18 *bold* _it_ ~gone~ `@Asha :smile:`"
+            "hey @Alice, see #general and #random; @here @eng & 1 < 2 > 0 😄 :partyparrot: 👍🏼 at 10:30:45 the doc \
+             https://y.io a@b.co Feb 18 *bold* _it_ ~gone~ `@Alice :smile:`"
         );
-        assert_eq!(read.mentions, ["Asha", "general", "random", "here", "eng", "Asha"]);
+        assert_eq!(read.mentions, ["Alice", "general", "random", "here", "eng", "Alice"]);
         assert_eq!(read.mention_ids, ["U1", "C1", "C9", "!here", "S7", "U1"]);
         assert_eq!(read.links, [("the doc".to_string(), "https://x.io/a?b=1&c=2".to_string())]);
         assert_eq!(read.emoji, ["partyparrot"]);
@@ -581,10 +581,10 @@ mod tests {
         let read = read_message(&message, &Known);
         assert_eq!(
             read.text,
-            "Hi @Ravi Kumar *look* here @eng @channel👋🏻:partyparrot:#general\n- _~one~_\n- `two`\n  1. first\n```\nlet x = *1*;\n```\n> said\n> this"
+            "Hi @Frank Brown *look* here @eng @channel👋🏻:partyparrot:#general\n- _~one~_\n- `two`\n  1. first\n```\nlet x = *1*;\n```\n> said\n> this"
         );
         assert_eq!(read.mention_ids, ["U2", "S7", "!channel", "C1"]);
-        assert_eq!(read.mentions, ["Ravi Kumar", "eng", "channel", "general"]);
+        assert_eq!(read.mentions, ["Frank Brown", "eng", "channel", "general"]);
         assert_eq!(read.links, [("here".to_string(), "https://x.io".to_string())]);
         assert_eq!(read.emoji, ["partyparrot"]);
         // only layout blocks: the text is read instead
@@ -601,7 +601,7 @@ mod tests {
         // as words only, never inside code, never mid-word
         assert_eq!(write("`@U0123ABC` a@U0123ABC.com email#C1", &Known), "`@U0123ABC` a@U0123ABC.com email#C1");
         assert_eq!(write("```\n@here\n```", &Known), "```\n@here\n```");
-        assert_eq!(write("*bold* _it_ ~gone~ @Asha. #C3PO", &Known), "*bold* _it_ ~gone~ @Asha. #C3PO");
+        assert_eq!(write("*bold* _it_ ~gone~ @Alice. #C3PO", &Known), "*bold* _it_ ~gone~ @Alice. #C3PO");
         assert_eq!(write("ping @U0123ABC.", &Known), "ping <@U0123ABC>.");
     }
 }

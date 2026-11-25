@@ -17,7 +17,7 @@ and the one in progress shows there as preedit (insert.py), when the field takes
 input-method text. Otherwise everything is typed at key up.
 
 After a dictation typed into a field, the field is looked at for LEARN_S: a word the user
-swaps for one that sounds like it ("Rhea" → "Judy") goes into their word list (words.py),
+swaps for one that sounds like it ("Judie" → "Judy") goes into their word list (words.py),
 and is written their way from then on. The pill says so, with Undo (the plain OSD: a
 notification).
 

@@ -10,12 +10,12 @@ use common::{Core, LONG_WAIT, eventually};
 use mars_core_proto::Role;
 use serde_json::{Value, json};
 
-const THREAD: &str = "inbox.thread/Demo/asha@demo";
-const CHAT: &str = "inbox.chat/Demo/asha@demo";
+const THREAD: &str = "inbox.thread/Demo/alice@demo";
+const CHAT: &str = "inbox.chat/Demo/alice@demo";
 const PEEK: &str = "inbox.chats/peek";
 
-fn asha(more: &Value) -> Value {
-    let mut args = json!({"service": "Demo", "chat": "asha@demo"});
+fn alice(more: &Value) -> Value {
+    let mut args = json!({"service": "Demo", "chat": "alice@demo"});
     for (key, value) in more.as_object().unwrap() {
         args[key] = value.clone();
     }
@@ -30,14 +30,14 @@ fn opening_reads_fetches_and_says_it_is_viewed(ui: &mut Follow) {
             .is_some_and(|p| p.ends_with("mars-inbox-demo-status.png"))
     });
     ui.until(10, "marked read", |f| {
-        f.row(PEEK, "Demo/asha@demo")["count"] == "0"
+        f.row(PEEK, "Demo/alice@demo")["count"] == "0"
     });
 }
 
 fn a_sent_message_shows_at_once_and_becomes_the_daemons(ui: &mut Follow) {
     let sent = ui
         .client
-        .call("inbox.send", asha(&json!({"text": "On my way"})))
+        .call("inbox.send", alice(&json!({"text": "On my way"})))
         .unwrap()
         .unwrap();
     let id = sent["result"].as_str().unwrap().to_string();
@@ -51,7 +51,7 @@ fn a_sent_message_shows_at_once_and_becomes_the_daemons(ui: &mut Follow) {
     ui.until(5, "delivered", |f| f.row(THREAD, &id)["status"] == 2);
     let refused = ui
         .client
-        .call("inbox.send", asha(&json!({"text": "  "})))
+        .call("inbox.send", alice(&json!({"text": "  "})))
         .unwrap()
         .unwrap_err();
     assert_eq!(refused.code, "bad_request");
@@ -61,7 +61,7 @@ fn a_reaction_and_mark_read_reach_the_daemon(ui: &mut Follow) {
     ui.client
         .call(
             "inbox.react",
-            asha(&json!({"message": "m8", "emoji": "🎉"})),
+            alice(&json!({"message": "m8", "emoji": "🎉"})),
         )
         .unwrap()
         .unwrap();
@@ -87,7 +87,7 @@ fn status_is_viewed_and_muted(ui: &mut Follow, setup: &Setup) -> zbus::Connectio
         .unwrap();
     let whatsapp = setup.rt.block_on(whatsapp(&setup.bus.address));
     ui.until(5, "status", |f| {
-        f.row("inbox.status", "WhatsApp/asha@x")["unseen"] == true
+        f.row("inbox.status", "WhatsApp/alice@x")["unseen"] == true
     });
     for (verb, args) in [
         (
@@ -96,7 +96,7 @@ fn status_is_viewed_and_muted(ui: &mut Follow, setup: &Setup) -> zbus::Connectio
         ),
         (
             "inbox.mute_status",
-            json!({"service": "WhatsApp", "sender": "asha@x", "muted": true}),
+            json!({"service": "WhatsApp", "sender": "alice@x", "muted": true}),
         ),
         (
             "inbox.mute_status",
@@ -106,7 +106,7 @@ fn status_is_viewed_and_muted(ui: &mut Follow, setup: &Setup) -> zbus::Connectio
         ui.client.call(verb, args).unwrap().unwrap();
     }
     ui.until(5, "muted", |f| {
-        f.row("inbox.status", "WhatsApp/asha@x")["muted"] == true
+        f.row("inbox.status", "WhatsApp/alice@x")["muted"] == true
             && f.row("inbox.status", "WhatsApp/bo@x")["muted"] == false
     });
     let mine = ui
@@ -147,13 +147,13 @@ fn the_demo_daemon_is_acted_on() {
     closing_the_chat_says_nothing_is_viewed(&mut ui, &setup);
     let calls = setup.calls();
     for (member, args) in [
-        ("MarkRead", r#"("asha@demo",)"#),
-        ("Viewing", r#"("asha@demo",)"#),
-        ("SendText", r#"("asha@demo", "On my way", "", true)"#),
-        ("React", r#"("asha@demo", "m8", "🎉")"#),
+        ("MarkRead", r#"("alice@demo",)"#),
+        ("Viewing", r#"("alice@demo",)"#),
+        ("SendText", r#"("alice@demo", "On my way", "", true)"#),
+        ("React", r#"("alice@demo", "m8", "🎉")"#),
         ("MarkRead", r#"("trek@demo",)"#),
         ("ViewStatus", r#"("p2",)"#),
-        ("MuteStatus", r#"("asha@x", true)"#),
+        ("MuteStatus", r#"("alice@x", true)"#),
         ("MuteStatus", r#"("bo@x", false)"#),
     ] {
         assert!(told(&calls, member, args), "{member}{args}: {calls:?}");

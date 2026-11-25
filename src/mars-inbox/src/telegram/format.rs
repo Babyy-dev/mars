@@ -508,7 +508,7 @@ mod tests {
     #[test]
     fn a_mention_given_by_the_shell_is_found_and_the_styles_around_it_follow() {
         assert_eq!(mention_spans("hi @123456789, and @12 or mail@99999 @555555x"), vec![(3, 13)]);
-        // "*hi @123456789* ok" → "hi Asha ok", bold over "hi Asha"
+        // "*hi @123456789* ok" → "hi Alice ok", bold over "hi Alice"
         let (plain, mut entities) = parse("*hi @123456789* there *x*");
         let (start, end) = mention_spans(&plain)[0];
         let at = utf16(&plain[..start]);

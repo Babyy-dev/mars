@@ -199,7 +199,7 @@ class Manager:
 
 
 IWD = "net.connman.iwd"
-NAMES = ["Home", "Second Floor Net", "Saranga", "Café ☕", "Office-5G", "Guest", "eduroam", "IoT 2.4GHz"]
+NAMES = ["Home", "Second Floor Net", "Upstairs", "Café ☕", "Office-5G", "Guest", "eduroam", "IoT 2.4GHz"]
 
 
 def wifi_objects():

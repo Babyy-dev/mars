@@ -20,7 +20,7 @@ use mars_core_proto::Role;
 use regex::Regex;
 use serde_json::{Value, json};
 
-const ASHA: &str = "inbox.thread/Demo/asha@demo";
+const ALICE: &str = "inbox.thread/Demo/alice@demo";
 const BO: &str = "inbox.thread/Demo/bo@demo";
 const TILE_AGENT: &str = "mars-inbox/1.0 (personal desktop messaging client)";
 const PLACES: &str = r#"[{"display_name": "India Gate, Rajpath, New Delhi", "name": "India Gate", "lat": "28.6129", "lon": "77.2295"},
@@ -117,29 +117,29 @@ fn times_told(calls: &[MethodCall], member: &str, args: &str) -> usize {
 }
 
 fn bubbles_say_their_words_time_and_ticks(ui: &mut Follow) {
-    ui.until(10, "thread", |f| f.ids(ASHA).len() >= 11);
+    ui.until(10, "thread", |f| f.ids(ALICE).len() >= 11);
     let clock = Regex::new(r"^\d\d:\d\d$").unwrap();
-    let theirs = ui.row(ASHA, "m1");
+    let theirs = ui.row(ALICE, "m1");
     assert_eq!(theirs["rich"], "Did you see the <b>forecast</b>?");
     assert!(
         clock.is_match(theirs["stamp"].as_str().unwrap()),
         "{theirs}"
     );
     assert_eq!(theirs.get("ticks"), None);
-    let mine = ui.row(ASHA, "m5");
+    let mine = ui.row(ALICE, "m5");
     assert_eq!(mine["ticks"], "read");
     assert!(mine["rich"].as_str().unwrap().contains(
         "<a href=\"https://example.org/routes/ridge_loop?v=2\">https://example.org/routes/ridge_loop?v=2</a>"
     ));
     assert_eq!(mine["edit_until"], mine["ts"].as_i64().unwrap() + 900);
     assert_eq!(mine["delete_until"], mine["ts"].as_i64().unwrap() + 172_800);
-    assert_eq!(ui.row(ASHA, "m6")["ticks"], "delivered");
-    assert_eq!(ui.row(ASHA, "m6")["big"], true);
+    assert_eq!(ui.row(ALICE, "m6")["ticks"], "delivered");
+    assert_eq!(ui.row(ALICE, "m6")["big"], true);
     assert_eq!(
-        ui.row(ASHA, "m2")["reaction_pills"],
+        ui.row(ALICE, "m2")["reaction_pills"],
         json!([{"emoji": "👍", "count": 2, "mine": true}, {"emoji": "❤️", "count": 1, "mine": false}])
     );
-    let photo = ui.row(ASHA, "m4");
+    let photo = ui.row(ALICE, "m4");
     assert_eq!(
         (photo["rich"].clone(), photo["caption"].clone()),
         (json!(""), json!(""))
@@ -179,18 +179,18 @@ fn reads_come_formatted(ui: &mut Follow, web: &FakeWeb) {
     let found = ok(
         ui,
         "inbox.search",
-        "asha@demo",
+        "alice@demo",
         &json!({"query": " forecast "}),
     );
     assert_eq!(found["said"], "1 found");
     assert_eq!(
         found["rows"][0]["words"],
-        "Asha Rao: Did you see the *<b>forecast</b>*?"
+        "Alice Smith: Did you see the *<b>forecast</b>*?"
     );
     let info = ok(
         ui,
         "inbox.message_info",
-        "asha@demo",
+        "alice@demo",
         &json!({"message": "m5"}),
     );
     let rows = &info["sections"][0]["rows"];
@@ -209,7 +209,7 @@ fn reads_come_formatted(ui: &mut Follow, web: &FakeWeb) {
     assert_eq!(group["can_invite"], true);
     assert_eq!(group["members"][0]["role_name"], "Admin");
     assert_eq!(group["members"][2]["you"], true);
-    let person = ok(ui, "inbox.chat_info", "asha@demo", &json!({}));
+    let person = ok(ui, "inbox.chat_info", "alice@demo", &json!({}));
     assert_eq!(
         (person["sub"].clone(), person["about"].clone()),
         (json!("+00 5550 1234"), json!("Out on the hills"))
@@ -234,38 +234,38 @@ fn reads_come_formatted(ui: &mut Follow, web: &FakeWeb) {
 const PLAIN_ACTS: [(&str, &str, &str, &str, &str); 24] = [
     (
         "inbox.edit",
-        "asha@demo",
-        r#"{"message": "m5", "text": "hi @Asha K", "mentions": [{"name": "Asha K", "id": "91555@s.whatsapp.net"}]}"#,
+        "alice@demo",
+        r#"{"message": "m5", "text": "hi @Alice K", "mentions": [{"name": "Alice K", "id": "91555@s.whatsapp.net"}]}"#,
         "Edit",
-        r#"("asha@demo", "m5", "hi @91555")"#,
+        r#"("alice@demo", "m5", "hi @91555")"#,
     ),
     (
         "inbox.delete",
-        "asha@demo",
+        "alice@demo",
         r#"{"message": "m3", "everyone": false}"#,
         "Delete",
-        r#"("asha@demo", "m3", false)"#,
+        r#"("alice@demo", "m3", false)"#,
     ),
     (
         "inbox.forward",
-        "asha@demo",
+        "alice@demo",
         r#"{"message": "m1", "to": "bo@demo"}"#,
         "Forward",
-        r#"("asha@demo", "m1", "bo@demo")"#,
+        r#"("alice@demo", "m1", "bo@demo")"#,
     ),
     (
         "inbox.star",
-        "asha@demo",
+        "alice@demo",
         r#"{"message": "m1", "starred": true}"#,
         "Star",
-        r#"("asha@demo", "m1", true)"#,
+        r#"("alice@demo", "m1", true)"#,
     ),
     (
         "inbox.pin_message",
-        "asha@demo",
+        "alice@demo",
         r#"{"message": "m1", "length": "week"}"#,
         "PinMessage",
-        r#"("asha@demo", "m1", uint32 604800)"#,
+        r#"("alice@demo", "m1", uint32 604800)"#,
     ),
     (
         "inbox.vote",
@@ -312,9 +312,9 @@ const PLAIN_ACTS: [(&str, &str, &str, &str, &str); 24] = [
     (
         "inbox.send_contact",
         "trek@demo",
-        r#"{"person": "asha@demo"}"#,
+        r#"{"person": "alice@demo"}"#,
         "SendContact",
-        r#"("trek@demo", "asha@demo")"#,
+        r#"("trek@demo", "alice@demo")"#,
     ),
     (
         "inbox.send_place",
@@ -388,10 +388,10 @@ const PLAIN_ACTS: [(&str, &str, &str, &str, &str); 24] = [
     ),
     (
         "inbox.call_start",
-        "asha@demo",
+        "alice@demo",
         r#"{"video": true}"#,
         "StartVideoCall",
-        r#"("asha@demo",)"#,
+        r#"("alice@demo",)"#,
     ),
     (
         "inbox.account_password",
@@ -409,7 +409,7 @@ fn messages_and_chats_are_acted_on(ui: &mut Follow, setup: &Setup) {
     let pressed = ok(
         ui,
         "inbox.press",
-        "asha@demo",
+        "alice@demo",
         &json!({"message": "m8", "row": 1, "column": 2}),
     );
     assert_eq!(pressed, json!({"answer": "Pressed 1,2"}));
@@ -418,7 +418,7 @@ fn messages_and_chats_are_acted_on(ui: &mut Follow, setup: &Setup) {
     let fetched = ok(
         ui,
         "inbox.fetch",
-        "asha@demo",
+        "alice@demo",
         &json!({"message": "m4", "open": false}),
     );
     assert!(
@@ -428,16 +428,16 @@ fn messages_and_chats_are_acted_on(ui: &mut Follow, setup: &Setup) {
             .ends_with("mars-inbox-demo-status.png")
     );
     ui.until(5, "starred", |f| {
-        f.row(ASHA, "m1")["stamp"]
+        f.row(ALICE, "m1")["stamp"]
             .as_str()
             .unwrap()
             .starts_with("\u{2605} ")
     });
     let starred = ok(ui, "inbox.starred", "", &json!({}));
-    assert_eq!(starred["rows"][0]["chat_name"], "Asha Rao");
+    assert_eq!(starred["rows"][0]["chat_name"], "Alice Smith");
     assert_eq!(
         starred["rows"][0]["words"],
-        "Asha Rao: Did you see the *forecast*?"
+        "Alice Smith: Did you see the *forecast*?"
     );
     let calls = setup.calls();
     for (verb, _, _, member, said) in PLAIN_ACTS {
@@ -446,19 +446,19 @@ fn messages_and_chats_are_acted_on(ui: &mut Follow, setup: &Setup) {
             "{verb}: {member}{said} not in {calls:?}"
         );
     }
-    assert!(told(&calls, "MediaAsked", r#"("asha@demo", "m4")"#));
+    assert!(told(&calls, "MediaAsked", r#"("alice@demo", "m4")"#));
     assert!(told(&calls, "InviteLink", r#"("trek@demo", false)"#));
 }
 
 fn typing_is_told_once_then_taken_back(ui: &mut Follow, setup: &Setup) {
     for _ in 0..3 {
-        ok(ui, "inbox.typing", "asha@demo", &json!({"what": "typing"}));
+        ok(ui, "inbox.typing", "alice@demo", &json!({"what": "typing"}));
     }
     eventually(TYPING_TAKEN_BACK, || {
-        told(&setup.calls(), "Typing", r#"("asha@demo", "")"#)
+        told(&setup.calls(), "Typing", r#"("alice@demo", "")"#)
     });
     assert_eq!(
-        times_told(&setup.calls(), "Typing", r#"("asha@demo", "typing")"#),
+        times_told(&setup.calls(), "Typing", r#"("alice@demo", "typing")"#),
         1
     );
 }
@@ -466,7 +466,7 @@ fn typing_is_told_once_then_taken_back(ui: &mut Follow, setup: &Setup) {
 fn an_unsent_message_stays_until_sent_again_or_dropped(ui: &mut Follow) {
     let refused = ui
         .client
-        .call("inbox.send", args("asha@demo", &json!({"text": "!fail"})))
+        .call("inbox.send", args("alice@demo", &json!({"text": "!fail"})))
         .unwrap()
         .unwrap_err();
     let mine = refused.detail.as_ref().unwrap()["message"]
@@ -474,13 +474,13 @@ fn an_unsent_message_stays_until_sent_again_or_dropped(ui: &mut Follow) {
         .unwrap()
         .to_string();
     ui.until(5, "marked unsent", |f| {
-        f.row(ASHA, &mine)["ticks"] == "failed"
+        f.row(ALICE, &mine)["ticks"] == "failed"
     });
     let again = ui
         .client
         .call(
             "inbox.send_again",
-            args("asha@demo", &json!({"message": mine})),
+            args("alice@demo", &json!({"message": mine})),
         )
         .unwrap()
         .unwrap_err();
@@ -490,15 +490,15 @@ fn an_unsent_message_stays_until_sent_again_or_dropped(ui: &mut Follow) {
         .unwrap()
         .to_string();
     ui.until(5, "the first gone", |f| {
-        f.row(ASHA, &mine).is_null() && f.row(ASHA, &second)["ticks"] == "failed"
+        f.row(ALICE, &mine).is_null() && f.row(ALICE, &second)["ticks"] == "failed"
     });
     ok(
         ui,
         "inbox.drop_unsent",
-        "asha@demo",
+        "alice@demo",
         &json!({"message": second}),
     );
-    ui.until(5, "dropped", |f| f.row(ASHA, &second).is_null());
+    ui.until(5, "dropped", |f| f.row(ALICE, &second).is_null());
 }
 
 fn open_picks(ui: &Follow) -> usize {
@@ -513,7 +513,7 @@ fn the_ui_answers_the_pick_a_caller_makes(
     chosen: &Path,
 ) -> (Value, Value) {
     let mut caller = core.client(Role::Ctl);
-    let more = args("asha@demo", more);
+    let more = args("alice@demo", more);
     let call = thread::spawn(move || caller.call(verb, more).unwrap().unwrap());
     ui.until(5, "the pick is asked", |f| open_picks(f) > 0);
     let row = ui.get("prompts")[0].clone();
@@ -617,7 +617,7 @@ fn a_dev_core_reads_and_shows_cached_maps(setup: &Setup, cache: &Path, web: &Fak
             ("MARS_CORE_MAP_TILES", web.address.as_str()),
         ],
     );
-    let mut ui = Follow::new(&core, Role::Ui, &[BO, ASHA]);
+    let mut ui = Follow::new(&core, Role::Ui, &[BO, ALICE]);
     ui.until(10, "cached tiles", |f| {
         f.row(BO, "m20")["map_tiles"]
             .as_array()
@@ -634,7 +634,7 @@ fn a_dev_core_reads_and_shows_cached_maps(setup: &Setup, cache: &Path, web: &Fak
         .client
         .call(
             "inbox.star",
-            args("asha@demo", &json!({"message": "m1", "starred": false})),
+            args("alice@demo", &json!({"message": "m1", "starred": false})),
         )
         .unwrap()
         .unwrap_err();
@@ -666,7 +666,7 @@ fn the_conversation_is_formatted_read_and_acted_on() {
             ("PATH", path.as_str()),
         ],
     );
-    let mut ui = Follow::new(&core, Role::Ui, &[ASHA, BO]);
+    let mut ui = Follow::new(&core, Role::Ui, &[ALICE, BO]);
     bubbles_say_their_words_time_and_ticks(&mut ui);
     places_get_their_maps(&mut ui, &web, &cache);
     reads_come_formatted(&mut ui, &web);

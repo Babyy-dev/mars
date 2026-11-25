@@ -67,7 +67,7 @@ fn thread(id: &str, archived: bool, labels: Vec<&str>, draft: &str) -> Dict {
         ("kind", bus_value("mail")),
         ("group", bus_value(true)),
         ("name", bus_value("Quarterly numbers")),
-        ("last", bus_value("Asha: see below")),
+        ("last", bus_value("Alice: see below")),
         (
             "ts",
             bus_value(if archived { A_DAY_EARLIER } else { NEWEST }),
@@ -82,8 +82,8 @@ fn mail(id: &str, quote: &str, quote_html: &str) -> Dict {
     dict(vec![
         ("id", bus_value(id)),
         ("kind", bus_value("mail")),
-        ("sender", bus_value("asha@example.com")),
-        ("name", bus_value("Asha")),
+        ("sender", bus_value("alice@example.com")),
+        ("name", bus_value("Alice")),
         ("me", bus_value(false)),
         ("ts", bus_value(NEWEST)),
         ("text", bus_value("See below")),
@@ -122,7 +122,7 @@ impl Gmail {
         vec![
             mail(
                 "<a1@example.com>",
-                "On Mon, Asha wrote:\n> https://example.com/q3",
+                "On Mon, Alice wrote:\n> https://example.com/q3",
                 "",
             ),
             mail(
@@ -155,8 +155,8 @@ impl Gmail {
     fn people(&self, query: &str, limit: u32) -> Vec<(String, String)> {
         self.said(format!("People {query} {limit}"));
         let mut people = vec![
-            ("Asha Verma".to_string(), "asha@example.com".to_string()),
-            (String::new(), "ravi@example.com".to_string()),
+            ("Alice Jones".to_string(), "alice@example.com".to_string()),
+            (String::new(), "frank@example.com".to_string()),
         ];
         people.extend((0..8).map(|n| (format!("P{n}"), format!("p{n}@example.com"))));
         people
@@ -166,7 +166,7 @@ impl Gmail {
         dict(vec![
             ("message", bus_value("<a1@example.com>")),
             ("everyone", bus_value(true)),
-            ("to", bus_value(vec!["Asha <asha@example.com>"])),
+            ("to", bus_value(vec!["Alice <alice@example.com>"])),
             ("cc", bus_value(Vec::<String>::new())),
             ("bcc", bus_value(Vec::<String>::new())),
             ("subject", bus_value("Re: Quarterly numbers")),
@@ -333,7 +333,7 @@ fn gmail_reads_folders_finds_quotes_and_people() {
     let gmail = Running::start(&["--observe"]);
     let find = topic::join(
         "inbox.chats",
-        &["Gmail", "2", "find", "from:asha has:attachment"],
+        &["Gmail", "2", "find", "from:alice has:attachment"],
     );
     let mut ui = Follow::new(
         &gmail.core,
@@ -419,17 +419,17 @@ fn a_find_lists_what_gmail_answered(gmail: &Running, ui: &mut Follow, find: &str
     ui.until(5, "found", |f| {
         f.ids(find) == ["Gmail/7001", "Gmail/7002", "#more"]
     });
-    assert_eq!(gmail.called("FindChats from:asha has:attachment 2"), 1);
+    assert_eq!(gmail.called("FindChats from:alice has:attachment 2"), 1);
     assert_eq!(ui.row(find, "Gmail/7001")["draft"], "Sounds good");
     assert_eq!(ui.row(find, "Gmail/7002")["archived"], true);
     let mut stranger = thread("7009", false, vec![], "");
     stranger.insert("ts".into(), bus_value(NEWEST + 86_400));
     gmail.chat_changed(stranger);
     let mut changed = thread(ARCHIVED, true, vec![LABEL], "");
-    changed.insert("last".into(), bus_value("Ravi: and one more"));
+    changed.insert("last".into(), bus_value("Frank: and one more"));
     gmail.chat_changed(changed);
     ui.until(5, "changed in place", |f| {
-        f.row(find, "Gmail/7002")["line"] == "Ravi: and one more"
+        f.row(find, "Gmail/7002")["line"] == "Frank: and one more"
     });
     assert_eq!(ui.ids(find), ["Gmail/7001", "Gmail/7002", "#more"]);
     assert_eq!(gmail.called("FindChats"), 1);
@@ -437,7 +437,7 @@ fn a_find_lists_what_gmail_answered(gmail: &Running, ui: &mut Follow, find: &str
 
 fn a_label_lists_archived_threads_and_keeps_them(gmail: &Running, ui: &mut Follow) {
     ui.until(5, "the label's threads", |f| {
-        f.row(LABELLED, "Gmail/7002")["line"] == "Ravi: and one more"
+        f.row(LABELLED, "Gmail/7002")["line"] == "Frank: and one more"
     });
     assert_eq!(ui.ids(LABELLED), ["Gmail/7002"]);
     assert_eq!(gmail.called("ListFolder 1000 80"), 1);
@@ -450,7 +450,7 @@ fn a_mail_carries_its_trimmed_quote(ui: &mut Follow) {
     let quote = |id: &str| ui.row(MAIL_ROWS, id)["mail"]["quote"].clone();
     assert_eq!(
         quote("<a1@example.com>"),
-        "On Mon, Asha wrote:<br>&gt; \
+        "On Mon, Alice wrote:<br>&gt; \
          <a href=\"https://example.com/q3\">https://example.com/q3</a>"
     );
     assert_eq!(
@@ -479,12 +479,12 @@ fn people_are_at_most_eight_lines(gmail: &Running) {
     assert_eq!(people.len(), 8);
     assert_eq!(
         people[0],
-        json!({"name": "Asha Verma", "address": "asha@example.com",
-               "line": "Asha Verma <asha@example.com>"})
+        json!({"name": "Alice Jones", "address": "alice@example.com",
+               "line": "Alice Jones <alice@example.com>"})
     );
     assert_eq!(
         people[1],
-        json!({"name": "", "address": "ravi@example.com", "line": "ravi@example.com"})
+        json!({"name": "", "address": "frank@example.com", "line": "frank@example.com"})
     );
     assert_eq!(gmail.called("People a 8"), 1);
 }
@@ -493,7 +493,7 @@ fn mail_verbs_are_gmails_and_drafts_need_a_core_that_acts(gmail: &Running) {
     let refused = gmail
         .ask(
             "inbox.label",
-            json!({"service": "WhatsApp", "chat": "asha@s.whatsapp.net", "label": LABEL, "on": true}),
+            json!({"service": "WhatsApp", "chat": "alice@s.whatsapp.net", "label": LABEL, "on": true}),
         )
         .unwrap_err();
     assert_eq!(
@@ -546,14 +546,14 @@ fn a_draft_is_saved_and_dropped(gmail: &Running) {
         .ask(
             "inbox.save_draft",
             json!({"service": "Gmail", "chat": "", "message": "", "everyone": false,
-                   "to": ["Asha <asha@example.com>"], "cc": [], "bcc": ["bo@example.com"],
+                   "to": ["Alice <alice@example.com>"], "cc": [], "bcc": ["bo@example.com"],
                    "subject": "Plans", "text": "Shall we", "files": []}),
         )
         .unwrap();
     assert_eq!(saved, json!({"chat": NEW_DRAFT_THREAD}));
     assert_eq!(
         gmail.called(
-            "SaveDraft   false [\"Asha <asha@example.com>\"] [] [\"bo@example.com\"] Plans Shall we []"
+            "SaveDraft   false [\"Alice <alice@example.com>\"] [] [\"bo@example.com\"] Plans Shall we []"
         ),
         1
     );
@@ -587,7 +587,7 @@ fn a_new_mail_is_sent(gmail: &Running) {
     let sent = gmail
         .ask(
             "inbox.compose",
-            json!({"service": "Gmail", "to": ["asha@example.com"], "cc": ["Bo <bo@example.com>"],
+            json!({"service": "Gmail", "to": ["alice@example.com"], "cc": ["Bo <bo@example.com>"],
                    "subject": "Plans", "text": "Shall we", "files": ["/tmp/plan.pdf"],
                    "chat": NEW_DRAFT_THREAD}),
         )
@@ -595,7 +595,7 @@ fn a_new_mail_is_sent(gmail: &Running) {
     assert_eq!(sent, json!({"chat": NEW_MAIL_THREAD}));
     assert_eq!(
         gmail.called(
-            "Compose [\"asha@example.com\"] [\"Bo <bo@example.com>\"] [] Plans Shall we [\"/tmp/plan.pdf\"] 7004"
+            "Compose [\"alice@example.com\"] [\"Bo <bo@example.com>\"] [] Plans Shall we [\"/tmp/plan.pdf\"] 7004"
         ),
         1
     );

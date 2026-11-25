@@ -142,15 +142,15 @@ mod tests {
 
     #[test]
     fn cards() {
-        let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Asha;;;\r\nFN:Asha\r\nitem1.TEL;waid=919812345678:+91 98123\r\n 45678\r\nitem1.X-ABLabel:Mobile\r\nTEL;type=HOME:+91 22 1234\r\nEND:VCARD";
-        assert_eq!(field(card, "FN").as_deref(), Some("Asha"));
+        let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\nitem1.TEL;waid=15555550102:+1 555555\r\n 0102\r\nitem1.X-ABLabel:Mobile\r\nTEL;type=HOME:+1 555 0103\r\nEND:VCARD";
+        assert_eq!(field(card, "FN").as_deref(), Some("Alice"));
         assert_eq!(
             numbers(card),
-            vec![("+91 9812345678".to_string(), Some("919812345678".to_string())), ("+91 22 1234".to_string(), None)]
+            vec![("+1 5555550102".to_string(), Some("15555550102".to_string())), ("+1 555 0103".to_string(), None)]
         );
         let mut contact = wa::message::ContactMessage::default();
         contact.vcard = Some(card.to_string());
-        assert_eq!(people(&contact)[0], "Asha\t+91 9812345678\t919812345678@s.whatsapp.net");
+        assert_eq!(people(&contact)[0], "Alice\t+1 5555550102\t15555550102@s.whatsapp.net");
     }
 
     #[test]

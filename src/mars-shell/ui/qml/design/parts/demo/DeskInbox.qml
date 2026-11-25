@@ -5,15 +5,15 @@ Item {
     id: inbox
 
     readonly property var chats: [
-        ["Aai", "A", Theme.accent, Theme.green, "21:40", "Did you eat? Call me when you are free", 2, "", true],
-        ["Anika Rao", "AR", Theme.purple, Theme.green, "Work · 20:10", "Can we move the review to 4?", 1, "", false],
-        ["College gang", "CG", Theme.yellow, Theme.green, "18:02", "Ishaan: @Dave you coming Saturday?", 14, "at", false],
+        ["Mom", "M", Theme.accent, Theme.green, "21:40", "Did you eat? Call me when you are free", 2, "", true],
+        ["Mallory Smith", "MS", Theme.purple, Theme.green, "Work · 20:10", "Can we move the review to 4?", 1, "", false],
+        ["College gang", "CG", Theme.yellow, Theme.green, "18:02", "Ivan: @Dave you coming Saturday?", 14, "at", false],
         ["mars-dev", "M", Theme.teal, Theme.accentDim, "17:48", "Pinned: round two numbers are in", 3, "q", false],
         ["Studio billing", "S", Theme.orange, Theme.orange, "16:05", "Invoice #2231 for November", 0, "", false]
     ]
     readonly property var bubbles: [
         [true, "Reached home, all good", "19:02 ✓✓"],
-        [false, "Good. Did Meera call you about Sunday?", "19:10"],
+        [false, "Good. Did Olivia call you about Sunday?", "19:10"],
         [true, "Yes, lunch at 1", "19:11 ✓✓"],
         [false, "Did you eat? Call me when you are free", "21:40"]
     ]
@@ -150,11 +150,11 @@ Item {
             id: head
             width: parent.width
             height: 58
-            DeskFace { x: 14; anchors.verticalCenter: parent.verticalCenter; initials: "A"; tone: Theme.accent }
+            DeskFace { x: 14; anchors.verticalCenter: parent.verticalCenter; initials: "M"; tone: Theme.accent }
             Column {
                 x: 62
                 anchors.verticalCenter: parent.verticalCenter
-                DeskText { font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.fgBright; text: "Aai" }
+                DeskText { font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.fgBright; text: "Mom" }
                 DeskText { font.pixelSize: 12; color: Theme.green; text: "online" }
             }
             Rectangle {

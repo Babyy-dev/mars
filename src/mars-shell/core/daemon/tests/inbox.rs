@@ -355,8 +355,8 @@ fn plain_mail() -> Dict {
     dict(vec![
         ("id", bus_value("<a1@example.com>")),
         ("kind", bus_value("mail")),
-        ("sender", bus_value("asha@example.com")),
-        ("name", bus_value("Asha")),
+        ("sender", bus_value("alice@example.com")),
+        ("name", bus_value("Alice")),
         ("me", bus_value(false)),
         ("ts", bus_value(1_794_729_600_i64)),
         (
@@ -371,8 +371,8 @@ fn plain_mail() -> Dict {
             "to",
             bus_value(vec![
                 "You <you@example.com>",
-                "Asha Verma <asha@example.com>",
-                "ravi@example.com",
+                "Alice Jones <alice@example.com>",
+                "frank@example.com",
             ]),
         ),
         ("cc", bus_value(vec!["Bo <bo@example.com>"])),
@@ -525,9 +525,9 @@ fn a_mail_rows_carry_the_mail(core: &Core) {
         plain,
         json!({
             "subject": "Quarterly numbers",
-            "from": "Asha",
-            "address": "asha@example.com",
-            "to": "me, Asha Verma, ravi@example.com",
+            "from": "Alice",
+            "address": "alice@example.com",
+            "to": "me, Alice Jones, frank@example.com",
             "cc": "Bo",
             "when": plain["when"].clone(),
             "rich": "Figures *attached* &lt;see&gt; \

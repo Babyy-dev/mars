@@ -2,10 +2,10 @@
 
     One person:                     A group:
       Read        Today 14:02         READ BY
-      Delivered   Today 14:01           Asha            14:02
-                                        Ravi        Yesterday 22:10
+      Delivered   Today 14:01           Alice            14:02
+                                        Frank        Yesterday 22:10
                                       DELIVERED TO
-                                        Meera           14:01
+                                        Olivia           14:01
 
 It comes from the daemon's MessageInfo (each person's own receipts, kept as they come), so
 it knows only what came since the daemon started keeping them."""

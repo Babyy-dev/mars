@@ -14,12 +14,12 @@ use serde_json::{Value, json};
 
 const OWN_VIEW: &str = "inbox.chats/Slack";
 const ME: &str = "inbox.me/Slack";
-const RAVI: &str = "inbox.chat/Slack/D0RAVI";
-const RAVI_MARKS: &str = "inbox.chat_marks/Slack/D0RAVI";
+const FRANK: &str = "inbox.chat/Slack/D0FRANK";
+const FRANK_MARKS: &str = "inbox.chat_marks/Slack/D0FRANK";
 const ASK: &str = "inbox.pause_ask";
 const NOTES: &str = "notify.list";
 const SERVICES: &str = "inbox.services";
-const WATCHED_ON_SCREEN: &str = r#"(["U0ASHA", "U0RAVI"],)"#;
+const WATCHED_ON_SCREEN: &str = r#"(["U0ALICE", "U0FRANK"],)"#;
 const PAUSED_A_DAY: &str = "(uint32 1440,)";
 const RESUMED: &str = "(uint32 0,)";
 const SETTLES: Duration = Duration::from_secs(5);
@@ -44,16 +44,16 @@ fn ok(ui: &mut Follow, verb: &str, args: Value) -> Value {
 
 fn people_on_screen_get_marks(ui: &mut Follow, setup: &Setup) {
     ui.until(10, "marks", |f| {
-        f.row(OWN_VIEW, "Slack/D0RAVI")["mark"] == "away"
-            && f.row(OWN_VIEW, "Slack/D0ASHA")["mark"] == "active"
+        f.row(OWN_VIEW, "Slack/D0FRANK")["mark"] == "away"
+            && f.row(OWN_VIEW, "Slack/D0ALICE")["mark"] == "active"
     });
     eventually(SETTLES, || {
         times_told(&setup.calls(), "Watch", WATCHED_ON_SCREEN) == 1
     });
-    let ravi = ui.row(OWN_VIEW, "Slack/D0RAVI");
-    assert_eq!(ravi["status_emoji"], "");
+    let frank = ui.row(OWN_VIEW, "Slack/D0FRANK");
+    assert_eq!(frank["status_emoji"], "");
     assert!(
-        ravi["status_emoji_file"]
+        frank["status_emoji_file"]
             .as_str()
             .unwrap()
             .ends_with("shipit.png")
@@ -67,33 +67,33 @@ fn people_on_screen_get_marks(ui: &mut Follow, setup: &Setup) {
 }
 
 fn a_change_moves_the_mark_in_place(ui: &mut Follow, setup: &Setup) {
-    setup.demo_does("asha-away");
+    setup.demo_does("alice-away");
     ui.until(5, "away and paused", |f| {
-        f.row(OWN_VIEW, "Slack/D0ASHA")["mark"] == "away-paused"
+        f.row(OWN_VIEW, "Slack/D0ALICE")["mark"] == "away-paused"
     });
 }
 
 fn the_open_chat_says_the_status(ui: &mut Follow, setup: &Setup) {
-    ui.client.sub(&[RAVI]).unwrap().unwrap();
-    ui.until(5, "the head line", |f| f.get(RAVI)["mark"] == "away");
-    let line = ui.get(RAVI)["status_line"].as_str().unwrap().to_string();
+    ui.client.sub(&[FRANK]).unwrap().unwrap();
+    ui.until(5, "the head line", |f| f.get(FRANK)["mark"] == "away");
+    let line = ui.get(FRANK)["status_line"].as_str().unwrap().to_string();
     assert!(line.starts_with("In a meeting until "), "{line}");
     let details = ok(
         ui,
         "inbox.chat_info",
-        json!({"service": "Slack", "chat": "D0RAVI"}),
+        json!({"service": "Slack", "chat": "D0FRANK"}),
     );
     let members = details["members"].as_array().unwrap();
-    let mira = members.iter().find(|m| m["id"] == "U0MIRA").unwrap();
-    assert!(mira.get("mark").is_some(), "{mira}");
+    let grace = members.iter().find(|m| m["id"] == "U0GRACE").unwrap();
+    assert!(grace.get("mark").is_some(), "{grace}");
     std::thread::sleep(Duration::from_secs(2));
-    assert!(!told_with(&setup.calls(), "Watch", |args| args.contains("U0MIRA")));
-    ui.client.sub(&[RAVI_MARKS]).unwrap().unwrap();
+    assert!(!told_with(&setup.calls(), "Watch", |args| args.contains("U0GRACE")));
+    ui.client.sub(&[FRANK_MARKS]).unwrap().unwrap();
     ui.until(5, "the members' marks", |f| {
-        f.get(RAVI_MARKS)["marks"]["U0MIRA"]["mark"] == "active-paused"
+        f.get(FRANK_MARKS)["marks"]["U0GRACE"]["mark"] == "active-paused"
     });
-    assert!(told_with(&setup.calls(), "Watch", |args| args.contains("U0MIRA")));
-    ui.client.unsub(&[RAVI_MARKS, RAVI]).unwrap();
+    assert!(told_with(&setup.calls(), "Watch", |args| args.contains("U0GRACE")));
+    ui.client.unsub(&[FRANK_MARKS, FRANK]).unwrap();
     eventually(SETTLES, || {
         times_told(&setup.calls(), "Watch", WATCHED_ON_SCREEN) == 2
     });
@@ -250,7 +250,7 @@ fn a_dev_core_shows_marks_and_pauses_nothing() {
     let core = home.core_of(&setup, "inbox,notify", true);
     let mut ui = Follow::new(&core, Role::Ui, &[OWN_VIEW, ASK]);
     ui.until(10, "marks", |f| {
-        f.row(OWN_VIEW, "Slack/D0RAVI")["mark"] == "away"
+        f.row(OWN_VIEW, "Slack/D0FRANK")["mark"] == "away"
     });
     ok(&mut ui, "notify.dnd", json!({"on": true, "from": "center"}));
     ui.until(5, "the ask", |f| f.get(ASK)["where"] == "center");

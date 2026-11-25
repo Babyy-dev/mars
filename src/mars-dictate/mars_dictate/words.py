@@ -1,10 +1,10 @@
 """The personal word list: what the recognizer keeps getting wrong for this user, and what
-they meant ("Rhea" → "Judy", "G V" → "GB").
+they meant ("Judie" → "Judy", "G V" → "GB").
 
 It's learned from the fixes the user makes right after a dictation: mars-caret can read the
 text around the cursor, so the field's text is compared with what was typed, and a word
 swapped for one that sounds like it is learned (learn()). It can also be added by hand:
-`mars-dictate words add "Rhea" "Judy"`.
+`mars-dictate words add "Judie" "Judy"`.
 
 Kept in ~/.local/share/mars-dictate/words.tsv, one "heard<TAB>meant" per line: plain text,
 editable by hand (or in the Dictation window), per person (not in the repo), and read

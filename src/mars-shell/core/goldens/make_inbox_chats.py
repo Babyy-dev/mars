@@ -20,8 +20,8 @@ from mars_shell.panels.inbox import panel, switcher, window
 R = random.Random(20261115)
 OUT = HERE / "inbox_chats.jsonl"
 SERVICES = ["WhatsApp", "Telegram"]
-NAMES = ["Asha Rao", "Bo Lindqvist", "Weekend Trek", "Mum", "Dev", "Mira Shah", "Office", "Kai", "Lena", "Omar",
-         "Priya", "Quinn", "Ravi", "Sam"]
+NAMES = ["Alice Smith", "Bo Lindqvist", "Weekend Trek", "Mum", "Dev", "Grace Evans", "Office", "Kai", "Lena", "Omar",
+         "Peggy", "Quinn", "Frank", "Sam"]
 
 
 def made_chat(service, i, ts=None):

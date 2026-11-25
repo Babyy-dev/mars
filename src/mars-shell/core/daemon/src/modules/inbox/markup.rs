@@ -775,11 +775,11 @@ mod dressing {
 
     #[test]
     fn a_channel_is_mentioned_with_its_sign_and_a_person_with_theirs() {
-        let m = json!({"text": "@Asha see #design and #designers",
-                       "mentions": ["Asha", "design"], "mention_ids": ["U01ASHA", "C01DESIGN"]});
+        let m = json!({"text": "@Alice see #design and #designers",
+                       "mentions": ["Alice", "design"], "mention_ids": ["U01ALICE", "C01DESIGN"]});
         assert_eq!(
             dressed_text(&m),
-            "<a href=\"mention:0\"><b>@Asha</b></a> see <a href=\"mention:1\"><b>#design</b></a> and #designers"
+            "<a href=\"mention:0\"><b>@Alice</b></a> see <a href=\"mention:1\"><b>#design</b></a> and #designers"
         );
     }
 

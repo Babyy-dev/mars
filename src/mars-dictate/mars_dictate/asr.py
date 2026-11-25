@@ -29,13 +29,13 @@ SOUNDS_CLOSE = 0.6  # a heard word this close in sound to one of the user's: dec
 
 
 class Steer:
-    """The user's words as the recognizer's own pieces (" Judy" → " R" "i" "ya"), in a tree
+    """The user's words as the recognizer's own pieces (" Judy" → " J" "u" "dy"), in a tree
     the decoder walks while it decodes.
 
     At each step a piece that starts one of the words gets START_BONUS, and one that goes on
     with a word already started gets NEXT_BONUS. Only pieces the decoder already weighs up:
     a start never wins over silence (blank), so no word is heard where none was said; a word
-    begun can go on through a blank, or it would stop halfway ("Ri"). It only ever changes
+    begun can go on through a blank, or it would stop halfway ("Ju"). It only ever changes
     which of the close candidates is picked.
 
     Steering can start a word it can't finish ("Hypoland": the "H" won, the rest didn't).
@@ -189,8 +189,8 @@ class Transcriber:
         for phrase in self.steering:
             key, spelled = sound(phrase), letters(phrase)
             for span in spans:
-                # spelled alike ("hypoland", "Ria"), or the same sounds, where the sounds are
-                # enough to go on ("G V": "Judy" is just "r", which "are" has too)
+                # spelled alike ("hypoland", "Judi"), or the same sounds, where the sounds are
+                # enough to go on ("G V": "Bob" is just "b", which "be" has too)
                 if difflib.SequenceMatcher(None, spelled, letters(span)).ratio() >= SOUNDS_CLOSE or \
                         (len(key) >= 2 and sound(span) == key):
                     return True

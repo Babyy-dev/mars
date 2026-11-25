@@ -470,7 +470,7 @@ mod tests {
 
     #[test]
     fn a_search_is_quoted_as_one_argument() {
-        assert_eq!(gmail_search(r#"from:"Asha" in:inbox"#), r#"X-GM-RAW "from:\"Asha\" in:inbox""#);
+        assert_eq!(gmail_search(r#"from:"Alice" in:inbox"#), r#"X-GM-RAW "from:\"Alice\" in:inbox""#);
     }
 
     #[test]

@@ -95,6 +95,7 @@ for t in ["tea 10m", "timer 25", "call judy at 5", "dentist tomorrow 9am", "alar
 ARMED = []
 timers.subprocess = type("S", (), {"run": staticmethod(
     lambda argv, **_: (ARMED.append(argv), subprocess.CompletedProcess(argv, 0, "", ""))[1])})
+timers.ROOT = "/home/u/stow/src/mars-legacy"
 ENTRIES = [
     {"id": "19a1", "due": NOW + 600.4, "kind": "timer", "label": "", "length": 600, "set": NOW},
     {"id": "19a2", "due": NOW + 3600, "kind": "reminder", "label": "call judy", "length": 0, "set": NOW},

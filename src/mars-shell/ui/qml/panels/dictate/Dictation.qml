@@ -172,7 +172,7 @@ AppWindow {
             windowWidth: win.width
             windowHeight: win.height
             Header { first: true; text: "Add a Word" }
-            PairAdder { first: "Heard as (Rhea)"; second: "Written as (Judy)"; onAdded: (heard, meant) => win.cmd("dictate.word_add", { heard: heard, meant: meant }) }
+            PairAdder { first: "Heard as (Judie)"; second: "Written as (Judy)"; onAdded: (heard, meant) => win.cmd("dictate.word_add", { heard: heard, meant: meant }) }
             Footer { text: "Names and words it gets wrong for you. Fix one right after a dictation and it's learned; or select your fix and press Ctrl+Alt+Copilot." }
             Header { text: "Your Words" }
             Group {

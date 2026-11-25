@@ -87,15 +87,15 @@ mod tests {
 
     const ROUTES_TEXT: &str = "\
 Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT
-enp0s1\t00000000\t0101A8C0\t0003\t0\t0\t700\t00000000\t0\t0\t0
-wlan0\t00000000\t0114A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0
-wlan0\t0014A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0
+enp0s1\t00000000\t0100000A\t0003\t0\t0\t700\t00000000\t0\t0\t0
+wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0
+wlan0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0
 ";
 
     const NEIGHBOURS_TEXT: &str = "\
 IP address       HW type     Flags       HW address            Mask     Device
-192.168.1.9     0x1         0x2         aa:bb:cc:dd:ee:ff     *        wlan0
-192.168.1.1     0x1         0x2         02:00:00:00:00:01     *        wlan0
+192.168.1.9      0x1         0x2         aa:bb:cc:dd:ee:ff     *        wlan0
+192.168.1.1      0x1         0x2         02:00:00:00:00:01     *        wlan0
 ";
 
     #[test]
@@ -103,27 +103,27 @@ IP address       HW type     Flags       HW address            Mask     Device
         let (interface, gateway) = default_gateway(ROUTES_TEXT).unwrap();
         assert_eq!(interface, "wlan0");
         if cfg!(target_endian = "little") {
-            assert_eq!(gateway, Ipv4Addr::new(192, 168, 20, 1));
+            assert_eq!(gateway, Ipv4Addr::new(192, 168, 1, 1));
         }
     }
 
     #[test]
     fn no_default_route_means_no_gateway() {
         let only_local = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask
-wlan0\t0014A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0
+wlan0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0
 ";
         assert_eq!(default_gateway(only_local), None);
     }
 
     #[test]
     fn the_gateways_hardware_address_comes_from_a_complete_entry_on_its_interface() {
-        let gateway = Ipv4Addr::new(192, 168, 20, 1);
+        let gateway = Ipv4Addr::new(192, 168, 1, 1);
         assert_eq!(
             hardware_address(NEIGHBOURS_TEXT, gateway, "wlan0").as_deref(),
             Some("02:00:00:00:00:01")
         );
         assert_eq!(hardware_address(NEIGHBOURS_TEXT, gateway, "ap0"), None);
-        let incomplete = NEIGHBOURS_TEXT.replace("0x2         10:02", "0x0         10:02");
+        let incomplete = NEIGHBOURS_TEXT.replace("0x2         02:00", "0x0         02:00");
         assert_eq!(hardware_address(&incomplete, gateway, "wlan0"), None);
     }
 

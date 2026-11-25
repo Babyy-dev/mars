@@ -192,7 +192,7 @@ def events(n, s):
         elif k < 0.60:
             yield ["send", "live", *([R.choice(WORDS)] if R.random() < 0.95 else [])]
         elif k < 0.66:
-            yield ["send", "learned", R.choice(["judy", "Rhea"]), R.choice(["Judy", "Rhea"])]
+            yield ["send", "learned", R.choice(["judy", "Judie"]), R.choice(["Judy", "Judie"])]
         elif k < 0.71:
             yield ["send", "done"]
         elif k < 0.74:
@@ -220,7 +220,7 @@ def main():
     with open(HERE / "dictate.jsonl", "w", encoding="utf-8") as f:
         for run in range(-len(SCRIPTED), 30):
             NOW[0] = 10_000.0 + run * 100
-            words_tsv = "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n" if run % 3 else "rhea\tRhea\n"
+            words_tsv = "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n" if run % 3 else "judie\tJudie\n"
             store.WORDS.write_text(words_tsv)
             s = stand_in()
             f.write(json.dumps({"run": run, "now": NOW[0], "words_tsv": words_tsv}) + "\n")

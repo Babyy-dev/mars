@@ -47,7 +47,7 @@ pub struct Person {
 }
 
 impl Person {
-    /// "Asha" of "Asha Rao".
+    /// "Alice" of "Alice Smith".
     pub fn first_name(&self) -> &str {
         self.name.split_whitespace().next().unwrap_or(&self.name)
     }
@@ -318,14 +318,14 @@ mod tests {
 
     #[test]
     fn a_users_name_is_their_display_name_else_their_full_name() {
-        let user = json!({"id": "U1", "name": "asha.rao", "team_id": "T1", "real_name": "Asha Rao",
-                          "profile": {"display_name": "Asha", "real_name": "Asha Rao", "image_72": "https://a/72.jpg"}});
+        let user = json!({"id": "U1", "name": "alice.smith", "team_id": "T1", "real_name": "Alice Smith",
+                          "profile": {"display_name": "Alice", "real_name": "Alice Smith", "image_72": "https://a/72.jpg"}});
         let (id, person) = person_of(&user, 5).unwrap();
-        assert_eq!((id.as_str(), person.name.as_str(), person.real.as_str()), ("U1", "Asha", "Asha Rao"));
+        assert_eq!((id.as_str(), person.name.as_str(), person.real.as_str()), ("U1", "Alice", "Alice Smith"));
         assert_eq!((person.image.as_str(), person.team.as_str(), person.at), ("https://a/72.jpg", "T1", 5));
-        let user = json!({"id": "U2", "name": "ravi", "profile": {"display_name": "", "real_name": "Ravi Kumar"}});
+        let user = json!({"id": "U2", "name": "frank", "profile": {"display_name": "", "real_name": "Frank Brown"}});
         let (_, person) = person_of(&user, 0).unwrap();
-        assert_eq!((person.name.as_str(), person.first_name()), ("Ravi Kumar", "Ravi"));
+        assert_eq!((person.name.as_str(), person.first_name()), ("Frank Brown", "Frank"));
         let bot = json!({"id": "B1", "name": "deploybot", "is_bot": true, "profile": {}});
         let (_, person) = person_of(&bot, 0).unwrap();
         assert_eq!((person.name.as_str(), person.bot), ("deploybot", true));
@@ -334,28 +334,28 @@ mod tests {
 
     #[test]
     fn a_partial_user_changes_only_what_it_tells() {
-        let was = Person { name: "Asha".into(), real: "Asha Rao".into(), image: "https://a/72.jpg".into(), team: "T1".into(),
+        let was = Person { name: "Alice".into(), real: "Alice Smith".into(), image: "https://a/72.jpg".into(), team: "T1".into(),
                            at: 7, status_text: "Lunch".into(), status_emoji: ":taco:".into(), ..Person::default() };
         let huddle = json!({"id": "U1", "profile": {"huddle_state": "in_a_huddle"}});
         let (_, told) = person_of(&huddle, 9).unwrap();
         let now = merged(&was, &huddle, told);
-        assert_eq!((now.name.as_str(), now.image.as_str(), now.at, now.status_text.as_str()), ("Asha", "https://a/72.jpg", 7, "Lunch"));
+        assert_eq!((now.name.as_str(), now.image.as_str(), now.at, now.status_text.as_str()), ("Alice", "https://a/72.jpg", 7, "Lunch"));
         assert!(now.huddling);
         let status = json!({"id": "U1", "profile": {"status_text": "", "status_emoji": ""}});
         let (_, told) = person_of(&status, 9).unwrap();
         let now = merged(&now, &status, told);
         assert_eq!((now.status_text.as_str(), now.status_emoji.as_str(), now.huddling), ("", "", true));
-        let whole = json!({"id": "U1", "name": "asha", "profile": {"display_name": "Asha R", "image_72": "https://a/new.jpg"}});
+        let whole = json!({"id": "U1", "name": "alice", "profile": {"display_name": "Alice S", "image_72": "https://a/new.jpg"}});
         let (_, told) = person_of(&whole, 9).unwrap();
         let now = merged(&now, &whole, told);
-        assert_eq!((now.name.as_str(), now.image.as_str(), now.at), ("Asha R", "https://a/new.jpg", 9));
+        assert_eq!((now.name.as_str(), now.image.as_str(), now.at), ("Alice S", "https://a/new.jpg", 9));
     }
 
     #[test]
     fn people_are_asked_for_once_until_stale() {
         let file = std::env::temp_dir().join(format!("mars-inbox-people-{}.json", std::process::id()));
         let people = People::load(&file);
-        people.known.lock().unwrap().insert("U1".into(), Person { name: "Asha".into(), at: 100, ..Person::default() });
+        people.known.lock().unwrap().insert("U1".into(), Person { name: "Alice".into(), at: 100, ..Person::default() });
         let ids: Vec<String> = ["U1", "U2", "U2", ""].iter().map(|s| s.to_string()).collect();
         assert_eq!(people.wanted(&ids, 200), ["U2"]);
         assert!(people.wanted(&ids, 200).is_empty(), "asked already");
@@ -365,7 +365,7 @@ mod tests {
         people.unask(&["U2".to_string()]);
         assert_eq!(people.wanted(&ids, 200), ["U2"], "asked again once no answer came");
         people.save();
-        assert_eq!(People::load(&file).name("U1").as_deref(), Some("Asha"));
+        assert_eq!(People::load(&file).name("U1").as_deref(), Some("Alice"));
         let _ = std::fs::remove_file(&file);
     }
 }

@@ -357,9 +357,9 @@ impl WhatsApp {
         };
         vec![
             post("p1", "bo@x", false, 600, 1),
-            post("p2", "asha@x", false, 300, 1),
+            post("p2", "alice@x", false, 300, 1),
             post("p3", "", true, 100, 3),
-            post("p0", "asha@x", false, 90000, 1),
+            post("p0", "alice@x", false, 90000, 1),
         ]
     }
     fn muted_statuses(&self) -> Vec<String> {
@@ -381,7 +381,10 @@ impl WhatsApp {
     ) -> std::collections::HashMap<String, zbus::zvariant::OwnedValue> {
         dict(&[
             ("id", chat.into()),
-            ("name", if chat == "asha@x" { "Asha R." } else { "" }.into()),
+            (
+                "name",
+                if chat == "alice@x" { "Alice S." } else { "" }.into(),
+            ),
             ("picture", "".into()),
         ])
     }

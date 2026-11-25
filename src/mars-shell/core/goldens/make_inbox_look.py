@@ -76,13 +76,13 @@ def chats():
         yield {"chat": chat, "for_you": apps.for_you(chat)}
 
 
-NAMES = ["Asha", "Asha K", "all", "Dev_1", "", "a*b", "<x>", "Mira Shah", "R&D", "é"]
+NAMES = ["Alice", "Alice K", "all", "Dev_1", "", "a*b", "<x>", "Grace Evans", "R&D", "é"]
 MARKUP_EXTRA = [
-    "hi @Asha K and @Asha", "@all *now*", "@Dev_1x no", "@Dev_1 yes", "mail @a*b* x", "@<x> & @R&D",
+    "hi @Alice K and @Alice", "@all *now*", "@Dev_1x no", "@Dev_1 yes", "mail @a*b* x", "@<x> & @R&D",
     "> quoted\n> again\nnot", "- one\n- two\n* three", "a\n> b", "x https://e.org/a\n> q", "```\n> no\n```\n> yes",
     "it's \"quoted\" & <tagged>", "ctl \x01 \x07 \x7f \x85 \x9f end", "nbsp\u00a0here", "thin\u2009space",
     "two  spaces", "trail ", "\ttab", "a\u2028b", "*a* _b_ ~c~ `d`", "``` `x` *y* ```", "`*not*` *yes*",
-    "@Asha's", "@Asha_", "@Ashaé", "@é ok", "see https://x.y/@Asha", "*@Asha*", "_x @Asha y_",
+    "@Alice's", "@Alice_", "@Aliceé", "@é ok", "see https://x.y/@Alice", "*@Alice*", "_x @Alice y_",
 ]
 CODE_TEXTS = [
     "Your OTP is 482913", "Code: 123-456 for login", "PIN 4821", "pin 4821", "Rs 4821 OTP", "₹4821 otp",
@@ -106,7 +106,7 @@ SEARCH_TEXTS = [("Did you see the *forecast*?", "fore"), ("hello\nworld  there",
 def markups():
     out = [(t, []) for t in TEXTS + MARKUP_EXTRA]
     out += [(t, R.sample(NAMES, R.randint(1, 4))) for t in MARKUP_EXTRA]
-    alphabet = ALPHABET + ["@Asha", "@Asha K", "@all", "> ", "- ", "* ", "&", "<", "\"", "'", "\x01", "\u2009"]
+    alphabet = ALPHABET + ["@Alice", "@Alice K", "@all", "> ", "- ", "* ", "&", "<", "\"", "'", "\x01", "\u2009"]
     for _ in range(2500):
         text = "".join(R.choice(alphabet) for _ in range(R.randint(0, 24)))
         out.append((text, R.sample(NAMES, R.randint(0, 3)) if R.random() < 0.4 else []))

@@ -29,7 +29,7 @@ mod tests {
 
     fn chat(fields: &Value) -> Chat {
         let mut made = json!({"service": "Slack", "id": "C0GENERAL", "kind": "channel", "group": true,
-                              "ts": 1000, "unread": 0, "last": "Ravi: hello"});
+                              "ts": 1000, "unread": 0, "last": "Frank: hello"});
         for (k, v) in fields.as_object().unwrap() {
             made[k] = v.clone();
         }
@@ -40,12 +40,12 @@ mod tests {
     fn a_newer_reply_lifts_the_row_and_says_where_it_opens() {
         let mut lifted = chat(
             &json!({"unread": 2, "replies_unread": 3, "replies_ts": 2000,
-                                     "replies_line": "Asha: *done* with it", "replies_parent": "99.1"}),
+                                     "replies_line": "Alice: *done* with it", "replies_parent": "99.1"}),
         );
         dress(&mut lifted);
         assert_eq!(lifted["ts"], 2000);
         assert_eq!(lifted["unread"], 5);
-        assert_eq!(lifted["thread_line"], "Asha: done with it");
+        assert_eq!(lifted["thread_line"], "Alice: done with it");
         assert_eq!(
             lifted["opens"],
             json!({"chat": "C0GENERAL", "parent": "99.1", "message": ""})
@@ -55,7 +55,7 @@ mod tests {
     #[test]
     fn an_older_reply_only_adds_to_the_count() {
         let mut kept = chat(&json!({"unread": 1, "replies_unread": 1, "replies_ts": 500,
-                                   "replies_line": "Asha: done", "replies_parent": "99.1"}));
+                                   "replies_line": "Alice: done", "replies_parent": "99.1"}));
         dress(&mut kept);
         assert_eq!((&kept["ts"], &kept["unread"]), (&json!(1000), &json!(2)));
         assert_eq!(kept.get("thread_line"), None);
@@ -89,7 +89,7 @@ mod tests {
                                      "replies_unread": 2, "pinned": true}));
             assert!(!look::shown_beyond_its_account(&listed), "{kind}");
         }
-        let dm = chat(&json!({"id": "D0ASHA", "kind": "dm", "group": false}));
+        let dm = chat(&json!({"id": "D0ALICE", "kind": "dm", "group": false}));
         assert!(look::shown_beyond_its_account(&dm));
     }
 }

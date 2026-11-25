@@ -372,7 +372,7 @@ pub fn describe(sl: &Sl, conversation: &Value) -> Option<String> {
 }
 
 /// A group DM's name: its people's first names (you left out), else the handles in Slack's
-/// own name for it ("mpdm-asha--ravi--you-1").
+/// own name for it ("mpdm-alice--frank--you-1").
 pub fn name_group_dm(sl: &Sl, chat: &str) {
     let Some((members, slack_name)) = sl.group_dms.lock().unwrap().get(chat).cloned() else { return };
     let me = sl.me_id();
@@ -839,7 +839,7 @@ mod tests {
     struct NoNames;
     impl text::Names for NoNames {
         fn person(&self, id: &str) -> Option<String> {
-            (id == "U1").then(|| "Asha".into())
+            (id == "U1").then(|| "Alice".into())
         }
         fn channel(&self, _: &str) -> Option<String> {
             None
@@ -888,7 +888,7 @@ mod tests {
 
         let joined = json!({"type": "message", "subtype": "channel_join", "user": "U1", "text": "<@U1> has joined the channel", "ts": "6.0"});
         let joined = super::read(&joined, "U_ME", &NoNames).unwrap();
-        assert_eq!((joined.kind, joined.text.as_str()), ("notice", "@Asha has joined the channel"));
+        assert_eq!((joined.kind, joined.text.as_str()), ("notice", "@Alice has joined the channel"));
 
         let photo = json!({"type": "message", "user": "U1", "text": "", "ts": "7.0", "files": [
             {"id": "F1", "name": "IMG_1.jpg", "title": "IMG_1.jpg", "mimetype": "image/jpeg", "size": 1000, "url_private": "https://files.slack.com/x",

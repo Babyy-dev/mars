@@ -1,44 +1,44 @@
-{"run": -4, "now": 9600.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": -4, "now": 9600.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "listening"], "now": 9600.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "done"], "now": 9600.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["wait", 0.55], "now": 9600.55, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["wait", 0.1], "now": 9600.65, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": -3, "now": 9700.0, "words_tsv": "rhea\tRhea\n"}
+{"run": -3, "now": 9700.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "state", "muted"], "now": 9700.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 1.0], "now": 9701.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "muted"], "now": 9701.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 1.0], "now": 9702.0, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 1.0], "now": 9703.0, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"run": -2, "now": 9800.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": -2, "now": 9800.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "learned", "judy", "Judy"], "now": 9800.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["pointer", true], "now": 9800.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 5.1], "now": 9805.1, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["pointer", false], "now": 9805.1, "mode": null, "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 0.1], "now": 9805.2, "mode": null, "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"run": -1, "now": 9900.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": -1, "now": 9900.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "learned", "judy", "Judy"], "now": 9900.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["undo"], "now": 9900.0, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nRHEA\tRhea\nbob\tBob\n"}
+{"event": ["undo"], "now": 9900.0, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["wait", 1.85], "now": 9901.85, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 0.1], "now": 9901.95, "mode": null, "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"run": 0, "now": 10000.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 0, "now": 10000.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "level", "0.016250815762332442"], "now": 10000.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["pointer", true], "now": 10000.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.01187653866401552"], "now": 10000.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state"], "now": 10000.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 5.2], "now": 10005.2, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "done"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "level", "0.04326973624410352"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "live", "hello world this"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["wait", 0.1], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "level", "0.08712310550197687"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "hide"], "now": 10005.300000000001, "mode": null, "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "done"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "level", "0.04326973624410352"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "live", "hello world this"], "now": 10005.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["wait", 0.1], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "level", "0.08712310550197687"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "hide"], "now": 10005.300000000001, "mode": null, "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0.03858601933525027"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "learned", "judy", "Judy"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "5.860765356968806e-05"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"run": 1, "now": 10100.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10005.300000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"run": 1, "now": 10100.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "nothing-yet"], "now": 10100.0, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "hide"], "now": 10100.0, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["undo"], "now": 10100.0, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
@@ -50,7 +50,7 @@
 {"event": ["wait", 2.0], "now": 10102.032, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 0.65], "now": 10102.681999999999, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.00034773190707194533"], "now": 10102.681999999999, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 10102.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 10102.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["pointer", false], "now": 10102.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0.017271101361508917"], "now": 10102.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "live", "  spaced  "], "now": 10102.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
@@ -63,7 +63,7 @@
 {"event": ["send", "level", "0.04413140832898483"], "now": 10107.213999999998, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "7.136127369490048e-05"], "now": 10107.213999999998, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["wait", 4.5], "now": 10111.713999999998, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
-{"run": 2, "now": 10200.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 2, "now": 10200.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "learned"], "now": 10200.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 0.5], "now": 10200.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.04008903873952085"], "now": 10200.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -170,8 +170,8 @@
 {"event": ["wait", 0.032], "now": 10202.503999999964, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "level", "0.2762924118529659"], "now": 10202.503999999964, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 3, "shook": false}
 {"event": ["wait", 0.65], "now": 10203.153999999964, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10203.153999999964, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"run": 3, "now": 10300.0, "words_tsv": "rhea\tRhea\n"}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10203.153999999964, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
+{"run": 3, "now": 10300.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "hide"], "now": 10300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "hide"], "now": 10300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "done"], "now": 10300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -263,7 +263,7 @@
 {"event": ["send", "level", "0.007523695795860851"], "now": 10303.619999999974, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "state", "done"], "now": 10303.619999999974, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 1.5], "now": 10305.119999999974, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"run": 4, "now": 10400.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 4, "now": 10400.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "failed"], "now": 10400.0, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": true}
 {"event": ["send", "level", "1e-12"], "now": 10400.0, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.005207998943989194"], "now": 10400.0, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
@@ -274,16 +274,16 @@
 {"event": ["wait", 2.0], "now": 10402.0, "mode": null, "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "done"], "now": 10402.0, "mode": null, "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level"], "now": 10402.0, "mode": null, "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "level", "0.0002037155676961141"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "live", "Judy"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "level", "0.0002037155676961141"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "live", "Judy"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "state", "muted"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.0015895974755844458"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "live", "  spaced  "], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.0011411182122539121"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.06955521696253408"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.07371288860614476"], "now": 10402.0, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
-{"run": 5, "now": 10500.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 5, "now": 10500.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "hide"], "now": 10500.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.004918720981385807"], "now": 10500.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.0003155163959449336"], "now": 10500.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -297,12 +297,12 @@
 {"event": ["wait", 0.032], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.0008495902392305206"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.1371404086533904"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"event": ["send", "state", "done"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"event": ["send", "state", "done"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"event": ["wait", 0.65], "now": 10500.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"event": ["send", "live", "Judy"], "now": 10500.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
-{"run": 6, "now": 10600.0, "words_tsv": "rhea\tRhea\n"}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"event": ["send", "state", "done"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"event": ["send", "state", "done"], "now": 10500.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"event": ["wait", 0.65], "now": 10500.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"event": ["send", "live", "Judy"], "now": 10500.681999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 6, "shook": false}
+{"run": 6, "now": 10600.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "state", "loading"], "now": 10600.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.013327711143225814"], "now": 10600.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["undo"], "now": 10600.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -338,13 +338,13 @@
 {"event": ["send", "level", "0.007765599316029162"], "now": 10603.03399999999, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "level", "0.00041839437912235953"], "now": 10603.03399999999, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 4.5], "now": 10607.53399999999, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"run": 7, "now": 10700.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 7, "now": 10700.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "done"], "now": 10700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "working"], "now": 10700.0, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["pointer", false], "now": 10700.0, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 10700.032, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "state", "working"], "now": 10700.032, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 10700.032, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 10700.032, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.15719500854700916"], "now": 10700.032, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "done"], "now": 10700.032, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "1_0e-3"], "now": 10700.032, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -353,15 +353,15 @@
 {"event": ["send", "state", "failed"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": true}
 {"event": ["send", "level", "abc"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "level", "0.0037600326023139495"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "level", "0.003172795696166463"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "level", "0.0009446506382547115"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "level", "0.01739432236164309"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["wait", 4.5], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "level", "0.003172795696166463"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "level", "0.0009446506382547115"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "level", "0.01739432236164309"], "now": 10705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["wait", 4.5], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "state", "failed"], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": true}
 {"event": ["send", "state", "listening"], "now": 10709.732, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["send", "state", "muted"], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 8, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 8, "shook": false}
 {"event": ["send", "state", "nothing-yet"], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 9, "shook": false}
 {"event": ["send", "live", "  spaced  "], "now": 10709.732, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 9, "shook": false}
 {"event": ["send", "state", "listening"], "now": 10709.732, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
@@ -450,7 +450,7 @@
 {"event": ["send", "level", "0.0038839138725468903"], "now": 10711.66199999997, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.991989640480371, "count": 10, "shook": false}
 {"event": ["wait", 0.032], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
 {"event": ["send", "state", "bogus"], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
 {"event": ["send", "level", "0.2981402153813011"], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 10, "shook": false}
 {"event": ["send", "level", "0.06748926679842238"], "now": 10711.693999999969, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 10, "shook": false}
 {"event": ["wait", 0.032], "now": 10711.725999999968, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
@@ -460,7 +460,7 @@
 {"event": ["wait", 0.032], "now": 10711.789999999966, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
 {"event": ["send", "level", "0.00037351683227408717"], "now": 10711.789999999966, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.1978488718316444, "count": 10, "shook": false}
 {"event": ["wait", 0.032], "now": 10711.821999999966, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 10, "shook": false}
-{"run": 8, "now": 10800.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 8, "now": 10800.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["wait", 0.032], "now": 10800.032, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "failed"], "now": 10800.032, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": true}
 {"event": ["send", "done"], "now": 10800.032, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
@@ -468,7 +468,7 @@
 {"event": ["send", "state", "failed"], "now": 10800.032, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": true}
 {"event": ["wait", 0.032], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "state", "done"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "done"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "state", "failed"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": true}
 {"event": ["send", "state", "nothing-yet"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
@@ -478,7 +478,7 @@
 {"event": ["send", "state", "nothing-yet"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
 {"event": ["send", "bogus"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
 {"event": ["send", "done"], "now": 10800.063999999998, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
-{"run": 9, "now": 10900.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 9, "now": 10900.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "live", "hello world this"], "now": 10900.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "loading"], "now": 10900.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.00961878247692245"], "now": 10900.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
@@ -541,7 +541,7 @@
 {"event": ["wait", 0.032], "now": 10900.895999999979, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "4.692006621611483e-05"], "now": 10900.895999999979, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 10900.927999999978, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10900.927999999978, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10900.927999999978, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.001744150109622961"], "now": 10900.927999999978, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.676986204786225, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 10900.959999999977, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "4.4164161454227117e-05"], "now": 10900.959999999977, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
@@ -556,7 +556,7 @@
 {"event": ["wait", 2.0], "now": 10903.587999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0038253900202567604"], "now": 10903.587999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0005800180015213922"], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.5706914937261035, "count": 1, "shook": false}
 {"event": ["send", "level", "0.02836177899020494"], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["send", "level", "0.03824151772573141"], "now": 10903.619999999974, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
@@ -627,19 +627,19 @@
 {"event": ["wait", 0.032], "now": 10904.64399999995, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["pointer", true], "now": 10904.64399999995, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "done"], "now": 10904.64399999995, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": 10, "now": 11000.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 10, "now": 11000.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["pointer", true], "now": 11000.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 2.0], "now": 11002.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.049683080694988634"], "now": 11002.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 4.5], "now": 11006.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "bogus"], "now": 11006.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 4.5], "now": 11011.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 11011.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["wait", 0.032], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "live", ""], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "done"], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["wait", 1.5], "now": 11012.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["undo"], "now": 11012.532, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Rhea”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nRHEA\tRhea\nbob\tBob\n"}
+{"event": ["send", "learned", "judy", "Judie"], "now": 11011.0, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["wait", 0.032], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "live", ""], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "done"], "now": 11011.032, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["wait", 1.5], "now": 11012.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["undo"], "now": 11012.532, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judie”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "loading"], "now": 11012.532, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0.001161401125741122"], "now": 11012.532, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 4, "shook": false}
 {"event": ["wait", 0.032], "now": 11012.563999999998, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
@@ -677,7 +677,7 @@
 {"event": ["wait", 0.032], "now": 11013.075999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0"], "now": 11013.075999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 4, "shook": false}
 {"event": ["wait", 0.032], "now": 11013.107999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 11013.107999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 11013.107999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0.014188940522318047"], "now": 11013.107999999986, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 4, "shook": false}
 {"event": ["wait", 0.032], "now": 11013.139999999985, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "level", "0.0"], "now": 11013.139999999985, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 4, "shook": false}
@@ -705,7 +705,7 @@
 {"event": ["send", "level", "4.473808294752094e-05"], "now": 11013.491999999977, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 4, "shook": false}
 {"event": ["send", "level", "0.006447434039858734"], "now": 11013.491999999977, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 4, "shook": false}
 {"event": ["pointer", true], "now": 11013.491999999977, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
-{"run": 11, "now": 11100.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 11, "now": 11100.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "done"], "now": 11100.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 0.5], "now": 11100.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "failed"], "now": 11100.5, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": true}
@@ -797,7 +797,7 @@
 {"event": ["send", "level", "0.0561094402916579"], "now": 11101.651999999973, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 4, "shook": false}
 {"event": ["wait", 0.032], "now": 11101.683999999972, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["send", "live", "  spaced  "], "now": 11101.683999999972, "mode": "loading", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
-{"run": 12, "now": 11200.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 12, "now": 11200.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "state", "bogus"], "now": 11200.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "listening"], "now": 11200.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "hide"], "now": 11200.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -908,7 +908,7 @@
 {"event": ["wait", 0.032], "now": 11203.717999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "live"], "now": 11203.717999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 0.1], "now": 11203.817999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 11203.817999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 11203.817999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.2053902193583631"], "now": 11203.817999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 2, "shook": false}
 {"event": ["send", "level", "4.89891608295371e-05"], "now": 11203.817999999963, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 2, "shook": false}
 {"event": ["wait", 0.032], "now": 11203.849999999962, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
@@ -972,14 +972,14 @@
 {"event": ["send", "bogus"], "now": 11205.149999999943, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "live", "hello world"], "now": 11205.149999999943, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "done"], "now": 11205.149999999943, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"run": 13, "now": 11300.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 13, "now": 11300.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "level", "0.019280287780509612"], "now": 11300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.0004268687341472769"], "now": 11300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 4.5], "now": 11304.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "live", "hello"], "now": 11304.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["undo"], "now": 11304.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.00281833727634079"], "now": 11304.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "live", "hello world"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "learned", "judy", "Judy"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "state", "nothing-yet"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
@@ -990,7 +990,7 @@
 {"event": ["send", "state", "nothing-yet"], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["send", "live", ""], "now": 11304.5, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["wait", 0.1], "now": 11304.6, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
-{"run": 14, "now": 11400.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 14, "now": 11400.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "live", "hello world"], "now": 11400.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 0.5], "now": 11400.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "loading"], "now": 11400.5, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 1, "shook": false}
@@ -1132,7 +1132,7 @@
 {"event": ["wait", 0.032], "now": 11402.64399999995, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0012245117941065916"], "now": 11402.64399999995, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.727313383290301, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11402.675999999949, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 11402.675999999949, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 11402.675999999949, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0"], "now": 11402.675999999949, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11402.707999999948, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "4.4141873535290736e-05"], "now": 11402.707999999948, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
@@ -1141,7 +1141,7 @@
 {"event": ["wait", 0.032], "now": 11402.771999999946, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0026690251273088733"], "now": 11402.771999999946, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.9671541607284021, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11402.803999999946, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": 15, "now": 11500.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 15, "now": 11500.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "level", "0.016315983074149512"], "now": 11500.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 2.0], "now": 11502.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["pointer", false], "now": 11502.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -1274,15 +1274,15 @@
 {"event": ["pointer", true], "now": 11514.759999999958, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["wait", 2.0], "now": 11516.759999999958, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["wait", 0.65], "now": 11517.409999999958, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 7, "shook": false}
-{"event": ["send", "bogus"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 7, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 7, "shook": false}
+{"event": ["send", "bogus"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 7, "shook": false}
 {"event": ["send", "state", "failed"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": true}
 {"event": ["send", "level", "0.10287532289811015"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": false}
 {"event": ["pointer", false], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": false}
 {"event": ["send", "done"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": false}
 {"event": ["send", "level", "0.14558389515530226"], "now": 11517.409999999958, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": false}
 {"event": ["wait", 5.2], "now": 11522.609999999959, "mode": null, "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 8, "shook": false}
-{"run": 16, "now": 11600.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 16, "now": 11600.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "hands-free"], "now": 11600.0, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.2504359745041936"], "now": 11600.0, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11600.032, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -1343,7 +1343,7 @@
 {"event": ["send", "level", "0.05133263546859226"], "now": 11600.895999999979, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11600.927999999978, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["undo"], "now": 11600.927999999978, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 11600.927999999978, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 11600.927999999978, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.13111952364415688"], "now": 11600.927999999978, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11600.959999999977, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.015714739198150585"], "now": 11600.959999999977, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
@@ -1392,13 +1392,13 @@
 {"event": ["wait", 0.032], "now": 11601.66399999996, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["undo"], "now": 11601.66399999996, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.06105837094406437"], "now": 11601.66399999996, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
-{"run": 17, "now": 11700.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 17, "now": 11700.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "level", "0.0047319478222698575"], "now": 11700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "done"], "now": 11700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 5.2], "now": 11705.2, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 11705.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["wait", 0.032], "now": 11705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["send", "level", "9.306151309913413e-05"], "now": 11705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 11705.2, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["wait", 0.032], "now": 11705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "level", "9.306151309913413e-05"], "now": 11705.232, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "muted"], "now": 11705.232, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 0.032], "now": 11705.264, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["pointer", true], "now": 11705.264, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
@@ -1413,7 +1413,7 @@
 {"event": ["pointer", true], "now": 11711.764, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "level", "8.14048256245398e-05"], "now": 11711.764, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "hide"], "now": 11711.764, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 11711.764, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 11711.764, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["wait", 0.65], "now": 11712.413999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.00011696456225803813"], "now": 11712.413999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.006521553710983058"], "now": 11712.413999999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
@@ -1449,7 +1449,7 @@
 {"event": ["send", "level", "6.376267550950954e-05"], "now": 11713.801999999992, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 7, "shook": false}
 {"event": ["wait", 0.032], "now": 11713.833999999992, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
 {"event": ["undo"], "now": 11713.833999999992, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
-{"run": 18, "now": 11800.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 18, "now": 11800.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["wait", 1.5], "now": 11801.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.0037194870867042294"], "now": 11801.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["pointer", false], "now": 11801.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -1512,7 +1512,7 @@
 {"event": ["wait", 0.032], "now": 11802.367999999982, "mode": "listening", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "inf"], "now": 11802.367999999982, "mode": "listening", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 11802.399999999981, "mode": "listening", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": 19, "now": 11900.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 19, "now": 11900.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "done"], "now": 11900.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "hands-free"], "now": 11900.0, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["undo"], "now": 11900.0, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -1724,7 +1724,7 @@
 {"event": ["send", "state", "muted"], "now": 11909.167999999925, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 5.2], "now": 11914.367999999926, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.0059577888021120975"], "now": 11914.367999999926, "mode": null, "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"run": 20, "now": 12000.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 20, "now": 12000.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "nothing-yet"], "now": 12000.0, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.005004045818346497"], "now": 12000.0, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "working"], "now": 12000.0, "mode": "working", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
@@ -1742,8 +1742,8 @@
 {"event": ["pointer", true], "now": 12000.032, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["wait", 1.5], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
 {"event": ["pointer", false], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "dialog-warning-symbolic", "text": "Couldn't type the text", "role": "red", "chip": null}, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "level", "0.00217418780649958"], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "level", "0.00217418780649958"], "now": 12001.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "state", "hands-free"], "now": 12001.532, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["send", "level", "0.010747408420813138"], "now": 12001.532, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 6, "shook": false}
 {"event": ["wait", 0.032], "now": 12001.563999999998, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
@@ -1828,7 +1828,7 @@
 {"event": ["wait", 0.032], "now": 12002.74799999997, "mode": "loading", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["send", "level", "0.0001657303655643636"], "now": 12002.74799999997, "mode": "loading", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 6, "shook": false}
 {"event": ["wait", 0.032], "now": 12002.77999999997, "mode": "loading", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
-{"run": 21, "now": 12100.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 21, "now": 12100.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "state", "listening"], "now": 12100.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12100.032, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0"], "now": 12100.032, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
@@ -1976,7 +1976,7 @@
 {"event": ["wait", 0.032], "now": 12102.271999999946, "mode": "listening", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.09904677550075668"], "now": 12102.271999999946, "mode": "listening", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12102.303999999946, "mode": "listening", "live": "  spaced  ", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": 22, "now": 12200.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 22, "now": 12200.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "bogus"], "now": 12200.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 4.5], "now": 12204.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "6.256077854275983e-05"], "now": 12204.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -1985,7 +1985,7 @@
 {"event": ["send", "level", "-1"], "now": 12204.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "done"], "now": 12204.5, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["wait", 0.1], "now": 12204.6, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
-{"event": ["undo"], "now": 12204.6, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nRHEA\tRhea\nbob\tBob\n"}
+{"event": ["undo"], "now": 12204.6, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false, "words_tsv": "# my words\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "bogus"], "now": 12204.6, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 0.032], "now": 12204.632, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 0.032], "now": 12204.663999999999, "mode": "message", "live": "", "message": {"icon": "edit-undo-symbolic", "text": "Forgot “Judy”", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
@@ -1995,7 +1995,7 @@
 {"event": ["send", "level", "0.08882424265496154"], "now": 12209.163999999999, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "6.773802161058286e-05"], "now": 12209.163999999999, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "5.81613263561997e-05"], "now": 12209.163999999999, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 5, "shook": false}
-{"run": 23, "now": 12300.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 23, "now": 12300.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "live", ""], "now": 12300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.026305138335872585"], "now": 12300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "live", "hello world this"], "now": 12300.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -2013,7 +2013,7 @@
 {"event": ["send", "level", "0.0015402306705684645"], "now": 12300.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "6.276213291717914e-05"], "now": 12300.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.11638895097754"], "now": 12300.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 12300.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 12300.0, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "state", "loading"], "now": 12300.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.010785654121741131"], "now": 12300.0, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 2, "shook": false}
 {"event": ["wait", 0.032], "now": 12300.032, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
@@ -2170,7 +2170,7 @@
 {"event": ["wait", 0.032], "now": 12302.835999999945, "mode": "loading", "live": "hello world", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "6.862172991748516e-05"], "now": 12302.835999999945, "mode": "loading", "live": "hello world", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 2, "shook": false}
 {"event": ["wait", 0.032], "now": 12302.867999999944, "mode": "loading", "live": "hello world", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"run": 24, "now": 12400.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 24, "now": 12400.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "state", "listening"], "now": 12400.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.004926592671511455"], "now": 12400.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12400.032, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -2261,7 +2261,7 @@
 {"event": ["wait", 0.032], "now": 12401.375999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.1897200860548723"], "now": 12401.375999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12401.407999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"event": ["send", "learned", "Rhea", "Judy"], "now": 12401.407999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
+{"event": ["send", "learned", "Judie", "Judy"], "now": 12401.407999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "-1"], "now": 12401.407999999967, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["send", "state", "loading"], "now": 12401.407999999967, "mode": "loading", "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.0024451567963164026"], "now": 12401.407999999967, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 0.8089872808102041, "count": 1, "shook": false}
@@ -2328,7 +2328,7 @@
 {"event": ["wait", 0.032], "now": 12402.367999999944, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.013447833220526229"], "now": 12402.367999999944, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12402.399999999943, "mode": "loading", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
-{"run": 25, "now": 12500.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 25, "now": 12500.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "listening"], "now": 12500.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.02687922090228434"], "now": 12500.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
 {"event": ["wait", 0.032], "now": 12500.032, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -2367,7 +2367,7 @@
 {"event": ["send", "learned", "judy", "Judy"], "now": 12500.883999999991, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "level", "0.00042025020353545384"], "now": 12500.883999999991, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["wait", 0.032], "now": 12500.91599999999, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judy”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"run": 26, "now": 12600.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 26, "now": 12600.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "state", "listening"], "now": 12600.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["pointer", false], "now": 12600.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
 {"event": ["send", "level", "0.00014892246176276004"], "now": 12600.0, "mode": "listening", "live": "", "message": null, "undo": false, "armed": false, "level": 0.0, "count": 1, "shook": false}
@@ -2557,7 +2557,7 @@
 {"event": ["send", "state", "done"], "now": 12602.655999999937, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "done"], "now": 12602.655999999937, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "level", "0.001547891493083149"], "now": 12602.655999999937, "mode": "done", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 2, "shook": false}
-{"run": 27, "now": 12700.0, "words_tsv": "rhea\tRhea\n"}
+{"run": 27, "now": 12700.0, "words_tsv": "judie\tJudie\n"}
 {"event": ["send", "live", "hello world"], "now": 12700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.14217370640848817"], "now": 12700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.029881282390418252"], "now": 12700.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -2649,7 +2649,7 @@
 {"event": ["undo"], "now": 12710.631999999981, "mode": "working", "live": "hello", "message": null, "undo": false, "armed": false, "level": null, "count": 11, "shook": false}
 {"event": ["undo"], "now": 12710.631999999981, "mode": "working", "live": "hello", "message": null, "undo": false, "armed": false, "level": null, "count": 11, "shook": false}
 {"event": ["wait", 0.032], "now": 12710.66399999998, "mode": "working", "live": "hello", "message": null, "undo": false, "armed": false, "level": null, "count": 11, "shook": false}
-{"run": 28, "now": 12800.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 28, "now": 12800.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["send", "level", "0.014305934968119889"], "now": 12800.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "level", "0.05200478409789772"], "now": 12800.0, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "state", "hands-free"], "now": 12800.0, "mode": "hands-free", "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 1, "shook": false}
@@ -2666,12 +2666,12 @@
 {"event": ["send", "level", "0.0009508661608442436"], "now": 12810.400000000001, "mode": null, "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 3, "shook": false}
 {"event": ["undo"], "now": 12810.400000000001, "mode": null, "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 3, "shook": false}
 {"event": ["wait", 1.5], "now": 12811.900000000001, "mode": null, "live": "", "message": null, "undo": false, "armed": true, "level": null, "count": 3, "shook": false}
-{"event": ["send", "learned", "judy", "Rhea"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "level", "0.0007744388743448678"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "state", "done"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "live", "hello"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "live", "Judy"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
-{"event": ["send", "learned"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "learned", "judy", "Judie"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "level", "0.0007744388743448678"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "state", "done"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "live", "hello"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "live", "Judy"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
+{"event": ["send", "learned"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 5, "shook": false}
 {"event": ["send", "state", "nothing-yet"], "now": 12811.900000000001, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["wait", 0.032], "now": 12811.932, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
 {"event": ["wait", 2.0], "now": 12813.932, "mode": null, "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 6, "shook": false}
@@ -2831,7 +2831,7 @@
 {"event": ["wait", 0.032], "now": 12817.867999999946, "mode": "loading", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
 {"event": ["send", "level", "0.035729140096729096"], "now": 12817.867999999946, "mode": "loading", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": 1.0, "count": 7, "shook": false}
 {"event": ["wait", 0.032], "now": 12817.899999999945, "mode": "loading", "live": "hello world this", "message": null, "undo": false, "armed": false, "level": null, "count": 7, "shook": false}
-{"run": 29, "now": 12900.0, "words_tsv": "# my words\njudy\tJudy\nRHEA\tRhea\nbob\tBob\n"}
+{"run": 29, "now": 12900.0, "words_tsv": "# my words\njudy\tJudy\nJUDIE\tJudie\nbob\tBob\n"}
 {"event": ["wait", 1.5], "now": 12901.5, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["wait", 0.032], "now": 12901.532, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "done"], "now": 12901.532, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
@@ -2842,7 +2842,7 @@
 {"event": ["send", "hide"], "now": 12901.532, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["undo"], "now": 12901.532, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
 {"event": ["send", "live", ""], "now": 12901.532, "mode": null, "live": "", "message": null, "undo": false, "armed": false, "level": null, "count": 0, "shook": false}
-{"event": ["send", "learned", "Rhea", "Rhea"], "now": 12901.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Rhea”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
+{"event": ["send", "learned", "Judie", "Judie"], "now": 12901.532, "mode": "message", "live": "", "message": {"icon": "object-select-symbolic", "text": "Learned “Judie”", "role": "fg", "chip": "Undo"}, "undo": true, "armed": false, "level": null, "count": 2, "shook": false}
 {"event": ["send", "state", "muted"], "now": 12901.532, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "level", "0.0719766651105302"], "now": 12901.532, "mode": "message", "live": "", "message": {"icon": "microphone-disabled-symbolic", "text": "Microphone is muted", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 3, "shook": false}
 {"event": ["send", "state", "nothing-yet"], "now": 12901.532, "mode": "message", "live": "", "message": {"icon": "edit-paste-symbolic", "text": "Nothing dictated yet", "role": "fg", "chip": null}, "undo": false, "armed": false, "level": null, "count": 4, "shook": false}

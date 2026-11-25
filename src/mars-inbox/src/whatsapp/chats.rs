@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(address("+91 98765-43210", india).unwrap().name, "+91 98765 43210");
         assert_eq!(address("+4915112345678", india).unwrap().id, "4915112345678@s.whatsapp.net");
         assert!(address("9876543210", Some("+15550000000")).is_none()); // whose country?
-        assert!(address("asha", india).is_none());
+        assert!(address("alice", india).is_none());
         assert!(address("123", india).is_none());
     }
 }

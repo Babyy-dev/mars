@@ -1,6 +1,6 @@
 """Viewer: a conversation's photos and videos, one at a time over the whole Inbox window.
 
-    Asha · 13 Nov, 14:02 · 3 of 14      [show in chat] [copy] [open in an app] [x]
+    Alice · 13 Nov, 14:02 · 3 of 14      [show in chat] [copy] [open in an app] [x]
     [<]                 the photo, or the video                    [>]
                           its caption
           [ ][ ][ ][#][ ][ ]   the conversation's, the one shown ringed

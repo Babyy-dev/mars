@@ -23,8 +23,8 @@ look.time = CLOCK
 status.time = CLOCK
 R = random.Random(20261115)
 OUT = HERE / "inbox_status.jsonl"
-SENDERS = ["asha@demo", "bo@demo", "dev@demo", "mira@demo", "kai@demo", ""]
-NAMES = ["Asha Rao", "Bo", "", "Mira Shah", "  ", "Kai Lindqvist Jr"]
+SENDERS = ["alice@demo", "bo@demo", "dev@demo", "grace@demo", "kai@demo", ""]
+NAMES = ["Alice Smith", "Bo", "", "Grace Evans", "  ", "Kai Lindqvist Jr"]
 
 
 def post(i):
@@ -59,7 +59,7 @@ def case():
         ops.append(["muted", s.name, muted])
         for sender in SENDERS:
             if sender and R.random() < 0.4:
-                face = (R.choice(["Asha R.", "", "Dev Kumar"]), R.choice(["", "/tmp/face.jpg"]))
+                face = (R.choice(["Alice S.", "", "Dev Brown"]), R.choice(["", "/tmp/face.jpg"]))
                 book.faces[(s.name, sender)] = face
                 ops.append(["face", s.name, sender, list(face)])
     for i in range(R.randint(0, 6)):

@@ -9,11 +9,11 @@ want: Hey, can we move the stand up to six PM tomorrow?
 said: Ping me at 4. Sorry, 5.
 want: Ping me at 5.
 
-said: Tell Arjun? Sorry, tell Meera, the build is green.
-want: Tell Meera the build is green.
+said: Tell Victor? Sorry, tell Olivia, the build is green.
+want: Tell Olivia the build is green.
 
-said: Send the invoice to Rohan. Actually no, send it to Priya, she handles billing now.
-want: Send the invoice to Priya, she handles billing now.
+said: Send the invoice to Walter. Actually no, send it to Peggy, she handles billing now.
+want: Send the invoice to Peggy, she handles billing now.
 
 said: So the deploy is on Monday. Actually, let us do Tuesday.
 want: So the deploy is on Tuesday.

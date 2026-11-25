@@ -86,9 +86,9 @@ mod tests {
         let link = json!({"attachments": [{"fallback": "x"}, {"original_url": "https://ex.com/a", "title": "Example", "text": "A page",
             "service_name": "ex.com", "image_url": "https://ex.com/a.png"}]});
         assert_eq!(unfurl(&link), Some(("https://ex.com/a".into(), "Example".into(), "A page".into(), "https://ex.com/a.png".into())));
-        let message = json!({"attachments": [{"is_msg_unfurl": true, "from_url": "https://x.slack.com/archives/C1/p1", "author_name": "Asha",
+        let message = json!({"attachments": [{"is_msg_unfurl": true, "from_url": "https://x.slack.com/archives/C1/p1", "author_name": "Alice",
             "text": "lunch?", "footer": "Posted in #general"}]});
-        assert_eq!(unfurl(&message), Some(("https://x.slack.com/archives/C1/p1".into(), "Asha".into(), "lunch?".into(), String::new())));
+        assert_eq!(unfurl(&message), Some(("https://x.slack.com/archives/C1/p1".into(), "Alice".into(), "lunch?".into(), String::new())));
         assert_eq!(unfurl(&json!({"attachments": [{"fallback": "Deployed", "color": "good"}]})), None);
         let sl = Sl::for_tests(crate::store::Store::in_memory().unwrap());
         let mut shown = Shown { kind: "image".into(), title: "IMG_1.jpg".into(), ..Shown::default() };
@@ -96,6 +96,6 @@ mod tests {
         assert_eq!(shown.title, "IMG_1.jpg", "a file's title stays");
         let mut shown = Shown { kind: "text".into(), ..Shown::default() };
         dress(&sl, "C1", &message, &mut shown);
-        assert_eq!((shown.url.as_str(), shown.title.as_str(), shown.description.as_str()), ("https://x.slack.com/archives/C1/p1", "Asha", "lunch?"));
+        assert_eq!((shown.url.as_str(), shown.title.as_str(), shown.description.as_str()), ("https://x.slack.com/archives/C1/p1", "Alice", "lunch?"));
     }
 }

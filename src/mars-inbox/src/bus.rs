@@ -5,7 +5,7 @@
 //!   PairingCode  what to draw as a QR code while pairing; the password's hint while
 //!                "password" (the account has two-step verification: `Password(text)`);
 //!                the address last used while "sign-in" (a mail account: `SignIn(address, password)`)
-//!   Account      who is signed in ("+91 98..."), once known
+//!   Account      who is signed in ("+1 555..."), once known
 //!   Unread       chats with something unread, neither muted nor archived
 //!   Call         the call there is right now (see `Call`), all empty for none
 //!

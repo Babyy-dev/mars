@@ -596,7 +596,7 @@ mod tests {
     async fn a_chat_carries_its_newest_unread_followed_reply() {
         use crate::bus::Backend;
         let sl = slack();
-        people::learn(&sl, "U1", people::Person { name: "Asha Rao".into(), ..Default::default() }).await;
+        people::learn(&sl, "U1", people::Person { name: "Alice Smith".into(), ..Default::default() }).await;
         on_event(&sl, &message("C1", "U2", "100.000001", "plans?")).await;
         on_event(&sl, &message("C1", "U2", "200.000001", "lunch?")).await;
         // a reply naming you in replies you didn't follow: followed, counted
@@ -604,7 +604,7 @@ mod tests {
         let mut row = sl.store.chat("C1").unwrap().unwrap();
         sl.dress_chat(&mut row);
         assert_eq!((row.replies_unread, row.replies_ts, row.replies_parent.as_str()), (1, 110, "100.000001"));
-        assert_eq!(row.replies_line, "Asha: @U_ME thoughts?");
+        assert_eq!(row.replies_line, "Alice: @U_ME thoughts?");
         assert_eq!(row.unread, 2, "the chat's own count is apart");
         // a reply among replies nobody follows changes nothing
         on_event(&sl, &json!({"type": "message", "channel": "C1", "user": "U1", "text": "pizza", "ts": "210.000001", "thread_ts": "200.000001"})).await;
@@ -697,13 +697,13 @@ mod tests {
         on_event(&sl, &json!({"type": "presence_change", "presence": "away", "users": ["U1"]})).await;
         on_event(&sl, &json!({"type": "dnd_updated_user", "user": "U1", "event_ts": "1.0",
             "dnd_status": {"dnd_enabled": true, "next_dnd_start_ts": 1, "next_dnd_end_ts": super::super::now() + 600}})).await;
-        on_event(&sl, &json!({"type": "user_change", "user": {"id": "U1", "name": "asha",
-            "profile": {"display_name": "Asha", "image_72": "https://a/72.jpg"}}})).await;
+        on_event(&sl, &json!({"type": "user_change", "user": {"id": "U1", "name": "alice",
+            "profile": {"display_name": "Alice", "image_72": "https://a/72.jpg"}}})).await;
         on_event(&sl, &json!({"type": "user_huddle_changed", "user": {"id": "U1",
             "profile": {"huddle_state": "in_a_huddle", "huddle_state_expiration_ts": 0}}})).await;
         let mut row = sl.store.chat("D1").unwrap().unwrap();
         crate::bus::Backend::dress_chat(&*sl, &mut row);
-        assert_eq!((row.presence.as_str(), row.paused, row.huddling, row.name.as_str()), ("away", true, true, "Asha"));
+        assert_eq!((row.presence.as_str(), row.paused, row.huddling, row.name.as_str()), ("away", true, true, "Alice"));
         assert_eq!(sl.people.get("U1").unwrap().image, "https://a/72.jpg", "a partial user keeps the picture");
         assert!(!sl.unknown_events.lock().unwrap().contains("presence_change"));
     }

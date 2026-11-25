@@ -171,13 +171,13 @@ fn forgetting_one_dictation_and_clearing_rewrite_the_file_privately() {
 fn words_are_listed_by_what_is_meant_and_kept_in_the_file_as_python_does() {
     let window = Window::start(true);
     let file = window.data.join("words.tsv");
-    fs::write(&file, "# mine\nrhea\tJudy\nBob \tbob\n").unwrap();
+    fs::write(&file, "# mine\njudie\tJudy\nBob \tbob\n").unwrap();
     eventually(LONG_WAIT, || {
         window.topic("dictate.words").as_array().unwrap().len() == 2
     });
     assert_eq!(
         window.topic("dictate.words"),
-        json!([{"id": "bob", "meant": "bob"}, {"id": "rhea", "meant": "Judy"}])
+        json!([{"id": "bob", "meant": "bob"}, {"id": "judie", "meant": "Judy"}])
     );
     window
         .call(
@@ -187,15 +187,15 @@ fn words_are_listed_by_what_is_meant_and_kept_in_the_file_as_python_does() {
         .unwrap();
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        "# mine\nBob\tbob\nana\tAnna\nrhea\tJudy\n"
+        "# mine\nBob\tbob\nana\tAnna\njudie\tJudy\n"
     );
-    assert_eq!(ids(&window.topic("dictate.words")), ["ana", "bob", "rhea"]);
+    assert_eq!(ids(&window.topic("dictate.words")), ["ana", "bob", "judie"]);
     assert_eq!(
-        window.call("dictate.word_remove", json!({"heard": "RHEA"})),
+        window.call("dictate.word_remove", json!({"heard": "JUDIE"})),
         Ok(json!({"removed": true}))
     );
     assert_eq!(
-        window.call("dictate.word_remove", json!({"heard": "rhea"})),
+        window.call("dictate.word_remove", json!({"heard": "judie"})),
         Ok(json!({"removed": false}))
     );
     assert_eq!(ids(&window.topic("dictate.words")), ["ana", "bob"]);
@@ -289,14 +289,14 @@ fn copy_runs_wl_copy_with_the_text() {
 #[test]
 fn an_observing_core_lists_but_changes_nothing() {
     let window = Window::start(false);
-    fs::write(window.data.join("words.tsv"), "rhea\tJudy\n").unwrap();
+    fs::write(window.data.join("words.tsv"), "judie\tJudy\n").unwrap();
     eventually(LONG_WAIT, || {
         window.topic("dictate.words").as_array().unwrap().len() == 1
     });
     let calls_made = [
         ("dictate.setting", json!({"key": "live", "value": false})),
         ("dictate.word_add", json!({"heard": "a", "meant": "b"})),
-        ("dictate.word_remove", json!({"heard": "rhea"})),
+        ("dictate.word_remove", json!({"heard": "judie"})),
         ("dictate.snippet_add", json!({"phrase": "a", "text": "b"})),
         ("dictate.snippet_remove", json!({"phrase": "a"})),
         ("dictate.forget", json!({"t": 1.0})),
@@ -309,7 +309,7 @@ fn an_observing_core_lists_but_changes_nothing() {
     }
     assert_eq!(
         fs::read_to_string(window.data.join("words.tsv")).unwrap(),
-        "rhea\tJudy\n"
+        "judie\tJudy\n"
     );
     assert!(!window.data.join("settings.json").exists());
 }

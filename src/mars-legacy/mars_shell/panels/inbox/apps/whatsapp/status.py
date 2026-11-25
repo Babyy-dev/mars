@@ -1,16 +1,16 @@
 """Status: the day's posts of the people you have, and yours, in the Inbox window.
 
     (+)    (A)    (B)    (C)  ...     the strip, over the chat list: whoever posted, ringed
-    You    Asha   Ravi   Meera        in the accent while some of it is unseen
+    You    Alice   Frank   Olivia        in the accent while some of it is unseen
 
 A click on someone shows their posts over the whole window, one after another
 (StatusViewer), from the first one not seen yet:
 
     ▬▬▬▬▬ ▬▬▬ ▭▭▭▭▭                    one bar per post, the shown one filling as it plays
-    (A) Asha  2 h ago              [x]
+    (A) Alice  2 h ago              [x]
          the line on its colour / the photo / the video / the voice note
                   its caption
-    [ Reply to Asha…                 ]     yours: [Seen by 4] [Add] [Delete]
+    [ Reply to Alice…                 ]     yours: [Seen by 4] [Add] [Delete]
 
 A click on the left third goes back, anywhere else on; Left and Right do the same, held
 down (or Space) pauses, Escape closes. Each post of theirs is marked seen as it's shown

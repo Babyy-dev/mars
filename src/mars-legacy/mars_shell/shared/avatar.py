@@ -38,7 +38,7 @@ def texture(path: str, px: int) -> Gdk.Texture | None:
 
 
 def initials(name: str) -> str:
-    """"Judy Clark" -> "RB", "Charlie davis" -> "KM", "+91 98..." -> "#"."""
+    """"Judy Clark" -> "JC", "Charlie davis" -> "CD", "+1 555..." -> "#"."""
     words = [w for w in name.split() if w[:1].isalnum()]
     letters = [w[0] for w in words if w[0].isalpha()]
     if not letters:

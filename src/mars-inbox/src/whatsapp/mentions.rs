@@ -177,10 +177,10 @@ mod tests {
 
     #[test]
     fn tokens_stand_alone() {
-        assert_eq!(tokens("@919876543210 hi @123456789012345, ok"), ["919876543210", "123456789012345"]);
+        assert_eq!(tokens("@15555550100 hi @123456789012345, ok"), ["15555550100", "123456789012345"]);
         assert_eq!(tokens("mail me at a@12345678 or @12 or x@@99999"), Vec::<&str>::new());
-        assert_eq!(tokens("@@919876543210"), Vec::<&str>::new());
-        assert_eq!(tokens("(@919876543210)"), ["919876543210"]);
+        assert_eq!(tokens("@@15555550100"), Vec::<&str>::new());
+        assert_eq!(tokens("(@15555550100)"), ["15555550100"]);
         assert!(names_everyone("hey @all, look") && names_everyone("@all"));
         assert!(!names_everyone("@alla @allí x@all @@all"));
     }

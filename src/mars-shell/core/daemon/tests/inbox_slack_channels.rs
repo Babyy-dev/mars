@@ -91,7 +91,7 @@ fn new_replies_bring_a_channel_into_all(ui: &mut Follow, setup: &Setup, launch: 
     );
     setup.demo_does("reply");
     ui.until(5, "the reply's line", |f| {
-        f.row(ALL, GENERAL_ROW)["thread_line"] == "Ravi Menon: Done with my half :shipit:"
+        f.row(ALL, GENERAL_ROW)["thread_line"] == "Frank Miller: Done with my half :shipit:"
     });
     let general = ui.row(ALL, GENERAL_ROW);
     assert_eq!(

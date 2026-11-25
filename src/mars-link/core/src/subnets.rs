@@ -208,9 +208,9 @@ mod tests {
         assert_eq!("192.168.2.0".parse::<Subnet>(), Err(NotASubnet));
         assert_eq!("192.168.2.0/33".parse::<Subnet>(), Err(NotASubnet));
         let network = LocalNetwork {
-            address: Ipv4Addr::new(192, 168, 20, 77),
+            address: Ipv4Addr::new(192, 168, 1, 77),
             netmask: Ipv4Addr::new(255, 255, 255, 0),
-            broadcast: Ipv4Addr::new(192, 168, 20, 255),
+            broadcast: Ipv4Addr::new(192, 168, 1, 255),
         };
         assert_eq!(Subnet::of(&network), Some(subnet("192.168.1.0/24")));
     }
@@ -219,8 +219,8 @@ mod tests {
     fn hosts_leave_out_the_network_and_broadcast_addresses() {
         let hosts: Vec<Ipv4Addr> = subnet("192.168.2.0/24").hosts().collect();
         assert_eq!(hosts.len(), 254);
-        assert_eq!(hosts[0], Ipv4Addr::new(192, 168, 30, 1));
-        assert_eq!(hosts[253], Ipv4Addr::new(192, 168, 30, 254));
+        assert_eq!(hosts[0], Ipv4Addr::new(192, 168, 2, 1));
+        assert_eq!(hosts[253], Ipv4Addr::new(192, 168, 2, 254));
         assert_eq!(subnet("10.0.4.0/22").hosts().count(), 1022);
     }
 

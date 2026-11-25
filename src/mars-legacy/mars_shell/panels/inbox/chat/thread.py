@@ -872,7 +872,7 @@ class Thread(Gtk.Box):
     def sent_copy(self, message: dict) -> dict | None:
         """Which of yours put in at send (expect()) the daemon's new `message` is, if one is:
         the one the daemon already said it's called; else the oldest with its words, as read
-        or as sent ("@Asha" goes as her number; one not in your contacts is "@~ Asha")."""
+        or as sent ("@Alice" goes as her number; one not in your contacts is "@~ Alice")."""
         if not message["me"]:
             return None
         named = next((m for m in self.expected if m.get("sent_id") == message["id"]), None)

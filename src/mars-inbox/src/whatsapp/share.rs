@@ -83,9 +83,9 @@ mod tests {
 
     #[test]
     fn a_vcard_carries_the_name_and_whatsapp_number() {
-        let card = vcard("Asha; K", "919876543210@s.whatsapp.net");
-        assert!(card.contains("FN:Asha\\; K"));
-        assert!(card.contains("waid=919876543210:+91 98765 43210"));
+        let card = vcard("Alice; K", "15555550100@s.whatsapp.net");
+        assert!(card.contains("FN:Alice\\; K"));
+        assert!(card.contains("waid=15555550100:+15555550100"));
         assert!(card.starts_with("BEGIN:VCARD") && card.ends_with("END:VCARD"));
     }
 }

@@ -77,7 +77,7 @@ fn body_of(text: &str, answered: &Mail) -> String {
     format!("{text}\n\nOn {when}, {} wrote:{quoted}\n", answered.from.line())
 }
 
-/// An address as typed: "Asha Rao <asha@example.com>" or the address alone.
+/// An address as typed: "Alice Smith <alice@example.com>" or the address alone.
 pub fn person(typed: &str) -> Result<Person> {
     let typed = typed.trim();
     let wrong = || anyhow!("“{typed}” isn't an address.");
@@ -310,9 +310,9 @@ mod tests {
         Mail {
             id: "a1@example.com".into(),
             subject: "Lunch".into(),
-            from: someone("Asha", "asha@example.com"),
-            to: vec![someone("You", "you@example.com"), someone("Ravi", "ravi@example.com")],
-            cc: vec![someone("", "meera@example.com"), someone("", "asha@example.com")],
+            from: someone("Alice", "alice@example.com"),
+            to: vec![someone("You", "you@example.com"), someone("Frank", "frank@example.com")],
+            cc: vec![someone("", "olivia@example.com"), someone("", "alice@example.com")],
             text: "Friday?\nOr Monday.".into(),
             references: vec!["z9@example.com".into()],
             ..Mail::default()
@@ -322,10 +322,10 @@ mod tests {
     #[test]
     fn an_answer_goes_to_the_sender_or_to_everyone_but_you() {
         let (to, cc) = recipients(&asked(), "YOU@example.com", false);
-        assert_eq!((to, cc), (vec![someone("Asha", "asha@example.com")], vec![]));
+        assert_eq!((to, cc), (vec![someone("Alice", "alice@example.com")], vec![]));
         let (to, cc) = recipients(&asked(), "you@example.com", true);
-        assert_eq!(to, [someone("Asha", "asha@example.com")]);
-        assert_eq!(cc, [someone("Ravi", "ravi@example.com"), someone("", "meera@example.com")]);
+        assert_eq!(to, [someone("Alice", "alice@example.com")]);
+        assert_eq!(cc, [someone("Frank", "frank@example.com"), someone("", "olivia@example.com")]);
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(recipients(&list, "you@example.com", false).0, [someone("", "list@example.com")]);
         let mut yours = asked();
         yours.from = someone("", "you@example.com");
-        assert_eq!(recipients(&yours, "you@example.com", false).0, [someone("Ravi", "ravi@example.com")]);
+        assert_eq!(recipients(&yours, "you@example.com", false).0, [someone("Frank", "frank@example.com")]);
     }
 
     #[test]
@@ -343,18 +343,18 @@ mod tests {
         assert_eq!(subject_of(&asked()), "Re: Lunch");
         let body = body_of("Friday.", &asked());
         assert!(body.starts_with("Friday.\n\nOn "));
-        assert!(body.ends_with(" Asha <asha@example.com> wrote:\n> Friday?\n> Or Monday.\n"));
+        assert!(body.ends_with(" Alice <alice@example.com> wrote:\n> Friday?\n> Or Monday.\n"));
         let mut cut = asked();
-        cut.quote = "On Mon, Ravi wrote:\n> Lunch?".into();
-        assert!(body_of("Yes.", &cut).ends_with("> Or Monday.\n> \n> On Mon, Ravi wrote:\n> > Lunch?\n"));
+        cut.quote = "On Mon, Frank wrote:\n> Lunch?".into();
+        assert!(body_of("Yes.", &cut).ends_with("> Or Monday.\n> \n> On Mon, Frank wrote:\n> > Lunch?\n"));
     }
 
     #[test]
     fn an_address_is_taken_as_typed_or_named_as_not_one() {
-        assert_eq!(person(" Asha Rao <asha@example.com> ").unwrap(), someone("Asha Rao", "asha@example.com"));
-        assert_eq!(person("ravi@example.com").unwrap(), someone("", "ravi@example.com"));
-        assert_eq!(person("asha@").unwrap_err().to_string(), "“asha@” isn't an address.");
-        let typed = ["meera@example.com".to_string(), " ".to_string(), "nope".to_string()];
+        assert_eq!(person(" Alice Smith <alice@example.com> ").unwrap(), someone("Alice Smith", "alice@example.com"));
+        assert_eq!(person("frank@example.com").unwrap(), someone("", "frank@example.com"));
+        assert_eq!(person("alice@").unwrap_err().to_string(), "“alice@” isn't an address.");
+        let typed = ["olivia@example.com".to_string(), " ".to_string(), "nope".to_string()];
         assert_eq!(people(&typed).unwrap_err().to_string(), "“nope” isn't an address.");
     }
 
@@ -362,7 +362,7 @@ mod tests {
     fn a_draft_keeps_its_bcc_and_names_what_it_answers() {
         let draft = Outgoing {
             from: "you@example.com".into(),
-            to: vec![someone("Asha", "asha@example.com")],
+            to: vec![someone("Alice", "alice@example.com")],
             cc: Vec::new(),
             bcc: vec![someone("", "boss@example.com")],
             subject: "Re: Lunch".into(),

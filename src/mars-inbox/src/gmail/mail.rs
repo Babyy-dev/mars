@@ -17,7 +17,7 @@ pub struct Person {
 }
 
 impl Person {
-    /// "Asha Rao <asha@example.com>", or the address alone.
+    /// "Alice Smith <alice@example.com>", or the address alone.
     pub fn line(&self) -> String {
         if self.name.is_empty() {
             return self.address.clone();
@@ -239,9 +239,9 @@ mod tests {
     use super::{GMAIL_ID, Person, clean_html, id_in_header, read, topic};
 
     const MAIL: &str = "Message-ID: <a1@example.com>\r\n\
-From: Asha Rao <asha@example.com>\r\n\
-To: You <you@example.com>, Ravi <ravi@example.com>\r\n\
-Cc: meera@example.com\r\n\
+From: Alice Smith <alice@example.com>\r\n\
+To: You <you@example.com>, Frank <frank@example.com>\r\n\
+Cc: olivia@example.com\r\n\
 Subject: Re: Lunch on Friday\r\n\
 Date: Tue, 17 Nov 2026 10:00:00 +0000\r\n\
 In-Reply-To: <a0@example.com>\r\n\
@@ -275,9 +275,9 @@ JVBERi0xLjQK\r\n\
     fn a_mail_reads_into_what_the_shell_shows() {
         let mail = read(MAIL.as_bytes(), 7, 0).unwrap();
         assert_eq!(mail.id, "a1@example.com");
-        assert_eq!(mail.from, Person { name: "Asha Rao".into(), address: "asha@example.com".into() });
-        assert_eq!(mail.to.iter().map(Person::line).collect::<Vec<_>>(), ["You <you@example.com>", "Ravi <ravi@example.com>"]);
-        assert_eq!(mail.cc[0].line(), "meera@example.com");
+        assert_eq!(mail.from, Person { name: "Alice Smith".into(), address: "alice@example.com".into() });
+        assert_eq!(mail.to.iter().map(Person::line).collect::<Vec<_>>(), ["You <you@example.com>", "Frank <frank@example.com>"]);
+        assert_eq!(mail.cc[0].line(), "olivia@example.com");
         assert_eq!(mail.ts, 1_794_909_600);
         assert_eq!(mail.text, "Friday works. See https://example.com/menu");
         assert_eq!(mail.references, ["z9@example.com", "a0@example.com"]);

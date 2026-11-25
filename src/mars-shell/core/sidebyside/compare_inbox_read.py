@@ -315,7 +315,7 @@ def diff(label, a, b, out):
             out.append(f"{label}:\n  core   {json.dumps(a, ensure_ascii=False)}\n  python {json.dumps(b, ensure_ascii=False)}")
 
 
-CHATS = [("Demo", c) for c in ("asha@demo", "trek@demo", "bo@demo", "mum@demo")]
+CHATS = [("Demo", c) for c in ("alice@demo", "trek@demo", "bo@demo", "mum@demo")]
 
 
 def compare(step, peek, you, everyone, feed):

@@ -1016,7 +1016,7 @@ fn log_roster(id: &str, handle: &CallHandle) {
     info!("call {id}: roster {}", people.join(" | "));
 }
 
-/// A call's name from who is in it: "Asha & Bo", "Asha, Bo & Dev", "Asha, Bo & 2 others".
+/// A call's name from who is in it: "Alice & Bo", "Alice, Bo & Dev", "Alice, Bo & 2 others".
 fn names_of(people: &[(String, String, String, bool, String)]) -> String {
     let names: Vec<&str> = people.iter().map(|person| person.1.as_str()).collect();
     match names.as_slice() {

@@ -3,7 +3,7 @@ and the apps that can still be added.
 
     Accounts
     Your Accounts
-    ( ) Telegram     +91…                      ● Connected   Remove…
+    ( ) Telegram     +1…                      ● Connected   Remove…
     (󰖣) WhatsApp     Not linked yet             ● Waiting for a scan
          [QR]  Link with your phone
                1 Open WhatsApp on your phone …             Cancel

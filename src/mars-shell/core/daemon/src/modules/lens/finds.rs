@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn finds_links_emails_and_phones() {
         let found = kinds(
-            "See https://example.com/a?b=1. or www.rust-lang.org, mail ana@mail.example.in, call +91 98765 43210.",
+            "See https://example.com/a?b=1. or www.rust-lang.org, mail ana@mail.example.in, call +1 555 555 0100.",
         );
         assert_eq!(
             found,
@@ -124,7 +124,7 @@ mod tests {
                 ("https://example.com/a?b=1".into(), Kind::Link),
                 ("www.rust-lang.org".into(), Kind::Link),
                 ("ana@mail.example.in".into(), Kind::Email),
-                ("+91 98765 43210".into(), Kind::Phone),
+                ("+1 555 555 0100".into(), Kind::Phone),
             ]
         );
     }

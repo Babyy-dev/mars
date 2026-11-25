@@ -112,20 +112,20 @@ def msg_v(m): return {"id": V("s", m["id"]), "sender": V("s", m["sender"]), "nam
                       "width": V("u", m.get("width", 0)), "height": V("u", m.get("height", 0))}
 def m(i, who, me, ago, text, kind="text", **kw): return dict(id=f"m{i}", sender="" if me else who, name="" if me else who, me=me, ts=now - ago, kind=kind, text=text, **kw)
 CHATS = [
-    dict(id="asha@demo", name="Asha Rao", group=False, unread=2, ts=now - 60, last="Are we still on for Saturday?", muted=False),
+    dict(id="alice@demo", name="Alice Smith", group=False, unread=2, ts=now - 60, last="Are we still on for Saturday?", muted=False),
     dict(id="trek@demo", name="Weekend Trek", group=True, unread=5, ts=now - 600, last="Dev: I'll bring the stove", muted=True),
     dict(id="bo@demo", name="Bo Lindqvist", group=False, unread=0, ts=now - 86400 * 2, last="You: Photo: the receipt", muted=False),
     dict(id="mum@demo", name="Mum", group=False, unread=0, ts=now - 86400 * 9, last="Voice message", muted=False),
 ]
 MSGS = {
-    "asha@demo": [m(1, "Asha Rao", False, 86400 + 4000, "Did you see the *forecast*?"), m(2, "", True, 86400 + 3900, "Yes. Rain till noon, then clear", status=3, reactions="👍 2 ❤️", reacted="👍"),
-                  m(3, "Asha Rao", False, 86400 + 3800, "ok good"), m(4, "Asha Rao", False, 3700, "Photo", kind="image"),
+    "alice@demo": [m(1, "Alice Smith", False, 86400 + 4000, "Did you see the *forecast*?"), m(2, "", True, 86400 + 3900, "Yes. Rain till noon, then clear", status=3, reactions="👍 2 ❤️", reacted="👍"),
+                  m(3, "Alice Smith", False, 86400 + 3800, "ok good"), m(4, "Alice Smith", False, 3700, "Photo", kind="image"),
                   m(5, "", True, 3600, "That ridge looks steep. Here's the route: https://example.org/routes/ridge_loop?v=2", status=3),
-                  m(6, "", True, 3590, "😅", status=2), m(7, "Asha Rao", False, 200, "It's fine, _trust me_", quoted="That ridge looks steep. Here's the route"),
-                  m(8, "Asha Rao", False, 60, "Are we still on for Saturday?")],
-    "trek@demo": [m(1, "Dev", False, 900, "Who has the tent?", topic=1), m(2, "Mira Shah", False, 800, "Me. And the big tarp", topic=1), m(3, "Mira Shah", False, 790, "Voice message", kind="voice"),
+                  m(6, "", True, 3590, "😅", status=2), m(7, "Alice Smith", False, 200, "It's fine, _trust me_", quoted="That ridge looks steep. Here's the route"),
+                  m(8, "Alice Smith", False, 60, "Are we still on for Saturday?")],
+    "trek@demo": [m(1, "Dev", False, 900, "Who has the tent?", topic=1), m(2, "Grace Evans", False, 800, "Me. And the big tarp", topic=1), m(3, "Grace Evans", False, 790, "Voice message", kind="voice"),
                   m(4, "", True, 700, "I'll do food", status=2), m(5, "Dev", False, 600, "I'll bring the stove"),
-                  m(6, "Mira Shah", False, 500, "Sticker", kind="sticker", quoted="I'll bring the stove"), m(7, "Dev", False, 400, "😂😂😂", quoted="Me. And the big tarp")],
+                  m(6, "Grace Evans", False, 500, "Sticker", kind="sticker", quoted="I'll bring the stove"), m(7, "Dev", False, 400, "😂😂😂", quoted="Me. And the big tarp")],
     "bo@demo": [m(1, "Bo Lindqvist", False, 86400 * 2 + 100, "Can you send the receipt?"), m(2, "", True, 86400 * 2, "Photo: the receipt", kind="image", status=3)]
                + [m(10 + i, "Bo Lindqvist", False, 3000 - i, "Photo", kind="image", album="alb1") for i in range(5)]
                + [m(20, "", True, 2000, "Location", kind="location", status=3, latitude=28.6129, longitude=77.2295, title="India Gate")]
@@ -179,8 +179,8 @@ for clip in MSGS["bo@demo"]:
     elif clip["id"] == "m22":
         clip.update(media=sample_clip("gif"))
 MSGS[STATUS] = [
-    dict(id="st1", sender="asha@demo", name="Asha Rao", me=False, ts=now - 5400, kind="text", text="Trek on Saturday! Who's in? 🥾", background="#5696ff"),
-    dict(id="st2", sender="asha@demo", name="Asha Rao", me=False, ts=now - 1800, kind="image", text="Sunrise from the ridge", media=sample_photo()),
+    dict(id="st1", sender="alice@demo", name="Alice Smith", me=False, ts=now - 5400, kind="text", text="Trek on Saturday! Who's in? 🥾", background="#5696ff"),
+    dict(id="st2", sender="alice@demo", name="Alice Smith", me=False, ts=now - 1800, kind="image", text="Sunrise from the ridge", media=sample_photo()),
     dict(id="st3", sender="bo@demo", name="Bo Lindqvist", me=False, ts=now - 7200, kind="text", text="Back in Stockholm", background="#a62c71", status=3),
     dict(id="st4", sender="", name="", me=True, ts=now - 3000, kind="text", text="Packing list done ✅", background="#54c265"),
 ]
@@ -216,17 +216,17 @@ def demo(what):
     elif what == "connect": state.update(State="connected", PairingCode=""); changed("State", "PairingCode")
     elif what == "connecting": state.update(State="connecting", PairingCode=""); changed("State", "PairingCode")
     elif what == "logout": state.update(State="logged-out", PairingCode=""); changed("State")
-    elif what == "ring": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="ringing", incoming=True, since=clock())
-    elif what == "calling": set_call(id="c1", chat="asha@demo", name="Asha Rao", state="calling", since=clock())
+    elif what == "ring": set_call(id="c1", chat="alice@demo", name="Alice Smith", state="ringing", incoming=True, since=clock())
+    elif what == "calling": set_call(id="c1", chat="alice@demo", name="Alice Smith", state="calling", since=clock())
     elif what == "active": set_call(**(state["call"] | {"state": "active", "since": clock() - 133}))
     elif what == "endcall": set_call()
-    elif what == "message": add("asha@demo", m(clock(), "Asha Rao", False, 0, "And bring the good coffee ☕"))
-    elif what == "edit": mm = MSGS["asha@demo"][-1]; mm["text"] += " (edited)"; emit("Message", "(sa{sv})", "asha@demo", msg_v(mm))
-    elif what == "delete": mm = MSGS["asha@demo"].pop(); emit("Deleted", "(ss)", "asha@demo", mm["id"])
-    elif what == "open": emit("Open", "(s)", "asha@demo")
-    elif what == "typing": emit("Activity", "(sss)", "asha@demo", "asha@demo", "typing")
-    elif what == "idle": emit("Activity", "(sss)", "asha@demo", "asha@demo", "")
-    elif what == "progress": emit("Progress", "(sstt)", "asha@demo", "m4", 50, 200)
+    elif what == "message": add("alice@demo", m(clock(), "Alice Smith", False, 0, "And bring the good coffee ☕"))
+    elif what == "edit": mm = MSGS["alice@demo"][-1]; mm["text"] += " (edited)"; emit("Message", "(sa{sv})", "alice@demo", msg_v(mm))
+    elif what == "delete": mm = MSGS["alice@demo"].pop(); emit("Deleted", "(ss)", "alice@demo", mm["id"])
+    elif what == "open": emit("Open", "(s)", "alice@demo")
+    elif what == "typing": emit("Activity", "(sss)", "alice@demo", "alice@demo", "typing")
+    elif what == "idle": emit("Activity", "(sss)", "alice@demo", "alice@demo", "")
+    elif what == "progress": emit("Progress", "(sstt)", "alice@demo", "m4", 50, 200)
 
 def on_call(_c, _s, _p, _i, method, params, inv):
     a = params.unpack()
@@ -246,7 +246,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
     elif method == "ListArchived":
         out = V("(aa{sv})", ([chat_v(c) for c in CHATS if c.get("archived")][:a[0]],))
     elif method == "Members":
-        out = V("(a(ss))", ([("dev@demo", "Dev"), ("mira@demo", "Mira Shah")] if chat(a[0])["group"] else [],))
+        out = V("(a(ss))", ([("dev@demo", "Dev"), ("grace@demo", "Grace Evans")] if chat(a[0])["group"] else [],))
     elif method in ("Pin", "Archive"):
         c = chat(a[0]); c["archived" if method == "Archive" else "pinned"] = a[1]
         emit("ChatChanged", "(a{sv})", chat_v(c))
@@ -287,7 +287,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         out = V("(s)", (mid,))
     elif method == "ChatInfo":
         c = chat(a[0])
-        members = [("dev@demo", "Dev", "admin", ""), ("mira@demo", "Mira Shah", "member", ""), ("me@demo", "You", "you owner", "")]
+        members = [("dev@demo", "Dev", "admin", ""), ("grace@demo", "Grace Evans", "member", ""), ("me@demo", "You", "you owner", "")]
         info = {"id": V("s", c["id"]), "name": V("s", c["name"]), "group": V("b", c["group"]), "about": V("s", " Out on the hills "),
                 "number": V("s", "" if c["group"] else "+00 5550 1234"), "picture": V("s", ""), "business": V("b", False),
                 "blocked": V("b", c.get("blocked", False)), "expiration": V("u", c.get("expiration", 0)),
@@ -349,7 +349,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
     elif method == "DeleteStatus":
         MSGS[STATUS] = [x for x in MSGS[STATUS] if x["id"] != a[0]]; emit("Deleted", "(ss)", STATUS, a[0])
     elif method == "MessageInfo":
-        out = V("(a(ssxxx))", ([("asha@demo", "Asha Rao", now - 2000, now - 1900, 0), ("bo@demo", "Bo Lindqvist", now - 2500, now - 2400, 0)],))
+        out = V("(a(ssxxx))", ([("alice@demo", "Alice Smith", now - 2000, now - 1900, 0), ("bo@demo", "Bo Lindqvist", now - 2500, now - 2400, 0)],))
     elif method == "StartCall":
         c = chat(a[0]); set_call(id="c2", chat=c["id"], name=c["name"], state="calling", since=clock())
         GLib.timeout_add(2500, lambda: state["call"] and set_call(**(state["call"] | {"state": "connecting"})) or False)

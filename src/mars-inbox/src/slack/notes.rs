@@ -236,7 +236,7 @@ mod tests {
         // a channel: only what's for you
         assert_eq!(judged("C1", "channel", &[], "hello all"), no);
         assert_eq!(judged("C1", "channel", &["U_ME"], "@Me hi"), named);
-        assert_eq!(judged("C1", "channel", &["U_OTHER"], "@Ravi hi"), no);
+        assert_eq!(judged("C1", "channel", &["U_OTHER"], "@Frank hi"), no);
         assert_eq!(judged("C1", "private", &["!here"], "@here"), named);
         assert_eq!(judged("C1", "channel", &["S_MINE"], "@eng"), named);
         assert_eq!(judged("C1", "channel", &["S_THEIRS"], "@ops"), no);

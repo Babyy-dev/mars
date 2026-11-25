@@ -139,7 +139,7 @@ pub fn document_attributes(document: &grammers_client::media::Document) -> Vec<t
     }
 }
 
-/// A line about the chat ("Asha joined"), for the service messages people see.
+/// A line about the chat ("Alice joined"), for the service messages people see.
 fn action_line(message: &Message, action: &tl::enums::MessageAction, ours: bool) -> (&'static str, String) {
     use tl::enums::MessageAction as A;
     let who = if ours {
@@ -300,7 +300,7 @@ fn describe(tg: &Tg, dialog: &Dialog) -> Result<()> {
         keep(tg, message, false)?;
     }
     let mut unread = u32::try_from(raw.unread_count).unwrap_or(0);
-    // "Asha joined Telegram" alone is nothing to read (live notices never count either)
+    // "Alice joined Telegram" alone is nothing to read (live notices never count either)
     if unread == 1 && dialog.last_message.as_ref().is_some_and(|m| summary(m).0 == "notice") {
         unread = 0;
     }

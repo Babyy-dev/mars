@@ -303,8 +303,8 @@ mod tests {
 
     #[test]
     fn lines() {
-        assert_eq!(super::line(true, "Asha Rao", "hi  there"), "Asha: hi there");
-        assert_eq!(super::line(false, "Asha Rao", "hi"), "hi");
+        assert_eq!(super::line(true, "Alice Smith", "hi  there"), "Alice: hi there");
+        assert_eq!(super::line(false, "Alice Smith", "hi"), "hi");
         assert_eq!(super::line(true, "", "hi"), "hi");
     }
 }

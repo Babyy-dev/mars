@@ -12,7 +12,7 @@ It takes the bus name a Slack account has, so it only runs on a private session 
   MARS_FAKE_SLACK=Slack2 python3 fake_slack.py   a second workspace (its Account is taken)
   python3 fake_slack.py do WHAT                  sign-in | sign-in-none | connect | reply |
                                                  broadcast | message | mention | open-replies |
-                                                 typing | idle | asha-away | huddle
+                                                 typing | idle | alice-away | huddle
                                                  (MARS_FAKE_SLACK picks which one is told)"""
 import os, struct, sys, time, zlib
 from gi.repository import Gio, GLib
@@ -96,9 +96,9 @@ SHIPIT = picture("shipit", (60, 160, 90), 32)
 MADEUP_ICON = picture("madeup", (90, 50, 120))
 OTHER_ICON = picture("othercorp", (40, 110, 170))
 PHOTO = picture("photo", (200, 170, 90), 320)
-FACES = {"U0ASHA": ("Asha Rao", picture("asha", (230, 140, 90), 64, True)),
-         "U0RAVI": ("Ravi Menon", picture("ravi", (90, 140, 230), 64, True)),
-         "U0MIRA": ("Mira Shah", picture("mira", (120, 200, 140), 64, True))}
+FACES = {"U0ALICE": ("Alice Smith", picture("alice", (230, 140, 90), 64, True)),
+         "U0FRANK": ("Frank Miller", picture("frank", (90, 140, 230), 64, True)),
+         "U0GRACE": ("Grace Evans", picture("grace", (120, 200, 140), 64, True))}
 EMOJI = [(":partyparrot:", PARROT), (":shipit:", SHIPIT)]
 WORKSPACES = [("T0MADEUP", "Made-up Works", "madeup.slack.com", MADEUP_ICON),
               ("T0OTHER", "Other Corp", "othercorp.slack.com", OTHER_ICON)]
@@ -129,21 +129,21 @@ def chat(cid, name, kind, ago, last, unread=0, mentioned=False, person="", pinne
 
 
 CHATS = [
-    chat("~threads", "Threads", "threads", 30, "Ravi: I'll take the second half", unread=1, pinned=True),
-    chat("~activity", "Activity", "activity", 40, "Asha mentioned you in #design", unread=1, pinned=True),
+    chat("~threads", "Threads", "threads", 30, "Frank: I'll take the second half", unread=1, pinned=True),
+    chat("~activity", "Activity", "activity", 40, "Alice mentioned you in #design", unread=1, pinned=True),
     chat("~scheduled", "Scheduled", "scheduled", 50, "You: Standup notes are in the doc", pinned=True),
-    chat("C0GENERAL", "general", "channel", 30, "Ravi: I'll take the second half", unread=2, members=3),
-    chat("C0DESIGN", "design", "channel", 40, "Asha: @you can you look at the icons?", unread=1, mentioned=True),
-    chat("G0LEADS", "leads", "private", 7200, "Mira: Minutes are up", unread=1, loud=True),
-    chat("D0ASHA", "Asha Rao", "dm", 300, "Lunch at one?", unread=1, person="U0ASHA"),
-    chat("D0RAVI", "Ravi Menon", "dm", 86400, "You: Thanks!", person="U0RAVI"),
-    chat("G0MPIM", "Asha, Ravi", "group-dm", 86400 * 3, "Ravi: works for me"),
+    chat("C0GENERAL", "general", "channel", 30, "Frank: I'll take the second half", unread=2, members=3),
+    chat("C0DESIGN", "design", "channel", 40, "Alice: @you can you look at the icons?", unread=1, mentioned=True),
+    chat("G0LEADS", "leads", "private", 7200, "Grace: Minutes are up", unread=1, loud=True),
+    chat("D0ALICE", "Alice Smith", "dm", 300, "Lunch at one?", unread=1, person="U0ALICE"),
+    chat("D0FRANK", "Frank Miller", "dm", 86400, "You: Thanks!", person="U0FRANK"),
+    chat("G0MPIM", "Alice, Frank", "group-dm", 86400 * 3, "Frank: works for me"),
 ]
 
 
 UNJOINED = [
-    chat("C0RANDOM", "random", "channel", 9000, "Mira: Cake in the kitchen", about="Anything goes", members=42),
-    chat("C0RELEASE", "release", "channel", 20000, "Ravi: v2 is out", about="Release talk", members=7),
+    chat("C0RANDOM", "random", "channel", 9000, "Grace: Cake in the kitchen", about="Anything goes", members=42),
+    chat("C0RELEASE", "release", "channel", 20000, "Frank: v2 is out", about="Release talk", members=7),
 ]
 
 
@@ -163,17 +163,17 @@ def summary(parent, replies):
     parent.update(replies=len(replies), repliers=people[:5], last_reply=replies[-1]["ts"] if replies else 0)
 
 
-launch = msg("U0MIRA", 5400, "Launch checklist is in the doc :partyparrot: who takes QA?", emoji=EMOJI,
+launch = msg("U0GRACE", 5400, "Launch checklist is in the doc :partyparrot: who takes QA?", emoji=EMOJI,
              reactions=":partyparrot: 3 👍 2", reacted=":partyparrot:", yours=[":partyparrot:", "👍"],
              following=True, unread_replies=1)
-notes = msg("U0ASHA", 3600, "See the release notes before Friday", links=[("release notes", "https://example.org/notes")])
-moved = msg("U0RAVI", 1800, "Icons moved to #design, ship it :shipit:", mentions=["design"],
+notes = msg("U0ALICE", 3600, "See the release notes before Friday", links=[("release notes", "https://example.org/notes")])
+moved = msg("U0FRANK", 1800, "Icons moved to #design, ship it :shipit:", mentions=["design"],
             mention_ids=["C0DESIGN"], emoji=EMOJI, following=False, unread_replies=0)
 REPLIES = {
-    launch["id"]: [msg("U0RAVI", 5000, "I can take the first half"),
+    launch["id"]: [msg("U0FRANK", 5000, "I can take the first half"),
                    msg("", 4000, "Great, I'll do the rest"),
-                   msg("U0ASHA", 30, "I'll take the second half then", in_chat=True)],
-    moved["id"]: [msg("U0MIRA", 1500, "Looks good")],
+                   msg("U0ALICE", 30, "I'll take the second half then", in_chat=True)],
+    moved["id"]: [msg("U0GRACE", 1500, "Looks good")],
 }
 for parent_id, replies in REPLIES.items():
     for r in replies:
@@ -181,17 +181,17 @@ for parent_id, replies in REPLIES.items():
 summary(launch, REPLIES[launch["id"]])
 summary(moved, REPLIES[moved["id"]])
 broadcast = REPLIES[launch["id"]][-1]
-design_ask = msg("U0ASHA", 40, "@you can you look at the icons?", mentions=["you"], mention_ids=["U0YOU"])
+design_ask = msg("U0ALICE", 40, "@you can you look at the icons?", mentions=["you"], mention_ids=["U0YOU"])
 MSGS = {
     "C0GENERAL": [launch, notes, moved, broadcast],
-    "C0DESIGN": [msg("U0MIRA", 7000, "New icon set is up", kind="image", media=PHOTO), design_ask],
-    "G0LEADS": [msg("U0MIRA", 7200, "Minutes are up")],
-    "D0ASHA": [msg("U0ASHA", 600, "Hi!"), msg("", 500, "Hey"),
-               msg("U0ASHA", 400, "", kind="voice", clip=True, seconds=14, length="0:14",
+    "C0DESIGN": [msg("U0GRACE", 7000, "New icon set is up", kind="image", media=PHOTO), design_ask],
+    "G0LEADS": [msg("U0GRACE", 7200, "Minutes are up")],
+    "D0ALICE": [msg("U0ALICE", 600, "Hi!"), msg("", 500, "Hey"),
+               msg("U0ALICE", 400, "", kind="voice", clip=True, seconds=14, length="0:14",
                    transcript="Quick one: the vendor call moved to Thursday, can you bring the numbers?"),
-               msg("U0ASHA", 300, "Lunch at one?", org="Northwind Partners")],
-    "D0RAVI": [msg("U0RAVI", 86400 + 60, "Sent the numbers"), msg("", 86400, "Thanks!")],
-    "G0MPIM": [msg("U0RAVI", 86400 * 3, "works for me")],
+               msg("U0ALICE", 300, "Lunch at one?", org="Northwind Partners")],
+    "D0FRANK": [msg("U0FRANK", 86400 + 60, "Sent the numbers"), msg("", 86400, "Thanks!")],
+    "G0MPIM": [msg("U0FRANK", 86400 * 3, "works for me")],
 }
 
 
@@ -220,10 +220,10 @@ def listed():
 listed()
 
 AVAILABILITY = {
-    "U0ASHA": dict(presence="active"),
-    "U0RAVI": dict(presence="away", status_emoji=":shipit:", status_emoji_file=SHIPIT, status_text="In a meeting",
+    "U0ALICE": dict(presence="active"),
+    "U0FRANK": dict(presence="away", status_emoji=":shipit:", status_emoji_file=SHIPIT, status_text="In a meeting",
                    status_until=now + 3600),
-    "U0MIRA": dict(presence="active", paused=True),
+    "U0GRACE": dict(presence="active", paused=True),
 }
 ME = dict(presence="active", away_by_hand=False, paused_until=0, emoji="", emoji_file="", text="", until=0)
 CHOICES = [("📅", "In a meeting", "1 hour", 3600), (":shipit:", "Shipping", "Today", 5000)]
@@ -348,26 +348,26 @@ def demo(what):
     elif what == "connect":
         state.update(State="connected"); changed("State"); emit("History", "")
     elif what == "reply":
-        reply_came("C0GENERAL", launch["id"], msg("U0RAVI", 0, "Done with my half :shipit:", emoji=EMOJI))
+        reply_came("C0GENERAL", launch["id"], msg("U0FRANK", 0, "Done with my half :shipit:", emoji=EMOJI))
     elif what == "broadcast":
-        reply_came("C0GENERAL", launch["id"], msg("U0MIRA", 0, "QA is done for everyone", in_chat=True))
+        reply_came("C0GENERAL", launch["id"], msg("U0GRACE", 0, "QA is done for everyone", in_chat=True))
     elif what == "message":
-        m = msg("U0ASHA", 0, "Back from lunch"); MSGS["D0ASHA"].append(m); came("D0ASHA", m)
+        m = msg("U0ALICE", 0, "Back from lunch"); MSGS["D0ALICE"].append(m); came("D0ALICE", m)
     elif what == "mention":
-        m = msg("U0RAVI", 0, "@you see the new list", mentions=["you"], mention_ids=["U0YOU"])
+        m = msg("U0FRANK", 0, "@you see the new list", mentions=["you"], mention_ids=["U0YOU"])
         MSGS["C0DESIGN"].append(m); came("C0DESIGN", m)
     elif what == "open-replies":
         emit("Open", "C0GENERAL"); emit("OpenReplies", "C0GENERAL", launch["id"])
     elif what == "typing":
-        emit("Activity", "C0GENERAL", "Ravi Menon", "typing")
+        emit("Activity", "C0GENERAL", "Frank Miller", "typing")
     elif what == "idle":
-        emit("Activity", "C0GENERAL", "Ravi Menon", "")
+        emit("Activity", "C0GENERAL", "Frank Miller", "")
     elif what == "huddle":
         c = chat_of("C0GENERAL"); c["huddle"] = not c["huddle"]; emit("ChatChanged", chat_v(c))
-    elif what == "asha-away":
-        AVAILABILITY["U0ASHA"].update(presence="away", paused=True)
-        if "U0ASHA" in watched:
-            emit("Availability", "U0ASHA", availability_v("U0ASHA"))
+    elif what == "alice-away":
+        AVAILABILITY["U0ALICE"].update(presence="away", paused=True)
+        if "U0ALICE" in watched:
+            emit("Availability", "U0ALICE", availability_v("U0ALICE"))
 
 
 def sent(cid, text, parent="", in_chat=False, kind="text", media=""):
@@ -478,7 +478,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         react(a[0], a[1], a[2])
     elif method == "Reactors":
         m = find(a[0], a[1]) or {}
-        out = [(e, ["Asha Rao", "you"] if e in m.get("yours", []) else ["Ravi Menon"])
+        out = [(e, ["Alice Smith", "you"] if e in m.get("yours", []) else ["Frank Miller"])
                for e in m.get("reactions", "").split() if not e.isdigit()]
     elif method == "Edit":
         m = find(a[0], a[1]); m["text"] = a[2]; emit("Message", a[0], msg_v(m))

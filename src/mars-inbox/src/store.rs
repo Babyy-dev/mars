@@ -31,7 +31,7 @@ pub struct Chat {
     pub archived: bool,
     /// A file, or empty. The service fills it in.
     pub picture: String,
-    /// The name they gave themselves ("~ Asha"), where the title is something else (their
+    /// The name they gave themselves ("~ Alice"), where the title is something else (their
     /// number): what WhatsApp shows beside it. Empty otherwise.
     pub about: String,
     /// Kept at the top of the list.
@@ -82,7 +82,7 @@ pub struct Chat {
     /// A mail in the thread came with attachments. The service fills it in.
     pub attached: bool,
     /// Replies you follow in this chat that you haven't read (Slack's threads), the newest
-    /// one's time (s; 0 for none), it as one line ("Asha: on it"), and the message whose
+    /// one's time (s; 0 for none), it as one line ("Alice: on it"), and the message whose
     /// replies it is among. The service fills these in.
     pub replies_unread: u32,
     pub replies_ts: i64,
@@ -164,7 +164,7 @@ pub struct Shown {
     pub streams: bool,
     pub gif: bool,
     pub animated: bool,
-    /// The people its text names, as they now read in it ("@Asha"; "@all" for everyone in
+    /// The people its text names, as they now read in it ("@Alice"; "@all" for everyone in
     /// a group), to be set apart; and in the same order, whom each means (a person's or a
     /// group's id; empty for everyone).
     pub mentions: Vec<String>,
@@ -471,7 +471,7 @@ const CHAT: &str = concat!(
 );
 
 /// What to call someone, as WhatsApp does. As a chat's title: the name you saved for them,
-/// else their number, else the name they gave themselves, marked as theirs ("~ Asha").
+/// else their number, else the name they gave themselves, marked as theirs ("~ Alice").
 /// As a group's member (`member`), their own name comes before their number. Yourself:
 /// your name and "(You)".
 pub fn title(saved: &str, own: &str, number: &str, id: &str, member: bool, me: bool) -> String {
@@ -2281,7 +2281,7 @@ mod tests {
 
     #[test]
     fn fallback_names() {
-        assert_eq!(fallback_name("919999@s.whatsapp.net"), "+919999");
+        assert_eq!(fallback_name("155501@s.whatsapp.net"), "+155501");
         assert_eq!(phone("919876543210@s.whatsapp.net"), "+91 98765 43210");
         assert_eq!(phone("4915112345678"), "+4915112345678");
     }
@@ -2289,29 +2289,29 @@ mod tests {
     #[test]
     fn names_as_whatsapp_gives_them() {
         // saved name; else the number; else their own name, marked; a member's own name before the number
-        assert_eq!(title("Asha Rao", "asha_99", "919876543210@s.whatsapp.net", "5@lid", false, false), "Asha Rao");
-        assert_eq!(title("", "asha_99", "919876543210@s.whatsapp.net", "5@lid", false, false), "+91 98765 43210");
-        assert_eq!(title("", "asha_99", "919876543210@s.whatsapp.net", "5@lid", true, false), "~\u{202f}asha_99");
-        assert_eq!(title("", "asha_99", "", "5@lid", false, false), "~\u{202f}asha_99");
+        assert_eq!(title("Alice Smith", "alice_99", "15555550100@s.whatsapp.net", "5@lid", false, false), "Alice Smith");
+        assert_eq!(title("", "alice_99", "15555550100@s.whatsapp.net", "5@lid", false, false), "+15555550100");
+        assert_eq!(title("", "alice_99", "15555550100@s.whatsapp.net", "5@lid", true, false), "~\u{202f}alice_99");
+        assert_eq!(title("", "alice_99", "", "5@lid", false, false), "~\u{202f}alice_99");
         assert_eq!(title("", "", "", "5@lid", false, false), "5");
         assert_eq!(title("Me", "", "", "5@lid", false, true), "Me (You)");
         assert_eq!(title("", "", "", "5@lid", false, true), "You");
 
         let store = Store::in_memory().unwrap();
-        store.set_meta("account", "+919000000001").unwrap();
-        store.add_message(&message("5@lid", "m1", "5@lid", "asha_99", false, 10, "hi"), false, true).unwrap();
-        store.set_person("919876543210@s.whatsapp.net", None, None).unwrap();
-        store.set_alias("919876543210@s.whatsapp.net", "5@lid").unwrap();
+        store.set_meta("account", "+15555550199").unwrap();
+        store.add_message(&message("5@lid", "m1", "5@lid", "alice_99", false, 10, "hi"), false, true).unwrap();
+        store.set_person("15555550100@s.whatsapp.net", None, None).unwrap();
+        store.set_alias("15555550100@s.whatsapp.net", "5@lid").unwrap();
         let chat = store.chat("5@lid").unwrap().unwrap();
-        assert_eq!((chat.name.as_str(), chat.about.as_str()), ("+91 98765 43210", "~\u{202f}asha_99"));
+        assert_eq!((chat.name.as_str(), chat.about.as_str()), ("+15555550100", "~\u{202f}alice_99"));
         // a name saved under their other id still names them
-        store.set_person("919876543210@s.whatsapp.net", Some("Asha Rao"), None).unwrap();
+        store.set_person("15555550100@s.whatsapp.net", Some("Alice Smith"), None).unwrap();
         let chat = store.chat("5@lid").unwrap().unwrap();
-        assert_eq!((chat.name.as_str(), chat.about.as_str()), ("Asha Rao", ""));
+        assert_eq!((chat.name.as_str(), chat.about.as_str()), ("Alice Smith", ""));
         // yourself
-        store.add_message(&message("919000000001@s.whatsapp.net", "m2", "", "", true, 11, "note"), false, true).unwrap();
-        assert_eq!(store.chat("919000000001@s.whatsapp.net").unwrap().unwrap().name, "You");
-        assert_eq!(fallback_name("919999:3@s.whatsapp.net"), "+919999");
+        store.add_message(&message("15555550199@s.whatsapp.net", "m2", "", "", true, 11, "note"), false, true).unwrap();
+        assert_eq!(store.chat("15555550199@s.whatsapp.net").unwrap().unwrap().name, "You");
+        assert_eq!(fallback_name("155501:3@s.whatsapp.net"), "+155501");
         assert_eq!(fallback_name("1234@lid"), "1234");
     }
 
@@ -2331,13 +2331,13 @@ mod tests {
     fn unread_counts_and_resets() {
         let store = Store::in_memory().unwrap();
         let a = "1@lid";
-        assert!(store.add_message(&message(a, "m1", a, "Asha", false, 10, "hi"), false, true).unwrap());
-        assert!(store.add_message(&message(a, "m2", a, "Asha", false, 11, "there"), false, true).unwrap());
+        assert!(store.add_message(&message(a, "m1", a, "Alice", false, 10, "hi"), false, true).unwrap());
+        assert!(store.add_message(&message(a, "m2", a, "Alice", false, 11, "there"), false, true).unwrap());
         // the same message again changes nothing
-        assert!(!store.add_message(&message(a, "m2", a, "Asha", false, 11, "there"), false, true).unwrap());
+        assert!(!store.add_message(&message(a, "m2", a, "Alice", false, 11, "there"), false, true).unwrap());
         assert_eq!(store.unread(), 1); // chats, not messages
         let chat = store.chat(a).unwrap().unwrap();
-        assert_eq!((chat.name.as_str(), chat.unread, chat.last.as_str(), chat.ts), ("~\u{202f}Asha", 2, "there", 11));
+        assert_eq!((chat.name.as_str(), chat.unread, chat.last.as_str(), chat.ts), ("~\u{202f}Alice", 2, "there", 11));
         assert_eq!(store.unread_messages(a).unwrap().len(), 2);
         // answering from any device reads the chat
         store.add_message(&message(a, "m3", "", "", true, 12, "yo"), false, true).unwrap();
@@ -2384,25 +2384,25 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let g = "9@g.us";
         store.describe_chat(g, true, Some("Family"), None, None, None).unwrap();
-        store.add_message(&message(g, "m1", "5@lid", "asha_99", false, 10, "hello all"), true, true).unwrap();
-        assert_eq!(store.chat(g).unwrap().unwrap().last, "asha_99: hello all");
-        store.set_person("5@lid", Some("Asha Rao"), None).unwrap();
-        store.add_message(&message(g, "m2", "5@lid", "asha_99", false, 11, "again"), true, true).unwrap();
+        store.add_message(&message(g, "m1", "5@lid", "alice_99", false, 10, "hello all"), true, true).unwrap();
+        assert_eq!(store.chat(g).unwrap().unwrap().last, "alice_99: hello all");
+        store.set_person("5@lid", Some("Alice Smith"), None).unwrap();
+        store.add_message(&message(g, "m2", "5@lid", "alice_99", false, 11, "again"), true, true).unwrap();
         let chat = store.chat(g).unwrap().unwrap();
-        assert_eq!((chat.name.as_str(), chat.last.as_str(), chat.group), ("Family", "Asha: again", true));
-        assert_eq!(store.messages(g, 0, 10).unwrap()[0].name, "Asha Rao");
-        assert_eq!(store.name_of("5@lid", "", true), "Asha Rao");
+        assert_eq!((chat.name.as_str(), chat.last.as_str(), chat.group), ("Family", "Alice: again", true));
+        assert_eq!(store.messages(g, 0, 10).unwrap()[0].name, "Alice Smith");
+        assert_eq!(store.name_of("5@lid", "", true), "Alice Smith");
         // a person's name never lands on a chat row, and an empty name changes nothing
         store.set_person("5@lid", Some(""), Some("")).unwrap();
-        assert_eq!(store.name_of("5@lid", "", true), "Asha Rao");
+        assert_eq!(store.name_of("5@lid", "", true), "Alice Smith");
         assert_eq!(store.chats(10, "fam").unwrap().len(), 1);
         assert_eq!(store.chats(10, "zzz").unwrap().len(), 0);
         assert_eq!(store.chats(10, "%").unwrap().len(), 0);
         // a search also finds who there is no chat with yet, once, under the id they're kept by
-        store.set_person("77@lid", Some("Asha Mehta"), None).unwrap();
-        store.set_person("9177@s.whatsapp.net", Some("Asha Mehta"), None).unwrap();
+        store.set_person("77@lid", Some("Alice Davies"), None).unwrap();
+        store.set_person("9177@s.whatsapp.net", Some("Alice Davies"), None).unwrap();
         store.merge_chat("9177@s.whatsapp.net", "77@lid").unwrap();
-        let found = store.chats(10, "asha").unwrap();
+        let found = store.chats(10, "alice").unwrap();
         assert_eq!(found.iter().map(|c| (c.id.as_str(), c.ts)).collect::<Vec<_>>(), [("77@lid", 0), ("5@lid", 0)]);
         assert_eq!(store.chats(10, "").unwrap().len(), 1);
     }
@@ -2410,23 +2410,23 @@ mod tests {
     #[test]
     fn mentions_read_as_names() {
         let store = Store::in_memory().unwrap();
-        store.set_meta("account", "+919000000001").unwrap();
+        store.set_meta("account", "+15555550199").unwrap();
         store.set_meta("lid", "555000000000001").unwrap();
-        store.set_person("111222333444555@lid", Some("Asha"), None).unwrap();
-        store.set_person("222333444555666@lid", None, Some("Ravi")).unwrap();
-        store.set_person("919876543210@s.whatsapp.net", None, None).unwrap();
-        store.set_alias("919876543210@s.whatsapp.net", "333444555666777@lid").unwrap();
-        let text = "@111222333444555 and @222333444555666, @333444555666777 @919811111111 \
-                    @555000000000001 @919000000001 @999888777666555 a@12345678";
+        store.set_person("111222333444555@lid", Some("Alice"), None).unwrap();
+        store.set_person("222333444555666@lid", None, Some("Frank")).unwrap();
+        store.set_person("15555550100@s.whatsapp.net", None, None).unwrap();
+        store.set_alias("15555550100@s.whatsapp.net", "333444555666777@lid").unwrap();
+        let text = "@111222333444555 and @222333444555666, @333444555666777 @15555550101 \
+                    @555000000000001 @15555550199 @999888777666555 a@12345678";
         let chat = "1@g.us";
         store.add_message(&message(chat, "m", "111222333444555@lid", "", false, 10, text), true, true).unwrap();
         let shown = store.message(chat, "m").unwrap().unwrap();
         assert_eq!(
             shown.text,
-            "@Asha and @~\u{202f}Ravi, @+91 98765 43210 @+91 98111 11111 @You @You @999888777666555 a@12345678"
+            "@Alice and @~\u{202f}Frank, @+15555550100 @+15555550101 @You @You @999888777666555 a@12345678"
         );
         assert_eq!(shown.mentions.len(), 7);
-        assert!(store.chat(chat).unwrap().unwrap().last.contains("@Asha"));
+        assert!(store.chat(chat).unwrap().unwrap().last.contains("@Alice"));
         assert_eq!(shown.mention_ids[0], "111222333444555@lid");
         assert!(shown.for_you);
         // everyone, in a group; a group of yours, by its digits
@@ -2522,8 +2522,8 @@ mod tests {
     fn status_posts_stay_out_of_the_chats_are_seen_and_go_after_a_day() {
         let store = Store::in_memory().unwrap();
         let poster = "7@lid";
-        store.add_message(&message(STATUS_CHAT, "p1", poster, "Asha", false, 100, "old"), true, true).unwrap();
-        store.add_message(&message(STATUS_CHAT, "p2", poster, "Asha", false, 200_000, "new"), true, true).unwrap();
+        store.add_message(&message(STATUS_CHAT, "p1", poster, "Alice", false, 100, "old"), true, true).unwrap();
+        store.add_message(&message(STATUS_CHAT, "p2", poster, "Alice", false, 200_000, "new"), true, true).unwrap();
         assert!(store.chats(10, "").unwrap().is_empty(), "a post is in no chat list");
         assert_eq!(store.unread(), 0);
         assert!(store.set_seen(STATUS_CHAT, "p2").unwrap());
@@ -2581,14 +2581,14 @@ mod tests {
     fn an_answer_keeps_what_it_quotes_and_where_it_is() {
         let store = Store::in_memory().unwrap();
         let a = "1@lid";
-        store.add_message(&message(a, "m1", a, "", false, 10, "uth gaye?"), false, true).unwrap();
-        let mut answer = message(a, "m2", "", "", true, 11, "haan");
-        answer.quoted = "uth gaye?";
+        store.add_message(&message(a, "m1", a, "", false, 10, "you up?"), false, true).unwrap();
+        let mut answer = message(a, "m2", "", "", true, 11, "yes");
+        answer.quoted = "you up?";
         answer.quoted_id = "m1";
         store.add_message(&answer, false, true).unwrap();
         assert!(store.revoke_message(a, "m1").unwrap());
         let shown = store.message(a, "m2").unwrap().unwrap();
-        assert_eq!((shown.quoted.as_str(), shown.quoted_id.as_str()), ("uth gaye?", "m1"));
+        assert_eq!((shown.quoted.as_str(), shown.quoted_id.as_str()), ("you up?", "m1"));
         assert!(store.revoke_message(a, "m2").unwrap());
         let shown = store.message(a, "m2").unwrap().unwrap();
         assert_eq!((shown.quoted.as_str(), shown.quoted_id.as_str()), ("", ""));
@@ -2642,20 +2642,20 @@ mod tests {
         let store = Store::in_memory().unwrap();
         let (pn, lid) = ("91@s.whatsapp.net", "7@lid");
         store.add_message(&message(pn, "old", pn, "", false, 10, "old"), false, false).unwrap();
-        store.set_person(pn, Some("Asha"), None).unwrap();
+        store.set_person(pn, Some("Alice"), None).unwrap();
         store.describe_chat(pn, false, None, Some(2), Some(-1), None).unwrap();
         store.add_message(&message(lid, "new", lid, "", false, 20, "new"), false, true).unwrap();
         store.merge_chat(pn, lid).unwrap();
         assert!(store.chat(pn).unwrap().is_none());
         let chat = store.chat(lid).unwrap().unwrap();
-        assert_eq!((chat.name.as_str(), chat.unread, chat.last.as_str(), chat.muted), ("Asha", 3, "new", true));
+        assert_eq!((chat.name.as_str(), chat.unread, chat.last.as_str(), chat.muted), ("Alice", 3, "new", true));
         assert_eq!(store.messages(lid, 0, 10).unwrap().len(), 2);
-        assert_eq!(store.messages(lid, 0, 10).unwrap()[0].name, "Asha");
+        assert_eq!(store.messages(lid, 0, 10).unwrap()[0].name, "Alice");
         // someone with no name at all goes by their number, once we know it
         store.add_message(&message("9@g.us", "g1", "55@lid", "", false, 30, "hi"), true, true).unwrap();
         assert_eq!(store.messages("9@g.us", 0, 10).unwrap()[0].name, "55");
-        store.set_alias("9155@s.whatsapp.net", "55@lid").unwrap();
-        assert_eq!(store.messages("9@g.us", 0, 10).unwrap()[0].name, "+9155");
+        store.set_alias("1555@s.whatsapp.net", "55@lid").unwrap();
+        assert_eq!(store.messages("9@g.us", 0, 10).unwrap()[0].name, "+1555");
         // merging something we never had only carries the name
         store.set_person("92@s.whatsapp.net", Some("Bo"), None).unwrap();
         store.merge_chat("92@s.whatsapp.net", "8@lid").unwrap();
@@ -2666,7 +2666,7 @@ mod tests {
     #[test]
     fn a_mail_thread_keeps_its_labels_its_draft_and_a_draft_alone_lists_apart() {
         let store = Store::in_memory().unwrap();
-        store.add_message(&message("t1", "m1", "asha@example.com", "Asha", false, 10, "Lunch?"), true, true).unwrap();
+        store.add_message(&message("t1", "m1", "alice@example.com", "Alice", false, 10, "Lunch?"), true, true).unwrap();
         store.set_labels("t1", &["Notes".into(), "Work/Clients".into()]).unwrap();
         store.set_draft("t1", true, "Friday then").unwrap();
         let chat = store.chat("t1").unwrap().unwrap();
@@ -2680,12 +2680,12 @@ mod tests {
         assert!(store.archived(10).unwrap().is_empty());
         assert_eq!(store.chats(10, "").unwrap().len(), 1);
         assert!(store.reread("t1", "m1", "Lunch on Friday?", b"{}").unwrap());
-        assert_eq!(store.chat("t1").unwrap().unwrap().last, "Asha: Lunch on Friday?");
+        assert_eq!(store.chat("t1").unwrap().unwrap().last, "Alice: Lunch on Friday?");
         assert!(!store.messages("t1", 0, 10).unwrap()[0].edited);
         store.set_last("t1", 99, "Draft: Friday then").unwrap();
         store.refresh_last("t1").unwrap();
         let chat = store.chat("t1").unwrap().unwrap();
-        assert_eq!((chat.ts, chat.last.as_str()), (10, "Asha: Lunch on Friday?"));
+        assert_eq!((chat.ts, chat.last.as_str()), (10, "Alice: Lunch on Friday?"));
     }
 
     #[test]
@@ -2693,17 +2693,17 @@ mod tests {
         let store = Store::in_memory().unwrap();
         store.quiet_groups();
         let c = "C1";
-        store.add_message(&message(c, "100.1", "U1", "Asha", false, 100, "lunch?"), true, false).unwrap();
-        store.set_person("U2", Some("Ravi Kumar"), None).unwrap();
+        store.add_message(&message(c, "100.1", "U1", "Alice", false, 100, "lunch?"), true, false).unwrap();
+        store.set_person("U2", Some("Frank Brown"), None).unwrap();
         store.set_replies(c, "100.1", 2, 120, &["U2".into(), "U1".into()], Some(true)).unwrap();
         // a reply: in its replies, not in the chat, and never the chat's unread or last line
-        assert!(store.add_reply(&message(c, "110.1", "U2", "Ravi", false, 110, "yes"), "100.1", false, true, true).unwrap());
-        assert!(!store.add_reply(&message(c, "110.1", "U2", "Ravi", false, 110, "yes"), "100.1", false, true, true).unwrap());
+        assert!(store.add_reply(&message(c, "110.1", "U2", "Frank", false, 110, "yes"), "100.1", false, true, true).unwrap());
+        assert!(!store.add_reply(&message(c, "110.1", "U2", "Frank", false, 110, "yes"), "100.1", false, true, true).unwrap());
         let chat = store.chat(c).unwrap().unwrap();
-        assert_eq!((chat.unread, chat.last.as_str()), (0, "Asha: lunch?"));
+        assert_eq!((chat.unread, chat.last.as_str()), (0, "Alice: lunch?"));
         assert_eq!(store.messages(c, 0, 10).unwrap().iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["100.1"]);
         // one sent to the chat too: in both, and it counts there
-        store.add_reply(&message(c, "120.1", "U1", "Asha", false, 120, "where?"), "100.1", true, true, true).unwrap();
+        store.add_reply(&message(c, "120.1", "U1", "Alice", false, 120, "where?"), "100.1", true, true, true).unwrap();
         let shown = store.messages(c, 0, 10).unwrap();
         assert_eq!(shown.iter().map(|m| (m.id.as_str(), m.in_chat)).collect::<Vec<_>>(), [("100.1", false), ("120.1", true)]);
         assert_eq!(shown[1].parent, "100.1");
@@ -2715,7 +2715,7 @@ mod tests {
         // the parent carries their summary, the repliers named
         let parent = store.message(c, "100.1").unwrap().unwrap();
         assert_eq!((parent.replies, parent.last_reply, parent.following, parent.unread_replies), (2, 120, true, 2));
-        assert_eq!(parent.repliers, [("Ravi Kumar".to_string(), String::new()), ("~\u{202f}Asha".to_string(), String::new())]);
+        assert_eq!(parent.repliers, [("Frank Brown".to_string(), String::new()), ("~\u{202f}Alice".to_string(), String::new())]);
         assert_eq!(store.unread_replies(), (2, false));
         // read elsewhere; then ours reads them
         store.set_replies_mentioned(c, "100.1").unwrap();
@@ -2723,18 +2723,18 @@ mod tests {
         store.set_replies_read(c, "100.1", "120.1", 0).unwrap();
         assert_eq!(store.unread_replies(), (0, false));
         assert_eq!(store.replies_of(c, "100.1").unwrap().read_ts, "120.1");
-        store.add_reply(&message(c, "130.1", "U2", "Ravi", false, 130, "at 1"), "100.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "130.1", "U2", "Frank", false, 130, "at 1"), "100.1", false, true, true).unwrap();
         assert_eq!(store.unread_replies(), (1, false));
         store.add_reply(&message(c, "140.1", "", "", true, 140, "ok"), "100.1", false, true, true).unwrap();
         assert_eq!(store.unread_replies(), (0, false));
         // unfollowed ones don't count, and the followed list puts unread ones first
-        store.add_message(&message(c, "200.1", "U1", "Asha", false, 200, "another"), true, false).unwrap();
+        store.add_message(&message(c, "200.1", "U1", "Alice", false, 200, "another"), true, false).unwrap();
         store.set_replies(c, "200.1", 1, 210, &["U1".into()], None).unwrap();
-        store.add_reply(&message(c, "210.1", "U1", "Asha", false, 210, "x"), "200.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "210.1", "U1", "Alice", false, 210, "x"), "200.1", false, true, true).unwrap();
         assert_eq!(store.unread_replies(), (0, false));
         assert_eq!(store.followed_replies(10).unwrap(), [("C1".to_string(), "100.1".to_string())]);
         store.set_following(c, "200.1", true).unwrap();
-        store.add_reply(&message(c, "220.1", "U1", "Asha", false, 220, "y"), "200.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "220.1", "U1", "Alice", false, 220, "y"), "200.1", false, true, true).unwrap();
         store.set_replies(c, "100.1", 4, 300, &["U2".into()], None).unwrap();
         let followed = store.followed_replies(10).unwrap();
         assert_eq!(followed.iter().map(|(_, p)| p.as_str()).collect::<Vec<_>>(), ["200.1", "100.1"]);
@@ -2751,13 +2751,13 @@ mod tests {
     fn a_chats_unread_followed_replies_and_the_newest_of_them() {
         let store = Store::in_memory().unwrap();
         let c = "C1";
-        store.add_message(&message(c, "100.1", "U1", "Asha", false, 100, "lunch?"), true, false).unwrap();
-        store.add_message(&message(c, "200.1", "U1", "Asha", false, 200, "plans?"), true, false).unwrap();
+        store.add_message(&message(c, "100.1", "U1", "Alice", false, 100, "lunch?"), true, false).unwrap();
+        store.add_message(&message(c, "200.1", "U1", "Alice", false, 200, "plans?"), true, false).unwrap();
         assert_eq!(store.unread_replies_in(c), (0, None));
         store.set_following(c, "100.1", true).unwrap();
         store.set_following(c, "200.1", true).unwrap();
-        store.add_reply(&message(c, "150.1", "U2", "Ravi", false, 150, "yes"), "100.1", false, true, true).unwrap();
-        store.add_reply(&message(c, "250.1", "U2", "Ravi", false, 250, "at 1"), "200.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "150.1", "U2", "Frank", false, 150, "yes"), "100.1", false, true, true).unwrap();
+        store.add_reply(&message(c, "250.1", "U2", "Frank", false, 250, "at 1"), "200.1", false, true, true).unwrap();
         store.add_reply(&message(c, "260.1", "U3", "Mei", false, 260, "me too"), "100.1", false, true, true).unwrap();
         assert_eq!(store.unread_replies_in(c), (3, Some(("100.1".to_string(), "260.1".to_string(), 260))));
         store.set_replies_read(c, "100.1", "260.1", 0).unwrap();
@@ -2814,9 +2814,9 @@ mod tests {
              CREATE TABLE messages (chat TEXT NOT NULL, id TEXT NOT NULL, sender TEXT NOT NULL, sender_name TEXT NOT NULL,
                 from_me INTEGER NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
                 PRIMARY KEY (chat, id)) WITHOUT ROWID;
-             INSERT INTO chats (id, push_name, unread, last_ts, last_text) VALUES ('1@lid', 'Judy', 1, 5, 'uth gaye?');
+             INSERT INTO chats (id, push_name, unread, last_ts, last_text) VALUES ('1@lid', 'Judy', 1, 5, 'you up?');
              INSERT INTO chats (id, name, is_group, last_ts) VALUES ('9@g.us', 'Family', 1, 4);
-             INSERT INTO messages VALUES ('1@lid', 'm', '1@lid', 'Judy', 0, 5, 'text', 'uth gaye?');",
+             INSERT INTO messages VALUES ('1@lid', 'm', '1@lid', 'Judy', 0, 5, 'text', 'you up?');",
         )
         .unwrap();
         let store = Store::prepare(db).unwrap();

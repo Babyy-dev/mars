@@ -73,7 +73,7 @@ fn a_message_shows_its_replies_emoji_and_links(ui: &mut Follow) {
         (&json!(3), &json!(1))
     );
     assert_eq!(summary["following"], true);
-    assert_eq!(summary["people"][0]["name"], "Asha Rao");
+    assert_eq!(summary["people"][0]["name"], "Alice Smith");
     assert_eq!(summary["people"].as_array().unwrap().len(), 3);
     assert!(summary["last_at"].as_i64().unwrap() > 0, "{summary}");
     let rich = launch["rich"].as_str().unwrap();
@@ -327,8 +327,8 @@ fn busy_channels_stay_out_of_all(ui: &mut Follow) {
         [
             "Slack/C0DESIGN",
             "Slack/C0GENERAL",
-            "Slack/D0ASHA",
-            "Slack/D0RAVI",
+            "Slack/D0ALICE",
+            "Slack/D0FRANK",
             "Slack/G0LEADS",
             "Slack/G0MPIM"
         ]

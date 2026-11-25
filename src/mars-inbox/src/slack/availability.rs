@@ -574,7 +574,7 @@ mod tests {
         on_presence(&sl, &json!({"type": "presence_change", "presence": "away", "user": "U5"})).await;
         assert_eq!(of(&sl, "U5", now()).presence, "", "nor heard of");
         let at = now();
-        people::learn(&sl, "U5", Person { name: "Ravi".into(), status_text: "Lunch".into(), status_until: at + 900, at, ..Person::default() }).await;
+        people::learn(&sl, "U5", Person { name: "Frank".into(), status_text: "Lunch".into(), status_until: at + 900, at, ..Person::default() }).await;
         sl.availability.lock().unwrap().due.clear();
         watch(&sl, &["U1".to_string(), "U5".to_string()]);
         assert_eq!(sl.availability.lock().unwrap().due.get("U5"), Some(&(at + 900)), "a kept status's end is waited for");
@@ -594,7 +594,7 @@ mod tests {
         let at = now();
         on_dnd(&sl, &json!({"type": "dnd_updated_user", "user": "U1",
             "dnd_status": {"dnd_enabled": true, "next_dnd_start_ts": at - 60, "next_dnd_end_ts": at + 3600}})).await;
-        let user = json!({"id": "U1", "name": "asha", "profile": {"display_name": "Asha", "status_emoji": ":palm_tree:",
+        let user = json!({"id": "U1", "name": "alice", "profile": {"display_name": "Alice", "status_emoji": ":palm_tree:",
             "status_text": "Away till Monday", "status_expiration": at + 600, "huddle_state": "in_a_huddle"}});
         let (id, person) = people::person_of(&user, at).unwrap();
         people::learn(&sl, &id, person).await;

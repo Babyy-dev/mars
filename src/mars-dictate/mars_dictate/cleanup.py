@@ -31,7 +31,7 @@ SHOTS = [
     ("so the meeting is on tuesday, no wait, wednesday at ten", "So the meeting is on Wednesday at ten."),
     ("call me at three, sorry, four", "Call me at four."),
     ("the file is in downloads, sorry, documents", "The file is in documents."),
-    ("ask Karan, sorry, ask Neha to review it, she wrote the parser", "Ask Neha to review it, she wrote the parser."),
+    ("ask Trent, sorry, ask Heidi to review it, she wrote the parser", "Ask Heidi to review it, she wrote the parser."),
     ("we fly on the 12th, actually, let's say the 14th", "We fly on the 14th."),
     ("Got your message. Sorry, I was driving.", "Got your message. Sorry, I was driving."),
     ("um can you tell me what time the uh store closes", "Can you tell me what time the store closes?"),

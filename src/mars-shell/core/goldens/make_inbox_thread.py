@@ -29,7 +29,7 @@ look.time = SimpleNamespace(time=lambda: NOW, localtime=time.localtime, strftime
 R = random.Random(20261115)
 OUT = HERE / "inbox_thread.jsonl"
 CHAT = "chat@demo"
-PEOPLE = [("asha@demo", "Asha Rao"), ("dev@demo", "Dev"), ("mira@demo", "Mira Shah")]
+PEOPLE = [("alice@demo", "Alice Smith"), ("dev@demo", "Dev"), ("grace@demo", "Grace Evans")]
 
 
 class Service:
@@ -262,7 +262,7 @@ TICKS = {look.GLYPH_SENDING: "sending", look.GLYPH_SENT: "sent", look.GLYPH_DELI
          look.GLYPH_FAILED: "failed"}
 TEXTS = ["hello", "*bold* and _it_", "Your OTP is 482913", "code 1234 for login", "😀", "😀😀😀", "❤", "ok 😀",
          "https://example.org/a_b", "Photo", "Photo: the *receipt*", "Video: clip", "Document: report.pdf",
-         "Document: a note: two", "Voice message", "", "a\nb", "hi @Asha K", "Location", "Contact", "Poll"]
+         "Document: a note: two", "Voice message", "", "a\nb", "hi @Alice K", "Location", "Contact", "Poll"]
 
 
 def descendants(widget):
@@ -294,13 +294,13 @@ def made_up_message(i):
                         ("reactions", ["👍 2 ❤️", "❤ ❤️ 3", "😂", "👍 1", "☕ 2 ✌ 4"]), ("reacted", ["👍", "❤️", "❤", "☕"]),
                         ("seconds", [0, 5, 42, 61, 3725]), ("size", [0, 900, 99999, 3_100_000]),
                         ("media", ["/tmp/m.jpg"]), ("gif", [True]), ("quoted", ["the one before"]),
-                        ("mentions", [["Asha K"], ["Asha K", "Dev"]]), ("mention_ids", [["asha@demo"]]),
-                        ("title", ["A title", "report.pdf", "India Gate", "Asha"]),
+                        ("mentions", [["Alice K"], ["Alice K", "Dev"]]), ("mention_ids", [["alice@demo"]]),
+                        ("title", ["A title", "report.pdf", "India Gate", "Alice"]),
                         ("url", ["https://www.example.org/x", "example.org/y", "https://maps.example/q"]),
                         ("description", ["What it is", ""]), ("width", [0, 800, 400]), ("height", [0, 600, 300]),
                         ("poster", ["/tmp/p.jpg"]), ("latitude", [0.0, 28.612912345, -33.86785]),
                         ("longitude", [0.0, 77.229512, 151.20732]),
-                        ("people", [["Asha\t+91 98\tasha@demo"], ["Bo\t\t", "\t+1 555\t"], []]),
+                        ("people", [["Alice\t+1 555 0100\talice@demo"], ["Bo\t\t", "\t+1 555\t"], []]),
                         ("mime", ["application/pdf", "text/plain", "", "application/zip"]), ("pages", [0, 1, 12]),
                         ("options", [["a", "b", "c"], []]), ("votes", [[1, 0, 2], [0, 0, 0], []]),
                         ("chosen", [[True, False, False], []]), ("selectable", [0, 1, 2, 3]),

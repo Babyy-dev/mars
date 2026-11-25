@@ -102,7 +102,7 @@ mod tests {
 
     #[test]
     fn a_match_is_its_chats_message() {
-        let found = json!({"iid": "x", "team": "T1", "score": 0, "type": "im", "user": "U1", "username": "asha.rao",
+        let found = json!({"iid": "x", "team": "T1", "score": 0, "type": "im", "user": "U1", "username": "alice.smith",
             "ts": "1795038851.056079", "text": "standup at 10", "no_reactions": true,
             "channel": {"id": "D1", "is_im": true, "name": "U1"},
             "permalink": "https://x.slack.com/archives/C1/p1795038851056079?thread_ts=1795038800.000100&cid=C1"});

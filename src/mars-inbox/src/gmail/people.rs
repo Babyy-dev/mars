@@ -97,31 +97,31 @@ mod tests {
 
     #[test]
     fn sent_mail_counts_each_person_once_per_mail() {
-        let first = b"To: Asha Rao <Asha@example.com>, you@example.com\r\nCc: asha@example.com\r\nDate: Tue, 17 Nov 2026 10:00:00 +0000\r\n\r\n";
-        let second = b"To: asha@example.com\r\nBcc: Ravi <ravi@example.com>\r\nDate: Wed, 18 Nov 2026 10:00:00 +0000\r\n\r\n";
+        let first = b"To: Alice Smith <Alice@example.com>, you@example.com\r\nCc: alice@example.com\r\nDate: Tue, 17 Nov 2026 10:00:00 +0000\r\n\r\n";
+        let second = b"To: alice@example.com\r\nBcc: Frank <frank@example.com>\r\nDate: Wed, 18 Nov 2026 10:00:00 +0000\r\n\r\n";
         let mut counted = tally([&first[..], &second[..]].into_iter(), "YOU@example.com");
         counted.sort();
         assert_eq!(counted, [
-            ("asha@example.com".to_string(), "Asha Rao".to_string(), 2, 1_794_996_000),
-            ("ravi@example.com".to_string(), "Ravi".to_string(), 1, 1_794_996_000),
+            ("alice@example.com".to_string(), "Alice Smith".to_string(), 2, 1_794_996_000),
+            ("frank@example.com".to_string(), "Frank".to_string(), 1, 1_794_996_000),
         ]);
     }
 
     #[test]
     fn the_ones_written_to_most_come_first_then_the_latest() {
         let store = Store::in_memory().unwrap();
-        store.note_address("Meera@example.com", "Meera", false, 300).unwrap();
-        store.note_address("asha@example.com", "Asha", true, 100).unwrap();
-        store.note_address("arun@example.com", "", false, 200).unwrap();
+        store.note_address("Olivia@example.com", "Olivia", false, 300).unwrap();
+        store.note_address("alice@example.com", "Alice", true, 100).unwrap();
+        store.note_address("bob@example.com", "", false, 200).unwrap();
         store.note_address("you@example.com", "You", true, 400).unwrap();
         let found = store.addresses("", 10, "YOU@example.com").unwrap();
         let addresses: Vec<&str> = found.iter().map(|(_, address)| address.as_str()).collect();
-        assert_eq!(addresses, ["asha@example.com", "meera@example.com", "arun@example.com"]);
-        assert_eq!(store.addresses("MEE", 10, "").unwrap(), [("Meera".to_string(), "meera@example.com".to_string())]);
-        store.set_written(&[("arun@example.com".into(), "Arun".into(), 5, 50)]).unwrap();
+        assert_eq!(addresses, ["alice@example.com", "olivia@example.com", "bob@example.com"]);
+        assert_eq!(store.addresses("OLI", 10, "").unwrap(), [("Olivia".to_string(), "olivia@example.com".to_string())]);
+        store.set_written(&[("bob@example.com".into(), "Bob".into(), 5, 50)]).unwrap();
         let found = store.addresses("a", 10, "you@example.com").unwrap();
-        assert_eq!(found[0], ("Arun".to_string(), "arun@example.com".to_string()));
-        assert_eq!(found[1].1, "meera@example.com");
+        assert_eq!(found[0], ("Bob".to_string(), "bob@example.com".to_string()));
+        assert_eq!(found[1].1, "olivia@example.com");
         assert_eq!(store.addresses("100%", 10, "").unwrap(), []);
     }
 
@@ -129,6 +129,6 @@ mod tests {
     fn automated_senders_are_no_one_to_write_to() {
         assert!(automated("no-reply@accounts.google.com"));
         assert!(automated("NoReply@example.com"));
-        assert!(!automated("asha@noreply-free.example.com"));
+        assert!(!automated("alice@noreply-free.example.com"));
     }
 }

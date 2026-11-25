@@ -336,7 +336,7 @@ def emoji_style(text: str) -> str:
 
 def markup(text: str, mentions=()) -> str:
     """A message's text as Pango markup, as WhatsApp formats it: links clickable; the people
-    it mentions ("@Asha", the names the daemon put in: `mentions`) set apart as links to
+    it mentions ("@Alice", the names the daemon put in: `mentions`) set apart as links to
     "mention:<their index>"; *bold*, _italic_, ~struck~ and `code`; ```a block``` in
     monospace (nothing inside it is formatted); a line starting "> " as a quote, "- " or
     "* " as a bullet. Not inside a link or a name: an address keeps its underscores."""
@@ -381,7 +381,7 @@ def inline(text: str, mentions=(), marks: bool = True) -> str:
     # links found in the text as typed, each piece escaped on its own (an escaped "&quot;"
     # beside a link must not become part of it)
     parts = LINK.split(text)
-    # each name once, the longest first ("@Asha K" before "@Asha"); a link to which it was
+    # each name once, the longest first ("@Alice K" before "@Alice"); a link to which it was
     index = {}
     for i, name in enumerate(mentions):
         if name:

@@ -1,7 +1,7 @@
 """Composer: the field a conversation is answered in, and what rides along with a send:
 
-    (A) Asha                                               a group's members, as "@" is typed
-    Replying to Asha: "That ridge looks steep"      [x]    the message it answers
+    (A) Alice                                               a group's members, as "@" is typed
+    Replying to Alice: "That ridge looks steep"      [x]    the message it answers
     [picture] IMG_2041.jpg · 2.1 MB                 [x]    a photo or a file
     Editing your message: "See you at six"          [x]    whose text is in the field to change
     ● Recording 0:07                                [x]    a voice message being spoken
@@ -14,7 +14,7 @@ reply, an edit, a recording or a held file before it does anything else (step_ba
 
 "@" and a few letters offer whom the chat can name: a group's members and "Everyone"
 (@all), or the person of the chat (on_members(then) fetches them; also while editing);
-picked, "@Asha" goes into the field, and out as WhatsApp writes a mention: "@" and the first
+picked, "@Alice" goes into the field, and out as WhatsApp writes a mention: "@" and the first
 part of their id, which the daemon tags as one. Up and Down choose, Tab or Enter picks.
 
 Typing is told as it happens (on_typing("typing"), then "" once it stops), for the other
@@ -442,7 +442,7 @@ class Composer(Gtk.Box):
 
     def as_sent(self, text: str) -> str:
         """The names put in as mentions, as WhatsApp writes them: "@" and their digits (the
-        longest name first: "@Asha K" isn't "@Asha" and a " K")."""
+        longest name first: "@Alice K" isn't "@Alice" and a " K")."""
         for name in sorted(self.picked, key=len, reverse=True):
             text = re.sub(rf"@{re.escape(name)}(?!\w)", f"@{self.picked[name]}", text)
         return text
