@@ -46,7 +46,6 @@ AppWindow {
         dropInto = into
         dropAction = drops.actionFor(drag, into)
         drops.check(into)
-        badge.at = over.mapToItem(fileBrowser, drag.x, drag.y)
     }
 
     name: token
@@ -100,6 +99,7 @@ AppWindow {
         focus: true
         multiple: true
         carries: true
+        refusedOver: explorerWindow.dropRefused ? explorerWindow.dropOver : null
         justNowShown: false
         previewShown: choices.previewOn
         folder: explorerWindow.askedFolder === "trash:" ? "" : explorerWindow.askedFolder
@@ -196,14 +196,6 @@ AppWindow {
         window: explorerWindow.token
         app: explorerWindow.app
         browser: fileBrowser
-    }
-
-    DragBadge {
-        id: badge
-        shown: explorerWindow.dropAction !== ""
-        refused: explorerWindow.dropRefused
-        glyph: explorerWindow.dropAction === "copy" ? Tokens.glyphCopy : explorerWindow.dropAction === "trash" ? Tokens.glyphDelete : Tokens.glyphMoveFile
-        word: explorerWindow.dropAction === "copy" ? "Copy" : explorerWindow.dropAction === "trash" ? "Move to Trash" : "Move"
     }
 
     Shortcut { sequence: "Ctrl+P"; enabled: !explorerWindow.keysTaken && !fileBrowser.inColumns; onActivated: choices.previewOn = !choices.previewOn }

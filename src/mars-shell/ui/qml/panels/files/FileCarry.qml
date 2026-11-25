@@ -7,9 +7,14 @@ Item {
     required property FileBrowser browser
     property var file: null
     property string into: ""
-    readonly property bool hot: target.containsDrag
+    readonly property bool hot: target.containsDrag && browser.refusedOver !== carry
     readonly property list<string> paths: !file || !browser.lifts ? [] : browser.isChosen(file.path) ? browser.chosen : [file.path]
     readonly property bool packed: browser.inArchive && (file?.path ?? "").startsWith(browser.archive.path + "/")
+
+    function carriedFiles(): list<var> {
+        const others = paths.length > 1 ? browser.chosenFiles.filter(row => row.path !== file.path) : []
+        return [file].concat(others)
+    }
 
     Drag.dragType: Drag.Automatic
     Drag.supportedActions: packed ? Qt.CopyAction : Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
@@ -31,7 +36,7 @@ Item {
     CarriedPicture {
         id: picture
         wanted: lift.active
-        file: carry.file
+        files: lift.active ? carry.carriedFiles() : []
         count: carry.paths.length
     }
     DropArea {

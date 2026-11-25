@@ -19,6 +19,7 @@ FocusScope {
     property bool justNowShown: true
     property bool carries: false
     property bool lifts: carries
+    property Item refusedOver: null
     property var menuChoices: null
     property var moreChoices: null
     property var arrivals: []

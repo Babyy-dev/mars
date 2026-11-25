@@ -45,7 +45,7 @@ SettingsRow {
     CarriedPicture {
         id: picture
         wanted: lift.active
-        file: ({ path: row.saved, name: row.modelData.name })
+        files: [({ path: row.saved, name: row.modelData.name })]
     }
 
     function copy(): void {

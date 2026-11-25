@@ -825,7 +825,6 @@ QtObject {
     readonly property real dropEdge: 1.5
     readonly property int dropPillPadX: 12
     readonly property int dropPillPadY: 6
-    readonly property real dropRefusedMix: 0.55
     readonly property int deviceTileGlyph: 20
     readonly property int batteryMarkWidth: 20
     readonly property int batteryMarkHeight: 11

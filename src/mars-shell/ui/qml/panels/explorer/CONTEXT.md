@@ -140,13 +140,17 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 ## Drops
 
 - `FileDrops.actionFor` gives `""` when the drop would change nothing (onto itself, a move into
-  its own parent: no badge) and `refused` when the target won't take it (into its own inside,
+  its own parent) and `refused` when the target won't take it (into its own inside,
   an archive into itself, the Trash for a copy-only drag or a trash). Copy and move also need
   the target to take files: the window's own folder by `canChange`, an archive by
   `archiveWritable`, any other folder by `files.check_name {folder, name: ""}`'s `writable`,
-  asked once per hovered target. The badge then shows the refused pill and the drop does nothing.
+  asked once per hovered target. A refused target doesn't light up (the window sets the
+  browser's `refusedOver`, which `FileCarry.hot` leaves out) and the drop does nothing.
+- The drag says nothing about move or copy: the drag picture is fixed when the drag starts and
+  a window-drawn sign trails the compositor-drawn picture by a frame or two, so the user dropped
+  the live action sign (2026-11-25). The lit target is the only hint.
 - Alt and Ctrl+Shift (Qt's link keys) can't be told from a plain drag: `FileCarry` proposes
-  Link as its "let the target decide" default, so the badge shows the plain drag's action.
+  Link as its "let the target decide" default, so the plain drag's action applies.
 
 ## Trash view
 

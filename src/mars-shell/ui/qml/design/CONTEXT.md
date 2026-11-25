@@ -345,15 +345,15 @@ laid-out box, so for the ~0.3 s of a resize it differs from the drawn card.
   naming the target, and "Drop to send to NAME" while the drag is over it.
   A bar icon that takes drags through a shelf sets `BarModule.dropReady` for the same tint and
   edge on its tile.
-- `DragBadge` is the pill beside the pointer during a file drag that says what the drop will do
-  (`glyph`, `word`: Move, Copy, Move to Trash), placed at `at` in its parent's coordinates.
-  `refused` is the target that won't take the drop: a muted pill with the block glyph, no word.
-- `CarriedPicture` is what a file drag shows under the pointer (picture, name, a count when
-  several go): a Qt Quick drag with no `Drag.imageSource` gives the Wayland drag no icon, so
-  nothing moves on screen. It draws off stage while `wanted` and grabs itself; the owner binds
+- `CarriedPicture` is what a file drag shows above the pointer: up to three of the carried
+  `files` fanned as a see-through stack (front first), an accent badge counting them in words
+  ("4 files", "folders" when all are folders, "items" when mixed), and the first name in a
+  pill. A Qt Quick drag with no `Drag.imageSource` gives the Wayland drag no icon, so nothing
+  moves on screen. It draws off stage while `wanted` and grabs itself; the owner binds
   `Drag.imageSource: url`, `Drag.hotSpot: hotSpot` and holds `Drag.active` until `ready`,
-  because the icon is fixed when the drag starts. A thumbnail still loading gets `waitMs`
-  before the grab goes without it. It floats above the pointer so `DragBadge` stays visible.
+  because the icon is fixed when the drag starts: nothing in it can change mid-drag, which is
+  why it carries no move/copy sign. Thumbnails still loading get `waitMs` before the grab goes
+  without them. The owner binds `files` only while lifting, so rows don't track the choice.
 - An item drawn through `layer.enabled` sets `PixelSnap.active` with it (src/design/CONTEXT.md):
   on a half device pixel its text draws with doubled and dropped columns. The offscreen rig
   (`QT_QPA_PLATFORM=offscreen`) draws with the software backend and shows layers shifted and
