@@ -94,6 +94,10 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   see the pointer and swallowed drops into apps near the corner.
 - Only a tile takes a drop; the pill and the card's padding refuse it. Devices out of reach
   get no tile.
+- The `drag` topic's end (plugin → core → ui socket) can beat Hyprland's own Wayland drop to
+  the shelf. So while a tile holds the drag (`DropShelf.holdsDrag`, from its `DropArea`'s
+  enter/exit/drop), the end of the drag does not close the shelf; it waits for that tile's
+  drop or leave. Closing on the topic alone refused every drop as "not live".
 - A drop sends `link.send {key, urls}` or `{key, text}`. When a file or an image is sent, the
   shelf follows the newest new `sending` transfer for that key in `link.devices` and ticks
   its ring when that row is `done`.

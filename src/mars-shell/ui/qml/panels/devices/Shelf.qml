@@ -55,6 +55,8 @@ LayerSurface {
     }
 
     function letGo(): void {
+        if (dragging || stage.holdsDrag)
+            return
         if (stage.live)
             stage.leave()
         else if (stage.phase === "gone")
@@ -84,6 +86,7 @@ LayerSurface {
         progress: surface.ours ? surface.ours.done / Math.max(1, surface.ours.total) : 0
         finished: surface.replied && (surface.expectsTransfer ? surface.ours !== null && surface.ours.state === "done" : true)
         onChosen: (key, drop) => surface.send(key, drop)
+        onHoldsDragChanged: surface.letGo()
         onSettled: stage.leave()
         onGone: {
             surface.shown = false

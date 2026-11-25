@@ -13,6 +13,8 @@ Item {
     property point pointer: Qt.point(0, 0)
     property bool pointed: false
     property string phase: "gone"
+    property string overKey: ""
+    readonly property bool holdsDrag: overKey !== ""
     readonly property alias shape: card
     property real leftOpen: 1
     readonly property bool live: phase === "hold" || phase === "after"
@@ -183,12 +185,14 @@ Item {
                             DropArea {
                                 id: target
                                 anchors.fill: parent
+                                onEntered: shelf.overKey = slot.modelData.key
+                                onExited: if (shelf.overKey === slot.modelData.key) shelf.overKey = ""
                                 onDropped: drop => {
-                                    if (!shelf.live) {
+                                    if (shelf.live)
+                                        shelf.chosen(slot.modelData.key, drop)
+                                    else
                                         drop.accepted = false
-                                        return
-                                    }
-                                    shelf.chosen(slot.modelData.key, drop)
+                                    shelf.overKey = ""
                                 }
                             }
                         }
