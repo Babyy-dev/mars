@@ -34,6 +34,7 @@ mod services;
 mod status;
 mod thread;
 mod typing;
+mod video_stills;
 mod view;
 mod watching;
 mod workspaces;
@@ -189,6 +190,11 @@ enum Ev {
     },
     PauseToast {
         id: u32,
+    },
+    FirstFrame {
+        key: ChatKey,
+        sending: String,
+        still: String,
     },
 }
 

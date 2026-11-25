@@ -52,7 +52,13 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 - `inbox.send_file` shows at once the same way (through `sending()`/`expect`, not `Acted::Done`):
   a `sending-N` whose `kind` is the path's extension (image/video/audio, else document) with the
   local `path` as `media`, its own preview while it uploads. SendFile's answer names it and the
-  daemon's Message replaces it by id; failure, `send_again` and drop work as for text.
+  daemon's Message replaces it by id; failure, `send_again` and drop work as for text. A video's
+  `poster` is its first frame (`video_stills`: ffmpeg, at most 640 px wide, kept a week in
+  `~/.cache/mars/inbox-video-stills`).
+- The message that replaces a `sending-N` keeps `list_id: sending-N`, so the ui updates that row
+  in place: a new row would play the arrival a second time. Any update of the same kind that
+  names no `media`/`poster` keeps the known one, so a picture isn't fetched again and doesn't
+  fall back to its blurred thumb in between.
 - `inbox.reply` (Gmail's Reply) shows at once the same way, as a `sending-N` of kind "mail" that
   keeps `everyone` and `files`, so `send_again` repeats the same reply. The daemon's copy of a
   reply carries the quoted original below the words, so it is matched by id alone: a Message

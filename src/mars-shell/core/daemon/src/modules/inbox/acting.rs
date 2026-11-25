@@ -4,8 +4,8 @@ use super::bridge::{self, BridgeError};
 use super::chats::ChatKey;
 use super::commands::{arg, arg_key};
 use super::status::PosterKey;
-use super::thread::{Fetched, Outgoing, Words};
-use super::{Ev, Reader, channel_acts, chat_acts, mail_acts, message_acts, now_s};
+use super::thread::{self, Fetched, Outgoing, Words};
+use super::{Ev, Reader, channel_acts, chat_acts, mail_acts, message_acts, now_s, video_stills};
 use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::util::send_if_listening;
 
@@ -224,8 +224,9 @@ impl Reader {
             .get_mut(key)
             .filter(|c| c.is_open())
             .and_then(|c| c.model.expect(&words, reply_to, &outgoing, now_s()));
-        if mine.is_some() {
+        if let Some(sending) = &mine {
             self.publish_conversation(key);
+            self.first_frame_for(key, sending, &outgoing);
         }
         let chat = Value::from(key.chat.clone());
         let (method, args) = match outgoing {
@@ -272,6 +273,43 @@ impl Reader {
                 key: key.clone(),
                 mine,
             },
+        }
+    }
+
+    fn first_frame_for(&self, key: &ChatKey, sending: &str, outgoing: &Outgoing) {
+        let (Outgoing::File { path } | Outgoing::ReplyFile { path, .. }) = outgoing else {
+            return;
+        };
+        if thread::file_kind(path) != "video" {
+            return;
+        }
+        let (tx, key, sending, video) = (
+            self.tx.clone(),
+            key.clone(),
+            sending.to_string(),
+            path.clone(),
+        );
+        self.ctx.spawn(async move {
+            if let Some(still) = video_stills::first_frame(&video).await {
+                send_if_listening(
+                    &tx,
+                    Ev::FirstFrame {
+                        key,
+                        sending,
+                        still,
+                    },
+                );
+            }
+        });
+    }
+
+    pub(super) fn first_frame_made(&mut self, key: &ChatKey, sending: &str, still: &str) {
+        let shown = self
+            .conversations
+            .get_mut(key)
+            .is_some_and(|c| c.model.first_frame_made(sending, still));
+        if shown {
+            self.publish_conversation(key);
         }
     }
 

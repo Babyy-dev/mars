@@ -68,6 +68,7 @@ struct Bubble {
     album_head: Option<String>,
     album_members: Option<Vec<String>>,
     made: u64,
+    shown_first_as: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,7 +214,7 @@ fn kind(m: &Msg) -> &str {
     m.get("kind").and_then(Value::as_str).unwrap_or("text")
 }
 
-fn file_kind(path: &str) -> &'static str {
+pub(super) fn file_kind(path: &str) -> &'static str {
     let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
         "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "avif" => "image",
@@ -233,6 +234,18 @@ fn expecting_file(mine: &mut Msg, path: &str) {
     mine.insert("media".into(), path.into());
     if kind == "document" {
         mine.insert("title".into(), basename(path).into());
+    }
+}
+
+fn keep_known_media(old: &Msg, new: &mut Msg) {
+    if kind(old) != kind(new) {
+        return;
+    }
+    for field in ["media", "poster"] {
+        let known = text(old, field);
+        if !known.is_empty() && !py::truthy_opt(new.get(field)) {
+            new.insert(field.into(), known.into());
+        }
     }
 }
 
@@ -376,6 +389,7 @@ impl Thread {
             album_head: None,
             album_members: None,
             made: 0,
+            shown_first_as: None,
         });
     }
 
@@ -667,6 +681,7 @@ impl Thread {
                 album_head: None,
                 album_members: None,
                 made: self.mades,
+                shown_first_as: None,
             },
         );
         match album_head {
@@ -834,8 +849,9 @@ impl Thread {
         }
     }
 
-    fn redo(&mut self, id: &str, m: Msg) {
+    fn redo(&mut self, id: &str, mut m: Msg) {
         let old = &self.bubbles[id];
+        keep_known_media(&old.msg, &mut m);
         if old.msg == m {
             return;
         }
@@ -1014,9 +1030,10 @@ impl Thread {
 
     fn came(&mut self, mine: &str, m: Msg) {
         self.expected.retain(|e| e.id != mine);
-        let Some(bubble) = self.bubbles.remove(mine) else {
+        let Some(mut bubble) = self.bubbles.remove(mine) else {
             return;
         };
+        bubble.shown_first_as = Some(mine.to_string());
         let id = text(&m, "id").to_string();
         self.bubbles.insert(id.clone(), bubble);
         for item in &mut self.items {
@@ -1030,6 +1047,21 @@ impl Thread {
             }
         }
         self.redo(&id, m);
+    }
+
+    pub(super) fn first_frame_made(&mut self, sending: &str, still: &str) -> bool {
+        let Some(id) = self
+            .bubbles
+            .iter()
+            .find(|(id, b)| *id == sending || b.shown_first_as.as_deref() == Some(sending))
+            .map(|(id, _)| id.clone())
+        else {
+            return false;
+        };
+        let mut m = self.bubbles[&id].msg.clone();
+        m.insert("poster".into(), still.into());
+        self.redo(&id, m);
+        true
     }
 
     pub(super) fn sent_as(&mut self, mine: &str, message_id: &str) {
@@ -1209,6 +1241,9 @@ impl Thread {
         let mut row = self.shown_message(id, b, maps);
         row.insert("type".into(), "msg".into());
         row.insert("run".into(), b.run.into());
+        if let Some(first) = &b.shown_first_as {
+            row.insert("list_id".into(), first.as_str().into());
+        }
         if let Some(summary) = replies_rows::summary(&b.msg) {
             row.insert("replies".into(), summary);
         }
@@ -1738,5 +1773,39 @@ mod expecting_a_file {
             }
         );
         assert!(t.drop_unsent(&id));
+    }
+
+    fn sent_picture(t: &mut Thread, path: &str) -> String {
+        t.expect(
+            &words(""),
+            "",
+            &Outgoing::File { path: path.into() },
+            1_794_729_000,
+        )
+        .expect("an open thread expects the send")
+    }
+
+    #[test]
+    fn the_sent_copy_keeps_the_row_and_the_local_picture() {
+        let mut t = opened();
+        let sending = sent_picture(&mut t, "/tmp/pic.jpg");
+        t.sent_as(&sending, "m9");
+        let copy = json!({"id": "m9", "sender": "a@x", "name": "A", "me": true,
+                          "ts": 1_794_729_001, "kind": "image", "text": "", "media": ""})
+        .as_object()
+        .unwrap()
+        .clone();
+        t.message(copy, Instant::now());
+        let shown = row(&t, "m9");
+        assert_eq!(shown["list_id"], sending.as_str());
+        assert_eq!(shown["media"], "/tmp/pic.jpg");
+    }
+
+    #[test]
+    fn a_video_being_sent_shows_its_first_frame() {
+        let mut t = opened();
+        let sending = sent_picture(&mut t, "/tmp/clip.mp4");
+        assert!(t.first_frame_made(&sending, "/cache/still.jpg"));
+        assert_eq!(row(&t, &sending)["poster"], "/cache/still.jpg");
     }
 }

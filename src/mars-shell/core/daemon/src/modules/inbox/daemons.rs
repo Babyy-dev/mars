@@ -207,6 +207,11 @@ impl Reader {
             } => self.acted(acted, answer, reply),
             Ev::Details { key, answer, reply } => self.details_came(&key, answer, reply),
             Ev::PauseToast { id } => self.pause_toast_posted(id),
+            Ev::FirstFrame {
+                key,
+                sending,
+                still,
+            } => self.first_frame_made(&key, &sending, &still),
         }
     }
 }
