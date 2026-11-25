@@ -1,0 +1,37 @@
+#!/bin/bash
+# Hyprland, as start-hyprland runs it (--path, from the session entry setup.sh writes).
+# start-hyprland adds --safe-mode after a crash, which starts without the config: here a crash
+# restarts the whole desktop instead, and only the third within 5 minutes gets safe mode.
+# --locked (the screen was locked when it crashed) starts hyprlock, so the new desktop opens
+# locked. mars-desktop-recover (autostart.lua) then hands the new instance to the services.
+state=${XDG_RUNTIME_DIR:-/tmp}/mars
+crashes=$state/desktop-crashes
+args=()
+crashed=0
+for arg; do
+    case $arg in
+        --safe-mode) crashed=1 ;;
+        --locked) args+=(--locked-cmd hyprlock) ;;
+        *) args+=("$arg") ;;
+    esac
+done
+
+if ((crashed)); then
+    mkdir -p "$state"
+    now=$(date +%s)
+    recent=()
+    if [[ -r $crashes ]]; then
+        while read -r at; do
+            ((now - at < 300)) && recent+=("$at")
+        done <"$crashes"
+    fi
+    recent+=("$now")
+    printf '%s\n' "${recent[@]}" >"$crashes"
+    if ((${#recent[@]} >= 3)); then
+        args+=(--safe-mode)
+    else
+        echo "$now" >"$state/desktop-recovered"
+    fi
+fi
+
+exec Hyprland "${args[@]}"

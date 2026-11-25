@@ -1,0 +1,54 @@
+#!/bin/bash
+# Run at every Hyprland start (autostart.lua); acts only when mars-hyprland restarted it after a
+# crash. The session's services still hold the dead instance (its HYPRLAND_INSTANCE_SIGNATURE,
+# a closed display), so they get the new one: what died with the compositor starts again, and
+# the Mars services still running restart. Audio chains, the inbox and the VPN never talk to
+# the compositor and keep running.
+marker=${XDG_RUNTIME_DIR:-/tmp}/mars/desktop-recovered
+[[ -r $marker ]] || exit 0
+crashed_at=$(<"$marker")
+rm -f "$marker"
+
+vars=()
+for var in WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE; do
+    [[ -n ${!var} ]] && vars+=("$var")
+done
+systemctl --user import-environment "${vars[@]}"
+dbus-update-activation-environment --systemd "${vars[@]}"
+
+keeps_running() {
+    case $1 in
+        mars-microphone.service | mars-sound-chain@*.service | mars-inbox@*.service | mars-vpn-daemon.service) return 0 ;;
+    esac
+    return 1
+}
+
+failed=()
+running=()
+for unit in $(systemctl --user show graphical-session.target -p ConsistsOf --value); do
+    [[ $unit == *.service && $unit != app-* ]] || continue
+    case $(systemctl --user show "$unit" -p ActiveState --value) in
+        failed)
+            changed=$(systemctl --user show "$unit" --timestamp=unix -p StateChangeTimestamp --value)
+            [[ $changed == @* ]] && ((${changed#@} >= crashed_at)) && failed+=("$unit")
+            ;;
+        active | activating | reloading)
+            if [[ $unit == mars-* || $unit == hypridle.service || $unit == xdg-desktop-portal-hyprland.service ]] &&
+                ! keeps_running "$unit"; then
+                running+=("$unit")
+            fi
+            ;;
+    esac
+done
+((${#failed[@]})) && systemctl --user reset-failed "${failed[@]}"
+((${#failed[@]} + ${#running[@]})) && systemctl --user restart "${failed[@]}" "${running[@]}"
+
+report=$(find "${XDG_CACHE_HOME:-$HOME/.cache}/hyprland" -maxdepth 1 -name 'hyprlandCrashReport*.txt' \
+    -newermt "@$((crashed_at - 60))" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+body="Open windows had to close."
+[[ -n $report ]] && body+=" Crash report: ${report/#$HOME/\~}"
+for _ in $(seq 60); do
+    busctl --user status org.freedesktop.Notifications >/dev/null 2>&1 &&
+        exec notify-send -a Desktop -u critical "The desktop crashed and was restarted" "$body"
+    sleep 0.25
+done
