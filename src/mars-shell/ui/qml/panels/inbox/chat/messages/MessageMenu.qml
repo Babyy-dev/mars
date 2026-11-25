@@ -34,6 +34,21 @@ Item {
         menu.overChoices = infoCard
         menu.under(anchorRow ?? chatView, [], "")
     }
+    function sendable(about: var): bool {
+        const id = about.id ?? ""
+        return chatView.group && !about.me && (about.sender ?? "") !== ""
+            && !id.startsWith("sending-") && !id.startsWith("call-") && !about.opens
+    }
+    function openSender(about: var, anchor: Item): void {
+        if (!sendable(about))
+            return
+        message = about
+        anchorRow = null
+        menu.held = null
+        menu.overChoices = senderCard
+        const name = about.who ?? about.name ?? ""
+        menu.under(anchor, [[`Message ${name}`, () => chatView.openChat(about.sender)]], "")
+    }
 
     function linkChoices(link: string): var {
         if (link === "" || link.startsWith("mention:"))
@@ -76,6 +91,8 @@ Item {
         }
         if (known)
             acts.push(["Forward…", () => chatView.forwardMessage(about)])
+        if (chatView.selectable(about))
+            acts.push(["Select", () => chatView.startSelecting(about)])
         if (about.me && text && now < (about.edit_until ?? 0))
             acts.push(["Edit", () => chatView.edit(about)])
         if (known) {
@@ -136,5 +153,9 @@ Item {
     Component {
         id: infoCard
         MessageInfoCard { rows: messageMenu.infoRows }
+    }
+    Component {
+        id: senderCard
+        SenderCard { message: messageMenu.message; chatView: messageMenu.chatView }
     }
 }

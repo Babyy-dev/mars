@@ -16,9 +16,14 @@ Item {
     readonly property bool ours: messageId.startsWith("call-") || messageId.startsWith("sending-")
     readonly property bool answerable: message.kind !== "deleted" && !ours
     readonly property bool listed: !!message.opens
+    readonly property bool selecting: chatView.selecting
+    readonly property bool pickable: chatView.selectable(message)
+    readonly property bool picked: !!chatView.selected[messageId]
+    readonly property real checkSize: 22
+    readonly property real leadRoom: selecting ? checkSize + Tokens.messageFaceGap : 0
     readonly property string inChatLine: chatView.inReplies || listed ? "" : message.in_chat_rich || message.in_chat_line || ""
     readonly property var repliesSummary: chatView.inReplies ? null : message.replies ?? null
-    readonly property real sideRoom: width - (face ? Tokens.faceS + Tokens.messageFaceGap : 0)
+    readonly property real sideRoom: width - leadRoom - (face ? Tokens.faceS + Tokens.messageFaceGap : 0)
 
     implicitHeight: (run ? Tokens.messageRunGap : Tokens.messageGap) + body.height
 
@@ -28,15 +33,28 @@ Item {
 
     HoverHandler { id: hover }
     TapHandler {
-        enabled: messageRow.listed
+        enabled: messageRow.listed && !messageRow.selecting
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: messageRow.chatView.openListed(messageRow.message)
+    }
+
+    ChoiceTint {
+        anchors.fill: parent
+        chosen: messageRow.picked
+        hovered: messageRow.selecting && messageRow.pickable && hover.hovered
+    }
+
+    RoundCheck {
+        x: (messageRow.checkSize - width) / 2
+        anchors.verticalCenter: body.verticalCenter
+        visible: messageRow.selecting && messageRow.pickable
+        chosen: messageRow.picked
     }
 
     Row {
         id: body
         y: messageRow.run ? Tokens.messageRunGap : Tokens.messageGap
-        x: messageRow.mine ? messageRow.width - width : 0
+        x: messageRow.leadRoom + (messageRow.mine ? messageRow.width - messageRow.leadRoom - width : 0)
         layoutDirection: messageRow.mine ? Qt.RightToLeft : Qt.LeftToRight
 
         Item {
@@ -44,11 +62,23 @@ Item {
             width: Tokens.faceS + Tokens.messageFaceGap
             height: Tokens.faceS
             Avatar {
+                id: avatar
                 visible: !messageRow.run
                 size: Tokens.faceS
                 name: messageRow.message.who ?? messageRow.message.name ?? ""
                 picture: messageRow.message.avatar ?? ""
                 ink: messageRow.chatView.inkOf(messageRow.message)
+
+                readonly property bool sendable: messageRow.chatView.messageMenu.sendable(messageRow.message)
+                HoverHandler {
+                    enabled: avatar.sendable && !messageRow.selecting
+                    cursorShape: Qt.PointingHandCursor
+                }
+                TapHandler {
+                    enabled: avatar.sendable && !messageRow.selecting
+                    gesturePolicy: TapHandler.ReleaseWithinBounds
+                    onTapped: messageRow.chatView.messageMenu.openSender(messageRow.message, avatar)
+                }
             }
         }
         Column {
@@ -98,7 +128,7 @@ Item {
         RowActs {
             id: acts
             anchors.verticalCenter: side.verticalCenter
-            shown: hover.hovered || messageRow.held
+            shown: !messageRow.selecting && (hover.hovered || messageRow.held)
             Button {
                 id: replyButton
                 visible: messageRow.answerable
@@ -127,5 +157,11 @@ Item {
                 tip: "More"
             }
         }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: messageRow.selecting
+        onClicked: messageRow.chatView.toggleSelected(messageRow.message)
     }
 }

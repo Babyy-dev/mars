@@ -46,11 +46,18 @@ FocusScope {
     readonly property alias playingId: voice.messageId
     readonly property alias playerPlaying: voice.playing
     readonly property alias playedShare: voice.share
+    property bool selecting: false
+    property var selected: ({})
+    readonly property int selectedCount: Object.keys(selected).length
 
     function focusField(): void { composer.focusField() }
     function followEnd(): void { threadList.follow() }
     function openFind(): void { if (key !== "" && !inReplies) find.open() }
     function stepBack(): bool {
+        if (selecting) {
+            clearSelecting()
+            return true
+        }
         if (camera.close())
             return true
         if (details.shown)
@@ -159,6 +166,87 @@ FocusScope {
         forward.ask("Forward to", false, to => act("forward", { message: message.id, to: to.chat },
                                                     () => complain(`Forwarded to ${to.name}`), null))
     }
+    function selectable(message: var): bool {
+        const id = message.id ?? ""
+        return !listedElsewhere && !mail && !inReplies && !narrow && !message.opens
+            && !["notice", "deleted"].includes(message.kind ?? "text")
+            && !id.startsWith("sending-") && !id.startsWith("call-")
+    }
+    function startSelecting(message: var): void {
+        selected = {}
+        selecting = true
+        toggleSelected(message)
+    }
+    function toggleSelected(message: var): void {
+        if (!selectable(message))
+            return
+        const next = Object.assign({}, selected)
+        if (next[message.id])
+            delete next[message.id]
+        else
+            next[message.id] = true
+        selected = next
+    }
+    function clearSelecting(): void {
+        selecting = false
+        selected = {}
+    }
+    function selectedRows(): var {
+        const rows = threadRows.rows
+        const count = rows ? rows.count : 0
+        const out = []
+        for (let i = 0; i < count; ++i) {
+            const row = rows.get(i)
+            if (row && row.type === "msg" && selected[row.id])
+                out.push(row, ...(row.grid ?? []))
+        }
+        return out
+    }
+    function selectedAllDeletableByAll(): bool {
+        const rows = selectedRows()
+        const now = Date.now() / 1000
+        return rows.length > 0 && rows.every(row => row.me && now < (row.delete_until ?? 0))
+    }
+    function selectedAllStarred(): bool {
+        const rows = selectedRows()
+        return rows.length > 0 && rows.every(row => row.starred)
+    }
+    function forwardSelected(): void {
+        const rows = selectedRows()
+        if (rows.length === 0)
+            return
+        forward.ask("Forward to", false, to => {
+            rows.forEach(row => act("forward", { message: row.id, to: to.chat }, null, null))
+            complain(`Forwarded to ${to.name}`)
+            clearSelecting()
+        })
+    }
+    function copySelected(): void {
+        const rows = selectedRows()
+        if (rows.length === 0)
+            return
+        const line = row => {
+            const when = Format.dateTime(new Date((row.ts ?? 0) * 1000))
+            const who = row.me ? "You" : row.who ?? row.name ?? ""
+            const body = row.text ?? ""
+            return who !== "" ? `[${when}] ${who}: ${body}` : `[${when}] ${body}`
+        }
+        copy(rows.filter(row => (row.text ?? "") !== "").map(line).join("\n"))
+        clearSelecting()
+    }
+    function starSelected(): void {
+        const rows = selectedRows()
+        if (rows.length === 0)
+            return
+        const starred = !selectedAllStarred()
+        rows.forEach(row => act("star", { message: row.id, starred: starred }, null, null))
+        clearSelecting()
+    }
+    function deleteSelected(everyone: bool): void {
+        const rows = selectedRows()
+        rows.forEach(row => act("delete", { message: row.id, everyone: everyone }, null, null))
+        clearSelecting()
+    }
     function shareContact(): void {
         forward.ask("Share a contact", true, person => act("send_contact", { person: person.chat }, null, null))
     }
@@ -205,6 +293,7 @@ FocusScope {
 
     onPlaceChanged: {
         attendTold = false
+        clearSelecting()
         composer.switchTo(place)
         threadList.reset()
         folds.forget()
@@ -321,11 +410,16 @@ FocusScope {
             }
             Composer {
                 id: composer
-                visible: conversation.writable
+                visible: conversation.writable && !conversation.selecting
                 width: below.width
                 chatView: conversation
                 attachable: !conversation.narrow
                 focus: true
+            }
+            SelectBar {
+                visible: conversation.selecting
+                width: below.width
+                chatView: conversation
             }
             Loader {
                 width: below.width

@@ -145,10 +145,29 @@ Discard asks first when anything is written or a draft exists.
   comes after the viewfinder closed is dropped. While recording, a click beside the picture
   doesn't close it (`MediaStage.keptOpen`): a stray click would lose the clip.
 
+## Selecting messages, and a sender's card
+
+- `ChatView.selecting` + `selected` (an id→true map) hold a selection mode, entered from the
+  bubble menu's "Select" (`ChatView.selectable` gates it: a real message in a normal chat, not
+  mail, replies, listed-elsewhere, or the narrow peek). While it is on the composer is replaced by
+  `SelectBar` and each row shows a `RoundCheck`; a tap anywhere on a row toggles it (the row's
+  `MouseArea` over the body), Escape/Cancel leaves (`stepBack`). The bar's acts reuse the per-
+  message verbs across `selectedRows()`: Forward (one `ForwardPicker` ask, then `forward` each),
+  Copy (WhatsApp-style `[date, time] Sender: text` lines, "You" for your own), Star/Unstar (all),
+  Delete (for-everyone only when every row is yours and in time, as the single-message menu).
+- A group bubble's name (`MessageLead`) and face (`MessageRow`) open `MessageMenu.openSender`: a
+  `SenderCard` header (face, name, org) over one act, Message <name> (`openChat(message.sender)`,
+  the raw account `sender` id, as `DetailsMember` opens a member). `sendable` gates it to a real
+  message from someone else in a group. Reply privately isn't here (see below).
+
 ## Missing from core
 
 Every acting command answers `denied` in a dev core; the view shows the refusal where the Python
 said its failures (the field's placeholder, `ChatView.complain`).
+
+- Reply privately (WhatsApp): a 1:1 with the sender quoting the group message needs a bridge
+  method that quotes across chats (`ReplyPrivately`); the connector doesn't have it yet, so the
+  sender card offers only Message for now.
 
 - Ctrl+V in the composer or a new mail's body attaches before it pastes words (`PastedFiles`):
   copied files (`x-special/gnome-copied-files`, or a `text/uri-list` naming a `file:` URI) go

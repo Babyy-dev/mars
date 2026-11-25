@@ -34,6 +34,17 @@ Item {
             emoji: lead.message.sender_emoji ?? ""
             picture: lead.message.sender_emoji_file ?? ""
             org: lead.message.org ?? ""
+
+            readonly property bool sendable: lead.chatView.messageMenu.sendable(lead.message)
+            HoverHandler {
+                enabled: nameLine.sendable
+                cursorShape: Qt.PointingHandCursor
+            }
+            TapHandler {
+                enabled: nameLine.sendable
+                gesturePolicy: TapHandler.ReleaseWithinBounds
+                onTapped: lead.chatView.messageMenu.openSender(lead.message, nameLine)
+            }
         }
         QuoteLine {
             id: quote
