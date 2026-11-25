@@ -68,7 +68,7 @@ AppWindow {
         request = a[0]
         grown = !saving
         filterIndex = request.filter ?? 0
-        choiceValues = Object.fromEntries(appChoices.map(choice => [choice.id, choice.value]))
+        choiceValues = appChoices.reduce((values, choice) => (values[choice.id] = choice.value, values), {})
         startClean()
         fitToFocusedOutput(Qt.size(request.width ?? Tokens.pickerFirst.width, request.height ?? Tokens.pickerFirst.height),
                            Tokens.pickerMin, Tokens.pickerMostOfOutput, Qt.size(2 * room[0], room[1] + room[2]))

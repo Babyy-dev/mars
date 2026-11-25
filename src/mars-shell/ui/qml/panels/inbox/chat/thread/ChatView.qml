@@ -133,7 +133,7 @@ FocusScope {
     function askReactors(message: var, then: var): void {
         Core.call("inbox.call_method", { service: service, method: "Reactors", args: [chatId, message.id] }, (ok, answer) => {
             if (ok)
-                then(Object.fromEntries((answer.result ?? []).map(([emoji, names]) => [emoji, conversation.namesLine(names)])))
+                then((answer.result ?? []).reduce((lines, [emoji, names]) => (lines[emoji] = conversation.namesLine(names), lines), {}))
         })
     }
     function namesLine(names: var): string {
