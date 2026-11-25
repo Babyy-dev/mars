@@ -261,13 +261,13 @@ takes U+001C..U+001F). Links keep their marks.
   is drawn `#name`.
 - A custom emoji is an `<img>` 18 px square: RichText takes pixels only, and 18 is the body
   line at zoom 1. It counts as a word for the spaces around it.
-- Busy channels stay out of All, For you and the peek (the user's decision of 2026-11-18): a
+- Busy channels stay out of All, For you and the peek (decided 2026-11-18): a
   channel shows there while it is for you, marked, `loud` (the daemon's flag for a channel
   whose Slack notification setting is "every message") with something unread, or has new
   replies in a followed thread (`replies_unread`). Its `unread` alone doesn't count: the daemon
   counts every channel message there, and only its own `Unread` property leaves quiet channels
-  out. The Threads, Activity and Scheduled rows never leave their account's own view (the
-  user's decision of 2026-11-19: All stays conversations).
+  out. The Threads, Activity and Scheduled rows never leave their account's own view (decided
+  2026-11-19: All stays conversations).
 - Workspaces is asked as a Slack account enters "sign-in" and each time the window shows (it
   reads Zen's files and fetches icons), and, while one found none and the window shows, again
   every 10 s (the user may be signing in in Zen right then); the Accounts page's "Try again" is

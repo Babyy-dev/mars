@@ -11,7 +11,7 @@ fingers (`gesture.rise`) and the acts (`hypr.focus_window`, `hypr.focus_workspac
 - The zoom is one value, 0 (zoomed into a card: the screen) to 1 (the grid). Every card is
   placed through the camera (`OverviewStage.placed`), not by scaling a parent: a scaled parent
   would draw the zoomed card from a grid-sized texture.
-- Timed eases, not springs, on purpose: the user asked for the Python's motion. Opening 260 ms
+- Timed eases, not springs, on purpose: they keep the Python shell's motion. Opening 260 ms
   ease-out quart, closing 240 ms ease-in-out cubic; let go mid-swipe, the rest of the way at
   that pace (at least 120 ms, ease-out). Fingers are chased at 25/s (`Zoom.follow`), stretched
   past the grid by a quarter, up to 1.12. `Zoom` is in src/motion.
@@ -45,7 +45,7 @@ finishes.
   nothing is in hand there, and a grid raised before the card grows would go up under
   fingers going down.
 - Beaten: one row of cards, or the screen lifted over a strip of small cards (both rise from
-  every workspace, both give up the grid's large cards; the user chose the grid, 2026-11-20).
+  every workspace, both give up the grid's large cards; the grid won, 2026-11-20).
 
 ## Fingers
 

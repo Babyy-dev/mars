@@ -50,7 +50,7 @@ never changes how it is used. New parts go in the folder whose first line fits t
   the hero image's own 6 px margin plus GTK's 6.
 - `caretBlinkMs` 1200 and `caretBlinkTimeoutMs` 10000 are GTK's gtk-cursor-blink-time (on 2/3,
   off 1/3) and its blink timeout; the caret stays on after that.
-- The switch knob was GTK's 100 ms ease-out; the user preferred a springy one (2026-11-17), so it
+- The switch knob was GTK's 100 ms ease-out; it became a springy one (2026-11-17), so it
   slides on SNAP and stretches `switchSquish` px under the finger. `switchColorMs` 200 is the track.
 - `releaseMs` and `warmAfterMs` come from "Memory (PanelSlot)". `beatMs` 600 is today's recording
   dot (`STATE_MS * 4` in bar/panel.py). `scrimBlur` and `pillBorderAlpha` are ported and unused.
@@ -67,7 +67,7 @@ full size or jump.
 
 - Pages and SlideStack retarget: a second go/show while sliding starts the outgoing page (and an
   incoming one on screen) from where it is, never snapping back; the ease restarts (GTK's stack).
-- Pages move `pageShift` (60 px) and fade, not a full width as GTK's stack slid: the user chose a
+- Pages move `pageShift` (60 px) and fade, not a full width as GTK's stack slid: it takes a
   web prototype's push (2026-11-17). The leaving page keeps its own height while it fades, so a
   taller one is cut by the card, not by Pages.
 - Arrive starts at 0.4 of its size, not 0.01 as motion.py does (DESIGN-RULES 2: never from

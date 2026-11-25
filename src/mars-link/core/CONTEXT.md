@@ -126,7 +126,7 @@ hear back through `Notice`s.
 Broadcasts never cross subnets, so a device on a guest network never hears the laptop on the
 main one. Each side remembers that a subnet exists, never an address (DHCP moves those).
 
-- Telling: a core message `{"networks": {"subnets": ["192.168.2.0/24"]}}` on every link
+- Telling: a core message `{"networks": {"subnets": ["192.168.1.0/24"]}}` on every link
   opened and to every linked peer when the local networks change, both directions. It lists the
   node's own subnets except the direct group's interface, only private IPv4 with a prefix from
   /22 to /30 (`Subnet::worth_reaching`, `subnets.rs`).

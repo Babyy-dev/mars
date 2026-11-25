@@ -2,7 +2,7 @@
 
 `mars-link.apk` and `mars-link.apk.version` are the app every laptop serves on its setup network
 and pushes to linked phones and tablets (`../daemon/src/setup/CONTEXT.md` and
-`../daemon/src/files/CONTEXT.md`, "Updating the app"). Both are committed, so a laptop without the Android SDK (Judy's) gets the
+`../daemon/src/files/CONTEXT.md`, "Updating the app"). Both are committed, so a laptop without the Android SDK gets the
 app by `git pull`; `../install.sh` copies them to `$XDG_DATA_HOME/mars/link/`.
 
 ## Making a new one

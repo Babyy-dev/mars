@@ -68,7 +68,7 @@ beside it (a thin stroked cup looked out of place in the bar); the coffee fills 
 battery level. `size` is the pixels of the 24-unit square: the bar's glyphs at 12 px fill about
 13. `steaming` adds two wavy wisps and the room they take above the cup. The
 steam steps through four poses, a bend climbing a quarter wave each 333 ms, and nothing runs
-between steps. The steps run only while `steaming` and `OnScreen.shown`, the user's choice
+between steps. The steps run only while `steaming` and `OnScreen.shown`, chosen
 after mockups: a still cup in the bar (no wake-ups while the screen rests), steam only in the
 Power panel.
 

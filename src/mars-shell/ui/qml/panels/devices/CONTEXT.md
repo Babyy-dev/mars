@@ -79,7 +79,7 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   as an image) and Show in Folder (`link.reveal {id}`). A received file has no name while it
   runs; the row says "Incoming File". The list scrolls past `Tokens.transferListMax`; core
   keeps every row until Clear, so the panel must not grow with it.
-- Not shown on purpose (the user's choice): battery health, signal strength, a panel-wide
+- Not shown on purpose: battery health, signal strength, a panel-wide
   Send Files button.
 
 ## Drop shelf

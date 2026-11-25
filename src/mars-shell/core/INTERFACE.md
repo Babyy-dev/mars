@@ -672,7 +672,7 @@ Topic `prompts` (list). A row never contains a secret.
 ```
 <- {"t":"list","topic":"prompts","seq":3,"ops":[{"op":"insert","at":0,"rows":[{"id":"p7",
     "kind":"auth","message":"Authentication is needed to run `/usr/bin/true' as the super user",
-    "program":"/usr/bin/true","user":"marsian","as_other":null,"phase":"starting",
+    "program":"/usr/bin/true","user":"u","as_other":null,"phase":"starting",
     "ask":null,"info":null,"error":null,"failed":0}]}]}
 <- {"t":"list","topic":"prompts","seq":4,"ops":[{"op":"update","at":0,"id":"p7",
     "set":{"phase":"asking","ask":{"text":"Password","echo":false}}}]}
@@ -2786,7 +2786,7 @@ placeholder. Nothing runs while the list is empty.
   - state `inbox.overview {empty, views: [{view, glyph, name, unread, in_all}|null], status_services}`:
     the peek's empty text, the switcher's lines (null: the divider). `in_all` is
     false for an account hidden from All by `inbox.show_in_all {service, shown}` (answers `{}`).
-  - list `inbox.recent`: each connected service's latest 40 chats (the launcher's "Message Asha"),
+  - list `inbox.recent`: each connected service's latest 40 chats (the launcher's "Message Alice"),
     asked as it connects and 3 s after ChatChanged/History; rows are the daemon's chat dicts with
     `id: "SERVICE/CHAT"`, `chat` (the daemon's id), `service`; services by name.
   - list `inbox.chats/peek[/LIMIT]` (the newest LIMIT first, pinned or not; default 7; a last row
@@ -2864,7 +2864,7 @@ State `inbox.accounts {installed, accounts: [{name, unit, glyph, tint, sub, sub_
   reaches the command log). `inbox.chat/SVC/CHAT`'s `chat.kind` is "mail" for a Gmail thread;
   each `type: "msg"` row of its `inbox.thread/SVC/CHAT` also has `mail {subject, from, address,
   to, cc, when, rich, attachments: [{index, name, size (bytes), glyph}], starred, original}`: `to` and
-  `cc` one line each of names ("me, Asha Verma, ravi@example.com": the name, else the address,
+  `cc` one line each of names ("me, Alice Jones, frank@example.com": the name, else the address,
   "me" for the account's own; "" for none), `when` "18 Nov 2026, 14:02", `rich` Qt RichText (the
   daemon's cleaned html, else the plain text escaped with links and `<br>`), `size` "0.2 MB"
   ("" when unknown), `original` true when there is html. Acting: `inbox.reply {service, chat,
@@ -3363,7 +3363,7 @@ taking over `org.freedesktop.Notifications`.
 - Measurements M1, M2, M6 with the skeleton; M4 and M5 after a night of idle.
 
 ### 8.5 Switch-over notes (later nights, for planning)
-Judy's laptop builds everything from source through setup.sh. setup.sh must keep the Python shell
+A machine that updates by `git pull` builds everything from source through setup.sh. setup.sh must keep the Python shell
 running until `mars-core` and the ui are built (first build takes minutes), then in one run: stop
 and disable `mars-shell`, `mars-power-daemon`, `mars-vpn-daemon`, `mars-kbd-backlight-hotkey`,
 `mars-fn-keys`; enable `mars-core.socket` and `mars-ui`; point the Notifications activation file at

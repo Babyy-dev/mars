@@ -17,7 +17,7 @@ no answer.
 - **Beacon key**: HKDF-BLAKE2s(pair secret, info "mars-link beacon" + sender's public key), so
   each direction has its own key and a side can't mistake its own beacon for the peer's.
 - **Ports**: everything listens inside `LINK_PORTS` (41000-41255), the one range the laptop's
-  firewall opens, to private addresses only (`root/apply.sh`, user's choice 2026-11-19 over a
+  firewall opens, to private addresses only (`root/apply.sh`, chosen 2026-11-19 over a
   root helper opening exact ports or the laptop never listening). Within it nothing is fixed.
 - **Beacon port**: 41000 + HKDF(pair secret, "mars-link beacon port" + UTC day number) mod 256.
   It changes at UTC midnight; a receiver listens on today's port and, near midnight, the

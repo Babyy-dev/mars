@@ -30,5 +30,5 @@ three-finger swipes and registering the modules as panel anchors.
   asking: a `RingedGlyph` with the overall fraction, orange while a job waits for an answer. Its
   panel is `panels/fileops/FileJobs`, which follows `fileops.jobs` only while in use.
 - While Stay Awake is on (`power.awake`), the battery's glyph becomes a still `CoffeeCup` filled
-  to the battery level, with no charging mark (the user found the bolt beside the cup noisy); the
+  to the battery level, with no charging mark (a bolt beside the cup is noise); the
   tooltip adds when Stay Awake ends. The steaming cup is the Power panel's.

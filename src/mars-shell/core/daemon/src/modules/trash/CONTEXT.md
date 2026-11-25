@@ -19,7 +19,7 @@ trashes (found exactly as the listing finds them) and an item's original from it
 - A top's trash is found with `trash_folder_if_present`: the same lstat, owner, real-folder and
   sticky-bit rules as trashing, but nothing is ever created. A trash counts only when its
   `files/` and `info/` are real folders of the user's own, so `read_dir` never follows a link.
-- Trashed items from a drive that is not connected simply don't show (user's decision,
+- Trashed items from a drive that is not connected simply don't show (decided
   2026-11-23). Nothing is remembered about drives that went away.
 - Depth: with only `trash.summary` followed, a read is `Depth::Count`: names of `files/` only
   (a whole read is a `readdir`, a changed name one `lstat`), no info file, MIME table or

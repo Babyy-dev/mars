@@ -37,7 +37,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - `inbox.overview.accounts_first`: the window opens on Accounts while one waits to be linked
   (window.py `on_show`). Without it the window opens on the chats whenever one is connected.
 - `inbox.chat/SVC/CHAT`: `subtitle`, the head's line when nobody types: the chat's about and
-  kind, a group's members "Asha, Ravi, Meera and 5 others" (window.py `pick`, Members).
+  kind, a group's members "Alice, Frank, Olivia and 5 others" (window.py `pick`, Members).
 - "Seen by N" on a status post (MessageInfo).
 - `clipboard.copy {text}` for the UI's copy (Copy, a one-time code, an invite link). Media is
   copied by the UI itself (`Shell.copyFile`, below).
@@ -130,7 +130,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 
 ## Changed from the Python
 
-- The window opens on All, not For you (the user's choice, 2026-11-18). All's filter (the button
+- The window opens on All, not For you (decided 2026-11-18). All's filter (the button
   beside the title) hides accounts from All only: core keeps the set (`inbox.show_in_all`) and
   marks each switcher line `in_all`.
 - Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoomKeys`, design: 0.8 to 1.6), until it closes; off while the status composer or viewer is open.
