@@ -341,6 +341,7 @@ QtObject {
 
     readonly property int powerGlyphColumn: 40
     readonly property int powerGlyphSize: 34
+    readonly property int powerCupSize: 36
     readonly property int powerGlyphGap: 12
     readonly property int powerSectionGap: 12
     readonly property int powerSmallGap: 8

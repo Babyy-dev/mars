@@ -36,6 +36,7 @@ Rectangle {
     Topic { id: wifi; name: "wifi.bar" }
     Topic { id: bluetooth; name: "bluetooth.bar" }
     Topic { id: batteryTopic; name: "power.battery" }
+    Topic { id: awakeTopic; name: "power.awake" }
     Topic { id: recordTopic; name: "record" }
     Topic { id: audio; name: face.has("audio") ? "audio" : "" }
     Topic { id: vpn; name: face.has("vpn") ? "vpn" : "" }
@@ -185,6 +186,7 @@ Rectangle {
             id: batteryModule
             anchors.verticalCenter: parent.verticalCenter
             battery: batteryTopic
+            awake: awakeTopic
         }
     }
 }

@@ -75,14 +75,30 @@ Popover {
         Item {
             width: parent.width
             height: Math.max(battGlyph.implicitHeight, battText.implicitHeight)
-            Txt {
+            Item {
                 id: battGlyph
-                width: Math.max(Tokens.powerGlyphColumn, implicitWidth)
-                horizontalAlignment: Text.AlignHCenter
+                readonly property bool showsCup: !!power.awakeState.on
+                width: Math.max(Tokens.powerGlyphColumn, battFont.implicitWidth, cup.implicitWidth)
+                implicitHeight: showsCup ? cup.implicitHeight : battFont.implicitHeight
+                height: implicitHeight
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: Tokens.fontGlyph
-                size: Tokens.powerGlyphSize
-                text: power.batteryState.panel_glyph ?? ""
+                Txt {
+                    id: battFont
+                    visible: !battGlyph.showsCup
+                    anchors.centerIn: parent
+                    font.family: Tokens.fontGlyph
+                    size: Tokens.powerGlyphSize
+                    text: power.batteryState.panel_glyph ?? ""
+                }
+                CoffeeCup {
+                    id: cup
+                    visible: battGlyph.showsCup
+                    anchors.centerIn: parent
+                    size: Tokens.powerCupSize
+                    steaming: true
+                    level: (power.batteryState.battery ?? 0) / 100
+                    color: battFont.color
+                }
             }
             Column {
                 id: battText

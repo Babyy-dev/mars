@@ -89,6 +89,7 @@ qt_add_qml_module(mars-ui
         src/design/wallclock.h src/design/wallclock.cpp
         src/design/textzoom.h src/design/textzoom.cpp
         src/design/clawd.h src/design/clawd.cpp
+        src/design/coffeecup.h src/design/coffeecup.cpp
         src/design/arc.h src/design/arc.cpp
         src/design/icons.h src/design/icons.cpp
         src/design/paletteimage.h src/design/paletteimage.cpp

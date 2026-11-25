@@ -60,6 +60,18 @@ Python shell draws; the numbers in them are that source's, so check the source b
   width over sigma in the middle), round caps are fans with the same lanes, joins are mitred
   (a turn sharper than ~75° falls back to the segment's own normal).
 
+## CoffeeCup
+
+The Stay Awake cup. It is new (today's Python has no cup). It is drawn on the icon font's
+24-unit grid with the font's own outlined-cup shape, so it has the weight and size of the glyphs
+beside it (a thin stroked cup looked out of place in the bar); the coffee fills the inside to the
+battery level. `size` is the pixels of the 24-unit square: the bar's glyphs at 12 px fill about
+13. `steaming` adds two wavy wisps and the room they take above the cup. The
+steam steps through four poses, a bend climbing a quarter wave each 333 ms, and nothing runs
+between steps. The steps run only while `steaming` and `OnScreen.shown`, the user's choice
+after mockups: a still cup in the bar (no wake-ups while the screen rests), steam only in the
+Power panel.
+
 ## Theme changes blend
 
 A new palette from core's `theme` topic is not swapped in: `Theme` mixes every role from the old
