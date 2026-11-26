@@ -3,8 +3,7 @@
 Read this before building or changing anything in `qml/`. It says how things should look, move
 and react in this shell, in Qt Quick terms. Where it names a value, the value lives in
 `feels.json` (springs) or `qml/design/Tokens.qml` (everything else); this file never adds one.
-When the user's own taste (feels.json's `means`) and a rule here disagree, the user wins
-and this file gets fixed.
+Where feels.json's `means` and a rule here disagree, `means` wins and this file gets fixed.
 
 ## 0. One place
 
@@ -159,7 +158,7 @@ and this file gets fixed.
   `GLIDE`; a fling into an end bounces, capped (`Elastic.bounceMax`).
 - A miss snaps back fast. A hold that confirms fills linearly while held and lets go fast.
 - New gesture code goes into `Swipe`, `Elastic`, `Detach` or a new design component, never a
-  panel. Test it with a real touchpad: Hands can't tell you how it feels.
+  panel. Test it on a real touchpad.
 
 ## 7. Performance on Qt
 
@@ -185,7 +184,7 @@ and this file gets fixed.
 - Name the cause before a fix, then measure: `MARS_UI_TIMING=1` (presented times) or `=2`
   (sync/render/swap/present per frame). Count missed refreshes between animating frames. Final
   numbers come from eDP-1; a headless output's frame callbacks are timer-driven.
-- Smooth on this laptop idle is not proof. Check with the launcher typing, a toast arriving and
+- Smooth while idle is not proof. Check with the launcher typing, a toast arriving and
   the gallery animating beside it.
 
 ## 8. Feedback and states
@@ -227,8 +226,8 @@ and this file gets fixed.
 
 ## 10. Reduced motion
 
-Not built yet. When it is, it is one switch (from core's `theme` topic) read only by design
-components, never checked in a panel:
+One switch, `Tokens.reducedMotion`, read only by design components, never checked in a panel
+(`qml/design/CONTEXT.md`, "Reduced motion"):
 - Arrivals and leaves become `FADE` only (no scale, no lift, no fly home).
 - Slides (`Pages`, `SlideStack`, `Reveal`) become crossfades; `Grow` still glides (it prevents a
   jump) but without overshoot.
@@ -284,4 +283,4 @@ Before calling a ui change done:
 12. Press, hover, focus, disabled and pending states all present and from tokens.
 13. Text through `Txt` roles, colours through `Theme`, sizes and spaces through `Tokens`.
 14. Worst case tried: long, unbreakable, empty, one, thousands, non-Latin, emoji, missing.
-15. Reduced motion (once it exists) handled in the design component, not the panel.
+15. Reduced motion handled in the design component, not the panel.

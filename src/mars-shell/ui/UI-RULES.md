@@ -72,5 +72,5 @@ comment check.
 - Motion: `tests/springcheck.py` and `tests/themecheck.py` must stay exact.
 - Memory and latency checks (`panelmem.py`, `firstopen.py`, `typinglat.py`) are rerun when a
   change touches the host, `PanelSlot` or a panel's model, and their numbers are compared with
-  the last ones (`qml/design/CONTEXT.md`, "Memory"; `src/shell/CONTEXT.md`, "Frame pacing").
+  the last ones (`qml/design/CONTEXT.md`, "Memory (PanelSlot)"; `ui/src/shell/CONTEXT.md`, "Frame pacing").
 - Every number reported has a run count. One run is a hint, not a result.

@@ -159,7 +159,7 @@ runs them with warnings as errors. Where this file and a lint disagree, fix the 
 
 - Test behaviour through the module's interface: the socket protocol, a topic's value, a
   command's reply. Don't test private helpers that a refactor would rename.
-- Golden tests compare against `goldens/*.jsonl`, recorded from the old Python shell. Never edit
+- Golden tests compare against `goldens/*.jsonl`, recorded from the old Python shell and kept as fixed data. Never edit
   a golden to make a failing test pass.
 - A test must be able to fail. One that passes whatever the code does is deleted.
 - Fakes stand at real boundaries (D-Bus, sysfs, HTTP), never between our own modules.

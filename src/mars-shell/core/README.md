@@ -1,8 +1,7 @@
 # mars-core
 
 The shell's system daemon: every piece of system logic as a module, one Unix socket for the
-ui, the locker and scripts. The design is `INTERFACE.md`; this is its first night's skeleton
-(section 8.4).
+ui, the locker and scripts. The design is `INTERFACE.md`.
 
 ```
 proto/     mars-core-proto: messages, framing, merge patches, list diffs, a mirror, a client
@@ -17,41 +16,8 @@ goldens/   *.jsonl recorded from the old Python shell, kept as fixed expected ou
            lookups' recorded answers
 ```
 
-Modules: `core` (core.ping, ui.shown, ui.pref.set, prompts), `theme`, `hypr` (read-only; with
-`hypr.bar/CONNECTOR`, the bar's workspace slots), `claude` (read-only), `notify` (the notification
-server: in dev and test on `org.mars.DevNotifications`, never the live name), `launcher` (the
-typing hot path: `launcher.query` -> `launcher.results`; the Things from the other modules' topics,
-live while shown; `launcher.activate` for Things and a project's Shift+Enter, through the owning
-modules' commands; `launcher.things`),
-`media` (read-only: the MPRIS players, the one shown and its position, the tabs, the lyrics;
-network only through `MARS_CORE_HTTP_REPLAY`), `power` (read-only: the battery, mode, limit,
-switches, details and CPU line; sysfs under
-`MARS_SYSROOT`, its state files from `MARS_POWER_STATE_DIR` when set), `record` (the recording
-pill; `MARS_RECORD_DIR` for /tmp), `setup` (the setup.sh sheet), `dictate` (the dictation pill's
-states and level, its Undo), `wifi` (read-only: iwd's networks, the joined one's link, the
-saved ones, the bar, the hotspot's state; never an agent or a scan), `bluetooth` (read-only:
-BlueZ's adapter and devices, the bar; never an agent or discovery), `audio` (read-only: one
-PipeWire client of its own over the native protocol, `pw.rs`: the defaults and their levels, the
-outputs, inputs and apps playing, the bar; `PIPEWIRE_RUNTIME_DIR`/`PIPEWIRE_REMOTE` as for any
-client; `settings`: whether Sound Settings… (pavucontrol) is on PATH), `display` (read-only: the backlight, the keyboard's, the night light's flag; sysfs under
-`MARS_SYSROOT`), `osd` (the pop-ups as `osd.show` events: `show` and `level` work, from the front
-door too; volume, mic, brightness and player don't act yet), `emoji` (the picker's data, search,
-sections and the Kitchen's list while it shows; the composer's `emoji.suggest`; `emoji.place`, where the
-picker opens, from read-only Hyprland queries; a `mix` flag per emoji; a base's stickers `emoji.mixes/GLYPH`,
-`emoji.sticker` downloading one, which acts), `clipboard`
-(read-only: `cliphist list` while the picker shows, thumbnails in the cache), `calendar`
-(read-only: the calendars' events from their cached files, expanded in Rust, the agenda as
-`calendar.events/FROM/TO`; no downloads), `vpn` (read-only: the tunnel's state, the bar's shield,
-the panel's pages, from the same files mars-vpn reads; /sys, /var/lib and /run under
-`MARS_SYSROOT`; no wg, ip, nft, systemctl or pkexec), `inbox` (the bridge's read side: the inbox daemons' states and unread counts, the bar's icon, the call
-there is; the launcher's recent chats, the peek's and the window's chat lists, conversations, WhatsApp
-Status, a passthrough for reads; only the daemons' reads are ever called, and Media only by a core
-that may act: bridge.rs's gate), `gesture` (three-finger swipes from the touchpad through libinput, replaying Hyprland's
-rules, for the bar's pill), `session` (read-only: locked from Hyprland's lock notifier or a locker
-of core's, sleep and resume from logind's signal), `spawn` (starting programs for the ui as today's
-launch() does: `spawn.cmd`, `spawn.open`, `spawn.app`; an app in a systemd scope of its own that core
-makes itself (no uwsm-app), setsid; it acts, so a dev core
-refuses it unless `--allow spawn`), and in the test profile `test`/`test2`.
+Modules: `mars-core-ctl topics` lists every topic, and INTERFACE.md section 3 describes each
+module. The test profile also has `test` and `test2`.
 
 A dev or test core keeps its own XDG_STATE_HOME and XDG_CACHE_HOME (options.rs); the readers
 that must see the user's real ones (cliphist's history, the calendars' cache) get them through
@@ -143,11 +109,10 @@ python3 -c 'import os, socket, sys; socket.socket(socket.AF_UNIX, socket.SOCK_DG
 
 | | sockets, pidfile | modules | acts |
 |---|---|---|---|
-| `live` (default) | `$XDG_RUNTIME_DIR/mars/core.sock`, front door `$XDG_RUNTIME_DIR/mars-shell.sock`, `mars-core.pid` | all | yes; refuses to start while the Python shell owns the front door |
+| `live` (default) | `$XDG_RUNTIME_DIR/mars/core.sock`, front door `$XDG_RUNTIME_DIR/mars-shell.sock`, `mars-core.pid` | all | yes; refuses to start while another process owns the front door |
 | `dev` | `$XDG_RUNTIME_DIR/mars-dev/{core,front}.sock`, `core.pid` | all | observe mode |
 | `test` | `--dir PATH` | `test,test2` (or `--modules`) | yes (`--observe` to try observe mode) |
 
 `MARS_CORE_PROFILE` sets the profile; `MARS_CORE_DIR` moves the live socket. Modules read
-`XDG_CONFIG_HOME` (theme), `HYPRLAND_INSTANCE_SIGNATURE` (hypr), `CLAUDE_CONFIG_DIR` (claude) as
-today's Python does. Under systemd: `Type=notify` (READY, WATCHDOG at half of `WatchdogSec`) and
-socket activation with fd names `core` and `front` work (section 5.6); no unit files yet.
+`XDG_CONFIG_HOME` (theme), `HYPRLAND_INSTANCE_SIGNATURE` (hypr), `CLAUDE_CONFIG_DIR` (claude). Under systemd (`mars-core.service`): `Type=notify` (READY, WATCHDOG at half of
+`WatchdogSec`); sockets passed with fd names `core` and `front` also work (INTERFACE 2.1).

@@ -1,9 +1,6 @@
 # mars-shell
 
 The desktop shell: a Rust daemon (`core/`) and a Qt Quick UI (`ui/`).
-Keep everything the user relies on, and improve where a new design makes something clearly
-better (see "Parity and improvements" below).
-Start every session by reading `PROGRESS.plan.md`: what is in flight, the small leftovers, and the improvements the user can veto.
 
 ## Code comments and context files
 
@@ -30,8 +27,6 @@ Start every session by reading `PROGRESS.plan.md`: what is in flight, the small 
 - Mid-plan documents (progress logs, plans, scratch notes) are named `NAME.plan.md`. The repo's
   `.gitignore` skips `*.plan.md`, so they are never committed. They are not context files; when
   a fact in one is still true of the code, move it into the right `CONTEXT.md` and delete the plan.
-  The records of the rewrite (parity notes, bake-off, measurements, spikes) are archived in
-  `~/.cache/mars/shell-records/`, outside the repo.
 
 ## No telltale signs of generated code
 
@@ -41,7 +36,7 @@ A reviewer should not be able to tell an agent wrote it. That means none of the 
 - Defensive code for states that cannot happen. Handle what can happen; let the type system rule
   out the rest.
 - Special cases bolted on for one value or one caller. Find the general rule instead, or write
-  down in `PROGRESS.plan.md` why the special case is a real requirement.
+  the reason the special case is a real requirement in the folder's `CONTEXT.md`.
 - Fallbacks nobody asked for, retries and sleeps that hide a race, swallowed errors.
 - Parameters, config, traits or generics for variation that doesn't exist yet.
 - Wrappers that only pass through, helpers used once that don't name a real idea.
@@ -109,15 +104,15 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
 - Keep private data (messages, network names, calendars, contacts) out of the repo, out of test
   output, and out of kept screenshots.
 
-## Parity and improvements
+## What to keep and what to improve
 
 - Keep exactly: anything the user's hands and eyes rely on. Keyboard shortcuts, what Enter and
   Escape do, where things are, what each row and control does, the look, the motion feel,
   data that must be right (calendar times, notification rules, launcher results).
 - Improve freely, without asking first, when it is clearly better, small in reach, and can't
   lose data or break a habit: a bug, a stale value that should be live, a missing
-  loading or error state, a jump that should be smooth, a slow path. Log each one in
-  `PROGRESS.plan.md` under "Improvements" in one line, so the user can veto it.
+  loading or error state, a jump that should be smooth, a slow path. List each one in the commit
+  message, and tell the user, so they can veto it.
 - Ask the user first for anything bigger: a new feature, a changed layout, a removed behaviour.
 - Prove visuals with a screenshot and the user's eye, not with exhaustive pixel or timing
   sweeps.
