@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::fs;
+use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -380,19 +381,39 @@ pub(super) fn trash(paths: &[PathBuf]) -> Result<Vec<Trashed>, TrashFailure> {
         return Err(refused_trash(&refusals));
     }
     let mut moved = Vec::new();
-    for (path, usable) in planned {
-        match trash::trashed(path, &usable) {
-            Ok(trashed) => moved.push(trashed),
-            Err(error) => {
-                return Err(TrashFailure {
-                    error: failed("move to the Trash", path, &error),
-                    moved,
-                    refused: Vec::new(),
-                });
+    for batch in planned.chunks(trash::TRASHED_TOGETHER) {
+        let mut recorded = Vec::new();
+        let mut unrecorded = None;
+        for (path, usable) in batch {
+            match trash::recorded(path, path, usable) {
+                Ok(one) => recorded.push(one),
+                Err(error) => {
+                    unrecorded = Some((*path, error));
+                    break;
+                }
             }
+        }
+        trash::made_durable(&mut recorded);
+        for one in recorded {
+            let path = one.current().to_path_buf();
+            match one.moved_in() {
+                Ok(trashed) => moved.push(trashed),
+                Err(error) => return Err(not_moved(&path, &error, moved)),
+            }
+        }
+        if let Some((path, error)) = unrecorded {
+            return Err(not_moved(path, &error, moved));
         }
     }
     Ok(moved)
+}
+
+fn not_moved(path: &Path, error: &io::Error, moved: Vec<Trashed>) -> TrashFailure {
+    TrashFailure {
+        error: failed("move to the Trash", path, error),
+        moved,
+        refused: Vec::new(),
+    }
 }
 
 fn refused_trash(refusals: &[(usize, &PathBuf, Untrashable)]) -> TrashFailure {

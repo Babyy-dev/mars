@@ -31,6 +31,8 @@ pub(crate) mod special;
 pub(crate) mod thumbs;
 pub(crate) mod trash;
 #[cfg(test)]
+mod trash_batch_tests;
+#[cfg(test)]
 mod trash_places_tests;
 pub(crate) mod watching;
 

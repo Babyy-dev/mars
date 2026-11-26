@@ -1,0 +1,248 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use super::super::files::trash::steps::{self, Step};
+use super::super::files::trash::{self, TrashPlace};
+use super::job::JobKind;
+use super::tests::Scratch;
+use super::undo::Undoable;
+use super::undo_tests::{noted_trashing_into, problems, request, undoable};
+use super::work::Note;
+use super::worker;
+
+struct Drive {
+    scratch: Scratch,
+    top: PathBuf,
+}
+
+impl Drive {
+    fn new(name: &str) -> Drive {
+        let scratch = Scratch::new(&format!("trash-batch-{name}"));
+        let top = scratch.dir("top");
+        Drive { scratch, top }
+    }
+
+    fn files(&self, folder: &str, count: usize) -> Vec<PathBuf> {
+        let folder = self.top.join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        (0..count)
+            .map(|at| {
+                let path = folder.join(format!("item-{at:03}.txt"));
+                fs::write(&path, at.to_string()).unwrap();
+                path
+            })
+            .collect()
+    }
+
+    fn trash(&self) -> PathBuf {
+        trash::own_drive_trash(&self.top)
+    }
+
+    fn names_in(&self, part: &str) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.trash().join(part))
+            .map(|found| {
+                found
+                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    fn trashed(&self, sources: &[PathBuf]) -> Vec<Note> {
+        steps::taken();
+        noted_trashing_into(
+            Some(TrashPlace::Drive {
+                top: self.top.clone(),
+            }),
+            request(JobKind::Trash, sources.to_vec(), None),
+            None,
+            worker::run,
+        )
+    }
+}
+
+impl Drop for Drive {
+    fn drop(&mut self) {
+        let Ok(found) = fs::read_dir(&self.scratch.0) else {
+            return;
+        };
+        for entry in found.flatten() {
+            writable_again(&entry.path());
+        }
+    }
+}
+
+fn writable_again(path: &Path) {
+    if path.is_dir() && !path.is_symlink() {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700)).ok();
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            writable_again(&entry.path());
+        }
+    }
+}
+
+fn originals(notes: Vec<Note>) -> Vec<PathBuf> {
+    undoable(notes)
+        .into_iter()
+        .filter_map(|item| match item {
+            Undoable::Trashed(trashed) => Some(trashed.original),
+            _ => None,
+        })
+        .collect()
+}
+
+fn rounds(taken: &[Step]) -> Vec<(Step, usize)> {
+    let mut rounds: Vec<(Step, usize)> = Vec::new();
+    for step in taken {
+        match rounds.last_mut() {
+            Some((last, count)) if last == step => *count += 1,
+            _ => rounds.push((*step, 1)),
+        }
+    }
+    rounds
+}
+
+fn info_names(count: usize) -> Vec<String> {
+    (0..count)
+        .map(|at| format!("item-{at:03}.txt.trashinfo"))
+        .collect()
+}
+
+#[test]
+fn many_items_go_to_the_trash_in_batches_each_made_durable_before_any_of_it_moves() {
+    let drive = Drive::new("rounds");
+    let sources = drive.files("folder", 150);
+
+    let notes = drive.trashed(&sources);
+
+    assert!(problems(&notes).is_empty(), "{:?}", problems(&notes));
+    assert_eq!(
+        rounds(&steps::taken()),
+        [
+            (Step::Synced, 64),
+            (Step::Moved, 64),
+            (Step::Synced, 64),
+            (Step::Moved, 64),
+            (Step::Synced, 22),
+            (Step::Moved, 22),
+        ]
+    );
+    assert_eq!(originals(notes), sources);
+    assert_eq!(drive.names_in("info"), info_names(150));
+    assert_eq!(drive.names_in("files").len(), 150);
+}
+
+#[test]
+fn an_item_that_cannot_move_mid_batch_is_the_only_problem_and_leaves_no_info_behind() {
+    let drive = Drive::new("stuck");
+    let mut sources = drive.files("free", 4);
+    let stuck = drive.files("stuck", 1).remove(0);
+    sources.insert(2, stuck.clone());
+    fs::set_permissions(drive.top.join("stuck"), fs::Permissions::from_mode(0o500)).unwrap();
+
+    let notes = drive.trashed(&sources);
+
+    assert_eq!(problems(&notes), [("denied", stuck.clone())]);
+    let moved: Vec<PathBuf> = sources
+        .iter()
+        .filter(|path| **path != stuck)
+        .cloned()
+        .collect();
+    assert_eq!(originals(notes), moved);
+    assert!(stuck.exists());
+    assert_eq!(
+        drive.names_in("info"),
+        [0, 1, 2, 3].map(|at| format!("item-{at:03}.txt.trashinfo"))
+    );
+    assert_eq!(
+        rounds(&steps::taken()),
+        [(Step::Synced, 5), (Step::Moved, 4)]
+    );
+}
+
+#[test]
+fn a_name_taken_in_files_mid_batch_moves_under_the_next_number() {
+    let drive = Drive::new("taken");
+    let sources = drive.files("folder", 3);
+    fs::create_dir_all(drive.trash().join("files")).unwrap();
+    fs::create_dir_all(drive.trash().join("info")).unwrap();
+    fs::write(
+        drive.trash().join("files/item-001.txt"),
+        "left without info",
+    )
+    .unwrap();
+
+    let notes = drive.trashed(&sources);
+
+    assert!(problems(&notes).is_empty(), "{:?}", problems(&notes));
+    assert_eq!(originals(notes), sources);
+    assert_eq!(
+        drive.names_in("info"),
+        [
+            "item-000.txt.trashinfo",
+            "item-001.txt.2.trashinfo",
+            "item-002.txt.trashinfo"
+        ]
+    );
+    let info = fs::read_to_string(drive.trash().join("info/item-001.txt.2.trashinfo")).unwrap();
+    assert!(info.contains("\nPath=folder/item-001.txt\n"), "{info}");
+    assert_eq!(
+        fs::read_to_string(drive.trash().join("files/item-001.txt")).unwrap(),
+        "left without info"
+    );
+}
+
+#[test]
+fn info_files_that_cannot_be_written_leave_every_item_in_place_with_one_problem_each() {
+    let drive = Drive::new("no-info");
+    let sources = drive.files("folder", 3);
+    fs::create_dir_all(drive.trash().join("files")).unwrap();
+    fs::create_dir_all(drive.trash().join("info")).unwrap();
+    fs::set_permissions(
+        drive.trash().join("info"),
+        fs::Permissions::from_mode(0o500),
+    )
+    .unwrap();
+
+    let notes = drive.trashed(&sources);
+
+    let failed: Vec<PathBuf> = problems(&notes).into_iter().map(|(_, path)| path).collect();
+    assert_eq!(failed, sources);
+    assert!(originals(notes).is_empty());
+    assert!(sources.iter().all(|path| path.exists()));
+    assert!(drive.names_in("files").is_empty());
+    assert!(steps::taken().is_empty());
+}
+
+#[test]
+#[ignore = "timing on a real disk: cargo test -- --ignored --nocapture trash_timing"]
+fn trash_timing_of_many_small_files_one_by_one_and_in_batches() {
+    let count = std::env::var("MARS_TRASH_TIMING_COUNT")
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(10_000);
+    let one_by_one = Drive::new("timing-one-by-one");
+    let sources = one_by_one.files("folder", count);
+    let place = TrashPlace::Drive {
+        top: one_by_one.top.clone(),
+    };
+    let started = std::time::Instant::now();
+    for path in &sources {
+        let usable = trash::usable_in(place.clone(), path).unwrap();
+        trash::trashed(path, &usable).unwrap();
+    }
+    let alone = started.elapsed();
+
+    let batched = Drive::new("timing-batched");
+    let sources = batched.files("folder", count);
+    let started = std::time::Instant::now();
+    let notes = batched.trashed(&sources);
+    let together = started.elapsed();
+
+    assert!(problems(&notes).is_empty());
+    assert_eq!(batched.names_in("files").len(), count);
+    eprintln!("{count} items: one by one {alone:.2?}, in batches {together:.2?}");
+}

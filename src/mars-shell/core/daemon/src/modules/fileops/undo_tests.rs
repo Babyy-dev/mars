@@ -38,7 +38,7 @@ fn noted_by(request: Request, plan: Option<UndoPlan>, act: impl FnOnce(&Work)) -
     noted_trashing_into(None, request, plan, act)
 }
 
-fn noted_trashing_into(
+pub(super) fn noted_trashing_into(
     place: Option<TrashPlace>,
     request: Request,
     plan: Option<UndoPlan>,
@@ -72,7 +72,7 @@ fn noted_trashing_into(
     found
 }
 
-fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>) -> Request {
+pub(super) fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>) -> Request {
     Request {
         kind,
         sources,
@@ -87,7 +87,7 @@ fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>) -> Request
     }
 }
 
-fn undoable(notes: Vec<Note>) -> Vec<Undoable> {
+pub(super) fn undoable(notes: Vec<Note>) -> Vec<Undoable> {
     notes
         .into_iter()
         .filter_map(|note| match note {
@@ -97,7 +97,7 @@ fn undoable(notes: Vec<Note>) -> Vec<Undoable> {
         .collect()
 }
 
-fn problems(notes: &[Note]) -> Vec<(&'static str, PathBuf)> {
+pub(super) fn problems(notes: &[Note]) -> Vec<(&'static str, PathBuf)> {
     notes
         .iter()
         .filter_map(|note| match note {

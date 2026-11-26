@@ -62,6 +62,8 @@ mod rerun_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod trash_batch_tests;
+#[cfg(test)]
 mod trash_tests;
 #[cfg(test)]
 mod undo_tests;

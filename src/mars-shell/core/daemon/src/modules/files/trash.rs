@@ -646,50 +646,196 @@ pub(crate) fn trashed(original: &Path, usable: &Usable) -> io::Result<Trashed> {
 }
 
 pub(crate) fn trashed_as(current: &Path, original: &Path, usable: &Usable) -> io::Result<Trashed> {
-    let trash = trash_folder(&usable.place)?;
-    let info = trash.join("info");
+    recorded(current, original, usable)?.moved_in()
+}
+
+pub(crate) const TRASHED_TOGETHER: usize = 64;
+
+#[derive(Clone)]
+struct Bound {
+    current: PathBuf,
+    original: PathBuf,
+    recorded: PathBuf,
+    trash: PathBuf,
+    name: OsString,
+}
+
+pub(crate) struct Recorded {
+    bound: Bound,
+    trash_name: OsString,
+    number: u32,
+    file: fs::File,
+    synced: Option<io::Result<()>>,
+    moved: bool,
+}
+
+pub(crate) fn recorded(current: &Path, original: &Path, usable: &Usable) -> io::Result<Recorded> {
     let name = original
         .file_name()
         .ok_or_else(|| io::Error::other("it has no name"))?;
-    let mut number = 1;
-    loop {
-        let Some((candidate, file)) = reserved_info(&info, name, number)? else {
-            number += 1;
-            continue;
-        };
-        let info_file = info.join(info_name(&candidate));
-        let inside = trash.join("files").join(&candidate);
-        let moved = recorded(file, &usable.recorded).and_then(|()| {
-            let print =
-                Fingerprint::read(current).map_err(|error| MoveError::Failed(error.into()))?;
-            moving::moved_without_replacing(current, &inside).map(|()| print)
-        });
-        let error = match moved {
-            Ok(print) => {
-                return Ok(Trashed {
-                    print,
-                    trash,
-                    name: candidate,
-                    original: original.to_path_buf(),
-                });
+    let bound = Bound {
+        current: current.to_path_buf(),
+        original: original.to_path_buf(),
+        recorded: usable.recorded.clone(),
+        trash: trash_folder(&usable.place)?,
+        name: name.to_os_string(),
+    };
+    Recorded::first_free(bound, 1)
+}
+
+pub(crate) fn made_durable<'batch>(batch: impl IntoIterator<Item = &'batch mut Recorded>) {
+    let mut batch: Vec<&mut Recorded> = batch.into_iter().collect();
+    for recorded in &batch {
+        started_writing_back(&recorded.file);
+    }
+    for recorded in &mut batch {
+        recorded
+            .synced
+            .get_or_insert_with(|| synced(&recorded.file));
+    }
+}
+
+fn started_writing_back(file: &fs::File) {
+    rustix::fs::fadvise(file, 0, None, rustix::fs::Advice::DontNeed).ok();
+}
+
+fn synced(file: &fs::File) -> io::Result<()> {
+    file.sync_data()?;
+    #[cfg(test)]
+    steps::note(steps::Step::Synced);
+    Ok(())
+}
+
+impl Recorded {
+    fn first_free(bound: Bound, from: u32) -> io::Result<Recorded> {
+        let info = bound.trash.join("info");
+        let mut number = from;
+        let (trash_name, file) = loop {
+            if let Some(reserved) = reserved_info(&info, &bound.name, number)? {
+                break reserved;
             }
-            Err(error) => error,
+            number += 1;
         };
-        if let Err(cleanup) = fs::remove_file(&info_file) {
-            log::warn!("{} was left behind: {cleanup}", info_file.display());
+        let mut recorded = Recorded {
+            bound,
+            trash_name,
+            number,
+            file,
+            synced: None,
+            moved: false,
+        };
+        let text = info_text(&recorded.bound.recorded);
+        recorded.file.write_all(text.as_bytes())?;
+        Ok(recorded)
+    }
+
+    #[must_use]
+    pub(crate) fn current(&self) -> &Path {
+        &self.bound.current
+    }
+
+    pub(crate) fn moved_in(mut self) -> io::Result<Trashed> {
+        loop {
+            self.synced.take().unwrap_or_else(|| synced(&self.file))?;
+            if !self.still_holds_its_info() {
+                self = self.recorded_again()?;
+                continue;
+            }
+            match self.moved() {
+                Ok(print) => return Ok(self.kept(print)),
+                Err(MoveError::Taken) => self = self.under_next_name()?,
+                Err(MoveError::Failed(error)) => return Err(error),
+                Err(error @ MoveError::NoReplaceUnsupported) => {
+                    return Err(io::Error::other(error));
+                }
+            }
         }
-        match error {
-            MoveError::Taken => number += 1,
-            MoveError::Failed(error) => return Err(error),
-            MoveError::NoReplaceUnsupported => return Err(io::Error::other(error)),
+    }
+
+    fn moved(&self) -> Result<Fingerprint, MoveError> {
+        let current = &self.bound.current;
+        let print = Fingerprint::read(current).map_err(|error| MoveError::Failed(error.into()))?;
+        let inside = self.bound.trash.join("files").join(&self.trash_name);
+        moving::moved_without_replacing(current, &inside)?;
+        #[cfg(test)]
+        steps::note(steps::Step::Moved);
+        Ok(print)
+    }
+
+    fn recorded_again(self) -> io::Result<Recorded> {
+        let from = self.number;
+        self.recorded_from(from)
+    }
+
+    fn under_next_name(self) -> io::Result<Recorded> {
+        let from = self.number + 1;
+        self.recorded_from(from)
+    }
+
+    fn recorded_from(self, number: u32) -> io::Result<Recorded> {
+        let bound = self.bound.clone();
+        drop(self);
+        Recorded::first_free(bound, number)
+    }
+
+    fn kept(mut self, print: Fingerprint) -> Trashed {
+        self.moved = true;
+        Trashed {
+            print,
+            trash: std::mem::take(&mut self.bound.trash),
+            name: std::mem::take(&mut self.trash_name),
+            original: std::mem::take(&mut self.bound.original),
+        }
+    }
+
+    fn info_file(&self) -> PathBuf {
+        self.bound
+            .trash
+            .join("info")
+            .join(info_name(&self.trash_name))
+    }
+
+    fn still_holds_its_info(&self) -> bool {
+        match (self.file.metadata(), self.info_file().symlink_metadata()) {
+            (Ok(held), Ok(there)) => held.dev() == there.dev() && held.ino() == there.ino(),
+            _ => false,
         }
     }
 }
 
-fn recorded(mut file: fs::File, original: &Path) -> Result<(), MoveError> {
-    file.write_all(info_text(original).as_bytes())
-        .and_then(|()| file.sync_data())
-        .map_err(MoveError::Failed)
+impl Drop for Recorded {
+    fn drop(&mut self) {
+        if self.moved || !self.still_holds_its_info() {
+            return;
+        }
+        let info_file = self.info_file();
+        if let Err(cleanup) = fs::remove_file(&info_file) {
+            log::warn!("{} was left behind: {cleanup}", info_file.display());
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod steps {
+    use std::cell::RefCell;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) enum Step {
+        Synced,
+        Moved,
+    }
+
+    thread_local! {
+        static TAKEN: RefCell<Vec<Step>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(crate) fn note(step: Step) {
+        TAKEN.with_borrow_mut(|taken| taken.push(step));
+    }
+
+    pub(crate) fn taken() -> Vec<Step> {
+        TAKEN.take()
+    }
 }
 
 #[must_use]

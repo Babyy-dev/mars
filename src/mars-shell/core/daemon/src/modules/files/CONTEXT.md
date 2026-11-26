@@ -86,6 +86,22 @@ hard link), the entry is renamed back and `exists` answers; if that rename back 
   `DeletionDate=` local time `YYYY-MM-DDThh:mm:ss`. Then `rename` into `files/NAME`, never a
   copy. A failed rename removes the info file. `directorysizes` is not kept (the spec allows a
   stale one).
+- Durability: an item is never renamed in before its own info file is `fdatasync`ed
+  (`Recorded::moved_in` syncs it itself unless its batch already did). `files.trash` and
+  `fileops.trash` go in batches of `TRASHED_TOGETHER` (64): `trash::recorded` writes each info
+  file unsynced, `made_durable` starts writeback of all of them, then fdatasyncs each (ext4
+  folds them into a few journal commits: 10k items 31 s against 194 s one by one; `syncfs`
+  measured faster when idle but waits on every other writer of the drive), then the renames
+  run in order. A batch ends early at an item whose info file can't be written, so earlier
+  items still move before its error. A crash between the sync and the renames leaves info
+  files without entries: not rows, removed by Empty (trash/CONTEXT.md). A `Recorded` dropped
+  without moving (a halt, a failed sync or rename, the rest of a batch after a failure) removes
+  its own info file. A name taken in `files/` moves under the next number, synced alone. Right
+  before its rename an item checks that its info path is still the inode it wrote (an Empty sweeps
+  entry-less info files older than 10 s; a waiting batch can be that old); if not, it writes a
+  new one from the same number and syncs it alone, so it never moves in under none or another's. The
+  replace path (`trashed_as` from `Swap::settled`) and undo still go one item at a time.
+  Tests watch the order through `trash::steps` (test builds only).
 - Undo tokens live in the module (trash dir, NAME, original path, `Fingerprint` of
   `files/NAME`) for 10 minutes. Trash names and inode numbers are reused once the Trash is
   emptied, so untrash refuses a `files/NAME` that is not the `same_item` (birth time too), then renames back with NOREPLACE and removes the info

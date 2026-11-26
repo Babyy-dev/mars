@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
 
 use std::os::fd::{AsFd, AsRawFd};
 
@@ -161,32 +162,90 @@ pub(super) fn delete_all(work: &Work) -> Result<(), Halt> {
     Ok(())
 }
 
+enum Step {
+    Skipped,
+    Refused(Untrashable),
+    Recorded(trash::Recorded),
+    Unrecorded(io::Error),
+}
+
+impl Step {
+    fn recorded(&mut self) -> Option<&mut trash::Recorded> {
+        match self {
+            Step::Recorded(recorded) => Some(recorded),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn trash_all(work: &Work) -> Result<(), Halt> {
     let table = trash::MountTable::read();
-    for path in &work.request.sources {
+    let mut left = work.request.sources.as_slice();
+    while !left.is_empty() {
         work.checkpoint()?;
-        work.progress.set_current(name_text(path));
-        if work.request.retrying && path.symlink_metadata().is_err() {
-            work.progress.add_item();
-            continue;
+        let mut batch = recorded_batch(work, &table, left);
+        left = &left[batch.len()..];
+        trash::made_durable(batch.iter_mut().filter_map(|(_, step)| step.recorded()));
+        for (path, step) in batch {
+            settled(work, path, step)?;
         }
-        match trash::usable_place(path, &table) {
-            Err(why) => refused_trash(
-                work,
-                path,
-                &why,
-                Fingerprint::read(path).ok().map(Removal::Whole),
-            ),
-            Ok(usable) => {
-                let moved = trash::trashed(path, &usable)
-                    .map(|trashed| work.undoable(Undoable::Trashed(trashed)))
-                    .map_err(ItemError::from);
-                work.noted(path, moved)?;
-                work.journal_finished(path);
-            }
-        }
-        work.progress.add_item();
     }
+    Ok(())
+}
+
+fn recorded_batch<'paths>(
+    work: &Work,
+    table: &trash::MountTable,
+    paths: &'paths [PathBuf],
+) -> Vec<(&'paths Path, Step)> {
+    let mut batch = Vec::new();
+    for path in paths.iter().take(trash::TRASHED_TOGETHER) {
+        let step = first_step(work, table, path);
+        let unrecorded = matches!(step, Step::Unrecorded(_));
+        batch.push((path.as_path(), step));
+        if unrecorded {
+            break;
+        }
+    }
+    batch
+}
+
+fn first_step(work: &Work, table: &trash::MountTable, path: &Path) -> Step {
+    if work.request.retrying && path.symlink_metadata().is_err() {
+        return Step::Skipped;
+    }
+    match work.usable_trash_in(table, path) {
+        Err(why) => Step::Refused(why),
+        Ok(usable) => {
+            trash::recorded(path, path, &usable).map_or_else(Step::Unrecorded, Step::Recorded)
+        }
+    }
+}
+
+fn settled(work: &Work, path: &Path, step: Step) -> Result<(), Halt> {
+    work.progress.set_current(name_text(path));
+    match step {
+        Step::Skipped => {}
+        Step::Refused(why) => refused_trash(
+            work,
+            path,
+            &why,
+            Fingerprint::read(path).ok().map(Removal::Whole),
+        ),
+        Step::Recorded(recorded) => {
+            let moved = recorded
+                .moved_in()
+                .map(|trashed| work.undoable(Undoable::Trashed(trashed)))
+                .map_err(ItemError::from);
+            work.noted(path, moved)?;
+            work.journal_finished(path);
+        }
+        Step::Unrecorded(error) => {
+            work.noted(path, Err(ItemError::from(error)))?;
+            work.journal_finished(path);
+        }
+    }
+    work.progress.add_item();
     Ok(())
 }
 

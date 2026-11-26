@@ -308,6 +308,9 @@ the `fileops` panel. The summary's `troubled` is `Job::waits_for_the_user` (bar 
   `Contents::TooMany` and uses none of the room; an item that isn't placed gives its room back.
   Moves have no room and list nothing (their undo never deletes). An entry added once the folder
   has its name is never counted as made.
+- A trash job goes in batches (`removing::trash_all`, files/CONTEXT.md "Durability"): one
+  `checkpoint` per batch; renames, problems and undo items keep source order; a halt removes the
+  unmoved items' info files. Its place comes from `Work::usable_trash_in` (`trashing_into`).
 - One way to delete what couldn't go to the Trash: `removing::refused_trash` makes the problem
   (`Untrashable::code()`) and, for `no_trash_here` only, records `Undoable::Forever {path,
   removal}`; a plain `no_trash` records nothing. A trash job's refusal records
