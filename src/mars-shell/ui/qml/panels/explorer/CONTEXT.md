@@ -23,8 +23,6 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 - Each window hosts the shared `panels/files/FileBrowser` in its open mode and reports the
   folder it shows with `explorer.went` (core remembers the last one). Activated files go to
   `spawn.open`. Nothing from `panels/files/picker/` or the browser's pick-side props is used.
-- The window is deliberately thin until the explorer's design lands: no toolbar or
-  trash toast yet.
 
 ## Clipboard
 
@@ -147,8 +145,8 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   asked once per hovered target. A refused target doesn't light up (the window sets the
   browser's `refusedOver`, which `FileCarry.hot` leaves out) and the drop does nothing.
 - The drag says nothing about move or copy: the drag picture is fixed when the drag starts and
-  a window-drawn sign trails the compositor-drawn picture by a frame or two, so the user dropped
-  the live action sign (2026-11-25). The lit target is the only hint.
+  a window-drawn sign trails the compositor-drawn picture by a frame or two, so there is no live
+  action sign. The lit target is the only hint.
 - Alt and Ctrl+Shift (Qt's link keys) can't be told from a plain drag: `FileCarry` proposes
   Link as its "let the target decide" default, so the plain drag's action applies.
 

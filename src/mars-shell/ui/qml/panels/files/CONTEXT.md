@@ -1,4 +1,4 @@
-# panels/files: the browser shared by the file picker (and later the explorer)
+# panels/files: the browser shared by the file picker and the explorer
 
 Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is `picker/`.
 
@@ -93,13 +93,13 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 
 ## picker/
 
-- `Picker` is an `AppWindow` with `cardOnly` (BUILD-SPEC 1.6 in short): it maps at the browser's
+- `Picker` is an `AppWindow` with `cardOnly`: it maps at the browser's
   size (the prompt row's `width`/`height`, else `pickerFirst`; clamped to `pickerMin` and 90% of
   the focused output)
   plus `shadowRoom`, sets min/max once before mapping, and never changes its own size. It maps as
   "File Picker" (the window rule matches that) and takes the request's title once it first has
   focus. Hyprland applies a commit only when its buffer is ready, so a title set after the first
-  frame can still land before the map and the rule misses (seen: tiled at 1580x920). Hyprland
+  frame can still land before the map and the rule misses. Hyprland
   sizes the first configure from rules that match before the map; `initial_title` is empty then,
   so the rule also needs a `title` match for float, or the client gets a tiled size.
 - Main opens the slot with the first `files.pick` row of `prompts` whenever the slot holds no
@@ -137,7 +137,6 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   `Flow`, each line one button high; the footer grows and Cancel/accept stay on the last line.
   The picker keeps the values (`choiceValues`, from each row's `value` at `open()`) and every
   answer (open, save, save_many, folder) sends `choices: [[id, value]]` when the app gave any.
-  A `CheckLine` takes no keyboard focus yet (design part); the menu buttons do.
 - Search says where it looks: Search “Downloads”, Nothing in “Downloads” matches “x”. The
   picker's whole Pinned section (header, rows, caption) is a bare `DropZone` that pins a dropped
   folder and lights while a drag is over it; an empty Pinned shows one caption saying how. Names

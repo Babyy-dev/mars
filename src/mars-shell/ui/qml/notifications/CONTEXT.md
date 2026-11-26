@@ -10,16 +10,14 @@
   toast. Only the cards take clicks (`setInputItems`); the room around them is for their shadows.
   The region is a snapshot: it is each toast's `Presence` (where the card settles, not the card
   as drawn mid-entrance, which is shrunk, lifted and inside a room still opening, so above the
-  surface), taken again when a toast's room finishes opening or its card changes height
-  (toasts.py does it on `child-revealed` and `default-height`). Taken from the drawn card, a new
-  toast took no clicks at all: its buttons and body passed clicks to the window below.
+  surface), taken again when a toast's room finishes opening or its card changes height.
   A toast comes in on `Presence` while the others make room (`Reveal`) and leaves on the shared
   exit before its room closes; a replaced note changes in place.
 - A toast swipes off toward the screen's edge only; a center row either way, and its room folds
   up after it.
 - A card hidden under the pointer by its own x gets no leave event, so the toasts let go of the
   hold when the last one goes.
-- A toast's width is toasts.py WIDTH, 360.
+- A toast is 360 wide.
 - Inline reply (core's `notify/CONTEXT.md` has the protocol): a note with `reply` gets a Reply
   button first; pressing it opens a `ReplyField` in that card, in a toast or the center. Enter
   sends (`notify.reply`), Shift+Enter is a new line, Escape puts the buttons back and drops the
@@ -33,6 +31,6 @@
 - The DND button sends `notify.dnd {on, from: "center"}`, so core asks there, not in a toast,
   whether Slack pauses too: `PauseAsk` opens under the header while `inbox.pause_ask` asks with
   `where: center` (followed while the center is in use). Each workspace starts on Pause (the
-  user just asked for quiet); "Not now" is the other pill, the toast's words, since "Leave"
+  user asked for quiet); "Not now" is the other pill, the toast's words, since "Leave"
   beside a workspace's name reads as leaving it. Done answers them all at once.
 

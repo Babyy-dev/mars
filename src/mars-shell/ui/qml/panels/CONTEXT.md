@@ -1,6 +1,6 @@
-# Panels ported in P3c: wifi, vpn, claude, dictate
+# Wi-Fi, VPN, Claude, Dictation panels
 
-## What core gives and what is still missing
+## What core gives
 
 - Wi-Fi reads `wifi`, `wifi.networks`, `wifi.saved`, `wifi.link` and the `prompts` list (a
   `wifi.passphrase` prompt is answered under its network's row with `prompt.answer`). The
@@ -10,10 +10,10 @@
   core without it). The doorbell (a notification per waiting device, Allow/Block) is core's.
   A hotspot name edit waits for core's answer (`InlineEdit.commit` returns null, then
   `resolve(why)`), because validation lives in core.
-- VPN keeps two things locally while a command is out, as the Python did: the place being
+- VPN keeps two things locally while a command is out: the place being
   connected to (or "" while disconnecting) and the kill switch's wanted state. After the reply
   every line is core's again. "Add Servers…" closes the panel and calls `vpn.import {}`
-  without paths: core is meant to open the portal's file chooser, since a picker opened from an
+  without paths: core opens the portal's file chooser, since a picker opened from an
   overlay layer would be hidden behind it.
 - The Claude pop-up only shows when core publishes `claude.popup`. Core decides when (covered,
   fullscreen, already asking at start); the ui only draws the rows it names.
@@ -22,7 +22,7 @@
 - The Dictation window binds to `dictate.history` (rows carry `day`, `sub`, `icons`),
   `dictate.words`, `dictate.snippets` and `dictate.settings`.
 
-## Today's oddities copied
+## Quirks kept on purpose
 
 - A wrong Wi-Fi password is reported through the prompt's `note`, shown in red under the
   field, not as a row error.

@@ -11,23 +11,22 @@ details, find, replies, the photo viewer), `messages/` (one message and its card
 `ChatView { service; chatId }` shows `inbox.thread/SERVICE/CHAT` and `inbox.chat/SERVICE/CHAT`.
 An empty `chatId` shows nothing and follows no topic.
 
-- `narrow: bool` (false): the peek's thread (thread.py with chars 34): 240 px pictures, no attach
+- `narrow: bool` (false): the peek's thread: 240 px pictures, no attach
   button, and a photo or video clicked emits `photoPicked(messageId)` instead of opening the
   viewer (the peek hands it to the window).
-- `viewerHost: Item` (null): what the photo viewer covers, the window's content (window.py lays
-  it over the whole window). Null: the ChatView itself. The viewer is laid over it as its sibling
-  (so it can be drawn blurred behind the viewer: `MediaStage.behind`, viewer.py's Backdrop) and
-  hidden under it once the viewer is in, as viewer.py did (the window is see-through).
+- `viewerHost: Item` (null): what the photo viewer covers, the window's content (it covers the whole window).
+  Null: the ChatView itself. The viewer is laid over it as its sibling
+  (so it can be drawn blurred behind the viewer: `MediaStage.behind`) and
+  hidden under it once the viewer is in (the window is see-through).
 - `appBar`, `appFooter: Component` (null): what an app puts over the messages (a forum's topics)
-  and in the composer's place (a channel you can't write in: its Mute), thread.py set_bar and
-  set_footer. A forum topic's messages alone are core's to give (a topic of the thread topic).
+  and in the composer's place (a channel you can't write in: its Mute). A forum topic's messages alone are core's to give (a topic of the thread topic).
 - `about: string` (read only): the line under the chat's name in the head ("typing…", "online",
-  "last seen 21:40"); thread.py's on_about.
+  "last seen 21:40").
 - `drafts: var` (read only): `{"SERVICE/CHAT": text}`, what was left written in each chat, for the
-  list's "Draft:" lines (thread.py's drafts dict shared with chats.py).
+  list's "Draft:" lines (shared with the chat list).
 - `closed()`: Escape reached the conversation with nothing left to step back from.
 - `chatPicked(service, chatId)`: a name in a message, a contact card's Message, or a member in
-  the details was clicked: the host opens that chat (thread.py on_open).
+  the details was clicked: the host opens that chat.
 - `photoPicked(messageId)`: narrow only, see above.
 - `messagePicked(service, chatId, messageId, ts)`: a row of a listed-elsewhere chat (Threads,
   Activity) that opens in its own chat: the host opens that chat, then calls `seek`.
@@ -42,13 +41,12 @@ An empty `chatId` shows nothing and follows no topic.
 ## What the view keeps itself
 
 - A mouse drag selects a message's words (`ReadText`) and never scrolls the thread; the wheel,
-  touchpad and touchscreen do. thread.py's labels weren't selectable.
+  touchpad and touchscreen do.
 - Scrolling: stuck to the end while at it (within `messageNearBottom`). Only a scroll on purpose
   (the touchpad, the wheel, a drag, the glide down) decides that: the ListView moves `contentY`
   itself whenever rows above change height, and those moves must not unstick it. Sending sticks
-  it again, as thread.py's send did. Older pages asked with `inbox.more` within a screen of the
-  top or once a coast is headed there (Elastic's `reach`; thread.py asked within 120 px, so a fling
-  hit the top before the page came), the landing on the unread line, the way back down and its
+  it again. Older pages asked with `inbox.more` within a screen of the
+  top or once a coast is headed there (Elastic's `reach`), the landing on the unread line, the way back down and its
   count of new messages arrived while scrolled up, going to a message (`ThreadSeeker`: older
   pages until it is there, at most `messageSeekPages`). The end it sticks to waits while the list
   moves on purpose and follows once it stops.
@@ -56,7 +54,7 @@ An empty `chatId` shows nothing and follows no topic.
   rows that go in at that row's index are laid out in view and push it down (QQuickListView's
   applyInsertionChange). An older page arrives so whenever the list reached its top first, so the
   list holds the first message in view (by id: day lines are renumbered with each page) and puts
-  it back where it was, as thread.py's keep_from_end did, in the window's `afterAnimating`: after
+  it back where it was, in the window's `afterAnimating`: after
   the frame's layout has the rows and before it is drawn. A `callLater` could come after a frame
   drawn with the rows pushed down. The move goes through `Elastic.moveKeepingSpeed`, so a coast
   goes on through it.
@@ -66,21 +64,21 @@ An empty `chatId` shows nothing and follows no topic.
   three times too tall and the scroll thumb jumped and changed length as they came back.
 - `inbox.attend {attended, bottom}` is sent whenever the window's activity or "at the end"
   changes: core marks read and keeps the daemon's Viewing heartbeat from those two inputs.
-- A poll's choice shows at once (thread.py PollView.choose) and is sent; core's next row puts the
+- A poll's choice shows at once and is sent; core's next row puts the
   counts back if it failed.
-- Drafts live here (`Composer.drafts`), as thread.py's dict did, for as long as the view lives.
+- Drafts live here (`Composer.drafts`) for as long as the view lives.
 - A message's quote (`quoted`) goes to the message it answers when clicked, if the row has its
   `quoted_id`: `seek(quoted_id, 0)`, older pages loaded on the way, the found one flashed.
 - Up and Down on the first or last line walk back through what was sent: this session's sends first (any chat), then your own messages in this thread. Kept only for the view's life.
 - Voice notes and the viewer's videos play here (QtMultimedia), as INTERFACE 3.24 says. A GIF
   (`kind` video with `gif`: an MP4) plays through `VideoFeed` instead, silent and looping, in its
   bubble while the conversation moves (`moving`: attended, no viewer over it) and at least half
-  of it is in sight (thread.py's motion()), held on its first frame otherwise; and in the viewer
+  of it is in sight held on its first frame otherwise; and in the viewer
   while shown. The neighbours either side in the viewer start no decoder. A real `.gif` file
-  plays through `AnimatedImage` the same way. Not kept: thread.py's limit of three at once.
+  plays through `AnimatedImage` the same way.
 - The viewer's neighbours are `ViewerPicture`s with the same source size as the shown one, so the
   image cache hands the shown one its picture at once when a swipe switches mid-move.
-- The viewer's strip is viewer.py's Strip: the shown picture always in its middle, the strip one
+- The viewer's strip keeps the shown picture always in its middle, the strip one
   motion with the pages (it sits at `at + towardNext` while they move, so under the fingers it
   moves exactly with them), and the wheel or two fingers on it look along it until the next step.
 
@@ -160,10 +158,10 @@ Discard asks first when anything is written or a draft exists.
   the raw account `sender` id, as `DetailsMember` opens a member). `sendable` gates it to a real
   message from someone else in a group. Reply privately isn't here (see below).
 
-## Missing from core
+## Clipboard, links, failed sends, reads
 
-Every acting command answers `denied` in a dev core; the view shows the refusal where the Python
-said its failures (the field's placeholder, `ChatView.complain`).
+Every acting command answers `denied` in a dev core; the view shows the refusal where it shows
+its failures (the field's placeholder, `ChatView.complain`).
 
 - Reply privately (WhatsApp): a 1:1 with the sender quoting the group message needs a bridge
   method that quotes across chats (`ReplyPrivately`); the connector doesn't have it yet, so the
@@ -222,12 +220,12 @@ said its failures (the field's placeholder, `ChatView.complain`).
 - The head's line: typing (the chat state's `about`) first, then its `status_line`, then
   `about` and `subtitle`. The mark rides on the head's face, the status emoji after the name.
 - A sender's status emoji follows their name in a bubble's lead (`sender_emoji(_file)`).
-- Member rows in the details have faces again (look.py's FACE 28 lead, lost in the port), so a
+- Member rows in the details have faces, so a
   channel's members can carry their marks. The marks come from `inbox.chat_marks/SVC/CHAT`,
   followed only while the details show (its people are watched only then); `chat_info` is an
   answer, its members' marks only as they were then.
 
-## Slack's channels and the rest (milestone 3)
+## Slack's channels and the rest
 
 - "Send later…" is the send button's right-click or hold menu where the chat state says
   `schedules`: Tomorrow and Monday at `scheduleMorningHour`, or a day and time (`WhenPicker`).

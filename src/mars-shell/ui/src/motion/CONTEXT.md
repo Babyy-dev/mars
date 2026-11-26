@@ -19,10 +19,8 @@ reference stepper, curve by curve.
   1/60 s.
 - A window's clock doesn't run until its first frame (of each show) has been swapped: under the
   threaded loop the first frame of a new or reshown window takes 15-30 ms to render (context,
-  glyphs, textures), and counting that skipped the start of every entrance (frame two at 43 ms of
-  the spring instead of 25, the fade from 0.19 to 0.54 in one refresh). GTK made its first frame
-  on the same thread before the next tick, so it didn't. The surfaces attach a clock at creation
-  so it sees that first swap.
+  glyphs, textures), and counting that would skip the start of every entrance. The surfaces
+  attach a clock at creation so it sees that first swap.
 - A window's `FrameClock` ticks in `afterAnimating` (GUI thread, before the scene is synced to
   the render thread), so what moves there is in that frame. It asks for frames only while
   something on it moves; nothing ticks at rest.

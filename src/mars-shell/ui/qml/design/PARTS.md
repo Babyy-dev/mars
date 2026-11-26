@@ -2,11 +2,10 @@
 
 Part of the design system notes; the index is CONTEXT.md.
 
-## Now Playing parts (media, P3d)
+## Now Playing parts (media)
 
-Ported from panels/media (seek.py, wave.py, widgets.py, art.py); the numbers sit in each file.
-- `MusicWave`: five bands eased on `Feels.voice` (wave.py's own rise 18/s and fall 6/s would be
-  a feel of their own), lifted by a power of 0.65, drawn by
+The numbers sit in each file.
+- `MusicWave`: five bands eased on `Feels.voice` (attack 0.025 s, release 0.22 s), lifted by a power of 0.65, drawn by
   `hills.frag` on the played part only; the frame ticker runs only while a band is up.
 - `LyricLine` / `SungWord`: while a line is being sung each word is its own layer (only then)
   whose shader wipes the light across it; the line's `lit` spring jumps to 1 when it starts and
@@ -15,20 +14,18 @@ Ported from panels/media (seek.py, wave.py, widgets.py, art.py); the numbers sit
 - `CoverWash` / `CoverBackdrop`: the cover washed once into two small textures that four copies
   turn and drift over the card; the clock runs at `rate`, which eases to 0 on `DRIFT` when the
   music stops, and then nothing ticks. The copies are drawn together at a quarter size and blurred
-  there (`BlurredCopy`, sigma 15: widgets.py's live blur, GSK radius 30). Without that blur their
-  own shapes show as blotches. The Python ran these at 20 fps on one shared timer; here they are
-  on the frame clock.
+  there (`BlurredCopy`, sigma 15). Without that blur their
+  own shapes show as blotches. They run on the frame clock.
 - `BlurredCopy` (the one blur; `ScreenBlur` is one under a dim): the item rendered into a texture
   `shrink` its size, two Gaussian passes of `sigma` item px there, stretched back. No averaging
   before the shrink: at sigma 5 it changed a screen of text by at most 8 of 255 (measured).
 
-## A conversation's parts (inbox thread, P3e)
+## A conversation's parts (inbox thread)
 
-Ported from look.py's CSS for `.bubble`, `.card`, `.poll`, `.corner`, `.pinned-bar`, `.attached`,
-`.unread-line`, `.notice-line` and the viewer (chat/viewer.py); the numbers sit in each file.
+The numbers sit in each file.
 `MessageBubble` takes `roomy` for a mail's full-width card, with `hovered` tinting a folded one.
 `MediaShot` is a picture's place (`PicturePlace` sizes it, `AlbumGrid` lays out an album).
-- `MediaStage` (viewer.py's) sits over a copy of what it covers (`behind`) blurred at an eighth
+- `MediaStage` sits over a copy of what it covers (`behind`) blurred at an eighth
   of its size and darkened (SHRINK 8, DIM 0.72), which hides the original (the window is
   see-through: it would show sharp). The picture is inset by `gutter`, so the arrows sit beside it;
   a click anywhere but the picture, caption, a button or a strip cell closes it, not after a drag.
@@ -53,23 +50,21 @@ Ported from look.py's CSS for `.bubble`, `.card`, `.poll`, `.corner`, `.pinned-b
 
 ## Pick lists and the session sheet (clipboard, session)
 
-- `PickRow.glyphLead`: the clipboard's narrower glyph column (21 + 11 px, rows 41 px like today's);
-  the launcher's are 28 + 12. `ChoiceTile`: the pointer chooses, as GTK grabbed focus on enter.
-- `RoundImage.natural`: shown at the picture's own size (a thumbnail core already fitted), as
-  GtkPicture with `can_shrink` off; nothing until it has loaded.
+- `PickRow.glyphLead`: the clipboard's narrower glyph column (21 + 11 px, rows 41 px);
+  the launcher's are 28 + 12. `ChoiceTile`: the pointer chooses.
+- `RoundImage.natural`: shown at the picture's own size (a thumbnail core already fitted); nothing until it has loaded.
 
 ## Over a frozen screen (the lens)
 
-From the Python lens: `Spotlight` with no aura and an
+`Spotlight` with no aura and an
 opaque shade rounds a card's corners from outside; `TextOverPicture` is QtRendering since it is
 drawn scaled; `Field` kind `bare` is a hero's text with no ground or icons, inside a pill that
 draws its own.
 
-## The workspace overview's pieces (mars-overview's view.py)
+## The workspace overview's pieces
 
-`WorkspaceCard`: wallpaper cover-fit as swaybg -m fill, the screenshot over the current card until
-its windows are live. `ScreenBlur` is a `BlurredCopy` at a quarter size, sigma 5 there (GSK's blur
-radius 10 is sigma 5), redrawn only when its source changes, which the screen picture never does.
+`WorkspaceCard`: wallpaper cover-fit, the screenshot over the current card until
+its windows are live. `ScreenBlur` is a `BlurredCopy` at a quarter size, sigma 5 there, redrawn only when its source changes, which the screen picture never does.
 `RingEdge` is uniforms only, so a corner radius that changes every frame of the zoom rebuilds
 nothing. `FramePulse` is the capture clock's pixel (src/overview/CONTEXT.md). Labels and pills are
 drawn at grid size and scaled with the camera (`QtRendering`).

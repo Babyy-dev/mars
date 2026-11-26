@@ -26,7 +26,7 @@ veil shows (the bar registers its icons after the faces are made). Hyprland must
 - The veil's springs only start after the unlock: a window under the lock gets no frames, and a
   spring on a window that doesn't present jumps to its end.
 - The gap between "looks locked" and "is locked" is the settle of the spring (~0.3 s after the
-  backdrop is opaque). Sleep and idle locks must not wait for it (not built yet).
+  backdrop is opaque). Sleep and idle locks do not wait for it (`open lock now`, below).
 
 ## SUPER + four fingers down
 

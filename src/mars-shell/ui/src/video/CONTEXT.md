@@ -10,7 +10,7 @@ frames the scene graph draws.
 - The writer opens the FIFO non-blocking and drops frames while nobody reads (ENXIO). A reader
   that opens is given a keyframe first (the daemon asks the far side for one), so stopping a
   decoder when its picture is hidden and starting it again later is cheap.
-- The FIFO is opened read-write, as the Python did: there is always a writer (us), so the stream
+- The FIFO is opened read-write: there is always a writer (us), so the stream
   never ends while the daemon's side closes and opens again. Hence no EOS; a decoder error starts
   it again after `kRetryAfterError`.
 - The daemon makes the FIFO when the picture starts, maybe after the path is in `inbox.call`: a

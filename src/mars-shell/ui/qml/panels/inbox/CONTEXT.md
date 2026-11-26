@@ -15,15 +15,13 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
   `toggleDetails()`; the Starred page is chat/'s `StarredPage`, its pick opens the chat and
   `seek`s. Drafts (`drafts`) give the rows their "Draft:" line.
 - A chat whose state says `readonly` (`inbox.chat/SVC/CHAT`, a Telegram channel you can't post
-  in) has no composer: ChatView shows "Only admins can post here" in its place (footer.py).
+  in) has no composer: ChatView shows "Only admins can post here" in its place.
 - A chat whose state says `missing` (an id the daemon doesn't know, as a stale notification
   carries) is never opened by the peek: it stays on its list.
-- Still to settle with chat/: a forum's topic bar (apps/telegram/topics.py) lives in the
-  conversation's bar slot; it needs a `topic` property on ChatView and the topics from core.
 
-## Missing from core (the UI binds to these shapes; without them the parts stay empty)
+## Contract with core (the UI binds to these shapes; without them the parts stay empty)
 
-- `inbox.accounts` (state): the Accounts page as accounts_page.py decides it, `{installed,
+- `inbox.accounts` (state): the Accounts page, `{installed,
   accounts: [{name, title, glyph, tint, sub, sub_error, dot: "on"|"attention"|"alert"|"" (spinner),
   word, trail: "Remove…"|"Cancel"|"", ask: "scan"|"password"|"sign_in"|"signed_out"|"", qr: [rows],
   steps: [..], hint, state}], addable: [{unit, name, glyph, tint, sub, error, adding}]}`. `name`
@@ -33,21 +31,20 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
   commands `inbox.account_add`, `account_remove` and `account_password` are built;
   `account_sign_in {service, address, password}` answers Gmail's `sign_in` ask (`hint`: the
   address last used, prefilled). A refused answer's words are the error's `msg`.
-- `inbox.overview.accounts_first`: the window opens on Accounts while one waits to be linked
-  (window.py `on_show`). Without it the window opens on the chats whenever one is connected.
+- `inbox.overview.accounts_first`: the window opens on Accounts while one waits to be linked.
+  Without it the window opens on the chats whenever one is connected.
 - `inbox.chat/SVC/CHAT`: `subtitle`, the head's line when nobody types: the chat's about and
-  kind, a group's members "Alice, Frank, Olivia and 5 others" (window.py `pick`, Members).
+  kind, a group's members "Alice, Frank, Olivia and 5 others".
 - "Seen by N" on a status post (MessageInfo).
 - `clipboard.copy {text}` for the UI's copy (Copy, a one-time code, an invite link). Media is
   copied by the UI itself (`Shell.copyFile`, below).
 
-## Choices kept from the Python
+## Lists and opening
 
 - The peek lists `inbox.chats/peek/LIMIT` (newest first, pinned or not); the window
   `inbox.chats/VIEW/LIMIT[/archived|/search/Q|/folder/N]`. Both grow LIMIT by a page (the window
   80, the peek 20) when the list is scrolled within 200 px of its end and core's rows end in
-  `more`. The peek shows 7 rows' height and scrolls the rest (the user's ask of 2026-11-19; the
-  Python's peek was 7 rows and no more); its page is small because rows aren't recycled, every
+  `more`. The peek shows 7 rows' height and scrolls the rest; its page is small because rows aren't recycled, every
   one loaded is built with its picture as the peek opens, and it starts again from one page at
   each opening. A new name is a new
   topic, empty until core answers, so the window shows the last one that was ready (a second
@@ -59,9 +56,9 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - A chat asked for by id (`open inbox SERVICE CHAT`, a clicked notification) is shown once core
   has its first page (`inbox.chat/...` `loading` false); until then the peek shows its list, and
   it first appears only once the chat is here or `appearWaitMs` has passed, as it waits for the
-  list. panel.py waited for GetChat the same way (`go_wanted`). Jumped to before that, the page
+  list. Jumped to before that, the page
   had no name (a notification carries none), so no head, and no messages: only the composer.
-- The chat menu's choices follow chats.py `choices()`: none for a chat with no message yet.
+- The chat menu offers no choices for a chat with no message yet.
 - The call card hangs under the inbox icon on its own keyboard-less layer; the add-someone
   search takes the keyboard on demand only while that tray is out.
 
@@ -103,7 +100,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - In All and For you, a DM row's mark moves to the face's top corner: the app badge holds the
   bottom one.
 
-## Milestone 3: views, order, threads in All (2026-11-19)
+## Views, order, threads in All
 
 - All stays conversations: an app's own tools (the + menu, Browse channels, New channel, the you
   row, Threads/Activity/Scheduled) show only in its own view. The title row's right button is
@@ -127,9 +124,9 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - A chat whose state says `huddle` shows "Huddle on" with Join (`inbox.huddle`) under its name,
   and its row a green headphones mark.
 
-## Changed from the Python
+## Window
 
-- The window opens on All, not For you (decided 2026-11-18). All's filter (the button
+- The window opens on All, not For you. All's filter (the button
   beside the title) hides accounts from All only: core keeps the set (`inbox.show_in_all`) and
   marks each switcher line `in_all`.
 - Ctrl+= / Ctrl+- / Ctrl+0 zoom the window's text (`TextZoomKeys`, design: 0.8 to 1.6), until it closes; off while the status composer or viewer is open.
@@ -160,7 +157,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
   beside the size button, then "+N". The daemon sends each person's picture and, for a call
   that began between two, a name made of everyone's; the one big face is only for a call with
   nobody listed yet (a group's call still ringing).
-- The line (CallLine) is made here, as call.py `say()` made it: the state, then on a call the kind,
+- The line (CallLine) is made here: the state, then on a call the kind,
   how many are in a group's, the time from `since` (ticking each second only while on), muted,
   the camera note. Core sends no `line`. The camera note's wording (status line, self-view
   words, tooltip) is `CallCard.cameraNote`, read by CallLine, CallStage and CallActions.
@@ -169,8 +166,7 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
 - A call can be made small (`collapsed`) and back, except while it rings. A video call keeps
   their picture, mic, camera and hang up; a voice call becomes a bar (`bar`: a small face, the
   name over the time, mic and hang up). A video call is resized by its corners (`chosenWidth`),
-  within `callRoomShare` of the screen and never narrower than its controls. The size button
-  and the click on their picture of call.py are gone: these replace them.
+  within `callRoomShare` of the screen and never narrower than its controls.
 - Going small and back is one motion on FIT: the card's size, `toBar` (a voice call's face, name
   and controls moving between the middle and the bar) and `toSmall` (the controls' height) start
   together. The face is one avatar (`Morph`), the name one label; the two lines and the camera
@@ -186,14 +182,11 @@ sign-in asks and the accounts page, `call/` the call card, `status/` stories.
   opened, so the order holds under it while the strip behind moves whoever was seen back; it
   remembers which posts it reported (`lookedAt`), since its own copy still says unseen.
 
-## Not built
+## Limits
 
-- The call's reactions tray has no "+" (any emoji): the emoji panel can't answer back to a
-  caller yet (reactions.py `pick_emoji`).
-- Status: the composer's photo or video comes from `inbox.pick_file`.
 - Initials of names in scripts without case (CJK) show "#": QML's regex has no `\p{L}`.
 
-## Shared pieces (round two)
+## Shared pieces
 
 - `InboxPage` is the skeleton for full-pane inbox pages (Starred, Browse, New channel, New mail): it owns the title, an optional `trailing` button, the `verb`/`args` loader (`rows`, `loading`, `failed`, `load()`), and the EmptyState looks for loading, failed and empty. Content goes in its default slot, laid out below the title; `stateY` places the state under any fixed header such as a search field.
 - `chat/MessageMedia` decides which file shows a media message: `file` (poster for a video, else the media, else the poster), `still` (`file`, then `thumb`), plus `film`, `sticker`, `shown`. Bubbles, the viewer, the strip, link cards and status posts all read it.

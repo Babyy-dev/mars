@@ -12,8 +12,8 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   the UI words `storage_free` ("82 GB free"), storage of total, temperature, the link
   (`Format.linkName`, `Tokens.linkGlyph`) and a transfer's size (when `sized`) with
   `Format.bytes` / `Format.bytesOf`, adds when it ended (`Format.recent`: "5 min ago", "at
-  22:04", "Yesterday 22:04"), and joins parts with " · ". A finished row names no device (the
-  user's pick: size and time); a running one does. Long file names wrap to two lines.
+  22:04", "Yesterday 22:04"), and joins parts with " · ". A finished row names no device (size and
+  time); a running one does. Long file names wrap to two lines.
 - Webcam and Microphone go to one device at a time; core enforces it. Tiles and switches show
   the topic and keep no local state while a command is out.
 - Device `screen` and `face` are the arrangement module's own records, copied as they are, so
@@ -90,13 +90,13 @@ builds them is in `core/daemon/src/modules/link/CONTEXT.md`.
   stay reachable). While the drag lasts, the bar icon wears the drop-target tint
   (`BarModule.dropReady`). The shelf unfolds again only when the pointer reaches the icon
   (`iconGrace` around it), stays while the pointer is within `stayPx` of the shelf or a tile
-  holds the drag, and folds when it moves off. Growing with mere nearness was tried and
-  dropped: heading for anything near the corner brought it back over the target.
+  holds the drag, and folds when it moves off. Do not grow on nearness alone: heading for
+  anything near the corner would bring it back over the target.
   The pointer comes from the `drag` topic's `x`, `y`
   (global layout px, from the mars-drag plugin), made local with the shelf's output in
   `hypr.monitors`. The input region is only the drawn card (`setInputItems`), so a drop
-  anywhere else reaches the app under it. An earlier build took input over a 560 px zone to
-  see the pointer and swallowed drops into apps near the corner.
+  anywhere else reaches the app under it. Taking input over a wider zone to see the
+  pointer would swallow drops into apps near the corner.
 - Only a tile takes a drop; the card's padding refuses it. Folded, the card is hidden, so the
   input region is empty. Devices out of reach get no tile.
 - The `drag` topic's end (plugin → core → ui socket) can beat Hyprland's own Wayland drop to

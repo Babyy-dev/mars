@@ -180,9 +180,7 @@ Facts the code can't show:
 - Groups follow where a setting runs: Camera (Intel's processing and the stream's noise
   reduction, both sides of the split) and Look (the GPU's `vapostproc`, the right side only). Warmth is pills, not a slider: 0 is the
   camera's auto white balance and any other value a fixed colour temperature
-  (src/mars-camera/README.md), so the values next to 0 aren't close to it. Usage shows while the stream runs; the line
-  under it is measured (2026-11-19: no look 26%, the user's 31%, everything maxed 27% of a core;
-  noise reduction adds ~6 ms a frame, 43% in all at the sensor's ~41 fps).
+  (src/mars-camera/README.md), so the values next to 0 aren't close to it. Usage shows while the stream runs.
 
 ## Arrangement
 
@@ -201,7 +199,7 @@ Facts the code can't show:
 - Where a dragged screen lands is `Snap` (src/arrangement): the prototype's rule, held to core's
   copy by `tests/snapcheck` over core's `snap.json`. The slot shows that landing while held; let
   go, the screen springs there on `ARRIVE` with the pointer's speed (as a `Reorder` drop does).
-  There is no projection of the fling: the slot is what the user was shown, so it is where it goes.
+  There is no projection of the fling: the slot shown is where it goes.
 - A tile is laid out at its place and drawn moved and scaled toward it (a `Scale` and a
   `Translate` on springs), so nothing is laid out per frame; a window resize jumps them.
 - The bar strip is the top `barStripGrab` px of the main screen. Let go over an extended screen it
