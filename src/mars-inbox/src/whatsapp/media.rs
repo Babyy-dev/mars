@@ -103,11 +103,9 @@ pub fn dress(wa: &Wa, chat: &str, shown: &mut crate::store::Shown) {
     if let Some(m) = base.video_message.as_option() {
         shown.seconds = m.seconds.unwrap_or(0);
         shown.gif = m.gif_playback == Some(true);
-        if !shown.media.is_empty() {
-            let poster = poster_path(Path::new(&shown.media));
-            if poster.exists() {
-                shown.poster = poster.to_string_lossy().into_owned();
-            }
+        let poster = poster_path(wa, chat, &shown.id);
+        if poster.exists() {
+            shown.poster = poster.to_string_lossy().into_owned();
         }
     }
     if let Some(m) = base.sticker_message.as_option() {
@@ -188,9 +186,28 @@ fn look_at(path: &str) -> Looked {
     looked
 }
 
-/// Where a fetched video's first frame goes.
-fn poster_path(video: &Path) -> PathBuf {
-    video.with_extension("poster.jpg")
+/// Where a video's first frame goes, beside where a fetched one is kept (a sent one stays
+/// where it was, often somewhere of the user's own).
+fn poster_path(wa: &Wa, chat: &str, id: &str) -> PathBuf {
+    wa.media.join(file_name(chat)).join(format!("{}.poster.jpg", file_name(id)))
+}
+
+/// A video's first frame, sharp, for its place in the conversation (the preview that comes
+/// with it is a blur).
+async fn make_poster(video: PathBuf, poster: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Some(dir) = poster.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-threads", "1", "-y", "-i"])
+            .arg(&video)
+            .args(["-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4"])
+            .arg(&poster)
+            .stdin(std::process::Stdio::null())
+            .status()
+    })
+    .await;
 }
 
 /// What of a message can be fetched: the part, the file's extension, its size.
@@ -680,19 +697,7 @@ fn base_mut(message: &mut wa::Message) -> &mut wa::Message {
 async fn finish(wa: &Wa, chat: &str, id: &str, partial: &Path, path: &Path, ext: &str) -> Result<String> {
     std::fs::rename(partial, path)?;
     if ext == "mp4" {
-        // its first frame, sharp, for its place in the conversation (the preview that
-        // came with it is a blur)
-        let (video, poster) = (path.to_path_buf(), poster_path(path));
-        let _ = tokio::task::spawn_blocking(move || {
-            std::process::Command::new("ffmpeg")
-                .args(["-v", "error", "-y", "-i"])
-                .arg(&video)
-                .args(["-frames:v", "1", "-vf", "scale='min(720,iw)':-2", "-q:v", "4"])
-                .arg(&poster)
-                .stdin(std::process::Stdio::null())
-                .status()
-        })
-        .await;
+        make_poster(path.to_path_buf(), poster_path(wa, chat, id)).await;
     }
     let path = path.to_string_lossy().into_owned();
     wa.store.set_media(chat, id, &path)?;
@@ -804,6 +809,9 @@ pub async fn send_file(wa: &Wa, chat: &str, path: &str, caption: &str) -> Result
     wa.store.add_message(&stored, is_group(chat), true)?;
     // It's on disk already: shown from where it is, fetched again only if that goes away.
     wa.store.set_media(chat, &id, path)?;
+    if kind == "video" {
+        make_poster(PathBuf::from(path), poster_path(wa, chat, &id)).await;
+    }
     if let (Some(bus), Ok(Some(shown))) = (wa.bus(), wa.store.message(chat, &id)) {
         bus.message(chat, shown).await;
     }
