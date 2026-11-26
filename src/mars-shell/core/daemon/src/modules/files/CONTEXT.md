@@ -227,11 +227,11 @@ listing the devices still use blocking jobs under their limits.
   ("port" in report) only the walk finds.
 - URIs (thumbnail keys, the `~under` prefix, portal results) are `file_uri::uri_of_path`,
   byte for byte GLib's `g_filename_to_uri` (`;` is `%3B`; raw non-UTF-8 bytes kept).
-- The walk is bounded: breadth first, 20,000 entries or 2 s, no symlinked folders. It stays
-  on the root's mount and the local disks mounted below it (a separate `/home` is searched
-  from `/`), never onto removable media (a sleeping drive or disc blocks for seconds), a mount
-  that may stall or a virtual one (`MountKind::Local` only; `RootMount`, from the mount
-  table, so a dead mount below is never stat'd; the 2 s check runs between entries and can't
+- The walk is bounded: breadth first, 2 s or 200,000 entries (the time is the real bound), no
+  symlinked folders. It stays on the root's mount and the local disks mounted below it (a separate
+  `/home` is searched from `/`), never onto removable media (a sleeping drive or disc blocks for
+  seconds), a mount that may stall or a virtual one (`MountKind::Local` only; `RootMount`, from the
+  mount table, so a dead mount below is never stat'd; the 2 s check runs between entries and can't
   end a stuck syscall).
 
 ## Standard folders

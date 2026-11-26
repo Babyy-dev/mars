@@ -14,6 +14,19 @@ Every topic's current value, every client, and the fan-out between them (INTERFA
   replies first, and a topic marked dirty under back-pressure gets its fresh `snap` after
   replies queued meanwhile. The ui's Switch keeps a flip until the topic moves, so it
   doesn't depend on the order.
+- A topic's value is an `Arc<Value>`. `set_list` takes the old list under the lock, diffs
+  outside it, and commits only if nothing moved meanwhile (same `Arc`, `seq` and followed-ness),
+  else diffs again; so a 40k-row folder's diff never holds up other modules. `merge_rows`
+  edits in place (`Arc::make_mut`, a copy only while a snapshot still sends the old list).
+- A list snapshot is an `Outgoing::List` (outgoing.rs): the list's `Arc`, not a line. The
+  client's writer cuts it into parts of about 256 KiB as it drains (`snap` + `more`, then
+  `rows`, INTERFACE 2.3), outside the outbox lock, halving a part over 1 MiB. A list change
+  that is one `reset` or whose line is over 1 MiB goes out as such a snapshot instead.
+  `forget` (unsub) drops the topic's queued snapshots; a part cut meanwhile is kept only if its
+  item is still at the front (`is_same` and `sent`). Never drop one on a new snap: the changes
+  queued after it would land on a half-sent list. A change that is a snapshot while another
+  is queued (`lists > 0`) marks the topic dirty instead, and the dirty catch-up waits for
+  `lists == 0`: snapshots aren't counted in bytes, so this is what bounds a slow reader.
 - Core's own topics are ready at once. A module's topics are placeholders (`ready: false`)
   until its first publish, which sends everyone a fresh snapshot, not a patch against the
   placeholder. A module that stops turns its state and list topics back to `ready: false`.
@@ -51,7 +64,8 @@ latest-wins command in place and is drained when its module restarts.
 
 ## Back-pressure (outbox.rs, INTERFACE 2.7)
 
-Core never blocks a module on a client: publishing only queues. Over 4 MiB queued, state and
+Core never blocks a module on a client: publishing only queues. Queued list snapshots hold the
+list, not bytes, and don't count toward the limits. Over 4 MiB queued, state and
 list changes are not queued and the topic is marked dirty; streams keep only their newest
 unsent value at any size; events and replies always queue. Once the writer drains under 1 MiB,
 every dirty topic gets one fresh `snap`, so a slow client catches up with the present, not with

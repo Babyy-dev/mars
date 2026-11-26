@@ -20,7 +20,7 @@ use crate::modules::fileops::mounts::MountKind;
 use crate::util::jobs::StopFlag;
 
 pub(super) const MOST_RESULTS: usize = 200;
-const MOST_ENTRIES_READ: usize = 20_000;
+const MOST_ENTRIES_READ: usize = 200_000;
 const LONGEST_WALK: Duration = Duration::from_secs(2);
 const PUBLISH_EVERY: Duration = Duration::from_millis(100);
 

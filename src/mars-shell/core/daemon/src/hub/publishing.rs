@@ -7,11 +7,12 @@ use mars_core_proto::{FromCore, ListOp, list, patch};
 use serde_json::Value;
 
 use super::client::{Client, ClientId};
-use super::follower::{FollowedTopics, followed};
+use super::follower::followed;
 use super::held_ui_event::{HOLD_UI, HeldUiEvent};
 use super::hub_handle::Hub;
 use super::inner::first_publish;
 use super::line::line;
+use super::outgoing::{Outgoing, list_change, rows_in};
 use super::topic::{Topic, unknown_topic};
 
 impl Hub {
@@ -23,13 +24,13 @@ impl Hub {
             return unknown_topic(topic);
         };
         if !entry.published {
-            entry.value = value;
+            entry.value = Arc::new(value);
             return first_publish(hub, topic);
         }
         let Some(change) = patch::diff(&entry.value, &value) else {
             return;
         };
-        entry.value = value;
+        entry.value = Arc::new(value);
         entry.seq += 1;
         followed(&hub.followers, topic);
         if entry.subs.is_empty() {
@@ -42,7 +43,9 @@ impl Hub {
         });
         for id in &entry.subs {
             if let Some(connection) = hub.clients.get(id) {
-                connection.out.push_change(topic, Arc::clone(&msg));
+                connection
+                    .out
+                    .push_change(topic, Outgoing::Line(Arc::clone(&msg)));
             }
         }
     }
@@ -59,25 +62,62 @@ impl Hub {
         for row in &mut rows {
             patch::normalize(row);
         }
+        let new = Arc::new(Value::Array(rows));
+        while let Some(base) = self.list_to_diff(topic, &new) {
+            let ops = list::diff(rows_in(&base.old), rows_in(&new));
+            let diffed = match (ops.is_empty(), base.followed) {
+                (true, _) => Diffed::Same,
+                (false, false) => Diffed::Unfollowed,
+                (false, true) => Diffed::Changed(list_change(topic, base.seq + 1, ops, &new)),
+            };
+            if self.commit_list(topic, &base, &new, diffed) {
+                return;
+            }
+        }
+    }
+
+    fn list_to_diff(&self, topic: &str, new: &Arc<Value>) -> Option<ListBase> {
         let mut hub = self.lock();
         let hub = &mut *hub;
         let Some(entry) = hub.topics.get_mut(topic) else {
-            return unknown_topic(topic);
+            unknown_topic(topic);
+            return None;
         };
         if !entry.published {
-            entry.value = Value::Array(rows);
-            return first_publish(hub, topic);
+            entry.value = Arc::clone(new);
+            first_publish(hub, topic);
+            return None;
         }
-        let old = match &entry.value {
-            Value::Array(old_rows) => old_rows.as_slice(),
-            _ => &[],
+        Some(ListBase {
+            old: Arc::clone(&entry.value),
+            seq: entry.seq,
+            followed: !entry.subs.is_empty(),
+        })
+    }
+
+    fn commit_list(&self, topic: &str, base: &ListBase, new: &Arc<Value>, diffed: Diffed) -> bool {
+        let mut hub = self.lock();
+        let hub = &mut *hub;
+        let Some(entry) = hub.topics.get_mut(topic) else {
+            return true;
         };
-        let ops: Vec<ListOp> = list::diff(old, &rows);
-        if ops.is_empty() {
-            return;
+        let unchanged = entry.published
+            && entry.seq == base.seq
+            && Arc::ptr_eq(&entry.value, &base.old)
+            && entry.subs.is_empty() != base.followed;
+        if !unchanged {
+            return false;
         }
-        entry.value = Value::Array(rows);
-        queue_list_ops(entry, topic, ops, &hub.followers, &hub.clients);
+        if matches!(diffed, Diffed::Same) {
+            return true;
+        }
+        entry.value = Arc::clone(new);
+        entry.seq += 1;
+        followed(&hub.followers, topic);
+        if let Diffed::Changed(change) = diffed {
+            send_change(entry, topic, &change, &hub.clients);
+        }
+        true
     }
 
     pub(crate) fn merge_rows(&self, topic: &str, changes: &BTreeMap<String, Value>) {
@@ -89,7 +129,7 @@ impl Hub {
         if !entry.published {
             return;
         }
-        let Value::Array(rows) = &mut entry.value else {
+        let Value::Array(rows) = Arc::make_mut(&mut entry.value) else {
             return;
         };
         let ops: Vec<ListOp> = changes
@@ -99,7 +139,12 @@ impl Hub {
         if ops.is_empty() {
             return;
         }
-        queue_list_ops(entry, topic, ops, &hub.followers, &hub.clients);
+        entry.seq += 1;
+        followed(&hub.followers, topic);
+        if !entry.subs.is_empty() {
+            let change = list_change(topic, entry.seq, ops, &entry.value);
+            send_change(entry, topic, &change, &hub.clients);
+        }
     }
 
     pub(crate) fn set_val(&self, topic: &str, value: Value) {
@@ -108,10 +153,10 @@ impl Hub {
         let Some(entry) = hub.topics.get_mut(topic) else {
             return unknown_topic(topic);
         };
-        entry.value = value;
+        entry.value = Arc::new(value);
         for id in &entry.subs {
             if let Some(connection) = hub.clients.get(id) {
-                connection.out.push_val(topic, entry.value.clone());
+                connection.out.push_val(topic, Value::clone(&entry.value));
             }
         }
     }
@@ -183,26 +228,22 @@ fn merged_row(rows: &mut [Value], id: &str, change: &Value) -> Option<ListOp> {
     })
 }
 
-fn queue_list_ops(
-    entry: &mut Topic,
-    topic: &str,
-    ops: Vec<ListOp>,
-    followers: &[FollowedTopics],
-    clients: &HashMap<ClientId, Client>,
-) {
-    entry.seq += 1;
-    followed(followers, topic);
-    if entry.subs.is_empty() {
-        return;
-    }
-    let msg = line(&FromCore::List {
-        topic: topic.into(),
-        seq: entry.seq,
-        ops: Cow::Owned(ops),
-    });
+enum Diffed {
+    Same,
+    Unfollowed,
+    Changed(Outgoing),
+}
+
+struct ListBase {
+    old: Arc<Value>,
+    seq: u64,
+    followed: bool,
+}
+
+fn send_change(entry: &Topic, topic: &str, change: &Outgoing, clients: &HashMap<ClientId, Client>) {
     for id in &entry.subs {
         if let Some(connection) = clients.get(id) {
-            connection.out.push_change(topic, Arc::clone(&msg));
+            connection.out.push_change(topic, change.clone());
         }
     }
 }

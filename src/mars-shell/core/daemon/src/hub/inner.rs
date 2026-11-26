@@ -9,7 +9,7 @@ use super::client::{Client, ClientId};
 use super::follower::{FollowedTopics, followed};
 use super::held_ui_event::HeldUiEvent;
 use super::prompts;
-use super::topic::{Topic, snap_line};
+use super::topic::{Topic, snapshot};
 use crate::mailbox::{Caller, Cmd, Mailbox, Reply};
 
 pub(crate) type Shown = Arc<BTreeSet<String>>;
@@ -101,10 +101,10 @@ pub(super) fn first_publish(hub: &mut Inner, topic: &str) {
     };
     entry.published = true;
     entry.seq += 1;
-    if let Some(snap) = snap_line(topic, entry) {
+    if let Some(snap) = snapshot(topic, entry) {
         for id in &entry.subs {
             if let Some(connection) = hub.clients.get(id) {
-                connection.out.push_snap(topic, Arc::clone(&snap));
+                connection.out.push_snap(topic, snap.clone());
             }
         }
     }

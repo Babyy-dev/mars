@@ -12,7 +12,7 @@ use super::hub_handle::Hub;
 use super::inner::{Shown, catalog, close_unfollowed, open_dynamic};
 use super::line::line;
 use super::outbox::Outbox;
-use super::topic::{Topic, snap_line};
+use super::topic::{Topic, snapshot};
 use crate::mailbox::{CmdError, Reply};
 
 impl Hub {
@@ -90,7 +90,7 @@ impl Hub {
                 continue;
             }
             entry.add_subscriber(client);
-            if let Some(snap) = snap_line(name, entry) {
+            if let Some(snap) = snapshot(name, entry) {
                 out.push_snap(name, snap);
             }
             hub.clients
@@ -153,7 +153,7 @@ impl Hub {
         };
         match hub.topics.get(topic) {
             Some(entry) if entry.subs.contains(&client) => {
-                if let Some(snap) = snap_line(topic, entry) {
+                if let Some(snap) = snapshot(topic, entry) {
                     connection.out.push_snap(topic, snap);
                 }
             }
@@ -173,7 +173,7 @@ impl Hub {
                 .topics
                 .get(&name)
                 .filter(|entry| entry.subs.contains(&out.id))
-                && let Some(snap) = snap_line(&name, entry)
+                && let Some(snap) = snapshot(&name, entry)
             {
                 out.push_snap(&name, snap);
             }

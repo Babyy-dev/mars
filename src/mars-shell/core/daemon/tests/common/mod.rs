@@ -26,6 +26,7 @@ use std::time::Instant;
 
 use mars_core_proto::FromCore;
 use mars_core_proto::client::Client;
+use mars_core_proto::mirror::Mirror;
 use mars_core_proto::{Msg, Role};
 use rustix::process::Pid;
 use rustix::process::Signal;
@@ -205,10 +206,16 @@ pub fn eventually(within: Duration, mut holds: impl FnMut() -> bool) {
 pub fn snap(socket: &Path, topic: &str) -> serde_json::Value {
     let mut client = Client::connect(socket, Role::Ctl).unwrap();
     client.sub(&[topic]).unwrap().unwrap();
-    match until(&mut client, LONG_WAIT, is_published_snap) {
-        FromCore::Snap { data, .. } => data.into_owned(),
-        other => panic!("expected a snap, got {other:?}"),
+    let mut mirror = Mirror::new();
+    let first = until(&mut client, LONG_WAIT, is_published_snap);
+    let mut whole = mirror.apply(&first).expect("a snapshot always applies");
+    while whole.is_none() {
+        let part = until(&mut client, LONG_WAIT, |msg| {
+            matches!(msg, FromCore::Rows { .. })
+        });
+        whole = mirror.apply(&part).expect("a snapshot's parts follow it");
     }
+    mirror.get(topic).cloned().unwrap_or_default()
 }
 
 #[must_use]

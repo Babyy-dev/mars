@@ -114,6 +114,15 @@ pub enum FromCore<'a> {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ready: Option<bool>,
         data: Cow<'a, Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        more: Option<bool>,
+    },
+    Rows {
+        topic: Cow<'a, str>,
+        seq: u64,
+        data: Cow<'a, [Value]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        more: Option<bool>,
     },
     Set {
         topic: Cow<'a, str>,

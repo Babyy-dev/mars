@@ -381,6 +381,7 @@ The authentication agent; its own CONTEXT.md.
 
 The test profile's modules (`test`, `test2`): one topic of each kind, a family with arguments
 (`test.echo/*`), and commands that drive the hub the ways the conformance tests need: publish,
+`rows` (a list of `n` made rows of `size` bytes from id `r<from>`, for lists too big for one line),
 flood (each value differs so every patch carries it), `sleep` (holds the module, so its mailbox
 fills, without holding the loop), `block` (holds the loop thread: the stall detector's case),
 panic, a prompt of the fake kind `test` ("right" ends it; anything else is a wrong password),

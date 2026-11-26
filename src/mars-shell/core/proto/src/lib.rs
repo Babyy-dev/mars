@@ -5,6 +5,7 @@ pub mod mirror;
 pub mod msg;
 pub mod patch;
 pub mod paths;
+mod places;
 
 pub use msg::{FromCore, Kind, ListOp, Msg, Role, ToCore, TopicInfo};
 

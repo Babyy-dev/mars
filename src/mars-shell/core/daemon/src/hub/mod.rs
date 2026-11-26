@@ -10,6 +10,7 @@ mod line;
 mod module_status;
 mod modules;
 mod outbox;
+mod outgoing;
 mod prompt_rows;
 mod prompts;
 mod publishing;

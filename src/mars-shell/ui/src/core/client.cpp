@@ -1,6 +1,7 @@
 #include "client.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QJSEngine>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,6 +21,7 @@ namespace {
 constexpr int kProtocolVersion = 1;
 constexpr qint64 kLongestLineBytes = 16 << 20;
 constexpr milliseconds kStaleAfter{1000};
+constexpr milliseconds kLongestReadTurn{8};
 constexpr milliseconds kFirstRetry{50};
 constexpr milliseconds kLongestRetry{1000};
 constexpr int kExitOtherProtocol = 3;
@@ -293,7 +295,13 @@ void CoreClient::write(const QVariantMap &message)
 
 void CoreClient::onReadable()
 {
+    QElapsedTimer turn;
+    turn.start();
     while (m_socket.canReadLine()) {
+        if (turn.elapsed() > kLongestReadTurn.count()) {
+            QTimer::singleShot(0, this, &CoreClient::onReadable);
+            return;
+        }
         const QByteArray line = m_socket.readLine(kLongestLineBytes);
         if (!line.endsWith('\n')) {
             log(u"a line over 16 MiB: closing"_s);
@@ -321,7 +329,8 @@ void CoreClient::receive(const QVariantMap &message)
     const QString type = message.value(u"t"_s).toString();
     if (type == u"welcome")
         welcomed(message);
-    else if (type == u"snap" || type == u"set" || type == u"list" || type == u"val")
+    else if (type == u"snap" || type == u"rows" || type == u"set" || type == u"list"
+             || type == u"val")
         applyTopicMessage(type, message);
     else if (type == u"ev")
         deliverEvent(message);
@@ -376,6 +385,10 @@ void CoreClient::applyTopicMessage(const QString &type, const QVariantMap &messa
         applySnapshot(topic, message);
         return;
     }
+    if (type == u"rows") {
+        appendSnapshotRows(topic, message);
+        return;
+    }
     if (type == u"val") {
         topic->kind = TopicData::Stream;
         topic->value = message.value(u"data"_s);
@@ -384,7 +397,7 @@ void CoreClient::applyTopicMessage(const QString &type, const QVariantMap &messa
         return;
     }
     const qint64 seq = message.value(u"seq"_s).toLongLong();
-    if (topic->seq < 0 || seq != topic->seq + 1) {
+    if (topic->seq < 0 || topic->partsDue || seq != topic->seq + 1) {
         resync(topic);
         return;
     }
@@ -414,9 +427,16 @@ void CoreClient::applySnapshot(TopicData *topic, const QVariantMap &message)
     if (message.contains(u"seq"_s))
         topic->seq = message.value(u"seq"_s).toLongLong();
     const QVariant data = message.value(u"data"_s);
+    const bool more = message.value(u"more"_s).toBool();
+    topic->partsDue = more;
+    topic->heldRows.reset();
     if (topic->kind == TopicData::Unknown)
         topic->kind =
             data.typeId() == QMetaType::QVariantList ? TopicData::List : TopicData::State;
+    if (more && topic->ready && topic->kind == TopicData::List) {
+        topic->heldRows = data.toList();
+        return;
+    }
     switch (topic->kind) {
     case TopicData::List:
         topic->rows->reset(data.toList());
@@ -428,8 +448,40 @@ void CoreClient::applySnapshot(TopicData *topic, const QVariantMap &message)
         topic->state = data.toMap();
         break;
     }
-    topic->ready = message.value(u"ready"_s, true).toBool();
+    topic->ready = message.value(u"ready"_s, true).toBool() && !more;
     Q_EMIT topic->changed();
+}
+
+void CoreClient::appendSnapshotRows(TopicData *topic, const QVariantMap &message)
+{
+    if (topic->seq < 0)
+        return;
+    if (!topic->partsDue || topic->kind != TopicData::List
+        || message.value(u"seq"_s).toLongLong() != topic->seq) {
+        resync(topic);
+        return;
+    }
+    const bool last = !message.value(u"more"_s).toBool();
+    if (topic->heldRows) {
+        topic->heldRows->append(message.value(u"data"_s).toList());
+        if (!last)
+            return;
+        topic->rows->reset(*topic->heldRows);
+        topic->heldRows.reset();
+    } else {
+        const QVariantMap append{{u"op"_s, u"insert"_s},
+                                 {u"at"_s, topic->rows->rowCount()},
+                                 {u"rows"_s, message.value(u"data"_s)}};
+        if (!topic->rows->apply(append)) {
+            resync(topic);
+            return;
+        }
+    }
+    if (last) {
+        topic->partsDue = false;
+        topic->ready = true;
+        Q_EMIT topic->changed();
+    }
 }
 
 void CoreClient::deliverEvent(const QVariantMap &message)
@@ -472,6 +524,8 @@ void CoreClient::resync(TopicData *topic)
 {
     log(u"resync "_s + topic->name);
     topic->seq = -1;
+    topic->partsDue = false;
+    topic->heldRows.reset();
     write({{u"t"_s, u"resync"_s}, {u"topic"_s, topic->name}});
 }
 

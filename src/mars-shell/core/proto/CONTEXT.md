@@ -20,6 +20,11 @@ it and has to start fast.
 - `snap` can come at any time and replaces what the client had. It has no `seq` for streams.
   `ready: false` means the topic's module hasn't published yet (or is restarting): the value is
   a placeholder and the ui shows its loading look. Absent means ready.
+- A big list's `snap` has `more: true` and is followed by `rows` lines (same `seq`, appended,
+  the last without `more`; INTERFACE 2.3). The `Mirror` appends them (`parts_due`, not
+  `ready` until the last) and reports a topic from `apply` only once it is whole; `rows` for
+  another `seq`, or a change while parts are due, is a `Gap`. `mars-core-ctl snap` and the
+  tests' `common::snap` print or return only the whole list.
 - Topic arguments: `module.name/arg/arg`, each argument percent-encoded except RFC 3986's
   unreserved characters (`inbox.thread/whatsapp/12036302%40g.us`).
 - The socket's directory: `MARS_CORE_DIR`, else `$XDG_RUNTIME_DIR/mars` (the dev core:
@@ -48,6 +53,10 @@ only changed is updated in place and a row that moved keeps its widget and anima
   updates, at final indices.
 - Rows on one longest increasing run of their new positions never move, so one row going from
   the top to the bottom is one move, not one per row it passed.
+- Placing is O(n log n): every row gets a slot in one sorted order up front (a kept row by its
+  old place; a placed row just before the next row that stays, by new index), and a Fenwick
+  tree of filled slots (`places.rs`) turns a slot into an index. 40k reversed rows were 4.8 s
+  with linear searches.
 - One `reset` instead when: a row has no string id or ids repeat; nothing was kept and both
   lists are non-empty; or there are more ops than rows. Never when the list empties: `remove`
   keeps the rows' identity so the ui can animate them out.

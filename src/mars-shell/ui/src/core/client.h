@@ -11,6 +11,7 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 #include <chrono>
+#include <optional>
 
 class QJSEngine;
 class ReplyLog;
@@ -62,6 +63,8 @@ public:
     bool ready = false;
     bool subscribed = false;
     qint64 seq = -1;
+    bool partsDue = false;
+    std::optional<QVariantList> heldRows;
     int refs = 0;
     QVariantMap state;
     QVariant value;
@@ -121,6 +124,7 @@ private:
     void applyTopicMessage(const QString &type, const QVariantMap &message);
     void applyPatch(TopicData *topic, const QString &type, const QVariantMap &message);
     void applySnapshot(TopicData *topic, const QVariantMap &message);
+    void appendSnapshotRows(TopicData *topic, const QVariantMap &message);
     void deliverEvent(const QVariantMap &message);
     void deliverReply(const QString &type, const QVariantMap &message);
     void obeyBye(const QVariantMap &message);

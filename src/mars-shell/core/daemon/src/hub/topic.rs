@@ -1,17 +1,19 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::mem;
+use std::sync::Arc;
 
 use mars_core_proto::{FromCore, Kind};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::client::ClientId;
-use super::line::{Line, line};
+use super::line::line;
+use super::outgoing::{ListSnapshot, Outgoing};
 
 pub(super) struct Topic {
     pub(super) kind: Kind,
-    pub(super) value: Value,
+    pub(super) value: Arc<Value>,
     pub(super) seq: u64,
     pub(super) subs: BTreeSet<ClientId>,
     pub(super) owner: String,
@@ -29,7 +31,7 @@ impl Topic {
         };
         Topic {
             kind,
-            value,
+            value: Arc::new(value),
             seq: 0,
             subs: BTreeSet::new(),
             owner: owner.to_string(),
@@ -57,7 +59,7 @@ impl Topic {
     }
 }
 
-pub(super) fn snap_line(name: &str, entry: &Topic) -> Option<Line> {
+pub(super) fn snapshot(name: &str, entry: &Topic) -> Option<Outgoing> {
     let seq = match entry.kind {
         Kind::Events => return None,
         Kind::Stream => None,
@@ -65,12 +67,19 @@ pub(super) fn snap_line(name: &str, entry: &Topic) -> Option<Line> {
     };
     let ready =
         (!entry.published && matches!(entry.kind, Kind::State | Kind::List)).then_some(false);
-    Some(line(&FromCore::Snap {
+    if entry.kind == Kind::List {
+        let list = Arc::clone(&entry.value);
+        return Some(Outgoing::List(ListSnapshot::new(
+            name, entry.seq, ready, list,
+        )));
+    }
+    Some(Outgoing::Line(line(&FromCore::Snap {
         topic: name.into(),
         seq,
         ready,
         data: Cow::Borrowed(&entry.value),
-    }))
+        more: None,
+    })))
 }
 
 pub(super) fn unknown_topic(topic: &str) {

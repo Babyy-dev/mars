@@ -76,6 +76,7 @@ fn message_of(mut data: Value, name: &str, sent: &Sent) -> Msg {
             seq: Some(1),
             ready: None,
             data: Cow::Owned(data),
+            more: None,
         },
     }
 }

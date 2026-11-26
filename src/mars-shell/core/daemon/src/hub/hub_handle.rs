@@ -86,7 +86,7 @@ impl Hub {
         self.lock()
             .topics
             .get(topic)
-            .map(|entry| entry.value.clone())
+            .map(|entry| Value::clone(&entry.value))
     }
 
     #[must_use]

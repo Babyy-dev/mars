@@ -10,6 +10,7 @@ pub struct Topic {
     pub seq: Option<u64>,
     pub value: Value,
     pub ready: bool,
+    pub parts_due: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,18 +47,26 @@ impl Mirror {
                 seq,
                 ready,
                 data,
+                more,
             } => {
-                let ready = ready.unwrap_or(true);
+                let parts_due = more.unwrap_or(false);
                 self.topics.insert(
                     topic.to_string(),
                     Topic {
                         seq: *seq,
                         value: data.clone().into_owned(),
-                        ready,
+                        ready: ready.unwrap_or(true) && !parts_due,
+                        parts_due,
                     },
                 );
-                Ok(Some(topic.to_string()))
+                Ok((!parts_due).then(|| topic.to_string()))
             }
+            FromCore::Rows {
+                topic,
+                seq,
+                data,
+                more,
+            } => self.append_part(topic, *seq, data, more.unwrap_or(false)),
             FromCore::Set { topic, seq, data } => {
                 let state = self.state_at_next_seq(topic, *seq)?;
                 patch::apply(&mut state.value, data);
@@ -84,11 +93,43 @@ impl Mirror {
                         seq: None,
                         value: data.clone().into_owned(),
                         ready: true,
+                        parts_due: false,
                     },
                 );
                 Ok(Some(topic.to_string()))
             }
             _ => Ok(None),
+        }
+    }
+
+    fn append_part(
+        &mut self,
+        topic: &str,
+        seq: u64,
+        part: &[Value],
+        more: bool,
+    ) -> Result<Option<String>, Gap> {
+        let state = self.snapshot_with_parts_due(topic, seq)?;
+        if let Value::Array(rows) = &mut state.value {
+            rows.extend(part.iter().cloned());
+        }
+        state.parts_due = more;
+        state.ready = !more;
+        Ok((!more).then(|| topic.to_string()))
+    }
+
+    fn snapshot_with_parts_due(&mut self, topic: &str, seq: u64) -> Result<&mut Topic, Gap> {
+        let gap = |why: String| Gap {
+            topic: topic.to_string(),
+            why,
+        };
+        let state = self
+            .topics
+            .get_mut(topic)
+            .ok_or_else(|| gap("rows before their snapshot".into()))?;
+        match state.seq {
+            Some(snapped) if snapped == seq && state.parts_due => Ok(state),
+            snapped => Err(gap(format!("rows of seq {seq} on {snapped:?}"))),
         }
     }
 
@@ -102,6 +143,7 @@ impl Mirror {
             .get_mut(topic)
             .ok_or_else(|| gap("a change before any snapshot".into()))?;
         match state.seq {
+            _ if state.parts_due => Err(gap(format!("seq {seq} while parts are due"))),
             Some(last) if seq == last + 1 => {
                 state.seq = Some(seq);
                 Ok(state)
@@ -125,6 +167,7 @@ mod tests {
             seq: Some(4),
             ready: Some(false),
             data: Cow::Owned(json!({})),
+            more: None,
         })
         .unwrap();
         assert!(!m.ready("a"));
@@ -141,5 +184,54 @@ mod tests {
             data: Cow::Owned(json!({})),
         });
         assert!(gap.is_err());
+    }
+
+    #[test]
+    fn rows_extend_their_snapshot_and_only_theirs() {
+        let mut m = Mirror::new();
+        m.apply(&FromCore::Snap {
+            topic: "l".into(),
+            seq: Some(2),
+            ready: None,
+            data: Cow::Owned(json!([{"id": "a"}])),
+            more: Some(true),
+        })
+        .unwrap();
+        m.apply(&FromCore::Rows {
+            topic: "l".into(),
+            seq: 2,
+            data: Cow::Owned(vec![json!({"id": "b"})]),
+            more: None,
+        })
+        .unwrap();
+        assert_eq!(m.get("l"), Some(&json!([{"id": "a"}, {"id": "b"}])));
+        assert!(m.ready("l"));
+        let stale = m.apply(&FromCore::Rows {
+            topic: "l".into(),
+            seq: 1,
+            data: Cow::Owned(vec![json!({"id": "c"})]),
+            more: None,
+        });
+        assert!(stale.is_err());
+    }
+
+    #[test]
+    fn a_list_is_whole_only_at_its_last_part_and_takes_no_change_before() {
+        let mut m = Mirror::new();
+        let first = m.apply(&FromCore::Snap {
+            topic: "l".into(),
+            seq: Some(2),
+            ready: None,
+            data: Cow::Owned(json!([{"id": "a"}])),
+            more: Some(true),
+        });
+        assert_eq!(first, Ok(None));
+        assert!(!m.ready("l"));
+        let early = m.apply(&FromCore::List {
+            topic: "l".into(),
+            seq: 3,
+            ops: Cow::Owned(vec![]),
+        });
+        assert!(early.is_err());
     }
 }

@@ -6,7 +6,7 @@ use serde_json::json;
 use super::hub_handle::Hub;
 use super::inner::open_note;
 use super::module_status::ModuleStatus;
-use super::topic::snap_line;
+use super::topic::snapshot;
 use crate::mailbox::Mailbox;
 use crate::module::Module;
 
@@ -58,10 +58,10 @@ impl Hub {
             }
             entry.published = false;
             entry.seq += 1;
-            if let Some(snap) = snap_line(name, entry) {
+            if let Some(snap) = snapshot(name, entry) {
                 for id in &entry.subs {
                     if let Some(connection) = hub.clients.get(id) {
-                        connection.out.push_snap(name, Arc::clone(&snap));
+                        connection.out.push_snap(name, snap.clone());
                     }
                 }
             }

@@ -6,6 +6,7 @@ use thiserror::Error;
 
 use crate::msg::ListOp;
 use crate::patch;
+use crate::places::Places;
 
 #[must_use]
 pub fn id_of(row: &Value) -> Option<&str> {
@@ -33,7 +34,7 @@ pub fn diff(old: &[Value], new: &[Value]) -> Vec<ListOp> {
     if kept.is_empty() && !old.is_empty() && !new.is_empty() {
         return reset_to(new);
     }
-    ops.extend(moves_and_inserts(kept, new, &new_ids, &old_index));
+    ops.extend(moves_and_inserts(&kept, new, &new_ids, &old_index));
     ops.extend(updates(old, new, &new_ids, &old_index));
     if !new.is_empty() && ops.len() > new.len() {
         return reset_to(new);
@@ -72,13 +73,18 @@ fn removals(old_ids: &[&str], new_index: &HashMap<&str, usize>) -> Vec<ListOp> {
     ops
 }
 
-fn moves_and_inserts<'row>(
-    mut current: Vec<&'row str>,
+fn moves_and_inserts(
+    kept: &[&str],
     new: &[Value],
-    new_ids: &[&'row str],
+    new_ids: &[&str],
     old_index: &HashMap<&str, usize>,
 ) -> Vec<ListOp> {
-    let stable = rows_that_stay(&current, new_ids);
+    let stable = rows_that_stay(kept, new_ids);
+    let slots = Slots::new(kept, new_ids, &stable);
+    let mut places = Places::new(slots.len);
+    for &slot in slots.kept.values() {
+        places.fill(slot);
+    }
     let mut ops = Vec::new();
     let mut index = new_ids.len();
     while index > 0 {
@@ -87,11 +93,11 @@ fn moves_and_inserts<'row>(
         if stable.contains(id) {
             continue;
         }
-        if old_index.contains_key(id) {
-            let from = position(&current, id);
-            current.remove(from);
-            let to = anchor_position(&current, new_ids, index);
-            current.insert(to, id);
+        if let Some(&was) = slots.kept.get(id) {
+            let from = places.filled_before(was);
+            places.empty(was);
+            let to = places.filled_before(slots.placed[index]);
+            places.fill(slots.placed[index]);
             ops.push(ListOp::Move { from, to });
             continue;
         }
@@ -99,8 +105,10 @@ fn moves_and_inserts<'row>(
         while index > 0 && !old_index.contains_key(new_ids[index - 1]) {
             index -= 1;
         }
-        let at = anchor_position(&current, new_ids, last_inserted);
-        current.splice(at..at, new_ids[index..=last_inserted].iter().copied());
+        let at = places.filled_before(slots.placed[last_inserted]);
+        for &slot in &slots.placed[index..=last_inserted] {
+            places.fill(slot);
+        }
         ops.push(ListOp::Insert {
             at,
             rows: new[index..=last_inserted].to_vec(),
@@ -120,10 +128,44 @@ fn rows_that_stay<'row>(current: &[&'row str], new_ids: &[&str]) -> HashSet<&'ro
         .collect()
 }
 
-fn anchor_position(current: &[&str], new_ids: &[&str], placed: usize) -> usize {
-    match new_ids.get(placed + 1) {
-        Some(successor) => position(current, successor),
-        None => current.len(),
+struct Slots<'row> {
+    kept: HashMap<&'row str, usize>,
+    placed: Vec<usize>,
+    len: usize,
+}
+
+impl<'row> Slots<'row> {
+    fn new(kept: &[&'row str], new_ids: &[&'row str], stable: &HashSet<&str>) -> Slots<'row> {
+        let new_index = index_by_id(new_ids);
+        let kept_position = index_by_id(kept);
+        let mut keys: Vec<(usize, usize, Option<&'row str>)> = kept
+            .iter()
+            .enumerate()
+            .map(|(position, id)| (position, new_index[id], Some(*id)))
+            .collect();
+        let mut next_stable_position = kept.len();
+        for (index, id) in new_ids.iter().enumerate().rev() {
+            if stable.contains(id) {
+                next_stable_position = kept_position[id];
+            } else {
+                keys.push((next_stable_position, index, None));
+            }
+        }
+        keys.sort_unstable_by_key(|&(position, index, _)| (position, index));
+        let mut slots = Slots {
+            kept: HashMap::with_capacity(kept.len()),
+            placed: vec![0; new_ids.len()],
+            len: keys.len(),
+        };
+        for (slot, (_, index, kept_id)) in keys.into_iter().enumerate() {
+            match kept_id {
+                Some(id) => {
+                    slots.kept.insert(id, slot);
+                }
+                None => slots.placed[index] = slot,
+            }
+        }
+        slots
     }
 }
 
@@ -220,13 +262,6 @@ fn unique_ids(rows: &[Value]) -> Option<Vec<&str>> {
     let ids = ids?;
     let mut seen = HashSet::with_capacity(ids.len());
     ids.iter().all(|id| seen.insert(*id)).then_some(ids)
-}
-
-fn position(current: &[&str], id: &str) -> usize {
-    current
-        .iter()
-        .position(|row_id| *row_id == id)
-        .expect("the anchor is in the list")
 }
 
 fn longest_increasing_members(values: &[usize]) -> Vec<bool> {
@@ -383,6 +418,47 @@ mod tests {
             }
             check(&list, &new);
             list = new;
+        }
+    }
+
+    #[test]
+    fn long_shuffled_lists_reproduce_with_the_fewest_moves() {
+        let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut rnd = move |bound: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state % u64::try_from(bound.max(1)).unwrap()).unwrap()
+        };
+        for round in 0..300 {
+            let len = 50 + rnd(400);
+            let old: Vec<Value> = (0..len).map(|n| json!({"id": n.to_string()})).collect();
+            let mut new = old.clone();
+            for _ in 0..rnd(len / 4 + 1) {
+                let row = new.remove(rnd(new.len()));
+                new.insert(rnd(new.len() + 1), row);
+            }
+            for fresh in 0..rnd(len / 8 + 1) {
+                let at = rnd(new.len() + 1);
+                new.insert(at, json!({"id": format!("new{round}-{fresh}")}));
+            }
+            let ops = check(&old, &new);
+            if matches!(ops.as_slice(), [ListOp::Reset { .. }]) {
+                continue;
+            }
+            let old_places: Vec<usize> = new
+                .iter()
+                .filter_map(|row| old.iter().position(|kept| kept == row))
+                .collect();
+            let staying = longest_increasing_members(&old_places)
+                .into_iter()
+                .filter(|stays| *stays)
+                .count();
+            let moves = ops
+                .iter()
+                .filter(|op| matches!(op, ListOp::Move { .. }))
+                .count();
+            assert_eq!(moves, old_places.len() - staying, "ops {ops:?}");
         }
     }
 }

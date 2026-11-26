@@ -215,6 +215,7 @@ fn publish(ctx: &Ctx, short: &str, args: &Value) -> bool {
                 .unwrap_or_default();
             ctx.list(&topic("list"), rows);
         }
+        "rows" => ctx.list(&topic("list"), made_rows(args)),
         "stream" => ctx.val(
             &topic("stream"),
             args.get("value").cloned().unwrap_or(Value::Null),
@@ -227,6 +228,15 @@ fn publish(ctx: &Ctx, short: &str, args: &Value) -> bool {
         _ => return false,
     }
     true
+}
+
+fn made_rows(args: &Value) -> Vec<Value> {
+    let number = |key: &str| args.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let filler = "x".repeat(usize::try_from(number("size")).unwrap_or(0));
+    let first = number("from");
+    (first..first + number("n"))
+        .map(|i| json!({"id": format!("r{i}"), "blob": filler}))
+        .collect()
 }
 
 fn flood(ctx: &Ctx, args: &Value) {

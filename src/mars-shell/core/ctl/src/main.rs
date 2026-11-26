@@ -93,18 +93,18 @@ fn print_topics(client: &Client) {
 
 fn print_snapshot(client: &mut Client, topic: &str) {
     subscribe(client, &[topic]);
+    let mut mirror = Mirror::new();
     loop {
-        match client.recv() {
-            Ok(FromCore::Snap {
-                topic: snapped,
-                data,
-                ..
-            }) if snapped == topic => {
-                println!("{}", to_json(&data));
+        let msg = client
+            .recv()
+            .unwrap_or_else(|error| fail(&error.to_string()));
+        match mirror.apply(&msg) {
+            Ok(Some(whole)) if whole == topic => {
+                println!("{}", to_json(mirror.get(topic).unwrap_or(&Value::Null)));
                 return;
             }
             Ok(_) => {}
-            Err(error) => fail(&error.to_string()),
+            Err(gap) => fail(&gap.why),
         }
     }
 }

@@ -5,7 +5,14 @@ singleton and the `Topic` element. Nothing here knows a topic by name.
 
 ## Protocol facts the client follows
 
-- One JSON object per line; a line over 16 MiB closes the connection (2.1).
+- One JSON object per line; a line over 16 MiB closes the connection (2.1). One read turn
+  handles lines for at most 8 ms, then yields to the event loop and goes on next turn, so a
+  big list's parts don't freeze a frame.
+- A big list comes as a `snap` with the first rows, then `rows` parts with the same `seq`,
+  appended at the end (2.3). A `rows` for another `seq` asks for a `resync` (none while one is
+  pending), and so does a `set`/`list` while parts are due (`partsDue`). A first load shows the
+  rows as they come and turns `ready` at the last part; a topic already ready keeps its old
+  rows on screen and gathers the new ones in `heldRows`, then resets once.
 - `hello` / `welcome` with the protocol version (2.2). Another version: exit status 3, which
   the systemd unit doesn't restart on; `bye` with `why: proto` does the same, `replaced`
   (another ui took over) exits 0, any other `bye` is followed by a close and a reconnect.
