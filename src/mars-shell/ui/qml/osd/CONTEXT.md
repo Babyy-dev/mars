@@ -1,7 +1,5 @@
 # qml/osd
 
-`src/mars-legacy/mars_shell/panels/osd/` (pill.py) is the spec.
-
 - Core sends `osd.show` events (kinds: volume, brightness, mic, player, show, level, message). An
   "off" icon name is drawn as its "on" icon with a slash (`slashed`); the padlock is two icons
   drawn as one with a shackle that snaps.

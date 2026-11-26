@@ -1,6 +1,6 @@
 # qml/clipboard
 
-`src/mars-legacy/mars_shell/panels/clipboard.py` is the spec. Core's side: INTERFACE 3.21 and
+Core's side: INTERFACE 3.21 and
 `core/daemon/src/modules/clipboard/CONTEXT.md`.
 
 - Core reads the history while `clipboard` is in `ui.shown` and drops it when it leaves, as

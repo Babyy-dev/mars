@@ -1,12 +1,12 @@
 # vpn
 
-`vpn` (INTERFACE 3.15) is today's mars-vpn: what the VPN is doing and how the bar and the
-panel show it, the panel's and the CLI's verbs, and the background half that was
-mars-vpn-daemon (now run only with the legacy shell). The read side is ported from
+`vpn` (INTERFACE 3.15) is mars-vpn: what the VPN is doing and how the bar and the
+panel show it, the panel's and the CLI's verbs, and the background half that keeps the
+tunnel up. The read side is ported from
 `panels/vpn` (`tunnel.status()`, `places.profiles()` / `locations()` / `resolve()` /
 `key_title()` / `describe()` / `target()`, `bar.bar_json()`, and the panel's `refresh()` as
 the panel opens). `model.rs` is pure: `Files` is everything read at
-one moment, `now` the clock. Golden-tested by `goldens/make_vpn.py` → `goldens/vpn.jsonl`.
+one moment, `now` the clock. Golden-tested by `goldens/vpn.jsonl`.
 
 ## What it reads
 
@@ -100,7 +100,7 @@ act for vpn keeps it: a dev core logs that it doesn't.
   `MARS_CORE_VPN_EXIT_URLS` (comma-separated) says where.
 - Notifications use the key "mars-vpn" (the Python's synchronous hint), critical where the
   Python's were.
-- The bar's `$XDG_RUNTIME_DIR/mars-vpn/bar.json` isn't written: only the legacy bar read it.
+- The bar's `$XDG_RUNTIME_DIR/mars-vpn/bar.json` isn't written.
 
 ## The exit (where the internet sees you)
 

@@ -3,8 +3,7 @@
 The desktop's notification server, the history, the toasts and their timing, Do Not Disturb,
 and the words the center shows. The ui only draws: whatever must happen with no ui (a toast's
 time running out, a transient note closing, the app hearing what became of its notification)
-happens here. The spec is today's `notifications/` (`server.py`, `model.py`, `panel.py`,
-`toasts.py`, `card.py`); `goldens/make_notify.py` records `goldens/notify.jsonl` from it, and
+happens here. `goldens/notify.jsonl` was recorded from the old shell, and
 `tests.rs` checks `parse`, `sync_key`, `one_time_code` and `sanitize` against it.
 
 `center.rs` has no clock and no bus: time comes in as `now`, and what has to go out (D-Bus

@@ -1,7 +1,5 @@
 # qml/emoji
 
-`src/mars-legacy/mars_shell/panels/emoji/` is the spec.
-
 - Core searches and sections (`emoji.query` -> `emoji.results`), knows every emoji
   (`emoji.table`) and kaomoji, places the picker (`emoji.place`), types or copies the pick after
   the picker has gone (`emoji.type`, `emoji.copy`), counts uses and keeps tones. The ui draws the

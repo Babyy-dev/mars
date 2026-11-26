@@ -1,7 +1,6 @@
 # panels/media: Now Playing
 
-`src/mars-legacy/mars_shell/panels/media/` (panel.py, lyricsview.py, seek.py, widgets.py, wave.py,
-art.py) is the spec; the lock screen's Now Bar (lock*.py) is `qml/lock` and `design/NowBar*`, not this panel.
+The lock screen's Now Bar is `qml/lock` and `design/NowBar*`, not this panel.
 Core's side: `core/INTERFACE.md` 3.13 and `core/daemon/src/modules/media/CONTEXT.md`.
 
 `Media` is the popover (opening, keys, Detach); `MediaCard` is the card and what it shows, so
@@ -71,5 +70,4 @@ the Settings preview shows the same card. `following` gates the topics only an o
   moving copies is kept (`CoverBackdrop`): left out, the backdrop showed blotches with edges.
   The colours land close but not equal.
 - The wave eases its bands on `Feels.voice` (attack 0.025 s, release 0.22 s); the Python's own
-  rates (rise 18/s, fall 6/s) would be a `WAVE` envelope in feels.json, which also needs a line in
-  `shared/spring.py`, outside mars-shell.
+  rates (rise 18/s, fall 6/s) would be a `WAVE` envelope in feels.json.

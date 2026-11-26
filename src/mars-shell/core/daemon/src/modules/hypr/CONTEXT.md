@@ -117,5 +117,5 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   the persistent 1-5 unless another monitor has them, and its active one, in number order.
   `empty` (no windows) is drawn quiet, `active` carries the pill. Labels: workspace 1 is home,
   2-10 count from 1, any other is a dot. The topic is None when Hyprland has no such monitor
-  (the bar isn't there; Python leaves it as it was). Goldens: `core/goldens/make_bar.py`.
+  (the bar isn't there; the topic is left as it was). Goldens: `core/goldens/bar.jsonl`.
 - Until the first queries answer, the topics stay not ready.

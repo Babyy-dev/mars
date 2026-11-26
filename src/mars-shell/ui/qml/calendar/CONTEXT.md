@@ -1,6 +1,6 @@
 # qml/calendar
 
-`src/mars-legacy/mars_shell/panels/calendar/panel.py` is the spec. Core reads the calendars and
+Core reads the calendars and
 makes every line that depends on the clock (`calendar`, `calendar.list`,
 `calendar.events/FROM/TO` for the 42 days on screen, refreshed each second while it shows).
 

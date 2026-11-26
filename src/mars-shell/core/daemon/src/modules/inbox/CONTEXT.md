@@ -23,9 +23,9 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
 - Every call goes with NoAutoStart: asking never starts a daemon.
 - Each method is typed in `bridge::call_json` from mars-inbox's bus.rs, so the passthrough
   (`inbox.call_method`) can only make calls of those shapes. A failed call answers with the
-  remote error's message without its name, as client.py says it.
-- The Demo stand-in (`org.mars.Inbox.Demo`, mars-legacy's dev/fake_inbox.py) is left out in the
-  live profile only. The Slack stand-in (dev/fake_slack.py) takes a real account's name
+  remote error's message without its name, as the client does.
+- The Demo stand-in (`org.mars.Inbox.Demo`, `daemon/tests/standins/fake_inbox.py`) is left out in
+  the live profile only. The Slack stand-in (`fake_slack.py`, same folder) takes a real account's name
   (`org.mars.Inbox.Slack`), so it refuses the user's session bus and runs only under
   `dbus-run-session` or a test's private bus.
 - Browse is a read too (it lists channels you could join; nothing changes). Join,
@@ -320,41 +320,29 @@ once a person. A post lasts 24 h. A post's status below 3 (read) is unseen. peop
 first (one per service), then whoever has something unseen, the latest first, then the rest;
 whoever is muted last. Posts tie-break by id, then by the order they came (Python's dict).
 
-## Goldens and side-by-side probes
+## Goldens
 
-All run from `core/` with `python3 -I`. The goldens run the real Python on made-up data (GTK
-classes on a broadway display of the script's own, `goldens/broadway.py`) and write
-`goldens/<name>.jsonl`:
+Recorded from the old shell on made-up data into `core/goldens/<name>.jsonl`:
 
-- `make_inbox.py`: Services, Service and `Feed.view()` over made-up properties.
-- `make_inbox_chats.py`: ChatList (peek: 7 rows newest first; window: pinned first; sectioned),
+- `inbox.jsonl`: Services, Service and `Feed.view()` over made-up properties.
+- `inbox_chats.jsonl`: ChatList (peek: 7 rows newest first; window: pinned first; sectioned),
   `InboxWindow.on_chats`, the peek's fill/why_empty/show_summary, `Switcher.choices`. Services
   are kept by name there, as core has them.
-- `make_inbox_look.py`: the text and time rules at a fixed "now" in several zones; look.markup
-  (with mentions; the StyledText of `goldens/styled_text.py`), one_time_code, big, emoji_style,
-  find.excerpt, msginfo.moment, details.length_name and bubble.py/cards.py/poll.py's small
-  helpers (length via age::clock, counted, asks, site, kind_of with Gio's descriptions).
-- `make_inbox_status.py`: StatusBook and the strip's words, TZ Asia/Kolkata.
-- `make_inbox_thread.py`: a real Thread driven by a stand-in service that answers at once
+- `inbox_look.jsonl`: the text and time rules at a fixed "now" in several zones; look.markup
+  (with mentions, as the StyledText core sends: three spans as `<code>`,
+  `<font color="#73808080">` and `<b>`, a line break as `<br>`, every space but a lone ASCII
+  one after a word as a character reference), one_time_code, big, emoji_style,
+  find.excerpt, msginfo.moment, details.length_name and the bubble, card and poll helpers
+  (length via age::clock, counted, asks, site, kind_of with Gio's descriptions).
+- `inbox_status.jsonl`: StatusBook and the strip's words, TZ Asia/Kolkata.
+- `inbox_thread.jsonl`: a Thread driven by a stand-in service that answers at once
   (ListMessages: ts <= before, the newest `limit`, oldest first), TZ Europe/Berlin, "now"
   2026-11-15 12:30. The stand-in answers ListMessages inside the call, so what a page asks
-  for comes before what was asked after it. After the 200 scenarios, 1,500 `bubble` cases: real
-  bubble.py Bubbles (Photo, Moving and Map stood in for: no files, no network) of made-up messages
+  for comes before what was asked after it. After the 200 scenarios, 1,500 `bubble` cases:
+  Bubbles (Photo, Moving and Map stood in for: no files, no network) of made-up messages
   of every kind, with what their labels and classes say (the words' markup, stamp and ticks, big,
   the code's button, who and hue, reaction pills, a voice note's length, a video's badge, a poll's
   asks and total, a card's title, description and site).
-
-Probes (read-only):
-
-- `sidebyside/compare_inbox.py [SECONDS] [EVERY]`: `inbox.services` and `inbox.bar` of a
-  test-profile core (`--modules inbox --observe`) against client.Services + Feed.view() on
-  this session bus. Prints no account data.
-- `sidebyside/compare_inbox_read.py [ROUNDS] | --self-test | --real [SAMPLES]`: chat lists,
-  conversations and recent chats of a core and of the real Python classes on one private Demo
-  daemon, driven through a message, typing, an edit, a deletion and a call. `--real` reads your
-  accounts on the session bus (core in observe mode, the Python limited to READ less Media),
-  prints only areas, indexes and field names, compares the peek's first four chats, and counts
-  a difference only when two samples running show it.
 
 ## Availability (watching.rs, chat_marks.rs, availability.rs)
 

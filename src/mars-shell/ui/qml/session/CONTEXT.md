@@ -1,6 +1,6 @@
 # qml/session
 
-`src/mars-legacy/mars_shell/panels/session.py` is the spec. Core's side: INTERFACE 3.16.
+Core's side: INTERFACE 3.16.
 
 - Lock comes first so an Enter right after CTRL+ALT+DELETE is the harmless choice.
 - A pick sends its command `Tokens.layerFadeMs` after the sheet closes: Hyprland fades the

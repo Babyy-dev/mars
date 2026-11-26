@@ -8,9 +8,9 @@ osd/actions.py's dicts as it is (`control` keeps the Python's "volume" / "bright
 
 ## What is built
 
-- The actions' logic (`actions.rs`), golden-tested against actions.py over the Python's
-  stand-ins for the mixer, the backlight and playerctl (`goldens/make_osd.py`,
-  `goldens/osd.jsonl`): the same calls in the same order, and the same pop-ups.
+- The actions' logic (`actions.rs`), golden-tested against
+  `goldens/osd.jsonl`, recorded from the old shell over stand-ins for the mixer, the backlight
+  and playerctl: the same calls in the same order, and the same pop-ups.
 - The front door's `send osd ...` (mars-osd and the key bindings) and the commands `osd.volume
   {step}`, `osd.mic`, `osd.brightness {step}`, `osd.player {cmd}`, `osd.show {icon, text}`,
   `osd.level {icon, n, max}`, all done one at a time in arrival order (today's worker thread).

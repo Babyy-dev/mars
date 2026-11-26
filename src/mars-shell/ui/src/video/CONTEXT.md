@@ -3,8 +3,7 @@
 mars-inbox (src/mars-inbox/src/whatsapp/video.rs) writes each picture of a call as Annex-B H.264
 into a FIFO of its own under `$XDG_RUNTIME_DIR/mars-inbox/<account>/` (`video_in`, `video_out`,
 a group's `pictures`). `VideoFeed` shows one of them; `VideoStream` decodes it; `VideoNode` holds the
-frames the scene graph draws. The Python did the same with GStreamer
-(mars-legacy panels/inbox/callvideo.py).
+frames the scene graph draws.
 
 ## The pipe
 

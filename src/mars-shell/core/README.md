@@ -10,25 +10,11 @@ daemon/    mars-core: the hub, the supervisor, the front door, the modules
 ctl/       mars-core-ctl: sub | snap | call | topics
 bench/     M1, M2, M6 (bench/run.sh), the Qt decoder for M1, the launcher's hot path,
            idle.py (wake-ups and PSS with every module)
-goldens/   make_*.py (today's Python) -> *.jsonl (read by the Rust tests; regenerate after a
-           change to the Python); make_symbols.py and make_unicode.py write Python's Unicode
-           data the launcher and media use; snap_sysroot.py records this machine's power sysfs
-           files as daemon/tests/fixtures/sysroot; record_media_http.py recorded the media
-           lookups' answers once (daemon/tests/fixtures/http; media_http.py replays them);
-           make_calendar.py also writes the made-up calendars in goldens/calendar/, and with
-           --real the user's calendars, anonymized, OUTSIDE the repo (~/.cache/mars/core-goldens/);
-           make_spawn.py runs today's launch() with recorders in place of Popen (nothing starts);
-           make_emoji_place.py the picker's placement() over made-up Hyprland answers;
-           make_inbox_chats.py and make_inbox_thread.py drive the real GTK ChatList and Thread on a
-           broadway display of their own (broadway.py), never the session's compositor
-sidebyside/  power_probe.py, media_probe.py, net_probe.py, audio_probe.py (today's Python,
-           read-only, as JSON) and compare_power.py, compare_media.py, compare_net.py,
-           compare_audio.py (--private: a PipeWire of its own, driven through changes),
-           compare_clipboard.py, compare_calendar.py, compare_vpn.py, compare_inbox.py (a core
-           against them, 7.3); compare_inbox_read.py (the inbox's lists and conversations against
-           the real Python classes, on the Demo daemon on a private bus; --real: your accounts,
-           read only, nothing printed but counts);
-           fake_mpris.py, a player for compare_media.py --fake on a private bus
+goldens/   *.jsonl recorded from the old Python shell, kept as fixed expected outputs (read by the
+           Rust tests); make_unicode.py writes the Unicode data media uses; snap_sysroot.py
+           records this machine's power sysfs files as daemon/tests/fixtures/sysroot;
+           calendar/*.ics are made-up calendars; daemon/tests/fixtures/http holds the media
+           lookups' recorded answers
 ```
 
 Modules: `core` (core.ping, ui.shown, ui.pref.set, prompts), `theme`, `hypr` (read-only; with
@@ -97,24 +83,10 @@ test) and touch nothing of the session; the notify tests run their own `dbus-dae
 minimal config; `tests/spawn.rs`'s cores have a PATH of fake programs only, so no real app is
 ever started. A test core that starts apps (spawn, handlers, launcher, calendar, gamemode) gets a
 private session bus with `tests/common/user_manager.rs`'s fake systemd manager: on the real bus it
-would make real scopes, and with `/usr/bin` on its PATH start real programs on the desktop. Regenerate the goldens after a change to the Python:
-`python3 -I goldens/make_claude.py` (and the other `make_*.py`).
-Side by side for the read-only modules of round seven (each starts its own test-profile core,
-so a dev core someone else runs is never touched; nothing is printed of the user's contents):
-`python3 -I sidebyside/compare_audio.py [SECONDS] [EVERY]` (this machine's PipeWire) and
-`--private` (a PipeWire of its own: channel volumes, mutes, defaults, streams),
-`python3 -I sidebyside/compare_clipboard.py`, `python3 -I sidebyside/compare_calendar.py`,
-`python3 -I sidebyside/compare_vpn.py [SECONDS] [EVERY]` (also against the live daemon's bar file),
-`python3 -I sidebyside/compare_inbox.py [SECONDS] [EVERY]` (the session bus, read-only),
-`python3 -I sidebyside/compare_launcher.py [ROUNDS]` (the launcher's Things against settings.py on
-this machine, read only; prints counts and field names only),
-`python3 -I sidebyside/compare_inbox_read.py [ROUNDS]` (the Demo on a private bus; `--self-test`;
-`--real [SAMPLES]`: your accounts, read only).
-Measurements: `bench/run.sh` (M1, M2, M6); the launcher's hot path: `python3 -I bench/launcher.py
-SEQ.json` (writes the keystroke sequences, times the Python), then `launcher SOCKET SEQ.json`
+would make real scopes, and with `/usr/bin` on its PATH start real programs on the desktop.
+Measurements: `bench/run.sh` (M1, M2, M6); the launcher's hot path: `launcher SOCKET SEQ.json`
 (from the target dir) against a dev core. Idle cost: `python3 -I bench/idle.py` (starts and stops
-its own dev core). Power side by side with the live Python: `python3 -I sidebyside/compare_power.py
-120 5` (starts and stops its own dev core; read-only).
+its own dev core).
 
 ## Run a dev core beside the live shell
 

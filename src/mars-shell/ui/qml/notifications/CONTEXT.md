@@ -1,7 +1,5 @@
 # qml/notifications
 
-`src/mars-legacy/mars_shell/panels/notifications/` (panel.py, toasts.py, card.py) is the spec.
-
 - Core keeps the history, which notes are toasts and for how long (`notify.toasts`: at most 3,
   their timers, held while the pointer is over a card, none while the center shows, Do Not
   Disturb). The ui draws and sends `notify.invoke|dismiss|clear|clear_group|copy_code|dnd|hold`.

@@ -76,7 +76,7 @@ counts from the next dictation; core never messages it. All in `$XDG_DATA_HOME/m
 
 ## Goldens
 
-`goldens/make_dictate.py` writes `goldens/dictate.jsonl` from DictatePanel on a stand-in: a hide
+`goldens/dictate.jsonl` was recorded from the old shell's DictatePanel on a stand-in: a hide
 runs on_hide at once (see "Shown" above), time.monotonic() is frozen and moved by the events.
 The Rust test drives a Pill with the module's timers the same way, and the Undo through store.rs
 on a temp words.tsv.

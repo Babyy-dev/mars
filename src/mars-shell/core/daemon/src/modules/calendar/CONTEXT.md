@@ -1,8 +1,6 @@
 # calendar: the read side
 
-Facts the code can't show. The spec is today's `panels/calendar/` (events.py, panel.py);
-INTERFACE.md 3.20. Goldens: `core/goldens/make_calendar.py`; side by side:
-`core/sidebyside/compare_calendar.py`.
+Facts the code can't show. INTERFACE.md 3.20. Goldens: `core/goldens/calendar.jsonl`.
 
 ## Files and secrets
 
@@ -63,10 +61,8 @@ As events.py's add() and remove() and the panel's join(); `denied` on an observi
 ## The expansion is a port (INTERFACE question 9)
 
 events.py used icalendar 7, x_wr_timezone 2.0 and recurring_ical_events 3.9; Rust has no
-equivalent that agrees with them, so the expansion is ported and proven by goldens from the
-Python over made-up calendars that use every feature, and over the user's real ones
-(anonymized, outside the repo: `make_calendar.py --real` -> `~/.cache/mars/core-goldens/`;
-the real-calendar test runs only where they exist).
+equivalent that agrees with them, so the expansion is ported and proven by goldens
+recorded from the old shell over made-up calendars that use every feature.
 
 - The window: from the first of the month two months back (31 days a month, then the first of
   that month) to 400 days after today.
@@ -155,7 +151,7 @@ rounding up as Python's `int(secs + 0.999)`), show_hero, and the agenda's day ti
 
 ## Goldens
 
-`make_calendar.py` runs events.py's gather() for real on the made-up calendars in
+`goldens/calendar.jsonl` was recorded from the old shell's gather() on the made-up calendars in
 `goldens/calendar/` for several "today"s and two local zones, with `date.today()` shimmed.
 Its `edges` calendar sits on the windows of those todays (from 2026-08-01, 2026-07-01,
 2026-12-01; to 2027-12-20, 2027-12-05, 2028-04-04). The `negcount` calendars exist because

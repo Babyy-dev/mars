@@ -1,8 +1,7 @@
 # emoji
 
-Facts the code can't show. The spec is today's `emoji/` (data.py, grid.py's sections() and
-frequent(), kitchen.py, place.py) and the Inbox composer's compose.py (emoji_matching); goldens
-in `core/goldens/make_emoji.py` and `make_emoji_place.py`, run over the repo's real data files.
+Facts the code can't show. Goldens in `core/goldens/emoji.jsonl` and `emoji_place.jsonl`,
+recorded over the repo's real data files.
 
 ## Files
 

@@ -1,8 +1,8 @@
 # gesture: three- and four-finger swipes
 
-A port of today's `panels/bar/swipe.py`, for the bar's workspace pill: it moves with the
+The bar's workspace pill logic: it moves with the
 fingers while Hyprland slides the workspaces (Hyprland only says which workspace won once the
-fingers lift). Goldens: `core/goldens/make_swipe.py` (`goldens/swipe.jsonl`, 1,008 swipes,
+fingers lift). Goldens: `core/goldens/swipe.jsonl` ( 1,008 swipes,
 10,024 moves, bit-equal). It never switches the workspace: Hyprland's own gesture
 (`hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })` in
 hypr/input.lua) does, and no mars process ever did.

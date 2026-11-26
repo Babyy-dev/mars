@@ -1,8 +1,6 @@
 # launcher
 
-Facts the code can't show. The spec is today's `panels/launcher/` (panel.py, results.py,
-settings.py, things.py, calc.py, when.py, timers.py, extras.py, lookup.py, apps.py,
-projects.py, shortcuts.py); goldens in `core/goldens/make_launcher.py`
+Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
 (`goldens.rs` rebuilds its frozen world from the file's first lines).
 
 ## The typing path
@@ -70,7 +68,7 @@ moment after the launcher opens, which a frozen build would miss.
 ## What Enter does
 
 Each Thing carries an `Act`: core commands of the module that owns the change, translated from
-the Python's `run` by the table in make_launcher.py (iwd Powered -> `wifi.power`, BlueZ ->
+the old shell's `run` by this table (iwd Powered -> `wifi.power`, BlueZ ->
 `bluetooth.*`, WirePlumber -> `audio.set`/`audio.default`, osd set_level -> `display.brightness`,
 mars-toggle-nightlight -> `display.nightlight {on: not now}`, mars-vpn -> `vpn.up/down`,
 set_profile -> `power.mode`, hotspot systemctl -> `hotspot.power`, set_dnd -> `notify.dnd`,
@@ -100,7 +98,7 @@ Going to a window (a window's row, a running app's or open project's Enter) is
 `hypr.focus_window {address}`; a running app's Enter counts a use, a window's or project's
 doesn't (apps.py's go_to vs focus).
 
-## The other rows' Enter (goldens: `core/goldens/make_launcher_act.py`)
+## The other rows' Enter (goldens: `core/goldens/launcher_act.jsonl`)
 
 - Copy rows (the calculator's plain digits, a colour's hex or Shift+Enter rgb(), a symbol) are
   `clipboard.copy {text}`, which is spawn.py's copy(): `wl-copy -- TEXT`.
@@ -234,7 +232,7 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   times. Translations come from Google's free `gtx` client; when it says 429 the same service is
   asked through the `dict-chrome-ex` client, which is rate-limited apart. Answers are kept for
   the last 64 queries; a failure (a note row) is not kept, so it is asked again.
-- Symbols come from Python's unicodedata (`goldens/make_symbols.py` writes `symbols.tsv`). Each
+- Symbols come from Python's unicodedata (`symbols.tsv`). Each
   name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
   first.
 - The colour row's HSL comes from `colorsys.rgb_to_hls` (Python 3.12+).

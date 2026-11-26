@@ -1,8 +1,7 @@
 # panels/inbox: the peek, the Inbox window, the call card (not chat/)
 
-The Python under `src/mars-legacy/mars_shell/panels/inbox/` (minus `chat/`) is the spec: panel.py
-(`InboxPeek`, panel `inbox`), window.py (`InboxWindow`, panel `messages`), call.py (`CallCard`,
-layer `inbox-call`), chats.py, switcher.py, accounts_page.py, footer.py, apps/.
+`InboxPeek` is panel `inbox`, `InboxWindow` is panel `messages`, `CallCard` is layer
+`inbox-call`.
 
 The window and the peek sit at the top; `list/` is the chat list and its menus, `accounts/` the
 sign-in asks and the accounts page, `call/` the call card, `status/` stories.

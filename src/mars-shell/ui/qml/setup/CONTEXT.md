@@ -1,6 +1,6 @@
 # qml/setup
 
-`src/mars-legacy/mars_shell/panels/setup.py` is the spec. Core's side: `core/daemon/src/modules/setup.rs`.
+Core's side: `core/daemon/src/modules/setup.rs`.
 
 - setup.sh talks to core's front door, never to the ui. The sheet is up exactly while the `setup`
   topic's `sheet` is true, so `Main.qml` opens and closes it on that flag's changes (a ui that

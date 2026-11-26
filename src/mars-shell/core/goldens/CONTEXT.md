@@ -1,16 +1,15 @@
 # Goldens
 
-Each `make_NAME.py` runs today's Python (`../mars-legacy`) and writes `NAME.jsonl` beside it:
-`python3 -I goldens/make_NAME.py` from `core/`. A golden is regenerated only when the Python
-changed, never to make a test pass.
+Each `NAME.jsonl` holds expected outputs recorded from the old Python shell. They are fixed
+data: the Rust tests read them, and nobody edits one to make a test pass.
 
-## make_media_panel.py
+## media_panel.jsonl
 
 `media_panel.jsonl`: art.py's `accent_of` on images made by formula (never a cover), carried as
 hex with the palette PIL's quantize gave; wave.py's band levels from made-up cava lines;
 `Players.hidden()` on a stand-in Players with made-up endpoints, streams and a process tree.
 
-## make_emoji.py, make_emoji_place.py
+## emoji.jsonl, emoji_place.jsonl
 
 - `emoji.jsonl`: over the repo's real `emoji.tsv` and `kaomoji.tsv` (the Rust test reads the
   same files from the repo), data.py's words(), score(), frecency() and load_state(); grid.py's
@@ -18,7 +17,7 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   Kitchen's with a small made-up mash-up table carried in the case (some partners not in the
   data, as in the real list); and compose.py's emoji_matching(). The clock is frozen. A state
   is recorded once as an `a state` case; the cases after it name it by `n`. The state includes
-  a glyph that isn't in the data on purpose. A `state` case Python fails on is marked `raised`.
+  a glyph that isn't in the data on purpose. A `state` case the Python failed on is marked `raised`.
 - `emoji_place.jsonl`: `place` cases run place.py's placement() with made-up Hyprland answers
   through a stand-in hypr() (monitors at offsets, scales and turned; caret known, active
   without a place, none, or the plugin missing, which Hyprland answers with text that isn't
@@ -27,7 +26,7 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   kitchen_has() for every emoji with no list and a made-up one; `sticker` cases its
   sticker_file() names and URLs.
 
-## make_clipboard.py, make_clipboard_svg.py
+## clipboard.jsonl, clipboard_svg.jsonl
 
 - `clipboard.jsonl`: made-up `cliphist list` lines (never the user's history) through
   clipboard.py's classify(), Item, cache_path(), make_row's text and matches(). Copied files
@@ -38,28 +37,18 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   viewBox alone, wide, tall, tiny, broken); each case is the SVG's text and the thumbnail's
   size, or null where GdkPixbuf can't read it.
 
-## Shared helpers and data scripts
+## Data scripts
 
-- `styled_text.py`: Python's Pango markup from look.markup turned into the StyledText core
-  sends (inbox/CONTEXT.md): its three spans as `<code>`, `<font color="#73808080">` and `<b>`,
-  a line break as `<br>`, every space but a lone ASCII one after a word as a character
-  reference. The inbox goldens record both the Pango and this.
-- `broadway.py`: a GTK display of the goldens' own for goldens that need real widgets (the
-  inbox's chat list and thread): gtk4-broadwayd in a temp dir, never the session's compositor.
-  Import it before Gtk; the daemon is stopped by its pid when the script ends.
-- `make_symbols.py` writes `daemon/src/modules/launcher/symbols.tsv`: the launcher's symbol
-  table from Python's unicodedata (extras.py `SYMBOL_RANGES`), one `CHAR<TAB>name` line each,
-  the name lowercased with dashes as spaces, as `extras.symbol_table()` keeps it.
 - `make_unicode.py` writes `daemon/src/modules/media/unicode.tsv`: the Unicode rules media's
-  text logic relies on, from this Python's unicodedata so the version matches what today's code
-  sees: `A start end` runs where `str.isalnum()` is true (hex), `F cp seq` `str.casefold()`
+  text logic relies on, from Python's unicodedata:
+  `A start end` runs where `str.isalnum()` is true (hex), `F cp seq` `str.casefold()`
   where it isn't the character itself, `D cp seq` NFKD where it changes the character (Hangul
   syllables left out: they decompose by formula).
 - `snap_sysroot.py DIR` records this machine's power sysfs files as a fake root for the power
-  tests (INTERFACE 7.2, `MARS_SYSROOT`). Read-only: only the small text files
-  `panels/power/system.py` and the bar's battery source read; the battery's serial is blanked.
+  tests (INTERFACE 7.2, `MARS_SYSROOT`). Read-only: only the small text files the power panel
+  and the bar's battery source read; the battery's serial is blanked.
 
-## make_spawn.py, make_record.py, make_setup.py
+## spawn.jsonl, record.jsonl, setup.jsonl
 
 - `spawn.jsonl`: `shared/spawn.py`'s `launch()` with `subprocess.Popen` and `shutil.which`
   replaced by recorders (nothing is started), for each of today's call sites, next to the
@@ -81,7 +70,7 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   the sheet only while it's up), waits (its 1 s clock timer fires while shown) and `fire` (the
   first one-shot timer due hides the sheet, and a hide drops the rest).
 
-## make_launcher.py
+## launcher.jsonl
 
 - `launcher.jsonl`: a frozen world is set up in a temp dir before anything is imported (the
   modules read their paths at import, hence the `importlib` imports after it): made-up desktop
@@ -107,7 +96,7 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   Powered as done, so what waits for it goes on, and fails Connect, to record what the Python
   says about a failure.
 
-## make_launcher_act.py
+## launcher_act.jsonl
 
 `launcher_act.jsonl`: what Enter does on the rows that aren't Things, with spawn.py's launch()
 and copy(), hypr.eval and timers.start replaced by recorders that write down the core command
@@ -119,30 +108,26 @@ Python's ExecStart, which core changes, so the test leaves it out), ring()'s not
 (kind, title, body: on time, late, a timer or not) and add()'s entry. SHELL is fixed in the
 first line; the test swaps it for the one it runs with. TZ=Europe/Berlin, the clock frozen.
 
-## make_calendar.py
+## calendar.jsonl
 
-`python3 -I goldens/make_calendar.py` writes `calendar.jsonl` and `calendar/*.ics`;
-`--real` writes the user's real calendars, anonymized, outside the repo
-(`~/.cache/mars/core-goldens/`).
+`calendar.jsonl` and `calendar/*.ics`.
 
 panels/calendar/events.py's gather() runs for real (icalendar, x_wr_timezone,
 recurring_ical_events) on made-up calendars that use every feature the expansion has (repeats
 of each kind, EXDATE, RDATE and periods, moved, cancelled and THISANDFUTURE instances,
 SEQUENCE, time zones and their DST gaps and folds, floating times, X-WR-TIMEZONE, declined
 invitations, meeting links, escapes, folded lines), for several "today"s and two local zones.
-`--real` does the same over copies of `~/.cache/mars/calendars/*.ics` whose texts are replaced
-by hashes and whose addresses and links by made-up ones (times, rules and zones kept): the
-user's schedule never enters the repo. Also: configured() over config texts, Calendar.where,
+The user's schedule never enters the repo. Also: configured() over config texts, Calendar.where,
 cached()'s file name.
 
-## make_claude.py
+## claude.jsonl
 
-Feeds a corpus (hand-picked edge cases, then seeded random inputs) to the functions of
-`mars_shell/panels/claude` that the Rust port mirrors, one line per case
+A corpus (hand-picked edge cases, then seeded random inputs) of the Claude panel's functions,
+one line per case
 `{"fn": NAME, "in": INPUT, "out": OUTPUT}`; `daemon/src/modules/claude/goldens.rs` must give
-the same outputs. It imports only GTK-free files.
+the same outputs.
 
-## make_bar.py, make_net.py, make_swipe.py
+## bar.jsonl, net.jsonl, swipe.jsonl
 
 - `bar.jsonl` hand-picked cases: today's laptop, a second monitor taking the persistent
   workspaces, a special workspace, one without an id, an active one above 10, none at all.

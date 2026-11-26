@@ -1,11 +1,8 @@
 # power
 
 `power` (INTERFACE 3.14): the battery, the power mode and the charge limit as the bar and the
-battery panel show them, read the way `panels/power/system.py` and the bar's battery source
-(`bar/sources.py` `Battery.read_now`) read them; the texts are theirs (`power/panel.py`
-`show_data`, `refresh_details`, `cpu_line`, `show_limit`). It also does the old
-mars-power-daemon's whole job (watch.rs, daemon.rs, boost.rs, below), which now runs only with
-the legacy shell.
+battery panel show them, read from sysfs as described below. It also does
+the background power work (watch.rs, daemon.rs, boost.rs, below).
 
 Sysfs is read under `MARS_SYSROOT` ("/" when unset; tests point it at the recorded tree in
 `tests/fixtures/sysroot`, INTERFACE 7.2). The power daemon's files are read from
@@ -123,8 +120,7 @@ switches, and core writes them as the user, as the Python did.
 
 A port of `panels/power/daemon.py` as a state machine over a `World` (what it reads and does),
 so the decisions are the Python's and the effects someone else's. The goldens run it over a
-fake tree that applies them (`goldens/make_power_daemon.py` drives the Python Daemon the same
-way, `goldens/power_daemon.jsonl`). daemon.rs is the real `World` and runs each turn on the
+fake tree that applies them (`goldens/power_daemon.jsonl`, recorded from the old shell). daemon.rs is the real `World` and runs each turn on the
 blocking pool, in the module's own loop: a power_supply uevent, the profile's POLLPRI and the
 daemon's own due time each turn it, as the Python's poll loop did. Its effects act in a core
 that may act for power, and are only logged in one that observes (no writes, no

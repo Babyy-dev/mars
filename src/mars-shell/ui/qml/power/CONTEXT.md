@@ -1,7 +1,5 @@
 # qml/power
 
-`src/mars-legacy/mars_shell/panels/power/panel.py` is the spec (draw_chart, draw_bar).
-
 - The card is 380 wide: the Python asks 360, but its wrapped rows make GTK ask for more, and 380
   was measured from today's pixels.
 - The slider's change is sent after 300 ms of rest so the embedded controller isn't hammered.

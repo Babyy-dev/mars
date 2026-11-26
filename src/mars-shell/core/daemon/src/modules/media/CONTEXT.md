@@ -1,9 +1,6 @@
 # media: players, the track shown, lyrics
 
-Facts the code can't show. The spec is today's `panels/media/` (players.py, lyrics.py,
-sponsorblock.py, common.py, autosync.py's `saved`, panel.py, lyricsview.py, lock.py) and the
-bar's `bar.py` / `bar/panel.py`. Goldens: `core/goldens/make_media.py` (`media.jsonl`) and
-`make_media_bar.py` (`media_bar.jsonl`); side by side: `core/sidebyside/compare_media.py`.
+Facts the code can't show. Goldens: `core/goldens/media.jsonl` and `media_bar.jsonl`.
 
 ## Scope
 
@@ -152,7 +149,7 @@ Methods are called only by the acting verbs.
   bus name's first part capitalized (players.py `identity`).
 
 What Playerctl adds that the Python relies on, reproduced in players.rs (found by running
-Playerctl over fake players on a private bus, `make_media.py`):
+Playerctl over fake players on a private bus):
 
 - names are listed sorted (byte order) and each managed player is prepended, so the players
   run in reverse order of their names, and one that appears later comes first;
@@ -211,7 +208,7 @@ taken as the video's own and fell behind by the skit's length after it.
 
 The module's way to lyrics and SponsorBlock (INTERFACE 7.2): `MARS_CORE_HTTP_REPLAY=DIR` replays
 recorded answers, one file per URL (`<sha1 of the URL>.json`: `{url, status, body}`), recorded once
-by `goldens/record_media_http.py` from today's Python; a URL not recorded is offline. Without it
+from the old shell (`daemon/tests/fixtures/http`); a URL not recorded is offline. Without it
 the live `Curl` client runs `curl` (8 s connect, 30 s total, 8 MB, agent `mars-media/1.0`) on the
 blocking task; any status but 200 is `Status`, a failed run is `Offline`. Covers, map tiles, place
 search, stickers, VPN look-ups and calendar downloads go through the same `util::http::Request`.

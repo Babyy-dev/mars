@@ -1,9 +1,8 @@
 # claude: the Claude Code sessions, and going to them
 
-The spec is today's `panels/claude/` (sessions.py, text.py, steps.py, panel.py, bar.py,
-popup.py, awake.py); goldens in `core/goldens/make_claude.py` (`goldens/claude.jsonl`).
+Goldens in `core/goldens/claude.jsonl`.
 
-## How it follows them (no polling, as sessions.py)
+## How it follows them (no polling)
 
 - inotify on `~/.claude/sessions/` (or `$CLAUDE_CONFIG_DIR/sessions`); a burst is read once,
   40 ms after it starts. The folder is made when missing (Claude Code never run yet), only by a
@@ -103,8 +102,7 @@ dir), the same names the Python used, because scripts read them:
 - `lid-awake`: the lid toggle (`claude.lid_awake {on}`, shown as `claude.summary.lid_awake`).
   mars-clamshell reads it and removes it when the lid opens.
 
-mars-idle-sleep trusts `claude-busy` only while `mars-core.pid` (or the legacy host's
-`mars-shell.pid`) names a live process.
+mars-idle-sleep trusts `claude-busy` only while `mars-core.pid` names a live process.
 
 ## The pop-up (`popup.rs`; spec `popup.py`)
 

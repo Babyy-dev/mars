@@ -1,8 +1,6 @@
 # qml/design: what the code can't show
 
-The Python under `src/mars-legacy/mars_shell/shared/` (tokens.py, theme.py, rows.py, motion.py,
-menu.py, marquee.py, elastic.py, swipe.py, detach.py, frost.py, lightbox.py, window.py) is the
-spec. Numbers here were measured against today's GTK pixels unless the note says otherwise.
+Numbers here were measured against the old shell's GTK pixels unless the note says otherwise.
 Other notes: MOTION.md (PanelSlot memory, elastic, gestures, wheels, Pager, Zoomable), PARTS.md
 (Now Playing, conversation, pick lists, lens, overview, call stage, lock screen, Settings parts).
 

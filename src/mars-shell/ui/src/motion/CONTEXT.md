@@ -1,19 +1,19 @@
 # src/motion
 
-Springs, envelopes and the per-window frame clock: today's `shared/spring.py` and
-`motion.Ticker`, in C++. `tests/springcheck` holds the maths to the Python's, curve by curve.
+Springs, envelopes and the per-window frame clock. `tests/springcheck` holds the maths to a
+reference stepper, curve by curve.
 
-## Copied from spring.py (must stay exact)
+## Spring maths (must stay exact)
 
 - `springmath.cpp` has no Qt, so tests/springcheck builds it alone.
 - Unit mass; `(response, damping)` become `k = (2π / response)²` and `c = 2 · damping · 2π /
-  response` (spring.py's `stiffness()`).
-- Semi-implicit Euler in `int(dt / 0.004)` sub-steps (at least one), as spring.py counts them.
+  response` (`stiffness()`).
+- Semi-implicit Euler in `int(dt / 0.004)` sub-steps (at least one).
 - Settled at `|target - value| < 1e-3` and `|speed| < 1e-2`; then value is target, speed 0.
-- `Envelope` is spring.py's Envelope: one-pole, rising with time constant `attack` and sinking
+- `Envelope` is one-pole, rising with time constant `attack` and sinking
   with `release` (a feel's x and y), settled within 1e-3.
 
-## Frame rules (motion.Ticker's)
+## Frame rules
 
 - `dt` is the time since the last frame, capped at 50 ms; the first frame of a run counts as
   1/60 s.
@@ -44,8 +44,7 @@ Springs, envelopes and the per-window frame clock: today's `shared/spring.py` an
   property per name (the `MARS_FEEL` / `MARS_ENVELOPE` lines) so QML compiles against them;
   `Feels::load()` in main() reads each once, so a name missing from the file stops the ui at
   start instead of giving a zero spring.
-- Adding a feel: one line in feels.json with its `means`, its `MARS_FEEL` line, and (until the
-  switch-over) the same in `shared/spring.py`.
+- Adding a feel: one line in feels.json with its `means`, and its `MARS_FEEL` line.
 - `leaveLimitMs`: Presence's leave ends by then even when no frames come (output off, screen
   locked). `pressScale`: how far a pressed control sinks. `tripShrink`: how much smaller a
   Presence flying home ends.

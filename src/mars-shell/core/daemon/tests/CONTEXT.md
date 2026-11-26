@@ -325,7 +325,7 @@ archived and a day older than 7001, so their order in a list is fixed.
 
 ## inbox_read.rs, inbox_act.rs (common/demo.rs)
 
-Both run mars-shell's `dev/fake_inbox.py` (the Demo daemon) on a private session bus, never a real
+Both run `standins/fake_inbox.py` (the Demo daemon) on a private session bus, never a real
 account, with a bus monitor recording every method call to an `org.mars.Inbox.*` name and its
 arguments (`Structure`'s text). `common::demo::whatsapp` stands in for a WhatsApp daemon with a
 Status (four posts; bo@x muted). The read test's core observes, so only READ methods may be
@@ -334,7 +334,7 @@ SendText answers, which is the window in which `sending-1` shows.
 
 ## inbox_slack.rs
 
-Runs mars-legacy's `dev/fake_slack.py` (`org.mars.Inbox.Slack`, a made-up workspace) on a
+Runs `standins/fake_slack.py` (`org.mars.Inbox.Slack`, a made-up workspace) on a
 private bus with the same monitor as the Demo tests (`Setup::with(SLACK)`). Its message ids are
 made from the start time, so rows are found by their words. It sends a reply's Message 500 ms
 after SendReply answers. `common::demo::Home` is a folder of the test's own holding an empty

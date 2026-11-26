@@ -1,7 +1,5 @@
 # qml/bar
 
-`src/mars-legacy/mars_shell/panels/bar/panel.py` is the spec.
-
 `Bar` is the layer surface; `BarFace` is everything drawn in it, with its topics, so the
 Settings preview shows the same bar. Bar keeps what belongs to a live output: the lock state,
 three-finger swipes and registering the modules as panel anchors.

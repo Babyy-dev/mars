@@ -187,8 +187,7 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
   metadata names under `default.audio.sink` / `.source`, in a value of type
   `Spa:String:JSON` (an untyped one counts as none), searched among every node but streams: one
   of the other kind counts, a virtual source too, even a driver without a media class; a
-  playing app doesn't. Each rule was checked against the Python on a private PipeWire
-  (`sidebyside/compare_audio.py --private`).
+  playing app doesn't.  Each rule was checked on a private PipeWire.
 - mixer-api's volume of a node: its card route's props when the node is a card's
   (`device.id` and `card.profile.device` name a route of a known device), else the node's own
   Props. The first channel's volume, on the cubic scale (mixer-api's "scale" 1, wpctl's).
@@ -238,14 +237,14 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
 
 ## Goldens and side by side
 
-- `goldens/make_audio.py` writes `goldens/audio.jsonl`: shared/audio.py's endpoints() over
+- `goldens/audio.jsonl`: the old shell's endpoints() over
   stand-in Wp objects, the Sound panel's Section.draw / Level.show / draw_apps over recording
   stand-ins, the bar's refresh_sound. The defaults it records as None, 0 and SPA_ID_INVALID all
   mean none. What mixer-api computes from params is C and not in the goldens:
-  `tests/audio.rs` and `sidebyside/compare_audio.py` pin it.
+  `tests/audio.rs` pins it.
 - The cube-root test values are mixer-api's answers read through the Python: channel volumes
   0.2 and 0.6 (as f32) on the private PipeWire, and this machine's speaker.
-- `sidebyside/compare_audio.py --private` plays streams with pw-cat on a PipeWire with no
+- The private-PipeWire check played streams with pw-cat on a PipeWire with no
   session manager: the stream's ports come from `adapter.auto-port-config`, and the test links
   them by hand with pw-link. It also restarts that PipeWire to check both go not ready and come
   back.

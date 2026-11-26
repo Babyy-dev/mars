@@ -1,7 +1,5 @@
 # qml/launcher
 
-`src/mars-legacy/mars_shell/panels/launcher/` is the spec.
-
 - Core reads what is typed (`launcher.query` -> `launcher.results`): apps, windows, projects,
   settings and devices in plain words, timers, key bindings, sums, colours, symbols, the web.
   Each row says what Enter does. Core keeps the generation's rows and their order; the ui keeps

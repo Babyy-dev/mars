@@ -13,8 +13,8 @@ p95s and p99s, the worst run's p95 and p99, and the worst sample of all, in micr
   `$work/m1` is deleted at the end because it holds the clipboard history.
 - `python3 -I bench/idle.py [SECONDS] [--playing] [--shown SURFACE]` (default 120 s): core at
   rest.
-- `python3 -I bench/launcher.py SEQUENCES.json` then `launcher SOCKET SEQUENCES.json`: the
-  launcher's hot path in today's Python and through core, on the same keystrokes.
+- `launcher SOCKET SEQUENCES.json` (`src/bin/launcher.rs`): the launcher's hot path through
+  core, on a file of keystroke sequences.
 
 ## What each one measures
 
@@ -39,12 +39,8 @@ p95s and p99s, the worst run's p95 and p99, and the worst sample of all, in micr
   from `smaps_rollup` at the end. Nothing shows and nobody types: core only hears the live
   session's own events. A task that vanishes while being read is a blocking-pool thread that
   just ended. `--playing`: the core's session bus is a private one with
-  `sidebyside/fake_mpris.py` playing steadily, so media has a player to follow. `--shown
+  a fake MPRIS player playing steadily, so media has a player to follow. `--shown
   SURFACE`: a ui connection says SURFACE shows (media: the panel, so media samples the position
   each second).
-- **launcher.py**: 200 sequences, the typed prefixes of this machine's app names (lowercased, a
-  word or a name up to 14 letters) and of everyday queries. Each keystroke is timed through
-  `LauncherPanel.update` with a stand-in self over the real sources, read only, plus the Things
-  core has. Python's GTK row building is not included: only the part core now does. The Rust
-  side (`src/bin/launcher.rs`) replays the same keystrokes as `launcher.query` and times each to
-  its `launcher.results` change.
+- **launcher**: each keystroke of a sequence is sent as `launcher.query` and timed to its
+  `launcher.results` change (`src/bin/launcher.rs`).

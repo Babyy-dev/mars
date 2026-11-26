@@ -67,9 +67,9 @@ comment check.
 
 ## Tests and measurements
 
-- Visual parity: side-by-side screenshots against today's shell on a headless output, with
-  private data replaced by the core's demo data.
-- Motion parity: `tests/springcheck` and `tests/themecheck` must stay exact.
+- Visual checks: screenshots on a headless output, with private data replaced by the core's
+  demo data.
+- Motion: `tests/springcheck.py` and `tests/themecheck.py` must stay exact.
 - Memory and latency checks (`panelmem.py`, `firstopen.py`, `typinglat.py`) are rerun when a
   change touches the host, `PanelSlot` or a panel's model, and their numbers are compared with
   the last ones (`qml/design/CONTEXT.md`, "Memory"; `src/shell/CONTEXT.md`, "Frame pacing").

@@ -2,10 +2,9 @@
 
 `bluetooth` (INTERFACE 3.8) reads the adapter and devices from BlueZ's object manager
 on the system bus (`util/objmgr.rs`), as the bar's Bluetooth source and the Bluetooth panel show
-them. `view.rs` is ported from `panels/bluetooth/bluez.py` (`kind`), `look.py` (glyphs,
-`battery`), `panel.py` (`read`, `draw_main`, `draw_lists`, `device_row`), `pages.py`
-(`draw_details`) and the bar's Bluetooth source. Golden-tested by `goldens/make_net.py` →
-`goldens/bluetooth.jsonl` (the panel's and the bar's own code over made-up BlueZ objects).
+them. `view.rs` holds the device kinds, glyphs, battery, the panel's rows and lists, the
+details page and the bar's Bluetooth source. Golden-tested by `goldens/bluetooth.jsonl`
+(recorded from the old shell over made-up BlueZ objects).
 
 ## Reading
 

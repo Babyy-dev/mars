@@ -6,7 +6,7 @@ Part of the design system notes; the index is CONTEXT.md.
 
 Ported from panels/media (seek.py, wave.py, widgets.py, art.py); the numbers sit in each file.
 - `MusicWave`: five bands eased on `Feels.voice` (wave.py's own rise 18/s and fall 6/s would be
-  a feel of their own, which needs `shared/spring.py`), lifted by a power of 0.65, drawn by
+  a feel of their own), lifted by a power of 0.65, drawn by
   `hills.frag` on the played part only; the frame ticker runs only while a band is up.
 - `LyricLine` / `SungWord`: while a line is being sung each word is its own layer (only then)
   whose shader wipes the light across it; the line's `lit` spring jumps to 1 when it starts and

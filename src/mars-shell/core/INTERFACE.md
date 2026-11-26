@@ -17,7 +17,7 @@ Checked against source or system tonight:
 - Installed: hyprland 0.57.2, pipewire 1.6.11, wireplumber 0.5.19 (`Wp-0.5` typelib), iwd 3.12,
   bluez 5.88, qt6-base 6.12. Tools: `nc` (OpenBSD, has `-U`), `jq`, `dbus-daemon`,
   `varlinkctl`. Not installed: `socat`, `python-dbusmock`.
-- `mars-idle-sleep` checks the host is alive through `$XDG_RUNTIME_DIR/mars-core.pid` (or the legacy shell's `mars-shell.pid`).
+- `mars-idle-sleep` checks the host is alive through `$XDG_RUNTIME_DIR/mars-core.pid`.
 
 ### Changes after building (2026-11-15, P2b)
 
@@ -2452,7 +2452,7 @@ placeholder. Nothing runs while the list is empty.
   `hidden_of`, `media.pick {player: "stream:N"}` peeks (`media.now.hidden: true`, the bar's fields
   stay the player's); `ui.prefs` `media.*` saved in and read from `media.json`. `tint` stays empty.
 
-### 3.14 `power` (folds in `mars-power-daemon`)
+### 3.14 `power`
 - Owns: netlink uevents (`power_supply`), `platform_profile` POLLPRI, the 30 s tick and its earlier
   deadlines, sysfs reads off the loop (an EC read can take ~110 ms), writes through the udev-granted
   files (profile, EPP, charge limit, firmware attributes), the input boost (raw `/dev/input/event*`
@@ -2484,7 +2484,7 @@ placeholder. Nothing runs while the list is empty.
   `power.mode|limit|full_once|firmware` write sysfs and power.json as the panel does, publish,
   then answer `{}` or `failed` with the panel's words. The daemon's half is not built.
 
-### 3.15 `vpn` (folds in `mars-vpn-daemon`)
+### 3.15 `vpn`
 - Owns: `ip -o monitor link rule` (child), the SSID from `wifi` (in-process), its timers (tick 10 s
   connected / 3 s verifying, grace 25 s, stall 75 s, silent restart 45 s, backoff 10-300 s),
   `systemctl --no-ask-password start|stop|restart|reload-or-restart wg-quick@NAME` and
@@ -3053,8 +3053,6 @@ LABEL`, `emoji build-data FILE|update-kitchen`. `mars-shell-send` (C) stays for 
 |---|---|
 | 1 map: mars-shell host | core (logic) + ui (views) |
 | 2 `mars-shell.service` | `mars-core.service` + `mars-core.socket` + `mars-ui.service` |
-| 2 `mars-power-daemon` | `power` |
-| 2 `mars-vpn-daemon` | `vpn` |
 | 2 `mars-kbd-backlight-hotkey`, `mars-fn-keys` | `hwkeys` |
 | 2 `mars-dictate.service` | stays outside (Python ML, by decision); shell side in `dictate` |
 | 2 `mars-inbox@` | stays separate; bridged by `inbox` |
@@ -3220,8 +3218,6 @@ When unsure: core. Moving code from core to the ui later is cheaper than keeping
 
 | daemon | decision | reason |
 |---|---|---|
-| `mars-power-daemon` (Python) | fold into `power` | It is system logic and Python is going. It was separate so it would not depend on the UI; core does not depend on the UI either. It shares `system.py` with the panel and the bar today, which becomes one module |
-| `mars-vpn-daemon` (Python) | fold into `vpn` | Same reasons. The kill switch itself is an nft table owned by root, so it stays up through a core restart; only reconnect monitoring pauses for ~1 s. The panel, CLI and daemon stop being three copies of one state machine with SIGUSR1 between them |
 | `mars-kbd-backlight-hotkey`, `mars-fn-keys` (Python) | fold into `hwkeys` | 95 lines, two fewer services, no Python |
 | root helpers (`vpn-helper`, `vpn-killswitch`, `hotspot`, `galaxybook`, `sleep-hook`, `wifi-power-save`, udev rules) | keep as they are | They are the privilege boundary, already small, already reviewed, run as root with `python3 -I`. Porting them adds risk and no benefit to the shell. Core talks to them exactly as today (systemctl via polkit rules, pkexec, files in `/run` and `/var/lib`) |
 | `mars-inbox@SERVICE` (Rust) | keep separate; core bridges | They carry unofficial client libraries, network sessions, `MemoryMax=256M`, exit codes 3/4 and one process per account; a panic there must not touch notifications or the polkit agent. Folding them in loses that. "Same protocol" would mean rewriting a working interface now; it can come later (each daemon could connect to core as a provider). The bridge keeps the ui on one protocol |
@@ -3240,7 +3236,7 @@ when all three pass and its parity checklist rows are ticked.
 Many Python files are GTK-free and importable (`system.py`, `model.py`, `when.py`, `calc.py`,
 `results.py`, `things.py`, `lyrics.py`, `sponsorblock.py`, `steps.py`, `sessions.py` helpers,
 `hotspot.py`, `files.py` naming, `places.py`, `iwd.py` formatters, `look.py` code finder,
-`emoji/data.py`). A script per area (run with `python3 -I`, `PYTHONPATH=src/mars-legacy`) feeds a
+`emoji/data.py`). A script per area fed a
 corpus of inputs and writes `goldens/<area>.jsonl` (input, output). The Rust unit tests read the same
 files. Corpora: hand-picked edge cases from the parity "Edge cases" sections plus random inputs
 (timers: 2,000 phrases; calculator: 2,000 expressions including the guards; launcher ranking:
@@ -3252,7 +3248,7 @@ recorded session files and transcripts).
 `core/tests/harness` starts `mars-core --profile test --dir TMP` with:
 - a private session bus and a private system bus (`dbus-daemon --session --address=…`, passed as
   `DBUS_SESSION_BUS_ADDRESS` and `DBUS_SYSTEM_BUS_ADDRESS`);
-- fake services written like `src/mars-legacy/dev/fake_inbox.py` (Python + Gio): iwd (objects,
+- fake services written like `daemon/tests/standins/fake_inbox.py` (Python + Gio): iwd (objects,
   agent calls, signal-level calls), BlueZ (adapter, devices, agent), MPRIS players, polkitd's
   authority (register agent, call `BeginAuthentication`), logind (`PrepareForSleep`,
   `SetBrightness`), the inbox (`fake_inbox.py` as is);
@@ -3317,7 +3313,7 @@ while others keep publishing; one ui at a time; prompts survive a ui reconnect.
   pasting, volume, Hyprland dispatches). `--allow audio,launcher` lifts it per module when the user
   is there;
 - the inbox bridge shows the Demo daemon and calls only read-only methods on real accounts (the
-  `READ_ONLY` list of `dev/devhost.py`). **As built:** the read side calls none of those either,
+  old shell's `READ_ONLY` list). **As built:** the read side calls none of those either,
   only Properties.GetAll; and a dev or test core's XDG_STATE_HOME and XDG_CACHE_HOME are its own
   scratch dirs, a reader of the user's files (cliphist, the calendars' cache, vpn.json) asks for
   the user's through `options::user_dir`.
@@ -3365,7 +3361,7 @@ taking over `org.freedesktop.Notifications`.
 ### 8.5 Switch-over notes (later nights, for planning)
 A machine that updates by `git pull` builds everything from source through setup.sh. setup.sh must keep the Python shell
 running until `mars-core` and the ui are built (first build takes minutes), then in one run: stop
-and disable `mars-shell`, `mars-power-daemon`, `mars-vpn-daemon`, `mars-kbd-backlight-hotkey`,
+and disable `mars-shell`, `mars-kbd-backlight-hotkey`,
 `mars-fn-keys`; enable `mars-core.socket` and `mars-ui`; point the Notifications activation file at
 core; re-arm pending `mars-timer-*` units with the new ExecStart; update `mars-idle-sleep`; restart
 core before ui on later runs.
@@ -3381,7 +3377,7 @@ core before ui on later runs.
    talk D-Bus to them directly? *Recommend: through core.* One protocol in the ui, and the chat
    logic (send matching, unread rules) stays toolkit-free. Cost: one more hop and porting
    `thread.py`'s merging into core.
-3. **Folding the Python daemons.** Fold `mars-power-daemon`, `mars-vpn-daemon` and the two hotkey
+3. **Folding the Python daemons.** Fold the power and VPN daemons and the two hotkey
    services into core? *Recommend: yes* (section 6). **Decided: yes** (power and vpn read sides
    are built in core).
 4. **GLib inside core.** Use WirePlumber's and polkit's own C libraries (exact parity with today's

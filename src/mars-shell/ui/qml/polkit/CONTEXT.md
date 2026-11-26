@@ -1,6 +1,6 @@
 # qml/polkit
 
-The password sheet; `src/mars-legacy/mars_shell/panels/polkit/panel.py` is the spec. Core's side
+The password sheet. Core's side
 is the `polkit` module (`core/daemon/src/modules/polkit/CONTEXT.md`): the sheet shows the first
 `auth` row of `prompts` and answers with `prompt.answer` / `prompt.cancel`.
 

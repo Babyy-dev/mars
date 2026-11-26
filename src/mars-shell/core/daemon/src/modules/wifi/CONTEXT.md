@@ -2,11 +2,9 @@
 
 `wifi` (INTERFACE 3.6) reads iwd's objects from its object manager on the system bus
 (`util/objmgr.rs`), as the bar's Network source and the Wi-Fi panel show them, and the
-hotspot's state as its root helper writes it. `view.rs` is ported from `panels/wifi/iwd.py`
-(the formatters), `panel.py` (`read`, `draw_main`, `draw_list`, `network_row`), `pages.py`
-(`draw_details`, `draw_saved`), `hotspot_page.py` (`hotspot_summary`) and the bar's Network
-source. Golden-tested by `goldens/make_net.py` → `goldens/wifi.jsonl` (the panel's and the
-bar's own code over made-up iwd objects).
+hotspot's state as its root helper writes it. `view.rs` holds the formatters, the panel's
+rows and lists, the details and saved pages, the hotspot summary and the bar's Network source.
+Golden-tested by `goldens/wifi.jsonl` (recorded from the old shell over made-up iwd objects).
 
 ## What it calls (strictly a reader of iwd)
 

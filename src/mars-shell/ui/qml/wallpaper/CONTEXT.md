@@ -18,4 +18,3 @@ Hyprland must not animate it: `hl.layer_rule({ match = { namespace = "^mars-wall
   cache) by this layer and the output's two lock faces, which used to decode it again each
   (~16 MB apiece at 2880x1800: 45 MB of the idle ui). It can't go stale: core names every new
   picture's file anew, and the fallback link's url carries the topic's fields.
-- Legacy mode keeps swaybg.

@@ -79,8 +79,7 @@ and this file gets fixed.
   `switchColorMs` (the switch). No other duration in ms, and no arithmetic on these
   (`stateMs * 4` is a new duration: make it a token or don't).
 - No response/damping numbers in QML, ever. A new feel is one line in `feels.json` with its
-  `means`, its `MARS_FEEL` in `spring.h`, and (until the switch-over) `shared/spring.py`;
-  `tests/springcheck` must pass.
+  `means` and its `MARS_FEEL` in `spring.h`; `tests/springcheck` must pass.
 - The house feel is quick with a visible overshoot on arrivals: about 98% of the way in
   ~150 ms or less, and the overshoot big enough to see in pixels. Check it: overshoot fraction
   times the travel in px. Under ~1 px it doesn't exist. Simulate (springcheck's maths) before

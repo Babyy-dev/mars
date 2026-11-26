@@ -1,8 +1,8 @@
 # mars-shell
 
-The rewrite of the Python shell (`../mars-legacy`, Python + GTK) as a Rust daemon and a Qt Quick UI.
-Today's shell is the floor, not the ceiling: keep everything the user relies on, and improve
-where the new design makes something clearly better (see "Parity and improvements" below).
+The desktop shell: a Rust daemon (`core/`) and a Qt Quick UI (`ui/`).
+Keep everything the user relies on, and improve where a new design makes something clearly
+better (see "Parity and improvements" below).
 Start every session by reading `PROGRESS.plan.md`: what is in flight, the small leftovers, and the improvements the user can veto.
 
 ## Code comments and context files
@@ -15,8 +15,8 @@ Start every session by reading `PROGRESS.plan.md`: what is in flight, the small 
   - Lint suppressions carry their reason in the attribute (`#[expect(lint, reason = "...")]`),
     not in a comment.
 - A `CONTEXT.md` explains what the code can't show: a fact from outside the code (a D-Bus
-  service's quirk, a kernel interface, a protocol limit, why today's Python did something odd that
-  we must copy), a boundary that spans several files, or a decision and the alternative it beat.
+  service's quirk, a kernel interface, a protocol limit, why the code does something odd that
+  must stay), a boundary that spans several files, or a decision and the alternative it beat.
   Add one only for that, not for every folder.
   - Read a folder's `CONTEXT.md` before changing files there, and update it in the same change
     when the logic it describes changes.
@@ -71,8 +71,7 @@ core/            Rust workspace: the system daemon (rules: core/RUST-RULES.md)
   daemon/        mars-core: hub (topics, fan-out), supervisor, front door, modules/<name>/
   ctl/           mars-core-ctl, the command line for the socket
   bench/         benchmarks
-  goldens/       scripts that run today's Python and record expected outputs (*.jsonl)
-  sidebyside/    probes comparing a running core against today's Python, read-only
+  goldens/       expected outputs recorded from the old Python shell (*.jsonl), kept as fixed data
 ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
   src/           the C++ host: core/ (socket client), shell/ (windows, layer surfaces, frame
                  pacing), motion/ (springs), design/ (theme, icons, painted items)
@@ -116,11 +115,11 @@ ui/              Qt Quick UI process (rules: ui/UI-RULES.md, ui/DESIGN-RULES.md)
   Escape do, where things are, what each row and control does, the look, the motion feel,
   data that must be right (calendar times, notification rules, launcher results).
 - Improve freely, without asking first, when it is clearly better, small in reach, and can't
-  lose data or break a habit: a bug in the Python, a stale value that should be live, a missing
+  lose data or break a habit: a bug, a stale value that should be live, a missing
   loading or error state, a jump that should be smooth, a slow path. Log each one in
   `PROGRESS.plan.md` under "Improvements" in one line, so the user can veto it.
 - Ask the user first for anything bigger: a new feature, a changed layout, a removed behaviour.
-- Prove logic with goldens recorded from the Python (exact results matter). Prove visuals with
-  one side-by-side screenshot and the user's eye, not with exhaustive pixel or timing sweeps.
+- Prove visuals with a screenshot and the user's eye, not with exhaustive pixel or timing
+  sweeps.
   Measure performance when there is a reason to suspect it, a few runs, then move on.
 - Never commit unless the user asks.

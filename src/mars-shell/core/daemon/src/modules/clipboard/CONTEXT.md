@@ -1,8 +1,7 @@
 # clipboard
 
-Facts the code can't show. The spec is today's `panels/clipboard.py`; goldens in
-`core/goldens/make_clipboard.py` (items, rows, search over made-up `cliphist list` lines) and
-`make_clipboard_svg.py` (SVG thumbnail sizes against the Python's pixbuf()).
+Facts the code can't show. Goldens in `core/goldens/clipboard.jsonl` (items, rows, search over
+made-up `cliphist list` lines) and `clipboard_svg.jsonl` (SVG thumbnail sizes).
 
 ## The history
 

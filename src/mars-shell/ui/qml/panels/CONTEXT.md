@@ -1,7 +1,5 @@
 # Panels ported in P3c: wifi, vpn, claude, dictate
 
-The Python under `src/mars-legacy/mars_shell/panels/{wifi,vpn,claude,dictate}` is the spec.
-
 ## What core gives and what is still missing
 
 - Wi-Fi reads `wifi`, `wifi.networks`, `wifi.saved`, `wifi.link` and the `prompts` list (a
