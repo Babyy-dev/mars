@@ -7,7 +7,9 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   the listing with `files.search/FILTER/PATH/QUERY` (PATH: the folder, `homeFolder` from Recents),
   sent 150 ms after the last key; nothing is followed while the browser isn't made, so a
   closed picker costs core nothing.
-- `FileBrowser.homeFolder` is the places' `home` row (else `/`). `opensInNewWindow(row)`: a
+- `FileBrowser.home` is the places' row with `home` true (SaveBox and the path bar's Home
+  crumb use it; nobody matches a glyph or title), `homeFolder` its path (else `/`); `pinned`
+  is the paths of the section with `kind` "pinned". `opensInNewWindow(row)`: a
   folder outside archives and `elsewhere` places; `NewWindowTap` (middle button) on list,
   grid and column rows and sidebar places emits `newWindowAsked(folder)` for one. The
   explorer opens a window; the picker ignores it.
@@ -52,8 +54,11 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   reading `chosen.length` makes the binding follow changes), never `chosen.indexOf` or a JS
   `Set`: both scan, and with thousands chosen a scan per visible row froze each change.
   Ctrl+A is `chooseAll()` in C++ (10k paths through JS cost ~200 ms). `FileCarry.paths` (the whole selection as URLs) is made
-  only while a row is lifted. A row's rename `Field` is made by a `Loader` only while that row
-  is `renaming`. `FileLook` asks `files.details`/`files.peek`/`files.page` once
+  only while a row is lifted. `FileItem` is every list, column and grid entry: tint, tick hit box
+  (`tickReach`), drag (`FileCarry`), taps, menu, arriving line (`arrivingBox`) and the rename slot
+  (`nameSlot`); `FileRow` and FolderGrid's cell only arrange the picture and name in it. Rename is
+  the browser's one `InlineEdit` (`renameEdit`), moved into the `renaming` row's `nameSlot` by
+  `renameIn` when that row exists or is made; no row holds a field of its own. `FileLook` asks `files.details`/`files.peek`/`files.page` once
   for the previewed or quick-looked file; both panes read it (`pictured` swaps a PDF's
   first page in as its picture). Text-ness is core's: a peek is asked for a row's `textual`
   at once and for `details.textual` (unknown types) when it comes; `details.kind` (by
@@ -99,6 +104,11 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   `fileops.summary`'s `destinations`; the picker leaves it empty and follows nothing): a place
   whose `place` matches gets a `RingButton` with the mean of their fractions, and a tap asks
   `progressAsked(ring, "", place)`. Who shows the details is the window's business.
+- `PlaceRow` is the one sidebar row: the places, pinned, the explorer's drives and its Trash.
+  It draws the glyph and name, the arrival ring for its `path`, a `Spinner` while `busy`, a
+  `trail` (eject button, Trash count), takes drops on `into` (its path while `opens`), opens a
+  new window on a middle-click, and offers its `choices` (Unpin, Eject) on a right-click or
+  the Menu key. `here` (selected) is its path being the folder shown, outside search.
 
 ## picker/
 
@@ -158,8 +168,8 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   field sits above everything that changes, so it never moves; the Folder row is the box's last
   line, so fading it out moves nothing.
 - One footer for every mode, at the drawn card's bottom edge: in save mode it rides the card's
-  springs. Its questions (Shift+Delete's delete for good, save's replace) go through its
-  `InlineConfirm` (`footer.confirm.ask`), which swaps in for its buttons; Escape answers Cancel
+  springs. Its questions (Shift+Delete's delete forever, save's replace) go through its
+  `InlineConfirm` (`footer.confirm`), which swaps in for its buttons; Escape answers Cancel
   first, and the footer grows when the question wraps.
 - Saving over an existing name always asks “NAME” already exists in FOLDER. Replace it?, with
   Cancel the default (back to the name field, stem selected); only Replace sends `replace:
@@ -179,12 +189,21 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   the chosen one, else chooses the first result and hands the keyboard to the list (an Enter
   typed before the results arrive, or with the field empty, does nothing, so a stray Enter never
   picks a file).
+- `FileMenu` is the one file menu (right-click, the Menu key, the background) for the picker and
+  the explorer. `choicesFor(file)` joins groups in one order: opening, unpacking, clipboard,
+  changing, removing, properties; empty groups drop out, lines go between the rest. Without
+  `fileVerbs` it is the picker's menu (Open/Choose, Preview, Rename, Pin, New folder, Trash,
+  Delete Forever…). The explorer sets `fileVerbs` to its `ExplorerMenu` (the verbs: open, cut,
+  paste, trash with undo, Open with, Properties…) and the same function adds its entries, by
+  view (Trash, other views, archive, folder). Every label and hint comes from one builder and
+  the `keys` table; `Menu.keyed` makes a hinted choice. `hiddenEntry` and `keyed` also serve the
+  explorer's view menu.
 - Tab walks sidebar (`PlacesSide` is a `RowGroup`), path bar (Up, crumbs, view buttons, New
   folder, search), list (`BrowserBody`, the default), footer; Shift+Tab out of the list or the
   sidebar leaves it whole. The Menu key and Shift+F10 open the file menu at the cursor row
   (else the first chosen row, else the folder's menu) through `showMenu`, as a right-click does;
-  on a pinned sidebar row they offer Unpin. The rename field keeps every key: Enter commits,
-  Escape cancels, nothing reaches the list (so Enter never opens and Ctrl+Enter never accepts).
+  on a sidebar row they offer its `choices` (Unpin on pinned rows). The rename field keeps every key: Enter commits,
+  Escape cancels, nothing reaches the list (the renaming `FileItem` takes every key; so Enter never opens and Ctrl+Enter never accepts).
   Ctrl+Enter in the list emits `acceptAsked`: the picker presses its accept button (Folder
   mode's keyboard accept; Enter still opens the folder). The explorer's window `Shortcut` takes
   Ctrl+Enter before the list sees it (Open in New Window). Rows and cells carry
@@ -193,11 +212,21 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   `no_trash_here` with `detail.refused` (indices into the sent paths); `FileBrowser.trashPaths`
   emits `trashRefused` with those paths and trashes the rest (only while that shrinks the
   set). The picker's `ForeverOffer` (window `picker-ID`) sends the refused paths to
-  `fileops.trash`, and when that job ends with a `forever` token the same footer confirm
-  asks its question (`footer.confirm.ask`); Delete spends the token (`fileops.undo`), never
-  paths. `ForeverOffer` is the one follower and wording for the explorer too. Any other
+  `fileops.trash`, and when that job ends with a `forever` token it asks through its
+  `DeleteForever`; Delete Forever spends the token (`fileops.undo`), never paths.
+  `ForeverOffer` is the one follower for the explorer too. Any other
   refusal (`no_trash`: already in the Trash, holds the Trash, read-only drive) is a plain
   notice, never a deletion offer. The ui never guesses mount kinds; core's answer drives it.
+- `DeleteForever` is the one question before deleting for good, in the picker (on the
+  footer's `InlineConfirm`) and the explorer (on its `ConfirmDialog`): "Delete “NAME” forever?"
+  for one item, "Delete N items forever?" for more, then why (It won't go to the Trash / It
+  can't go to the Trash here / nothing for Trash rows) and "This can't be undone."; the
+  action is Delete Forever (Empty Trash: "Delete all N items in the Trash forever?", Empty
+  Trash). Both confirms focus Cancel and draw the action red.
+- Changes the explorer makes its own way come in as functions the picker leaves at their
+  defaults: `makesFolder(folder, then)` (`files.mkdir`), `trashes(paths)` (`files.trash` via
+  `trashPaths`) and `renamesPacked(path, name, answered)` (inside archives, which only the explorer
+  enters). New folder, Delete and rename call them, never a verb name.
 
 ## Zoom
 
@@ -220,6 +249,12 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   folder that can change); menus disable Rename on the same flag. A new folder from core's
   reply is chosen, scrolled to once listed (`revealing`), and its row opens the inline name
   field (text, focus, selection) whether the row existed before the reply or arrives after it.
+  The field selects the stem of a file, all of a folder's name. It saves on Enter and on focus
+  out (a click elsewhere, a scrolled-away row, `goTo`/`goElsewhere`, which go through
+  `renameAt("")`), sends nothing when the name is unchanged (so Enter right after New folder
+  is free), and keeps `renaming` until core answers: a refusal shows in `notice` and leaves the
+  field open in the error state (closed if the save came from leaving). Every start goes
+  through `renameAt`, which saves an open rename first.
 - `loading` is the folder's or the archive's; while it lasts with no rows, `FolderState` (the
   views' one empty state) shows, after `Pending`'s delay, a `ProgressRing` with the archive's
   `fraction`, or a `Spinner` when there is none (big folders). Archive errors are its failures

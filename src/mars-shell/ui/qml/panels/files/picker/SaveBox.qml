@@ -27,8 +27,6 @@ Item {
     readonly property bool replaces: (check.exists ?? false) && !(check.is_folder ?? false)
     readonly property bool savable: typedPath ? (typedPlace ?? "") !== "" && typedName !== ""
                                               : name !== "" && !check.problem && !(check.is_folder ?? false) && writable
-    readonly property var places: browser.allPlaces
-    readonly property var home: places.find(place => place.home) ?? null
     readonly property real headHeight: column.height + Tokens.pad
     readonly property real compactHeight: folderRow.y + folderRow.height + Tokens.pad
     readonly property string extensionNote: {
@@ -120,7 +118,7 @@ Item {
     }
     function folderLabel(path: string): string {
         const name = browser.placeName(path)
-        const listed = folderSections().reduce((all, section) => all.concat(Array.from(section.places)), home ? [home] : [])
+        const listed = folderSections().reduce((all, section) => all.concat(Array.from(section.places)), browser.home ? [browser.home] : [])
         const twin = listed.some(place => place.path !== path && place.name === name)
         return twin ? `${name} — ${Format.baseName(Shell.parentPath(path))}` : name
     }
@@ -129,8 +127,8 @@ Item {
         const out = []
         for (const section of folderSections())
             out.push([section.title, null, "disabled"], ...section.places.map(choice), null)
-        if (home)
-            out.push(choice(home))
+        if (browser.home)
+            out.push(choice(browser.home))
         out.push(["Another folder…", () => box.grownWanted(true)])
         return out
     }

@@ -5,6 +5,9 @@ QtObject {
     id: edit
 
     property SettingsRow row: null
+    property Item slot: row ? row.editSlot : null
+    property real textAlign: 1
+    property real textSize: Tokens.body
     property var commit: text => ""
     property bool mono: false
     property int maxLength: 0
@@ -18,14 +21,14 @@ QtObject {
     signal failed(string why)
 
     function begin(text: string): void {
-        if (editing || !row)
+        if (editing || !slot)
             return
         was = text
         inlineField.text = text
         inlineField.error = false
         editing = true
-        row.editing = true
-        inlineField.parent = row.editSlot
+        if (row)
+            row.editing = true
         inlineField.input.cursorPosition = inlineField.input.length
         inlineField.focusField()
     }
@@ -80,14 +83,15 @@ QtObject {
         was = ""
         if (row)
             row.editing = false
-        inlineField.parent = null
         done()
     }
 
     property Field _field: Field {
         id: inlineField
         kind: "inline"
-        textAlign: 1
+        parent: edit.editing ? edit.slot : null
+        textAlign: edit.textAlign
+        textSize: edit.textSize
         mono: edit.mono
         maxLength: edit.maxLength > 0 ? edit.maxLength : edit.unlimitedLength
         width: parent ? parent.width : 0

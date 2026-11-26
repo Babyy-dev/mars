@@ -47,8 +47,10 @@ private:
     bool remove(const QVariantMap &op);
     bool update(const QVariantMap &op);
     bool move(const QVariantMap &op);
+    void indexIds() const;
 
     QList<QVariantMap> m_rows;
+    mutable QHash<QString, int> m_indexOfId;
 };
 
 class TopicData : public QObject

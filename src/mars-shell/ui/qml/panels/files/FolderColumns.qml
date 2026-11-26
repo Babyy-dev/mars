@@ -47,10 +47,8 @@ FolderView {
     }
 
     function indexIn(rows: RowModel, path: string): int {
-        for (let at = 0; at < rows.count; ++at)
-            if (rows.get(at).path === path)
-                return at
-        return -1
+        const at = rows.indexOf(path.slice(path.lastIndexOf("/") + 1))
+        return at >= 0 && rows.get(at).path === path ? at : -1
     }
 
     function stepIn(at: int, by: int): void {

@@ -5,10 +5,9 @@ Item {
     id: bar
 
     required property FileBrowser browser
-    readonly property var home: browser.allPlaces.find(entry => entry.glyph === "home") ?? null
     readonly property var crumbs: browser.elsewhere ? [{ name: browser.elsewhere.name, path: "", glyph: browser.elsewhere.glyph }]
                                   : browser.folder === "" ? [{ name: "Recents", path: "", glyph: "recent" }]
-                                  : (browser.placeState.crumbs ?? []).map(crumb => crumb.path === home?.path ? { name: home.name, path: crumb.path, glyph: "home" }
+                                  : (browser.placeState.crumbs ?? []).map(crumb => crumb.path === browser.home?.path ? { name: browser.home.name, path: crumb.path, glyph: "home", home: true }
                                                                           : crumb.path === browser.archive?.path ? Object.assign({ glyph: "archive" }, crumb) : crumb)
     readonly property var ellipsis: { "name": "…", "path": null }
     property int foldCount: 0
@@ -119,7 +118,7 @@ Item {
                     }
                     Button {
                         id: crumbButton
-                        text: bar.homeBare && crumb.modelData.glyph === "home" ? "" : crumb.modelData.name
+                        text: bar.homeBare && crumb.modelData.home === true ? "" : crumb.modelData.name
                         glyph: crumb.modelData.glyph ? Tokens.placeGlyph(crumb.modelData.glyph) : ""
                         checked: crumb.here
                         tip: crumbButton.text === "" ? crumb.modelData.name : ""

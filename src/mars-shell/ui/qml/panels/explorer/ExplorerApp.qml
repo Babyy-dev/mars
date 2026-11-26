@@ -13,6 +13,7 @@ Item {
     property var inspecting: ({})
     readonly property ClipboardCuts cuts: ClipboardCuts {}
     readonly property ExplorerJobs jobs: ExplorerJobs { app: explorer }
+    readonly property OpenWithApps openWith: OpenWithApps {}
 
     function tokenOf(key: int): string {
         return windowPrefix + key

@@ -17,20 +17,9 @@ Item {
     signal cancelled()
     signal filterChosen(int index)
     signal choiceMade(string id, string value)
-    signal foreverConfirmed(string token)
 
     readonly property real line: cancelButton.height
     implicitHeight: (confirming ? question.implicitHeight : Math.max(line, extras.height)) + 2 * Tokens.pad
-
-    function askDelete(paths: list<string>): void {
-        const named = paths.length === 1 ? `“${Format.baseName(paths[0])}”` : `${paths.length} items`
-        question.ask(`Delete ${named} for good? It skips the Trash and can't be undone.`, "Delete",
-            () => footer.browser.run("files.delete", { paths: paths }, () => footer.browser.chosen = []),
-            () => footer.browser.focusList())
-    }
-    function askForever(token: string, words: string): void {
-        question.ask(words, "Delete", () => footer.foreverConfirmed(token), () => footer.browser.focusList())
-    }
 
     Item {
         id: bar
@@ -107,5 +96,6 @@ Item {
         anchors.right: parent.right
         anchors.margins: Tokens.pad
         anchors.verticalCenter: parent.verticalCenter
+        focusHome: () => footer.browser.focusList()
     }
 }

@@ -167,6 +167,11 @@ AppWindow {
         pickerFooter.confirm.ask(`${named} in ${fileBrowser.placeName(folder)}. Replace ${names.length > 1 ? "them" : "it"}?`, "Replace",
                                  () => picker.save(paths, true), () => picker.saving ? picker.saveBox?.focusName() : fileBrowser.focusList())
     }
+    function askToDelete(paths: list<string>): void {
+        if (paths.length > 0)
+            foreverAsk.askToSkipTrash(paths.length, Format.baseName(paths[0]),
+                                     () => fileBrowser.run("files.delete", { paths: paths }, () => fileBrowser.chosen = []))
+    }
     function accept(): void {
         if (saving)
             saveBox?.submit()
@@ -266,7 +271,7 @@ AppWindow {
                     onActivated: path => picker.chooseActivated(path)
                     onAcceptAsked: if (!pickerFooter.confirming) picker.accept()
                     onTrashed: (undo, count) => toast.show(undo, count)
-                    onAskedToDelete: paths => pickerFooter.askDelete(paths)
+                    onAskedToDelete: paths => picker.askToDelete(paths)
                     onTrashRefused: paths => forever.trash(paths)
                 }
                 TrashToast {
@@ -282,7 +287,11 @@ AppWindow {
                 id: forever
                 browser: fileBrowser
                 window: `picker-${picker.request.id}`
-                onOffered: (token, question) => pickerFooter.askForever(token, question)
+                asking: foreverAsk
+            }
+            DeleteForever {
+                id: foreverAsk
+                confirm: pickerFooter.confirm
             }
             PickerFooter {
                 id: pickerFooter
@@ -297,7 +306,6 @@ AppWindow {
                 x: (content.width - width) / 2
                 y: card.shownHeight - 2 * card.hairline - height
                 onAccepted: picker.accept()
-                onForeverConfirmed: token => forever.deleteForever(token)
                 onCancelled: picker.cancel()
                 onFilterChosen: index => picker.filterIndex = index
                 onChoiceMade: (id, value) => picker.choiceValues = Object.assign({}, picker.choiceValues, { [id]: value })

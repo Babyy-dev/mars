@@ -87,10 +87,16 @@ QVariantMap RowModel::get(int i) const
 
 int RowModel::indexOf(const QString &id) const
 {
-    for (int i = 0; i < m_rows.size(); ++i)
-        if (m_rows.at(i).value(u"id"_s).toString() == id)
-            return i;
-    return -1;
+    if (m_indexOfId.isEmpty())
+        indexIds();
+    return m_indexOfId.value(id, -1);
+}
+
+void RowModel::indexIds() const
+{
+    m_indexOfId.reserve(m_rows.size());
+    for (int i = int(m_rows.size()) - 1; i >= 0; --i)
+        m_indexOfId.insert(m_rows.at(i).value(u"id"_s).toString(), i);
 }
 
 QVariantList RowModel::all() const
@@ -106,6 +112,7 @@ void RowModel::reset(const QVariantList &rows)
 {
     const int before = int(m_rows.size());
     beginResetModel();
+    m_indexOfId.clear();
     m_rows.clear();
     m_rows.reserve(rows.size());
     for (const QVariant &row : rows)
@@ -141,6 +148,7 @@ bool RowModel::insert(const QVariantMap &op)
     if (!atFits || rows.isEmpty())
         return atFits && rows.isEmpty();
     beginInsertRows({}, at, at + int(rows.size()) - 1);
+    m_indexOfId.clear();
     for (int i = 0; i < rows.size(); ++i)
         m_rows.insert(at + i, rows.at(i).toMap());
     endInsertRows();
@@ -155,6 +163,7 @@ bool RowModel::remove(const QVariantMap &op)
     if (at < 0 || count < 1 || at + count > m_rows.size())
         return false;
     beginRemoveRows({}, at, at + count - 1);
+    m_indexOfId.clear();
     m_rows.remove(at, count);
     endRemoveRows();
     Q_EMIT countChanged();
@@ -169,7 +178,10 @@ bool RowModel::update(const QVariantMap &op)
         return false;
     QVariant row = m_rows.at(at);
     patch::merge(row, op.value(u"set"_s));
-    m_rows[at] = row.toMap();
+    const QVariantMap merged = row.toMap();
+    if (merged.value(u"id"_s) != m_rows.at(at).value(u"id"_s))
+        m_indexOfId.clear();
+    m_rows[at] = merged;
     const QModelIndex changed = index(at);
     Q_EMIT dataChanged(changed, changed);
     return true;
@@ -185,6 +197,7 @@ bool RowModel::move(const QVariantMap &op)
     if (from == to)
         return true;
     beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_indexOfId.clear();
     m_rows.move(from, to);
     endMoveRows();
     return true;

@@ -84,8 +84,9 @@ model would turn the choices into variants and drop their calls. A press outside
 (a grab would eat that click). A "checked"/"unchecked" row flips in place and the menu stays.
 TextZoom.factor lives on the QQuickWindow, so it ends when an AppWindow closes; Txt and ReadText
 zoom their `size` (a Txt never sets `font.pixelSize`). A submenu's list may be a function, made
-when it opens (a checklist from a topic that may still be on its way). Taller than the room on
-its side, the choices scroll (a ScrollBox); it opens on the side with more room.
+when it opens (a checklist from a topic that may still be on its way). `keyed(label, keys)` is
+the one way to write a choice with a shortcut hint (`["", label, "", "", keys]`). Taller than the
+room on its side, the choices scroll (a ScrollBox); it opens on the side with more room.
 `overChoices` / `underChoices` are components over / under the choices (a message's reactions;
 the status popover); `over()` opens above a thing.
 `confirm(item, verb, heading, fn)` is the one way to ask before a destructive action: a single red
@@ -155,6 +156,9 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   ends; an inline-edited title keeps at most half the row. Disabled, only its
   words and value fade (controls fade themselves). Settings pages put rows in a `SettingsGroup`
   (at least `roomyRow` tall, `roomyRowRoom` around the words; details inherit it). Panels stay dense.
+- InlineEdit puts its one inline `Field` in `slot` (a SettingsRow's `editSlot`, or any Item;
+  changing `slot` mid-edit moves it) only while `editing`. `textAlign` 0/0.5/1: left/centre/right;
+  `textSize` matches the words it replaces (Field's own `textSize`, default body).
 - ConfirmDialog is the in-window question before an action that disrupts something outside the
   window (Settings closing Steam). It moves itself to the window's content item on `ask()` so it
   dims the whole window; a quick yes/no about something in a panel stays a Menu under the control.
@@ -167,7 +171,8 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
   permanent delete and save-over). It owns the question, as ConfirmDialog does: `ask(words,
   action, then, back)`, `answer(confirmed)`, `withdraw()`, `forget()`, `asking`; `back` puts the
   keyboard back after an answer, and after a withdraw only if the confirm held it; `forget`
-  drops the question and moves nothing. Its questions are destructive: Keep is primary and takes
+  drops the question and moves nothing. `askBeforeDestroying(heading, words, action, then)`
+  matches ConfirmDialog's (one line, back to `focusHome`). Its questions are destructive: Keep is primary and takes
   the keyboard on `ask` (Enter keeps), the action is red, the question wraps (the owner sizes to
   `implicitHeight`). `UndoToast` is the in-window pill after an undoable action: an `Appear`
   rising from its bottom edge as SaveBar does, gone after `undoToastMs`.
@@ -267,12 +272,13 @@ differs from the drawn card.
   changes its own size after mapping: its card grows inside the fixed box (the file picker),
   because Hyprland's resize stretches the old buffer and a min/max change re-centres it.
 - `FilePicture`: a file's thumbnail, else the image itself when core says `image`, decoded
-  off-thread at the cell's pixel size and never cached; else the kind's glyph; a folder row with `special` draws `Tokens.folderGlyph(special)`.
+  off-thread at the cell's pixel size; else the kind's glyph; a folder row with `special` draws `Tokens.folderGlyph(special)`.
   A `large` one (Quick Look, preview, Properties) decodes the image itself even when a
   thumbnail exists: the shared cache's sizes stop at 512 px and Quick Look is wider, while one
   open item costs one decode. Rows and cells keep the thumbnail: decoding 48 full screenshots
   for an 18 px lead cost ~1.5 s of CPU and ~25 MB more to open the folder.
-  Not cached unless `shared` (one picture another will ask for at the same size); `heldSize`
+  Cached when row-sized (scrolling back skips the decode) or `shared` (one picture another
+  asks for at its size); `?modified=` on the source makes a changed file a new key. `heldSize`
   shows that cached decode until its own is ready. No glyph while a picture is loading, only
   when there is none or it failed. A `large` one with `animated` plays an `AnimatedImage`
   (made only then) while it is on screen (`OnScreen.shown`).

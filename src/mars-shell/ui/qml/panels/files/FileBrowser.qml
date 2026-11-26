@@ -20,7 +20,7 @@ FocusScope {
     property bool carries: false
     property bool lifts: carries
     property Item refusedOver: null
-    property var menuChoices: null
+    property var fileVerbs: null
     property var moreChoices: null
     property var arrivals: []
     property alias side: side
@@ -45,9 +45,10 @@ FocusScope {
     readonly property var placeState: place.data
     readonly property var sections: places.data.sections ?? []
     readonly property var allPlaces: sections.reduce((all, section) => all.concat(Array.from(section.places)), [])
-    readonly property list<string> pinned: sections.filter(section => section.title === "Pinned")
+    readonly property list<string> pinned: sections.filter(section => section.kind === "pinned")
                                                    .reduce((paths, section) => paths.concat(section.places.map(entry => entry.path)), [])
-    readonly property string homeFolder: allPlaces.find(entry => entry.home === true)?.path ?? "/"
+    readonly property var home: allPlaces.find(entry => entry.home === true) ?? null
+    readonly property string homeFolder: home?.path ?? "/"
     readonly property string searchRoot: folder !== "" ? folder : homeFolder
     readonly property string searchPlaceName: placeName(searchRoot)
     readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
@@ -98,14 +99,16 @@ FocusScope {
     property string renaming: ""
     property string notice: ""
     property string revealing: ""
-    property string newFolderVerb: "files.mkdir"
-    property string windowTag: ""
+    property var makesFolder: (folder, then) => fileBrowser.run("files.mkdir", { folder: folder }, then)
+    property var renamesPacked: null
+    property var trashes: paths => fileBrowser.trashPaths(paths)
     readonly property string placesMode: mode === "folder" ? "folder" : mode.startsWith("save") ? "save" : "open"
 
     function zoomed(size: real): int { return Math.round(size * zoom) }
     function goTo(path: string): void {
         if (path === folder && !elsewhere)
             return
+        renameAt("")
         elsewhere = null
         folder = path
         chosenView = view === "columns" ? view : ""
@@ -133,6 +136,7 @@ FocusScope {
         content.reveal(index)
     }
     function goElsewhere(place: var): void {
+        renameAt("")
         elsewhere = place
         folder = ""
         chosenView = ""
@@ -265,32 +269,53 @@ FocusScope {
     function newFolder(): void {
         if (!canChange)
             return
-        run(newFolderVerb, windowTag !== "" ? { folder: folder, window: windowTag } : { folder: folder }, reply => {
+        makesFolder(folder, reply => {
             fileBrowser.revealing = reply.path
             fileBrowser.chosen = [reply.path]
-            fileBrowser.renaming = reply.path
+            fileBrowser.renameAt(reply.path)
             fileBrowser.revealListed()
         })
     }
     function startRename(): void {
         if (canRename)
-            renaming = chosen[0]
+            renameAt(chosen[0])
     }
-    function rename(path: string, name: string): void {
-        renaming = ""
-        if (inArchive)
-            run("fileops.rename", windowTag !== "" ? { path: path, name: name, window: windowTag } : { path: path, name: name }, null)
+    function renameAt(path: string): void {
+        renameEdit.save(true)
+        if (!renameEdit.editing)
+            renaming = path
+    }
+    function renameIn(item: FileItem): void {
+        renameEdit.slot = item.nameSlot
+        renameEdit.textAlign = item.nameAlign
+        renameEdit.textSize = item.nameSize
+        if (renameEdit.editing)
+            return
+        renameEdit.begin(item.file.name)
+        if (item.file.kind === "folder")
+            renameEdit.field.selectAll()
         else
-            run("files.rename", { path: path, name: name }, reply => fileBrowser.chosen = [reply.path])
+            renameEdit.field.selectStem()
+    }
+    function rename(path: string, name: string): var {
+        const packed = inArchive
+        const shown = folder
+        const answered = (ok, reply) => {
+            if (ok && !packed && fileBrowser.folder === shown)
+                fileBrowser.chosen = [reply.path]
+            renameEdit.resolve(ok ? "" : reply.msg ?? reply.code ?? "")
+        }
+        notice = ""
+        if (packed)
+            renamesPacked(path, name, answered)
+        else
+            Core.call("files.rename", { path: path, name: name }, answered)
+        return null
     }
     function trashChosen(): void {
         if (chosen.length === 0 || (inArchive && !archiveWritable))
             return
-        if (inArchive) {
-            run("fileops.trash", windowTag !== "" ? { paths: chosen, window: windowTag } : { paths: chosen }, () => fileBrowser.chosen = [])
-            return
-        }
-        trashPaths(chosen)
+        trashes(chosen)
     }
     function trashPaths(paths: list<string>): void {
         notice = ""
@@ -318,6 +343,14 @@ FocusScope {
     function unpin(path: string): void { run("files.unpin", { path: path }, null) }
 
     onChosenFilesChanged: if (revealing !== "") revealListed()
+
+    InlineEdit {
+        id: renameEdit
+        textAlign: 0
+        commit: name => fileBrowser.rename(fileBrowser.renaming, name)
+        onFailed: why => fileBrowser.notice = why
+        onDone: fileBrowser.renaming = ""
+    }
 
     Topic { id: places; name: `files.places/${fileBrowser.placesMode}` }
     Topic { id: place; name: fileBrowser.folder !== "" ? `files.place/${Core.segment(fileBrowser.folder)}` : "" }

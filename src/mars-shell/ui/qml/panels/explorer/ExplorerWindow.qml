@@ -45,6 +45,12 @@ AppWindow {
         }
         noteDrive()
     }
+    function trashOrPurge(paths: list<string>): void {
+        if (choices.inTrash)
+            choices.askToDeleteForever(fileBrowser.chosenFiles.filter(row => paths.includes(row.path)))
+        else
+            choices.trash(paths)
+    }
     function hovered(into: string, drag: var, over: Item): void {
         dropOver = over
         dropInto = into
@@ -83,22 +89,27 @@ AppWindow {
         browser: fileBrowser
         app: explorerWindow.app
         window: explorerWindow.token
-        confirm: confirmDialog
+        asking: foreverAsk
         onTrashStarted: job => undoing.follow(job)
+    }
+    DeleteForever {
+        id: foreverAsk
+        confirm: confirmDialog
     }
 
     ExplorerUndo {
         id: undoing
         browser: fileBrowser
-        confirm: confirmDialog
+        asking: foreverAsk
         window: explorerWindow.token
     }
 
     FileBrowser {
         id: fileBrowser
-        newFolderVerb: "fileops.new_folder"
         entersArchives: true
-        windowTag: explorerWindow.token
+        makesFolder: (folder, then) => fileBrowser.run("fileops.new_folder", { folder: folder, window: explorerWindow.token }, then)
+        renamesPacked: (path, name, answered) => Core.call("fileops.rename", { path: path, name: name, window: explorerWindow.token }, answered)
+        trashes: paths => explorerWindow.trashOrPurge(paths)
         anchors.fill: parent
         focus: true
         multiple: true
@@ -108,7 +119,7 @@ AppWindow {
         previewShown: choices.previewOn
         folder: explorerWindow.askedFolder === "trash:" ? "" : explorerWindow.askedFolder
         chosen: explorerWindow.app.asked[explorerWindow.key]?.chosen ?? []
-        menuChoices: file => choices.choicesFor(file)
+        fileVerbs: choices
         onNewWindowAsked: folder => explorerWindow.app.openFolders([folder])
         moreChoices: () => choices.moreChoices()
         arrivals: explorerWindow.app.jobs.destinations
@@ -212,6 +223,6 @@ AppWindow {
     Shortcut { sequence: "Ctrl+X"; enabled: !explorerWindow.keysTaken; onActivated: choices.cut(fileBrowser.chosen) }
     Shortcut { sequence: "Ctrl+V"; enabled: !explorerWindow.keysTaken; onActivated: choices.paste(fileBrowser.canChange ? fileBrowser.folder : "") }
     Shortcut { sequence: "Ctrl+Z"; enabled: !explorerWindow.keysTaken; onActivated: undoing.undo() }
-    Shortcut { sequence: "Del"; enabled: !explorerWindow.keysTaken; onActivated: choices.trash(fileBrowser.chosen) }
+    Shortcut { sequence: "Del"; enabled: !explorerWindow.keysTaken; onActivated: fileBrowser.trashChosen() }
     Shortcut { sequence: "Shift+Del"; enabled: !explorerWindow.keysTaken; onActivated: choices.askToDeleteForever(fileBrowser.chosenFiles) }
 }

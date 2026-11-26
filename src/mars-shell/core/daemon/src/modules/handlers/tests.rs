@@ -516,3 +516,18 @@ fn a_uri_without_a_default_app_or_a_file_is_not_opened_here() {
         Some(opening("runner.desktop", "steam://run/1"))
     );
 }
+
+#[test]
+fn the_apps_stamp_changes_only_with_the_offered_apps() {
+    let world = World::new("stamp");
+    world.app("plain.desktop", "MimeType=text/plain;");
+    let before = world.read();
+    let stamp = before.all()["stamp"].clone();
+    assert_eq!(before.list("text/plain")["apps_stamp"], stamp);
+    assert_eq!(before.list("image/png")["apps_stamp"], stamp);
+    assert_eq!(world.read().all()["stamp"], stamp);
+    world.app("viewer.desktop", "MimeType=image/png;");
+    let after = world.read();
+    assert_ne!(after.all()["stamp"], stamp);
+    assert_eq!(after.list("text/plain")["apps_stamp"], after.all()["stamp"]);
+}

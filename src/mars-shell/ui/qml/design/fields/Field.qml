@@ -15,6 +15,7 @@ FocusScope {
     property alias readOnly: textInput.readOnly
     property alias input: textInput
     property real textAlign: 0
+    property real textSize: big ? Tokens.heroText : Tokens.body
     property bool error: false
     property real radius: Tokens.control
     readonly property bool focused: textInput.activeFocus
@@ -89,7 +90,7 @@ FocusScope {
             visible: textInput.length === 0 && textInput.preeditText === ""
             text: field.placeholder
             elide: Text.ElideRight
-            horizontalAlignment: field.textAlign > 0.5 ? Text.AlignRight : Text.AlignLeft
+            horizontalAlignment: field.textAlign > 0.5 ? Text.AlignRight : field.textAlign === 0.5 ? Text.AlignHCenter : Text.AlignLeft
             font: textInput.font
             color: Theme.alpha(Theme.fg, Tokens.placeholderAlpha)
         }
@@ -100,12 +101,12 @@ FocusScope {
             anchors.topMargin: field.kind === "search" ? field.searchTextDrop : 0
             focus: true
             verticalAlignment: TextInput.AlignVCenter
-            horizontalAlignment: field.textAlign > 0.5 ? TextInput.AlignRight : TextInput.AlignLeft
+            horizontalAlignment: field.textAlign > 0.5 ? TextInput.AlignRight : field.textAlign === 0.5 ? TextInput.AlignHCenter : TextInput.AlignLeft
             color: Theme.fg
             selectionColor: Tokens.selection
             selectedTextColor: Theme.fg
             font.family: field.mono ? Tokens.fontMono : Tokens.fontText
-            font.pixelSize: Math.round((field.big ? Tokens.heroText : Tokens.body) * TextZoom.factor)
+            font.pixelSize: Math.round(field.textSize * TextZoom.factor)
             font.weight: Tokens.weight
             renderType: Text.NativeRendering
             Accessible.name: field.placeholder

@@ -10,7 +10,8 @@ Item {
     property int heldSize: 0
     property bool shared: false
     readonly property bool wholeFile: file.image === true && (large || !file.thumb)
-    readonly property url source: Shell.fileUrl(wholeFile ? file.path : file.thumb ?? "")
+    readonly property string drawnPath: wholeFile ? file.path : file.thumb ?? ""
+    readonly property url source: drawnPath === "" ? "" : `${Shell.fileUrl(drawnPath)}?modified=${file.modified ?? ""}`
     readonly property bool shown: image.status === Image.Ready
     readonly property bool expected: source.toString() !== "" && image.status !== Image.Error
     readonly property bool moving: large && file.animated === true && shown
@@ -34,7 +35,7 @@ Item {
         visible: picture.shown && (motion.item as AnimatedImage)?.status !== Image.Ready
         source: picture.source
         asynchronous: true
-        cache: picture.shared
+        cache: picture.shared || !picture.large
         fillMode: picture.large ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         sourceSize: Qt.size(Math.ceil(picture.size * picture.pixels), Math.ceil(picture.size * picture.pixels))
     }

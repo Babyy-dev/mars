@@ -39,7 +39,9 @@ singleton and the `Topic` element. Nothing here knows a topic by name.
   follow.
 - `Topic.list` is the list topic's rows as a plain array and notifies on every row change (count,
   data, reset, move) and when the topic's name changes: a binding on it follows the rows without
-  a counter. `Topic.rows` is for `ListView` models and per-row lookups.
+  a counter. `Topic.rows` is for `ListView` models and per-row lookups:
+  `RowModel.indexOf(id)` reads an id-to-index hash built on the first lookup after any change
+  (first row wins on a repeated id), so a lookup per chosen row stays linear overall.
 - `Core.logged(what)` is a reply callback that prints `what: code msg` for a failed call. Core's
   client already logs every failed command by verb; this adds the panel's own words.
 - The client says hello with the role main.cpp gives it: `ui` for the shell, `ctl` for the

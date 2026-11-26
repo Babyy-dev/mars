@@ -9,6 +9,7 @@ FocusScope {
     property string actionText
     property var whenConfirmed: null
     property var focusBack: null
+    property var focusHome: null
     readonly property bool asking: question !== ""
 
     visible: asking
@@ -20,6 +21,9 @@ FocusScope {
         whenConfirmed = then
         focusBack = back
         keep.forceActiveFocus()
+    }
+    function askBeforeDestroying(heading: string, words: string, action: string, then: var): void {
+        ask(`${heading} ${words}`, action, then, focusHome)
     }
     function forget(): void {
         question = ""

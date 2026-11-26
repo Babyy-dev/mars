@@ -8,7 +8,7 @@ Item {
     property var file: null
     property string into: ""
     readonly property bool hot: target.containsDrag && browser.refusedOver !== carry
-    readonly property list<string> paths: !file || !browser.lifts ? [] : browser.isChosen(file.path) ? browser.chosen : [file.path]
+    readonly property list<string> paths: !file || !lift.active ? [] : browser.isChosen(file.path) ? browser.chosen : [file.path]
     readonly property bool packed: browser.inArchive && (file?.path ?? "").startsWith(browser.archive.path + "/")
 
     function carriedFiles(): list<var> {

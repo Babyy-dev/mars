@@ -62,37 +62,25 @@ Column {
             }
             Repeater {
                 model: group.modelData.drives
-                ListRow {
+                PlaceRow {
                     id: driveRow
                     required property var modelData
-                    padX: Tokens.small
-                    Accessible.name: driveRow.modelData.name
-                    selected: carry.hot || (modelData.path ?? "") !== "" && modelData.path === drives.browser.folder && !drives.browser.elsewhere
+                    browser: drives.browser
+                    name: modelData.name
+                    glyph: modelData.glyph
+                    path: modelData.path ?? ""
+                    opens: modelData.mounted === true
+                    busy: drives.ejecting[modelData.id] === true
+                    readonly property bool ejectable: (modelData.can.eject || modelData.can.unmount) && !busy
+                    readonly property string ejectWord: modelData.kind === "network" ? "Disconnect" : "Eject"
+                    choices: ejectable ? [[ejectWord, () => drives.eject(modelData)]] : []
                     onClicked: drives.go(modelData)
-                    SideLabel {
-                        glyph: Tokens.placeGlyph(driveRow.modelData.glyph)
-                        text: driveRow.modelData.name
-                        strong: driveRow.selected
-                        Spinner {
-                            width: Tokens.iconSize
-                            height: Tokens.iconSize
-                            visible: spinning
-                            spinning: drives.ejecting[driveRow.modelData.id] === true
-                        }
-                        GlyphButton {
-                            visible: (driveRow.modelData.can.eject || driveRow.modelData.can.unmount) && !drives.ejecting[driveRow.modelData.id]
-                            glyph: Tokens.glyphEject
-                            glyphSize: Tokens.iconSize
-                            tip: driveRow.modelData.kind === "network" ? "Disconnect" : "Eject"
-                            onClicked: drives.eject(driveRow.modelData)
-                        }
-                    }
-                    FileCarry {
-                        id: carry
-                        parent: driveRow
-                        anchors.fill: parent
-                        browser: drives.browser
-                        into: driveRow.modelData.mounted ? driveRow.modelData.path ?? "" : ""
+                    trail: GlyphButton {
+                        visible: driveRow.ejectable
+                        glyph: Tokens.glyphEject
+                        glyphSize: Tokens.iconSize
+                        tip: driveRow.ejectWord
+                        onClicked: drives.eject(driveRow.modelData)
                     }
                 }
             }

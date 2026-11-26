@@ -29,6 +29,13 @@ winning file came from). Types and their parents come from `files::mime::MimeDb`
   opens as its first `text/*` type; without one it has no default, so a downloaded program or
   `.desktop` file never runs on double click. Picking an app explicitly still works.
 
+## The apps stamp
+
+`all` and `list` both carry a stamp of the offered-apps list (`stamp_of`: a hash of the apps'
+JSON, so it moves only when that answer would), so the explorer keeps one `handlers.all` answer
+and refetches it only when `list` reports another stamp. It follows `installed_apps()`, which
+rereads when an `applications` folder's mtime moves.
+
 ## Launching
 
 `spawn::start_app_with_files` starts the entry as `spawn.app {files}` does (util/exec_line.rs,

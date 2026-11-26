@@ -6,41 +6,145 @@ Item {
 
     required property FileBrowser browser
     readonly property Menu menu: menuItem
+    readonly property var verbs: browser.fileVerbs
+    readonly property bool picking: verbs === null
+    readonly property bool inTrash: !picking && verbs.inTrash
+    readonly property bool away: !picking && !inTrash && Boolean(browser.elsewhere)
+    readonly property bool browsing: !picking && !inTrash && !away
+    readonly property bool packed: browser.inArchive
+    readonly property bool editing: !packed || browser.archiveWritable
+    readonly property var keys: ({
+        goIn: ["Ctrl", "↓"], enter: ["Enter"], newWindow: ["Ctrl", "Enter"], preview: ["Space"],
+        cut: ["Ctrl", "X"], copy: ["Ctrl", "C"], copyPath: ["Ctrl", "Shift", "C"], paste: ["Ctrl", "V"],
+        rename: ["F2"], newFolder: ["Ctrl", "Shift", "N"], trash: ["Delete"], deleteForever: ["Shift", "Delete"],
+        properties: ["Alt", "Enter"], hidden: ["Ctrl", "Shift", "."], previewPane: ["Ctrl", "P"]
+    })
+
+    function keyed(label: string, key: string): var { return menuItem.keyed(label, keys[key]) }
+    function allowed(can: bool): string { return can ? "" : "disabled" }
+    function marked(on: bool): string { return on ? "checked" : "unchecked" }
+    function pathsOf(files: list<var>): list<string> { return files.map(row => row.path) }
+    function lined(groups: list<var>): list<var> {
+        return groups.filter(group => group.length > 0).reduce((all, group) => all.length > 0 ? all.concat([null], group) : group, [])
+    }
 
     function choicesFor(file: var): list<var> {
-        const custom = browser.menuChoices
-        if (custom)
-            return custom(file)
         if (!file)
-            return browser.canChange ? [[["", "New folder", "", "", ["Ctrl", "Shift", "N"]], () => browser.newFolder()]] : []
-        return opening(file).concat([null], changing(file), [null], removing())
+            return lined(placeGroups())
+        const files = browser.chosenFiles.length > 0 ? browser.chosenFiles : [file]
+        return lined([opening(file, files), unpacking(files), clipping(file, files), changing(file, files), removing(files), describing(files)])
     }
-    function opening(file: var): list<var> {
+    function placeGroups(): list<var> {
+        if (picking)
+            return [browser.canChange ? [newFolderEntry()] : []]
+        if (inTrash)
+            return [[["Empty Trash…", () => verbs.askToEmpty(), allowed(browser.fileCount > 0)]]]
+        if (away)
+            return []
+        if (packed)
+            return [[["Extract all to…", () => verbs.extractTo([browser.archive.path])]],
+                    editing ? [newFolderEntry(), pasteEntry(browser.folder)] : [],
+                    [hiddenEntry()]]
+        return [[newFolderEntry(), pasteEntry(browser.folder), copyPathEntry([])],
+                [hiddenEntry(), propertiesEntry([browser.folder])]]
+    }
+
+    function opening(file: var, files: list<var>): list<var> {
+        if (picking)
+            return choosing(file)
+        if (inTrash)
+            return [["Restore", () => verbs.restore(files)]].concat(files.length === 1 ? previewing(file) : [])
+        if (away)
+            return previewing(file)
+        const out = [[keyed("Open", "enter"), () => verbs.open(files)]]
+        if (verbs.canOpenInNewWindows(files))
+            out.push([keyed("Open in New Window", "newWindow"), () => verbs.openInNewWindows(files)])
+        if (files.length === 1 && file.kind !== "folder")
+            out.push(openWithEntry(file))
+        return out
+    }
+    function choosing(file: var): list<var> {
         const folder = file.kind === "folder"
         const out = []
         if (folder)
-            out.push([["", "Open", "", "", ["Ctrl", "↓"]], () => browser.goTo(file.path)])
+            out.push([keyed("Open", "goIn"), () => browser.goTo(file.path)])
         else if (file.matches)
-            out.push([["", browser.placesMode === "save" ? "Replace this file" : "Choose", "", "", ["Enter"]], () => browser.activated(file.path)])
-        if (!folder)
-            out.push([["", "Preview", "", "", ["Space"]], () => browser.quickLook()])
+            out.push([keyed(browser.placesMode === "save" ? "Replace this file" : "Choose", "enter"), () => browser.activated(file.path)])
         if (folder && browser.mode === "folder")
-            out.push([`Choose “${file.name}”`, () => browser.activated(file.path)])
-        return out
+            return out.concat([[`Choose “${file.name}”`, () => browser.activated(file.path)]])
+        return out.concat(previewing(file))
     }
-    function changing(file: var): list<var> {
-        const out = [[["", "Rename", "", "", ["F2"]], () => browser.startRename()]]
-        if (file.kind === "folder" && browser.pinned.indexOf(file.path) >= 0)
-            out.push(["Unpin from the sidebar", () => browser.unpin(file.path)])
-        else if (file.kind === "folder")
-            out.push(["Pin to the sidebar", () => browser.pin(file.path)])
-        if (browser.canChange)
-            out.push([["", "New folder", "", "", ["Ctrl", "Shift", "N"]], () => browser.newFolder()])
-        return out
+    function previewing(file: var): list<var> {
+        return file.kind !== "folder" ? [[keyed("Preview", "preview"), () => browser.quickLook()]] : []
     }
-    function removing(): list<var> {
-        return [[["", "Move to the Trash", "", "", ["Delete"]], () => browser.trashChosen()],
-                [["", "Delete for good…", "", "", ["Shift", "Delete"]], () => browser.askedToDelete(browser.chosen), "danger"]]
+    function unpacking(files: list<var>): list<var> {
+        if (!browsing || packed || !files.every(row => row.browsable === true))
+            return []
+        const paths = pathsOf(files)
+        return [["Extract here", () => verbs.extract(paths, browser.folder), allowed(browser.canChange)],
+                ["Extract to…", () => verbs.extractTo(paths)]]
+    }
+    function clipping(file: var, files: list<var>): list<var> {
+        if (!browsing)
+            return []
+        const paths = pathsOf(files)
+        const copying = [keyed("Copy", "copy"), () => verbs.copy(paths)]
+        if (packed)
+            return [copying, ["Extract to…", () => verbs.extractTo(paths)]]
+        const into = file.kind === "folder" && paths.length === 1 ? file.path : browser.folder
+        return [[keyed("Cut", "cut"), () => verbs.cut(paths), leaving()], copying, copyPathEntry(paths), pasteEntry(into)]
+    }
+    function changing(file: var, files: list<var>): list<var> {
+        if (picking)
+            return [renameEntry()].concat(file.kind === "folder" ? [pinEntry(file.path)] : [], browser.canChange ? [newFolderEntry()] : [])
+        if (!browsing || !editing)
+            return []
+        return [renameEntry(), [keyed("Move to Trash", "trash"), () => verbs.trash(pathsOf(files)), leaving()]]
+    }
+    function removing(files: list<var>): list<var> {
+        if (picking)
+            return [[keyed("Move to Trash", "trash"), () => browser.trashChosen()],
+                    deleteForeverEntry(() => browser.askedToDelete(browser.chosen))]
+        if (inTrash)
+            return [deleteForeverEntry(() => verbs.askToDeleteForever(files))]
+        return []
+    }
+    function describing(files: list<var>): list<var> {
+        return inTrash || (browsing && !packed) ? [propertiesEntry(pathsOf(files))] : []
+    }
+    function leaving(): string {
+        return allowed(browser.folder === "" || browser.searching || browser.canChange)
+    }
+
+    function newFolderEntry(): var { return [keyed("New folder", "newFolder"), () => browser.newFolder()] }
+    function renameEntry(): var { return [keyed("Rename", "rename"), () => browser.startRename(), allowed(browser.canRename)] }
+    function pasteEntry(into: string): var { return [keyed("Paste", "paste"), () => verbs.paste(into), allowed(verbs.canPaste())] }
+    function copyPathEntry(paths: list<string>): var {
+        return [keyed("Copy Path", "copyPath"), () => verbs.copyPaths(paths), allowed(paths.length > 0 || browser.folder !== "")]
+    }
+    function deleteForeverEntry(ask: var): var { return [keyed("Delete Forever…", "deleteForever"), ask, "danger"] }
+    function propertiesEntry(paths: list<string>): var { return [keyed("Properties", "properties"), () => verbs.openProperties(paths)] }
+    function hiddenEntry(): var {
+        return [keyed("Show hidden files", "hidden"), () => browser.showHidden(!browser.hiddenShown), marked(browser.hiddenShown)]
+    }
+    function pinEntry(path: string): var {
+        return browser.pinned.indexOf(path) >= 0 ? ["Unpin from the sidebar", () => browser.unpin(path)]
+                                                 : ["Pin to the sidebar", () => browser.pin(path)]
+    }
+
+    function openWithEntry(file: var): var {
+        verbs.openWith.ask(file.mime)
+        return ["Open with", ["Open with", () => openWithChoices(file)]]
+    }
+    function openWithChoices(file: var): list<var> {
+        const apps = verbs.openWith
+        const offered = apps.offered()
+        const opener = entry => [["", entry.name, apps.isDefault(entry) ? "Default" : "", "", []], () => verbs.openIn([file.path], entry.id, false)]
+        const others = () => apps.othersThan(offered)
+        const defaults = () => offered.concat(others()).map(entry => [entry.name, () => verbs.setDefault(entry.id), apps.isDefault(entry) ? "current" : ""])
+        return offered.map(opener).concat([null,
+                                           ["Other app…", ["Other app", () => others().map(entry => [entry.name, () => verbs.openIn([file.path], entry.id, true)])]],
+                                           ["Set as default…", ["Always open with", defaults]]])
     }
 
     Menu { id: menuItem }

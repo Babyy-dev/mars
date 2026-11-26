@@ -67,46 +67,14 @@ RowGroup {
                     }
                     Repeater {
                         model: section.modelData.places
-                        ListRow {
-                            id: placeRow
+                        PlaceRow {
                             required property var modelData
-                            readonly property var arrivals: side.browser.arrivals.filter(each => each.place === (modelData.path ?? ""))
-                            readonly property real arriving: arrivals.length === 0 ? -1
-                                : arrivals.reduce((sum, each) => sum + (each.fraction ?? 0), 0) / arrivals.length
-                            padX: Tokens.small
-                            Accessible.name: placeRow.modelData.name
-                            selected: placeDrop.hot || (modelData.path ?? "") === side.browser.folder && !side.browser.searching && !side.browser.elsewhere
-                            onClicked: side.browser.goTo(modelData.path ?? "")
-                            onMenuAsked: if (section.pinned) placeRow.offerUnpin(placeRow.width / 2, placeRow.height)
-                            function offerUnpin(x: real, y: real): void {
-                                side.browser.menu.popup(placeRow, x, y, [["Unpin", () => side.browser.unpin(placeRow.modelData.path)]], "")
-                            }
-                            NewWindowTap {
-                                browser: side.browser
-                                folder: placeRow.modelData.path ?? ""
-                            }
-                            SideLabel {
-                                glyph: Tokens.placeGlyph(placeRow.modelData.glyph)
-                                text: placeRow.modelData.name
-                                strong: placeRow.selected
-                                RingButton {
-                                    id: placeRing
-                                    visible: placeRow.arriving >= 0
-                                    progress: placeRow.arriving
-                                    onClicked: side.browser.progressAsked(placeRing, "", placeRow.modelData.path ?? "")
-                                }
-                            }
-                            FileCarry {
-                                id: placeDrop
-                                parent: placeRow
-                                anchors.fill: parent
-                                browser: side.browser
-                                into: placeRow.modelData.path ?? ""
-                            }
-                            SecondaryTap {
-                                enabled: section.pinned
-                                onAsked: (x, y) => placeRow.offerUnpin(x, y)
-                            }
+                            browser: side.browser
+                            name: modelData.name
+                            glyph: modelData.glyph
+                            path: modelData.path ?? ""
+                            choices: section.pinned ? [["Unpin", () => side.browser.unpin(path)]] : []
+                            onClicked: side.browser.goTo(path)
                         }
                     }
                     Txt {

@@ -32,6 +32,9 @@ Item {
     readonly property int pictureSize: 16
     readonly property real detailGap: 12
 
+    function keyed(label: string, keys: list<string>): var {
+        return ["", label, "", "", keys]
+    }
     function under(item: Item, list: var, head: string): void {
         popup(item, item.width / 2, item.height, list, head)
     }

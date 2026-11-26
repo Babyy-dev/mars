@@ -5,14 +5,13 @@ QtObject {
     id: undoing
 
     required property FileBrowser browser
-    required property ConfirmDialog confirm
+    required property DeleteForever asking
     required property string window
 
     readonly property ForeverOffer forever: ForeverOffer {
         browser: undoing.browser
         window: undoing.window
-        onOffered: (token, question) => undoing.confirm.askBeforeDestroying(question, "This can't be undone.", "Delete",
-                                                                            () => undoing.forever.deleteForever(token))
+        asking: undoing.asking
     }
 
     function undo(): void {

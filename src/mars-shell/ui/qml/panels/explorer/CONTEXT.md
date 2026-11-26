@@ -89,8 +89,10 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
   shows Preview pane disabled. Not `StandardKey`: on Linux Cut also means Shift+Delete, Copy
   Ctrl+Insert, Paste Shift+Insert. A dialog is an item, not a modal popup, so nothing else
   stops a window shortcut under it.
-- Shift+Delete asks "Delete … forever?" in the `ConfirmDialog` anywhere a Delete could trash:
-  `fileops.purge` in the Trash view, `fileops.delete` elsewhere.
+- Shift+Delete asks `DeleteForever`'s question in the `ConfirmDialog` anywhere a Delete could
+  trash: `fileops.purge` in the Trash view, `fileops.delete` elsewhere. Delete goes through
+  `fileBrowser.trashChosen` → `trashes` → `trashOrPurge`: `fileops.trash` with the window, or in
+  the Trash view the same purge question.
 
 ## New windows and paths
 
@@ -142,13 +144,23 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 
 ## Menu
 
+- `ExplorerMenu` builds no file menu: it is the window's verbs, handed to `FileMenu` as the
+  browser's `fileVerbs` (files/CONTEXT.md), plus the view menu (`moreChoices`).
+- Open with reads `ExplorerApp.openWith` (`OpenWithApps`, one per process). Right-clicking one
+  file asks `handlers.list` for its type (the answer stays until another type is asked, so the
+  same type shows its apps at once); `handlers.all` is fetched only when the answer's
+  `apps_stamp` differs from the stamp of the list held (first use, or the installed apps
+  changed: core rereads `.desktop` files when an `applications` folder's mtime moves). Nothing
+  is fetched while no menu opens.
 - Rename is offered only while `browser.canRename`; Paste only while the folder can change
   and the clipboard holds files; Cut and Move to Trash are off in a folder that can't change
   (Recents and search rows, whose folders vary, keep them).
 
 ## Drives
 
-- Eject (or Disconnect) turns the row's eject glyph into a `Spinner` until core answers.
+- Drive rows are `PlaceRow`s (panels/files), so a copy to a drive shows its arrival ring.
+  Eject (or Disconnect, also on a right-click or the Menu key) turns the row's eject glyph
+  into a `Spinner` until core answers.
   `busy` asks in the window's `ConfirmDialog`: "“USB” is in use", naming `detail.apps`, with
   Try Again; other refusals go to the notice line.
 - A window whose folder is on a drive that leaves `drives.list/all` (or stops being mounted)
@@ -174,8 +186,8 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 - Restore, Delete forever and Empty Trash act on the view's rows (`trash`, `trash_name`,
   `device`, `inode`, `born` from 3.1n). Restore clashes come back as the job's `clashes` ask, so the
   window's `ClashQuestion` answers them as for a copy.
-- Delete forever (menu, Shift+Delete) and Empty Trash (footer, background menu) ask first in
-  the window's `ConfirmDialog`: neither has an undo.
+- Delete forever (menu, Delete, Shift+Delete) and Empty Trash (footer, background menu) ask
+  first through `DeleteForever` in the window's `ConfirmDialog`: neither has an undo.
 
 ## Archives
 
@@ -216,15 +228,14 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 ## Undo
 
 - Ctrl+Z calls `fileops.undo {window}`: core picks the newest undoable action of this window
-  (jobs, and "New folder", which the explorer's `FileBrowser` sends as `fileops.new_folder` via
-  `newFolderVerb` + `windowTag`). Nothing is kept in the ui.
+  (jobs, and "New folder", which the explorer's `FileBrowser` sends as `fileops.new_folder`
+  through its `makesFolder`). Nothing is kept in the ui.
 - `ExplorerUndo` hands its own undo jobs and the trash jobs `ExplorerMenu.trash` and
   `FileDrops` start (`trashStarted`) to a `ForeverOffer` (panels/files), which follows
   `fileops.jobs` only while one runs. When one ends with a `forever` token (`no_trash_here`
-  items: a network, FUSE or virtual place, which has no Trash), the window's `ConfirmDialog`
-  asks the offer's question ("“NAME” can't go to the Trash here. Delete it forever?", "These
-  N items ... them", N = `trashless`) with `askBeforeDestroying` (Cancel focused, Delete in
-  red). Delete spends the token: `fileops.undo {undo: forever, window}` (core deletes only
+  items: a network, FUSE or virtual place, which has no Trash), `DeleteForever` asks in the
+  window's `ConfirmDialog` ("Delete “NAME” forever?" / "Delete N items forever?", N =
+  `trashless`, "It can't go to the Trash here."). Delete Forever spends the token: `fileops.undo {undo: forever, window}` (core deletes only
   items still the same, once, for this window only). Plain `no_trash` refusals (already in
   the Trash, holds the Trash, read-only drive, no mounted drive) stay row problems and are
   never offered for deletion. Two questions at once queue in `ConfirmDialog`.

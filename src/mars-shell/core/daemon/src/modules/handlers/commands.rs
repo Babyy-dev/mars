@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -89,11 +90,17 @@ impl Read {
             "default": default,
             "recommended": self.apps_json(&choices.recommended, &choices.named),
             "related": self.apps_json(&choices.related, &choices.named),
+            "apps_stamp": stamp_of(&self.all_apps()),
         })
     }
 
     #[must_use]
     pub(super) fn all(&self) -> Value {
+        let apps = self.all_apps();
+        json!({"stamp": stamp_of(&apps), "apps": apps})
+    }
+
+    fn all_apps(&self) -> Vec<Value> {
         let nobody_named = HashSet::new();
         let mut shown: Vec<&Entry> = self
             .apps
@@ -102,8 +109,7 @@ impl Read {
             .filter(|entry| self.offered(entry, &nobody_named))
             .collect();
         shown.sort_by_cached_key(|entry| entry.name.to_lowercase());
-        let apps: Vec<Value> = shown.into_iter().map(app_json).collect();
-        json!({"apps": apps})
+        shown.into_iter().map(app_json).collect()
     }
 
     pub(super) fn app_opening_files(&self, id: &str) -> Result<&Entry, CmdError> {
@@ -182,6 +188,14 @@ fn write_list(list: &MimeAppsList, path: &Path) -> Result<(), CmdError> {
 
 fn list_failed(path: &Path, error: &io::Error) -> CmdError {
     CmdError::new("failed", format!("{}: {error}", path.display()))
+}
+
+fn stamp_of(apps: &[Value]) -> String {
+    let mut hasher = DefaultHasher::new();
+    for app in apps {
+        app.to_string().hash(&mut hasher);
+    }
+    format!("{:016x}", hasher.finish())
 }
 
 fn app_json(entry: &Entry) -> Value {

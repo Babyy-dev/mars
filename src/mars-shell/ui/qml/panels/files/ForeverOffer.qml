@@ -6,8 +6,8 @@ QtObject {
 
     required property FileBrowser browser
     required property string window
+    required property DeleteForever asking
     property list<string> waitingFor: []
-    signal offered(string token, string question)
 
     readonly property Topic jobs: Topic {
         id: jobTopic
@@ -26,14 +26,12 @@ QtObject {
         if (ended.length === 0)
             return
         waitingFor = waitingFor.filter(job => !ended.some(row => row.id === job))
-        ended.filter(row => row.forever).forEach(row => offer.offered(row.forever, question(row)))
+        ended.filter(row => row.forever).forEach(row => offer.ask(row))
     }
-    function question(row: var): string {
+    function ask(row: var): void {
         const shown = row.problems.filter(problem => problem.code === "no_trash_here")
-        if (row.trashless === 1 && shown.length === 1)
-            return `“${Format.baseName(shown[0].path)}” can't go to the Trash here. Delete it forever?`
-        return row.trashless === 1 ? "This item can't go to the Trash here. Delete it forever?"
-                                   : `These ${Format.number(row.trashless)} items can't go to the Trash here. Delete them forever?`
+        const name = row.trashless === 1 && shown.length === 1 ? Format.baseName(shown[0].path) : ""
+        asking.askWhereNoTrash(row.trashless, name, () => offer.deleteForever(row.forever))
     }
     function deleteForever(token: string): void {
         browser.run("fileops.undo", { undo: token, window: window }, null)
