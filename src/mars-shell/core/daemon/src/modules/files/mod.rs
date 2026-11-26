@@ -26,6 +26,7 @@ pub(crate) mod recent;
 mod rename_tests;
 mod search;
 mod serving;
+mod shown_rows;
 mod sniff;
 pub(crate) mod special;
 pub(crate) mod thumbs;

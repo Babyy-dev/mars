@@ -75,6 +75,15 @@ pub(super) enum RowFilter {
 
 impl RowFilter {
     #[must_use]
+    pub(super) fn is_same(&self, other: &RowFilter) -> bool {
+        match (self, other) {
+            (RowFilter::All, RowFilter::All) | (RowFilter::Folders, RowFilter::Folders) => true,
+            (RowFilter::Pick(one), RowFilter::Pick(other)) => Arc::ptr_eq(one, other),
+            _ => false,
+        }
+    }
+
+    #[must_use]
     pub(super) fn matches(&self, entry: &Entry, db: &MimeDb) -> bool {
         match self {
             RowFilter::All => true,

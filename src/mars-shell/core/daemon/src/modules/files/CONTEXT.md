@@ -214,8 +214,27 @@ listing the devices still use blocking jobs under their limits.
   Helped folders (no watch) are `live: false` too.
 - A second topic on an already-read folder must be published on open from the cached read,
   not waited for.
-- 20,000 entries: first snapshot about 300 ms, one change about 320 ms including the 150 ms
-  coalesce (one run, 2026-11-22).
+
+## Publishing a view (shown_rows.rs)
+
+- A view keeps only its listing keys in shown order (`ShownRows`), not rows. A change names
+  the touched keys (`Folder::touched`: a name read's names, the entries a whole re-read
+  changed, the names and part names of arrivals that came or went), and each view turns them
+  into `RowEdit`s (`hub.edit_list`): remove what is no longer shown, move and replace what
+  changed, insert what is new, found by binary search with the view's comparator. Cost scales
+  with what changed, not with the folder; no whole-list diff runs. A view with no keys yet,
+  another filter (a pick ended), an error, or over 256 touched keys gets a full build and
+  `set_list` instead. Measured (opt-level 3, in-process, 2026-11-27): one new file into 40k
+  rows 931 ms before, 14 ms after; 60 new 945 ms before, 50 ms after.
+- The order is total: the order's own rule, then a file before an arriving copy of the same
+  name, then the listing key, so a fresh build and an edited view agree row for row (the fuzz
+  in `folders_tests.rs` checks that over random changes, arrivals and orders). The Home rule (standard folders first, default order only)
+  is decided once per view, not per comparison.
+- When only fractions move (`only_fractions_moved`), each arriving row gets a `Replace` at its
+  shown place (`Shaping::arriving_edits`), so a copy over a file of the same name updates the
+  copy's row, not the first row with that id.
+- Closing a view of 2,000 rows or more calls `malloc_trim` (`util/heap.rs`): glibc kept 90-310
+  MB after a big folder closed.
 
 ## Search: index or walk
 
@@ -237,11 +256,10 @@ listing the devices still use blocking jobs under their limits.
 ## Standard folders
 
 `special.rs` reads `user-dirs.dirs` and marks folder rows whose path equals a configured dir
-(folder, recents, search; never trash rows). Folder rows use a copy kept with the module that is
-read again only when the file's modified time moves (one `stat` per publish); recents and search
-read it once per batch. The Home listing
-puts them first only for the default order (`name`, ascending): a stable sort after the normal
-one, so they stay in name order among themselves.
+(folder, recents, search; never trash rows). Folder rows read it once per load of the MIME
+tables (dropped with them; an edit shows after the module's next idle drop, so a shown view never
+changes order under its kept keys); recents and search read it once per batch. The Home listing
+puts them first only for the default order (`name`, ascending), in name order among themselves.
 
 ## Test traps
 

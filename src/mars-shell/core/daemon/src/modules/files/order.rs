@@ -38,10 +38,6 @@ impl FromStr for Order {
 }
 
 impl Order {
-    pub(super) fn sort(self, entries: &mut [&Entry]) {
-        entries.sort_by(|a, b| self.compare(a, b));
-    }
-
     #[must_use]
     pub(super) fn is_default(self) -> bool {
         self.key == SortKey::Name && !self.descending

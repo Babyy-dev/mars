@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,17 +19,20 @@ use super::memory::Memory;
 use super::mime::MimeDb;
 use super::order::Order;
 use super::places::{self, Mode};
+use super::shown_rows::{self, Shaping, ShownRows};
 use super::special::SpecialDirs;
 use super::thumbs::ThumbnailCache;
 use super::trash;
 use super::watching::{Change, Watches};
 use crate::module::Ctx;
 use crate::util::arrivals::{self, Arrival, ArrivalBoard};
+use crate::util::heap;
 use crate::util::inotify::{Event, Happened};
 use crate::util::wire_path::wire_path;
 use crate::util::xdg;
 
 const COALESCE: Duration = Duration::from_millis(150);
+const BIG_VIEW: usize = 2_000;
 
 pub(super) struct FolderView {
     pub order: Order,
@@ -49,6 +52,39 @@ struct Folder {
     dirtied_while_reading: Dirty,
     archive: Value,
     arrivals: Vec<Arrival>,
+    touched: BTreeSet<OsString>,
+}
+
+impl Folder {
+    fn replace_listing(&mut self, listing: io::Result<Listing>) {
+        if let (Some(Ok(was)), Ok(now)) = (&self.listing, &listing) {
+            self.touched.extend(changed_names(was, now));
+        }
+        self.listing = Some(listing);
+    }
+
+    fn note_arrivals(&mut self, arrivals: Vec<Arrival>) {
+        if arrivals == self.arrivals {
+            return;
+        }
+        let was = std::mem::replace(&mut self.arrivals, arrivals);
+        self.touched.extend(shown_rows::arrival_keys(&was));
+        self.touched
+            .extend(shown_rows::arrival_keys(&self.arrivals));
+    }
+}
+
+fn changed_names(was: &Listing, now: &Listing) -> Vec<OsString> {
+    let gone = was
+        .entries
+        .keys()
+        .filter(|name| !now.entries.contains_key(*name));
+    let new_or_changed = now
+        .entries
+        .iter()
+        .filter(|(name, entry)| was.entries.get(*name) != Some(entry))
+        .map(|(name, _)| name);
+    gone.chain(new_or_changed).cloned().collect()
 }
 
 #[derive(Default)]
@@ -73,6 +109,7 @@ pub(super) struct Folders {
     watches: Watches,
     open: HashMap<PathBuf, Folder>,
     views: HashMap<String, FolderView>,
+    shown: HashMap<String, ShownRows>,
     places: HashMap<String, PathBuf>,
     sidebars: HashMap<String, Mode>,
     recent: Vec<PathBuf>,
@@ -153,7 +190,11 @@ impl Folders {
 
     pub(super) fn close(&mut self, topic: &str) {
         if let Some(view) = self.views.remove(topic) {
+            let shown_rows = self.shown.remove(topic).map_or(0, |shown| shown.len());
             self.release(&view.path);
+            if shown_rows >= BIG_VIEW {
+                heap::give_back_free_memory();
+            }
         } else if let Some(path) = self.places.remove(topic) {
             self.release(&path);
         } else if self.sidebars.remove(topic).is_some() && self.sidebars.is_empty() {
@@ -377,7 +418,7 @@ impl Folders {
         let Some(folder) = self.read_landed(path, generation) else {
             return false;
         };
-        folder.listing = Some(listing);
+        folder.replace_listing(listing);
         folder.facts = facts;
         true
     }
@@ -405,6 +446,7 @@ impl Folders {
             return false;
         };
         for (name, entry) in entries {
+            folder.touched.insert(name.clone());
             match entry {
                 Some(entry) => {
                     listing.entries.insert(name, entry);
@@ -434,7 +476,7 @@ impl Folders {
         folder.archive = shown.place;
         if let Some(listing) = shown.listing {
             folder.facts = PlaceFacts::inside_archive(listing.is_ok());
-            folder.listing = Some(listing);
+            folder.replace_listing(listing);
         }
         true
     }
@@ -469,19 +511,29 @@ impl Folders {
     }
 
     pub(super) fn publish_folder(&mut self, path: &Path, with: &Publishing<'_>) {
+        self.publish_rows(path, with);
+        self.publish_place(path, with);
+    }
+
+    fn publish_rows(&mut self, path: &Path, with: &Publishing<'_>) {
         let Some(folder) = self.open.get_mut(path) else {
             return;
         };
-        folder.arrivals = with.arrivals.in_folder(path);
+        folder.note_arrivals(with.arrivals.in_folder(path));
+        let touched = std::mem::take(&mut folder.touched);
         for (topic, view) in self.views.iter().filter(|(_, view)| view.path == path) {
-            if let Some(Ok(listing)) = &folder.listing {
-                with.ctx
-                    .list(topic, view_rows(view, listing, &folder.arrivals, with));
-            } else if let Some(Err(_)) = &folder.listing {
-                with.ctx.list(topic, Vec::new());
+            match &folder.listing {
+                Some(Ok(listing)) => {
+                    let shaping = Shaping::new(view, listing, &folder.arrivals, with);
+                    publish_view(topic, &shaping, &mut self.shown, &touched);
+                }
+                Some(Err(_)) => {
+                    self.shown.remove(topic);
+                    with.ctx.list(topic, Vec::new());
+                }
+                None => {}
             }
         }
-        self.publish_place(path, with);
     }
 
     pub(super) fn publish_places(&self, with: &Publishing<'_>) {
@@ -511,25 +563,29 @@ impl Folders {
     }
 
     pub(super) fn publish_arrivals(&mut self, with: &Publishing<'_>) {
+        let mut moved = Vec::new();
         for (path, folder) in &mut self.open {
             let arrivals = with.arrivals.in_folder(path);
             if arrivals == folder.arrivals {
                 continue;
             }
-            let only_fractions = arrivals::only_fractions_moved(&folder.arrivals, &arrivals);
+            if !arrivals::only_fractions_moved(&folder.arrivals, &arrivals) {
+                moved.push(path.clone());
+                continue;
+            }
             folder.arrivals = arrivals;
             let Some(Ok(listing)) = &folder.listing else {
                 continue;
             };
             for (topic, view) in self.views.iter().filter(|(_, view)| view.path == *path) {
-                if only_fractions {
-                    let fields = arriving_fields(view, listing, &folder.arrivals, with.mime);
-                    with.ctx.merge_rows(topic, &fields);
-                } else {
-                    with.ctx
-                        .list(topic, view_rows(view, listing, &folder.arrivals, with));
+                if let Some(rows) = self.shown.get(topic) {
+                    let shaping = Shaping::new(view, listing, &folder.arrivals, with);
+                    with.ctx.edit_list(topic, shaping.arriving_edits(rows));
                 }
             }
+        }
+        for path in moved {
+            self.publish_rows(&path, with);
         }
     }
 
@@ -548,97 +604,22 @@ fn read_sidebar(topic: &str, mode: Mode, recent: &[PathBuf], jobs: &mut JoinSet<
     });
 }
 
-fn view_rows(
-    view: &FolderView,
-    listing: &Listing,
-    arrivals: &[Arrival],
-    with: &Publishing<'_>,
-) -> Vec<Value> {
-    let filter = (with.filter)(&view.filter);
-    let mut arriving = Vec::new();
-    let mut shown: Vec<&Entry> = Vec::new();
-    for entry in listing.entries.values() {
-        match arriving_entry(entry, arrivals, with.mime) {
-            Some(renamed) => arriving.push(renamed),
-            None if view.hidden_shown || !entry.is_hidden() => shown.push(entry),
-            None => {}
-        }
+fn publish_view(
+    topic: &str,
+    shaping: &Shaping<'_>,
+    shown: &mut HashMap<String, ShownRows>,
+    touched: &BTreeSet<OsString>,
+) {
+    let edits = shown
+        .get_mut(topic)
+        .and_then(|rows| shaping.edits(rows, touched));
+    if let Some(edits) = edits {
+        shaping.with.ctx.edit_list(topic, edits);
+    } else {
+        let (rows, values) = shaping.all();
+        shown.insert(topic.to_string(), rows);
+        shaping.with.ctx.list(topic, values);
     }
-    shown.extend(arriving.iter());
-    with.special.sort(&view.path, view.order, &mut shown);
-    shown
-        .into_iter()
-        .map(|entry| {
-            let mut row = entry.row(&view.path, filter.matches(entry, with.mime));
-            let renamed = arriving.iter().any(|arrived| std::ptr::eq(arrived, entry));
-            row["arriving"] = arrival_field(entry, arrivals, renamed);
-            with.special.mark(&mut row);
-            row
-        })
-        .collect()
-}
-
-fn arriving_fields(
-    view: &FolderView,
-    listing: &Listing,
-    arrivals: &[Arrival],
-    mime: &MimeDb,
-) -> BTreeMap<String, Value> {
-    let mut fields = BTreeMap::new();
-    for arrival in arrivals {
-        let field = if arrival.merging {
-            listing
-                .entries
-                .get(OsStr::new(&arrival.name))
-                .filter(|entry| view.hidden_shown || !entry.is_hidden())
-                .map(|entry| arrival_field(entry, arrivals, false))
-        } else {
-            listing
-                .entries
-                .get(OsStr::new(&arrivals::part_name(
-                    &arrival.name,
-                    &arrival.job,
-                )))
-                .and_then(|entry| arriving_entry(entry, arrivals, mime))
-                .map(|renamed| arrival_field(&renamed, arrivals, true))
-        };
-        if let Some(field) = field {
-            fields.insert(arrival.name.clone(), json!({ "arriving": field }));
-        }
-    }
-    fields
-}
-
-fn arriving_entry(entry: &Entry, arrivals: &[Arrival], mime: &MimeDb) -> Option<Entry> {
-    let (name, job) = arrivals::arriving_name(&entry.name)?;
-    let arrival = arrivals
-        .iter()
-        .find(|arrival| !arrival.merging && arrival.name == name && arrival.job == job)?;
-    let mut renamed = entry.clone();
-    renamed.name = name.to_string();
-    renamed.file_name = OsString::from(name);
-    if !entry.is_folder() {
-        let shown_mime = mime.by_name(name);
-        renamed.kind = mime.kind(shown_mime);
-        renamed.mime = shown_mime.to_string();
-        renamed.size = Some(arrival.total);
-        renamed.thumb = None;
-    }
-    Some(renamed)
-}
-
-fn arrival_field(entry: &Entry, arrivals: &[Arrival], renamed: bool) -> Value {
-    arrivals
-        .iter()
-        .find(|arrival| {
-            arrival.name == entry.name
-                && arrival.merging != renamed
-                && (renamed || entry.is_folder())
-        })
-        .map_or(
-            Value::Null,
-            |arrival| json!({"job": arrival.job, "fraction": arrival.fraction}),
-        )
 }
 
 fn crumbs(path: &Path) -> Vec<Value> {

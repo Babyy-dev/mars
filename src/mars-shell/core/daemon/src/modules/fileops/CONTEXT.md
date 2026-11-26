@@ -390,8 +390,8 @@ the `fileops` panel. The summary's `troubled` is `Job::waits_for_the_user` (bar 
 - `ArrivalBoard` (`util/arrivals.rs`) is made in `modules::every_module` and handed to `files`
   and `fileops`, the one state the two tasks share. fileops replaces its contents on every
   publish (fraction rounded to 1%). On a change `files` looks only at open folders whose own
-  arrivals changed: when only fractions moved it merges the `arriving` field into those rows
-  (`Hub::merge_rows`); anything else rebuilds its rows. Empty when idle.
+  arrivals changed: when only fractions moved it replaces just those rows in place
+  (`Hub::edit_list`); anything else edits the rows the arrivals touched. Empty when idle.
 - `fileops.summary` is computed on every publish from the job rows. Each job's sidebar `place`
   is looked up once, at admission.
 - The worker announces the current top item of a copy or cross-device move only when its name is

@@ -29,7 +29,7 @@ pub(crate) fn is_decodable_image(mime: &str, size: Option<u64>) -> bool {
     DECODABLE_IMAGES.contains(&mime) && size.is_some_and(|size| size < LARGEST_PREVIEWED_BYTES)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Entry {
     pub file_name: OsString,
     pub name: String,

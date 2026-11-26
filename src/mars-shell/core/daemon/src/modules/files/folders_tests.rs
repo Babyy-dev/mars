@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use mars_core_proto::Kind;
 use serde_json::Value;
@@ -10,9 +11,10 @@ use tokio::task::JoinSet;
 
 use super::Done;
 use super::filter::{FilterName, RowFilter};
-use super::folders::{self, FolderView, Folders, Publishing};
+use super::folders::{self, FolderView, Folders, PlaceFacts, Publishing};
+use super::listing::{Contents, Entry, Listing};
 use super::memory::Memory;
-use super::mime::MimeDb;
+use super::mime::{Kind as FileKind, MimeDb};
 use super::special::SpecialDirs;
 use super::watching::Watches;
 use crate::hub::Hub;
@@ -35,7 +37,12 @@ impl Module for TopicsOnly {
     }
 
     fn topics(&self) -> Vec<(String, Kind)> {
-        vec![(COPYING.into(), Kind::List), (BIG.into(), Kind::List)]
+        let fuzzed = FUZZED_VIEWS.iter().map(|(topic, ..)| *topic).chain([FRESH]);
+        [COPYING, BIG]
+            .into_iter()
+            .chain(fuzzed)
+            .map(|topic| (topic.to_string(), Kind::List))
+            .collect()
     }
 
     fn run(&self, _ctx: Ctx) -> BoxFuture {
@@ -135,7 +142,10 @@ impl Shown {
     }
 
     fn publish(&mut self, publish: impl FnOnce(&mut Folders, &Publishing)) {
-        let filter = |_: &FilterName| RowFilter::All;
+        let filter = |name: &FilterName| match name {
+            FilterName::Folders => RowFilter::Folders,
+            _ => RowFilter::All,
+        };
         publish(
             &mut self.folders,
             &Publishing {
@@ -147,6 +157,23 @@ impl Shown {
                 special: &self.special,
             },
         );
+    }
+
+    fn fresh_build_time(&mut self, path: &Path) -> Duration {
+        let view = FolderView {
+            order: "name".parse().unwrap(),
+            hidden_shown: false,
+            filter: FilterName::All,
+            path: path.to_path_buf(),
+        };
+        let started = Instant::now();
+        self.publish(|folders, with| {
+            folders.open_view(FRESH, view, &mut JoinSet::new(), with.mime);
+            folders.publish_folder(path, with);
+        });
+        let took = started.elapsed();
+        self.folders.close(FRESH);
+        took
     }
 
     fn arrive(&mut self, arrival: Arrival) {
@@ -220,9 +247,7 @@ async fn copy_ticks_leave_a_big_folder_without_arrivals_alone() {
     shown.open(BIG, &big).await;
     shown.arrive(copying_into(&into, 0.0));
 
-    let started = Instant::now();
-    shown.publish(|folders, with| folders.publish_folder(&big, with));
-    let one_rebuild = started.elapsed();
+    let one_rebuild = shown.fresh_build_time(&big);
     let started = Instant::now();
     for tick in 1..=TICKS {
         shown.arrive(copying_into(&into, f64::from(tick) / 100.0));
@@ -383,4 +408,259 @@ async fn a_watch_refused_on_re_arming_is_a_change_of_the_whole_folder() {
             .iter()
             .any(|change| change.path == later && change.name.is_none())
     );
+}
+
+const FRESH: &str = "files.test_fuzz_fresh";
+const FUZZED_VIEWS: [(&str, &str, bool, &str); 7] = [
+    ("files.test_fuzz_0", "name", false, "all"),
+    ("files.test_fuzz_1", "name-desc", true, "all"),
+    ("files.test_fuzz_2", "modified", true, "folders"),
+    ("files.test_fuzz_3", "size-desc", false, "all"),
+    ("files.test_fuzz_4", "kind", true, "all"),
+    ("files.test_fuzz_5", "modified-desc", false, "all"),
+    ("files.test_fuzz_6", "size", true, "folders"),
+];
+const FUZZ_HOME: &str = "/fuzz-home";
+const PLAIN_NAMES: [&str; 17] = [
+    "f1", "f2", "f3", "Docs", "b.txt", "B.txt", "c10.txt", "c9.txt", ".hidden", "x.png", "a b",
+    "Album", "z", "Z", "ä.txt", ".cache", "film.mkv",
+];
+const ARRIVING: [(&str, &str, bool); 4] = [
+    ("film.mkv", "7", false),
+    ("clip.mkv", "8", false),
+    ("song.ogg", "7", false),
+    ("Album", "9", true),
+];
+
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % u64::try_from(bound.max(1)).unwrap()).unwrap()
+    }
+
+    fn name(&mut self) -> String {
+        let parts = ARRIVING.iter().filter(|(.., merging)| !merging).count();
+        let at = self.below(PLAIN_NAMES.len() + parts);
+        PLAIN_NAMES.get(at).map_or_else(
+            || {
+                let (name, job, _) = ARRIVING[at - PLAIN_NAMES.len()];
+                arrivals::part_name(name, job)
+            },
+            ToString::to_string,
+        )
+    }
+
+    fn entry(&mut self, name: &str) -> Entry {
+        let kinds = [
+            FileKind::Folder,
+            FileKind::Text,
+            FileKind::Image,
+            FileKind::Other,
+        ];
+        let kind = kinds[self.below(kinds.len())];
+        let folder = kind == FileKind::Folder;
+        Entry {
+            file_name: name.into(),
+            name: name.to_string(),
+            kind,
+            mime: if folder {
+                "inode/directory"
+            } else {
+                "text/plain"
+            }
+            .to_string(),
+            size: (!folder).then(|| u64::try_from(self.below(3)).unwrap()),
+            modified: UNIX_EPOCH + Duration::from_secs(u64::try_from(self.below(3)).unwrap()),
+            link: false,
+            broken: false,
+            thumb: None,
+            contents: Contents::Other,
+        }
+    }
+
+    fn arrivals(&mut self, folder: &Path) -> Vec<Arrival> {
+        let mut arrivals = Vec::new();
+        for (name, job, merging) in ARRIVING {
+            if self.below(2) == 0 {
+                arrivals.push(Arrival {
+                    folder: folder.to_path_buf(),
+                    name: name.to_string(),
+                    job: job.to_string(),
+                    fraction: f64::from(u32::try_from(self.below(4)).unwrap()) / 4.0,
+                    total: 4096,
+                    merging,
+                });
+            }
+        }
+        arrivals
+    }
+}
+
+fn fuzzed_view(order: &str, hidden_shown: bool, filter: &str) -> FolderView {
+    FolderView {
+        order: order.parse().unwrap(),
+        hidden_shown,
+        filter: filter.parse().unwrap(),
+        path: PathBuf::from(FUZZ_HOME),
+    }
+}
+
+impl Shown {
+    fn publish_fuzzed(&mut self) {
+        let home = Path::new(FUZZ_HOME);
+        self.publish(|folders, with| folders.publish_folder(home, with));
+    }
+
+    fn change_at_random(&mut self, dice: &mut Dice, listing: &mut Listing) {
+        let home = Path::new(FUZZ_HOME);
+        let mut changes = Vec::new();
+        for _ in 0..=dice.below(4) {
+            let name = dice.name();
+            let entry = (dice.below(3) > 0).then(|| dice.entry(&name));
+            changes.push((OsString::from(name), entry));
+        }
+        for (name, entry) in &changes {
+            match entry {
+                Some(entry) => listing.entries.insert(name.clone(), entry.clone()),
+                None => listing.entries.remove(name),
+            };
+        }
+        if dice.below(8) == 0 {
+            let whole = Listing {
+                entries: listing.entries.clone(),
+                truncated: false,
+            };
+            self.folders
+                .listed(home, 1, Ok(whole), PlaceFacts::default());
+        } else {
+            self.folders
+                .changed(home, 1, changes, PlaceFacts::default());
+        }
+    }
+
+    fn assert_views_match_a_fresh_build(&mut self, step: usize) {
+        for (topic, order, hidden_shown, filter) in FUZZED_VIEWS {
+            let mut jobs = JoinSet::new();
+            let view = fuzzed_view(order, hidden_shown, filter);
+            self.folders.open_view(FRESH, view, &mut jobs, &self.mime);
+            self.publish_fuzzed();
+            assert_eq!(
+                self.hub.get(topic),
+                self.hub.get(FRESH),
+                "step {step}: {topic} ({order}, hidden {hidden_shown}, {filter}) drifted from a fresh build"
+            );
+            self.folders.close(FRESH);
+        }
+    }
+}
+
+#[tokio::test]
+async fn edited_views_always_match_a_fresh_build() {
+    let home = PathBuf::from(FUZZ_HOME);
+    let mut shown = Shown::new();
+    shown.special = SpecialDirs::new(
+        home.clone(),
+        vec![
+            ("documents".into(), home.join("f1")),
+            ("download".into(), home.join("Docs")),
+        ],
+    );
+    let mut jobs = JoinSet::new();
+    for (topic, order, hidden_shown, filter) in FUZZED_VIEWS {
+        let view = fuzzed_view(order, hidden_shown, filter);
+        shown.folders.open_view(topic, view, &mut jobs, &shown.mime);
+    }
+    jobs.abort_all();
+    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+    let mut listing = Listing::default();
+    shown
+        .folders
+        .listed(&home, 1, Ok(Listing::default()), PlaceFacts::default());
+    shown.publish_fuzzed();
+    for step in 0..3_000 {
+        shown.change_at_random(&mut dice, &mut listing);
+        if dice.below(3) == 0 {
+            shown.board.set(dice.arrivals(&home));
+            shown.publish(Folders::publish_arrivals);
+        }
+        shown.publish_fuzzed();
+        if dice.below(4) == 0 {
+            shown.board.set(dice.arrivals(&home));
+            shown.publish(Folders::publish_arrivals);
+        }
+        shown.assert_views_match_a_fresh_build(step);
+    }
+}
+
+#[tokio::test]
+async fn a_new_file_in_a_big_folder_costs_less_than_rebuilding_it() {
+    let scratch = Scratch::new("one-new");
+    let big = scratch.folder("Big");
+    for number in 0..BIG_FOLDER_ENTRIES {
+        fs::write(big.join(format!("file {number}.txt")), "").unwrap();
+    }
+    let mut shown = Shown::new();
+    shown.open(BIG, &big).await;
+    let one_rebuild = shown.fresh_build_time(&big);
+    let mut jobs = JoinSet::new();
+    fs::write(big.join("new.txt"), "x").unwrap();
+    let events = next_events(&shown.folders).await;
+    shown.folders.note_events(events);
+    shown.folders.flush(&mut jobs, &shown.mime);
+    let started = Instant::now();
+    land(&mut shown, &mut jobs).await;
+    let one_new = started.elapsed();
+    assert_eq!(shown.row(BIG, "new.txt")["id"], "new.txt");
+    assert!(
+        one_new * 4 < one_rebuild,
+        "one new file took {one_new:?}, one rebuild of the big folder {one_rebuild:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_arriving_copy_shows_after_the_file_of_the_same_name() {
+    let home = PathBuf::from(FUZZ_HOME);
+    let mut shown = Shown::new();
+    let (topic, order, hidden_shown, filter) = FUZZED_VIEWS[0];
+    let mut jobs = JoinSet::new();
+    shown.folders.open_view(
+        topic,
+        fuzzed_view(order, hidden_shown, filter),
+        &mut jobs,
+        &shown.mime,
+    );
+    jobs.abort_all();
+    let part = arrivals::part_name("film.mkv", "7");
+    let mut dice = Dice(7);
+    let mut listing = Listing::default();
+    for name in ["film.mkv", part.as_str()] {
+        let mut entry = dice.entry(name);
+        entry.kind = FileKind::Other;
+        entry.size = Some(1);
+        listing.entries.insert(OsString::from(name), entry);
+    }
+    shown
+        .folders
+        .listed(&home, 1, Ok(listing), PlaceFacts::default());
+    shown.board.set(vec![Arrival {
+        folder: home.clone(),
+        name: "film.mkv".into(),
+        job: "7".into(),
+        fraction: 0.5,
+        total: 1,
+        merging: false,
+    }]);
+    shown.publish_fuzzed();
+    let rows = shown.hub.get(topic).unwrap();
+    let arriving: Vec<bool> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| !row["arriving"].is_null())
+        .collect();
+    assert_eq!(arriving, [false, true]);
 }

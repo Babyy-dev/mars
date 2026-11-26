@@ -17,6 +17,7 @@ pub(super) mod expiring;
 pub(super) mod file_chooser;
 pub(super) mod file_uri;
 pub(super) mod fingerprint;
+pub(super) mod heap;
 pub(super) mod helper;
 pub(super) mod helper_child;
 pub(super) mod http;

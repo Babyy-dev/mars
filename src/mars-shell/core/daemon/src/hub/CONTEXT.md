@@ -5,9 +5,12 @@ Every topic's current value, every client, and the fan-out between them (INTERFA
 ## Publishing
 
 - Modules publish whole values; the hub turns them into merge patches (state) and list ops
-  (list), counts `seq`, and queues the change for each subscriber. `merge_rows` is the one
-  exception: a merge patch per row id, for a module that knows only a few fields of a big
-  list moved (files' copy progress), sent as `update` ops without diffing the whole list.
+  (list), counts `seq`, and queues the change for each subscriber. `edit_list`
+  (row_edits.rs) is the one exception: a module that keeps its list's order itself (files'
+  folder views) sends positional `RowEdit`s; the hub applies them in place, turns a replace
+  into an `update` patch (none if the row is the same) and merges neighbouring inserts and
+  removes into one op each. A list still held by a queued snapshot is copied outside the lock
+  first, so the edit under it stays short.
   A change published before a reply is written before it: both go into the client's one
   outbox queue, the change synchronously under the hub lock. That is all core promises. A
   module that hears its new state later (another daemon's signal, its own loop's next turn)
@@ -16,8 +19,7 @@ Every topic's current value, every client, and the fan-out between them (INTERFA
   doesn't depend on the order.
 - A topic's value is an `Arc<Value>`. `set_list` takes the old list under the lock, diffs
   outside it, and commits only if nothing moved meanwhile (same `Arc`, `seq` and followed-ness),
-  else diffs again; so a 40k-row folder's diff never holds up other modules. `merge_rows`
-  edits in place (`Arc::make_mut`, a copy only while a snapshot still sends the old list).
+  else diffs again; so a 40k-row folder's diff never holds up other modules.
 - A list snapshot is an `Outgoing::List` (outgoing.rs): the list's `Arc`, not a line. The
   client's writer cuts it into parts of about 256 KiB as it drains (`snap` + `more`, then
   `rows`, INTERFACE 2.3), outside the outbox lock, halving a part over 1 MiB. A list change

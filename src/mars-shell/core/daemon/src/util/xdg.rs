@@ -57,7 +57,7 @@ pub(crate) struct UserDir {
 }
 
 #[must_use]
-pub(crate) fn user_dirs_file() -> PathBuf {
+fn user_dirs_file() -> PathBuf {
     config().join("user-dirs.dirs")
 }
 

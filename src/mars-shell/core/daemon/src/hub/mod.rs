@@ -14,6 +14,7 @@ mod outgoing;
 mod prompt_rows;
 mod prompts;
 mod publishing;
+mod row_edits;
 mod topic;
 
 pub(super) use build_id::build_id;
@@ -24,3 +25,4 @@ pub(super) use inner::Shown;
 pub(super) use line::line;
 pub(super) use module_status::ModuleStatus;
 pub(super) use outbox::{Outbox, write_loop};
+pub(super) use row_edits::RowEdit;

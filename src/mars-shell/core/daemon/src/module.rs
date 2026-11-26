@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -8,7 +7,7 @@ use mars_core_proto::Kind;
 use serde_json::Value;
 use tokio::sync::watch;
 
-use crate::hub::{Hub, Shown};
+use crate::hub::{Hub, RowEdit, Shown};
 use crate::mailbox::{Cmd, CmdError, Mailbox};
 use crate::modules::Quieters;
 use crate::options::Options;
@@ -84,8 +83,8 @@ impl Ctx {
         self.hub.set_list(topic, rows);
     }
 
-    pub(super) fn merge_rows(&self, topic: &str, changes: &BTreeMap<String, Value>) {
-        self.hub.merge_rows(topic, changes);
+    pub(super) fn edit_list(&self, topic: &str, edits: Vec<RowEdit>) {
+        self.hub.edit_list(topic, edits);
     }
 
     pub(super) fn val(&self, topic: &str, value: Value) {
