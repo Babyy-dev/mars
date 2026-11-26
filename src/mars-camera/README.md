@@ -122,7 +122,7 @@ has shown a picture: sources change behind it.
   stalls (a device's frames stop), the stream rewrites its last frame itself every 50 ms.
 - `fps` changes restart the laptop stream through the same path: it shuts its gate (held),
   exits 75, and the next one starts at once; apps see the held frame for the ~1-2 s the
-  camera takes to start, not black. (Before, they got black, and a call once dropped.)
+  camera takes to start, not black.
 - A device source: `want` goes on when an app reads the camera and that device is chosen and
   offered; the remote stream starts gated and the monitor asks for a keyframe, dropping
   units until one comes. If no picture is ready within 3 s, or a live device sends nothing
@@ -136,16 +136,10 @@ has shown a picture: sources change behind it.
 
 ### The feed socket
 
-`$XDG_RUNTIME_DIR/mars-camera/feed`, AF_UNIX stream; the monitor listens, the mars-link
-daemon connects (one at a time: a new connection replaces the old). Each message is a u32
-LE length (type byte + payload), a type byte, the payload. Daemon → monitor: 1 `offer`
-(`key\tname\tlenses`), 2 `gone` (key), 3 `use` (key, empty = the laptop camera),
-4 `frame` (u8 flags, bit0 keyframe; u16 LE rotation clockwise to upright; u64 LE capture µs;
-one Annex-B access unit). Monitor → daemon: 5 `want` (u8 on/off + key), 6 `keyframe` (key,
-at most once a second), 7 `state` (`source\tshowing`, on every change and on connect).
-When the daemon goes, its offers go with it. With nobody reading the camera the socket is
-just a sleeping fd: measured 0 wakeups and 0 CPU over 10 s with the daemon connected and a
-device chosen.
+`$XDG_RUNTIME_DIR/mars-camera/feed`: the monitor listens, the mars-link daemon connects. The
+message table is in `src/mars-link/camera/CONTEXT.md`. When the daemon goes, its offers go
+with it. With nobody reading the camera the socket is just a sleeping fd: measured 0 wakeups
+and 0 CPU over 10 s with the daemon connected and a device chosen.
 
 ## Picture settings
 
@@ -210,9 +204,8 @@ doesn't slow the sensor, and the longest exposure is ~24 ms: in dim light AE run
 exposure and raises gain sooner than it would at 15 fps.
 
 `kernel/patches/sensor-ov02e10-frame-length.patch` writes the frame length as dummy lines
-(0x05), as Intel's driver does; the DKMS package installs it. Whether `fps` now slows the sensor
-is unmeasured: check frame durations at 15 and 30 (the driver's line-time model is off: 2244
-lines take 24.6 ms, not 33.3), then relabel the fps choices or fix pixel_rate.
+(0x05), as Intel's driver does; the DKMS package installs it. Unverified: whether `fps` now slows the
+sensor (the driver's line-time model is off: 2244 lines take 24.6 ms, not 33.3).
 
 ## Checking it
 

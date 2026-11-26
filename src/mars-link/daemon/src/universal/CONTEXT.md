@@ -55,7 +55,7 @@ input, the HID route over the cable, and the safety nets.
   task, never awaited in the loop. Signals are matched to the session by its path (through
   `Session`'s Debug, the path is private in ashpd).
 - `reader.rs`: the libei receiver on a blocking thread (reis 0.7, no tokio stream: it missed
-  wakeups in the trial). Its own handshake with a 2 s limit, poll every 100 ms, flush after
+  wakeups in testing). Its own handshake with a 2 s limit, poll every 100 ms, flush after
   every batch, `Alive` every 100 ms even with no input. Binds pointer, keyboard, scroll and
   button. Scroll is summed per frame; a frame with discrete steps sends only those. Each input
   is stamped when read and passes `Backlog::admit`. Ends with `Read::Ended` (EOF, disconnect,
@@ -78,8 +78,8 @@ input, the HID route over the cable, and the safety nets.
 - The registration can't be done before the accessory switch: the switch re-enumerates, and
   f_accessory's `acc_disconnect` drops every HID on a USB disconnect.
 - The keyboard (HID 2) is registered when the pointer arrives and unregistered when it leaves:
-  Android hides the on-screen keyboard while a hardware keyboard is attached, and the user
-  decided (2026-11-21) the keyboard is there only while the pointer is.
+  Android hides the on-screen keyboard while a hardware keyboard is attached, and
+  decided 2026-11-21: the keyboard is there only while the pointer is.
 - The link ending: the retrying task is stopped; only if the cable had taken the pointer,
   `LinkLost` + not listening (hand back at once), the port dropped, both HIDs unregistered
   (best effort; the device may be gone). A visit over Bluetooth outlives a cable drop.
@@ -87,7 +87,7 @@ input, the HID route over the cable, and the safety nets.
 
 ## Hand-backs and safety nets
 
-Run 1 of the trial held the user's input for 3 minutes. Nothing here may depend on input
+A capture once held the keyboard and pointer for 3 minutes. Nothing here may depend on input
 arriving. In order of escalation:
 
 1. The crossing's own (pointer CONTEXT.md): push back 40 px, Escape held 3 s, 30 s quiet,
@@ -95,7 +95,7 @@ arriving. In order of escalation:
 2. `MARS_LINK_CAPTURE_LIMIT=SECONDS`: each crossing hands back after that long (`Why::Limit`),
    and a separate guard thread stops the daemon at limit + 2 s if the loop didn't.
 3. Reader silent 1 s or ended while armed, or the portal failing: hand back, close the session,
-   arm again after 5 s (doubling to 5 min; reset by a hand-back the user made, or by an arm
+   arm again after 5 s (doubling to 5 min; reset by a manual hand-back, or by an arm
    that stayed up 30 s).
 4. Stray capture: input arriving while no device holds the pointer (the `Activated` signal
    lost, a release ignored). Kept up for 400 ms → release; 1.5 s → close the session; 2.5 s →
@@ -131,16 +131,11 @@ turned on too.
 `PointerMoved(s)` on each change; `PointerSharing() -> as`, `SetPointerSharing(s, b)` (the
 shell's Devices panel has a Pointer tile per device).
 
-## Not verified live
+## Constraints on barriers
 
-Barriers are whole screen sides (Hyprland's rule, `../../../pointer/CONTEXT.md` `edges.rs`); the
-first live arm with a partial side made Hyprland end xdph's connection. The hyprctl check, the
-300 ms re-arm wait, repeat filtering and the lag hand-back are untried live. xdph 1.5.0 ignores the release's cursor
-position (a TODO there): the laptop pointer comes back where it was captured. The accessory HID
-beside the bulk link on one accessory, and registering the keyboard per crossing, are untried.
-Chains are untried live: a hop between two devices (the keyboard moving across routes), the
-walk back, and a barrier on a displaying device's output with the hand-back landing on that
-output through `cursor_to`.
+Barriers are whole screen sides (Hyprland's rule, `../../../pointer/CONTEXT.md` `edges.rs`); a
+partial side made Hyprland end xdph's connection. xdph 1.5.0 ignores the release's cursor
+position: the laptop pointer comes back where it was captured.
 
 ## Tests
 

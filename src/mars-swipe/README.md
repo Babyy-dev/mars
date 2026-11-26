@@ -32,10 +32,8 @@ What changes compared to plain Hyprland:
   where it is on screen, so swipe-swipe moves two workspaces without a jump.
 
 - **No torn strip while a workspace slides.** Hyprland's workspace animation redraws only
-  the boxes of the windows that move, and on this machine that left a strip of the
-  previous frame on screen (seen at the left edge, swiping between Zen playing a video and
-  VS Code; it showed in a wf-recorder capture and went away with
-  `debug:damage_tracking 0`). While a workspace on a monitor is sliding or fading, or a
+  the boxes of the windows that move, and that left a strip of the
+  previous frame on screen (fixed with `debug:damage_tracking 0`). While a workspace on a monitor is sliding or fading, or a
   swipe is in progress there, the plugin marks that whole monitor for redrawing just before
   each frame. This covers keyboard switches too, and holds with `enabled = false`.
 
@@ -88,16 +86,3 @@ the edge before it returns (only the speed toward the goal is capped).
 
 Rebuild after a Hyprland update: `make -C ~/stow/src/mars-swipe install`. The plugin
 refuses to load into a Hyprland it was not built for.
-
-## Everything it touches (to remove it)
-
-New files:
-- `src/mars-swipe/` (this folder)
-- `hypr/.config/hypr/mars-swipe.lua` (plus its stow symlink `~/.config/hypr/mars-swipe.lua`)
-- `~/.local/share/mars/plugins/mars-swipe.so` (the built plugin, from `make install`). That
-  folder is stowed, so it lands in `mars/.local/share/mars/plugins/` in the repo, git-ignored
-
-Lines added to existing files:
-- `.gitignore`: the `# built by src/mars-swipe/Makefile` block (two paths)
-- `hypr/.config/hypr/hyprland.lua`: `source("mars-swipe")` and its comment
-- `setup.sh`: the `build "mars-swipe failed to build"` line and its comment

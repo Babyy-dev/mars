@@ -6,7 +6,7 @@ route the pointer takes onto a device when no cable is plugged in. The daemon (`
 (`../daemon/src/universal/CONTEXT.md`). Android needs no app for the HID part; the mars-link app
 only bonds, claims, and tells what it sees.
 
-Lessons from the Bluetooth LE keyboard-and-mouse and edge-crossing trials that bind this code:
+Constraints found by testing the Bluetooth LE keyboard-and-mouse and edge-crossing paths:
 
 - The GATT database is registered once per bluetoothd and stays identical, handles included:
   re-registering a changed database under a bonded tablet hung it at "Connecting…" and pairing
@@ -83,7 +83,7 @@ its media and calls here, as to a speaker. Refused by default, allowed per devic
   connection, and there is none outside a pairing window (ours and the shell's refuse service
   authorisation), so A2DP, AVRCP and HFP from it are turned away. The LE HID route needs no
   authorisation. The shell's Bluetooth panel trusts what it pairs; that is how an earlier
-  classic-only bond of the S26 played its sound here.
+  classic-only bond played its sound here.
 - A safety net for connections the laptop starts (the shell's Connect, WirePlumber): a
   `MediaTransport1` object under such a device makes the loop call `DisconnectProfile` for every
   audio profile (A2DP, AVRCP, HSP, HFP). Each trust change and disconnect is tried at most
@@ -101,7 +101,7 @@ Changed and makes Android discover and subscribe afresh). Until then the only wa
 is a broadcast, which every subscribed connected device would hear: allowed only while it is
 the only one. With two devices connected and one of them reconnected, that one is unreachable
 over Bluetooth. A BlueZ change (call `AcquireNotify` again when a bonded device with a stored
-CCC reconnects) would remove this; flagged as an upstream candidate, not sent.
+CCC reconnects) would remove this.
 
 ## The link packets
 
@@ -121,7 +121,7 @@ Device → laptop:
   input device from the laptop (vendor 1d6b product 0246, or named after the alias); `bonded`
   false lets a device bonded here open a pairing window again.
 
-## The app's side (`~/dev/mars-link`, `backends/mars/BluetoothHid.kt`)
+## The app's side (the app's source, `backends/mars/BluetoothHid.kt`)
 
 - On `mars.bluetooth`: bonded to that address → open a GATT client (autoConnect) and write the
   token to the claim characteristic on every connection. Not bonded and not declined before
@@ -142,9 +142,8 @@ can't be done without slowing the hop: Android's HID host uses only the first HI
 device (`bta_hh_le.cc`, b/286413526), the report map is read once and cached with the bond (and
 the database must not change), and the input devices exist as long as the HID connection does.
 Dropping the link to hide the keyboard would make every hop wait for a reconnect and a
-re-subscription, the very thing that failed in the trial. So the keyboard stays, and the
-device's "Show on-screen keyboard" switch (Settings > General management > Physical keyboard on
-Samsung) is the answer when the user wants both.
+re-subscription, the very thing that failed in testing. So the keyboard stays, and the
+device's "Show on-screen keyboard" switch is the answer when the user wants both.
 
 ## Tests
 

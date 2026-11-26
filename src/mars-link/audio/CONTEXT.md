@@ -61,7 +61,7 @@ a change.
   change and when a link opens. `speaker`: `idle`, `playing`, `allow`; `microphone`: `idle`,
   `recording`, `allow`, `denied`, `busy`; `outputLatencyMs`: the device's own output latency
   as measured (written to heard) plus 30 ms for decoding, 0 while unknown. Without that margin
-  a Tab S10+ on the cable (25 ms budget, 150 ms output) kept 5 ms in hand and starved ~10
+  a tablet on the cable (25 ms budget, 150 ms output) kept 5 ms in hand and starved ~10
   times a second. The app's Opus decoder (MediaCodec, Codec2) ignores input timestamps and
   counts its own from the first packet, so the app keeps each packet's play-at itself, in
   order, and queues packets the decoder has no room for instead of dropping them (a drop put
@@ -156,9 +156,8 @@ Measured in a private PipeWire (stand-in sources, then the daemon's test):
   fill, the capture side is aimed, and the reader stops 1 s later. A switch to the laptop's mic,
   or with nothing recording, is aimed at once.
 - Not measured: a real ALSA mic's start when switching back to the laptop (it isn't warmed).
-- Not decided: making "Microphone" the default source. A WirePlumber
-  `default.configured.audio.source` the person once picked beats `priority.session` 3000;
-  `wpctl set-default mars.microphone` once from setup.sh (outside a call) is the open choice.
+- A WirePlumber `default.configured.audio.source` the person once picked beats
+  `priority.session` 3000, so "Microphone" is not the default source on its own.
 
 ## Sync (`clock.rs`, `speaker.rs`, the daemon's `sound/`)
 

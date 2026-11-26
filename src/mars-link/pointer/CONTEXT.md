@@ -63,7 +63,7 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
   screen, clamped along the edge.
 - `report.rs`: HID descriptors and reports. Mouse: 5 buttons, 16-bit relative X/Y, wheel,
   horizontal pan (7 bytes). Keyboard: boot layout, modifiers + 6 keys (8 bytes). The USB
-  accessory registers each as its own HID with no report id (the trial's shape); the Bluetooth
+  accessory registers each as its own HID with no report id; the Bluetooth
   report map is the same two with report ids 1 and 2, and each report characteristic carries
   the bytes without the id.
 - `keys.rs`: evdev key codes (what libei sends) to HID usages, and the held-keys report.
@@ -87,7 +87,7 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
   it into the corner), then the move to the spot beside the laptop pointer. From then on the
   laptop tracks the device pointer exactly. This needs Android's mouse acceleration off
   ("Enhance pointer precision" on Samsung): with it off, 1 HID unit moved 2.04 px on the
-  Tab S10+ at any speed (`PX_PER_HID_UNIT`); with it on, tracking can't work.
+  test tablet at any speed (`PX_PER_HID_UNIT`); with it on, tracking can't work.
 - Motion: laptop logical px (already accelerated by the laptop) times the device's pixels per
   layout px, per axis, from its placed rect (`width_px / rect.width`), divided into HID units
   with the remainder carried. The shell sizes the rect from the device's physical size, so the
@@ -117,7 +117,7 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
   output maps the cursor from the output side to the place side before homing.
 - Turning the device while the pointer is on it: re-homed at the same fraction of the screen,
   and the 300 ms wait starts again. The shell then sends the new placement; leaving uses it.
-- Hand-backs that need no input to arrive (a capture once held the user's pointer and
+- Hand-backs that need no input to arrive (a capture once held the laptop's pointer and
   keyboard for 3 minutes because events stopped being read):
   - the reader thread reports alive every tick; silent for 1 s → hand back;
   - no input at all for 30 s → hand back;
@@ -127,7 +127,7 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
     the reachable set: `set_reachable` returns acts, `Pilot::set_reachable` runs them) that
     leaves the visited device no `way_home` → hand back at once (`Why::Stranded`);
   - the compositor ends the capture → state cleared;
-  - `Pilot::set_visit_limit` (the trial's cap): a visit that long hands back (`Why::Limit`);
+  - `Pilot::set_visit_limit` (the cap): a visit that long hands back (`Why::Limit`);
   - `Event::Stop` (sharing turned off, the daemon stopping, the capture failing): lets go and
     hands back (`Why::Stopped`);
   - `Event::FellBehind` (the driver saw input older than its limit): lets go, hands back;
@@ -148,16 +148,11 @@ the Bluetooth HID route is `../bluetooth` (its `Port` is an `HidSink`).
 - Scroll: continuous scroll at 15 px per wheel step, discrete at 120 per step, summed; the
   driver passes one or the other for a frame, never both.
 
-## Not carried (later)
+## Not carried
 
-- Touchpad gestures don't cross: InputCapture/libei carries motion, buttons, scroll and keys
-  only, and the device sees a mouse. Route: a HID multi-touch digitizer fed from the
-  touchpad's raw evdev contacts while captured (needs a udev read rule); check Hyprland's
-  gesture handling during a capture first.
-- Reverse direction (device keyboard/touchpad driving the laptop): an accessibility service
-  can filter hardware keys and, from API 34, observe mouse motion; the laptop injects through
-  a virtual pointer/keyboard.
-- Not done: dragging a held button across an edge, media keys (Consumer page HID).
+- Touchpad gestures, dragging a held button across an edge and media keys don't cross:
+  InputCapture/libei carries motion, buttons, scroll and keys only, and the device sees a mouse.
+- Nothing flows in the reverse direction (device keyboard/touchpad driving the laptop).
 
 ## Tests
 
@@ -176,4 +171,4 @@ on a hop.
 device. It registers the accessory mouse on the one Android device on USB, plays an entry from
 the laptop's right edge, a square and a push back through `Pilot`, prints where the laptop
 pointer would come back, and unregisters. It captures nothing on the laptop. Run it only with
-the device's owner watching.
+the device in hand.

@@ -12,7 +12,7 @@ Subfolders keep their own CONTEXT.md: `setup/`, `files/` (with app updates), `me
   from there, so no `XDG_STATE_HOME`); starts the node with the hostname as the name sent to
   devices. One daemon per state folder (`single_instance.rs`, a `flock` on `daemon.lock`): a
   second one with the same identity would knock every link off, so it exits at once and the
-  service's restart retries until the first is gone. `--state DIR` (tests, trials) also turns the radios off (`Radios::Off`): no USB
+  service's restart retries until the first is gone. `--state DIR` (tests) also turns the radios off (`Radios::Off`): no USB
   switching, no group (none in pairing codes or sent over links either), no marker, no clipboard,
   nothing outside the process. `reach_and_setup` builds the reach, the setup and, with a system
   bus, the marker; the reach is followed once the bus name is ours. The service runs with the graphical
@@ -36,8 +36,7 @@ Subfolders keep their own CONTEXT.md: `setup/`, `files/` (with app updates), `me
 - `devices.rs`: the one registry of per-device facts. Kept across restarts in `devices.json`:
   face, the last `mars.display` body, model, android, the last link (unix seconds, stamped
   when the device links and when it unlinks, so a daemon that dies mid-link still has the
-  start) (and the pairing request's model and screen once that device is paired; an old
-  `faces/faces.json` moves in once). Live, cleared when the device unlinks: battery, charging,
+  start) (and the pairing request's model and screen once that device is paired). Live, cleared when the device unlinks: battery, charging,
   temperature, storage, track. `sync` on every `DevicesChanged` applies
   that and forgets any key the core no longer pairs. `forget` drops the record and pictures and
   runs every hook a module registered from its constructor (`on_forget`: pointers and
@@ -234,7 +233,7 @@ the signal `CamerasChanged`; the meanings are in `../camera/CONTEXT.md`.
 
 Device info (`device_info.rs` reads it, the registry keeps it): `DeviceInfo() -> a(sa{sv})`
 (key; battery u 0-100, charging b, fullIn i (-1 = not charging), temperature d (the battery's,
-°C, from the packet's `batteryTemp` in tenths; apps before 2026-11-22 send none), storageFree t,
+°C, from the packet's `batteryTemp` in tenths), storageFree t,
 storageTotal t, model s, android s, title s, artist s, playing b; a key missing = not told; a
 wrongly typed field drops the whole `mars.device.info` body), and from the registry lastLinked t
 (unix seconds; missing until the device first linked) and unable as (above). Every paired device

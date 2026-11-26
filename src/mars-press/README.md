@@ -24,9 +24,8 @@ What it costs:
 - **Not supported:** rotated or flipped monitors. The dent would land in the wrong
   place there, so they're skipped.
 
-The first version used Hyprland's window transformers instead. That path re-blurs
-the background over the whole screen while active, which darkened everything by
-about 4% (measured), so it was dropped.
+Do not use Hyprland's window transformers for this: they re-blur the background over
+the whole screen while active, which darkens everything by about 4%.
 
 The compositor can't tell a button from empty space, so every left/right click on a
 window does it. Clicks while SUPER is held (moving or resizing windows) and clicks on

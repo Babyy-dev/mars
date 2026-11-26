@@ -68,7 +68,7 @@ included); they never reach the notice stream.
 
 - Name `MARSLINK-` + the first 8 letters and digits of the device key. A daemon that starts
   removes any `MARSLINK-*` output left by one that died (`Hyprland::sweep`).
-- Order (memory note: a new output takes the lowest free workspace, the bar's 1-5): the
+- Order (a new output takes the lowest free workspace, 1-5, so the rule comes first): the
   workspace rule first (`hl.workspace_rule` 91-99, `default = true`, its handle kept in the Lua
   global `mars_link_displays[NAME]` so it can be disabled), then the monitor rule, then
   `hyprctl output create headless NAME`, wait until `j/monitors all` lists it, the monitor rule
@@ -114,7 +114,7 @@ commands and by the encoder's output), 50 ms tick.
 - Capture: `ext-image-copy-capture-v1` on the output's `ext_output_image_capture_source`, with
   `paint_cursors` (the cursor is drawn into the frames). A frame is asked for only when the
   pump wants one; Hyprland answers when the screen changed (the first one at once), so an idle
-  screen costs nothing (trial 5: wlr-screencopy rendered 60 frames/s of nothing).
+  screen costs nothing (wlr-screencopy rendered 60 frames/s of nothing).
 - Buffers, 4 slots, the last captured one never reused while it may be repainted:
   - GPU (preferred): gbm buffers on the render node of the session's `dmabuf_device`, format
     and modifier both offered by Hyprland and importable by `vapostproc` (its sink caps after
@@ -130,7 +130,7 @@ commands and by the encoder's output), 50 ms tick.
     `ParentBufferMeta` holding a token; the slot counts the token's references.
 - Encode (`encoder.rs`): `appsrc ! vapostproc ! NV12 VAMemory ! vah264enc ! h264 high,
   byte-stream, au ! appsink`. VBR 20 Mb/s max at 60 % target, GOP 1024, no B-frames, 1
-  reference, target-usage 7, `aud=false` (trial 5: AUDs broke iHD's P-frames). A keyframe is a
+  reference, target-usage 7, `aud=false` (AUDs broke iHD's P-frames). A keyframe is a
   `ForceKeyUnit` (all headers) sent before the buffer. The encoder's output PTS carries a
   1000 h offset, so the capture time travels in a FIFO beside it. Measured (GPU path, all-zero
   2800x1752): push to output 6-8 ms, the first 25 ms; the pipeline opens in under 0.5 s.
@@ -156,20 +156,17 @@ commands and by the encoder's output), 50 ms tick.
   would land wherever it is). A stream that ends lets go of a held drag or mouse button there
   (`Gestures::stop`, then a frame).
 
-## Not built / not measured
+## Not supported
 
 - Pen pressure, tilt and eraser don't reach the laptop: input is one zwlr_virtual_pointer
-  (a pen presses at once). A uinput pen tablet bound to the output was the planned route.
-- The cursor is drawn into the frames (paint_cursors). Agreed for later: the device draws it
-  from position + shape messages and shows touch/pen locally.
-- Not measured: glass to glass, the tablet's battery per hour while streaming, the picture
-  freeze when the cable is pulled mid-stream (link falls back to Wi-Fi).
+  (a pen presses at once).
+- The cursor is drawn into the frames (paint_cursors).
 
 ## Live trial tools
 
 `examples/capture_probe.rs OUTPUT WxH DENSITY SECONDS FILE.h264` runs one stream against an
 output that already exists, acknowledges every frame itself and writes the access units to a
-file (`ffprobe -count_frames` it). Only with the user present: it captures a screen.
+file (`ffprobe -count_frames` it). It captures a screen, so run it only when someone is watching.
 
 ## Tests
 

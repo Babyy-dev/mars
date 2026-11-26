@@ -43,7 +43,7 @@ no answer.
   is 48 bytes.
 - **Pairing**: `Noise_IKpsk1_25519_ChaChaPoly_BLAKE2s`, prologue "mars-link pairing 1", psk = the
   QR code's one-time secret. The device knows the laptop's key from the QR code and sends its own
-  key encrypted. psk1 rather than the plan's first choice psk2: with psk2 the laptop can't tell a
+  key encrypted. psk1 rather than psk2: with psk2 the laptop can't tell a
   wrong secret until after it has answered, so anyone holding the laptop's key could make it show
   a confirm prompt; with psk1 message 1 already proves the secret.
 - **Pair secret**: each side puts 32 random bytes in its pairing message (with its name, at most

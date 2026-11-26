@@ -9,7 +9,7 @@ app by `git pull`; `../install.sh` copies them to `$XDG_DATA_HOME/mars/link/`.
 
 `build.sh` (only on the laptop with the app's source and the SDK) runs `assembleRelease` in
 `${MARS_LINK_APP:-~/dev/mars-link}` with the SDK at `${MARS_LINK_SDK:-~/Android/Sdk}` (not
-`ANDROID_HOME`: this laptop's points at `/opt/android-sdk`, whose licences aren't accepted) and
+`ANDROID_HOME`: it may point at an SDK whose licences aren't accepted) and
 writes the two files here: the APK, and
 `versionCode=`, `versionName=`, `sha256=` lines. Commit both together. The release APK is about
 6 MB (R8 with narrow keep rules: `@LoadablePlugin` classes and `LinkCore`'s natives).

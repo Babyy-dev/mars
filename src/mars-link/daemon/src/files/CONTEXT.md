@@ -32,7 +32,6 @@ a direct-group restart drops the link a second into the push, and the relink com
 dead transfer still counts as running). The app's "Check for updates" sends `mars.update.check`
 with `appVersion`: the daemon forgets this run's done/refused mark for that device (unless one
 is running), offers as above, and answers `mars.update.latest` with the build it has
-(`versionCode`, `versionName`; `{}` without a version file). No `appVersion` (an app from before, or the old KDE-id app, which can't be
-updated to `dev.marsian.link` anyway), a version file missing or unreadable, an equal or newer
+(`versionCode`, `versionName`; `{}` without a version file). No `appVersion` (an app from before), a version file missing or unreadable, an equal or newer
 app: nothing. An app update offered to the laptop is refused. Nothing on D-Bus yet: the
 `Devices` rows have no slot for it.

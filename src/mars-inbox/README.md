@@ -226,7 +226,7 @@ rest of the time the phone keeps getting its own notifications. An account that 
 its own "last seen and online" is shown nobody else's: WhatsApp's rule, not ours.
 
 History: linking asks the phone for a year of every chat (as WhatsApp's desktop program
-does). A store made after the link was (this one first was) holds only what came since,
+does). A store made after the link holds only what came since,
 and what `MoreHistory` fetched; unlinking and linking again fills it.
 
 Doesn't yet: stickers as pictures in the list preview; channels, communities, events; "@all" as a mention of everyone;

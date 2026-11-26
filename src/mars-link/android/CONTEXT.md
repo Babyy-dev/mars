@@ -3,7 +3,7 @@
 `libmarslink.so`: `mars-link-core` for the Android app, through JNI. The app's Gradle build
 makes it before every build (`cargo ndk -t arm64-v8a --platform 30 build --release -p
 mars-link-android`, target folder `~/.cache/mars/link-android-target`), from the folder named by
-`marsLink.dir` in the app's `local.properties`. Only this laptop builds it; `tools/check` lints it
+`marsLink.dir` in the app's `local.properties`. Only a machine with the app's source and the Android SDK builds it; `tools/check` lints it
 on the host.
 
 ## The Java side
