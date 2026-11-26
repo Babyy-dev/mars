@@ -41,7 +41,7 @@ QtObject {
         else if (shift && (event.key === Qt.Key_Period || event.key === Qt.Key_Greater))
             browser.showHidden(!browser.hiddenShown)
         else if (event.key === Qt.Key_A && browser.multiple)
-            browser.chosen = browser.rangeOf(0, browser.fileCount - 1)
+            browser.chooseAll()
         else
             return false
         return true

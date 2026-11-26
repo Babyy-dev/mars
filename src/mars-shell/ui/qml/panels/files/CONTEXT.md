@@ -48,7 +48,12 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   back. Double-click opens files only. `FolderView.key()` is how a view takes keys first.
 - Rows are chosen by path (`chosen`), the keyboard cursor by index, both held by `RowChoice`
   (C++). A row chosen from outside the shown folder (Just now) is kept by `chooseRow`, so the
-  preview and accept still see it. `FileLook` asks `files.details`/`files.peek`/`files.page` once
+  preview and accept still see it. Delegates ask `isChosen(path)` (`RowChoice.has`, a hash;
+  reading `chosen.length` makes the binding follow changes), never `chosen.indexOf` or a JS
+  `Set`: both scan, and with thousands chosen a scan per visible row froze each change.
+  Ctrl+A is `chooseAll()` in C++ (10k paths through JS cost ~200 ms). `FileCarry.paths` (the whole selection as URLs) is made
+  only while a row is lifted. A row's rename `Field` is made by a `Loader` only while that row
+  is `renaming`. `FileLook` asks `files.details`/`files.peek`/`files.page` once
   for the previewed or quick-looked file; both panes read it (`pictured` swaps a PDF's
   first page in as its picture). Text-ness is core's: a peek is asked for a row's `textual`
   at once and for `details.textual` (unknown types) when it comes; `details.kind` (by

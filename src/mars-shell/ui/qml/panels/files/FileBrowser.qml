@@ -172,7 +172,7 @@ FocusScope {
 
     function rowAt(index: int): var { return index >= 0 && index < fileCount ? rows.get(index) : null }
     function rowId(path: string): string { return choice.idOf(path) }
-    function isChosen(path: string): bool { return chosen.indexOf(path) >= 0 }
+    function isChosen(path: string): bool { return chosen.length > 0 && choice.has(path) }
     function byTap(change: var): void {
         const before = tapping
         tapping = true
@@ -185,7 +185,7 @@ FocusScope {
     function choose(index: int, modifiers: int): void { byTap(() => choice.choose(index, modifiers)) }
     function chooseFile(row: var): void { choice.chooseRow(row) }
     function toggle(index: int): void { byTap(() => choice.toggle(index)) }
-    function rangeOf(from: int, to: int): list<string> { return choice.range(from, to) }
+    function chooseAll(): void { choice.chooseAll() }
     function opensAsFolder(row: var): bool { return row.kind === "folder" || (entersArchives && row.browsable === true) }
     function opensInNewWindow(row: var): bool { return row.kind === "folder" && !inArchive && !elsewhere }
     function open(index: int): void {

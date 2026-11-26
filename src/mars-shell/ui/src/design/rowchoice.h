@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
@@ -43,11 +44,12 @@ public:
     void setCursor(int cursor);
 
     Q_INVOKABLE QString idOf(const QString &path) const;
+    Q_INVOKABLE bool has(const QString &path) const { return m_chosenSet.contains(path); }
     Q_INVOKABLE void choose(int index, int modifiers);
     Q_INVOKABLE void toggle(int index);
     Q_INVOKABLE int step(int by, int modifiers);
     Q_INVOKABLE int typeAhead(const QString &letter);
-    Q_INVOKABLE QStringList range(int from, int to) const;
+    Q_INVOKABLE void chooseAll();
     Q_INVOKABLE void chooseRow(const QVariantMap &row);
     Q_INVOKABLE void clear();
 
@@ -64,6 +66,7 @@ Q_SIGNALS:
 private:
     QVariantMap rowAt(int index) const;
     QString pathAt(int index) const;
+    QStringList range(int from, int to) const;
     QStringList flipped(const QString &path) const;
     void refreshRows();
 
@@ -73,6 +76,7 @@ private:
     bool m_multiple = false;
     bool m_keyedByPath = false;
     QStringList m_chosen;
+    QSet<QString> m_chosenSet;
     QHash<QString, QVariantMap> m_outside;
     QVariantList m_chosenRows;
     int m_cursor = -1;

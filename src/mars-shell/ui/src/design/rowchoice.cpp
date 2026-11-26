@@ -74,8 +74,9 @@ void RowChoice::setChosen(const QStringList &chosen)
     if (chosen == m_chosen)
         return;
     m_chosen = chosen;
+    m_chosenSet = QSet<QString>(chosen.cbegin(), chosen.cend());
     for (auto it = m_outside.begin(); it != m_outside.end();)
-        it = m_chosen.contains(it.key()) ? std::next(it) : m_outside.erase(it);
+        it = has(it.key()) ? std::next(it) : m_outside.erase(it);
     Q_EMIT chosenChanged();
     refreshRows();
 }
@@ -161,6 +162,12 @@ QStringList RowChoice::range(int from, int to) const
         if (const QString path = pathAt(at); !path.isEmpty())
             paths.append(path);
     return paths;
+}
+
+void RowChoice::chooseAll()
+{
+    if (m_multiple)
+        setChosen(range(0, m_count - 1));
 }
 
 void RowChoice::chooseRow(const QVariantMap &row)
