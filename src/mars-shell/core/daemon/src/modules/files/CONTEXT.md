@@ -153,9 +153,9 @@ listing the devices still use blocking jobs under their limits.
 ## Thumbnails
 
 - `thumb` is read from the shared cache other programs fill (`~/.cache/thumbnails`), never
-  made here. The file manager most installs carry writes only `x-large` (512 px) today, so
-  `large` and `normal` alone found none on this laptop and every picture was decoded from the
-  full file in the ui (48 screenshots: 1.5-2.8 s of CPU and ~25 MB more to open the folder).
+  made here. The file manager most installs carry writes only `x-large` (512 px), so
+  `large` and `normal` alone found none and every picture was decoded from the full file in
+  the ui (48 screenshots: 1.5-2.8 s of CPU and ~25 MB more to open the folder).
 - Sizes are tried `large`, `x-large`, `xx-large`, `normal`: the smallest one that is sharp in
   Quick Look and the preview pane first, a 1024 px one only before a blurry 128 px one.
 
@@ -239,10 +239,3 @@ one, so they stay in name order among themselves.
 
 Paths may continue below an archive file; `archive/` (its own CONTEXT.md) splits them, keeps
 one index per archive built from a helper child's notes, and fills folder listings from it.
-
-## Devices: two lists for now
-
-The Devices section here still reads `/run/media/$USER` and the gvfs folder itself. The
-`drives` module (INTERFACE 3.1p) lists the same devices from UDisks2 with mount and eject; this
-section moves onto `drives.list` after the picker's column work. `gvfs_device`, `gvfs_folder`
-and `drives_folder` are `pub(crate)` for it.

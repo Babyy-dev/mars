@@ -1,41 +1,44 @@
 # Goldens
 
-Each `NAME.jsonl` holds expected outputs recorded from the old Python shell. They are fixed
-data: the Rust tests read them, and nobody edits one to make a test pass.
+Each `NAME.jsonl` holds expected outputs recorded from the old shell on made-up data. They are
+frozen data: the Rust tests read them, and nobody edits one to make a test pass. Two scripts
+here write data files the Rust code reads (`make_unicode.py`, `snap_sysroot.py`, below).
+
+The modules whose goldens are not described here (audio, bluetooth, dictate, inbox*, media,
+media_bar, notify, osd, power, power_daemon, vpn, wifi) name theirs in their own CONTEXT.md.
 
 ## media_panel.jsonl
 
-`media_panel.jsonl`: art.py's `accent_of` on images made by formula (never a cover), carried as
-hex with the palette PIL's quantize gave; wave.py's band levels from made-up cava lines;
-`Players.hidden()` on a stand-in Players with made-up endpoints, streams and a process tree.
+The cover accent on images made by formula (never a cover), carried as hex with the palette the
+quantizer gave; the wave's band levels from made-up cava lines; the hidden sources on a stand-in
+set of players with made-up endpoints, streams and a process tree.
 
 ## emoji.jsonl, emoji_place.jsonl
 
 - `emoji.jsonl`: over the repo's real `emoji.tsv` and `kaomoji.tsv` (the Rust test reads the
-  same files from the repo), data.py's words(), score(), frecency() and load_state(); grid.py's
-  sections and frequent() on a stand-in panel for every tab, with and without a search, the
-  Kitchen's with a small made-up mash-up table carried in the case (some partners not in the
-  data, as in the real list); and compose.py's emoji_matching(). The clock is frozen. A state
-  is recorded once as an `a state` case; the cases after it name it by `n`. The state includes
-  a glyph that isn't in the data on purpose. A `state` case the Python failed on is marked `raised`.
-- `emoji_place.jsonl`: `place` cases run place.py's placement() with made-up Hyprland answers
-  through a stand-in hypr() (monitors at offsets, scales and turned; caret known, active
-  without a place, none, or the plugin missing, which Hyprland answers with text that isn't
-  JSON; a window or none; the pointer inside it, outside, or unknown; sometimes no answer at
-  all). The picker sizes include the ui's and today's. `has` cases are kitchen.py's
-  kitchen_has() for every emoji with no list and a made-up one; `sticker` cases its
-  sticker_file() names and URLs.
+  same files from the repo): the words, score, frecency and state loading; the picker's sections
+  and frequent row for every tab, with and without a search; the Kitchen's, with a small
+  made-up mash-up table carried in the case (some partners not in the data, as in the real
+  list); and emoji matching. The clock is frozen. A state is recorded once as an `a state`
+  case; the cases after it name it by `n`. The state includes a glyph that isn't in the data on
+  purpose. A `state` case that failed when recorded is marked `raised`.
+- `emoji_place.jsonl`: `place` cases run the picker's placement with made-up Hyprland answers
+  (monitors at offsets, scales and turned; caret known, active without a place, none, or the
+  plugin missing, which Hyprland answers with text that isn't JSON; a window or none; the
+  pointer inside it, outside, or unknown; sometimes no answer at all). The picker sizes include
+  the ui's. `has` cases are the Kitchen's availability for every emoji with no list and a
+  made-up one; `sticker` cases its file names and URLs.
 
 ## clipboard.jsonl, clipboard_svg.jsonl
 
-- `clipboard.jsonl`: made-up `cliphist list` lines (never the user's history) through
-  clipboard.py's classify(), Item, cache_path(), make_row's text and matches(). Copied files
-  point into a temp tree at a fixed path (`mars-clip-golden` in the temp dir), because
-  file_kind() asks the disk: the first line of the golden lists the tree, and the Rust test
-  makes the same tree there. HOME is a fixed path so the `~` rows are stable.
-- `clipboard_svg.jsonl`: clipboard.py's pixbuf() over made-up SVG files (pixels, other units, a
-  viewBox alone, wide, tall, tiny, broken); each case is the SVG's text and the thumbnail's
-  size, or null where GdkPixbuf can't read it.
+- `clipboard.jsonl`: made-up `cliphist list` lines (never anyone's history) through the
+  classifier, the items, the cache path, and the rows' text and matching. Copied files point
+  into a temp tree at a fixed path (`mars-clip-golden` in the temp dir), because the file kind
+  asks the disk: the first line of the golden lists the tree, and the Rust test makes the same
+  tree there. HOME is a fixed path so the `~` rows are stable.
+- `clipboard_svg.jsonl`: thumbnails of made-up SVG files (pixels, other units, a viewBox alone,
+  wide, tall, tiny, broken); each case is the SVG's text and the thumbnail's size, or null where
+  GdkPixbuf can't read it.
 
 ## Data scripts
 
@@ -44,81 +47,70 @@ hex with the palette PIL's quantize gave; wave.py's band levels from made-up cav
   `A start end` runs where `str.isalnum()` is true (hex), `F cp seq` `str.casefold()`
   where it isn't the character itself, `D cp seq` NFKD where it changes the character (Hangul
   syllables left out: they decompose by formula).
-- `snap_sysroot.py DIR` records this machine's power sysfs files as a fake root for the power
-  tests (INTERFACE 7.2, `MARS_SYSROOT`). Read-only: only the small text files the power panel
+- `snap_sysroot.py DIR` records a machine's power sysfs files as a fake root for the power
+  tests (`MARS_SYSROOT`). Read-only: only the small text files the power panel
   and the bar's battery source read; the battery's serial is blanked.
 
 ## spawn.jsonl, record.jsonl, setup.jsonl
 
-- `spawn.jsonl`: `shared/spawn.py`'s `launch()` with `subprocess.Popen` and `shutil.which`
-  replaced by recorders (nothing is started), for each of today's call sites, next to the
-  command the ui sends core for the same thing: Sound Settings (sound/look.py `SETTINGS`), the
-  calendar's Google link (`GOOGLE_SETTINGS`, read from calendar/panel.py's source because that
-  file imports GTK at the top), the bar's CPU click (btop in `$TERMINAL`, set and unset), a
-  link, a desktop entry and an action of one, a plain command; each with uwsm-app installed and
-  without. core starts apps in its own scopes now, so tests compare only the uwsm-app cases: the
-  command after `uwsm-app --` is what core runs, in a scope. Plus what `host.main()` takes out
-  of the environment, read from host.py's source
-  (running it would start GTK).
+- `spawn.jsonl`: the launch command for each call site (Sound Settings, the calendar's Google
+  link, the bar's CPU click (btop in `$TERMINAL`, set and unset), a link, a desktop entry and an
+  action of one, a plain command), recorded with nothing started, next to the command the ui
+  sends core for the same thing; each with uwsm-app installed and without. Core starts apps in
+  its own scopes, so tests compare only the uwsm-app cases: the command after `uwsm-app --` is
+  what core runs, in a scope. Plus what the host takes out of the environment.
 - `record.jsonl`: the bar's Recording source reading pid and start files written to a temp
-  dir, GLib's timers replaced by a recorder and `time.time()` frozen; the bar's pill shows the
-  result on a stand-in bar. Pid "self" is a live process (the generator, then the test), "dead"
-  one that has exited. Cases where Python raises are marked `raises` (core says not
-  recording). It ends with a run: not recording, the script says it started, ticks, the
-  recorder dies.
-- `setup.jsonl`: `SetupPanel` driven by random runs of front-door messages, keys (they reach
+  dir, timers replaced by a recorder and the clock frozen; the bar's pill shows the result on a
+  stand-in bar. Pid "self" is a live process, "dead" one that has exited. Cases that raised when
+  recorded are marked `raises` (core says not recording). It ends with a run: not recording,
+  the script says it started, ticks, the recorder dies.
+- `setup.jsonl`: the setup sheet driven by random runs of front-door messages, keys (they reach
   the sheet only while it's up), waits (its 1 s clock timer fires while shown) and `fire` (the
   first one-shot timer due hides the sheet, and a hide drops the rest).
 
 ## launcher.jsonl
 
-- `launcher.jsonl`: a frozen world is set up in a temp dir before anything is imported (the
-  modules read their paths at import, hence the `importlib` imports after it): made-up desktop
-  entries in two data dirs, a frecency file, VS Code's storage (`STORAGE`: folder ->
-  workspace.json or None, state.vscdb age in seconds) with fixed modification times,
-  timers.json, Hyprland's clients and binds (hypr.query replaced), TZ=Europe/Berlin,
-  LC_ALL=C, XDG_CURRENT_DESKTOP=Hyprland, HOME=/usr (projects under /usr show as "~/…"), and
-  `time.time()` frozen at `NOW` (2026-11-18, a Wednesday).
+- A frozen world: made-up desktop entries in two data dirs, a frecency file, VS Code's storage
+  (folder -> workspace.json or None, state.vscdb age in seconds) with fixed modification times,
+  timers.json, Hyprland's clients and binds, TZ=Europe/Berlin, LC_ALL=C,
+  XDG_CURRENT_DESKTOP=Hyprland, HOME=/usr (projects under /usr show as "~/…"), and the clock
+  frozen at `NOW` (2026-11-18, a Wednesday). `goldens.rs` rebuilds it from the file's first
+  lines.
 - Gio leaves out an entry whose Exec program isn't installed, so the entries' programs are stubs
   in the world's own bin (the first golden line lists them; the Rust test makes the same).
 - The `when` cases run at several "now"s in Berlin, including both sides of the 2026 spring gap
   and fall back, and new year's eve.
-- Then the real functions run: calc.results/slow/qalc_query, when.read and its texts,
-  timers.results, extras.results, lookup.prefixed, results.text_score/best, things.match over
-  settings.Settings(...).things() (fake bar clients built from the `STATES` fixtures; `away` is
-  Bluetooth off with devices paired, Wi-Fi joining, no player, no backlight), and
-  `LauncherPanel.update` (the whole pipeline) with a stand-in `self` whose show_results records
-  every row, `SHOWN` raised so ties compare in full. settings.py keeps its VPN place rows while
-  profiles() hands back the same entries, so the fixture gives one profile per group.
-- `act` cases: every side effect settings.py and timers.py reach is replaced by a recorder that
-  writes down the core command doing the same thing; that translation table is the one in
-  `daemon/src/modules/launcher/CONTEXT.md` ("What Enter does"). The Bluetooth recorder answers
-  Powered as done, so what waits for it goes on, and fails Connect, to record what the Python
-  says about a failure.
+- Then the whole pipeline: the calculator, time reading and its texts, timers, extras, look-ups,
+  scoring, the Things matched over fake bar states (`away` is Bluetooth off with devices
+  paired, Wi-Fi joining, no player, no backlight), and the full results with every row recorded
+  and ties compared in full. One profile per group, so VPN place rows stay as they are.
+- `act` cases: every side effect is replaced by a recorder that writes down the core command
+  doing the same thing; that translation is in `daemon/src/modules/launcher/CONTEXT.md`
+  ("What Enter does"). The Bluetooth recorder answers Powered as done, so what waits for it
+  goes on, and fails Connect, to record what a failure says.
 
 ## launcher_act.jsonl
 
-`launcher_act.jsonl`: what Enter does on the rows that aren't Things, with spawn.py's launch()
-and copy(), hypr.eval and timers.start replaced by recorders that write down the core command
-doing the same (the table in launcher/CONTEXT.md, "The other rows' Enter"): extras' web,
-`:sh`, colour and symbol rows, calc's copy, shortcuts' bindings (made-up binds through a
-stand-in hypr.query), a new timer's row. Then timers.py's own work with its subprocess, os and
-clock replaced: arm()'s systemd-run words up to `--` (its `--setenv=PYTHONPATH` is the
-Python's ExecStart, which core changes, so the test leaves it out), ring()'s notification
-(kind, title, body: on time, late, a timer or not) and add()'s entry. SHELL is fixed in the
-first line; the test swaps it for the one it runs with. TZ=Europe/Berlin, the clock frozen.
+What Enter does on the rows that aren't Things, with the launch, copy, Hyprland eval and timer
+start replaced by recorders that write down the core command doing the same (the table in
+launcher/CONTEXT.md, "The other rows' Enter"): extras' web, `:sh`, colour and symbol rows,
+calc's copy, shortcuts' bindings (made-up binds), a new timer's row. Then the timers' own work
+with its subprocess, os and clock replaced: the systemd-run words up to `--` (its
+`--setenv=PYTHONPATH` was the old ExecStart, which core changes, so the test leaves it out), the
+ring's notification (kind, title, body: on time, late, a timer or not) and the entry added.
+SHELL is fixed in the first line; the test swaps it for the one it runs with. TZ=Europe/Berlin,
+the clock frozen.
 
 ## calendar.jsonl
 
 `calendar.jsonl` and `calendar/*.ics`.
 
-panels/calendar/events.py's gather() runs for real (icalendar, x_wr_timezone,
-recurring_ical_events) on made-up calendars that use every feature the expansion has (repeats
-of each kind, EXDATE, RDATE and periods, moved, cancelled and THISANDFUTURE instances,
-SEQUENCE, time zones and their DST gaps and folds, floating times, X-WR-TIMEZONE, declined
-invitations, meeting links, escapes, folded lines), for several "today"s and two local zones.
-The user's schedule never enters the repo. Also: configured() over config texts, Calendar.where,
-cached()'s file name.
+The event expansion run for real (icalendar, x_wr_timezone, recurring_ical_events) on made-up
+calendars that use every feature the expansion has (repeats of each kind, EXDATE, RDATE and
+periods, moved, cancelled and THISANDFUTURE instances, SEQUENCE, time zones and their DST gaps
+and folds, floating times, X-WR-TIMEZONE, declined invitations, meeting links, escapes, folded
+lines), for several "today"s and two local zones. Also: the configured calendars over config
+texts, where a calendar is, and the cache file name.
 
 ## claude.jsonl
 
@@ -129,7 +121,7 @@ the same outputs.
 
 ## bar.jsonl, net.jsonl, swipe.jsonl
 
-- `bar.jsonl` hand-picked cases: today's laptop, a second monitor taking the persistent
+- `bar.jsonl` hand-picked cases: a laptop, a second monitor taking the persistent
   workspaces, a special workspace, one without an id, an active one above 10, none at all.
 - `net.jsonl`: Wi-Fi cases include a saved network out of range and a network on another
   device (not listed); a later case has the same networks with the levels moving (the list

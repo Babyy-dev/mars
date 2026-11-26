@@ -6,7 +6,7 @@ Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
 ## The typing path
 
 - `launcher.query {gen, text}` is fire-and-forget, latest wins; `launcher.results` is the
-  answer. The sources run in panel.py's `LauncherPanel.update` order: calc, apps (a project's
+  answer. The sources run in this order: calc, apps (a project's
   row stands in for its window's, and so does a Steam game's: `steam/CONTEXT.md`), Steam's
   games, projects, Things, timers, shortcuts, extras (the web
   fallback when nothing else matched), then the slow rows; a stable sort by score, so equal
@@ -18,11 +18,9 @@ Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
 - The slow side (a conversion through qalc, a look-up) is asked 250 ms after typing stops, one
   job at a time; a query asked while qalc runs waits, and only the newest one does. An answer
   for an older generation is dropped. qalc's answers are remembered (64), a failure is not.
-- What the sources read is collected again on each open (`ui.shown` gains `launcher`), as
-  panel.py did: desktop entries, the frecency file, Hyprland's `clients` and `binds`
+- What the sources read is collected again on each open (`ui.shown` gains `launcher`): desktop entries, the frecency file, Hyprland's `clients` and `binds`
   (read-only queries), VS Code's storage, timers.json, the Things, where Zen's profile is,
   Steam's library.
-- Not built: the look-ups over the network (`:def`, `:de`), so their copy rows don't exist yet.
 
 ## Rows on the wire
 
@@ -37,48 +35,41 @@ Facts the code can't show. Goldens in `core/goldens/launcher.jsonl`
 
 ## Where the Things come from
 
-settings.py read the system itself (the bar's iwd and BlueZ clients, WirePlumber, the VPN bar
-file, sysfs, the players, the inbox feed). Here every source is another module's topic
-(`live.rs` `TOPICS`), never a read of the system. Where a panel's topic says less than
-settings.py read, the owning module publishes the launcher's part too:
+Every source is another module's topic (`live.rs` `TOPICS`), never a read of the system. Where
+a panel's topic says less than the launcher needs, the owning module publishes the launcher's
+part too:
 
-- `wifi.networks` rows carry `connected` (iwd's Network.Connected, true while joining as well:
-  settings.py then offers "Disconnect from …"). The joined network is `wifi.current`, not a row.
+- `wifi.networks` rows carry `connected` (iwd's Network.Connected, true while joining as well,
+  so "Disconnect from …" is offered). The joined network is `wifi.current`, not a row.
 - `bluetooth.paired` (state): the first adapter by path, its Powered, and every Paired device of
   any adapter by path, named Alias or Name or "Device". The panel's lists can't stand in: they
   are the chosen adapter's, Paired or Bonded, and empty while Bluetooth is off, where
-  settings.py still offers "Connect AirPods" (switching Bluetooth on first).
-- `vpn` has `target` and `target_title` (places.target(), key_title()); `vpn.places` is
+  "Connect AirPods" is still offered (switching Bluetooth on first).
+- `vpn` has `target` and `target_title` ; `vpn.places` is
   published while `launcher` shows too, and its country rows carry `cc`. A server's key is its
   bare name (`mars-vpn up NAME`), the place row's id is `server/NAME`.
-- Sound rows exist with no PipeWire at all (level() was (0, False)); the sinks offered are
+- Sound rows exist with no PipeWire at all ; the sinks offered are
   `audio.sinks` rows that aren't the default (the list holds only offered ones and the default).
-
-Order differs in one place: settings.py listed Wi-Fi networks in the object manager's hash
-order; here the joined one comes first, then the panel's order. Only ties in the ranking see it.
 
 ## Live while shown (a decision)
 
-settings.py built the Things once per open; only Volume's and Brightness's numbers were read at
-each keystroke. Here a source is rebuilt whenever one of its topics changes while the launcher
-shows, and the results are published again with `keep`. The alternative (frozen per open) left
+A source is rebuilt whenever one of its topics changes while the launcher shows, and the results are published again with `keep`. The alternative (frozen per open) left
 a row saying "Turn Wi-Fi Off" after Wi-Fi went off elsewhere; and the VPN places reach the hub a
 moment after the launcher opens, which a frozen build would miss.
 
 ## What Enter does
 
-Each Thing carries an `Act`: core commands of the module that owns the change, translated from
-the old shell's `run` by this table (iwd Powered -> `wifi.power`, BlueZ ->
-`bluetooth.*`, WirePlumber -> `audio.set`/`audio.default`, osd set_level -> `display.brightness`,
-mars-toggle-nightlight -> `display.nightlight {on: not now}`, mars-vpn -> `vpn.up/down`,
-set_profile -> `power.mode`, hotspot systemctl -> `hotspot.power`, set_dnd -> `notify.dnd`,
-media control -> `media.control`, the session commands -> `session.*`, a panel's show() and
-`open inbox SERVICE CHAT` -> `ui.open`, timers.cancel -> `launcher.cancel_timer`). Steps run in
-order, each only after the one before worked (Bluetooth on, then connect, as the Python's
-callback did); a failed connect posts "Couldn't connect NAME" with the error, as notify-send did.
-A verb not built yet answers `unknown`/`unavailable` and nothing happens (logged).
+Each Thing carries an `Act`: core commands of the module that owns the change. Wi-Fi power is
+`wifi.power`, Bluetooth `bluetooth.*`, sound `audio.set`/`audio.default`, brightness
+`display.brightness`, night light `display.nightlight {on: not now}`, VPN `vpn.up/down`, power
+profiles `power.mode`, the hotspot `hotspot.power`, Do Not Disturb `notify.dnd`, media control
+`media.control`, the session verbs `session.*`, a panel's show and `open inbox SERVICE CHAT`
+`ui.open`, cancelling a timer `launcher.cancel_timer`. Steps run in order, each only after the
+one before worked (Bluetooth on, then connect); a failed connect posts "Couldn't connect NAME"
+with the error.
+A verb not known answers `unknown`/`unavailable` and nothing happens (logged).
 
-A project's Shift+Enter is `spawn.cmd {argv: [], terminal: true, folder: PATH}`: projects.py ran
+A project's Shift+Enter is `spawn.cmd {argv: [], terminal: true, folder: PATH}`: it runs
 `$TERMINAL --working-directory=PATH` (the terminal's flag, not the process's folder). A project
 without a window opens with `spawn.cmd {argv: [code, PATH], app: true}` (a remote one with
 `--folder-uri URI`).
@@ -89,70 +80,66 @@ An app's Enter is `spawn.app {desktop_id}` (an action's `{desktop_id, action}`);
 Shift+Enter opens another the same way. An entry with `Terminal=true` runs in `$TERMINAL -e`
 (`spawn.cmd {argv, terminal: true}`) with its Exec line split as GLib's g_shell_parse_argv
 splits it (util/shell_words.rs; field codes like `%F` dropped). An Exec line that doesn't split
-(an open quote) falls back to `spawn.app`, as apps.py did. Each opening counts as a use in
-`launcher.json` (frecency.py's `record`: 20 stamps kept per app, written through a `.tmp`).
+(an open quote) falls back to `spawn.app`. Each opening counts as a use in
+`launcher.json` (20 stamps kept per app, written through a `.tmp`).
 An action ranks on its words alone: its app's uses don't lift it (Steam's games once put its
 "Settings" action over the system's Settings). A window whose title is just its app's name, and
 the app's only window, gets no row of its own: the app's Running row already goes to it.
 Going to a window (a window's row, a running app's or open project's Enter) is
 `hypr.focus_window {address}`; a running app's Enter counts a use, a window's or project's
-doesn't (apps.py's go_to vs focus).
+doesn't.
 
 ## The other rows' Enter (goldens: `core/goldens/launcher_act.jsonl`)
 
 - Copy rows (the calculator's plain digits, a colour's hex or Shift+Enter rgb(), a symbol) are
-  `clipboard.copy {text}`, which is spawn.py's copy(): `wl-copy -- TEXT`.
-- Web rows are `spawn.open {uri}` (the default browser, as an app), the query quoted as `quote_plus`.
+  `clipboard.copy {text}`, which runs `wl-copy -- TEXT`.
+- Web rows are `spawn.open {uri}` (the default browser, as an app), the query URL-quoted with `+` for spaces.
 - `:sh CMD` is `spawn.cmd {argv: [$SHELL, -c, CMD], app: true}`; Shift+Enter runs
   `CMD; exec $SHELL` in `$TERMINAL`. `$SHELL` is core's own (systemd gives user services the
   login shell), else `/bin/sh`.
 - A key binding is `hypr.run_binding {keys}` (its first keys); hypr waits the 150 ms.
 - A new timer is `launcher.set_timer {kind, label, length, due}`, sent back to the launcher.
 
-## Keeping timers (timers.py)
+## Keeping timers
 
-- `$XDG_STATE_HOME/mars/timers.json` is shared with the Python (its ring and snooze processes,
-  its rearm): changed only under an exclusive `flock`, rewritten in place, entries kept as they
+- `$XDG_STATE_HOME/mars/timers.json` is changed only under an exclusive `flock`, rewritten in place, entries kept as they
   are (fields core doesn't know survive).
 - A timer is a transient systemd user timer `mars-timer-ID` (`systemd-run --user --collect
   --on-calendar=LOCAL TIME`, never sooner than 1 s from now, AccuracySec=1s). Its command is
-  `mars-core-ctl --dir CORE_DIR call launcher.ring {"id": ID}` (INTERFACE 9 Q8), the ctl
+  `mars-core-ctl --dir CORE_DIR call launcher.ring {"id": ID}`, the ctl
   beside core's own binary: a dev core's timers ring into that dev core. One whose core isn't
   running is lost to that core until a core re-arms it.
 - The length counts from Enter, not from typing (`set_timer`'s due is used only without one).
 - `launcher.ring` takes the entry off, plays `alarm-clock-elapsed` through `sounds.play` (the
-  chosen sound theme's, where timers.py played the freedesktop file) and shows a critical
+  chosen sound theme's) and shows a critical
   notification (`suppress-sound`, so it doesn't ring twice) through `notify-send --wait` in a
-  shell, as timers.py's ring did: Snooze
+  shell: Snooze
   runs `mars-core-ctl … launcher.snooze`, which sets a new one 5 minutes on. An id already gone
   (cancelled as it came due) does nothing.
 - At the module's start a core that may act sets again every pending timer systemd doesn't list
-  (a reboot), as the host's rearm() did; one past due rings a second later.
+  (a reboot); one past due rings a second later.
 - A timer systemd-run refuses is posted as "Couldn't set NAME" and answered `failed`; it stays
-  in the file, as in the Python.
+  in the file.
 
 ## Confirm rows and stale Enters
 
-In panel.py a confirm row's arm lived on the row widget: the first Enter showed `confirm`, the
-second ran it, and any rebuild of the rows (a keystroke, a slow answer joining) lost the arm.
-Core keeps that rule: the first `launcher.activate` of a confirm row arms it (reply `armed`,
+A confirm row needs two Enters: the first shows `confirm`, the second runs it, and any rebuild
+of the rows (a keystroke, a slow answer joining) loses the arm. The first `launcher.activate` of a confirm row arms it (reply `armed`,
 results `armed`), the second does it, and new rows (another generation, or rows that differ)
 disarm. Results carry `rev`; an activate with `rev` acts on the rows of that publication, so an
 Enter that raced a live change does what the row said when the user pressed it.
 
-## The calculator (`calc/`, from calc.py)
+## The calculator (`calc/`)
 
-Arithmetic is worked out here with Python's own number rules, so answers match calc.py digit for
-digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment after typing stops.
+Arithmetic is worked out here with CPython's number rules, which the goldens pin. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment after typing stops.
 
 - What counts as a sum: there has to be an operator, a known function call, or a leading `=`.
   A lone number isn't a sum.
 - `%` straight after a number is a percent ("15% of 80"; `of` multiplies). `x + y%` means
   x·(1 + y/100). So "-7 % 3" is not a sum (it reads as "-(7/100) 3"), but "(-7) % 3" is 2.
-- calc.py refuses a power whose exponent is above 10,000 or whose result would pass 1,000,000
-  bits. Here those count as "not a sum" too.
-- Every `Raised` stands for an exception calc.py catches (ZeroDivisionError, OverflowError,
-  ValueError, TypeError). The query is then not a sum.
+- A power whose exponent is above 10,000, or whose result would pass 1,000,000 bits, is "not
+  a sum".
+- Every `Raised` (division by zero, overflow, a bad value or type) makes the query not a sum.
 - The numbers follow CPython, not IEEE shortcuts:
   - int/int and int→float are correctly rounded (`long_true_divide`, `_PyLong_Frexp`: a 55-bit
     quotient plus a sticky bit, then round half-even to 53 bits).
@@ -166,9 +153,8 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   returns x unchanged. An n below -308 gives ±0. A float n is a TypeError.
 - `log` of an int too big for a float goes through frexp (`loghelper`). `ln(x, b)` is
   `math.log(x, b)`. `fact` takes only ints from 0 to 1000.
-- The parser accepts only the part of Python's grammar that calc.py's `walk` evaluates.
-  Anything else, Python would either fail to parse or refuse to walk; both mean "not a sum", so
-  here it simply doesn't parse.
+- The parser accepts only the part of Python's expression grammar the calculator evaluates;
+  anything else doesn't parse and is "not a sum".
   - Precedence and associativity are Python's (`-2**2` is -4, `2**3**2` is 512).
   - Limits copied from CPython: 200 nested brackets (its tokenizer) and 900 levels of unary or
     power nesting.
@@ -196,15 +182,13 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   They are also dropped when they contain `×` or `·` and the query didn't: that means qalc
   couldn't turn the units into the ones asked for.
 
-## Times, timers and reminders (`when.rs`, `timers.rs`, from when.py and timers.py)
+## Times, timers and reminders (`when.rs`, `timers.rs`)
 
 - A query is a timer or a reminder when it holds a length or a time, in any order. The words
   left over become its label, with glue words ("to", "me", "the", …) trimmed from both ends.
 - Local time uses jiff in the given zone (the system's in use, a fixed one in the goldens). The
-  arithmetic is done on the naive local time, then the zone is applied, as Python's naive
-  datetimes and `.timestamp()` do.
-- Digits are ASCII only, here and in the colour parser. Python's `\d` and `int()` also accept
-  other scripts' digits; that difference is accepted.
+  arithmetic is done on the naive local time, then the zone is applied.
+- Digits are ASCII only, here and in the colour parser. 
 - A bare number counts as a time only after "at" or "by", so "brightness 40" stays a number.
   After "timer", a bare number is minutes ("timer 25"). After "alarm", it is the hour the alarm
   rings ("alarm 7", and an alarm's 7 is the morning).
@@ -215,27 +199,27 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   - otherwise it means whichever of the two comes next.
 - A part of the day alone gives its hour: morning 9, afternoon 14, evening 18, night 20.
 - A due time more than 366 days away gives nothing.
-- `timers.rs` reads them, `timer_units.rs` computes what timers.py ran (golden-tested), and
+- `timers.rs` reads them, `timer_units.rs` computes the systemd units (golden-tested), and
   `timer_commands.rs` keeps them. See "Keeping timers".
 - `Phrasing::Conversion`: when the query also reads as a conversion ("5 m to ft"), it is a length but not
   a timer, unless a timer word was used or the label has two or more words.
 - "timers" with none set shows a note row (key `note`: Enter does nothing).
 
-## Smaller sources (`extras.rs`, `lookup.rs`, `text.rs`, from extras.py, lookup.py, results.py)
+## Smaller sources (`extras.rs`, `lookup.rs`, `text.rs`)
 
 - The web rows answer `?query`. A single web row is also the fallback when no other source
   finds anything. `:sh CMD` is a shell row.
-- The look-ups (`lookup.rs`, from lookup.py) own `:def word`, `:de text` and `:en>fr text`. While
+- The look-ups (`lookup.rs`) own `:def word`, `:de text` and `:en>fr text`. While
   one of those is typed, the slow side asks the network in place of qalc, on a blocking
   thread through `util/http` (curl). Definitions come from dictionaryapi.dev, which answers about
   one request in three with a 5xx and then a 200, so a server error is asked again up to three
   times. Translations come from Google's free `gtx` client; when it says 429 the same service is
   asked through the `dict-chrome-ex` client, which is rate-limited apart. Answers are kept for
   the last 64 queries; a failure (a note row) is not kept, so it is asked again.
-- Symbols come from Python's unicodedata (`symbols.tsv`). Each
+- Symbols come from `symbols.tsv`. Each
   name is stored with a leading space, so " arr" finds the start of a word. Shorter names rank
   first.
-- The colour row's HSL comes from `colorsys.rgb_to_hls` (Python 3.12+).
+- The colour row's HSL comes from the standard RGB-to-HLS conversion.
 - Matching (`text.rs`): each candidate's `Text` is built once, when the index loads, not on
   every keystroke.
   - Initials match from two letters up ("vsc" → Visual Studio Code).
@@ -243,11 +227,11 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
     (`Letters::MayScatter`), and only from the first word start that fits. That is why "fire" doesn't match
     "libreoffice writer".
 
-## Apps and windows (apps.py, shared/frecency.py)
+## Apps and windows
 
 - Use counts come from `~/.local/state/mars/launcher.json` (`{"uses": {key: [stamps]}}`), read
-  only here: recording a use belongs to activation. As `Uses.__init__`: one stamp that isn't a
-  number (Python's `float()`: numbers, bools, numeric strings) drops the whole file; each key
+  only here: recording a use belongs to activation. One stamp that isn't a
+  number (numbers, bools and numeric strings count) drops the whole file; each key
   keeps its last 20 stamps. Frecency is a sum of halvings with a 3-day half-life.
 - With nothing typed: the 8 most used keys, the first 5 that are installed apps, as "Frequent".
 - Score ties go to the shorter name (`- len(name)/100`: "k" finds kitty before longer names).
@@ -259,24 +243,23 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   against StartupWMClass first, then the desktop id without `.desktop`, then that id's last
   dotted part ("org.gnome.Nautilus" -> "nautilus").
 
-## Projects (projects.py)
+## Projects
 
 - Read from VS Code's own `~/.config/Code/User/workspaceStorage/*/workspace.json`: `folder`
   when truthy, else `workspace`; non-strings and `vscode-userdata:` URIs are skipped. Last use
   is the mtime of the folder's `state.vscdb` (else the folder's), the newest among folders
   naming the same URI.
 - A local project whose path isn't a directory is dropped. That drops `.code-workspace` files
-  too, as today.
+  too.
 - Remote URIs: `ssh-remote+<hex of JSON {hostName, user}>` shows as `user@host`;
-  `ssh-remote+alias` as the alias. URIs are split and unquoted as Python's `urlparse` and
-  `unquote` do (bad `%` escapes kept as they are).
+  `ssh-remote+alias` as the alias. URIs are split and unquoted (bad `%` escapes kept as they are).
 - A VS Code window (classes com.microsoft.vscode, code, code-oss, vscodium) is matched to the
   newest unmatched project whose name equals the title's folder: `… - FOLDER - Visual Studio
   Code`, or `FOLDER [..] · TAB`. That project's row stands in for the window's row.
 - "code", "vscode", "vsc", "project(s)" alone list the 5 newest. Recency adds up to 8,
   decaying as e^(-age / 7 days).
 
-## Shortcuts (shortcuts.py)
+## Shortcuts
 
 - From Hyprland's `j/binds` (read-only). Kept: binds with a description, not mouse, release
   or submap ones, and not `switch:` keys. A bind with no key name uses `code:KEYCODE`.
@@ -289,24 +272,21 @@ digit. Conversions ("5 km to mi") go to qalc. qalc runs off the loop, a moment a
   nothing (they are an app's first letters), only word-start matches or better show, at most
   3, and binds on labelled keys only (all XF86: Mute, Play) are left out.
 
-## Things (things.py, settings.py)
+## Things
 
-- The number word is ASCII digits only; Python's `\d` also takes other scripts' digits (as in
-  when.rs).
+- The number word is ASCII digits only.
 - A stated Thing ("Wi-Fi Is Already On") shows only when the query has its verb. With no
   nouns, the verb itself must match the Thing's name ("mute", "pause").
-- Sources keep settings.py's order (wifi, bluetooth, sound, display, vpn, power + hotspot,
+- Sources go in this order (wifi, bluetooth, sound, display, vpn, power + hotspot,
   notifications, media, session, inbox, panels); `live::TOPICS` maps topics to them, and the
-  hotspot belongs to the power source as in settings.py. A source that answers None gives no
-  rows, as settings.py did when the bar's client was missing.
-- "Activity" (panels.rs) is not in settings.py: its Thing runs `settings.open {page: "activity"}`
+  hotspot belongs to the power source. A source that answers None gives no
+  rows.
+- "Activity" (panels.rs) is not in the goldens' world: its Thing runs `settings.open {page: "activity"}`
   through the act runner, and the goldens' world leaves it out (`settings::things` under test).
   "quit <app>" is not offered: the launcher has no verb on a running app besides focusing it.
-- Power modes and their glyphs are `power/system.py` MODES; the session rows are
-  `panels/session.py` ACTIONS. Lock and Sleep act at once; the rest end what's running and
+- Lock and Sleep act at once; the rest end what's running and
   confirm first.
-- Volume's level is Python's `round()` (half to even) of the sink's volume × 100.
-- The fixture's Bluetooth kinds are `bluetooth/bluez.py` KINDS (Icon -> kind).
+- Volume's level is the sink's volume × 100, rounded half to even.
 
 ## Pages from Zen (`places.rs`, `pages.rs`, `page_search.rs`)
 

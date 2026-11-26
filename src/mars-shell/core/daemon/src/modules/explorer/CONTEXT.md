@@ -11,8 +11,8 @@ the code can't show.
   thumbnails and pixmap cache held is returned by exiting, which a shell that keeps its heap
   can't do.
 - No linger: the process quits as its last window closes, even while it owns the clipboard
-  (see "Leaving with a copy"). The first window is a cold start of the process (measured in
-  the explorer session's notes; pick a linger only if that shows).
+  (see "Leaving with a copy"). The first window is a cold start of the process; add a linger
+  only if that proves too slow.
 - Started and watched with `settings::watched` (same lock-file adoption as Settings): a core
   restart adopts a running explorer, and the window process says `explorer.ready` again when
   it reconnects.

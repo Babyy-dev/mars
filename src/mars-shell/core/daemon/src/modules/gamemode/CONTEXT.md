@@ -41,8 +41,7 @@ with power's Stay Awake), held as the file descriptor logind
 hands back and released by closing it; it also goes when core dies. hypridle honours those
 ("systemd idle inhibit active"), and it stops every listener: dim, lock, screen off, sleep.
 A controller's buttons are no activity to the compositor, so without it a game played with one
-idles out. Steam's windows had a Hyprland `idle_inhibit` rule before; it covered Steam's own
-windows only.
+idles out.
 
 ## The picture switches
 

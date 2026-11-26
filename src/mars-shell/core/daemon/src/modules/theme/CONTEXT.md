@@ -7,11 +7,10 @@ The colours mars-theme writes to `$XDG_CONFIG_HOME/mars/theme/colors.css`, as
 events is read once after 40 ms, and a missing directory (mars-theme never ran) is looked for
 again every 30 s.
 
-Parsing follows `shared/theme.py`: the fallback first, then the file; split on `;` and
+Parsing: the fallback first, then the file; split on `;` and
 newlines; `@define-color NAME VALUE`; the last definition wins. VALUE is the rest of the
-statement, as GTK's CSS reads it, so `border_glow`'s `rgba(136, 192, 208, 0.682)` is kept
-(Python's `Theme.color()` wants exactly three words and misses it). `dark` is
-the media panel's rule: the luminance of `bg` under 0.5.
+statement, as GTK's CSS reads it, so `border_glow`'s `rgba(136, 192, 208, 0.682)` is kept.
+`dark` is the luminance of `bg` under 0.5.
 
 ## settings.toml: core writes, mars-theme reads
 
@@ -40,7 +39,7 @@ recolouring (the ui does the same for its preview shader).
 - The new `theme` state is computed in core the way mars-theme computes colors.css (base +
   scheme `[colors]`/`[terminal]` merged, a key in both is an error, names resolve through
   references (`name/AA` is that colour at an alpha), the accent choice replaces `accent`
-  by reference; `.css` writes `#RRGGBB` or `rgba(r, g, b, a)` with a as Python's `{:.3g}`), rendered from the repo's own
+  by reference; `.css` writes `#RRGGBB` or `rgba(r, g, b, a)` with a printed to 3 significant digits), rendered from the repo's own
   `templates/colors.css` and parsed by the same parser as the file. So the published colours
   equal what colors.css will hold, and the read-back is a no-op (`Shown` drops a state equal
   but for `mtime`). A test runs the real mars-theme (`render`, HOME in a temp dir) to hold this.
@@ -69,21 +68,13 @@ names it. The theme module watches the core dir for the trial file, so a trial s
 wallpaper module shows `trying` too. The settings module reverts when the Settings process it
 started exits with a trial on, and at start when a trial file outlived its window.
 
-## A scheme picked with its wallpaper
-
-`theme.try|set {wallpaper: true}` publishes the colours at once but holds the apply: the
-wallpaper module picks the picture (`wallpaper.for_scheme`: favourite, else the first catalog
-picture, else none) and places it without applying, and only then does one apply run, so the
-screen changes once. A task of the theme module waits for that, so its commands keep flowing
-while a picture downloads; the reply says `changed`, `kept` or `unavailable`.
-
 ## Wire shapes (theme, wallpaper, settings)
 
 What core sends and accepts, exactly; INTERFACE.md 3.1/3.1a has the summary.
 
 The settings process says hello with role **`ctl`**: it may subscribe and send commands, it never
 replaces the shell's ui, and it needs nothing a `ctl` can't do (it doesn't follow `ui`, doesn't
-send `ui.shown`, answers no prompts). No new role.
+send `ui.shown`, answers no prompts).
 
 Process:
 - Core starts `mars-ui --app settings --profile live|dev --socket SOCKET` (dev for a dev or test
@@ -106,8 +97,8 @@ Process:
 
 Topics:
 - `theme` (state): `{"mtime": ts, "dark": b, "colors": {name: "#rrggbb"|"rgba(...)"},
-  "scheme": "nord", "accent": ""}`. `accent` is the chosen role name, `""` for the scheme's own
- . `theme.set` publishes the new state at once, rendered from the scheme files and
+  "scheme": "nord", "accent": ""}`. `accent` is the chosen role name, `""` for the scheme's own.
+  `theme.set` publishes the new state at once, rendered from the scheme files and
   `theme/templates/colors.css` exactly as mars-theme will write it, so the shell recolours in
   one frame; colors.css changing afterwards is then a no-op. While applies are queued or running
   colors.css is not read back (no flicker to an older run's file); after the last it is, once.
@@ -125,9 +116,8 @@ Topics:
 - `wallpaper` (state): `"file": path` — the in-effect wallpaper picture (the tried one
   during a trial, else the saved one; recoloured when it is), changing the moment either settings
   file changes; with nothing ever set through Settings, the target of
-  `~/.config/mars/theme/wallpaper`; absent if neither exists. Pictures now live in
-  `$XDG_STATE_HOME/mars/wallpaper` (`~/.local/state`), not `~/.local/share/mars` (a stow link
-  into the repo); core moves the saved ones over once and rewrites settings.toml's paths.
+  `~/.config/mars/theme/wallpaper`; absent if neither exists. Pictures live in
+  `$XDG_STATE_HOME/mars/wallpaper` (see the wallpaper module).
 - `wallpaper` (state): `{"origin": s|null, "name": s|null, "recolour": b, "follow": b,
   "busy": b, "bytes": i}`. `origin` as in settings.toml (`owner/repo/path/in/repo.png`, or
   `file:/abs/path` for "Yours", or the URL for any other https picture); `name` readable from the
@@ -153,7 +143,9 @@ Trying and saving:
   its first favourite (recoloured unless its repo is one of the scheme's collections), else the
   first picture of its first collection in catalog order (cache, or one fetch; not recoloured),
   else nothing (the current one stays, following as before). A picture already in effect is
-  kept. The picture is downloaded, then ONE coalesced apply does colours and wallpaper together.
+  kept. The picture is downloaded, then ONE coalesced apply does colours and wallpaper together,
+  so the screen changes once. A task of the theme module waits for that, so its commands keep
+  flowing while a picture downloads.
   The reply comes when the wallpaper is decided and placed: `{"wallpaper": "changed"|"kept"|
   "unavailable"}`; `unavailable` (offline, GitHub refusing, a failed download) means only the
   colours changed, for an inline note. Without the flag the reply stays `{}`. Save and revert

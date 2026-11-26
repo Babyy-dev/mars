@@ -34,13 +34,13 @@ commands.
   comes as `PairingCodeChanged`, not `PairingEnded`.
 - `group` in the `link` state is `GroupState() -> (ss)` (state, detail) of the direct Wi-Fi group,
   read at start, on every `GroupStateChanged` and on a new owner (which empties it); null while
-  state is "" (no group running). The Settings page shows it only for "error". A service from
-  before 2026-11-23 has no such method: the read fails, is logged and `group` stays null.
+  state is "" (no group running). The Settings page shows it only for "error". If the service
+  has no such method, the read fails, is logged and `group` stays null.
 - After the code is scanned the service sends `PairingRequest(name, key, model, screen)` and
   waits for `AnswerPairing(b)`; `PairingEnded` follows any end (paired, declined, timed out,
   cancelled, the device gone). `screen` is the `Pointers` row's shape part, as a struct
   `(uuuddaua(iiii)a(siiiis))`, all zero from an app that sent none; it becomes `asking.screen`
-  through arrangement's `device_screen`, the same record as 3.1h's devices carry. A service from before 2026-11-21 sends `(ss)`: both are read.
+  through arrangement's `device_screen`, the same record as 3.1h's devices carry. An older service's `(ss)` is read too.
   `PairingClosesAt() -> t` (unix seconds) gives the countdown, asked with every new code: a
   setup's window that ends is opened again, so the time moves with it.
 - Why a pairing ended is worked out here, since the service only says that it ended: our own

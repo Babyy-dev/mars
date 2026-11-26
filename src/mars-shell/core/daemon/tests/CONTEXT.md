@@ -38,7 +38,7 @@ starts apps (spawn, handlers, launcher, calendar, gamemode) also gives it a priv
 with `common::user_manager::FakeUserManager`, a fake systemd StartTransientUnit that records each
 scope (and the held child's `/proc/PID/exe`, still mars-core's) and sends `JobRemoved`: on the
 real bus core would make real scopes, and a test PATH with `/usr/bin` on it would start real
-programs on the desktop (it did once, 2026-11-23). Units named with `refused` are refused.
+programs on the desktop. Units named with `refused` are refused.
 
 ## Timeouts
 
@@ -61,7 +61,7 @@ line on stderr, where pipewire, pw-cli or pw-metadata isn't installed.
 
 A config file and a cache of the test's own (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`), holding
 made-up calendars dated from today, and the launcher's timers file in the core's state folder.
-The test writes the second calendar's cache file itself, standing in for the Python's download
+The test writes the second calendar's cache file itself, standing in for the calendar download
 (the cache name is the SHA-256 of the `https://` form of a `webcal://` link). The events use
 floating times, which core reads as local time. A topic with arguments
 (`calendar.events/FROM/TO`) exists only while some client follows it, so a second client
@@ -77,7 +77,7 @@ thumbnail served from the cache (two list reads, one decode, one ffmpeg over two
 
 ## conformance.rs
 
-Protocol conformance (INTERFACE.md 7.5) against a test-profile core and its `test` modules.
+Protocol conformance against a test-profile core and its `test` modules.
 
 ## display.rs
 
@@ -102,7 +102,7 @@ test's own write.
 
 - The core gets a HOME of its own with the repo's `emoji.tsv` and `kaomoji.tsv` copied in;
   a test core keeps its state and cache under its own dir (`state/mars`, `cache/mars`), so the
-  test writes `emoji.json` and the Kitchen list there the way the Python picker would.
+  test writes `emoji.json` and the Kitchen list there the way the picker does.
 - A fake Hyprland listens on `$XDG_RUNTIME_DIR/hypr/SIG/.socket.sock`, answers `j/WHAT` from a
   table the test can change between calls, and records the questions in order (so the test
   sees that the pointer isn't asked once a caret is known). An answer that isn't JSON stands
@@ -124,7 +124,7 @@ ancestry, is unit-tested over a made-up `/proc` (`MARS_SYSROOT`).
 
 `Screens` is a fake Hyprland on a scratch dir of its own: the request socket answers
 `j/monitors all` from a fixture the test swaps (`tests/fixtures/arrangement`: `laptop.json` is
-this laptop's real answer, `desk.json` adds a made-up 27-inch 4K on DP-1), any other `j/` with
+a recorded answer, `desk.json` adds a made-up 27-inch 4K on DP-1), any other `j/` with
 `[]`, and records every request. An `eval` is applied to that answer line by line, as far as
 `hl.monitor` fields go (mode, position, scale, transform, disabled, mirror by name, bit depth
 as `currentFormat`, `cm` as `colorManagementPreset`), so a restarted core can find nothing to
@@ -176,7 +176,7 @@ anything else `ok`, except a request naming the window `0xbad` (an error line), 
 every request. No `.socket2.sock`: the module retries the events every 2 s and answers commands
 meanwhile. The launcher part gives it two windows (firefox, a VS Code window on a project in
 the test's own workspaceStorage) and one binding; `HOME` is the test dir so the project is
-local. Bindings come back lowercased from shortcuts.py's key names ("SUPER+q").
+local. Bindings come back lowercased ("SUPER+q").
 
 ## front_modules.rs
 
@@ -277,9 +277,8 @@ what each command runs (held until the fake user manager's scope holds it, or as
 session of its own, on
 /dev/null, in which folder, with which environment, reaped by core (gone from the process
 table: a zombie would stay until its parent waits); that observe mode starts nothing; and the
-Sound panel's `settings` flag following PATH (looked at again when the panel shows, as
-sound/panel.py's `on_show` does; a file that isn't executable doesn't count, as
-`shutil.which`).
+Sound panel's `settings` flag following PATH (looked at again when the panel shows; a file that isn't executable doesn't count).
+
 ## vpn.rs
 
 A made-up tree under `MARS_SYSROOT` (`/sys/class/net`, `/var/lib/mars-vpn/profiles.json`,
@@ -296,8 +295,7 @@ The made-up tree plus fake `systemctl` (a started `wg-quick@NAME` makes the Wire
 interface in the fake sysfs, a stopped one removes it; kill switch units are kept "active" in a
 file `list-units` prints; `wg-quick@broken` fails; a `deny` file makes the kill switch answer
 "Access denied"), `journalctl` (wg-quick's lines), `ping` (198.51.100.2 is the fastest) and
-`pkexec` (exit code and stderr from files), first on PATH. A `sh` whose command line holds
-`mars_shell.panels.vpn daemon` stands in for the Python daemon and counts its SIGUSR1s.
+`pkexec` (exit code and stderr from files), first on PATH.
 
 ## hotspot.rs
 
@@ -353,11 +351,10 @@ SetPresence, PauseNotifications and SetStatus. The DND tests start `--modules in
 
 ## inbox_conversation.rs
 
-Also on the Demo daemon (its methods the conversation needs were added to fake_inbox.py: Vote,
-Press, SendPoll/Contact/Place, ChatInfo, Block, Leave, InviteLink, SetExpiration, ChangeMember,
-PinMessage, Record, StopRecording, Password, the call's, Folders, ViewingTopic, Star and Starred
-for real, a Progress signal, `topic` on two trek messages, and a SendText of "!fail" that
-fails). A fake HTTP server in the test answers map tiles (or 429) and Nominatim searches; a fake
+Also on the Demo daemon (it answers Vote, Press, SendPoll/Contact/Place, ChatInfo, Block, Leave,
+InviteLink, SetExpiration, ChangeMember, PinMessage, Record, StopRecording, Password, the call's,
+Folders, ViewingTopic, Star and Starred, sends a Progress signal, has `topic` on two trek
+messages, and a SendText of "!fail" fails). A fake HTTP server in the test answers map tiles (or 429) and Nominatim searches; a fake
 portal on the private bus answers OpenFile with a Response signal; a logging `systemctl` on PATH.
 A monitor writes a `u` argument as `uint32 N`, an `x` as `int64 N`, and an empty body as "".
 The dev core in it shares the first core's map cache, to show a dev core reads cached tiles and

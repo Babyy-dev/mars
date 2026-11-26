@@ -5,7 +5,7 @@ Cuts|null, "volume": 0..1}`, where Cuts is `{"press": [path, ...], "release": [p
 "space"|"enter"|"backspace"|"right": path}` (all but `press` optional; a sound without variants
 is `{"press": [path]}`), at its start and on every change of the effective key or click sounds or
 the System sounds volume; this module's start sends `sounds.clicks_started` so a restart of either side is
-caught up (sounds/CONTEXT.md, "Clicks"). An empty `press` or the old one-path shape is
+caught up (sounds/CONTEXT.md, "Clicks"). An empty `press` is
 `bad_request`. The reply comes once every file is decoded (or with `unavailable` when ffmpeg
 can't read one; nothing changes then). Not an acting command: it only plays sound, so a dev core
 sounds presses too.
@@ -91,15 +91,15 @@ return by themselves when the flag drops.
   mixer resamples each voice by linear interpolation between frames at its own rate; mixing
   60 s of 16 strikes a second took 46 ms (0.08 % of a core).
 
-## Measured (this laptop, 2026-11-18)
+## Measured
 
 - With any stream playing PipeWire's graph runs: +0.74 W (8.76 vs 8.02 W).
 - PipeWire's CPU with a 5 ms-period stream open, summed over its processes (the daemon, the
-  effects front and the effects chain), ~20 s each: through `default` 3.85 % of a core
+  effects front and the effects chain): through `default` 3.85 % of a core
   (1.80 + 0.35 + 1.70); linked straight to the speaker (`node.autoconnect = false` and our
-  own links) 1.85 %. Again with the machine busy building: 6.67 % against 2.33 %. The direct
+  own links) 1.85 %. The direct
   link is not used: WirePlumber has no per-stream way past a smart filter (audio/CONTEXT.md),
-  so it needs links made by hand that follow the default device, and it skips the user's
+  so it needs links made by hand that follow the default device, and it skips the
   speaker tuning (its input gain alone is -8 dB), so clicks would sound different from
   everything else.
 - Press to sound: `snd_pcm_delay` at a press is 36-38 ms with the stream running (our 20 ms

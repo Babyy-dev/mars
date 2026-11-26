@@ -1,8 +1,7 @@
 # activity
 
 What runs and what it costs, for Settings > Activity: topic `activity` and the `activity.*`
-commands (INTERFACE 3.1m). The plan and the agreed contract are in `ACTIVITY.plan.md` while the
-page is built.
+commands (INTERFACE 3.1m).
 
 ## Nothing runs while nobody looks
 
@@ -160,10 +159,9 @@ the subzones anyway for machines where they count.
   build must not learn the build as idle, so busy samples never make that percentile.
 - Until ten quiet samples exist (a machine that builds all day may never have them), the floor
   is the intercept of the fit below, held under the lowest watts among those samples. It moves
-  as slowly as the fit forgets. It used to be guessed per tick as the measured watts less the
-  rates times the busy cores, and the fit then learned from its own guess: on 2026-11-23 it
-  had fallen to 0.24 W per busy core and called 17.8 W of a 24 W build "idle", jumping every
-  tick. Before ten samples of any kind, the per-tick guess with the prior rates stands in.
+  as slowly as the fit forgets. A per-tick guess (the measured watts less the
+  rates times the busy cores) made the fit learn from its own guess, so the floor comes from
+  quiet samples. Before ten samples of any kind, the per-tick guess with the prior rates stands in.
   Samples are saved per machine with the fit in `~/.local/state/mars/energy-model.json`, apart
   for each meter kind (package, battery): their floors differ. A file from before the
   intercept fit loads with an empty fit.
@@ -188,15 +186,12 @@ the subzones anyway for machines where they count.
   `charge_control_end_threshold` when the battery has one) divide by the 10 s mean of the
   battery's own rate.
 
-### Accuracy (2026-11-23, Lunar Lake, `energy/accuracy.rs`, an ignored test)
-Loads run by `known_loads_match_the_package_meter` (`cargo test -- --ignored`, 80 s): 12 s
-idle, one busy core 22 s, 12 s idle, a Vulkan blur in ffmpeg (headless, ~99% of the compute
-engine, 1% CPU) 22 s, 12 s idle; fresh model. Other sessions were building the whole time, so
-"idle" was 8.5 W and 14 W rather than the 5.6 W floor; the first two tries, under 8 busy
-cores, measured nothing (a busy core adds no watts once every core is busy).
-- One busy core: package +4.8 W, its row claimed 2.1 W (−56%). Fitted a = 1.7 W per busy
+### Accuracy (`energy/accuracy.rs`, an ignored test)
+`known_loads_match_the_package_meter` (`cargo test -- --ignored`, 80 s) runs idle, one busy
+core, idle, a Vulkan blur in ffmpeg and idle against the package meter on a fresh model.
+- One busy core: package +4.8 W, its row claimed 2.1 W (-56%). Fitted a = 1.7 W per busy
   core: background threads at low clocks cost far less per CPU second than one thread at
   turbo, and a linear model in CPU seconds cannot tell them apart.
-- GPU blur: package +12.7 W, its row claimed 10.4 W (−18%); b = 11.5 W per busy GPU.
-- Verdict: past the plan's 15%, so rows show Low / Medium / High; the watts stay for the info
-  view. Repeat on an idle machine before trusting any per-row watts.
+- GPU blur: package +12.7 W, its row claimed 10.4 W (-18%); b = 11.5 W per busy GPU.
+- Verdict: per-row watts were 18-56% off, so rows show Low / Medium / High; the watts stay for
+  the info view.

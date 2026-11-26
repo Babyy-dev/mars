@@ -17,38 +17,37 @@ Goldens in `core/goldens/claude.jsonl`.
 
 ## Facts from Claude Code's files
 
-- `sessions/<pid>.json`: a file without a pid is skipped (Python's KeyError). One caught
+- `sessions/<pid>.json`: a file without a pid is skipped. One caught
   mid-write (unparsable) keeps the session it was, if it was one. `kind` other than
-  `interactive` (`claude -p`, the SDK) and `spare` sessions aren't listed. Times are ms; the
-  Python divides by 1000 into float seconds, and so does this port (goldens compare them).
+  `interactive` (`claude -p`, the SDK) and `spare` sessions aren't listed. Times are ms; core divides by 1000 into float seconds (goldens compare them).
 - A pid can be reused: the session is alive only while field 22 of `/proc/PID/stat` (start
   time) equals the file's `procStart`.
 - The transcript is `projects/FOLDER/<id>.jsonl` (FOLDER: the cwd with every non-alphanumeric
   as `-`), else that file name in any project's folder.
 - Only the last 256 KiB of a transcript is read: Claude rewrites the title line every few
   turns, so the latest is near the end. A read of exactly 256 KiB drops its first line even
-  when nothing was cut (the Python does).
+  when nothing was cut.
 - The step: scanning back, the first non-sidechain assistant line with a `tool_use` gives it;
   a user line that isn't a `tool_result` first means "" (your message came after any step).
 - The title: your name for the session (`nameSource: user`), else `custom-title`, else
   `ai-title`, else your last message's first line, else "New session" for a fresh one (idle
   within 2 s of starting), else the folder.
 
-## Rules copied from the Python
+## Rules
 
-- Python's string rules where they show: lengths in code points, its whitespace (U+001C..U+001F
-  included), `str()` of non-string JSON values (lists and objects come out as JSON, not
-  Python's repr: tool inputs don't hold those where a string is read), truthiness.
+- String rules as the goldens record them: lengths in code points, whitespace including
+  U+001C..U+001F, non-string JSON values as text (lists and objects come out as JSON: tool
+  inputs don't hold those where a string is read), truthiness.
 - A session already done for 30 min when first noticed counts as seen (not news).
 - `asked` counts each change into needing you; `questions` those that are a question.
 - List order: asking you (longest waiting first), then finished and unseen, then working, then
   the rest (latest first in each); ties by pid.
-- VS Code's icon: its desktop entry's icon, found by every name it has shipped under
-  (`shared/apps.py`), then `com.visualstudio.code`.
+- VS Code's icon: its desktop entry's icon, found by every name it has shipped under, then
+  `com.visualstudio.code`.
 
 ## Acting verbs (`--allow claude`; the dev profile answers `denied`)
 
-- `claude.jump {id}` -> `{found}`: today's `jump.py`. A VS Code session: the window whose
+- `claude.jump {id}` -> `{found}`. A VS Code session: the window whose
   `[SSH: host]` title names the session's host (none in the title for a local session) showing the chat, else the one used last on the cwd's deepest folder
   that names one, else the only VS Code window. Then `code --open-url vscode://anthropic.claude-
   code/open?session=ID`, only if the running VS Code's `vscode-*-VER4-main.sock` exists in the
@@ -57,10 +56,10 @@ Goldens in `core/goldens/claude.jsonl`.
   session's title, else the used last. Not found: `found: false`, nothing focused or started.
   A terminal session of another machine isn't found (its pid isn't here).
 - `claude.mark_seen {ids}`: finished sessions get their status time written to the seen file
-  (temp file + rename), entries of sessions no longer listed dropped, as `Sessions.mark_seen`.
+  (temp file + rename), entries of sessions no longer listed dropped.
 - `claude.later`: the pop-up's Later; with no pop-up built it only answers ok.
 
-## Remote-SSH sessions (`remotes.rs`, `link.rs`, `windows.rs`; spec `remote.py`)
+## Remote-SSH sessions (`remotes.rs`, `link.rs`, `windows.rs`)
 
 - A VS Code window titled `... [SSH: host] ...` runs Claude Code on that host, so its session files
   live there. One `ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -o
@@ -70,7 +69,7 @@ Goldens in `core/goldens/claude.jsonl`.
   lines), ending when stdin closes (the link dropped = killed on drop). Only bash, awk, coreutils.
   `TAIL` in the script is the 256 KiB read size. No password prompts (BatchMode): an unreachable
   host shows nothing and is retried after 10, 30, 60, 120, then every 300 s (a connection that
-  delivered anything resets to 10 s; the first retry after a silent failure is 30 s, as Python).
+  delivered anything resets to 10 s; the first retry after a silent failure is 30 s).
 - Hosts come from Hyprland's clients (VS Code classes only), looked at 500 ms after the first of a
   burst of `connected`, `openwindow` (VS Code class), `windowtitlev2` (title has `[SSH: ` or the
   window is a known remote one) and `closewindow` (a known remote one). A link stops when its last
@@ -84,15 +83,15 @@ Goldens in `core/goldens/claude.jsonl`.
   profile never connects to anything.
 - Tests fake `ssh` and the Hyprland sockets (`tests/claude_act.rs`); never point a test at a real host.
 
-## Keeping the laptop awake (awake.rs; spec awake.py)
+## Keeping the laptop awake (awake.rs)
 
 Files in `$XDG_RUNTIME_DIR/mars-shell` (live; a dev or test core uses `mars-shell/` in its own
-dir), the same names the Python used, because scripts read them:
+dir), scripts read them:
 
 - `claude-busy`: one line while a session on this machine works (a Remote-SSH one doesn't keep
   this laptop up), the text `claude.summary.busy_text` has for that count; gone when none does.
   hyprlock.conf shows it under the clock; mars-idle-sleep and mars-clamshell test for it. Written
-  at start too, so a file the other shell left behind is corrected at once.
+  at start too, so a stale file is corrected at once.
 - `sleep-due`: left by mars-idle-sleep (hypridle's last step) or mars-clamshell instead of
   sleeping while Claude works. Watched: once due and nothing works here, sleep 60 s later unless
   you came back (hypridle's on-resume removes the file). While due and working, every 30 s: a
@@ -104,7 +103,7 @@ dir), the same names the Python used, because scripts read them:
 
 mars-idle-sleep trusts `claude-busy` only while `mars-core.pid` names a live process.
 
-## The pop-up (`popup.rs`; spec `popup.py`)
+## The pop-up (`popup.rs`)
 
 - `claude.popup` `{rows: [ids], summary, seq}`: the sessions that started asking (permission or
   question) since the core started, each ask once: an ask is (id, status time). `seq` counts
@@ -118,7 +117,3 @@ mars-idle-sleep trusts `claude-busy` only while `mars-core.pid` names a live pro
   Ghostty or VS Code) when you already know of that kind of session's ask: on the card, or in
   front of you. Over fullscreen it stays (the center's call). A Claude asking note with no
   known ask yet is a maybe: the status file can land just after it.
-
-## Not built
-
-The lid toggle's row in the panel.

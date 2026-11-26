@@ -5,15 +5,14 @@ battery panel show them, read from sysfs as described below. It also does
 the background power work (watch.rs, daemon.rs, boost.rs, below).
 
 Sysfs is read under `MARS_SYSROOT` ("/" when unset; tests point it at the recorded tree in
-`tests/fixtures/sysroot`, INTERFACE 7.2). The power daemon's files are read from
-`MARS_POWER_STATE_DIR`, else `$XDG_STATE_HOME/mars` as system.py has it. The dev core's
-XDG_STATE_HOME is its scratch dir; MARS_POWER_STATE_DIR lets a side-by-side run read the live
+`tests/fixtures/sysroot`, INTERFACE 7). The power daemon's files are read from
+`MARS_POWER_STATE_DIR`, else `$XDG_STATE_HOME/mars`. The dev core's
+XDG_STATE_HOME is its scratch dir; MARS_POWER_STATE_DIR lets a dev core read the live
 files. Only `save_state` and apply.rs write, and only a core that may act calls them.
 
 ## When it reads
 
-- A power_supply uevent (netlink, group 1: the kernel's own broadcasts, open to any user, as
-  system.py's `uevents()`), 0.2 s after the burst settles (a plug brings several, tens of ms
+- A power_supply uevent (netlink, group 1: the kernel's own broadcasts, open to any user), 0.2 s after the burst settles (a plug brings several, tens of ms
   apart), then once more 5 s later: the firmware's status and current lag the adapter, with no
   uevent of their own. Every other uevent (USB, input, backlight, network) is read off and
   dropped, so it costs no battery read. A failed netlink read (ENOBUFS: the kernel dropped
@@ -22,8 +21,7 @@ files. Only `save_state` and apply.rs write, and only a core that may act calls 
 - Every 30 s without one: the capacity creeps without uevents on this firmware.
 - While the panel (`power`) shows: at once, 0.7 s later (the first CPU watts), then every 2 s,
   with the CPU line and, while its details are open, the details. Only the panel's reads move
-  the CPU line's energy baseline; the bar's reads (uevents, 30 s) don't, as in Python where
-  they are separate readers. A fresh showing starts a fresh baseline.
+  the CPU line's energy baseline; the bar's reads (uevents, 30 s) don't. A fresh showing starts a fresh baseline.
 - The platform profile's POLLPRI (Fn+F11 is handled inside the driver, which notifies the
   attribute): the mode alone, no battery read. sysfs re-arms POLLPRI only after the attribute
   is read again from the start. epoll refuses regular files (EPERM), so on a recorded tree the
@@ -33,12 +31,10 @@ files. Only `save_state` and apply.rs write, and only a core that may act calls 
 Each battery read is a trip to the embedded controller (~110 ms when it has to wake), so every
 read runs on the blocking pool.
 
-## Reading the machine (system.py's ways, copied)
+## Reading the machine
 
-- `read()` is `read_text().strip()`, "" for a missing or unreadable file. A file that isn't
-  UTF-8 makes Python raise (and the bar's thread die); here it reads as "".
-- Directory listings keep the kernel's order (Python's iterdir/glob order); glob's `*` skips
-  hidden names.
+- `read()` is the file's text, stripped; "" for a missing, unreadable or non-UTF-8 file.
+- Directory listings keep the kernel's order; glob's `*` skips hidden names.
 - The battery: the first `BAT*` (sorted) with a `capacity` file. All its attributes come from
   one read of `uevent` (one trip to the EC), keys lowercased without `POWER_SUPPLY_`. When that
   file has no capacity (the kernel gives up on the whole file when one attribute fails), the
@@ -54,18 +50,17 @@ read runs on the blocking pool.
 - RAPL package energy (`intel-rapl:0`) is root-only on some kernels: then no watts. Watts come
   from the counter's growth since the panel's last reading, only once readings are over 0.3 s
   apart; a smaller counter means it wrapped at `max_energy_range_uj`.
-- The 1-minute load is `os.getloadavg()[0]`.
+- The 1-minute load is the first number of `/proc/loadavg`.
 - The deep-sleep counter (`low_power_idle_system_residency_us`) is µs in S0ix since power-on,
   the sleep report's "deep" share; going backwards across a sleep means a hibernate.
-- power.json: a missing, broken or non-object file is {}. Python's json also takes NaN and
-  Infinity, which serde doesn't: such a file reads as {} here. It is written as Python's
-  `json.dumps(indent=2)` does (non-ASCII escaped), under `power.lock`, through a temp file.
+- power.json: a missing, broken or non-object file is {}; a file with NaN or Infinity reads as {}. It is
+  written with 2-space indent (non-ASCII escaped), under `power.lock`, through a temp file.
 - JSON-lines files keep the lines that parse (`load_jsonl`). History is the samples of the
-  last span (`t >= now - span`); a line that isn't an object would make Python raise and is
+  last span (`t >= now - span`); a line that isn't an object is
   skipped.
 - The saved limit: state `charge_limit` if truthy, else the firmware's, else 100. A float in
   the state file stays a float and shows as one ("80.0%"); `full * limit / 100` is an int
-  product then one division, as Python computes it.
+  product then one division.
 
 ## The battery in words (info.rs, battery_info())
 
@@ -80,33 +75,32 @@ read runs on the blocking pool.
   isn't averaged in. One estimate serves the bar and the panel.
 - The usual drain: pairs of history samples both on battery and no further apart than 2.5
   sampling intervals (120 s each); None under half an hour of it. A sample whose fields aren't
-  numbers would make Python raise; here they count as 0.
+  numbers counts as 0.
 - The published `seconds` is an estimate, so no false precision: rounded to 5 min steps under an hour, 10 min above. The UI words it (Format.laptopCharge, Format.duration); `held` is "not charging within 2 % of the limit". `low`/`critical` come from `charge::shown` off AC only; `charging` is the real charging flag, not AC.
-- Battery glyphs are `GLYPHS[min(capacity // 10, 9)]`; a negative index counts from the end,
-  as Python's.
+- Battery glyphs are `GLYPHS[min(capacity // 10, 9)]`; a negative index counts from the end.
 - Sleep rate: %/h lost asleep, None when the loss is under three gauge steps (1 % each).
   "Drained" only if even the lowest rate the gauge allows is over 1.5 %/h.
 
 ## The topics (view.rs)
 
 - The bar's glyph: the charging set while charging, the plug while held or draining on AC.
-  The panel's big glyph goes by AC, not by charging (panel.py:261). The panel's capacity bar is
-  red by status alone, AC or not (panel.py:268).
+  The panel's big glyph goes by AC, not by charging. The panel's capacity bar is
+  red by status alone, AC or not.
 - The CPU line belongs to the modes section, which exists only with profiles.
-- Open details without a battery: the rows stay as they were (refresh_details doesn't run).
+- Open details without a battery: the rows stay as they were (the details aren't refreshed).
 - On a profile notification the panel shows whatever is set, even a profile with no mode
   (the daemon ignores those).
 - "Last sleep": "−2.5% over 7h 40m · 0.3%/h · 99% deep, yesterday"; none without a record
-  with hours. A record missing `t` or `lost` makes Python raise; here it gives no row.
+  with hours. A record missing `t` or `lost` gives no row.
 - The health trend compares against the newest entry at least 30 days old (else the oldest),
   and says nothing with under two entries or when that entry is under a week old.
 
-## The panel's writes (apply.rs; system.py's set_profile, set_limit, set_full_once, set_toggle)
+## The panel's writes (apply.rs)
 
-Straight to the udev-granted sysfs files, as the panel does; a refusal (EACCES/EPERM) answers
+Straight to the udev-granted sysfs files; a refusal (EACCES/EPERM) answers
 `failed` "No write access: run setup.sh to install the udev rule.", any other error "Couldn't
 apply: REASON". A mode also sets every `cpuN/cpufreq/energy_performance_preference` that
-differs (errors there are ignored, as set_epp's) and is remembered in power.json only off AC.
+differs (errors there are ignored) and is remembered in power.json only off AC.
 A new limit clears `full_once`; "100% once" writes 100 (or the saved limit back) and keeps
 `charge_limit`. The daemon's half reads those keys after sleep and on unplug: a dev core
 writes its own scratch power.json unless MARS_POWER_STATE_DIR says otherwise (options.rs
@@ -114,26 +108,26 @@ refuses one outside the scratch dir with `--allow power`). Each write re-reads a
 before the reply. `power.details_open` publishes before its reply, and only a core that may
 act saves it. Root never comes into it: the udev rule (`root/etc/udev/rules.d/70-mars-power.rules`,
 installed by root/apply.sh) gives wheel the profile, the limit, the EPP files and the firmware
-switches, and core writes them as the user, as the Python did.
+switches, and core writes them as the user.
 
 ## The daemon's half (watch.rs)
 
-A port of `panels/power/daemon.py` as a state machine over a `World` (what it reads and does),
-so the decisions are the Python's and the effects someone else's. The goldens run it over a
-fake tree that applies them (`goldens/power_daemon.jsonl`, recorded from the old shell). daemon.rs is the real `World` and runs each turn on the
+A state machine over a `World` (what it reads and does), so the decisions and the effects are
+apart. The goldens run it over a fake tree that applies them (`goldens/power_daemon.jsonl`).
+daemon.rs is the real `World` and runs each turn on the
 blocking pool, in the module's own loop: a power_supply uevent, the profile's POLLPRI and the
-daemon's own due time each turn it, as the Python's poll loop did. Its effects act in a core
+daemon's own due time each turn it. Its effects act in a core
 that may act for power, and are only logged in one that observes (no writes, no
-notifications, no OSD, no boost). Notifications go to `notify.post` with the Python's tags as
+notifications, no OSD, no boost). Notifications go to `notify.post` with the tags as
 keys ("mars-power", "mars-power-sleep"), and plugging in after a low-battery warning takes
-the "mars-power" note back with `notify.withdraw` (not in the Python, so the goldens' world
+the "mars-power" note back with `notify.withdraw` (the goldens' world
 ignores it); the mode's OSD goes to `osd.show` unless `ui.shown`
-has `power` (the Python read the panel's `power.open` mark). The daemon reads `ui.shown`'s
+has `power` . The daemon reads `ui.shown`'s
 watch at the moment it would show the OSD, not a copy taken when its turn started: a turn
 already running on the pool when the panel opened must not show the OSD over it. Its battery reads keep their own
 ETA average, apart from the bar's.
 
-Ported: the start (full-once cleared if unplugged, the limit kept, the mode for the power
+It handles: the start (full-once cleared if unplugged, the limit kept, the mode for the power
 source, the history trimmed to two spans), the power source changing (performance on AC, the
 remembered battery mode, default balanced, back on battery; the limit restored on unplug after
 "100% once"), the profile changing (remembered only when chosen on battery and not forced by
@@ -142,16 +136,16 @@ at 20 % (low-power mode, keyboard light off, screen down to 40 %) and the critic
 10 %, both re-armed above 25 %, the slow-charger check 5 s after plugging, the keep-up warning
 after 60 s of really discharging on AC (not the firmware's drain to the limit), the sleep
 report 10 s after waking from a sleep over 15 min, and when the next read is due (+0.1 s).
-Sounds (not in the Python): `power-plug` / `power-unplug` on each change of the power source
+Sounds: `power-plug` / `power-unplug` on each change of the power source
 after the start, and `battery-low` with the saver and critical warnings, whose notes are then
 posted with `suppress_sound`.
 
 How long it slept comes from two clocks: boot time (counts suspend) minus monotonic (doesn't);
 over 1 s means it just resumed, so it reads now and re-checks the limit, notifying when the
 firmware doesn't answer after the sleep. A profile that isn't a string in power.json is never
-one of the choices. Python's starting `last_sample` is the int -120, kept in the goldens' JSON.
+one of the choices.
 
-## Game mode's hold (not in the Python)
+## Game mode's hold
 
 `gamemode.performance` (`gamemode`'s `performance`, INTERFACE.md 3.1e; no topic means down) is one more input to the mode the
 situation asks for: performance on AC, else performance while a game holds it, else the
@@ -171,7 +165,7 @@ pick when the flag drops, as a restore-on-exit would. The state is in memory onl
 mid-game holds again and forgets an earlier pick until the flag drops. A whole-core restart can
 start power before gamemode publishes; it then applies the battery mode, and performance after.
 
-## The input boost (boost.rs; daemon.py's Boost)
+## The input boost (boost.rs)
 
 In every mode the first key, click or touch puts every CPU's EPP at "performance", and 1.5 s
 after the last one it goes back to the mode's own (a terminal opened in 107 ms at
@@ -181,10 +175,9 @@ mouse, touchpad, touchscreen or tablet, read beside the compositor (the `input` 
 grabbed), re-listed on every battery tick. They are only waited on while resting at a mode
 whose hint isn't already "performance"; once boosted they are left alone until the hold runs
 out, and what queued meanwhile decides whether it holds on, so steady typing wakes core once
-per 1.5 s. A wake from the boost also counts as a wake for the daemon's sleep clock, as one
-loop did it in the Python.
+per 1.5 s. A wake from the boost also counts as a wake for the daemon's sleep clock.
 
-## Stay Awake (awake.rs; not in the Python)
+## Stay Awake (awake.rs)
 
 The panel's Stay Awake holds the same logind idle inhibitor game mode takes
 (`util/idle_inhibitor.rs`; why it stops every hypridle listener is in gamemode's CONTEXT). A

@@ -1,6 +1,6 @@
 # Benchmarks
 
-The measurements of INTERFACE.md section 1.5. Every case is 5 runs. A run's samples give its median, p95, p99 and
+The measurements of INTERFACE.md section 1.4. Every case is 5 runs. A run's samples give its median, p95, p99 and
 worst; a case's summary (one JSON line) is the median of the runs' medians, the median of their
 p95s and p99s, the worst run's p95 and p99, and the worst sample of all, in microseconds.
 

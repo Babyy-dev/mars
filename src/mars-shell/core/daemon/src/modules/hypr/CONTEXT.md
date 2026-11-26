@@ -3,15 +3,13 @@
 Reads are `j/` queries. The acting verbs (`--allow hypr`) are the only other requests sent, in
 Hyprland 0.57's Lua form (the old `dispatch NAME ARGS` and `keyword` are gone):
 
-- `hypr.focus_window {address}`: `dispatch hl.dsp.focus({ window = 'address:0x…' })`, as
-  launcher/apps.py's focus() (a window's row, a running app's or open project's Enter).
-- `hypr.focus_workspace {num}`: `dispatch hl.dsp.focus({ workspace = 'N' })`, the bar's
-  pick_workspace().
+- `hypr.focus_window {address}`: `dispatch hl.dsp.focus({ window = 'address:0x…' })` (a window's row, a running app's or open
+  project's Enter).
+- `hypr.focus_workspace {num}`: `dispatch hl.dsp.focus({ workspace = 'N' })`.
 - `hypr.move_window {address, num}`: `dispatch hl.dsp.window.move({ window = 'address:0x…',
   workspace = 'N', follow = false })`, the overview's drop of a window on another card (you stay
   where you are). Never merged: two quick drops are two moves.
-- `hypr.run_binding {keys}`: `eval mars_run_binding("KEYS")` (keys JSON-quoted, as
-  shortcuts.py's json.dumps), 150 ms after it was asked: the launcher's layer has gone and the
+- `hypr.run_binding {keys}`: `eval mars_run_binding("KEYS")` (keys JSON-quoted), 150 ms after it was asked: the launcher's layer has gone and the
   window the user was in has the keys again. hypr/shortcuts.lua keeps each binding's action
   under its keys, because Hyprland lists bindings but can't run one.
 
@@ -56,8 +54,6 @@ fullscreen one over the rest. `stable_id` is the window's ext-foreign-toplevel i
   F24 (keyd's chord, root/etc/keyd) or, with Super already held, as Super+Shift+F23; Fn+F5 as
   Ctrl+Super+XF86TouchpadToggle (the firmware holds Ctrl+Super).
 
-Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open).
-
 ## Sockets
 
 - `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`, or none outside Hyprland.
@@ -74,15 +70,14 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   when the drop arrives, which may be after the end), and a start and end in the same batch of
   lines are both applied.
 - A blocking query exists for threads of their own: the touchpad reader asks Hyprland's options
-  and workspaces as a swipe begins, as the Python's reader thread does. Other modules use the
+  and workspaces as a swipe begins. Other modules use the
   async one (the launcher's windows and bindings).
 
 ## Events
 
-- The lines that arrived together cause one query each (the Python bar's `coalesced()` idle
-  callback, in the same spirit). When the event socket closes (Hyprland restarting) it tries
+- The lines that arrived together cause one query each. When the event socket closes (Hyprland restarting) it tries
   again every 2 s.
-- The bar reads the workspaces again after the events in `bar/panel.py`'s HYPR_EVENTS, plus
+- The bar reads the workspaces again after workspace and window events, plus
   `configreloaded` (a scale or monitor rule may have changed). The active window is read again
   after its own list of events (focus, fullscreen, title, window open and close, workspace and
   monitor focus).
@@ -96,7 +91,7 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   workspace when a `tiled` line comes (the event carries none) and forgets it at `claimed` or
   `released`; those lines force a workspaces re-read, and `hypr.workspaces` and so the bar are
   published with the slots taken off `windows`. A `floating` card is no layout slot and is not
-  counted; a line without the word (the plugin before 2026-11-24) is `tiled`. `moved` is not
+  counted; a line without the word is `tiled`. `moved` is not
   heard: a workspace id does not change with its monitor. A window that beats a card's show
   delay comes as `claimed` + `released` with no `reserved` before them: nothing was remembered,
   so nothing is taken off.
@@ -113,7 +108,7 @@ Not yet here: `hypr.clients` (the launcher reads `j/clients` itself at each open
   emoji picker, lens, swipe gesture and arrangement all read monitors through it.
 - `hypr.active {window: address?, class, title, fullscreen, pid?}`; Hyprland answers `{}` for none.
 - `hypr.bar/CONNECTOR`, computed from the same two queries while some bar follows it: the slots
-  the bar on that monitor shows (`bar/panel.py` `read_workspaces`): its own workspaces above 0,
+  the bar on that monitor shows: its own workspaces above 0,
   the persistent 1-5 unless another monitor has them, and its active one, in number order.
   `empty` (no windows) is drawn quiet, `active` carries the pill. Labels: workspace 1 is home,
   2-10 count from 1, any other is a dot. The topic is None when Hyprland has no such monitor

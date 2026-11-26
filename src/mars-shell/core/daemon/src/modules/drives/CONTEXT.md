@@ -3,11 +3,11 @@
 Drives, card readers, internal data partitions and connected network shares (INTERFACE 3.1p).
 Facts the code can't show.
 
-## Two lists of the same thing, for now
+## Two lists of the same thing
 
-`files.places` still builds its own Devices section from `/run/media/$USER` and the gvfs
-folder names. The picker moves to `drives.list` after its column work; until then both exist
-and must name gvfs mounts the same way, which is why shares reuse `files::places::gvfs_device`.
+`files.places` builds its own Devices section from `/run/media/$USER` and the gvfs folder
+names. Both lists must name gvfs mounts the same way, which is why shares reuse
+`files::places::gvfs_device`.
 
 ## Zero idle cost
 
@@ -36,7 +36,7 @@ new follower's first rows are never an empty stand-in; gvfs shares join when `gi
   test can never start a polkit or PAM conversation (failed ones lock the account).
 - An unlocked LUKS partition shows as its cleartext device (whose `Block.Drive` is `/`; the
   drive comes through `CryptoBackingDevice`). A locked one shows with `locked` and no verbs:
-  unlocking is not in v1.
+  unlocking is not supported.
 - Safely remove: unmount cleartext devices before the partitions under them, lock unlocked
   LUKS partitions, then `Drive.Eject` when `Ejectable`, then `Drive.PowerOff` when
   `CanPowerOff`; PowerOff refuses while any block of the drive is in use. The first failed
@@ -44,8 +44,6 @@ new follower's first rows are never an empty stand-in; gvfs shares join when `gi
 - `DeviceBusy` comes back as `busy` with `detail.apps`: command names of the user's own
   processes whose cwd or an open fd is under one of the mounts (`/proc`, 200 ms budget;
   `readlink` only, never a stat on the target).
-- Wave 2 seam: the file-ops engine's "a copy is running on this drive" check belongs at the
-  top of `Udisks::release`, which every unmount and eject goes through.
 
 ## Network shares: gio in a child
 

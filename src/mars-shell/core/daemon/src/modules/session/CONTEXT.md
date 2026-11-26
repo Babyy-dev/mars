@@ -30,9 +30,8 @@ not `session` as INTERFACE 2.5 had it).
 
 ## Acting
 
-`session.lock|sleep|logout|reboot|poweroff|hibernate` run the program the Python's session panel
-ran, detached (own session, stdio on /dev/null, reaped by core) and answer `{}` once it started:
-`mars-screen-lock` (the Python ran `loginctl lock-session`, whose lock had no motion), `mars-sleep`, `uwsm stop`,
+`session.lock|sleep|logout|reboot|poweroff|hibernate` run a program, detached (own session,
+stdio on /dev/null, reaped by core) and answer `{}` once it started: `mars-screen-lock`, `mars-sleep`, `uwsm stop`,
 `systemctl reboot`, `systemctl poweroff`, `systemctl hibernate` (no panel button). No
 confirmation step: the menu is the confirmation, and the ui sends after its 160 ms fade.
 `denied` in observe mode; `--allow session` lets them act.

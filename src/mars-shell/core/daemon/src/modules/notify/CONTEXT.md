@@ -3,8 +3,7 @@
 The desktop's notification server, the history, the toasts and their timing, Do Not Disturb,
 and the words the center shows. The ui only draws: whatever must happen with no ui (a toast's
 time running out, a transient note closing, the app hearing what became of its notification)
-happens here. `goldens/notify.jsonl` was recorded from the old shell, and
-`tests.rs` checks `parse`, `sync_key`, `one_time_code` and `sanitize` against it.
+happens here. `tests.rs` checks `parse`, `sync_key`, `one_time_code` and `sanitize` against `goldens/notify.jsonl`.
 
 `center.rs` has no clock and no bus: time comes in as `now`, and what has to go out (D-Bus
 signals, the OSD, the clipboard, the DND file) comes back as `Out`s for the module to do. That
@@ -24,34 +23,32 @@ is what lets `tests.rs` drive the timing with made-up instants.
 - Pictures sent as raw pixels are written to `<core dir>/notify/<id>-<n>.png` and removed once
   no note uses them.
 - DND lives in `$XDG_STATE_HOME/mars/notifications.json` as `{"dnd": bool}`, plus `until` (unix
-  seconds) for a timed DND; one already past at start reads as off. The Python reads `dnd` only.
+  seconds) for a timed DND; one already past at start reads as off.
 - Rows carry `ts` only; the UI words the age with `Format.ago`.
 
 ## The bus
 
 - Name: `org.freedesktop.Notifications` in the live profile, or in a dev or test core given
-  `--allow notify`, replacing the current owner and letting a later one replace us (the Python
-  server allows that, and queues: it gets the name back when core lets go).
+  `--allow notify`, replacing the current owner and letting a later one replace us.
   `org.mars.DevNotifications` otherwise, taking nothing from anyone, so the live shell's server
   is never touched. Dismiss, clear, invoke and DND act on whichever name is served; a dev core's
   DND file is its own scratch state dir's.
 - The module has its own connection, so a restart drops the name. Calls reach the module's
   task in order through one channel; `Notify` waits there for its id.
-- Hints are unpacked as the Python unpacks the variant: every integer type is an int, a double
+- Hints are unpacked so that every integer type is an int, a double
   is truncated, `image-data` (also `image_data`, `icon_data`) is `(iiibiiay)`.
-- A malformed urgency makes the Python raise, so the call fails with a D-Bus error.
+- A malformed urgency fails the call with a D-Bus error.
 
-## A note (`model.py` `parse`)
+## A note
 
 - The app's name and icon come from its desktop entry: the `desktop-entry` hint, else the app
   name; `ENTRY.desktop`, then the lower-cased one.
-- An app that is many apps in one (Ferdium) puts the real one ahead of the summary, split by
-  U+2063 (`"WhatsApp" VIA "Eve"`): the app becomes that name and the group `id/name`.
+- A client that bundles several apps puts the real app name ahead of the summary, split by
+  U+2063 (`"App" VIA "Name"`): the app becomes that name and the group `id/name`.
 - Default timeouts: low 4 s, normal 6 s, critical until dismissed. An app's timeout of 0 also
   means until dismissed.
 - Picture: image-data first, then image-path, then an `app_icon` that is really a file (a path
-  or a `file://` URI). A `file://` URI with a host other than `localhost` makes GLib raise and
-  the whole Notify fail in the Python; here only the picture is skipped.
+  or a `file://` URI). A `file://` URI with a host other than `localhost` skips the picture only.
 - Sync keys (`x-canonical-private-synchronous`, `synchronous`, `x-dunst-stack-tag`) are kept as
   `NAME:VALUE`, so the same value under another hint name doesn't collide. A live `replaces_id`
   wins over the key. `notify.post`'s `key` is an `x-canonical-private-synchronous` key, so a
@@ -65,7 +62,7 @@ is what lets `tests.rs` drive the timing with made-up instants.
   role), `answer_to` (a verb): invoking one of its actions also tells that verb `{id, key}`, so
   the module hears the answer without a bus round trip to our own server.
 
-## Timing kept as the Python has it (quirks included)
+## Toast timing
 
 - A toast whose time is up goes to the center without a signal; a transient one is closed
   with reason 2 (dismissed).
@@ -112,7 +109,7 @@ one of sounds' events; else critical plays `dialog-warning`, category `im.receiv
 hint for core's own notes: a module that plays a dedicated sound (setup's `complete`, power's
 `battery-low`) posts its note with it.
 
-## Quieters (`panel.py` `quiet`)
+## Quieters
 
 A module that shows some notifications' news itself (the Claude pop-up, for Claude Code's
 "Claude needs your permission") registers a quieter that answers per notification: shown
@@ -123,30 +120,29 @@ state. The registry is made once by main and reaches every module in its `Ctx`, 
 module restarts; a restarted module registers again under its id, replacing its old quieter. A quieter that panics takes the notify module down with it (the supervisor restarts it);
 the list is never locked while a quieter runs, so a panic can't poison it.
 
-## The body (`card.py` `markup`)
+## The body
 
 `<img>` dropped, each run of space holding a `<br>` or line break made one `\n`, then kept as
-markup if Pango would accept it, else made plain text (tags dropped, the rest escaped). card.py
-once made the breaks spaces (a GTK label's line cap counts per paragraph), which ran a chat
-note's messages (mars-inbox, one per line) together; Qt's cap counts every line. "Would Pango accept it" is GMarkup's
+markup if Pango would accept it, else made plain text (tags dropped, the rest escaped). Each
+break stays one `\n`, because Qt's line cap counts every line. "Would Pango accept it" is GMarkup's
 well-formedness (entities, nesting, names, attributes) plus Pango's own tags and `<span>`
 attributes; Pango wraps the text in `<markup>` unless it starts with that tag. Pango has no
 `<a>`, so a body with a link becomes plain text today. Colour names are CSS's;
 Pango's own table is X11's, a superset.
 
-## One-time codes (`model.py` `one_time_code`)
+## One-time codes
 
 4-8 digits, or 3+3 split by a space or dash, not touching digits or `.,:/-`, in a text that
-also says what it is ("code", "OTP", "sign in", ...). Markup is blanked first. Python's `\d` is
-any Unicode decimal digit, and so is it here. The lookarounds the regex crate lacks are done by
-hand, in the order Python's backtracking tries them: the split form first at each start, then
+also says what it is ("code", "OTP", "sign in", ...). Markup is blanked first. `\d` is
+any Unicode decimal digit. The lookarounds the regex crate lacks are done by
+hand, in the order a backtracking engine tries them: the split form first at each start, then
 the longest run.
 
 ## Pictures
 
-As `GdkPixbuf.new_from_bytes` is called today: 8 bits, and `alpha` alone says RGB or RGBA (the
+8 bits, and `alpha` alone says RGB or RGBA (the
 bits and channels fields are not read). Scaled bilinear to fit 160 px, never up, then the middle
-square cut out (as `card.py` makes its thumbnail). The PNG is stored, not compressed: at 160 px
+square cut out. The PNG is stored, not compressed: at 160 px
 it is ~100 KB in tmpfs for the seconds to minutes a notification lives, and it needs no image
 crate. It is written in the blocking pool.
 

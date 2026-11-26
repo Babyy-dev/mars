@@ -61,8 +61,8 @@ order; the ui keeps at most one `lens.pick` waiting instead.
 - The resampling copies Pillow's (support stretched when shrinking, normalised taps), the
   grey copies its ITU-R 601 luma, `median` its histogram median, the section finder's edges
   its FIND_EDGES kernel (the border rows kept as they were) and MaxFilter(5) (edges repeated).
-  There are no goldens (Pillow wasn't installed when this was ported); the tests pin the
-  behaviour instead.
+  There are no goldens; the tests pin the
+  behaviour.
 - zbarimg's XML: data in CDATA, `format='base64'` when it isn't text; boxes are the polygon's
   bounds. It reads files only, so an area is written as `area-N.ppm` and removed after the scan.
 - translate-shell (`trans`, Google's free web endpoint, no key) prints `[ Source -> Target ]`

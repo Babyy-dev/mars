@@ -43,11 +43,11 @@ in `modules/`; this folder is the host around it. The hub has its own `hub/CONTE
 
 ## The front door (front.rs, INTERFACE 2.10)
 
-The old datagram socket with the old word format (words joined by NUL, at most 4096 bytes), so
-`mars-shell-send`, the key bindings, setup.sh and mars-dictate work unchanged. Datagrams are
+A datagram socket (words joined by NUL, at most 4096 bytes) that `mars-shell-send`, the key
+bindings, setup.sh and mars-dictate write to. Datagrams are
 handled in arrival order; each is also told on `core.front` (`{words, to}`), so
 `mars-core-ctl sub core.front` shows where each went. A front door that something still
-receives on (the Python shell, another core) is never taken. `open setup` first tells setup
+receives on (another core) is never taken. `open setup` first tells setup
 to clear its dismissed flag, then the ui opens it. Words for a module go as
 `MODULE.front {words}`: in order, no reply, never coalesced (held keys must all arrive).
 
@@ -55,8 +55,7 @@ to clear its dismissed flag, then the ui opens it. Words for a module go as
 
 - Commands to one module run in the order sent. Fire-and-forget commands (no id) are
   latest-wins: one that finds an earlier unprocessed one with the same key (`Module::latest_key`:
-  the verb, or the verb and its target) takes its place, like the OSD worker's `wanted` value in
-  the Python. A module may give no key for a verb whose every command counts (the OSD's key
+  the verb, or the verb and its target) takes its place. A module may give no key for a verb whose every command counts (the OSD's key
   presses and wheel steps), and those queue in order. 64 waiting means `err busy`.
 - Exactly one reply for every command with an id: a `Reply` dropped unsent (the module panicked
   or forgot) answers `err internal`; the timer per command (`Module::timeout`, 30 s unless the
@@ -64,7 +63,7 @@ to clear its dismissed flag, then the ui opens it. Words for a module go as
   comes first wins; a late answer is dropped. A forwarded command keeps its first timer.
 - The hub's own notes (`topic.open`, `topic.close`) are never refused or merged.
 
-## Modules (module.rs, supervisor.rs, INTERFACE 5.3)
+## Modules (module.rs, supervisor.rs, INTERFACE 5.2)
 
 - A module keeps its state inside its task, so a restart starts clean. It never calls another
   module: it reads their topics from the hub and sends them commands.
@@ -76,7 +75,7 @@ to clear its dismissed flag, then the ui opens it. Words for a module go as
   commands are answered `unavailable`, its state and list topics turn `ready: false`, and it
   starts again after 1 s, doubling to 60 s; a run longer than a minute resets the backoff.
 
-## Stall detector (stall.rs, INTERFACE 5.3)
+## Stall detector (stall.rs, INTERFACE 5.2)
 
 Every task core runs is wrapped so each poll records which task holds the loop thread and since
 when; a small thread looks at the watchdog's cadence and logs a poll longer than a second, once
@@ -95,14 +94,14 @@ command goes through `tokio::fs` or `spawn_blocking`; start-up before serving, a
 mkdir, and files on the runtime tmpfs stay inline. The touchpad reader and the stall checker
 are plain threads of their own, so their sleeps block nothing.
 
-## systemd (systemd.rs, INTERFACE 5.6)
+## systemd (systemd.rs, INTERFACE 5.5)
 
 `Type=notify` without a crate: `READY=1` once serving, `WATCHDOG=1` from the loop thread at half
 the watchdog period, and socket activation (`LISTEN_FDS` from fd 3, named `core` and `front` by
 the socket unit). Passed fds come inheritable and are made close-on-exec. The variables are
 removed so programs core starts don't see them.
 
-## Command log (cmdlog.rs, INTERFACE 5.4, 5.5)
+## Command log (cmdlog.rs, INTERFACE 5.3, 5.4)
 
 Every command is logged at debug level (`MARS_CORE_LOG=debug`, or `mars_core::cmd=debug` for
 these alone), with secrets replaced before the line is made: passwords, passphrases and PINs

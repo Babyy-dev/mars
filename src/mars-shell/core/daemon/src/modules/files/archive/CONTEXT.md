@@ -74,12 +74,12 @@ jobs both pass: `bomb`.
   update counts, so a name like `50% off.pdf` isn't one). Both go through `note::Ticker`:
   at most every 250 ms and only when the share grew, ticked per entry (skipped ones too) and
   inside a long entry. Both end with 1.0.
-- Measured (release, 83k entries, load ~20): first rows 0.11-0.27 s for every format; whole
-  index zip 0.65-0.8 s (libarchive alone 0.33 s), 7z 0.45-0.6 s (0.14 s), tar.gz 3.5-4.1 s
-  (3.0 s), tar.zst 1.4-1.6 s (1.5 s); building the index in the core ~0.25 s of that. Child
-  PSS while listing 9-35 MB; the child is gone right after. Keeping the index in the child
-  and serving folders on request would save ~0.3 s once per open but keep a 20-35 MB process
-  alive while the archive is browsed, so the index lives in the core and only while followed.
+- Measured (release, 83k entries): first rows 0.11-0.27 s for every format; whole index zip
+  0.65-0.8 s, 7z 0.45-0.6 s, tar.gz 3.5-4.1 s, tar.zst 1.4-1.6 s; building the index in the
+  core ~0.25 s of that. Child PSS while listing 9-35 MB; the child is gone right after.
+  Keeping the index in the child and serving folders on request would save ~0.3 s once per open
+  but keep a 20-35 MB process alive while the archive is browsed, so the index lives in the
+  core and only while followed.
 - `files.unpack` copies one entry to `RUN/IDENTITY/` under one of the two roots in "Where copies
   land" (IDENTITY is `Fingerprint`'s `DEV-INO-BORN-SIZE-MTIME`; read-only file) for apps,
   previews and Quick Look. It is unpacked into a fresh
@@ -189,9 +189,9 @@ disk run has one. A memory run that can't be claimed sends the unpack to disk to
 - The listing's `done` also says `header_encrypted` (it went through the 7z tool), so a
   remembered password keeps `-mhe=on` and skips the test unpack.
 
-## Not here yet
+## FUSE and network mounts
 
-A disk cache of tar.* indexes. On FUSE and network mounts the folder read finds the archive
+On FUSE and network mounts the folder read finds the archive
 in its helper, and listing and unpacking run in helper children with a time limit on the
 planning; an extract job splits its paths there through `archives.split`. Its own writes into
 `into` still run in the job's thread. Edits there answer `read_only`.

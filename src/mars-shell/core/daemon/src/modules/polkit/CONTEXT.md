@@ -1,7 +1,6 @@
 # polkit
 
-The authentication agent (INTERFACE 3.5, 2.9), ported from `panels/polkit/agent.py` and the
-queue half of `panel.py`. The sheet is `ui/qml/polkit`.
+The authentication agent (INTERFACE 3.5, 2.9). The sheet is `ui/qml/polkit`.
 
 ## Acting, and never running PAM by accident
 
@@ -32,9 +31,9 @@ queue half of `panel.py`. The sheet is `ui/qml/polkit`.
 - The D-Bus policy lets only polkitd call the agent interface, so callers aren't checked.
 - Registration's subject is `unix-session` with logind's session id: the session of core's pid,
   else the user's `Display` session (a user service is in no session). Locale: `LC_MESSAGES`,
-  else `LANG`, else `C`. "An agent already exists" (another agent, the Python shell) is retried
+  else `LANG`, else `C`. "An agent already exists" (another agent) is retried
   every 30 s, logged once; a new owner of `org.freedesktop.PolicyKit1` (polkitd restarted) is
-  registered with again (Python missed that).
+  registered with again.
 - Failure replies `org.freedesktop.PolicyKit1.Error.Cancelled` "The authentication was
   dismissed": that is how polkitd learns it was dismissed (pkexec exits 126).
 
@@ -46,15 +45,14 @@ queue half of `panel.py`. The sheet is `ui/qml/polkit`.
 - One `auth` prompt row per request, in arrival order; only the first talks to the helper, the
   others stay `waiting`. Phases: `waiting` (no conversation yet), `starting` (helper running,
   PAM hasn't asked), `asking` (`ask {text, echo}`), `checking` (an answer went in).
-- `info` and `error` are one status line in the Python: setting one clears the other. An answer
+- `info` and `error` are one status line: setting one clears the other. An answer
   clears both. A failure after an answer is a wrong password: `failed` rises, `error` says
-  "Incorrect password, try again" and a new conversation starts at once (the Python waited one
-  idle). A failure with no answer (PAM gave up, the account is locked, the fingerprint
+  "Incorrect password, try again" and a new conversation starts at once. A failure with no answer (PAM gave up, the account is locked, the fingerprint
   timed out) dismisses the request.
 - No ui connected (`ui.shown`'s `ui`): requests wait up to 10 s for one, then all are dismissed
   before PAM starts. The ui going mid-conversation gives it 30 s to come back (the row stays
   for its snapshot); after that everything is dismissed, which PAM counts as a failed login,
   logged as an error.
-- `message` falls back to the Python sheet's "A program needs your permission to continue.";
+- `message` falls back to "A program needs your permission to continue.";
   `program` is `command_line`, else `program`, else the action id; `as_other` is the user's
   name when it isn't mine.

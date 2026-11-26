@@ -8,8 +8,7 @@ whatever `--modules` says: without it nothing answers `core.ping` or `ui.shown`.
 
 `core.ping`, `ui.shown` (only the ui or the locker), `ui.pref.set`, and `prompt.answer` /
 `prompt.cancel` (only the ui), which go on to the module that owns the prompt. `ui.prefs` lives
-here; the media module keeps its `media.*` keys in `media.json` (media/CONTEXT.md), and
-`power.json` is still to come with power.
+here; the media module keeps its `media.*` keys in `media.json` (media/CONTEXT.md).
 
 ## theme, wallpaper, settings (theme/, wallpaper/, settings.rs)
 
@@ -29,8 +28,8 @@ is no longer core's child: the new core finds it by `settings.pid` (held with fl
 inside) and watches it through a pidfd, reverting when it exits. Every place that finds no
 Settings process (start, open, toggle, close; a dead child or adopted pid counts as none)
 reverts a trial first, and tells `arrangement.revert` and `link.cancel` (a pairing code
-open in Settings > Phones & Tablets). The live miss this covers: `make install` restarted core while Settings
-was open; the window closed unwatched and its trial stayed in effect.
+open in Settings > Phones & Tablets). This covers a core restart while Settings is open:
+the window closed unwatched and its trial stayed in effect.
 
 The window is started as core's child (so the pid stays the `mars-ui` process that `settings.pid`
 and the pidfd watch), then moved right away into its own transient scope in `app.slice`, named
@@ -61,7 +60,7 @@ names it:
 
 ## portal (portal/)
 
-The Settings backend for xdg-desktop-portal that the Python `mars-portal` was, with one job:
+The Settings backend for xdg-desktop-portal, with one job:
 making running GTK 4 apps take up new theme colours. GTK 4 reads gtk.css once, at start, and
 parses it again (reading the files it `@import`s from disk, so mars-theme's gtk4.css) only when
 one of the portal's appearance settings changes. So after the theme applier's mars-theme run (or
@@ -75,7 +74,7 @@ in every app that follows them; nothing on screen follows reduced-motion.
   `mars/.config/xdg-desktop-portal/hyprland-portals.conf` picks it for Settings and
   `mars/.local/share/xdg-desktop-portal/portals/mars.portal` names it.
 - Name: `org.freedesktop.impl.portal.desktop.mars` in the live profile (or with `--allow
-  portal`), queued behind an owner still running (the old Python one until setup.sh stops it);
+  portal`), queued behind an owner still running;
   a dev or test core takes `org.mars.DevPortal` and never touches the live one.
 - The D-Bus activation file stays, now starting mars-core.service: xdg-desktop-portal is itself
   D-Bus activated and can come up at login before core owns the name. With the file, its first
@@ -118,7 +117,7 @@ open; the portal module translates FileChooser calls into `files.pick`.
 
 ## apps (apps.rs, INTERFACE 3.1d)
 
-Options for other programs' look that mars-theme renders (today the browser's `[browser]`
+Options for other programs' look that mars-theme renders (the browser's `[browser]`
 and `[browser.site]` tables). The sites are the repo's `theme/zen-sites` files, the same folder
 mars-theme renders from, so a new site needs no change here. Not part of `theme`: they are no scheme choice, are never tried (a write goes to
 settings.toml and, while a trial is on, to the trial file too, so the apply that follows reads
@@ -149,23 +148,22 @@ their own. It follows `hypr.active`; no topics, no commands.
 ## record (record.rs, INTERFACE 3.17)
 
 Whether mars-toggle-screen-record is recording and for how long, as the bar's Recording source
-(`bar/sources.py`) and its pill (`bar/panel.py` `refresh_recording`) have it: recording means
+and its pill have it: recording means
 the pid in `wf-recorder.pid` is alive (`kill(pid, 0)`) and `wf-recorder.start` holds the start
 time, both in `MARS_RECORD_DIR` (tests) or `/tmp`. Re-read when the script says so
 (`send bar recording`) and every second while it records, which also notices a recorder that
 died on its own. A running tick keeps its beat when the script speaks; `beat` is the glyph's dim
 half (odd seconds).
 
-- Python's corners, kept: a start time of 0 counts as recording but never ticks (the pill shows
+- A start time of 0 counts as recording but never ticks (the pill shows
   0:00); pid 0 is the caller's own process group, so it's alive; -1 always includes ourselves.
-- Not kept: a start time of nan or ±inf makes Python's tick raise; here it counts as 0 seconds.
-  A pid past a C int makes Python raise; here it's not recording.
-- `record.toggle` starts the script in its own session, as the bar's `launch()` does; its own
+- A start time of nan or ±inf counts as 0 seconds. A pid past a C int is not recording.
+- `record.toggle` starts the script in its own session; its own
   `send bar recording` brings the change.
 
 ## setup (setup.rs, INTERFACE 3.25)
 
-The sheet over the screen while setup.sh (SUPER+SHIFT+R) runs, as `panels/setup.py` keeps it,
+The sheet over the screen while setup.sh (SUPER+SHIFT+R) runs,
 with its state in core so it survives a ui restart mid-run. setup.sh drives it through the
 front door: `step EPOCH TEXT` (running), `pause EPOCH TEXT` (a password prompt is coming: the
 sheet steps aside so the prompt gets the screen and keyboard), `done EPOCH` (a check, then it
@@ -175,50 +173,47 @@ goes by itself after 1.3 s), `problems EPOCH` (stays until dismissed), and `open
 - An EPOCH (`date +%s` of the run) more than 0.5 s from the last one is a new run.
 - Dismissing while it runs hides it and the run carries on; the end then comes as a
   notification ("Setup applied", through `notify.post`).
-- A run that ends without problems plays `complete` (not in the Python); its "Setup applied"
+- A run that ends without problems plays `complete`; its "Setup applied"
   note is then posted with `suppress_sound`.
-- `sheet` in the topic is whether the sheet is wanted up (Python's show/hide). The clock counts
+- `sheet` in the topic is whether the sheet is wanted up. The clock counts
   each second while it runs with the sheet up. A ui that comes up after the end shows how it
   ended. It is titled from the start, for an `open setup` before any message.
-- Python's corners, kept: an unknown verb still resets a new run; a dismissed run's end leaves
-  the title and text as they were; `open` on an old run doesn't touch its state. Not kept: an
-  EPOCH of nan never starts a run in Python and ±inf makes its clock raise; here a non-finite
-  elapsed time shows as 0s.
+- An unknown verb still resets a new run; a dismissed run's end leaves the title and text as
+  they were; `open` on an old run doesn't touch its state. A non-finite EPOCH shows an elapsed
+  time of 0s.
 
 ## spawn (spawn.rs, INTERFACE 3.0)
 
 Starting programs for the ui, which never forks; a module of its own so `--allow spawn` lifts
 observe mode for it alone. Every command acts: `denied` in observe mode before anything is
-looked up. As `shared/spawn.py`'s `launch()` starts them:
+looked up. Programs start like this:
 
 - an app (`app: true`, `spawn.open`, `spawn.app`) runs in a systemd scope of its own that core
-  makes (util/app_scope.rs; uwsm-app made it before, and the unit names are still uwsm's:
+  makes (util/app_scope.rs; the unit names follow uwsm's:
   `app-<first XDG_CURRENT_DESKTOP>-<entry id or program>-<8 hex>.scope` in `app-graphical.slice`,
   Description "Name - GenericName", SourcePath the entry file), because activity, focus and the
   `app-.scope.d` drop-in read those names. No fallback: no user manager, or a refused scope, is
   `failed` and nothing runs;
 - in a session of its own (setsid), stdio on /dev/null, reaped by core, no parent-death signal
   (it outlives core, which runs with KillMode=process);
-- without `LD_PRELOAD` and `PYTHONPATH` (host.main() takes them out), without a stale activation
-  token (GTK takes `XDG_ACTIVATION_TOKEN` out of the host's environment at start), with the ui's
+- without `LD_PRELOAD` and `PYTHONPATH`, without a stale activation
+  token (GTK takes `XDG_ACTIVATION_TOKEN` out of the environment at start), with the ui's
   token when it gives one;
 - a dev or test core's scratch `XDG_STATE_HOME` / `XDG_CACHE_HOME` are given back as the user's
   own, so an app never writes into core's scratch dir;
-- in `cwd` when given (absolute, a directory), else `$HOME`: what a user service has, and where
-  today's host was started from.
+- in `cwd` when given (absolute, a directory), else `$HOME`: what a user service has.
 
 `spawn.cmd {argv, app?, slice?, terminal?, folder?, cwd?, token?}`: `terminal` runs `$TERMINAL`
-(default ghostty; set but empty stays empty and fails, as `os.environ.get` does) with `-e argv`
-as an app (every terminal launch of today's Python is one); an empty argv opens just the
+(default ghostty; set but empty stays empty and fails) with `-e argv`
+as an app; an empty argv opens just the
 terminal; `folder` gives `--working-directory`. `slice` (with `app`) names the slice the scope goes in, a name ending `.slice` (autostart's feature daemons: `mars-app -s SLICE --`).
 `spawn.app {desktop_id, action?, files?}` runs the entry's Exec line expanded (util/exec_line.rs:
-field codes, one start per file for `%f`/`%u`; the entry's `Path` wins over `cwd`, as uwsm's did).
-A Terminal=true entry runs inside `$TERMINAL -e`, not inside the terminal's own entry Exec as uwsm
-did: ghostty's is `--gtk-single-instance=true`, which hands the command to the running ghostty,
+field codes, one start per file for `%f`/`%u`; the entry's `Path` wins over `cwd`).
+A Terminal=true entry runs inside `$TERMINAL -e`, not inside the terminal's own entry Exec:
+ghostty's is `--gtk-single-instance=true`, which hands the command to the running ghostty,
 outside the new scope. The launcher still sends Terminal=true entries as `spawn.cmd {terminal}`.
-The environment is `child_env()`'s only: uwsm-app ran systemd-run in its caller's environment
-(it drops `DESKTOP_ENTRY_*` only from its own daemon's). Each answers once the program has been
-exec'd (a missing program is `failed` "NAME: No such file or directory", as `launch()`'s False),
+The environment is `child_env()`'s only. Each answers once the program has been
+exec'd (a missing program is `failed` "NAME: No such file or directory"),
 not when it ends. `mars-app` (mars/bin) asks for the same launch from key bindings and scripts.
 An entry with `DBusActivatable=true` whose bus name has a service file or an owner is instead
 called on the session bus (util/activatable_app.rs; `spawn.app`, so also `spawn.open` and
@@ -268,8 +263,7 @@ here: a scope named for an installed entry is a launch.
   the scope's first process (`GetUnitProcesses`) is followed through a pidfd for its exit.
   Core's own scopes are named by the same rule (`app_scope::fresh_unit_name`, the one naming
   function): spawn's apps and adoptions, and the Settings and explorer windows
-  (`Watched::started` takes the caller's desktop id). Before 2026-11-24 spawn told the board
-  directly and the stream skipped core's scopes; one path replaced both.
+  (`Watched::started` takes the caller's desktop id).
 - Timing: spawn holds the child before exec until the scope's job is `done`, then releases it.
   The stream sees the same `JobRemoved`, then asks `GetUnitProcesses` (one bus round trip) and
   reads the installed entries (cached), so the board hears of a launch about when the app execs,
@@ -283,7 +277,7 @@ here: a scope named for an installed entry is a launch.
   (launcher, `mars-app ID:ACTION`) of an entry action whose id is `new-…window` (`new-window`,
   `new-private-window`, `new-empty-window`): the app's own word that the launch opens a window
   even when it runs already. No intent (other launchers, plain launches) is `any_window`.
-- Seen on this machine: ghostty's `app-ghostty-transient-PID.scope` per terminal (entry
+- Seen in practice: ghostty's `app-ghostty-transient-PID.scope` per terminal (entry
   `transient` doesn't exist, ignored), VS Code's nested `app-ID-PID-work-PID.scope` (too many
   parts), flatpak's `app-flatpak-ID-PID.scope` follows the convention. GLib 2.90 makes no scope
   at all (libgio has no StartTransientUnit): an app a GTK app or the portal's OpenURI starts
@@ -383,7 +377,7 @@ A sound for every key press and pointer button press, told what to play by `soun
 
 The authentication agent; its own CONTEXT.md.
 
-## test (test.rs, INTERFACE 7.5)
+## test (test.rs)
 
 The test profile's modules (`test`, `test2`): one topic of each kind, a family with arguments
 (`test.echo/*`), and commands that drive the hub the ways the conformance tests need: publish,

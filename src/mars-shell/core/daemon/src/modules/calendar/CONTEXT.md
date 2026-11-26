@@ -9,7 +9,7 @@ Facts the code can't show. INTERFACE.md 3.20. Goldens: `core/goldens/calendar.js
   `COLORS` by the line's position. The links are secrets (private iCal addresses): only their
   cache names leave this module, never the link, not even in a topic.
 - The cache `~/.cache/mars/calendars/NAME.ics`, NAME the first 24 hex digits of the link's
-  SHA-256 (events.py's cached()). It is the user's own and is read even by a dev core:
+  SHA-256. It is the user's own and is read even by a dev core:
   reading changes nothing. Bytes are read as python-icalendar reads them: UTF-8, keeping on
   past bad bytes.
 - `$XDG_STATE_HOME/mars/timers.json` is the launcher's timers file; its timers and reminders
@@ -27,12 +27,11 @@ Facts the code can't show. INTERFACE.md 3.20. Goldens: `core/goldens/calendar.js
 - `calendar.events/FROM/TO` (FROM..=TO, at most 62 days): each day's events and timers in the
   panel's order: all-day events first (they sort as 0), then events and timers by time, a
   stable sort. A topic with arguments exists while someone follows it.
-- While `calendar` is in `ui.shown` every line is made again each second, as the panel's tick
-  did ("Now · 12 min left", Join turning primary 10 minutes before).
+- While `calendar` is in `ui.shown` every line is made again each second ("Now · 12 min left", Join turning primary 10 minutes before).
 
 ## Acting (acting.rs; `--allow calendar`)
 
-As events.py's add() and remove() and the panel's join(); `denied` on an observing core.
+`denied` on an observing core.
 
 - `calendar.add {url}`: the url as events.link() reads it (trimmed, `webcal://` as
   `https://`). Downloaded through `util::http::Request` (User-Agent `mars-shell`, redirects
@@ -45,12 +44,12 @@ As events.py's add() and remove() and the panel's join(); `denied` on an observi
   without it, its cache deleted. The ui's arm-then-confirm stays in the ui.
 - `calendar.join {id}` (an agenda row's id): the event's own link, found in what was gathered
   (the ui's `link` is not trusted), opened as `spawn.open` does (its default app, in an app scope).
-- The watched folders bring the new list and events, as the panel's reread() did.
+- The watched folders bring the new list and events.
 
-- Refresh (as events.py's REFRESH_S and the panel's gather()): while `calendar` is in
+- Refresh: while `calendar` is in
   `ui.shown`, every calendar is downloaded again on the first second of showing and then
   every 10 minutes (checked on the tick); no download on wake and no stale state in the
-  topics (the panel showed the cache while it ran). It is a write to the user's cache, so an
+  topics (the cache shows while it runs). It is a write to the user's cache, so an
   observing core never does it by itself; `calendar.refresh` (`--allow calendar`) does the
   same at once. A failed download keeps the cached file and logs one line (no link); the
   command fails (`Couldn't reach your calendars`) only when every calendar failed. A body
@@ -58,11 +57,11 @@ As events.py's add() and remove() and the panel's join(); `denied` on an observi
   again. A downloaded file reaches the agenda through the cache folder's watch. No command
   timeout: curl bounds each download.
 
-## The expansion is a port (INTERFACE question 9)
+## Recurrence expansion
 
-events.py used icalendar 7, x_wr_timezone 2.0 and recurring_ical_events 3.9; Rust has no
-equivalent that agrees with them, so the expansion is ported and proven by goldens
-recorded from the old shell over made-up calendars that use every feature.
+The expansion follows icalendar 7, x_wr_timezone 2.0 and recurring_ical_events 3.9, which Rust
+has no equivalent of, and is proven by goldens recorded from the old shell over made-up
+calendars that use every feature.
 
 - The window: from the first of the month two months back (31 days a month, then the first of
   that month) to 400 days after today.
@@ -75,7 +74,7 @@ recorded from the old shell over made-up calendars that use every feature.
 - x_wr_timezone: a calendar's X-WR-TIMEZONE moves its UTC and floating times into that zone
   before anything else reads them. An X-WR-TIMEZONE that isn't a zone makes the calendar
   unreadable.
-- Python's datetime rules where they decide something, kept on purpose:
+- Python datetime rules where they decide something, kept on purpose:
   - two aware times in one zone compare by wall time, across zones by instant;
   - a set of values is made comparable as recurring_ical_events does: all dates stay dates,
     otherwise all become datetimes in the first zone found (a date as its midnight);
@@ -96,13 +95,12 @@ recorded from the old shell over made-up calendars that use every feature.
 - dateutil's own UNTIL check reads a date UNTIL as its naive midnight; the rule set's
   DTSTART is kept unless it is past every rule's UNTIL; RDATEs and DTSTART are sorted and
   each kept once.
-- Only top-level VEVENTs are read, as events.py's walk; an event with no DTSTART makes the
-  calendar unreadable. An unreadable calendar is skipped with a log line, as the Python's
-  "unreadable" was.
+- Only top-level VEVENTs are read; an event with no DTSTART makes the
+  calendar unreadable. An unreadable calendar is skipped with a log line.
 - Cancelled events (STATUS) and ones the calendar's owner declined (an ATTENDEE equal to
   `mailto:` + X-WR-CALNAME, PARTSTAT DECLINED) are left out. A missing title is "Untitled".
-- An event's key is `{start timestamp}|{title}` with the timestamp printed as Python prints a
-  float (`1763280000.0`): the UI and the Python both use it.
+- An event's key is `{start timestamp}|{title}` with the timestamp printed as a
+  float (`1763280000.0`).
 - An event shows on every local day it covers, its end exclusive.
 - The Join link is the first meeting link (Zoom, Google Meet, Teams) found in URL,
   X-GOOGLE-CONFERENCE, LOCATION, then DESCRIPTION, trailing `.,);` trimmed.
@@ -143,11 +141,11 @@ that matches nothing ends at dateutil's MAXYEAR (9999).
 
 ## view.rs
 
-The panel's texts at a moment (panel.py): event_sub (an all-day event of several days says
+The panel's texts at a moment: event_sub (an all-day event of several days says
 "day N of M"; one on now says what's left), join_style (hidden without a link or when over,
 primary from 10 minutes before the start, else a pill), show_next (the timed event on now,
 or the next one today or tomorrow), timer_sub and countdown (under an hour to the second,
-rounding up as Python's `int(secs + 0.999)`), show_hero, and the agenda's day title.
+rounding up as `int(secs + 0.999)`), show_hero, and the agenda's day title.
 
 ## Goldens
 

@@ -1,28 +1,25 @@
 # audio
 
 `audio` (INTERFACE 3.9): the default output and input with their volumes and mutes, the devices
-to pick from and the apps playing, as shared/audio.py, the Sound panel and the bar read them
-today. It reads through one PipeWire client of its own (`pw.rs`, the native protocol in pure
-Rust), the reader INTERFACE question 4's spike chose (Python, Rust, WirePlumber and wpctl all
-agreed on the numbers).
+to pick from and the apps playing, as the Sound panel and the bar read them. It reads through
+one PipeWire client of its own (`pw.rs`, the native protocol in pure Rust).
 
 ## Writes (mixer.rs)
 
 `audio.set`, `audio.nudge`, `audio.toggle_mute` and `audio.default` run `wpctl` (`set-volume`,
 `set-mute`, `set-default` on the node's id), so the reader stays read-only. wpctl's volume is
-mixer-api's cubic one, the scale the reader shows. `audio.default` names a node, as the Python's
-set-default-configured-node-name did; wpctl takes an id and stores that node's name, which is
-the same thing.
+mixer-api's cubic one, the scale the reader shows. `audio.default` names a node; wpctl takes an id and stores that node's name, which is the
+same thing.
 
-A write is shown at once, before PipeWire echoes it (shared/audio.py's `pending`): the value set
+A write is shown at once, before PipeWire echoes it: the value set
 covers the node's level until the reader sees it come back (within 1e-3) or 0.5 s pass, when the
 topics are published again. So a key held down steps from where the last press put it.
-`toggle_mute` and `nudge` work from the shown level, as the Python's `volume()` did. `nudge` stops
+`toggle_mute` and `nudge` work from the shown level. `nudge` stops
 at the device's `loudest` (1.53 with "Allow Above 100%" on, else 1.0) and never pulls a louder
 level down to it. Up from muted
-doesn't unmute here: the Sound panel and the OSD send `mute: false` themselves, as today.
+doesn't unmute here: the Sound panel and the OSD send `mute: false` themselves.
 
-Commands answer `unavailable` while PipeWire isn't there (the Python did nothing), `not_found`
+Commands answer `unavailable` while PipeWire isn't there, `not_found`
 without a default output or input. While the reader is listing new nodes (a chain just started)
 they wait in the mailbox: answered then, they were `unavailable` for a moment after every
 structural change, which dropped a click made right after a preset.
@@ -43,10 +40,9 @@ structural change, which dropped a click made right after a preset.
 
 ## Effects (effects/)
 
-The Sound panel's tuning replaced EasyEffects (hand-installed, never in packages.txt, and it
-exited for good whenever PipeWire restarted). Measured on a private PipeWire at 48 kHz: the Warm
-chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; EasyEffects was
-134 MB and 5.4 %; the same chain with LSP plugins 50 MB and 3.4-4.8 %.
+The Sound panel's tuning is built in. Measured on a private PipeWire at 48 kHz: the Warm
+chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; the same chain
+with LSP plugins 50 MB and 3.4-4.8 %.
 
 - Each side (the default output, stereo; the default microphone, mono) is a WirePlumber 0.5
   smart filter chain of two parts, each its own `pipewire -c $XDG_STATE_HOME/mars/sound/<i>.conf`
@@ -101,16 +97,15 @@ chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; 
 - Flat (or every effect off) switches the effects off, then the front: apps move straight to the
   device (in that order, or apps would land on the effects). The slot rests and stops; the
   front stays up, switched off, ready for the next preset.
-- How to check a change here (wiring alone proved nothing twice): a private rig. Its own
+- How to check a change here: a private rig. Its own
   `pipewire`, `wireplumber -p <profile with hardware.* disabled>` and `pipewire-pulse` under a
   short XDG_RUNTIME_DIR (socket paths over 108 bytes fail), two null sinks, a test core
   (`--profile test --dir … --modules audio`) with a `systemctl` on PATH that runs
   `pipewire -c <file>` per unit, and a real MPRIS player on it (a headless browser with
   PULSE_SERVER set, playing a looping tone). Drive it with `mars-core-ctl --dir … call
-  audio.effects.*` and read `playerctl status` after each step. Passed there: presets, effects
-  switched, four presets 0.2 s apart, Flat and back 0.3 s apart, hold untuned, the core
-  restarted with effects on and with Flat, the default flipped between tuned devices 0.2 s
-  apart. Unplugging the device in use pauses, as WirePlumber means it to.
+  audio.effects.*` and read `playerctl status` after each step. Try presets, effects switched,
+  presets 0.2 s apart, Flat and back, hold untuned, a core restart with effects on and with
+  Flat, and the default flipped between tuned devices. Unplugging the device in use pauses, as WirePlumber means it to.
 - Plugins: PipeWire's builtins (biquads, mixer, linear, copy) and swh-plugins (LADSPA): `sc4`
   compressor (`sc4m` on a microphone), `fastLookaheadLimiter` (one side used on a microphone),
   `harmonicGen`, `gate`; noise removal is rnnoise's LADSPA (`noise-suppression-for-voice`,
@@ -147,11 +142,9 @@ chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; 
 
 ## Connection
 
-- Connects at start (the Python waits for the first ask; core has no reason to) and stays
+- Connects at start and stays
   connected. Starts over 1 s after PipeWire goes away and 5 s after a failed connect.
 - Nothing polls: PipeWire says when anything changes.
-- Sound Settings… (pavucontrol) is gone: the panel does what it did (each app's output or mic,
-  its level and balance, each output's balance, the mic apps).
 
 ## The native protocol (pw.rs, pod.rs)
 
@@ -167,7 +160,7 @@ chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; 
 - Bound: every node but streams of other kinds (the "default" metadata may name a virtual
   source or a driver without a media class), Audio/Device devices, and the first metadata
   named "default".
-- What WirePlumber's object manager did for the Python is done here: an object's info comes on
+- The object manager's work is done here: an object's info comes on
   bind and again on every change (props only when they changed; params as (id, flags) pairs
   whose serial flag flips when that param changed). A changed param is enumerated again, and the
   new set replaces the old once a core sync behind the enumeration is done. Nodes enumerate
@@ -179,19 +172,19 @@ chain is ~15 MB and ~1.5 % of one core while playing, 0 % with nothing playing; 
 - A Choice POD reads as its default (its first value). Malformed input never panics: a POD that
   doesn't fit its buffer ends the sequence.
 
-## What WirePlumber's APIs did (endpoints.rs)
+## Endpoint rules (endpoints.rs)
 
-Pure functions over the reader's model, so the goldens can feed them the Python's inputs.
+Pure functions over the reader's model, so the goldens can feed them recorded inputs.
 
 - default-nodes-api: the default sink/source is the node whose `node.name` the "default"
   metadata names under `default.audio.sink` / `.source`, in a value of type
   `Spa:String:JSON` (an untyped one counts as none), searched among every node but streams: one
   of the other kind counts, a virtual source too, even a driver without a media class; a
-  playing app doesn't.  Each rule was checked on a private PipeWire.
+  playing app doesn't.
 - mixer-api's volume of a node: its card route's props when the node is a card's
   (`device.id` and `card.profile.device` name a route of a known device), else the node's own
   Props. The first channel's volume, on the cubic scale (mixer-api's "scale" 1, wpctl's).
-  Pinned with unequal channels against the Python on a private PipeWire (tests/audio.rs).
+  Pinned with unequal channels on a private PipeWire (tests/audio.rs).
 - The cube root is glibc's `cbrt`, looked up once with dlsym (`cbrt.rs`): Rust's own is one ulp
   off for some values. Rust's is the fallback.
 - Route fields carry the names WirePlumber gives them (audio_endpoints.fields() keys): scalars
@@ -203,7 +196,7 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
   daemon's own plumbing. Its sinks and sources (`mars-link.speaker.<KEY8>`,
   `mars-link.microphone.<KEY8>`, `mars-link.together`) are listed like any device, labelled with
   the device's name from the `link` module's `link.sound` topic (`nodes[NODE].name`, followed while
-  connected; the ui's own merge is gone), else `node.description`; a combine-stream that runs in another process must carry `node.link-group`
+  connected), else `node.description`; a combine-stream that runs in another process must carry `node.link-group`
   on its member streams, which hides them the same way. combine-stream also puts its own
   `node.link-group` on the combined sink, so `mars-link.together` is let through by name.
 - The one microphone (`mars/.config/pipewire/mars-microphone.conf`, a loopback) is the source
@@ -218,12 +211,10 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
 
 ## The views (view.rs, mod.rs)
 
-- Glyphs: the panel's from sound/look.py (Material Design), the bar's from shared/glyphs.py.
-- Percent is Python's round (half to even).
+- Percent rounds half to even.
 - The bar's glyph is `min(2, int(volume * 3 - 1e-9))`: int() truncates toward zero, so a sliver
-  above 0 is the first glyph. The bar is null until the reader is ready, because refresh_sound
-  returns early and the bar keeps what it showed.
-- A section's level has `listed`: whether the default is one of the section's devices. Python
+  above 0 is the first glyph. The bar is null until the reader is ready, so the bar keeps what it showed.
+- A section's level has `listed`: whether the default is one of the section's devices; the panel
   greys the level out otherwise.
 - Device row ids are the node name, stable across replugs; a second node of one name keeps its
   own row as `name#id`.
@@ -235,15 +226,15 @@ Pure functions over the reader's model, so the goldens can feed them the Python'
 - An app row carries `pid` and `serial` (`object.serial`): the media module's hidden sources
   read `audio.streams` instead of a second reader of their own.
 
-## Goldens and side by side
+## Goldens
 
-- `goldens/audio.jsonl`: the old shell's endpoints() over
-  stand-in Wp objects, the Sound panel's Section.draw / Level.show / draw_apps over recording
-  stand-ins, the bar's refresh_sound. The defaults it records as None, 0 and SPA_ID_INVALID all
+- `goldens/audio.jsonl`, recorded from the old shell: endpoints() over stand-in Wp objects,
+  the Sound panel's Section.draw / Level.show / draw_apps over recording stand-ins, the bar's
+  refresh_sound. The defaults it records as None, 0 and SPA_ID_INVALID all
   mean none. What mixer-api computes from params is C and not in the goldens:
   `tests/audio.rs` pins it.
-- The cube-root test values are mixer-api's answers read through the Python: channel volumes
-  0.2 and 0.6 (as f32) on the private PipeWire, and this machine's speaker.
+- The cube-root test values are mixer-api's answers read on the private PipeWire: channel
+  volumes 0.2 and 0.6 (as f32), and a real speaker's.
 - The private-PipeWire check played streams with pw-cat on a PipeWire with no
   session manager: the stream's ports come from `adapter.auto-port-config`, and the test links
   them by hand with pw-link. It also restarts that PipeWire to check both go not ready and come

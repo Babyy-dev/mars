@@ -4,16 +4,16 @@
 on the system bus (`util/objmgr.rs`), as the bar's Bluetooth source and the Bluetooth panel show
 them. `view.rs` holds the device kinds, glyphs, battery, the panel's rows and lists, the
 details page and the bar's Bluetooth source. Golden-tested by `goldens/bluetooth.jsonl`
-(recorded from the old shell over made-up BlueZ objects).
+(recorded over made-up BlueZ objects).
 
 ## Reading
 
 GetManagedObjects with NO_AUTO_START (asking never starts bluetoothd) and BlueZ's signals.
 
-## Acting (actions.rs, agent.rs; bluetooth/actions.py)
+## Acting (actions.rs, agent.rs)
 
 A core that may act exports `org.bluez.Agent1` at `/dev/marsian/shell/bluetooth_agent` once and
-registers it (`KeyboardDisplay`) only around a pairing it started, as the Python did; it answers
+registers it (`KeyboardDisplay`) only around a pairing it started; it answers
 only bluetoothd's name owner and only for that device. It discovers (SetDiscoveryFilter
 `DuplicateData: false`, then StartDiscovery) while `bluetooth` is shown and the adapter is on,
 and stops when the panel goes.
@@ -23,7 +23,7 @@ and stops when the panel goes.
 - Prompts `bt.confirm`, `bt.pin`, `bt.passkey` wait for prompt.answer; `bt.pin_shown` and
   `bt.passkey_shown` are only shown (BlueZ is answered at once) and go when the pairing ends.
   With the panel hidden BlueZ gets `Canceled "the panel closed"`; authorisation is granted.
-- Rows carry `busy` (connecting, disconnecting, pairing) and Python's words for a failure for 8 s
+- Rows carry `busy` (connecting, disconnecting, pairing) and the words for a failure for 8 s
   (`error`); those replies are `{connected|disconnected|paired, error?}`. Power and forget
   failures answer `failed` and stand as `error` in the state for 8 s.
 - The front door's `send bluetooth connect|disconnect|pair|forget NAME` finds the device by name or
@@ -35,14 +35,14 @@ and stops when the panel goes.
 adapter; the first mirror after the module starts (or after bluetoothd went away) is only the
 baseline.
 
-## Python behaviour copied
+## Naming and order
 
-- A device's name is Python's `or` chain: Alias, else Name, else Address, else "?" (the bar
+- A device's name is its Alias, else Name, else Address, else "?" (the bar
   says "a device", `bluetooth.paired` says "Device").
 - The panel reads the first powered adapter (else the first); its devices are those on that
   adapter. The bar's devices are every connected one, on any adapter.
 - The other devices keep their order until the set of them changes; then they are put in path
-  order and sorted nearest first by RSSI with a stable sort, as Python's is (draw_lists).
+  order and sorted nearest first by RSSI with a stable sort.
 - A device's battery is a number (`battery`, as BlueZ last reported it) with the shared charge fields
   (`util/charge.rs`); the ui draws the mark and the percent.
 - The details pages walk every paired device in path order; the rows put the connected ones

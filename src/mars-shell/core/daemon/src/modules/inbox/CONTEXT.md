@@ -2,7 +2,7 @@
 
 Facts the code can't show. The daemons are src/mars-inbox (`org.mars.Inbox.<Service>` on the
 session bus, object `/org/mars/Inbox`, interface `org.mars.Inbox1`, separate processes). The
-spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only through core.
+UI reaches the daemons only through core.
 
 ## The gate (bridge.rs)
 
@@ -36,19 +36,18 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   ChooseWorkspace, Watch, SetPresence, PauseNotifications, SetStatus) act. Watch acts: it makes
   the daemon ask Slack about people, which a dev core must not cause.
 
-## Acting (acting.rs; chat/thread.py, chats.py, apps/whatsapp/status.py)
+## Acting (acting.rs)
 
-- The thread's own calls go out as Python's Thread makes them: MarkRead as the newest is seen
+- The thread's own calls go out like this: MarkRead as the newest is seen
   while attended, MoreHistory when the daemon has no more, Viewing(chat) as an attended chat
   opens and every 20 s while it stays attended, Viewing("") when attention goes or the last topic
   of an open chat closes (unless another open chat of that service is still viewed).
 - `inbox.send` into an open chat whose first page is here puts your message in at once as
-  `sending-N` (status 0, `as_sent`), as thread.py's expect(); SendText's answer names it, and the
+  `sending-N` (status 0, `as_sent`); SendText's answer names it, and the
   daemon's Message with that id (or, before the answer, the oldest expected with the same words,
   `@~ ` read as `@`) takes its place under the daemon's id. Not sent: it stays, marked failed
-  (status 9), and the `failed` reply carries `detail.message` (its id). Python dropped it when the
-  words went back into an empty field; core can't see the field, so the ui drops it
-  (`inbox.drop_unsent`) when it puts the words back. `inbox.send_again` sends its words again.
+  (status 9), and the `failed` reply carries `detail.message` (its id). Core can't see the reply field, so the ui drops it
+  (`inbox.drop_unsent`) when it puts the words back into an empty field. `inbox.send_again` sends its words again.
 - `inbox.send_file` shows at once the same way (through `sending()`/`expect`, not `Acted::Done`):
   a `sending-N` whose `kind` is the path's extension (image/video/audio, else document) with the
   local `path` as `media`, its own preview while it uploads. SendFile's answer names it and the
@@ -68,14 +67,13 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   reply carries the quoted original below the words, so it is matched by id alone: a Message
   that comes before the answer stays, and the placeholder goes once the answer names it.
 - Mentions come as `[{name, id}]`; the words go out with each name as `@` and the id's digits,
-  longest name first, as compose.py `as_sent`. "all" stays as typed.
-- `inbox.typing`: the daemon is told "typing" at most every 8 s (compose.py TYPING_EVERY_S) and
-  "" 5 s after the last one (TYPING_IDLE_S), or when the ui says "" (only if it was told).
-  Sending ends it without telling, as Python did. The ui should tell it on every key: core
+  longest name first. "all" stays as typed.
+- `inbox.typing`: the daemon is told "typing" at most every 8 s and
+  "" 5 s after the last one, or when the ui says "" (only if it was told).
+  Sending ends it without telling. The ui should tell it on every key: core
   can't see keys.
 - `inbox.fetch {message, open}` (MediaAsked) shows "Fetching…" in the stamp and, for a
-  picture, `progress` ("0%", then the daemon's Progress) until it answers, as thread.py
-  fetch_media; a picture or a voice note then shows the file; with `open` anything else is
+  picture, `progress` ("0%", then the daemon's Progress) until it answers; a picture or a voice note then shows the file; with `open` anything else is
   opened through `spawn.open` (so it needs `--allow spawn` too).
 - `inbox.attachment` and `inbox.original` open the file the daemon answers through `spawn.open`
   (an attachment is fetched on first ask; the original is an .html file for the browser).
@@ -84,7 +82,7 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   window on the screen.
 - `inbox.account_add {unit}` is `systemctl --user reset-failed`, then `enable --now`
   `mars-inbox@UNIT.service`; `account_remove {name}` asks the daemon to Logout (at most 8 s,
-  only when connected), then `disable --now` (accounts.py, accounts_page.py).
+  only when connected), then `disable --now`.
 - Gmail has no phone to link: its daemon waits in State "sign-in" (the address last used in
   PairingCode, the row's `hint`) for `inbox.account_sign_in` (SignIn, an app password). cmdlog's
   SECRETS hide that password and `account_password`'s, and `call_method`'s arguments for any
@@ -93,16 +91,15 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   `WhatsApp`, the next `whatsapp2` and `WhatsApp2` (the daemon names its bus after its unit).
   `look::app_of` reads the number off, so a second account looks and acts as its app; a unit
   is always its service's name in lower case. Each app stays addable, as its next free unit.
-- `inbox.accounts` (account_rows.rs; accounts_page.py): rebuilt on every service change and verb.
+- `inbox.accounts` (account_rows.rs): rebuilt on every service change and verb.
   "Starting…" for an added unit lasts until its daemon shows up or 30 s; a failure stands on the row
   (key: unit, or the account's name) until the next try. The scan code's modules come from
   `qrencode` once per code. `installed` is `~/.local/bin/mars-inbox` existing.
-- `inbox.view_status` only for a post of someone else's not yet seen (Python's viewer checks the
-  same); `inbox.mute_status` changes the strip once the daemon said yes.
+- `inbox.view_status` only for a post of someone else's not yet seen; `inbox.mute_status` changes the strip once the daemon said yes.
 
-## A message as the bubble shows it (bubble.rs, markup.rs; chat/bubble.py, cards.py, poll.py)
+## A message as the bubble shows it (bubble.rs, markup.rs)
 
-- Each row of a conversation carries the fields bubble.py works out (INTERFACE 3.24), kept with
+- Each row of a conversation carries the bubble fields (INTERFACE 3.24), kept with
   the bubble and worked out again when its message or status changes.
 - `rich` is Qt StyledText, written from look.markup's rules. StyledText isn't Pango: `<span>`
   doesn't exist (a quote's bar is `<font color="#73808080">`, a name `<a href="mention:N"><b>`,
@@ -110,8 +107,7 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   `<font face>` is ignored and `<pre>` breaks the line), and it folds every run of whitespace,
   a line break included. So a line break is `<br>` and every space that isn't a single ASCII
   space after a word is a character reference, which StyledText keeps as it is.
-- The Pango check that turns crossed marks plain (look.py `parses`) is a nesting check of the
-  tags made; character references GLib makes from control characters parse fine in Pango.
+- Crossed marks turn plain: a nesting check of the tags made.
 - `\d` (one-time codes) is Unicode's Nd, the regex crate's `\d`; `\w` is look.rs `word`.
 - A document whose name has no extension says its type as Gio does: the first `<comment>` of
   `/usr/share/mime/TYPE.xml`, else "TYPE type".
@@ -143,52 +139,50 @@ spec is today's `panels/inbox/` in mars-shell; the UI reaches the daemons only t
   daemon answered, archived threads included. A ChatChanged updates a chat listed there in place
   and nothing else comes in; they aren't asked again 0.4 s later as Telegram's folders are, since
   each asking is an IMAP search. `History("")` asks them again like every list.
-- An open conversation's chat is what GetChat said, as in Python, except `labels`, `draft` and
+- An open conversation's chat is what GetChat said, except `labels`, `draft` and
   `huddle`, which follow ChatChanged (the chat state's `labels`, the reply box's draft and the
   head's "Huddle on" must be current).
 - `inbox.save_draft` and `drop_draft` are quiet: the ui shows neither a wait nor a failure (it
   saves again on the next change); core logs a failure at info and still answers it.
 
-## Maps (places.rs; chat/map.py)
+## Maps (places.rs)
 
 A place sent without a picture gets OSM tiles at zoom 16, drawn at 128 px, around it for a
 300x150 card (`map_tiles`: those on disk). Kept in `~/.cache/mars/maps` (the user's cache, also
-from a dev core: `options::user_dir`). A core that may act downloads with curl, two at a time,
-map.py's user agent; a 403 or 429 stops asking for 10 min, a tile that didn't come is asked again
-after a minute. A dev core only looks on disk. Python asked only once the card scrolled into sight;
-here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a fake server, as
-`MARS_CORE_NOMINATIM` does for `inbox.place_search` (placeform.py's query and parsing).
+from a dev core: `options::user_dir`). A core that may act downloads with curl, two at a time;
+a 403 or 429 stops asking for 10 min, a tile that didn't come is asked again
+after a minute. A dev core only looks on disk. Every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a fake server, as
+`MARS_CORE_NOMINATIM` does for `inbox.place_search`.
 
 ## Topics and commands (the protocol)
 
-- `inbox.services` (list), `inbox.bar`, `inbox.call` (state): client.py's Service/Services and
-  the bar's `Feed.view()`. A state topic drops null keys, so "no call" is `{"on": false}`.
+- `inbox.services` (list), `inbox.bar`, `inbox.call` (state): the services and the bar's feed. A state topic drops null keys, so "no call" is `{"on": false}`.
 - `inbox.overview` {empty, views, status_services}: the peek's empty text, the switcher's views
-  with their unread counts. The peek's line under its title ("3 unread · WhatsApp · Telegram",
-  panel.py `show_summary`) went on the user's word (2026-11-19); the goldens still record it.
-- `inbox.recent`: each connected service's latest 40 chats, for the launcher (bar.py). Asked
+  with their unread counts. The peek's line under its title ("3 unread · WhatsApp · Telegram") was
+  removed 2026-11-19; the goldens still record it.
+- `inbox.recent`: each connected service's latest 40 chats, for the launcher. Asked
   as a service connects, and 3 s after ChatChanged or History.
 - `inbox.chats/peek[/LIMIT]` and `inbox.chats/VIEW[/LIMIT[/archived|/search/Q|/folder/N|/find/Q]]`
   (VIEW: you, all, or a service; `find` only for a service), while followed. The peek asks every
   connected account for its newest LIMIT and keeps the newest LIMIT of them all, so its order is
-  exact at any length (the Python's peek was 7 rows and no more, the default); it ends in `more`
+  exact at any length; it ends in `more`
   when an account gave LIMIT rows or more were gathered than kept. A search or find that
-  strips to nothing and folder 0 are the plain list, as in window.py.
+  strips to nothing and folder 0 are the plain list.
 - `inbox.thread/SERVICE/CHAT` (list) and `inbox.chat/SERVICE/CHAT` (state), while followed;
   either opens the conversation. `inbox.thread/SERVICE/CHAT/N` is a forum topic's messages alone
   (day lines only over days with some), telling the daemon ViewingTopic(chat, N), and 0 once no
-  topic of that chat is followed (topics.py).
+  topic of that chat is followed.
 - Accounts hidden from All (`inbox.show_in_all`, hidden_in_all.rs) leave `inbox.chats/all/...`
   only; For you and their own view keep them. The set is kept in
   `~/.local/state/mars/inbox.json` (`hidden_in_all`); a dev core changes it in memory only.
   saved.rs writes the whole file (with the DND ask's keys below) each time any part changes.
 - `inbox.folders/SERVICE`: Telegram's folders ("All" first, key 0; empty without folders),
-  asked as it opens, as folders.py did; Gmail's labels the same way (Mail above).
+  asked as it opens; Gmail's labels the same way (Mail above).
 - `inbox.status`: the Status strip, loaded while the window ("messages") shows, its times said
   again every 60 s.
 - Events `inbox`: `inbox.signal {service, name, args}` for every signal. Open (a notification
   was clicked) also goes to the UI as `ui.open {panel: "inbox", args: [service, chat]}`, as the
-  bar's Feed does; OpenReplies comes right after it for a reply's, as `args: [service, chat,
+  bar does; OpenReplies comes right after it for a reply's, as `args: [service, chat,
   "replies", parent]`.
 - Commands: `inbox.more {service, chat}`, `inbox.reload {topic}`, `inbox.attend {service, chat,
   attended, bottom}`, `inbox.call_method {service, method, args}`, the formatted reads, and the
@@ -198,38 +192,36 @@ here every place of a loaded page asks. `MARS_CORE_MAP_TILES` points tests at a 
 ## Daemons and their properties
 
 - Which run: ListNames once, then NameOwnerChanged (arg0namespace `org.mars.Inbox`). What each
-  says: GetAll, then PropertiesChanged. GetAll's answer replaces what came before it (client.py
-  `on_all`). A generation number drops a GetAll answer for an earlier owner of the name.
-- `inbox.recent` lists services by name; Python's dict had them in the order their GetAll
-  answers came. Only the order of services differs.
-- `Unread` is Python's `int()`: a float is cut toward zero.
+  says: GetAll, then PropertiesChanged. GetAll's answer replaces what came before it. A
+  generation number drops a GetAll answer for an earlier owner of the name.
+- `inbox.recent` lists services by name.
+- `Unread`: a float is cut toward zero.
 
-## Chat lists (chats.rs, chat_lists.rs; chats.py, panel.py, window.py, switcher.py)
+## Chat lists (chats.rs, chat_lists.rs)
 
-- `ChatList` keeps two orders, as the widget does: as shown, and as its dict made them
-  (`made_order`, show()'s order then new ones at the end). The made order decides ties and
+- `ChatList` keeps two orders: as shown, and as made
+  (`made_order`: the shown order, then new ones at the end). The made order decides ties and
   which row a full peek lets go (the first of the oldest).
 - `update()` answers false when the list must be asked again: a chat pinned or unpinned, or a
   sectioned list (For you).
 - While a list waits for answers, ChatChanged also updates the rows already gathered, so the
   slowest service's answer can't put back what the others' older answers said.
 - A list that couldn't be had counts as empty: the other services still show.
-- For you reloads 0.4 s after a change it takes (window.py `reload_soon`); a folder does too,
+- For you reloads 0.4 s after a change it takes; a folder does too,
   since its rules may take a chat in or out.
-- `Service::shown_name`: Python compares apps by identity, and makes an unknown app anew each
-  time, so an unknown app never has twins. Twins show as "WhatsApp · <account>" in the
+- `Service::shown_name`: an unknown app never has twins. Twins show as "WhatsApp · <account>" in the
   switcher, the bar's tooltip and `inbox.call`'s `service_name`. Services.get finds a view's
   service by name in any case.
 
-## Text and time (look.rs; look.py, more.py, whatsapp/status.py, apps.py)
+## Text and time (look.rs)
 
-Python's mark regexes lean on look-arounds the `regex` crate lacks, so `unmark` matches the
-marks by hand the way the backtracking engine finds them: `re.sub(rf"(?<![\w{m}]){m}(?=\S)
-([^{m}\n]+?)(?<=\S){m}(?![\w{m}])", r"\1", s)`. The first mark or line break after an opening
-ends its inside. `\w` and `\s` are Python's (`unicode::alnum` and `_`, `py::space`, which also
-takes U+001C..U+001F). Links keep their marks.
+The `regex` crate lacks look-arounds, so `unmark` matches the marks by hand: an opening mark
+not after a word character or mark and before a non-space, the first mark or line break after
+it ends its inside, and a closing mark follows a non-space and is not before a word character
+or mark. Word characters are `unicode::alnum` and `_`; space is `py::space`, which also takes
+U+001C..U+001F. Links keep their marks.
 
-## One conversation (thread.rs, conversations.rs; chat/thread.py, more.py)
+## One conversation (thread.rs, conversations.rs)
 
 - The first page is the newest 40 (ListMessages). Older pages go in above, only ids not here
   yet; the day line the old top carried goes when the page ends on its day. An older page with
@@ -239,22 +231,21 @@ takes U+001C..U+001F). Links keep their marks.
   own beside it joins the album the one before began, drawn in that one's grid.
 - A message that comes again (an edit, its photo fetched) is the same row, changed, its album
   undone and drawn again. A poll whose only change is its counts stays the same poll. One
-  deleted goes; its day line stays (as in Python).
-- `made` tells bubbles of one id apart: Python compares the objects, so a fetched photo only
-  lands in the bubble it was asked for.
+  deleted goes; its day line stays.
+- `made` tells bubbles of one id apart, so a fetched photo only lands in the bubble it was
+  asked for.
 - The unread line ("3 unread messages") sits over the first unread message of theirs as the
-  chat opens. `attended` and `stuck` start true as a chat opens, as in Python.
+  chat opens. `attended` and `stuck` start true as a chat opens.
 - Photos, stickers and GIFs not here are fetched by themselves, two at a time, the newest first.
-  Ones that couldn't come are never asked again, also across a reopening (Python's set lives as
-  long as the Thread).
+  Ones that couldn't come are never asked again, also across a reopening.
 - MoreHistory is queued when the daemon has no more (the phone may); the History signal lets
   more be asked again, and an empty list opens again.
 - Typing/recording is taken back after 25 s, or when a message of theirs comes; with one
-  doing and a message from someone else, that one is taken back too (more.py's About).
+  doing and a message from someone else, that one is taken back too.
 - A chat GetChat doesn't know is opened as itself (name: the id before `@`, a group if it ends
-  in `@g.us`), as open_mentioned does.
+  in `@g.us`).
 - The chat state's `calls`: an app with calls, in a chat that isn't a group.
-- A ChatChanged of an open chat asks its pins 400 ms later, once (thread.py PINS_WAIT_MS),
+- A ChatChanged of an open chat asks its pins 400 ms later, once,
   however often it changes meanwhile.
 
 ## Replies (Slack's threads; conversations.rs, thread.rs, replies_rows.rs)
@@ -284,7 +275,7 @@ takes U+001C..U+001F). Links keep their marks.
   2026-11-19: All stays conversations).
 - Workspaces is asked as a Slack account enters "sign-in" and each time the window shows (it
   reads Zen's files and fetches icons), and, while one found none and the window shows, again
-  every 10 s (the user may be signing in in Zen right then); the Accounts page's "Try again" is
+  every 10 s (a sign-in may be happening in Zen); the Accounts page's "Try again" is
   `inbox.reload` of `inbox.accounts`.
 - The daemon keeps one ViewingReplies pair, like one Viewing chat: when one open replies closes
   and another of that service is still attended, that one is told again.
@@ -301,7 +292,7 @@ takes U+001C..U+001F). Links keep their marks.
   the newer does it carry `thread_line` and `opens`. The chat dict is changed before it enters
   the list (its `ts` and `unread` are the shown ones), so ChatList's rules stay the golden
   ones. A chat with new replies is for you in every view, the account's own included.
-- `order` in inbox.json is the user's order of accounts; accounts it doesn't name follow by name
+- `order` in inbox.json is the order of accounts; accounts it doesn't name follow by name
   (the order before there was one). `inbox.order` puts the named ones first and keeps the rest
   after them in their old order, so reordering the connected accounts in the switcher doesn't
   lose where a signed-out one stood. Everything listing accounts follows it: the switcher, the
@@ -310,7 +301,7 @@ takes U+001C..U+001F). Links keep their marks.
 - Shortcut keys (`key`) count view lines, not accounts: For you, All, then the connected
   accounts in order, so an account that isn't connected has none and the others close up.
 
-## WhatsApp Status (status.rs; apps/whatsapp/status.py)
+## WhatsApp Status (status.rs)
 
 Telegram's stories come the same way (the daemon makes them messages of `status@broadcast`), so
 the strip is one for both; only `text_posts` differs (Telegram has no text-only stories).
@@ -318,35 +309,11 @@ The day's posts are the messages of `status@broadcast` (ListMessages for 400, th
 and Deleted signals), with MutedStatuses and each poster's name and picture from GetChat, asked
 once a person. A post lasts 24 h. A post's status below 3 (read) is unseen. people(): yours
 first (one per service), then whoever has something unseen, the latest first, then the rest;
-whoever is muted last. Posts tie-break by id, then by the order they came (Python's dict).
-
-## Goldens
-
-Recorded from the old shell on made-up data into `core/goldens/<name>.jsonl`:
-
-- `inbox.jsonl`: Services, Service and `Feed.view()` over made-up properties.
-- `inbox_chats.jsonl`: ChatList (peek: 7 rows newest first; window: pinned first; sectioned),
-  `InboxWindow.on_chats`, the peek's fill/why_empty/show_summary, `Switcher.choices`. Services
-  are kept by name there, as core has them.
-- `inbox_look.jsonl`: the text and time rules at a fixed "now" in several zones; look.markup
-  (with mentions, as the StyledText core sends: three spans as `<code>`,
-  `<font color="#73808080">` and `<b>`, a line break as `<br>`, every space but a lone ASCII
-  one after a word as a character reference), one_time_code, big, emoji_style,
-  find.excerpt, msginfo.moment, details.length_name and the bubble, card and poll helpers
-  (length via age::clock, counted, asks, site, kind_of with Gio's descriptions).
-- `inbox_status.jsonl`: StatusBook and the strip's words, TZ Asia/Kolkata.
-- `inbox_thread.jsonl`: a Thread driven by a stand-in service that answers at once
-  (ListMessages: ts <= before, the newest `limit`, oldest first), TZ Europe/Berlin, "now"
-  2026-11-15 12:30. The stand-in answers ListMessages inside the call, so what a page asks
-  for comes before what was asked after it. After the 200 scenarios, 1,500 `bubble` cases:
-  Bubbles (Photo, Moving and Map stood in for: no files, no network) of made-up messages
-  of every kind, with what their labels and classes say (the words' markup, stamp and ticks, big,
-  the code's button, who and hue, reaction pills, a voice note's length, a video's badge, a poll's
-  asks and total, a card's title, description and site).
+whoever is muted last. Posts tie-break by id, then by the order they came.
 
 ## Availability (watching.rs, chat_marks.rs, availability.rs)
 
-- The user's rule: presence is fetched only while the Inbox is open and only for people on
+- Rule: presence is fetched only while the Inbox is open and only for people on
   screen. On screen means: the `person` of every row of a followed `inbox.chats/...` list, of
   every followed conversation, and the members (the first 100 of the last `chat_info`) of each
   followed `inbox.chat_marks/SVC/CHAT`, which the ui follows only while the details pane shows.

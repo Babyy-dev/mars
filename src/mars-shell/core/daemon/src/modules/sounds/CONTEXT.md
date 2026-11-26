@@ -12,8 +12,8 @@ Every event belongs to one of two groups, a column of the event table: Notificat
 `message-new-instant`, `dialog-warning`, `phone-incoming-call`, `alarm-clock-elapsed`) and System
 (every other event, Keys and Clicks too). Each group has its own volume, used by every play and
 preview of its events; a note's own file (`{file}`) plays at the Notifications volume, and clicks
-is told the System volume. In settings.toml `[sounds] volume` is the Notifications volume (it was
-the one volume for everything before the split, so the user's value stays where it was) and
+is told the System volume. In settings.toml `[sounds] volume` is the Notifications volume (the one
+volume before the split) and
 `system_volume` the System one; a file without `system_volume` starts System from `volume`.
 
 ## Variants of key and click packs
@@ -99,8 +99,7 @@ A `pw-play --media-role Notification --properties '{ state.restore-props = false
 mars.system-sound = true }' --volume V FILE` child per sound: decoding and the PipeWire stream live in a process that exits, so core
 loads no audio library, and the Notification role lets the session manager treat alerts as
 alerts. Without `state.restore-props = false`, WirePlumber's restore-stream gives the stream a
-stored volume (it had `media.role:Notification` at 0.7 and `application.name:pw-play` channel
-volumes at 0.216), which overrode or lagged `--volume`; with it the stream has exactly V
+stored volume, which overrode or lagged `--volume`; with it the stream has exactly V
 (checked with pw-dump: Props volume V, channel volumes 1.0). `mars.system-sound`
 (`SYSTEM_SOUND_PROPERTY`; clicks' ALSA stream gets it from `mars-core.conf`) keeps our streams out
 of the Sound panel's Apps: they belong to the two volumes. Children are reaped by the

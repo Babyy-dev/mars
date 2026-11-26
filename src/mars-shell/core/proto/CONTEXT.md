@@ -23,7 +23,7 @@ it and has to start fast.
 - Topic arguments: `module.name/arg/arg`, each argument percent-encoded except RFC 3986's
   unreserved characters (`inbox.thread/whatsapp/12036302%40g.us`).
 - The socket's directory: `MARS_CORE_DIR`, else `$XDG_RUNTIME_DIR/mars` (the dev core:
-  `mars-dev`). With no `XDG_RUNTIME_DIR`, `/run/user/UID` as the Python shell does; the uid is
+  `mars-dev`). With no `XDG_RUNTIME_DIR`, `/run/user/UID`; the uid is
   read from the owner of `/proc/self` to avoid libc.
 
 ## State topics: merge patches

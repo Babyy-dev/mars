@@ -1,13 +1,14 @@
 # clipboard
 
 Facts the code can't show. Goldens in `core/goldens/clipboard.jsonl` (items, rows, search over
-made-up `cliphist list` lines) and `clipboard_svg.jsonl` (SVG thumbnail sizes).
+made-up `cliphist list` lines) and `clipboard_svg.jsonl` (SVG thumbnail sizes), recorded from
+the old shell.
 
 ## The history
 
 Read fresh from `cliphist -preview-width 400 list` each time the picker opens (`clipboard` in
-`ui.shown`) and dropped when it closes, as clipboard.py does. A failure is shown with the
-Python's own error text. Contents are never logged.
+`ui.shown`) and dropped when it closes. A failure is shown with the
+tool's own error text. Contents are never logged.
 
 While the picker is open it stays live: an inotify watch on cliphist's folder wakes on
 `CLOSE_WRITE` of `db`, which a store or delete fires once and a `list` or `decode` never
@@ -16,11 +17,11 @@ during a read is remembered and read once that read is done, so a burst costs on
 `list`. A re-read keeps the rows on screen (no `loading`), keeps thumbnails whose ids
 survive and draws only new ones. The watch and any read are dropped when the picker closes.
 
-Children start as the Python starts them: without LD_PRELOAD (its CHILD_ENV). cliphist keeps
+Children start without LD_PRELOAD. cliphist keeps
 its history in XDG_CACHE_HOME, so a dev or test core gives it the user's
 (`options::user_dir`), not its own scratch one.
 
-A copied path's kind asks the disk whether it is a folder, as file_kind() does; everything
+A copied path's kind asks the disk whether it is a folder; everything
 else about an item comes from the line alone. Paths are normalized as pathlib does (a leading
 `//` kept), and `~` replaces the home prefix as a plain string prefix. `matches()` is the
 search the ui's filter follows (INTERFACE 4.2), kept here only as that spec's golden.
@@ -33,9 +34,9 @@ and after one was made the 200 most recently shown are kept. A new one is writte
 and renamed in whole.
 
 What is drawn: a copied image's bytes from `cliphist decode ID` (a read of the history), a
-single copied image file, or a single video's frame at 0.5 s (the Python takes it 320 wide,
-then fits it like any picture). Everything fits 320x140, never grown, at least 1 px, and is
-written as PNG by `ffmpeg`. The Python decodes with GdkPixbuf: same sizes, its own pixels.
+single copied image file, or a single video's frame at 0.5 s (taken 320 wide,
+then fitted like any picture). Everything fits 320x140, never grown, at least 1 px, and is
+written as PNG by `ffmpeg`. The goldens record GdkPixbuf's sizes: the pixels differ.
 
 A copied SVG, which ffmpeg can't read and GdkPixbuf's loader can, is drawn by `rsvg-convert`
 (librsvg, the library behind that loader; it comes with GTK) at 90 dpi, which is what
@@ -48,7 +49,7 @@ rsvg-convert: within 1 px). A child that runs over 20 s is given up on.
 
 ## Copying and pasting
 
-`clipboard.copy {id}` is clipboard.py's copy_item: `cliphist decode ID`, then `wl-copy [--type
+`clipboard.copy {id}` is `cliphist decode ID`, then `wl-copy [--type
 MIME]` fed the bytes (an image's own type, `text/uri-list` for copied files, none for text,
 which wl-copy then offers as plain text); a decode that fails copies nothing. wl-copy forks and
 keeps serving on its own, so core waits only for its first process, with its stdout on
@@ -58,12 +59,12 @@ then presses Ctrl+V with `wtype -M ctrl -k v -m ctrl` no sooner than 120 ms afte
 items of the last opening are kept after it closes, until the next one.
 
 `clipboard.delete {id}` feeds the item's raw `cliphist list` line to `cliphist delete`
-(clipboard.py's delete_selected) and drops the row; cliphist failing doesn't keep it, as in the
-Python. `clipboard.copy {text}` (the Inbox's Copy) is spawn.py's copy(): `wl-copy -- TEXT`.
+and drops the row; cliphist failing doesn't keep it.
+`clipboard.copy {text}` (the Inbox's Copy) is `wl-copy -- TEXT`.
 
 ## The golden's disk
 
-A copied path's kind asks the disk (`is_folder`), so the golden replays what the Python saw
+A copied path's kind asks the disk (`is_folder`), so the golden replays what the old shell saw
 when it recorded: a path in the golden's own tree is asked, a relative one (`file://` alone is
-`.`, the working folder) is a folder, anything else is not, whatever this machine has at
+`.`, the working folder) is a folder, anything else is not, whatever the machine has at
 `/tmp/x`.

@@ -28,9 +28,8 @@ ext-session-lock; this module only says yes or no). The ui half: ui/src/shell/CO
   fallback hyprlock claims the reader itself.
 - `GetDefaultDevice` (D-Bus activates fprintd), statuses subscribed before `Claim("")` (the
   caller) and `VerifyStart("any")`. `verify-match` -> event `lock.matched`; `verify-no-match` ->
-  `lock.missed {message}` and a new scan, up to `MOST_MISSES` (10; hyprlock stopped after 4,
-  which the user hit). Any other status with `done` starts the scan again without counting a miss:
-  this machine's Egis driver ends a scan after ~30-40 s with `verify-unknown-error`, which made
+  `lock.missed {message}` and a new scan, up to `MOST_MISSES` (10; hyprlock stops after 4). Any other status with `done` starts the scan again without counting a miss:
+  some drivers end a scan after ~30-40 s with `verify-unknown-error`, which makes
   hyprlock give up until the next wake. A call failing or the signals ending starts over from the
   manager, waiting 1 s, doubling to 30 s.
 - Hiding the prompt aborts the task. Its own system-bus connection closes with it and fprintd

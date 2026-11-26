@@ -1,8 +1,7 @@
 # arrangement (INTERFACE 3.1h)
 
-Where the screens sit and how each one is used: the core half of Settings > Arrangement. It
-replaced nwg-displays. The page (ui `qml/settings`) only shows the state and sends commands;
-its drag uses its own copy of `snap` (geometry.rs), and both copies are tested against
+Where the screens sit and how each one is used: the core half of Settings > Arrangement. The page (ui `qml/settings`) only shows the state and sends
+commands; its drag uses its own copy of `snap` (geometry.rs), and both copies are tested against
 `tests/fixtures/arrangement/snap.json`, generated from the design prototype.
 
 ## Files and who reads them
@@ -15,7 +14,7 @@ its drag uses its own copy of `snap` (geometry.rs), and both copies are tested a
   `arrangement.toml.broken` and the screens start over from monitors.lua. A monitors.lua that
   exists but can't be read is never written again by that core.
 - `[waiting."CONNECTOR"]` holds rules from the imported monitors.lua for connectors that had no
-  screen at import (today's DP-1 mirror). A screen that later arrives on that connector, in a
+  screen at import (a DP-1 mirror, say). A screen that later arrives on that connector, in a
   set never seen, takes that rule instead of the `new_screen` choice, once. Import also reads
   the file setup.sh writes on a new machine: `output = ""` is the rule for every screen
   without its own, and `preferred` / `auto` leave the mode and scale to core.
@@ -78,7 +77,7 @@ its drag uses its own copy of `snap` (geometry.rs), and both copies are tested a
   a connection of this module's own, and read 1 s after the last of a burst. Core's own applies
   echo back as events; only a change of the connected screens (an id, or the port an id is on)
   is acted on, so they end there.
-- Colour: no `cm` is today's vivid default, `cm = "edid"` the screen's own primaries,
+- Colour: no `cm` is the vivid default, `cm = "edid"` the screen's own primaries,
   `cm = "hdr"` with `bitdepth = 10` HDR. `bitdepth` and `vrr` are always written, so hdr.lua's
   wrapper only fills them for rules written by hand.
 
@@ -171,8 +170,8 @@ note left alone leaves it extended.
   asks; `pointer` wins when both come.
 - A device's second line is the UI's (`Format.linkName(link)`, plus "Pointer over Bluetooth"
   for that `route`); core sends `link` and `route`, never words for them.
-- Every row is shown, with or without a route (user, 2026-11-21: a linked device nearby belongs
-  in the picture; it leaves when mars-link drops it). `devices` never join `things`: a device is
+- Every row is shown, with or without a route (a linked device nearby belongs in the picture;
+  it leaves when mars-link drops it). `devices` never join `things`: a device is
   no screen to Hyprland.
 - Size: its millimetres at the logical px per mm of the screen at the root of its chain (that
   screen's logical diagonal over its EDID diagonal), so a tablet is drawn as big as it is beside

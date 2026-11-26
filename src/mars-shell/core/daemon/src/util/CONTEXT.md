@@ -1,9 +1,9 @@
 # Shared helpers for modules
 
-## Python's rules (py.rs)
+## Text and number rules (py.rs)
 
-Ported logic depends on CPython's text and number rules, so they are copied exactly for the
-inputs that reach them: `str.isspace()` includes U+001C..U+001F; `splitlines()` breaks on \n,
+Some logic and goldens depend on CPython's text and number rules, so py.rs copies them exactly
+for the inputs that reach them: `str.isspace()` includes U+001C..U+001F; `splitlines()` breaks on \n,
 \r, \r\n, \v, \f, \x1c, \x1d, \x1e, \x85, U+2028 and U+2029 with no empty last piece;
 `int()`/`float()` take surrounding whitespace, one sign, and single underscores between digits
 (Python also takes other scripts' digits and has no upper bound; neither reaches the sysfs
@@ -11,8 +11,7 @@ values and files read here, and an int past i64 is None); `float()` takes `inf`,
 `nan` in any case; `round()` halves to even; `//` and `%` floor, the remainder taking the
 divisor's sign; `sum()` of floats is Neumaier-compensated since Python 3.12, so it can differ
 from a plain loop in the last bits; Rust's `{:.N}` rounds the exact binary value with halves to
-even, as CPython does. `now_s` and `mono` stand for `time.time()` and `time.monotonic()` (which
-stops in suspend) in ported logic.
+even, as CPython does. `now_s` is wall-clock time and `mono` is monotonic time (which stops in suspend).
 
 ## which (which.rs)
 
@@ -23,7 +22,7 @@ real uid and isn't a directory.
 
 ## Desktop entries (desktop.rs)
 
-As `Gio.DesktopAppInfo.new(id)` finds them (`shared/apps.find` in the Python): the first data
+As `Gio.DesktopAppInfo.new(id)` finds them: the first data
 dir (`XDG_DATA_HOME`, then `XDG_DATA_DIRS`) with `applications/ID`, or the id's dashes as
 folders (`a-b-c.desktop`, `a/b-c.desktop`, `a/b/c.desktop`, `a-b/c.desktop`; the first four
 dashes). The first file found decides, as GLib's index does. GLib refuses an entry that isn't
@@ -141,7 +140,7 @@ its own rule because its streams are built from one generic rule builder.
 ## D-Bus object managers (objmgr.rs)
 
 A read-only mirror of a service's object manager (iwd and BlueZ on the system bus), as Gio's
-`DBusObjectManagerClient` keeps one for the Python: every object's interfaces and properties,
+`DBusObjectManagerClient` keeps one: every object's interfaces and properties,
 kept current from InterfacesAdded, InterfacesRemoved and PropertiesChanged, and started over
 when the service's name changes owner. A burst of signals within 5 ms is one update.
 
@@ -201,7 +200,7 @@ only, answering `DownloadError` (`TooLarge`, `Offline`, `Failed`). `quote` is th
 ## Colours (colour.rs)
 
 `Rgba::from_hex` reads `#rgb`, `#rrggbb` and `#rrggbbaa`; `hex([u8; 3])` writes `#rrggbb`;
-`hls_of` / `rgb_of` are Python's colorsys. Theme, clipboard swatch, launcher colour rows, lens
+`hls_of` / `rgb_of` convert between RGB and HLS like Python's colorsys. Theme, clipboard swatch, launcher colour rows, lens
 and the cover accent all use these.
 
 ## Paths (xdg.rs)
@@ -213,7 +212,7 @@ for what another program of the user's owns (cliphist's history, the inbox's sav
 
 ## File URIs (file_uri.rs)
 
-`percent_decode` keeps a malformed escape as written, as Python's `unquote` does. `uri_path`
+`percent_decode` keeps a malformed escape as written. `uri_path`
 accepts a `file://` URI whose host is empty or `localhost`, drops `?` and `#`, and decodes;
 any other host is no local path. `uri_of_path` is the way back (thumbnail names, the portal's
 answers), quoting as `http::quote` does for a path.
@@ -242,7 +241,7 @@ then reach its own picker, not the live shell's, and nothing depends on portals.
 
 ## Sysfs (sysfs.rs)
 
-`text` and `int` read a kernel file the way Python's `strip` and `int` would.
+`text` and `int` read a kernel file: the text stripped, the integer parsed like Python's `int`.
 
 ## Time asleep (clock.rs)
 
@@ -314,16 +313,20 @@ pid-reuse race).
 - The child's stdout is the wire: nothing in a helper op may print.
 - Tests run the test binary itself as the child (`util::helper_child::tests::child`), which
   prints libtest's banner first; the core ignores lines that aren't JSON. `dead_mount.rs`
-  mounts a FUSE file system (through the setuid fusermount3) that never answers: any stat
-  on it hangs the calling thread until the mount goes. Code under test must never touch it
-  on a thread it waits on; a test may touch it on purpose only from a thread it leaves
-  behind (empty_tests' 2 s probe). Its tests take turns (one dead mount at a time), so
-  `threads_stuck_in_the_kernel` (tasks of this process in `D` state with a FUSE wait in
-  `wchan`, since a parallel test's disk I/O is briefly `D` too) is the check that nothing in
-  the core waits on it; counting threads isn't, since other tests run beside it. The
-  `/dev/fuse` fd arrives `CLOEXEC` (a child another test spawns must not keep the mount
-  alive). Leaving (Drop, or `stuck_after_leaving`, which returns the stuck count while the
-  one-at-a-time lock is still held) finds the connection's minor in mountinfo, writes
-  `/sys/fs/fuse/connections/<minor>/abort` only when that mount is `fuse.marsdead`, unmounts
-  lazily, then waits up to 2 s for stuck threads to wake. `files/trash_places_tests`,
+  mounts a FUSE file system (through the setuid fusermount3) whose server, `fuse_holder.rs`,
+  answers `INIT` and then holds every request from this process and its children unanswered:
+  any stat on it hangs the calling thread until the mount goes. Requests from any other
+  process (another test run, a running core scanning every mount) fail at once with `EIO`, so
+  they neither hang nor count. Code under test must never touch it on a thread it waits on; a
+  test may touch it on purpose only from a thread it leaves behind (empty_tests' 2 s probe).
+  Its tests take turns (one dead mount at a time). `stuck_threads` is the check that nothing
+  waits on it: the held requests whose sender (the header's thread id) is a thread of this
+  process. It sees nothing else, needs no root, and doesn't rest on `wchan` names or `D` states
+  (kernel-dependent, and they see waits on other mounts). An interrupt (a killed helper) fails
+  the held request with `EINTR`, so a held helper still dies to `SIGKILL`. The `/dev/fuse` fd
+  arrives `CLOEXEC`. Leaving (Drop, or `stuck_after_leaving`) looks the mount up in mountinfo
+  again and, only when it is still the `fuse.marsdead` mount on the device it was made with,
+  writes `/sys/fs/fuse/connections/<minor>/abort`; it stops the server, waits up to 2 s for the
+  connection's `waiting` count to reach 0 (returned while the one-at-a-time lock is held), and
+  unmounts lazily, again only when still its own. `files/trash_places_tests`,
   `fileops/empty_tests` and `fileops/admission_tests` use a real dead mount.
