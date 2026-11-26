@@ -134,10 +134,9 @@ MSGS = {
     "mum@demo": [m(1, "Mum", False, 86400 * 9, "Voice message", kind="voice"),
                  m(2, "Mum", False, 500, "Location", kind="location", latitude=18.9220, longitude=72.8347, title="Gateway of India")],
 }
-# Status (status@broadcast): a line on a colour, a photo, one of yours; its picture made here
 STATUS = "status@broadcast"
-MUTED = set()  # whose Status is muted (MuteStatus)
-SEND_MS = 600  # how long a sent text takes to come back as a Message (the real daemon: once WhatsApp has it)
+MUTED = set()
+SEND_MS = 600
 
 def png(w, h, rows):
     """An 8-bit RGB PNG from its rows of bytes (no Pillow needed)."""
@@ -150,7 +149,7 @@ def png(w, h, rows):
 def sample_photo():
     path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "mars-inbox-demo-status.png")
     if not os.path.exists(path):
-        w, h, cx, cy, r = 900, 1200, 450, 400, 150  # a sky fading down, a sun in it
+        w, h, cx, cy, r = 900, 1200, 450, 400, 150
         rows = []
         for y in range(h):
             row = bytearray(bytes((40 + y // 12, 90 + y // 20, 160 - y // 15)) * w)
@@ -300,15 +299,14 @@ def on_call(_c, _s, _p, _i, method, params, inv):
     elif method == "InviteLink": out = V("(s)", ("https://chat.example/invite/demo",))
     elif method == "StopRecording": out = V("(s)", (f"r{int(time.time() * 1000)}" if a[0] else "",))
     elif method == "Pins": out = V("(a(ss))", ([],))
-    elif method in ("SendText", "Send") and a[1] == "!fail":  # (a send that doesn't go, for tests)
+    elif method in ("SendText", "Send") and a[1] == "!fail":
         return inv.return_dbus_error("org.mars.Inbox.Error", "not sent: made to fail")
     elif method in ("SendText", "Send"):
         mid = f"s{int(time.time() * 1000)}"
         q = next((x["text"] for x in MSGS[a[0]] if x["id"] == a[2]), "")
-        # (after a while, as the real one: it's on the bus once WhatsApp has taken it)
         GLib.timeout_add(SEND_MS, lambda c=a[0], d=dict(id=mid, sender="", name="", me=True, ts=clock(), kind="text",
                                                          text=a[1], status=1, quoted=q): add(c, d) and False)
-        def tick(status, cid=a[0]):  # (kept, so the chat opened again shows it too)
+        def tick(status, cid=a[0]):
             sent = next((x for x in MSGS[cid] if x["id"] == mid), None)
             if sent is not None:
                 sent["status"] = status
@@ -330,7 +328,7 @@ def on_call(_c, _s, _p, _i, method, params, inv):
         emit("Message", "(sa{sv})", a[0], msg_v(mm))
     elif method == "MarkRead":
         c = chat(a[0]); c["unread"] = 0; c["marked"] = False; emit("ChatChanged", "(a{sv})", chat_v(c)); changed("Unread")
-    elif method in ("Media", "MediaAsked"):  # (a photo of theirs: the made-up picture; the rest has none)
+    elif method in ("Media", "MediaAsked"):
         mm = next((x for x in MSGS.get(a[0], []) if x["id"] == a[1]), {})
         out = V("(s)", (mm.get("media") or (sample_photo() if mm.get("kind") == "image" else ""),))
     elif method == "ViewStatus":

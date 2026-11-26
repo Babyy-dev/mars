@@ -44,7 +44,7 @@ impl Bus {
     #[must_use]
     pub fn stand_in(&self, stand_in: StandIn) -> Child {
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../mars-legacy/dev")
+            .join("tests/standins")
             .join(stand_in.script);
         let mut cmd = Command::new("python3");
         cmd.arg("-I")

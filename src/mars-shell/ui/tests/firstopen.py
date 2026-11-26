@@ -8,7 +8,7 @@ import sys
 import time
 
 USAGE = """usage: firstopen.py --front SOCK --log UI_LOG --pid PID [--rounds 5] [--release-wait S]
-                    [--mode cold|warm|both] [--hold S] [--python] PANEL...   -> JSON on stdout"""
+                    [--mode cold|warm|both] [--hold S] PANEL...   -> JSON on stdout"""
 
 ARGS = sys.argv[1:]
 
@@ -29,9 +29,6 @@ ROUNDS = int(opt("--rounds", "5"))
 RELEASE_WAIT = float(opt("--release-wait", "3.5"))
 MODE = opt("--mode", "both")
 HOLD = float(opt("--hold", "0.8"))
-PYTHON = "--python" in ARGS
-if PYTHON:
-    ARGS.remove("--python")
 PANELS = ARGS
 if not FRONT or not PANELS:
     sys.exit(USAGE)
@@ -120,18 +117,17 @@ def one(sock, panel, ns):
         send("open", panel)
     mapped = wait_layer(sock, "openlayer", ns, 5)
     r = {"mapped_ms": round((mapped - t0) * 1000, 2) if mapped else None}
-    if not PYTHON:
-        time.sleep(0.25)
-        with open(LOG, "rb") as f:
-            f.seek(pos)
-            data = f.read().decode(errors="replace")
-        ts = [float(x) for x in re.findall(rf"timing {re.escape(ns[5:])} present1 ([0-9.]+)", data)]
-        r["presented_ms"] = round((min(ts) - t0) * 1000, 2) if ts else None
-        for what in ("open", "swap1"):
-            m = re.search(rf"timing {re.escape(ns[5:])} {what} ([0-9.]+)", data)
-            r[f"{what}_ms"] = round((float(m.group(1)) - t0) * 1000, 2) if m else None
-        made = first_log_match_after(pos, rf"timing {re.escape(panel)} made [0-9.]+ ([0-9.]+)ms", timeout=0.05)
-        r["made_ms"] = float(made.group(1)) if made else None
+    time.sleep(0.25)
+    with open(LOG, "rb") as f:
+        f.seek(pos)
+        data = f.read().decode(errors="replace")
+    ts = [float(x) for x in re.findall(rf"timing {re.escape(ns[5:])} present1 ([0-9.]+)", data)]
+    r["presented_ms"] = round((min(ts) - t0) * 1000, 2) if ts else None
+    for what in ("open", "swap1"):
+        m = re.search(rf"timing {re.escape(ns[5:])} {what} ([0-9.]+)", data)
+        r[f"{what}_ms"] = round((float(m.group(1)) - t0) * 1000, 2) if m else None
+    made = first_log_match_after(pos, rf"timing {re.escape(panel)} made [0-9.]+ ([0-9.]+)ms", timeout=0.05)
+    r["made_ms"] = float(made.group(1)) if made else None
     time.sleep(HOLD)
     r["mem_open"] = mem(PID) if PID else None
     drain(sock)
@@ -150,10 +146,10 @@ def stats(rows, key):
 
 def main():
     sock = hypr_events()
-    out = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "rounds": ROUNDS, "python": PYTHON, "panels": {}}
+    out = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "rounds": ROUNDS, "panels": {}}
     out["mem_start"] = mem(PID) if PID else None
     for panel in PANELS:
-        ns = "mars-" + ("emoji-catcher" if PYTHON and panel == "emoji" else panel)
+        ns = "mars-" + panel
         res = {}
         if MODE in ("cold", "both"):
             cold = []

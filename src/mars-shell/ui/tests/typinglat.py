@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 import json, re, statistics, sys
 
-USAGE = """usage: typinglat.py UI_LOG [PANEL]     PANEL: whose window carries the marks (launcher)
-       typinglat.py --gtk RECS.json    the Python bench's records (t, pres in us)"""
+USAGE = """usage: typinglat.py UI_LOG [PANEL]     PANEL: whose window carries the marks (launcher)"""
 
 def summary(ms):
     ms = sorted(ms)
@@ -14,12 +13,6 @@ def summary(ms):
 
 if len(sys.argv) < 2:
     sys.exit(USAGE)
-
-if sys.argv[1] == "--gtk":
-    recs = json.load(open(sys.argv[2]))
-    ms = [(r["pres"] - r["t"]) / 1000 for r in recs if r.get("pres")]
-    print(json.dumps({"keys": len(recs), "shown": summary(ms), "missing": len(recs) - len(ms)}, indent=1))
-    sys.exit()
 
 log = open(sys.argv[1], errors="replace").read().splitlines()
 panel = sys.argv[2] if len(sys.argv) > 2 else "launcher"

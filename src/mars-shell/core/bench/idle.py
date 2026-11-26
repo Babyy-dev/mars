@@ -51,7 +51,7 @@ def private_player(scratch):
             break
         time.sleep(0.05)
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={scratch}/bus"
-    fake = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve().parents[1] / "sidebyside/fake_mpris.py"),
+    fake = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve().parents[1] / "bench/fake_mpris.py"),
                              "100000"], start_new_session=True)
     time.sleep(0.5)
     return [fake, bus]
