@@ -18,8 +18,10 @@ use super::clash_list::{self, TOPIC_FAMILY};
 use super::clip;
 use super::commands;
 use super::end_note;
-use super::helped::{self, Bridge};
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request, Settled};
+use super::helped_job::{self, Bridge};
+use super::job::{
+    Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, ProblemCode, Request, Settled,
+};
 use super::job_row::{Asks, Control, Job};
 use super::journal::{self, CutOff};
 use super::lane::{self, Waiting};
@@ -122,8 +124,8 @@ impl Serving {
             if !folders.is_empty() {
                 let (id, journal) = (cut.id, cut.journal.clone());
                 self.pending.spawn(async move {
-                    let sweep = helped::remove_parts(id, folders.clone());
-                    let swept = helped::swept_safely(folders, sweep).await;
+                    let sweep = helped_job::remove_parts(id, folders.clone());
+                    let swept = helped_job::swept_safely(folders, sweep).await;
                     if swept.answered {
                         tokio::fs::remove_file(journal).await.ok();
                     }
@@ -403,7 +405,7 @@ impl Serving {
         let now = Instant::now().into_std();
         for cut in cut_off {
             self.last_id = self.last_id.max(cut.id.0);
-            let Some(kind) = JobKind::parse_journaled(&cut.kind) else {
+            let Ok(kind) = cut.kind.parse::<JobKind>() else {
                 continue;
             };
             let request = Request {
@@ -950,7 +952,7 @@ fn start(
         answers: Some(answers),
         helper: None,
     };
-    let spawned = if helped::wants_helper(&job.request, job.undoing.as_deref()) {
+    let spawned = if helped_job::wants_helper(&job.request, job.undoing.as_deref()) {
         let bridge = Bridge {
             id: job.id,
             progress: Arc::clone(&job.progress),
@@ -958,7 +960,7 @@ fn start(
             stop: control.owner.flag(),
         };
         let journal = Some((journal_folder, job.started));
-        helped::start(&job.request, job.undoing.as_deref(), journal, bridge)
+        helped_job::start(&job.request, job.undoing.as_deref(), journal, bridge)
             .map(|started| {
                 control.owner.owns(started.bridge.abort_handle());
                 control.helper = Some(started.helped);
@@ -975,7 +977,7 @@ fn start(
     if let Err(error) = spawned {
         job.problems.push(Problem {
             path: job.request.sources.first().cloned().unwrap_or_default(),
-            code: "failed",
+            code: ProblemCode::Failed,
             msg: format!("Couldn't start: {error}"),
         });
         ended(job, End::Done);
@@ -997,8 +999,8 @@ fn ended(job: &mut Job, end: End) {
         End::Halted(Halt::Canceled) => Phase::Canceled,
         End::Halted(halt) => {
             let (code, msg) = match halt {
-                Halt::NoSpace => ("no_space", "The drive is full"),
-                _ => ("read_only", "The drive became read-only"),
+                Halt::NoSpace => (ProblemCode::NoSpace, "The drive is full"),
+                _ => (ProblemCode::ReadOnly, "The drive became read-only"),
             };
             job.problems.push(Problem {
                 path: job.request.into.clone().unwrap_or_default(),

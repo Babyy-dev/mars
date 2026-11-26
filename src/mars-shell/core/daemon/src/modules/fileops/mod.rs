@@ -11,8 +11,9 @@ mod end_note;
 mod extracting;
 mod fat;
 mod file_data;
-pub(crate) mod helped;
+mod helped_job;
 mod job;
+pub(crate) mod job_child;
 mod job_row;
 mod journal;
 mod lane;
@@ -50,7 +51,7 @@ mod end_note_tests;
 #[cfg(test)]
 mod extract_tests;
 #[cfg(test)]
-mod helped_tests;
+mod helped_job_tests;
 #[cfg(test)]
 mod leftover_tests;
 #[cfg(test)]
@@ -67,6 +68,8 @@ mod trash_batch_tests;
 mod trash_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod wire_names_tests;
 
 use mars_core_proto::Kind;
 

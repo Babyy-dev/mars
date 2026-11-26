@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::end_note;
-use super::helped::{self, Helped};
+use super::helped_job::Helped;
 use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, Problem, Request, Settled};
+use super::job_child::Steer;
 use super::lane::Lane;
 use super::progress::{Progress, Rate, Snapshot};
 use super::summary::Active;
@@ -47,7 +48,7 @@ impl Control {
             self.pause.resume();
         }
         if let Some(helper) = &self.helper {
-            helper.tell(json!({ "pause": paused }));
+            helper.steer(&Steer::Pause(paused));
         }
     }
 
@@ -55,7 +56,7 @@ impl Control {
     pub(super) fn answer(&self, answer: Answer) -> bool {
         match (&self.helper, &self.answers) {
             (Some(helper), _) => {
-                helper.tell(json!({"answer": helped::answer_wire(&answer)}));
+                helper.steer(&Steer::Answer(answer));
                 true
             }
             (None, Some(answers)) => answers.send(answer).is_ok(),
@@ -327,8 +328,8 @@ impl Job {
             .then(|| json!({"kind": "clashes", "count": self.clashes, "msg": self.clash_msg}));
         json!({
             "id": self.id.to_string(),
-            "kind": self.request.kind.as_str(),
-            "phase": phase.as_str(),
+            "kind": self.request.kind,
+            "phase": phase,
             "window": self.request.window,
             "from": self.request.sources.first().and_then(|source| source.parent()).map(wire_path),
             "into": self.into().map(|into| wire_path(&into).into_owned()),
@@ -346,7 +347,7 @@ impl Job {
             "ask": ask,
             "actions": self.actions(phase),
             "outcome": end_note::outcome(self),
-            "problems": self.problems.iter().take(SHOWN_PROBLEMS).map(Problem::to_json).collect::<Vec<_>>(),
+            "problems": &self.problems[..self.problems.len().min(SHOWN_PROBLEMS)],
             "problems_more": self.problems.len().saturating_sub(SHOWN_PROBLEMS),
             "trashless": forever.map_or(0, |(_, count)| count),
             "left_in_both": self.left_in_both.iter().map(|path| wire_path(path)).collect::<Vec<_>>(),

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::super::files::trash::MountTable;
-use super::job::{JobId, JobKind, Problem, Request, Settled};
+use super::job::{JobId, JobKind, Problem, ProblemCode, Request, Settled};
 use super::mounts::{self, MountKind};
 use super::placing::{self, Placer};
 use super::removing;
@@ -73,7 +73,7 @@ impl Journal {
     ) -> io::Result<Journal> {
         fs::create_dir_all(folder)?;
         let record = Record {
-            kind: request.kind.as_str().to_string(),
+            kind: request.kind.to_string(),
             sources: request
                 .sources
                 .iter()
@@ -163,7 +163,7 @@ impl Journal {
 }
 
 fn path_of(folder: &Path, id: JobId, kind: JobKind) -> PathBuf {
-    folder.join(format!("{id}.{}.{EXTENSION}", kind.as_str()))
+    folder.join(format!("{id}.{kind}.{EXTENSION}"))
 }
 
 fn appended_to(path: &Path) -> io::Result<(fs::File, u64)> {
@@ -191,7 +191,7 @@ pub(super) fn earlier_run_swept(folder: &Path, id: JobId, kind: JobKind) -> Vec<
     if !path.exists() {
         return Vec::new();
     }
-    let record = recorded(&path, kind.as_str());
+    let record = recorded(&path, &kind.to_string());
     let mut folders: Vec<PathBuf> = record.temp_folders.into_iter().map(PathBuf::from).collect();
     folders.extend(record.into.map(PathBuf::from));
     let mut problems = parts_removed(&folders, id.0);
@@ -314,7 +314,7 @@ fn cleaned_up(id: JobId, record: Record, table: &MountTable, journal: PathBuf) -
     if record.unreadable {
         problems.push(Problem {
             path: journal.clone(),
-            code: "cut_off",
+            code: ProblemCode::CutOff,
             msg: "Its own record was cut off too, so what else it had done is unknown".into(),
         });
     }
@@ -324,7 +324,7 @@ fn cleaned_up(id: JobId, record: Record, table: &MountTable, journal: PathBuf) -
             .filter(|source| !finished.contains(*source))
             .map(|source| Problem {
                 path: source.clone(),
-                code: "cut_off",
+                code: ProblemCode::CutOff,
                 msg: "It was cut off when the shell stopped".into(),
             }),
     );
@@ -392,7 +392,7 @@ fn set_aside_again(
     let (code, msg) = match placer.renamed(folder, aside, folder, target) {
         Ok(()) if !placing::may_be_cut(aside) => return None,
         Ok(()) => (
-            "cut_off",
+            ProblemCode::CutOff,
             format!(
                 "{stopped}; its name may have been shortened; it is back as {}",
                 target.to_string_lossy()
@@ -400,14 +400,14 @@ fn set_aside_again(
         ),
         Err(_) => match placer.kept_both(folder, aside, folder, target) {
             Ok(kept) => (
-                "kept_both",
+                ProblemCode::KeptBoth,
                 format!(
                     "{stopped}; kept both, the other as {}",
                     kept.to_string_lossy()
                 ),
             ),
             Err(error) => (
-                "failed",
+                ProblemCode::Failed,
                 format!(
                     "{stopped}; the other file is left at {} ({error})",
                     folder.path_of(aside).display()
@@ -434,7 +434,7 @@ fn replace_cut_off(table: &MountTable, target: PathBuf) -> Option<Problem> {
     };
     Some(Problem {
         path: target,
-        code: "cut_off",
+        code: ProblemCode::CutOff,
         msg: msg.into(),
     })
 }
@@ -442,7 +442,7 @@ fn replace_cut_off(table: &MountTable, target: PathBuf) -> Option<Problem> {
 fn unremoved(folder: &Path) -> Problem {
     Problem {
         path: folder.to_path_buf(),
-        code: "failed",
+        code: ProblemCode::Failed,
         msg: "Unfinished pieces here couldn't be removed".into(),
     }
 }
@@ -496,7 +496,7 @@ mod tests {
             .iter()
             .map(|problem| (problem.code, problem.path.clone()))
             .collect();
-        assert_eq!(codes, vec![("cut_off", from.join("b"))]);
+        assert_eq!(codes, vec![(ProblemCode::CutOff, from.join("b"))]);
         assert!(!into.join(".b.mars-part-7").exists());
         assert!(!merged.join(".x.jpg.mars-part-7").exists());
         assert!(merged.join(".y.jpg.mars-part-8").exists());
@@ -559,7 +559,7 @@ mod tests {
             .iter()
             .map(|problem| (problem.code, &problem.path))
             .collect();
-        assert_eq!(problems, [("cut_off", &journal)]);
+        assert_eq!(problems, [(ProblemCode::CutOff, &journal)]);
         only_job_8s_piece_is_left(&merged);
         assert!(!journal.exists());
     }
@@ -586,7 +586,7 @@ mod tests {
             .iter()
             .map(|problem| (problem.code, problem.path.as_os_str().as_bytes()))
             .collect();
-        assert_eq!(problems, [("cut_off", source.as_slice())]);
+        assert_eq!(problems, [(ProblemCode::CutOff, source.as_slice())]);
         only_job_8s_piece_is_left(&into);
     }
 
@@ -705,7 +705,7 @@ mod tests {
             .iter()
             .map(|problem| (problem.code, problem.path.clone()))
             .collect();
-        assert_eq!(problems, [("cut_off", from.join(came_back))]);
+        assert_eq!(problems, [(ProblemCode::CutOff, from.join(came_back))]);
     }
 
     #[test]
@@ -744,7 +744,7 @@ mod tests {
         let cut = cut_off_jobs(&journals);
 
         let codes: Vec<_> = at_retry.iter().map(|problem| problem.code).collect();
-        assert_eq!(codes, ["cut_off"]);
+        assert_eq!(codes, [ProblemCode::CutOff]);
         assert!(cut[0].problems.is_empty(), "{:?}", cut[0].problems);
     }
 }

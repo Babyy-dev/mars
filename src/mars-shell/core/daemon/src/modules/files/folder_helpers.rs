@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::super::fileops::mounts;
 use super::archive;
 use super::folders::PlaceFacts;
 use super::listing::{Facts, MOST_ROWS};
@@ -103,11 +102,6 @@ impl FolderHelpers {
             .collect();
         (entries, PlaceFacts::from_wire(&done["facts"]))
     }
-}
-
-#[must_use]
-pub(super) fn helped_top(path: &Path) -> Option<PathBuf> {
-    mounts::stallable_top(path)
 }
 
 fn inside_from_wire(wire: &Value) -> Option<archive::Inside> {
@@ -212,6 +206,7 @@ mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::time::Instant;
 
+    use super::super::super::fileops::mounts;
     use super::*;
     use crate::util::dead_mount::DeadMount;
 
@@ -222,7 +217,7 @@ mod tests {
             eprintln!("no FUSE here, skipped");
             return;
         };
-        let top = helped_top(&mount.path).unwrap();
+        let top = mounts::stallable_top(&mount.path).unwrap();
         let helpers = FolderHelpers::default();
         let started = Instant::now();
         let read = helpers.read_folder(&top, &mount.path.join("inside")).await;

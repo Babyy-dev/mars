@@ -51,8 +51,9 @@ impl Recursive {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Request {
+    #[serde(with = "crate::util::wire_path::many")]
     pub paths: Vec<PathBuf>,
     pub change: Option<Change>,
     pub group: Option<u32>,

@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::end_note;
-use super::job::{JobId, JobKind, LandedAs, Phase, Problem, Settled};
+use super::job::{JobId, JobKind, LandedAs, Phase, Problem, ProblemCode, Settled};
 use super::job_row::Job;
 use super::tests::request;
 use crate::util::fingerprint::Fingerprint;
 
-fn job(kind: JobKind, phase: Phase, sources: &[&Path], codes: &[&'static str]) -> Job {
+fn job(kind: JobKind, phase: Phase, sources: &[&Path], codes: &[ProblemCode]) -> Job {
     let mut job = Job::new(
         JobId(4),
         request(kind, sources, Some(Path::new("/home/me"))),
@@ -20,7 +20,7 @@ fn job(kind: JobKind, phase: Phase, sources: &[&Path], codes: &[&'static str]) -
         .iter()
         .map(|code| Problem {
             path: PathBuf::from("/home/me/a.txt"),
-            code,
+            code: *code,
             msg: String::new(),
         })
         .collect();
@@ -52,18 +52,32 @@ fn a_row_whose_problems_only_inform_offers_no_try_again() {
         JobKind::Copy,
         Phase::Done,
         &[a],
-        &["kept_both", "metadata", "replaced_for_good"],
+        &[
+            ProblemCode::KeptBoth,
+            ProblemCode::Metadata,
+            ProblemCode::ReplacedForGood,
+        ],
     );
     assert_eq!(actions_of(&informed), json!(["dismiss"]));
     assert!(!informed.can_retry());
-    let failed = job(JobKind::Copy, Phase::Done, &[a], &["metadata", "denied"]);
+    let failed = job(
+        JobKind::Copy,
+        Phase::Done,
+        &[a],
+        &[ProblemCode::Metadata, ProblemCode::Denied],
+    );
     assert_eq!(actions_of(&failed), json!(["retry", "dismiss"]));
 }
 
 #[test]
 fn a_cut_off_row_offers_no_discard_while_its_pieces_are_still_removed() {
     let a = Path::new("/home/me/a.txt");
-    let mut cut = job(JobKind::Copy, Phase::Interrupted, &[a], &["cut_off"]);
+    let mut cut = job(
+        JobKind::Copy,
+        Phase::Interrupted,
+        &[a],
+        &[ProblemCode::CutOff],
+    );
     cut.unswept = vec![PathBuf::from("/run/user/1000/gvfs/share")];
     assert_eq!(actions_of(&cut), json!([]));
     assert!(!cut.can_continue());
@@ -83,7 +97,12 @@ fn a_rerun_takes_only_unfinished_sources_and_finishes_partly_landed_roots_in_pla
         Path::new("/home/me/b"),
         Path::new("/home/me/c"),
     );
-    let mut ended = job(JobKind::Duplicate, Phase::Done, &[a, b, c], &["denied"]);
+    let mut ended = job(
+        JobKind::Duplicate,
+        Phase::Done,
+        &[a, b, c],
+        &[ProblemCode::Denied],
+    );
     settle(&mut ended, a, false, Some(Path::new("/home/me/a 2")));
     settle(&mut ended, b, true, Some(Path::new("/home/me/b 2")));
 
@@ -96,7 +115,12 @@ fn a_rerun_takes_only_unfinished_sources_and_finishes_partly_landed_roots_in_pla
         Some(PathBuf::from("/home/me/b 2"))
     );
     assert!(rerun.landed_as(a).is_none());
-    let mut again = job(JobKind::Duplicate, Phase::Done, &[b, c], &["denied"]);
+    let mut again = job(
+        JobKind::Duplicate,
+        Phase::Done,
+        &[b, c],
+        &[ProblemCode::Denied],
+    );
     again.request.partly_landed = rerun.partly_landed;
     settle(&mut again, c, false, Some(Path::new("/home/me/c 2")));
     assert_eq!(again.rerun().sources, [b]);
@@ -110,7 +134,12 @@ fn nothing_is_offered_once_every_source_finished_or_its_archive_was_rewritten() 
     settle(&mut finished, a, false, None);
     assert_eq!(actions_of(&finished), json!(["discard"]));
     let archive = Path::new("/home/me/pack.zip");
-    let mut rewritten = job(JobKind::ArchiveEdit, Phase::Done, &[a], &["denied"]);
+    let mut rewritten = job(
+        JobKind::ArchiveEdit,
+        Phase::Done,
+        &[a],
+        &[ProblemCode::Denied],
+    );
     settle(&mut rewritten, archive, false, Some(archive));
     assert_eq!(actions_of(&rewritten), json!(["dismiss"]));
     assert!(

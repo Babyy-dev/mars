@@ -9,7 +9,7 @@ use rustix::io::Errno;
 use super::super::trash::lookup::KnownTrash;
 use super::clash_list::{Answers, Clash};
 use super::copied::{Copied, Leftover, Source};
-use super::job::{ClashAnswer, Halt, ItemError, Phase};
+use super::job::{ClashAnswer, Halt, ItemError, Phase, ProblemCode};
 use super::mounts::MountKind;
 use super::placing::{Swapped, Way};
 use super::plan;
@@ -80,7 +80,7 @@ fn refused(work: &Work, item: &TrashedItem, refusal: Refusal) {
 
 fn linked() -> Refusal {
     Refusal {
-        code: "linked",
+        code: ProblemCode::Linked,
         msg: "The way back to its folder leaves the drive, so it stays in the Trash".into(),
     }
 }
@@ -144,7 +144,7 @@ fn restorable<'job>(
     }
     trash.folders.holds(item)?;
     let unknown = || Refusal {
-        code: "no_original",
+        code: ProblemCode::NoOriginal,
         msg: "Where it came from isn't known; restore it to a folder of your choice".into(),
     };
     let original = trash.known.original_of(&item.name).ok_or_else(unknown)?;
@@ -253,7 +253,7 @@ fn onto_existing(copier: &mut Copier<'_>, back: Way<'_>) -> Result<(), ItemError
             if answer.is_none() {
                 copier.work.problem(
                     &into.path_of(target),
-                    "kept_both",
+                    ProblemCode::KeptBoth,
                     format!(
                         "Another file took this name meanwhile; kept both as {}",
                         kept.to_string_lossy()

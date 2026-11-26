@@ -8,7 +8,7 @@ use rustix::fs::{AtFlags, Mode, OFlags, Stat};
 use rustix::io::Errno;
 
 use super::super::files::trash::{self, Untrashable};
-use super::job::{Halt, ItemError};
+use super::job::{Halt, ItemError, ProblemCode};
 use super::undo::{Removal, Undoable};
 use super::walking::Folder;
 use super::work::Work;
@@ -250,7 +250,11 @@ fn settled(work: &Work, path: &Path, step: Step) -> Result<(), Halt> {
 }
 
 pub(super) fn refused_trash(work: &Work, path: &Path, why: &Untrashable, removal: Option<Removal>) {
-    work.problem(path, why.code(), format!("It can't go to the Trash: {why}"));
+    let code = match why {
+        Untrashable::NoTrashHere(_) => ProblemCode::NoTrashHere,
+        Untrashable::Refused(_) | Untrashable::Failed(_) => ProblemCode::NoTrash,
+    };
+    work.problem(path, code, format!("It can't go to the Trash: {why}"));
     if let (Untrashable::NoTrashHere(_), Some(removal)) = (why, removal) {
         work.undoable(Undoable::Forever {
             path: path.to_path_buf(),
@@ -261,7 +265,10 @@ pub(super) fn refused_trash(work: &Work, path: &Path, why: &Untrashable, removal
 
 fn gone_is_fine_on_retry(work: &Work, outcome: Result<(), ItemError>) -> Result<(), ItemError> {
     match outcome {
-        Err(ItemError::Problem { code: "gone", .. }) if work.request.retrying => Ok(()),
+        Err(ItemError::Problem {
+            code: ProblemCode::Gone,
+            ..
+        }) if work.request.retrying => Ok(()),
         other => other,
     }
 }

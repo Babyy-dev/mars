@@ -19,7 +19,7 @@ use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::trash::{self, MountTable, Untrashable};
 use super::archive_edits::Edit;
 use super::clash_list::{Answers, Clash, Reason, Side};
-use super::job::{ClashAnswer, Halt, ItemError, LandedAs, Phase};
+use super::job::{ClashAnswer, Halt, ItemError, LandedAs, Phase, ProblemCode};
 use super::manifest::Contents;
 use super::metadata;
 use super::mounts::MountKind;
@@ -77,7 +77,11 @@ pub(super) fn edit_all(work: &Work) -> Result<(), Halt> {
         return Ok(());
     };
     let Some(runtime) = work.runtime.clone() else {
-        work.problem(&archive, "failed", "No helper can run here".into());
+        work.problem(
+            &archive,
+            ProblemCode::Failed,
+            "No helper can run here".into(),
+        );
         return Ok(());
     };
     let (folder, name) = match Folder::holding(&archive) {
@@ -117,7 +121,10 @@ impl Editing<'_> {
             return Ok(());
         }
         let Some(tool) = self.index.tool else {
-            self.refuse("read_only", "Archives of this kind open read-only");
+            self.refuse(
+                ProblemCode::ReadOnly,
+                "Archives of this kind open read-only",
+            );
             return Ok(());
         };
         let adding = plan::scanned(self.work, None)?.totals().bytes;
@@ -158,7 +165,7 @@ impl Editing<'_> {
         Ok(())
     }
 
-    fn refuse(&self, code: &'static str, msg: &str) {
+    fn refuse(&self, code: ProblemCode, msg: &str) {
         self.work.problem(&self.archive, code, msg.to_string());
     }
 
@@ -171,7 +178,7 @@ impl Editing<'_> {
             return true;
         }
         self.refuse(
-            "no_space",
+            ProblemCode::NoSpace,
             &format!("Rewriting it needs {needed} bytes free; the disk has {free}"),
         );
         false
@@ -267,7 +274,7 @@ impl Editing<'_> {
     fn not_a_folder(&self, item: &Path, inner: &str) {
         self.work.problem(
             item,
-            "gone",
+            ProblemCode::Gone,
             format!("{inner} isn't a folder in the archive"),
         );
     }
@@ -490,7 +497,7 @@ impl Editing<'_> {
                     } else if self.index.node(to).is_some() {
                         self.work.problem(
                             &self.archive.join(to),
-                            "exists",
+                            ProblemCode::Exists,
                             format!("{} is already there", name_of(to)),
                         );
                     } else {
@@ -505,7 +512,7 @@ impl Editing<'_> {
     fn gone(&self, inner: &str) {
         self.work.problem(
             &self.archive.join(inner),
-            "gone",
+            ProblemCode::Gone,
             "It isn't in the archive any more".into(),
         );
     }
@@ -513,7 +520,7 @@ impl Editing<'_> {
     fn unmatched(&self, inner: &str) {
         self.work.problem(
             &self.archive.join(inner),
-            "failed",
+            ProblemCode::Failed,
             "Its name is stored in a way the archive tools can't match, so it was left as it was"
                 .into(),
         );
@@ -522,7 +529,7 @@ impl Editing<'_> {
     fn kept_beside(&self, inner: &str, added_as: &str) {
         self.work.problem(
             &self.archive.join(inner),
-            "failed",
+            ProblemCode::Failed,
             format!(
                 "Its name is stored in a way the archive tools can't match, so it was kept and the new one was added as {added_as}"
             ),
@@ -536,7 +543,7 @@ impl Editing<'_> {
         match called {
             Ok(call) => Some(call),
             Err(error) => {
-                self.refuse("failed", &error.to_string());
+                self.refuse(ProblemCode::Failed, &error.to_string());
                 None
             }
         }
@@ -601,7 +608,7 @@ impl Editing<'_> {
                     asked = true;
                 }
                 Err(failure) => {
-                    self.refuse("unreadable", &failure.msg);
+                    self.refuse(ProblemCode::Unreadable, &failure.msg);
                     return Ok(false);
                 }
             }
@@ -611,7 +618,7 @@ impl Editing<'_> {
     fn asked(&mut self) -> Result<bool, Halt> {
         self.password = self.work.password(&self.archive)?;
         if self.password.is_none() {
-            self.refuse("encrypted", "It needs its password");
+            self.refuse(ProblemCode::Encrypted, "It needs its password");
         }
         Ok(self.password.is_some())
     }
@@ -656,7 +663,7 @@ impl Editing<'_> {
                 }
                 Err(failure) if failure.code == "encrypted" => self.password = None,
                 Err(failure) => {
-                    self.refuse("unreadable", &failure.msg);
+                    self.refuse(ProblemCode::Unreadable, &failure.msg);
                     return Ok(false);
                 }
             }
@@ -681,10 +688,10 @@ impl Editing<'_> {
             Err(failure) if failure.code == "no_space" => Err(Halt::NoSpace),
             Err(failure) => {
                 let code = match failure.code.as_str() {
-                    "changed" => "changed",
-                    "encrypted" => "encrypted",
-                    "missing" => "missing",
-                    _ => "failed",
+                    "changed" => ProblemCode::Changed,
+                    "encrypted" => ProblemCode::Encrypted,
+                    "missing" => ProblemCode::Missing,
+                    _ => ProblemCode::Failed,
                 };
                 self.refuse(code, &failure.msg);
                 Ok(false)
@@ -728,7 +735,10 @@ impl Editing<'_> {
         if !swap.old_one().is_ok_and(|old| old.unchanged(&self.print)) {
             let changed = "It changed while it was being rewritten";
             if swap.undone(changed) {
-                self.refuse("changed", &format!("{changed}, so it was left as it was"));
+                self.refuse(
+                    ProblemCode::Changed,
+                    &format!("{changed}, so it was left as it was"),
+                );
             }
             return Ok(false);
         }
@@ -804,7 +814,7 @@ impl Editing<'_> {
     fn left_here(&self, source: &Path, why: &impl Display) {
         self.work.problem(
             source,
-            "left_in_both",
+            ProblemCode::LeftInBoth,
             format!("It went into the archive but stays here too: {why}"),
         );
     }

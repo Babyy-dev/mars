@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -15,14 +15,18 @@ use super::super::files::mime::MimeDb;
 use super::super::files::trash::TrashPlace;
 use super::super::files::trash::{self, MountTable, Trashed, Untrashable, Usable};
 use super::clash_list::{self, Answers, Clash};
-use super::job::{Answer, Halt, ItemError, JobId, LandedAs, Phase, Problem, Request, Settled};
+use super::job::{
+    Answer, Halt, ItemError, JobId, LandedAs, Phase, Problem, ProblemCode, Request, Settled,
+};
 use super::journal::{self, Journal};
 use super::progress::Progress;
 use super::undo::{UndoPlan, Undoable};
 use crate::util::jobs::{PauseGate, StopFlag};
 use crate::util::send_if_listening;
+use crate::util::wire_path;
 
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Note {
     Entered(Phase),
     Asking {
@@ -31,17 +35,19 @@ pub(super) enum Note {
         rows: Vec<Value>,
     },
     Problem(Problem),
-    LeftInBoth(PathBuf),
+    LeftInBoth(#[serde(with = "wire_path::one")] PathBuf),
     Undoable(Undoable),
     Settled(Settled),
     Password {
+        #[serde(with = "wire_path::one")]
         archive: PathBuf,
     },
     PasswordTaken,
     Ended(End),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum End {
     Done,
     Halted(Halt),
@@ -272,7 +278,7 @@ impl Work {
         let folder = self.journaling.as_ref().map(|(folder, _)| folder.as_path());
         self.send(Note::Problem(Problem {
             path: folder.unwrap_or(Path::new("/")).to_path_buf(),
-            code: "failed",
+            code: ProblemCode::Failed,
             msg: format!("Its progress can't be kept for a restart: {error}"),
         }));
     }
@@ -335,7 +341,7 @@ impl Work {
         self.send(Note::PasswordTaken);
     }
 
-    pub(super) fn problem(&self, path: &Path, code: &'static str, msg: String) {
+    pub(super) fn problem(&self, path: &Path, code: ProblemCode, msg: String) {
         let problem = Problem {
             path: path.to_path_buf(),
             code,

@@ -3,10 +3,10 @@ mod bookmarks;
 pub(crate) mod commands;
 mod details;
 mod filter;
+pub(crate) mod folder_helpers;
 mod folders;
 #[cfg(test)]
 mod folders_tests;
-pub(crate) mod helped;
 mod index;
 pub(crate) mod listing;
 mod memory;

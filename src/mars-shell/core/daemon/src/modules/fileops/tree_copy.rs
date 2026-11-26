@@ -11,7 +11,7 @@ use super::copied::Copied;
 use super::durable::Durable;
 use super::fat::{self, Fat};
 use super::file_data::{self, DataPath};
-use super::job::{ClashAnswer, Halt, ItemError, LandedAs};
+use super::job::{ClashAnswer, Halt, ItemError, LandedAs, ProblemCode};
 use super::manifest::{Contents, Room};
 use super::metadata;
 use super::mounts::MountKind;
@@ -225,7 +225,7 @@ impl<'work> Copier<'work> {
                 self.landed(landing, &made, name, true)
             }
             _ => Err(ItemError::Problem {
-                code: "special",
+                code: ProblemCode::Special,
                 error: Errno::OPNOTSUPP,
             }),
         }
@@ -327,7 +327,7 @@ impl<'work> Copier<'work> {
                 "It wasn't put in place: an unfinished copy inside it couldn't be removed: {error}"
             ),
         };
-        self.work.problem(folder, "failed", why);
+        self.work.problem(folder, ProblemCode::Failed, why);
     }
 
     fn copy_children(&mut self, source: &Folder, landing: Landing<'_>) -> Result<(), ItemError> {
@@ -348,7 +348,7 @@ impl<'work> Copier<'work> {
         let stat = rustix::fs::fstat(&source)?;
         if walking::file_type(&stat) != FileType::RegularFile {
             return Err(ItemError::Problem {
-                code: "special",
+                code: ProblemCode::Special,
                 error: Errno::OPNOTSUPP,
             });
         }
@@ -357,7 +357,7 @@ impl<'work> Copier<'work> {
         {
             self.work.problem(
                 &from.path_of(name),
-                "too_big",
+                ProblemCode::TooBig,
                 "This drive is FAT32, which holds files up to 4 GB; nothing of it was written"
                     .into(),
             );
@@ -406,7 +406,7 @@ impl<'work> Copier<'work> {
             self.unfinished_left += 1;
             self.work.problem(
                 &into.path_of(made),
-                "failed",
+                ProblemCode::Failed,
                 format!("Its unfinished copy couldn't be removed: {error}"),
             );
         }
@@ -483,7 +483,7 @@ impl<'work> Copier<'work> {
                 Placed::KeptBothLate(kept) => {
                     self.work.problem(
                         &path,
-                        "kept_both",
+                        ProblemCode::KeptBoth,
                         format!(
                             "Another file took this name meanwhile; kept both as {}",
                             kept.to_string_lossy()
@@ -556,7 +556,7 @@ impl<'work> Copier<'work> {
         }
         self.work.problem(
             path,
-            "metadata",
+            ProblemCode::Metadata,
             format!("Its details weren't all kept: {error}"),
         );
         false
@@ -576,7 +576,7 @@ pub(super) fn landed_folder(work: &Work, landed: &LandedAs) -> Option<Folder> {
     if same.is_none() {
         work.problem(
             &landed.path,
-            "changed",
+            ProblemCode::Changed,
             "The folder its first try made has moved or changed, so nothing more was added".into(),
         );
     }

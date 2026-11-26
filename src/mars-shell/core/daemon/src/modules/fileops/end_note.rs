@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::job::{JobId, JobKind, Phase};
+use super::job::{JobId, JobKind, Phase, ProblemCode};
 use super::job_row::Job;
 
 pub(super) const ANSWERED: &str = "fileops.note_answered";
@@ -62,16 +62,16 @@ fn failure(job: &Job) -> String {
 }
 
 fn trouble(job: &Job) -> Vec<String> {
-    let counted = |codes: &[&str]| {
+    let counted = |code: ProblemCode| {
         job.problems
             .iter()
-            .filter(|problem| codes.contains(&problem.code))
+            .filter(|problem| problem.code == code)
             .count()
     };
-    let renamed = counted(&["kept_both"]);
-    let cut_off = counted(&["cut_off"]);
-    let stripped = counted(&["metadata"]);
-    let replaced_for_good = counted(&["replaced_for_good"]);
+    let renamed = counted(ProblemCode::KeptBoth);
+    let cut_off = counted(ProblemCode::CutOff);
+    let stripped = counted(ProblemCode::Metadata);
+    let replaced_for_good = counted(ProblemCode::ReplacedForGood);
     let missed = job.problems.len() - renamed - cut_off - stripped - replaced_for_good;
     let participle = participle(job.request.kind);
     [

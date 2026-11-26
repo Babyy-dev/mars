@@ -159,7 +159,7 @@ reading. The scan keeps only the path and `Facts` (one `stat`); the MIME guess a
 lookup run for the 60 kept.
 
 Folders on `fuse.*`, gvfs and network mounts (`fileops::mounts::stallable_top`: links on
-local mounts followed, nothing on the mount itself touched) are read by a helper process (`helped.rs`, `util/helper.rs`), one per mount
+local mounts followed, nothing on the mount itself touched) are read by a helper process (`folder_helpers.rs`, `util/helper.rs`), one per mount
 top, living 15 s after its last read: their stat facts come back in batches of 500, and 2 s
 without a line kills the helper and answers the read with `error: failed`. MIME, kind and
 thumbnails are still worked out in the core from those facts. Such folders get no inotify

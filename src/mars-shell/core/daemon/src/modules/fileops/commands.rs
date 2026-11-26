@@ -76,7 +76,7 @@ pub(super) fn window(args: &Value) -> Result<Option<String>, CmdError> {
 
 pub(super) fn clash_answer(text: &str, key: &str) -> Result<ClashAnswer, CmdError> {
     text.parse()
-        .map_err(|()| CmdError::bad_request(format!("{key}: replace, keep_both or skip")))
+        .map_err(|_| CmdError::bad_request(format!("{key}: replace, keep_both or skip")))
 }
 
 pub(super) fn job_id(args: &Value) -> Result<JobId, CmdError> {

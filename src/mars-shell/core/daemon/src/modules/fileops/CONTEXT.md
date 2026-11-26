@@ -24,15 +24,22 @@ finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_b
   permissions) with a source or target on a `fuse.*`, gvfs or network mount
   (`mounts::stallable_top`: the mount of the path with links on local mounts followed, never
   touching the stallable mount itself; an undo also counts the paths in its plan) run in a
-  helper process (`helped.rs`, `util/helper.rs`): one child per job, the whole `worker::run`
-  inside it. Notes come back as lines, progress as a mirror of the counters sent only when
+  helper process (`util/helper.rs`): one child per job, the whole `worker::run` inside it.
+  `helped_job.rs` is the core side (start, bridge, cancel, `wants_helper`), `job_child.rs` the
+  child side and the wire types (`JobOrder`, `ChildNote`, `Steer`, `PartsOrder`). Notes come back as lines, progress as a mirror of the counters sent only when
   changed (at most every 250 ms), so a stuck job goes silent and shows `stalled` by the usual 15
   s rule. Pause, resume, answers and cancel go down as tells; cancel kills the child at once
   when the job shows `stalled`, else after 3 s of silence. A killed or crashed child ends the
   job with a `failed` problem (canceled, or done with problems); its journal stays, so the next
   start offers `continue`/`discard`. Local disks keep the thread.
-- The job's trashed items, permission request and undo plan travel in the `fileops.job` wire
-  like the paths. New items never go to a trash on a `fuse.*` or network mount, but one left
+- The `fileops.job` wire is serde on the job's own types (`Request` whole, `UndoPlan`, `Note`,
+  `Answer`): parent and child are the same binary, so there is no second schema to keep. Every
+  closed set of names is one enum whose wire name is its serde name (`JobKind`, `Phase`,
+  `ClashAnswer`, `ProblemCode`; `Display`/`FromStr` come from it, `util/wire_name.rs`);
+  `wire_names_tests.rs` pins each name. `JobKind::can_run_in_a_job_child` lists every kind:
+  extract and archive edits never run in a child (no runtime for their archive tool child), so
+  an archive edit with sources on such a mount stays in the core (a mount dying mid-edit
+  stalls its job thread until it answers; cancel can't end it). New items never go to a trash on a `fuse.*` or network mount, but one left
   there earlier is listed (files/CONTEXT.md "Trash"), so restore and purge count their items'
   paths, an empty of one trash its path, and an empty of all every listed drive top: any of
   those on such a mount runs the job in the helper. The document portal has no trash.
@@ -423,7 +430,7 @@ unpacking. Progress: share of the archive read. A whole archive with several top
 a folder named after it, given the mode `new_folder` gets (0777 less the umask) just before its
 rename. An archive whose identity can't be read is `unreadable` (it has no bomb limit to give).
 
-- An extract is never a helped job (`wants_helper`): the job child has no runtime to start the
+- An extract is never a helped job (`JobKind::can_run_in_a_job_child`): the job child has no runtime to start the
   archive child and doesn't carry password prompts. Instead, sources on FUSE and network mounts
   are split into archive + entry by an `archives.split` helper call (2 s quiet limit), which
   also returns the archive's identity and size, so the job thread never stats it there.

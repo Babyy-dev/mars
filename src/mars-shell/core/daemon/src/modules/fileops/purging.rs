@@ -8,7 +8,7 @@ use rustix::io::Errno;
 
 use super::super::files::trash::{self, MountTable};
 use super::super::trash::lookup::{self, KnownTrash, TrashRoot};
-use super::job::{Halt, ItemError, Phase};
+use super::job::{Halt, ItemError, Phase, ProblemCode};
 use super::mounts::FILE_SYSTEM_LIMIT;
 use super::progress::Totals;
 use super::removing;
@@ -90,7 +90,7 @@ pub(super) fn emptied_in_turn(work: &Work, roots: Vec<TrashRoot>) -> Result<(), 
             Answer::Found(_) | Answer::Missing => {}
             Answer::Silent => work.problem(
                 &shown,
-                "unavailable",
+                ProblemCode::Unavailable,
                 "Its drive didn't answer, so its Trash was left as it is".into(),
             ),
         }

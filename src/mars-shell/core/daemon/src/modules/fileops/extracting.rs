@@ -14,7 +14,7 @@ use super::super::files::archive::path::{parent_of, split, split_from_wire};
 use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::mime::MimeDb;
 use super::clash_list::{Answers, Clash};
-use super::job::{Halt, ItemError, LandedAs, Phase, Request};
+use super::job::{Halt, ItemError, LandedAs, Phase, ProblemCode, Request};
 use super::lane::Lane;
 use super::mounts::{self, MountKind};
 use super::placing;
@@ -105,7 +105,7 @@ fn splits(work: &Work) -> Option<Vec<Split>> {
                 other => other.to_string(),
             };
             for source in sources {
-                work.problem(source, "failed", msg.clone());
+                work.problem(source, ProblemCode::Failed, msg.clone());
             }
             None
         }
@@ -117,11 +117,19 @@ fn picked(work: &Work) -> Option<Picked> {
     let splits = splits(work)?;
     for (source, split) in work.request.sources.iter().zip(splits) {
         let Some((inside, identity)) = split else {
-            work.problem(source, "gone", "It isn't in the archive any more".into());
+            work.problem(
+                source,
+                ProblemCode::Gone,
+                "It isn't in the archive any more".into(),
+            );
             continue;
         };
         let Some(identity) = identity else {
-            work.problem(source, "unreadable", "The archive can't be read".into());
+            work.problem(
+                source,
+                ProblemCode::Unreadable,
+                "The archive can't be read".into(),
+            );
             continue;
         };
         let strip = parent_of(&inside.inner).to_string();
@@ -139,7 +147,7 @@ fn picked(work: &Work) -> Option<Picked> {
             }
             Some(_) => work.problem(
                 source,
-                "failed",
+                ProblemCode::Failed,
                 "Items come out of one archive folder at a time".into(),
             ),
         }
@@ -263,7 +271,11 @@ fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> 
     });
     work.enter(Phase::Running);
     let Some(runtime) = work.runtime.as_ref() else {
-        work.problem(&picked.archive, "failed", "No helper can run here".into());
+        work.problem(
+            &picked.archive,
+            ProblemCode::Failed,
+            "No helper can run here".into(),
+        );
         return Ok(false);
     };
     let mut password = work.unlocked.password_of(picked.identity);
@@ -283,7 +295,7 @@ fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> 
         let call = match called {
             Ok(call) => call,
             Err(error) => {
-                work.problem(&picked.archive, "failed", error.to_string());
+                work.problem(&picked.archive, ProblemCode::Failed, error.to_string());
                 return Ok(false);
             }
         };
@@ -293,7 +305,11 @@ fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> 
             Followed::Failed => return Ok(false),
             Followed::Locked => {
                 let Some(text) = work.password(&picked.archive)? else {
-                    work.problem(&picked.archive, "encrypted", "It needs its password".into());
+                    work.problem(
+                        &picked.archive,
+                        ProblemCode::Encrypted,
+                        "It needs its password".into(),
+                    );
                     return Ok(false);
                 };
                 password = Some(text);
@@ -341,7 +357,7 @@ fn followed(
                 if let Some(refused) = done["refused"].as_u64().filter(|refused| *refused > 0) {
                     work.problem(
                         &picked.archive,
-                        "refused",
+                        ProblemCode::Refused,
                         format!("{refused} entries would have landed outside their folder and were left out"),
                     );
                 }
@@ -354,7 +370,7 @@ fn followed(
             Ok(Reply::Gone) => {
                 work.problem(
                     &picked.archive,
-                    "failed",
+                    ProblemCode::Failed,
                     "The archive reader stopped".into(),
                 );
                 return Ok(Followed::Failed);
@@ -363,11 +379,11 @@ fn followed(
     }
 }
 
-fn problem_code(code: &str) -> &'static str {
+fn problem_code(code: &str) -> ProblemCode {
     match code {
-        "bomb" => "bomb",
-        "unreadable" => "unreadable",
-        _ => "failed",
+        "bomb" => ProblemCode::Bomb,
+        "unreadable" => ProblemCode::Unreadable,
+        _ => ProblemCode::Failed,
     }
 }
 

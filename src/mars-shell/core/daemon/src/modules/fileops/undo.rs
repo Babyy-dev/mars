@@ -79,7 +79,7 @@ impl Undoable {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct UndoPlan {
     pub undoes: Option<JobKind>,
     pub items: Vec<Undoable>,

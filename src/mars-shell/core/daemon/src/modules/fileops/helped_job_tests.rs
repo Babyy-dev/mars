@@ -10,8 +10,9 @@ use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use super::super::props::request::{Recursive, Request as PermissionsRequest};
-use super::helped::{self, Bridge, Started};
-use super::job::{Halt, JobId, JobKind, Phase, Request};
+use super::archive_edits::Edit;
+use super::helped_job::{self as helped, Bridge, Started};
+use super::job::{Halt, JobId, JobKind, Phase, ProblemCode, Request};
 use super::journal::{self, Journal};
 use super::manifest::Contents;
 use super::mounts;
@@ -261,7 +262,7 @@ async fn restore_and_purge_of_a_trash_left_on_a_dead_mount_are_killed_on_cancel_
     assert!(
         notes
             .iter()
-            .any(|note| matches!(note, Note::Problem(problem) if problem.code == "unavailable")),
+            .any(|note| matches!(note, Note::Problem(problem) if problem.code == ProblemCode::Unavailable)),
         "{notes:?}"
     );
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -420,4 +421,23 @@ async fn a_sweep_that_breaks_still_ends_with_a_problem_on_each_folder() {
         .map(|problem| problem.path.clone())
         .collect();
     assert_eq!(paths, folders);
+}
+
+#[test]
+fn an_archive_edit_whose_sources_are_on_a_mount_runs_in_the_core_that_alone_can_start_its_tools() {
+    let scratch = Scratch::new("helped-edit");
+    let Some(mount) = dead_mount(&scratch) else {
+        return;
+    };
+    let source = mount.path.join("a.txt");
+    let request = Request {
+        kind: JobKind::ArchiveEdit,
+        edits: vec![Edit::Add {
+            sources: vec![source.clone()],
+            into: String::new(),
+            moving: false,
+        }],
+        ..copy_request(&source, &scratch.0.join("a.zip"))
+    };
+    assert!(!helped::wants_helper(&request, None));
 }

@@ -9,7 +9,7 @@ use rustix::io::Errno;
 use super::super::files::trash::{
     self, LONGEST_NAME_BYTES, Trashed, Untrashable, Usable, cut_to_fit,
 };
-use super::job::{ClashAnswer, ItemError, JobId};
+use super::job::{ClashAnswer, ItemError, JobId, ProblemCode};
 use super::mounts::MountKind;
 use super::removing;
 use super::walking::{self, Folder};
@@ -145,7 +145,11 @@ impl Placer {
         while let Some((folder, temp)) = self.unplaced.pop() {
             let folder = Folder::open(&folder)?;
             match removing::remove_tree(&folder, &temp, None) {
-                Ok(()) | Err(ItemError::Problem { code: "gone", .. }) => {}
+                Ok(())
+                | Err(ItemError::Problem {
+                    code: ProblemCode::Gone,
+                    ..
+                }) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -241,7 +245,11 @@ impl Placer {
             Swapped::InPlace => Placed::Named(way.target.to_os_string()),
             Swapped::NotReplaced => {
                 match removing::remove_tree(way.from, way.name, None) {
-                    Ok(()) | Err(ItemError::Problem { code: "gone", .. }) => {}
+                    Ok(())
+                    | Err(ItemError::Problem {
+                        code: ProblemCode::Gone,
+                        ..
+                    }) => {}
                     Err(error) => return Err(error),
                 }
                 Placed::NotReplaced
@@ -441,12 +449,12 @@ impl Swap<'_> {
         match visible {
             Ok(_) if back_under_its_name => self.work.problem(
                 &target,
-                "not_replaced",
+                ProblemCode::NotReplaced,
                 format!("{because}, so {which} is back under its name"),
             ),
             Ok(kept) => self.work.problem(
                 &target,
-                "kept_both",
+                ProblemCode::KeptBoth,
                 format!(
                     "{because}, so {which} is kept as {}",
                     kept.to_string_lossy()
@@ -454,7 +462,7 @@ impl Swap<'_> {
             ),
             Err(error) => self.work.problem(
                 &target,
-                "failed",
+                ProblemCode::Failed,
                 format!(
                     "{because}, so {which} is left at {} ({error})",
                     self.way.into.path_of(&self.aside).display()
@@ -491,7 +499,7 @@ fn replaceable(way: Way<'_>) -> Result<bool, Errno> {
 fn note_not_replaced(work: &Work, path: &Path, why: &impl Display) {
     work.problem(
         path,
-        "not_replaced",
+        ProblemCode::NotReplaced,
         format!(
             "The file it would replace can't go to the Trash, so both were left as they were: {why}"
         ),
@@ -503,12 +511,12 @@ fn put_back(work: &Work, old: &Trashed, because: &str) {
     match trash::restored(old) {
         Ok(()) => work.problem(
             path,
-            "not_replaced",
+            ProblemCode::NotReplaced,
             format!("{because}, so the old file is back under its name"),
         ),
         Err(why) => work.problem(
             path,
-            "failed",
+            ProblemCode::Failed,
             format!(
                 "{because}, and the old file couldn't come back from the Trash ({why}); it is in {} as {}",
                 old.trash.display(),
@@ -521,7 +529,7 @@ fn put_back(work: &Work, old: &Trashed, because: &str) {
 fn note_replaced_for_good(work: &Work, path: &Path) {
     work.problem(
         path,
-        "replaced_for_good",
+        ProblemCode::ReplacedForGood,
         "This place can't keep the old file, so it was replaced for good".into(),
     );
 }

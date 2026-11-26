@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::end_note::{self, ANSWERED};
-use super::job::{JobId, JobKind, Phase, Problem};
+use super::job::{JobId, JobKind, Phase, Problem, ProblemCode};
 use super::job_row::Job;
 use super::summary;
 use super::tests::request;
 
-fn job(kind: JobKind, phase: Phase, codes: &[&'static str]) -> Job {
+fn job(kind: JobKind, phase: Phase, codes: &[ProblemCode]) -> Job {
     let source = Path::new("/home/me/a.jpg");
     let mut job = Job::new(
         JobId(7),
@@ -21,7 +21,7 @@ fn job(kind: JobKind, phase: Phase, codes: &[&'static str]) -> Job {
         .iter()
         .map(|code| Problem {
             path: source.to_path_buf(),
-            code,
+            code: *code,
             msg: format!("{code} happened"),
         })
         .collect();
@@ -38,14 +38,18 @@ fn a_clean_end_a_cancel_and_a_cut_off_job_send_no_note() {
         assert!(end_note::note_of(&job(JobKind::Copy, phase, &[])).is_none());
     }
     for phase in [Phase::Canceled, Phase::Interrupted] {
-        let troubled = job(JobKind::Copy, phase, &["denied"]);
+        let troubled = job(JobKind::Copy, phase, &[ProblemCode::Denied]);
         assert!(end_note::note_of(&troubled).is_none(), "{phase:?}");
     }
 }
 
 #[test]
 fn a_copy_with_problems_counts_what_couldnt_be_copied() {
-    let ended = job(JobKind::Copy, Phase::Done, &["denied", "gone", "too_big"]);
+    let ended = job(
+        JobKind::Copy,
+        Phase::Done,
+        &[ProblemCode::Denied, ProblemCode::Gone, ProblemCode::TooBig],
+    );
     let note = end_note::note_of(&ended).expect("a note");
     assert_eq!(text(&note, "summary"), "Copy finished with problems");
     assert_eq!(text(&note, "body"), "3 items couldn't be copied");
@@ -59,7 +63,12 @@ fn renamed_stripped_and_left_in_both_items_are_named_apart() {
     let mut ended = job(
         JobKind::Move,
         Phase::Done,
-        &["kept_both", "metadata", "metadata", "denied"],
+        &[
+            ProblemCode::KeptBoth,
+            ProblemCode::Metadata,
+            ProblemCode::Metadata,
+            ProblemCode::Denied,
+        ],
     );
     ended.left_in_both = vec![PathBuf::from("/home/me/b")];
     let note = end_note::note_of(&ended).expect("a note");
@@ -80,10 +89,10 @@ fn a_move_that_only_left_items_in_both_places_still_tells() {
 
 #[test]
 fn a_failed_job_says_why_it_stopped() {
-    let mut failed = job(JobKind::Trash, Phase::Failed, &["denied"]);
+    let mut failed = job(JobKind::Trash, Phase::Failed, &[ProblemCode::Denied]);
     failed.problems.push(Problem {
         path: PathBuf::from("/media/usb"),
-        code: "no_space",
+        code: ProblemCode::NoSpace,
         msg: "The drive is full".into(),
     });
     let note = end_note::note_of(&failed).expect("a note");
@@ -101,11 +110,23 @@ fn only_the_show_action_opens_the_jobs() {
 #[test]
 fn rows_waiting_for_the_user_are_the_ended_kept_and_the_cut_off() {
     let waits = |job: &Job| job.waits_for_the_user();
-    assert!(waits(&job(JobKind::Copy, Phase::Done, &["denied"])));
+    assert!(waits(&job(
+        JobKind::Copy,
+        Phase::Done,
+        &[ProblemCode::Denied]
+    )));
     assert!(waits(&job(JobKind::Copy, Phase::Interrupted, &[])));
-    assert!(waits(&job(JobKind::Copy, Phase::Canceled, &["failed"])));
+    assert!(waits(&job(
+        JobKind::Copy,
+        Phase::Canceled,
+        &[ProblemCode::Failed]
+    )));
     assert!(!waits(&job(JobKind::Copy, Phase::Done, &[])));
-    assert!(!waits(&job(JobKind::Copy, Phase::Running, &["denied"])));
+    assert!(!waits(&job(
+        JobKind::Copy,
+        Phase::Running,
+        &[ProblemCode::Denied]
+    )));
 }
 
 #[test]
@@ -131,19 +152,19 @@ fn a_row_offers_only_what_core_takes_in_its_state() {
     assert_eq!(actions_of(&running), json!(["resume", "cancel"]));
     let asking = job(JobKind::Copy, Phase::Asking, &[]);
     assert_eq!(actions_of(&asking), json!(["cancel"]));
-    let troubled = job(JobKind::Copy, Phase::Done, &["denied"]);
+    let troubled = job(JobKind::Copy, Phase::Done, &[ProblemCode::Denied]);
     assert_eq!(actions_of(&troubled), json!(["retry", "dismiss"]));
     let mut left = job(JobKind::Move, Phase::Done, &[]);
     left.left_in_both = vec![PathBuf::from("/home/me/b")];
     assert_eq!(actions_of(&left), json!(["dismiss"]));
-    let failed = job(JobKind::Copy, Phase::Failed, &["no_space"]);
+    let failed = job(JobKind::Copy, Phase::Failed, &[ProblemCode::NoSpace]);
     assert_eq!(actions_of(&failed), json!(["retry", "dismiss"]));
 }
 
 #[test]
 fn a_cut_off_row_continues_only_for_kinds_that_can() {
     for kind in [JobKind::Copy, JobKind::Trash, JobKind::Extract] {
-        let cut = job(kind, Phase::Interrupted, &["cut_off"]);
+        let cut = job(kind, Phase::Interrupted, &[ProblemCode::CutOff]);
         assert_eq!(actions_of(&cut), json!(["continue", "discard"]), "{kind:?}");
     }
     for kind in [
@@ -154,14 +175,18 @@ fn a_cut_off_row_continues_only_for_kinds_that_can() {
         JobKind::Permissions,
         JobKind::ArchiveEdit,
     ] {
-        let cut = job(kind, Phase::Interrupted, &["cut_off"]);
+        let cut = job(kind, Phase::Interrupted, &[ProblemCode::CutOff]);
         assert_eq!(actions_of(&cut), json!(["dismiss"]), "{kind:?}");
     }
 }
 
 #[test]
 fn the_row_outcome_uses_the_notes_words() {
-    let cut = job(JobKind::Copy, Phase::Interrupted, &["cut_off", "cut_off"]);
+    let cut = job(
+        JobKind::Copy,
+        Phase::Interrupted,
+        &[ProblemCode::CutOff, ProblemCode::CutOff],
+    );
     assert_eq!(
         end_note::outcome(&cut),
         vec!["2 items cut off when the shell stopped"]
@@ -173,6 +198,6 @@ fn the_row_outcome_uses_the_notes_words() {
     );
     let clean = job(JobKind::Copy, Phase::Done, &[]);
     assert!(end_note::outcome(&clean).is_empty());
-    let running = job(JobKind::Copy, Phase::Running, &["denied"]);
+    let running = job(JobKind::Copy, Phase::Running, &[ProblemCode::Denied]);
     assert!(end_note::outcome(&running).is_empty());
 }

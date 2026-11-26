@@ -39,6 +39,7 @@ pub(super) mod trash_news;
 pub(super) mod tree_walk;
 pub(super) mod uevent;
 pub(super) mod user_manager;
+pub(super) mod wire_name;
 pub(super) mod wire_path;
 pub(super) mod xdg;
 

@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::super::files::trash::{self, TrashPlace, Untrashable};
 use super::commands;
-use super::job::{ClashAnswer, JobId, JobKind, Request};
+use super::job::{ClashAnswer, JobId, JobKind, ProblemCode, Request};
 use super::manifest::{Contents, Manifest, Room};
 use super::removing;
 use super::replace_tests::elsewhere;
@@ -97,7 +97,7 @@ pub(super) fn undoable(notes: Vec<Note>) -> Vec<Undoable> {
         .collect()
 }
 
-pub(super) fn problems(notes: &[Note]) -> Vec<(&'static str, PathBuf)> {
+pub(super) fn problems(notes: &[Note]) -> Vec<(ProblemCode, PathBuf)> {
     notes
         .iter()
         .filter_map(|note| match note {
@@ -127,7 +127,10 @@ fn a_move_goes_back_except_the_item_that_was_swapped_since() {
     };
     let notes = run(request(JobKind::Undo, Vec::new(), None), Some(plan));
 
-    assert_eq!(problems(&notes), vec![("changed", into.join("a"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, into.join("a"))]
+    );
     assert_eq!(fs::read(from.join("folder/inside")).unwrap(), b"x");
     assert!(!into.join("folder").exists());
     assert_eq!(fs::read(into.join("a")).unwrap(), b"someone else's");
@@ -153,7 +156,10 @@ fn a_move_back_never_replaces_what_took_the_old_name() {
     };
     let notes = run(request(JobKind::Undo, Vec::new(), None), Some(plan));
 
-    assert_eq!(problems(&notes), vec![("exists", from.join("a"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Exists, from.join("a"))]
+    );
     assert_eq!(fs::read(from.join("a")).unwrap(), b"new");
     assert_eq!(fs::read(into.join("a")).unwrap(), b"ours");
 }
@@ -186,7 +192,7 @@ fn an_edited_copy_is_left_where_it_is() {
 
     assert_eq!(
         problems(&notes),
-        vec![("changed", into.join("merged/new.txt"))]
+        vec![(ProblemCode::Changed, into.join("merged/new.txt"))]
     );
     assert_eq!(
         fs::read(into.join("merged/new.txt")).unwrap(),
@@ -231,10 +237,30 @@ fn a_folders_modes_change_as_a_job_and_go_back_except_what_was_replaced() {
     };
     let notes = run(request(JobKind::Undo, Vec::new(), None), Some(plan));
 
-    assert_eq!(problems(&notes), vec![("changed", target.join("swapped"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, target.join("swapped"))]
+    );
     assert_eq!(mode_of(&target.join("sub/leaf")), 0o644);
     assert_eq!(mode_of(&target.join("kept")), 0o644);
     assert_eq!(mode_of(&target.join("swapped")), 0o600);
+}
+
+#[test]
+fn a_folder_gone_before_its_modes_change_is_a_gone_problem() {
+    let root = scratch("modes-gone");
+    let target = root.join("target");
+    fs::create_dir_all(&target).unwrap();
+    let args = json!({
+        "paths": [target],
+        "recursive": {"owner": "write", "group": "none", "other": "none"},
+    });
+    let changing = commands::request(JobKind::Permissions, &args).unwrap();
+    fs::remove_dir(&target).unwrap();
+
+    let notes = run(changing, None);
+
+    assert_eq!(problems(&notes), vec![(ProblemCode::Gone, target)]);
 }
 
 #[test]
@@ -348,7 +374,10 @@ fn an_edited_replacement_stays_and_the_replaced_file_stays_in_the_trash() {
 
     assert_eq!(
         problems(&notes),
-        vec![("changed", into.join("a")), ("exists", into.join("a"))]
+        vec![
+            (ProblemCode::Changed, into.join("a")),
+            (ProblemCode::Exists, into.join("a"))
+        ]
     );
     assert_eq!(fs::read(into.join("a")).unwrap(), b"edited since");
 }
@@ -378,7 +407,10 @@ fn a_new_folder_is_removed_while_empty_and_the_same_one() {
     );
     fs::write(root.join("filled/inside"), "x").unwrap();
     let notes = undo_of(None, items);
-    assert_eq!(problems(&notes), vec![("changed", root.join("filled"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, root.join("filled"))]
+    );
     assert!(root.join("filled/inside").exists());
 
     let items = made(
@@ -388,7 +420,10 @@ fn a_new_folder_is_removed_while_empty_and_the_same_one() {
     fs::remove_dir(root.join("swapped")).unwrap();
     fs::create_dir(root.join("swapped")).unwrap();
     let notes = undo_of(None, items);
-    assert_eq!(problems(&notes), vec![("changed", root.join("swapped"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, root.join("swapped"))]
+    );
     assert!(root.join("swapped").is_dir());
 }
 
@@ -410,7 +445,10 @@ fn a_new_file_goes_to_the_trash_only_while_unchanged() {
     );
     fs::write(root.join("typed.txt"), "typed").unwrap();
     let notes = undo_of(None, items);
-    assert_eq!(problems(&notes), vec![("changed", root.join("typed.txt"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, root.join("typed.txt"))]
+    );
     assert_eq!(fs::read(root.join("typed.txt")).unwrap(), b"typed");
 }
 
@@ -442,7 +480,10 @@ fn deleting_for_good_checks_the_print_and_never_follows_links() {
 
     let notes = undo_of(Some(JobKind::Undo), items);
 
-    assert_eq!(problems(&notes), vec![("changed", edited.clone())]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, edited.clone())]
+    );
     assert!(!doomed.exists());
     assert_eq!(fs::read(outside.join("keep")).unwrap(), b"keep");
     assert_eq!(fs::read(&edited).unwrap(), b"two, longer");
@@ -520,8 +561,8 @@ fn deleting_a_copied_tree_for_good_keeps_what_was_edited_or_added_inside() {
     assert_eq!(
         kept,
         vec![
-            ("changed", copy.join("sub/deeper/added.txt")),
-            ("changed", copy.join("sub/edited.txt")),
+            (ProblemCode::Changed, copy.join("sub/deeper/added.txt")),
+            (ProblemCode::Changed, copy.join("sub/edited.txt")),
         ]
     );
     assert_eq!(fs::read(copy.join("sub/edited.txt")).unwrap(), b"SAME");
@@ -570,8 +611,8 @@ fn deleting_for_good_keeps_an_added_file_whose_time_is_older_than_the_copy() {
     assert_eq!(
         kept,
         vec![
-            ("changed", copy.join("sub/brought")),
-            ("changed", copy.join("sub/kept.jpg")),
+            (ProblemCode::Changed, copy.join("sub/brought")),
+            (ProblemCode::Changed, copy.join("sub/kept.jpg")),
         ]
     );
     assert_eq!(fs::read(copy.join("sub/kept.jpg")).unwrap(), b"k");
@@ -599,7 +640,10 @@ fn deleting_for_good_keeps_an_unreadable_folder_and_goes_on_past_it() {
 
     let notes = undo_of(Some(JobKind::Undo), items);
 
-    assert_eq!(problems(&notes), vec![("denied", copy.join("locked"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Denied, copy.join("locked"))]
+    );
     assert!(copy.join("locked").exists());
     for gone in ["a", "z"] {
         assert!(copy.join(gone).symlink_metadata().is_err(), "{gone}");
@@ -744,11 +788,11 @@ fn undo_never_takes_a_new_item_on_a_reused_inode_for_the_one_it_made() {
     assert_eq!(
         problems(&notes),
         vec![
-            ("changed", copied_to.clone()),
-            ("changed", lost_to.clone()),
-            ("changed", root.join("new.txt")),
-            ("changed", root.join("new")),
-            ("changed", moved_to.clone()),
+            (ProblemCode::Changed, copied_to.clone()),
+            (ProblemCode::Changed, lost_to.clone()),
+            (ProblemCode::Changed, root.join("new.txt")),
+            (ProblemCode::Changed, root.join("new")),
+            (ProblemCode::Changed, moved_to.clone()),
         ]
     );
     for kept in [&copied_to, &lost_to, &root.join("new.txt"), &moved_to] {
@@ -783,7 +827,10 @@ fn mode_undo_leaves_a_new_file_on_the_reused_inode_alone() {
 
     let notes = undo_of(Some(JobKind::Permissions), items);
 
-    assert_eq!(problems(&notes), vec![("changed", target.join("file"))]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, target.join("file"))]
+    );
     assert_eq!(mode_of(&target.join("file")), 0o640);
 }
 
@@ -810,7 +857,10 @@ fn trash_undo_leaves_a_new_item_on_the_reused_inode_in_the_trash() {
 
     let notes = undo_of(Some(JobKind::Trash), items);
 
-    assert_eq!(problems(&notes), vec![("changed", original.clone())]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::Changed, original.clone())]
+    );
     assert!(!original.exists());
     assert_eq!(fs::read(&inside).unwrap(), b"second");
 }
@@ -841,8 +891,8 @@ fn what_couldnt_be_trashed_is_deleted_only_while_it_is_the_same_item() {
     assert_eq!(
         problems(&refused),
         vec![
-            ("no_trash_here", report.clone()),
-            ("no_trash_here", notes.clone())
+            (ProblemCode::NoTrashHere, report.clone()),
+            (ProblemCode::NoTrashHere, notes.clone())
         ]
     );
     let items = undoable(refused);
@@ -852,7 +902,10 @@ fn what_couldnt_be_trashed_is_deleted_only_while_it_is_the_same_item() {
 
     let deleted = undo_of(Some(JobKind::Trash), items);
 
-    assert_eq!(problems(&deleted), vec![("changed", report.clone())]);
+    assert_eq!(
+        problems(&deleted),
+        vec![(ProblemCode::Changed, report.clone())]
+    );
     assert_eq!(fs::read(&report).unwrap(), b"a colleague's new report");
     assert!(!notes.exists());
 }
@@ -922,7 +975,10 @@ fn undoing_a_copy_on_a_drive_whose_trash_cant_be_made_offers_to_delete_it_as_mad
     );
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 
-    assert_eq!(problems(&notes), vec![("no_trash_here", copy.clone())]);
+    assert_eq!(
+        problems(&notes),
+        vec![(ProblemCode::NoTrashHere, copy.clone())]
+    );
     let forever = undoable(notes);
     assert!(matches!(
         forever.as_slice(),

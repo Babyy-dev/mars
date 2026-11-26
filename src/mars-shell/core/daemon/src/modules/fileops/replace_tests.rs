@@ -8,7 +8,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::super::files::trash::{self, Mount, MountTable, TrashPlace};
-use super::job::{Answer, ClashAnswer, JobId, JobKind, Request};
+use super::job::{Answer, ClashAnswer, JobId, JobKind, ProblemCode, Request};
 use super::journal::{self, Journal};
 use super::mounts::MountKind;
 use super::placing::{Placer, Swapped, Way};
@@ -170,7 +170,7 @@ fn a_copy_whose_replaced_file_the_trash_refuses_keeps_the_old_file() {
         unplugged(&scratch),
     );
 
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(into.join("a.txt")).unwrap(), "old");
     assert_eq!(names_in(&into), ["a.txt"]);
 }
@@ -189,7 +189,7 @@ fn a_move_whose_replaced_file_the_trash_refuses_leaves_both_where_they_were() {
         unplugged(&scratch),
     );
 
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(into.join("a.txt")).unwrap(), "old");
     assert_eq!(fs::read_to_string(from.join("a.txt")).unwrap(), "new");
 }
@@ -224,7 +224,7 @@ fn an_old_file_that_cant_swap_back_stays_in_the_target_folder_not_in_staging() {
     );
     assert!(names_in(&clash.staging).is_empty());
     let notes = received(&mut noted);
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn without_exchange_a_trash_that_refuses_leaves_both_where_they_were() {
     let (swapped, notes) = replaced_without_exchange(&clash, unplugged(&clash.scratch));
 
     assert!(matches!(swapped, Swapped::NotReplaced), "{swapped:?}");
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(clash.into.join("a.txt")).unwrap(), "old");
     assert_eq!(
         fs::read_to_string(clash.staging.join("a.txt")).unwrap(),
@@ -265,7 +265,7 @@ fn without_exchange_a_new_one_that_cant_take_the_name_brings_the_old_one_back() 
     let (swapped, notes) = replaced_without_exchange(&clash, drive_trash_of(&clash));
 
     assert!(matches!(swapped, Swapped::NotReplaced), "{swapped:?}");
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(clash.into.join("a.txt")).unwrap(), "old");
     let trash = trash::own_drive_trash(&clash.scratch.0);
     assert!(names_in(&trash.join("files")).is_empty());
@@ -282,7 +282,11 @@ fn without_exchange_a_place_with_no_trash_is_replaced_for_good() {
     let (swapped, notes) = replaced_without_exchange(&clash, place);
 
     assert!(matches!(swapped, Swapped::InPlace), "{swapped:?}");
-    assert_eq!(problems(&notes), ["replaced_for_good"], "{notes:?}");
+    assert_eq!(
+        problems(&notes),
+        [ProblemCode::ReplacedForGood],
+        "{notes:?}"
+    );
     assert_eq!(fs::read_to_string(clash.into.join("a.txt")).unwrap(), "new");
 }
 
@@ -314,7 +318,7 @@ fn a_replace_cut_off_by_a_stop_keeps_both_files() {
     assert_eq!(names_in(&into), ["a 2.txt", "a.txt"]);
     assert_eq!(fs::read_to_string(into.join("a 2.txt")).unwrap(), "old");
     let codes: Vec<_> = cut[0].problems.iter().map(|problem| problem.code).collect();
-    assert_eq!(codes, ["kept_both"]);
+    assert_eq!(codes, [ProblemCode::KeptBoth]);
 }
 
 fn inside_a_trash() -> TrashPlace {
@@ -330,7 +334,7 @@ fn without_exchange_a_file_inside_a_trash_is_left_as_it_was() {
     let (swapped, notes) = replaced_without_exchange(&clash, inside_a_trash());
 
     assert!(matches!(swapped, Swapped::NotReplaced), "{swapped:?}");
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(clash.into.join("a.txt")).unwrap(), "old");
     assert_eq!(
         fs::read_to_string(clash.staging.join("a.txt")).unwrap(),
@@ -352,7 +356,7 @@ fn a_copy_onto_a_file_inside_a_trash_keeps_the_old_file() {
         inside_a_trash(),
     );
 
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(into.join("a.txt")).unwrap(), "old");
     assert_eq!(names_in(&into), ["a.txt"]);
 }
@@ -380,7 +384,7 @@ fn replace_all_keeps_both_for_a_name_taken_after_the_scan() {
         },
     );
 
-    assert_eq!(problems(&notes), ["kept_both"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::KeptBoth], "{notes:?}");
     assert_eq!(fs::read_to_string(into.join("a.txt")).unwrap(), "new");
     assert_eq!(fs::read_to_string(&late).unwrap(), "late");
     assert_eq!(fs::read_to_string(into.join("b 2.txt")).unwrap(), "new");
@@ -415,7 +419,7 @@ fn a_swap_that_cant_go_back_leaves_the_new_one_in_place() {
     assert!(matches!(swapped, Swapped::InPlace), "{swapped:?}");
     assert_eq!(fs::read_to_string(clash.into.join("a.txt")).unwrap(), "new");
     let notes = received(&mut noted);
-    assert_eq!(problems(&notes), ["failed"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::Failed], "{notes:?}");
 }
 
 #[test]
@@ -434,7 +438,7 @@ fn a_replace_without_exchange_cut_off_says_where_the_old_one_went() {
         .iter()
         .map(|problem| (problem.code, problem.path.clone()))
         .collect();
-    assert_eq!(named, [("cut_off", into.join("a.txt"))]);
+    assert_eq!(named, [(ProblemCode::CutOff, into.join("a.txt"))]);
 }
 
 #[test]

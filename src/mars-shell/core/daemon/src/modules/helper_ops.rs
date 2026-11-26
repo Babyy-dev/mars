@@ -2,10 +2,10 @@ use crate::util::helper_child::Request;
 
 pub(crate) fn run(request: Request) {
     match request.op.as_str() {
-        "files.read_folder" => super::files::helped::read_folder(request),
-        "files.read_names" => super::files::helped::read_names(request),
-        "fileops.job" => super::fileops::helped::run_job(request),
-        "fileops.remove_parts" => super::fileops::helped::run_remove_parts(request),
+        "files.read_folder" => super::files::folder_helpers::read_folder(request),
+        "files.read_names" => super::files::folder_helpers::read_names(request),
+        "fileops.job" => super::fileops::job_child::run_job(request),
+        "fileops.remove_parts" => super::fileops::job_child::run_remove_parts(request),
         "archives.list" => super::files::archive::child::list(request),
         "archives.extract" => super::files::archive::child::extract(request),
         "archives.rebuild" => super::files::archive::rebuild::rebuild(request),

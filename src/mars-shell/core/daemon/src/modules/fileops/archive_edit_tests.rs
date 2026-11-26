@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::super::files::trash::TrashPlace;
 use super::archive_edits::{self, Edit};
-use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, Request};
+use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, ProblemCode, Request};
 use super::plan;
 use super::replace_tests::unplugged;
 use super::tests::{Scratch, problems};
@@ -542,7 +542,7 @@ fn an_archive_changed_during_the_rebuild_is_put_back_and_the_edit_fails() {
         },
     );
 
-    assert_eq!(problems(&notes), ["changed"]);
+    assert_eq!(problems(&notes), [ProblemCode::Changed]);
     assert!(undo_items(notes).is_empty());
     assert!(!names(&archive).contains(&"late.txt".to_string()));
     assert!(leftovers(&scratch.0).is_empty());
@@ -699,7 +699,12 @@ fn an_old_archive_the_trash_refuses_stays_and_nothing_moved_in_leaves_its_place(
         },
     );
 
-    assert_eq!(problems(&notes), ["not_replaced"], "{:?}", messages(&notes));
+    assert_eq!(
+        problems(&notes),
+        [ProblemCode::NotReplaced],
+        "{:?}",
+        messages(&notes)
+    );
     assert_eq!(fs::read(&archive).unwrap(), before);
     assert!(disk.join("moved.txt").exists());
     assert!(leftovers(&scratch.0).is_empty());
@@ -735,7 +740,12 @@ fn read_only_kinds_are_refused_by_the_job_and_left_as_they_were() {
 
         let notes = ran(request, Run::plain());
 
-        assert_eq!(problems(&notes), ["read_only"], "{}", archive.display());
+        assert_eq!(
+            problems(&notes),
+            [ProblemCode::ReadOnly],
+            "{}",
+            archive.display()
+        );
         assert_eq!(fs::read(archive).unwrap(), before);
         assert!(leftovers(&scratch.0).is_empty());
     }
@@ -807,7 +817,12 @@ fn tar_names_stored_with_a_leading_slash_are_edited_and_others_kept_as_stored() 
         Run::plain(),
     );
 
-    assert_eq!(problems(&notes), ["failed"], "{:?}", messages(&notes));
+    assert_eq!(
+        problems(&notes),
+        [ProblemCode::Failed],
+        "{:?}",
+        messages(&notes)
+    );
     assert_eq!(fs::read(&archive).unwrap(), before);
     assert!(leftovers(&scratch.0).is_empty());
     forget_trashed_from(&scratch.0);
@@ -861,7 +876,12 @@ fn a_new_folder_under_an_entry_that_is_not_a_folder_is_refused() {
 
     let notes = ran(edit(&archive, &[], edits), Run::plain());
 
-    assert_eq!(problems(&notes), ["gone"], "{:?}", messages(&notes));
+    assert_eq!(
+        problems(&notes),
+        [ProblemCode::Gone],
+        "{:?}",
+        messages(&notes)
+    );
     assert_eq!(fs::read(&archive).unwrap(), before);
     forget_trashed_from(&scratch.0);
 }
@@ -936,7 +956,12 @@ fn a_replace_of_an_entry_whose_stored_name_the_tool_cant_match_adds_the_new_one_
         },
     );
 
-    assert_eq!(problems(&notes), ["failed"], "{:?}", messages(&notes));
+    assert_eq!(
+        problems(&notes),
+        [ProblemCode::Failed],
+        "{:?}",
+        messages(&notes)
+    );
     assert!(
         messages(&notes)[0].ends_with("the new one was added as x 2.txt"),
         "{:?}",

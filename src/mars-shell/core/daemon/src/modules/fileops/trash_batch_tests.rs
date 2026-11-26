@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::super::files::trash::steps::{self, Step};
 use super::super::files::trash::{self, TrashPlace};
-use super::job::JobKind;
+use super::job::{JobKind, ProblemCode};
 use super::tests::Scratch;
 use super::undo::Undoable;
 use super::undo_tests::{noted_trashing_into, problems, request, undoable};
@@ -145,7 +145,7 @@ fn an_item_that_cannot_move_mid_batch_is_the_only_problem_and_leaves_no_info_beh
 
     let notes = drive.trashed(&sources);
 
-    assert_eq!(problems(&notes), [("denied", stuck.clone())]);
+    assert_eq!(problems(&notes), [(ProblemCode::Denied, stuck.clone())]);
     let moved: Vec<PathBuf> = sources
         .iter()
         .filter(|path| **path != stuck)

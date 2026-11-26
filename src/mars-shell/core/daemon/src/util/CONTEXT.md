@@ -217,6 +217,11 @@ accepts a `file://` URI whose host is empty or `localhost`, drops `?` and `#`, a
 any other host is no local path. `uri_of_path` is the way back (thumbnail names, the portal's
 answers), quoting as `http::quote` does for a path.
 
+## Wire names (wire_name.rs)
+
+`named_on_the_wire!(T, ...)` gives a serde unit enum `Display` and `FromStr` through its serde
+name (`rename_all = "snake_case"`), so the enum is the one list of its wire strings.
+
 ## Wire paths (wire_path.rs)
 
 The one encoding for a path in JSON (INTERFACE "Paths"): text when UTF-8, else NUL then the

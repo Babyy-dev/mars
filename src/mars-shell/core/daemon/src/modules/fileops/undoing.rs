@@ -7,7 +7,7 @@ use rustix::io::Errno;
 use super::super::files::moving::MoveError;
 use super::super::files::trash::{self, MountTable, RestoreError, Untrashable};
 use super::super::props::permissions::{Before, Handle};
-use super::job::{Halt, ItemError, JobKind, Phase};
+use super::job::{Halt, ItemError, JobKind, Phase, ProblemCode};
 use super::manifest::{Contents, Manifest};
 use super::mounts::MountKind;
 use super::progress::Totals;
@@ -68,13 +68,15 @@ fn put_back(work: &Work, trashed: &trash::Trashed) {
     let path = &trashed.original;
     match trash::restored(trashed) {
         Ok(()) => {}
-        Err(RestoreError::Gone) => work.problem(path, "changed", RestoreError::Gone.to_string()),
+        Err(RestoreError::Gone) => {
+            work.problem(path, ProblemCode::Changed, RestoreError::Gone.to_string());
+        }
         Err(RestoreError::Move(MoveError::Taken)) => work.problem(
             path,
-            "exists",
+            ProblemCode::Exists,
             "Another item has its name now, so it stays in the Trash".into(),
         ),
-        Err(error) => work.problem(path, "failed", error.to_string()),
+        Err(error) => work.problem(path, ProblemCode::Failed, error.to_string()),
     }
 }
 
@@ -86,7 +88,7 @@ fn mode_put_back(work: &Work, path: &Path, print: Fingerprint, before: Before) {
         return changed(work, path);
     };
     if let Err(error) = handle.put_back(before) {
-        work.problem(path, "failed", error.to_string());
+        work.problem(path, ProblemCode::Failed, error.to_string());
     }
 }
 
@@ -103,12 +105,16 @@ fn put_aside(
     match work.usable_trash_in(table, now_at) {
         Ok(usable) => {
             if let Err(error) = trash::trashed(now_at, &usable) {
-                work.problem(now_at, "failed", error.to_string());
+                work.problem(now_at, ProblemCode::Failed, error.to_string());
             }
         }
         Err(why) => match (&why, Manifest::of_item(print, contents)) {
             (Untrashable::NoTrashHere(_), None) => {
-                work.problem(now_at, "unlisted", unlisted_reason(&why, contents));
+                work.problem(
+                    now_at,
+                    ProblemCode::Unlisted,
+                    unlisted_reason(&why, contents),
+                );
             }
             (_, made) => removing::refused_trash(work, now_at, &why, made.map(Removal::AsMade)),
         },
@@ -216,7 +222,7 @@ fn moved_back(
         Err(Errno::EXIST) => {
             work.problem(
                 came_from,
-                "exists",
+                ProblemCode::Exists,
                 "Another item has its old name now, so it stayed".into(),
             );
             Ok(())
@@ -230,7 +236,7 @@ fn moved_across_back(work: &Work, now_at: &Path, came_from: &Path) -> Result<(),
     if now_at.file_name() != came_from.file_name() {
         work.problem(
             now_at,
-            "failed",
+            ProblemCode::Failed,
             "It got a new name on arrival, so it can't go back across drives".into(),
         );
         return Ok(());
@@ -251,7 +257,7 @@ fn moved_across_back(work: &Work, now_at: &Path, came_from: &Path) -> Result<(),
 fn changed(work: &Work, path: &Path) {
     work.problem(
         path,
-        "changed",
+        ProblemCode::Changed,
         "It changed since then, so it was left as it is".into(),
     );
 }

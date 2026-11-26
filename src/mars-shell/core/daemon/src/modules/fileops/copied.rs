@@ -8,7 +8,7 @@ use rustix::fs::{
 use rustix::io::Errno;
 
 use super::super::files::trash::MountTable;
-use super::job::ItemError;
+use super::job::{ItemError, ProblemCode};
 use super::mounts::{self, MountKind};
 use super::placing::Placer;
 use super::walking::{self, Folder};
@@ -445,14 +445,14 @@ impl Removal<'_> {
             };
         let (code, msg) = match back {
             Ok(kept) => (
-                "kept_both",
+                ProblemCode::KeptBoth,
                 format!(
                     "{why}, and another file took its name; kept both, this one as {}",
                     kept.to_string_lossy()
                 ),
             ),
             Err(error) => (
-                "failed",
+                ProblemCode::Failed,
                 format!(
                     "{why}, and couldn't go back under its name; it is at {} ({error})",
                     folder.path_of(aside).display()

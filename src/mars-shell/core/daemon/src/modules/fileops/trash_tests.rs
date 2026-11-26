@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::super::trash::lookup::KnownTrash;
-use super::job::{Answer, ClashAnswer, JobId, JobKind, Request};
+use super::job::{Answer, ClashAnswer, JobId, JobKind, ProblemCode, Request};
 use super::job_row::Job;
 use super::purging;
 use super::replace_tests::{elsewhere, names_in, unplugged};
@@ -208,7 +208,7 @@ fn an_item_replaced_since_the_row_was_read_is_left_alone() {
 
     let notes = restored(&drive, request(JobKind::Restore, vec![item]), None);
 
-    assert_eq!(problems(&notes), ["changed"]);
+    assert_eq!(problems(&notes), [ProblemCode::Changed]);
     assert!(!drive.top.join("a.txt").exists());
     assert_eq!(drive.listing(), ["a.txt", "a.txt.trashinfo"]);
 }
@@ -222,7 +222,7 @@ fn an_item_without_info_is_refused_as_having_no_original() {
 
     let notes = restored(&drive, request(JobKind::Restore, vec![item]), None);
 
-    assert_eq!(problems(&notes), ["no_original"]);
+    assert_eq!(problems(&notes), [ProblemCode::NoOriginal]);
     assert_eq!(drive.listing(), ["orphan"]);
 }
 
@@ -336,7 +336,7 @@ fn a_restore_through_a_link_on_the_drive_stays_in_the_trash() {
 
     let notes = restored(&drive, request(JobKind::Restore, items), None);
 
-    assert_eq!(problems(&notes), ["linked", "linked"]);
+    assert_eq!(problems(&notes), [ProblemCode::Linked, ProblemCode::Linked]);
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     assert_eq!(
         fs::read_to_string(drive.top.join("docs/fine.txt")).unwrap(),
@@ -373,7 +373,7 @@ fn a_restore_follows_links_that_stay_on_the_drive() {
 
     let notes = restored(&drive, request(JobKind::Restore, items), None);
 
-    assert_eq!(problems(&notes), ["linked"]);
+    assert_eq!(problems(&notes), [ProblemCode::Linked]);
     assert_eq!(
         fs::read_to_string(drive.top.join("Albums/new/song.ogg")).unwrap(),
         "song"
@@ -460,7 +460,7 @@ fn a_restore_across_drives_whose_replaced_file_the_trash_refuses_keeps_the_item_
     restoring::restore_all(&work, |_: &Path| Some(KnownTrash::at_home(&drive.trash))).unwrap();
     let notes = notes(&mut noted);
 
-    assert_eq!(problems(&notes), ["not_replaced"], "{notes:?}");
+    assert_eq!(problems(&notes), [ProblemCode::NotReplaced], "{notes:?}");
     assert_eq!(fs::read_to_string(&original).unwrap(), "old");
     assert_eq!(names_in(&place.folder), ["a.txt"]);
     assert_eq!(drive.listing(), ["a.txt", "a.txt.trashinfo"]);
@@ -490,7 +490,7 @@ fn an_item_whose_inode_was_reused_since_the_row_was_read_is_left_alone() {
 
     let notes = restored(&drive, request(JobKind::Restore, vec![item]), None);
 
-    assert_eq!(problems(&notes), ["changed"]);
+    assert_eq!(problems(&notes), [ProblemCode::Changed]);
     assert!(!drive.top.join("a.txt").exists());
     assert_eq!(drive.listing(), ["a.txt", "a.txt.trashinfo"]);
 }

@@ -7,7 +7,7 @@ use super::archive_editing;
 use super::changing_modes;
 use super::clash_list::Answers;
 use super::extracting;
-use super::job::{Halt, ItemError, JobKind, LandedAs, Phase};
+use super::job::{Halt, ItemError, JobKind, LandedAs, Phase, ProblemCode};
 use super::mounts::MountKind;
 use super::plan::{self, Plan};
 use super::progress::Totals;
@@ -67,7 +67,7 @@ impl Drop for EndsOnPanic<'_> {
             .or(request.sources.first().map(PathBuf::as_path));
         work.problem(
             place.unwrap_or(Path::new("/")),
-            "failed",
+            ProblemCode::Failed,
             "The job stopped on an internal error; what it finished stays in place".into(),
         );
         work.end(End::Halted(Halt::Canceled));
@@ -285,7 +285,7 @@ mod tests {
             matches!(
                 notes.as_slice(),
                 [Note::Problem(problem), Note::Ended(End::Halted(Halt::Canceled))]
-                    if problem.code == "failed"
+                    if problem.code == ProblemCode::Failed
             ),
             "{notes:?}"
         );

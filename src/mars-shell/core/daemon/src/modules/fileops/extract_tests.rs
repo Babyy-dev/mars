@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::super::files::archive::unlocked::Unlocked;
 use super::super::files::trash::{self, Mount, MountTable, TrashPlace};
 use super::extracting;
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, LandedAs, Request};
+use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, LandedAs, ProblemCode, Request};
 use super::tests::{Scratch, problems};
 use super::undo::{Removal, UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
@@ -253,7 +253,7 @@ fn a_top_folder_extracted_where_no_trash_can_be_had_is_undone_by_deleting_what_i
             })
     });
 
-    assert_eq!(problems(&refused), ["no_trash_here"]);
+    assert_eq!(problems(&refused), [ProblemCode::NoTrashHere]);
     let forever = undoable(refused);
     assert!(matches!(
         forever.as_slice(),
@@ -323,7 +323,7 @@ fn picked_entries_land_without_their_parents_and_nothing_is_left_staged() {
     let notes = ran(extract(&picks, &into), None, |_| {
         Answer::All(ClashAnswer::Skip)
     });
-    assert_eq!(problems(&notes), ["failed"]);
+    assert_eq!(problems(&notes), [ProblemCode::Failed]);
     assert_eq!(names(&into), ["b.txt"]);
 
     let notes = ran(extract(&[archive.join("top/sub")], &into), None, |_| {
@@ -417,7 +417,7 @@ fn a_canceled_password_leaves_nothing_behind() {
         Unlocked::default(),
     );
     assert_eq!(asked_passwords(&notes), 1);
-    assert_eq!(problems(&notes), ["encrypted"]);
+    assert_eq!(problems(&notes), [ProblemCode::Encrypted]);
     assert!(names(&into).is_empty(), "{:?}", names(&into));
 }
 

@@ -5,7 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::super::trash::lookup::TrashRoot;
-use super::job::{JobKind, Request};
+use super::job::{JobKind, ProblemCode, Request};
 use super::purging;
 use super::tests::{Scratch, problems, work};
 use crate::util::dead_mount::DeadMount;
@@ -60,7 +60,7 @@ fn a_leftover_trash_on_a_dead_mount_is_skipped_and_every_other_trash_is_still_em
     while let Ok((_, note)) = noted.try_recv() {
         notes.push(note);
     }
-    assert_eq!(problems(&notes), ["unavailable"]);
+    assert_eq!(problems(&notes), [ProblemCode::Unavailable]);
     assert_eq!(fs::read_dir(trash.join("files")).unwrap().count(), 0);
     assert_eq!(fs::read_dir(trash.join("info")).unwrap().count(), 0);
     assert_eq!(mount.stuck_after_leaving(), 0);

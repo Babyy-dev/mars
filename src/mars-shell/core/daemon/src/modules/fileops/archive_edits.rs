@@ -15,10 +15,13 @@ use super::mounts;
 use super::plan;
 use crate::args;
 use crate::mailbox::CmdError;
+use crate::util::wire_path;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Edit {
     Add {
+        #[serde(with = "wire_path::many")]
         sources: Vec<PathBuf>,
         into: String,
         moving: bool,

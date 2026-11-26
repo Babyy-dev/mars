@@ -7,7 +7,7 @@ use rustix::fs::StatVfsMountFlags;
 use super::super::props::ownership::Ownership;
 use super::super::props::permissions::{self, Handle};
 use super::super::props::request::Request as PermissionsRequest;
-use super::job::{Halt, ItemError, Request};
+use super::job::{Halt, ItemError, ProblemCode, Request};
 use super::removing::name_text;
 use super::undo::Undoable;
 use super::walking::Identity;
@@ -40,6 +40,14 @@ pub(super) fn admitted(request: &Request) -> Result<(), CmdError> {
     Ok(())
 }
 
+fn refusal_code(refused: &CmdError) -> ProblemCode {
+    match refused.code {
+        "denied" => ProblemCode::Denied,
+        "not_found" => ProblemCode::Gone,
+        _ => ProblemCode::Failed,
+    }
+}
+
 pub(super) fn change_all(work: &Work) -> Result<(), Halt> {
     let Ok(request) = asked(&work.request) else {
         return Ok(());
@@ -53,7 +61,7 @@ pub(super) fn change_all(work: &Work) -> Result<(), Halt> {
                 .sources
                 .first()
                 .map_or(Path::new("/"), |path| path);
-            work.problem(first, refused.code, refused.msg);
+            work.problem(first, refusal_code(&refused), refused.msg);
             return Ok(());
         }
     };
@@ -108,7 +116,7 @@ impl ModeChanger<'_> {
                     }),
                     Err(error) => self.work.problem(
                         &handle.path,
-                        "failed",
+                        ProblemCode::Failed,
                         format!("It was changed, but the change can't be undone: {error}"),
                     ),
                 }
@@ -143,13 +151,14 @@ impl ModeChanger<'_> {
             Ok(_) => {
                 self.work.problem(
                     &path,
-                    "changed",
+                    ProblemCode::Changed,
                     "It was replaced while being changed".into(),
                 );
                 None
             }
             Err(error) => {
-                self.work.problem(&path, "failed", error.to_string());
+                self.work
+                    .problem(&path, ProblemCode::Failed, error.to_string());
                 None
             }
         }
@@ -174,7 +183,7 @@ impl TreeVisitor for ModeChanger<'_> {
         if !self.ownership.owns(entry.stat.st_uid) {
             self.work.problem(
                 &entry.path(),
-                "denied",
+                ProblemCode::Denied,
                 "It isn't yours, so it was left as it is".into(),
             );
             return self.passed();
@@ -194,7 +203,7 @@ impl TreeVisitor for ModeChanger<'_> {
 
     fn unreadable(&mut self, path: &Path) {
         self.work
-            .problem(path, "failed", "It couldn't be read".into());
+            .problem(path, ProblemCode::Failed, "It couldn't be read".into());
     }
 
     fn left(&mut self, _folder: &Entry<'_>) -> ControlFlow<Halt> {

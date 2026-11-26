@@ -5,25 +5,27 @@ use std::path::{Component, Path, PathBuf};
 
 use rustix::fs::AtFlags;
 use rustix::io::Errno;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::super::files::commands::absolute;
 use super::super::files::trash::{self, MountTable};
 use super::super::trash::lookup::{self, KnownTrash};
 use super::commands;
-use super::job::{self, Halt, JobKind, Request};
+use super::job::{self, Halt, JobKind, ProblemCode, Request};
 use super::lane::Lane;
 use super::walking::Folder;
 use super::work::Work;
 use crate::args;
 use crate::mailbox::CmdError;
 use crate::util::fingerprint::{Fingerprint, ItemId};
-use crate::util::wire_path::path_from_text;
+use crate::util::wire_path::{self, path_from_text};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct TrashedItem {
+    #[serde(with = "wire_path::one")]
     pub trash: PathBuf,
+    #[serde(with = "wire_path::one")]
     pub name: OsString,
     pub item: ItemId,
 }
@@ -37,7 +39,7 @@ impl TrashedItem {
 
 #[derive(Clone, Debug)]
 pub(super) struct Refusal {
-    pub code: &'static str,
+    pub code: ProblemCode,
     pub msg: String,
 }
 
@@ -45,7 +47,7 @@ impl Refusal {
     #[must_use]
     pub(super) fn gone() -> Refusal {
         Refusal {
-            code: "gone",
+            code: ProblemCode::Gone,
             msg: "It isn't in the Trash any more".into(),
         }
     }
@@ -64,7 +66,7 @@ impl Refusal {
     #[must_use]
     pub(super) fn changed() -> Refusal {
         Refusal {
-            code: "changed",
+            code: ProblemCode::Changed,
             msg: "Another item took its place in the Trash".into(),
         }
     }

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::clash_list;
 use super::fat::Fat;
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Request};
+use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, ProblemCode, Request};
 use super::mounts::MountKind;
 use super::plan;
 use super::tree_copy::{Building, Copier, Landing};
@@ -171,7 +171,7 @@ fn id_of(rows: &[Value], name: &str) -> u64 {
         .unwrap_or_else(|| panic!("no row {name} in {rows:?}"))
 }
 
-pub(super) fn problems(notes: &[Note]) -> Vec<&'static str> {
+pub(super) fn problems(notes: &[Note]) -> Vec<ProblemCode> {
     notes
         .iter()
         .filter_map(|note| match note {
@@ -526,7 +526,7 @@ fn sockets_and_devices_are_skipped_as_special() {
     let socket = std::os::unix::net::UnixListener::bind(from.join("sock")).unwrap();
     let notes = run(request(JobKind::Copy, &[&from], Some(&into)), None);
     drop(socket);
-    assert_eq!(problems(&notes), vec!["special"]);
+    assert_eq!(problems(&notes), vec![ProblemCode::Special]);
     assert!(into.join("from").is_dir());
     assert!(!into.join("from/sock").exists());
 }
@@ -712,7 +712,7 @@ fn a_file_over_4_gib_is_refused_for_fat32_before_a_byte_is_written() {
         }
     }
     assert_eq!(refused.len(), 1, "{refused:?}");
-    assert_eq!(refused[0].0, "too_big");
+    assert_eq!(refused[0].0, ProblemCode::TooBig);
     assert!(refused[0].1.contains("4 GB"));
     assert!(!into.join("movie.mkv").exists());
     assert_eq!(fs::read_to_string(into.join("small.txt")).unwrap(), "small");

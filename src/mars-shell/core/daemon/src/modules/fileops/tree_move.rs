@@ -5,7 +5,7 @@ use rustix::io::Errno;
 
 use super::copied::{Copied, Leftover, Source};
 use super::durable::Durable;
-use super::job::{ClashAnswer, Halt, ItemError};
+use super::job::{ClashAnswer, Halt, ItemError, ProblemCode};
 use super::placing::{Swapped, Way};
 use super::plan::{self, Measure};
 use super::tree_copy::{Building, Copier, Landing};
@@ -165,7 +165,7 @@ fn kept_both(
     if answer.is_none() {
         copier.work.problem(
             &into.path_of(name),
-            "kept_both",
+            ProblemCode::KeptBoth,
             format!(
                 "Another file took this name meanwhile; kept both as {}",
                 kept.to_string_lossy()

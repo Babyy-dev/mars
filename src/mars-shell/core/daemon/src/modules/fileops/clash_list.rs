@@ -198,7 +198,7 @@ pub(super) fn ticks(each: &Value, count: usize) -> Result<Vec<ClashAnswer>, CmdE
             .as_str()
             .ok_or_else(refused)?
             .parse()
-            .map_err(|()| refused())?;
+            .map_err(|_| refused())?;
         let slot = id.and_then(|id| ticks.get_mut(id)).ok_or_else(refused)?;
         *slot = Some(tick);
     }

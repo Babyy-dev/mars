@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use super::copied::{Copied, Leftover, Lookup, Matching, Source};
 use super::fat::Fat;
-use super::job::{ClashAnswer, ItemError, JobId, JobKind};
+use super::job::{ClashAnswer, ItemError, JobId, JobKind, ProblemCode};
 use super::journal::{self, Journal};
 use super::manifest::{Manifest, Room};
 use super::mounts::MountKind;
@@ -164,7 +164,13 @@ fn a_file_that_fails_mid_copy_leaves_nothing_under_any_name() {
             Landing::new(&target, building, None),
         );
         assert!(
-            matches!(copied, Err(ItemError::Problem { code: "failed", .. })),
+            matches!(
+                copied,
+                Err(ItemError::Problem {
+                    code: ProblemCode::Failed,
+                    ..
+                })
+            ),
             "unreadable memory fails the file: {copied:?}"
         );
         assert!(names_in(&into).is_empty(), "{building:?}");
@@ -381,7 +387,7 @@ fn a_folder_holding_an_unfinished_file_that_cannot_be_removed_never_lands() {
     });
 
     assert!(!into.join("Dump").exists(), "{notes:?}");
-    assert!(problems(&notes).contains(&"failed"), "{notes:?}");
+    assert!(problems(&notes).contains(&ProblemCode::Failed), "{notes:?}");
 }
 
 fn renumber(file: &Path) {
@@ -550,7 +556,7 @@ fn a_move_across_devices_of_a_file_too_big_for_the_drive_is_not_left_in_both() {
     while let Ok((_, note)) = noted.try_recv() {
         seen.push(note);
     }
-    assert_eq!(problems(&seen), ["too_big"], "{seen:?}");
+    assert_eq!(problems(&seen), [ProblemCode::TooBig], "{seen:?}");
     assert!(left_in_both(&seen).is_empty(), "{seen:?}");
     assert_eq!(names_in(&from), ["disk.img"]);
     assert!(names_in(&far.0).is_empty());
@@ -595,7 +601,7 @@ fn the_removal_pass_journals_the_source_folder_before_it_sets_a_file_aside() {
     assert!(lines.lines().any(|line| line == wanted), "{lines}");
 }
 
-fn cut_off_move_with_an_aside(scratch: &Scratch, taken: bool) -> (PathBuf, Vec<&'static str>) {
+fn cut_off_move_with_an_aside(scratch: &Scratch, taken: bool) -> (PathBuf, Vec<ProblemCode>) {
     let journals = scratch.dir("journal");
     let from = scratch.dir("from");
     fs::write(from.join(".a.txt.mars-swap-7"), "mine").unwrap();
@@ -621,7 +627,7 @@ fn a_move_cut_off_while_a_file_sat_under_its_private_name_gets_it_back_at_start(
 
     assert_eq!(names_in(&from), ["a.txt"]);
     assert_eq!(fs::read_to_string(from.join("a.txt")).unwrap(), "mine");
-    assert_eq!(codes, ["cut_off"]);
+    assert_eq!(codes, [ProblemCode::CutOff]);
 }
 
 #[test]
@@ -633,7 +639,7 @@ fn a_cut_off_move_whose_name_was_taken_since_keeps_both_at_start() {
     assert_eq!(names_in(&from), ["a 2.txt", "a.txt"]);
     assert_eq!(fs::read_to_string(from.join("a 2.txt")).unwrap(), "mine");
     assert_eq!(fs::read_to_string(from.join("a.txt")).unwrap(), "someone's");
-    assert_eq!(codes, ["kept_both", "cut_off"]);
+    assert_eq!(codes, [ProblemCode::KeptBoth, ProblemCode::CutOff]);
 }
 
 #[test]

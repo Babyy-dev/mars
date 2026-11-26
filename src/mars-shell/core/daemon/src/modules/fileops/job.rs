@@ -3,17 +3,17 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use rustix::io::Errno;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits::Edit;
 use super::trashed::TrashedItem;
 use crate::util::fingerprint::Fingerprint;
-use crate::util::wire_path::{self, wire_path};
+use crate::util::wire_name::named_on_the_wire;
+use crate::util::wire_path;
 
-const NOTHING_TO_RETRY: [&str; 3] = ["kept_both", "metadata", "replaced_for_good"];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub(super) struct JobId(pub u64);
 
 impl fmt::Display for JobId {
@@ -30,7 +30,8 @@ impl FromStr for JobId {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum JobKind {
     Copy,
     Move,
@@ -57,46 +58,6 @@ impl JobKind {
     }
 
     #[must_use]
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            JobKind::Copy => "copy",
-            JobKind::Move => "move",
-            JobKind::Duplicate => "duplicate",
-            JobKind::Link => "link",
-            JobKind::Trash => "trash",
-            JobKind::Delete => "delete",
-            JobKind::Undo => "undo",
-            JobKind::Restore => "restore",
-            JobKind::Purge => "purge",
-            JobKind::Empty => "empty",
-            JobKind::Permissions => "permissions",
-            JobKind::Extract => "extract",
-            JobKind::ArchiveEdit => "archive_edit",
-        }
-    }
-
-    #[must_use]
-    pub(super) fn parse_journaled(name: &str) -> Option<JobKind> {
-        [
-            JobKind::Copy,
-            JobKind::Move,
-            JobKind::Duplicate,
-            JobKind::Link,
-            JobKind::Trash,
-            JobKind::Delete,
-            JobKind::Undo,
-            JobKind::Restore,
-            JobKind::Purge,
-            JobKind::Empty,
-            JobKind::Permissions,
-            JobKind::Extract,
-            JobKind::ArchiveEdit,
-        ]
-        .into_iter()
-        .find(|kind| kind.as_str() == name)
-    }
-
-    #[must_use]
     pub(super) fn continues_after_a_restart(self) -> bool {
         matches!(
             self,
@@ -111,12 +72,31 @@ impl JobKind {
     }
 
     #[must_use]
+    pub(super) fn can_run_in_a_job_child(self) -> bool {
+        match self {
+            JobKind::Extract | JobKind::ArchiveEdit => false,
+            JobKind::Copy
+            | JobKind::Move
+            | JobKind::Duplicate
+            | JobKind::Link
+            | JobKind::Trash
+            | JobKind::Delete
+            | JobKind::Undo
+            | JobKind::Restore
+            | JobKind::Purge
+            | JobKind::Empty
+            | JobKind::Permissions => true,
+        }
+    }
+
+    #[must_use]
     pub(super) fn works_in_a_trash(self) -> bool {
         matches!(self, JobKind::Restore | JobKind::Purge | JobKind::Empty)
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Phase {
     Queued,
     Scanning,
@@ -133,23 +113,6 @@ pub(super) enum Phase {
 
 impl Phase {
     #[must_use]
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Phase::Queued => "queued",
-            Phase::Scanning => "scanning",
-            Phase::Running => "running",
-            Phase::Paused => "paused",
-            Phase::Asking => "asking",
-            Phase::Stalled => "stalled",
-            Phase::Flushing => "flushing",
-            Phase::Done => "done",
-            Phase::Failed => "failed",
-            Phase::Canceled => "canceled",
-            Phase::Interrupted => "interrupted",
-        }
-    }
-
-    #[must_use]
     pub(super) fn is_over(self) -> bool {
         matches!(
             self,
@@ -163,37 +126,30 @@ impl Phase {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum ClashAnswer {
     Replace,
     KeepBoth,
     Skip,
 }
 
-impl FromStr for ClashAnswer {
-    type Err = ();
+named_on_the_wire!(JobKind, Phase, ClashAnswer, ProblemCode);
 
-    fn from_str(text: &str) -> Result<ClashAnswer, ()> {
-        match text {
-            "replace" => Ok(ClashAnswer::Replace),
-            "keep_both" => Ok(ClashAnswer::KeepBoth),
-            "skip" => Ok(ClashAnswer::Skip),
-            _ => Err(()),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Answer {
     All(ClashAnswer),
     Each(Vec<ClashAnswer>),
     Password(Option<String>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Request {
     pub kind: JobKind,
+    #[serde(with = "wire_path::many")]
     pub sources: Vec<PathBuf>,
+    #[serde(with = "wire_path::maybe")]
     pub into: Option<PathBuf>,
     pub window: Option<String>,
     pub on_clash: Option<ClashAnswer>,
@@ -214,7 +170,7 @@ impl Request {
     }
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Settled {
     #[serde(with = "wire_path::one")]
     pub source: PathBuf,
@@ -222,33 +178,64 @@ pub(super) struct Settled {
     pub landed: Option<LandedAs>,
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct LandedAs {
     #[serde(with = "wire_path::one")]
     pub path: PathBuf,
     pub print: Fingerprint,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Problem {
+    #[serde(with = "wire_path::one")]
     pub path: PathBuf,
-    pub code: &'static str,
+    pub code: ProblemCode,
     pub msg: String,
 }
 
 impl Problem {
     #[must_use]
-    pub(super) fn to_json(&self) -> Value {
-        json!({"path": wire_path(&self.path), "code": self.code, "msg": self.msg})
-    }
-
-    #[must_use]
     pub(super) fn is_a_failure(&self) -> bool {
-        !NOTHING_TO_RETRY.contains(&self.code)
+        !matches!(
+            self.code,
+            ProblemCode::KeptBoth | ProblemCode::Metadata | ProblemCode::ReplacedForGood
+        )
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ProblemCode {
+    Bomb,
+    Changed,
+    CutOff,
+    Denied,
+    Encrypted,
+    Exists,
+    Failed,
+    Gone,
+    KeptBoth,
+    LeftInBoth,
+    Linked,
+    Metadata,
+    Missing,
+    NoOriginal,
+    NoSpace,
+    NoTrash,
+    NoTrashHere,
+    NotReplaced,
+    ReadOnly,
+    Refused,
+    ReplacedForGood,
+    Special,
+    TooBig,
+    Unavailable,
+    Unlisted,
+    Unreadable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum Halt {
     Canceled,
     NoSpace,
@@ -258,7 +245,7 @@ pub(super) enum Halt {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum ItemError {
     Halt(Halt),
-    Problem { code: &'static str, error: Errno },
+    Problem { code: ProblemCode, error: Errno },
 }
 
 impl From<Halt> for ItemError {
@@ -281,12 +268,12 @@ impl From<Errno> for ItemError {
 }
 
 #[must_use]
-pub(super) fn problem_code_of(error: Errno) -> &'static str {
+pub(super) fn problem_code_of(error: Errno) -> ProblemCode {
     match error {
-        Errno::ACCESS | Errno::PERM => "denied",
-        Errno::FBIG => "too_big",
-        Errno::NOENT => "gone",
-        _ => "failed",
+        Errno::ACCESS | Errno::PERM => ProblemCode::Denied,
+        Errno::FBIG => ProblemCode::TooBig,
+        Errno::NOENT => ProblemCode::Gone,
+        _ => ProblemCode::Failed,
     }
 }
 

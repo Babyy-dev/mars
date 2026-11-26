@@ -9,11 +9,12 @@ use serde_json::{Map, Value, json};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 
+use super::super::fileops::mounts;
 use super::Done;
 use super::archive::{self, Shown};
 use super::bookmarks;
 use super::filter::{FilterName, RowFilter};
-use super::helped::{self, FolderHelpers, Read};
+use super::folder_helpers::{FolderHelpers, Read};
 use super::listing::{Entry, Facts, Listing, Readers};
 use super::memory::Memory;
 use super::mime::MimeDb;
@@ -209,7 +210,7 @@ impl Folders {
             folder.users += 1;
             return;
         }
-        if helped::helped_top(path).is_none() {
+        if mounts::stallable_top(path).is_none() {
             self.watches.hold(path);
         }
         self.open.insert(
@@ -234,7 +235,7 @@ impl Folders {
             reading.abort();
         }
         self.dirty.remove(path);
-        if helped::helped_top(path).is_none() {
+        if mounts::stallable_top(path).is_none() {
             self.watches.release(path);
         }
     }
@@ -248,7 +249,7 @@ impl Folders {
         let generation = self.generations;
         let path = path.to_path_buf();
         let mime = Arc::clone(mime);
-        let helped_top = helped::helped_top(&path);
+        let helped_top = mounts::stallable_top(&path);
         folder.helped = helped_top.is_some();
         let reading = match helped_top {
             Some(top) => {
@@ -373,7 +374,7 @@ impl Folders {
         };
         let generation = folder.generation;
         let mime = Arc::clone(mime);
-        let helped_top = helped::helped_top(&path);
+        let helped_top = mounts::stallable_top(&path);
         folder.helped = helped_top.is_some();
         let reading = match helped_top {
             Some(top) => {
@@ -496,7 +497,7 @@ impl Folders {
         for archive in archives {
             let Some(parent) = archive.parent().filter(|_| {
                 !self.watched_archives.contains_key(archive)
-                    && helped::helped_top(archive).is_none()
+                    && mounts::stallable_top(archive).is_none()
             }) else {
                 continue;
             };
