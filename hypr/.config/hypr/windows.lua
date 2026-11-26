@@ -20,10 +20,6 @@ hl.window_rule({
 
 hl.window_rule({ match = { class = "zen" }, opacity = "1 0.92" })
 
--- GTK 4.24 windows get blur only where they ask for it (ext-background-effect), so Ghostty fades
--- its own background and asks for blur itself (background-opacity, background-blur).
-hl.window_rule({ match = { class = "com.mitchellh.ghostty" }, opacity = "1 0.92" })
-
 -- video sites no opacty
 -- hl.window_rule({ match = { initial_title = "((?i)(?:[a-z0-9-]+\\.)*youtube\\.com_/|app\\.zoom\\.us_/wc/home)" }, opacity = "1.0 1.0" })
 
