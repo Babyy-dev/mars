@@ -19,7 +19,7 @@ use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::trash::{self, MountTable, Untrashable};
 use super::archive_edits::Edit;
 use super::clash_list::{Answers, Clash, Reason, Side};
-use super::job::{ClashAnswer, Halt, ItemError, Phase};
+use super::job::{ClashAnswer, Halt, ItemError, LandedAs, Phase};
 use super::manifest::Contents;
 use super::metadata;
 use super::mounts::MountKind;
@@ -750,14 +750,25 @@ impl Editing<'_> {
         ) {
             self.work.unlocked.carry_over(was, now, password);
         }
-        let print = Fingerprint::read(&self.archive)?;
+        self.rewritten()?;
+        Ok(true)
+    }
+
+    fn rewritten(&self) -> Result<(), ItemError> {
+        let read = Fingerprint::read(&self.archive);
+        let rewritten = LandedAs {
+            path: self.archive.clone(),
+            print: *read.as_ref().unwrap_or(&self.print),
+        };
+        self.work
+            .settled(&self.archive, self.work.failure_count(), Some(rewritten));
         self.work.undoable(Undoable::Placed {
             now_at: self.archive.clone(),
             came_from: self.archive.clone(),
-            print,
+            print: read?,
             contents: Contents::Unlisted,
         });
-        Ok(true)
+        Ok(())
     }
 
     fn moved_sources_away(&self, added: &[Staged]) {

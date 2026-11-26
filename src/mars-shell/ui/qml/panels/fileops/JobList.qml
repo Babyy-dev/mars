@@ -8,6 +8,10 @@ Column {
     required property var shows
     readonly property int count: jobs.list.filter(job => list.shows(job)).length
 
+    function runsOrWaits(job: var): bool {
+        return !job.ended || (job.outcome ?? []).length > 0
+    }
+
     Txt {
         visible: list.count === 0
         width: list.width

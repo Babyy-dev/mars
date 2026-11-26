@@ -80,14 +80,33 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 
 ## Keys
 
-- The window's file keys (Ctrl+C/X/V, Ctrl+Z, Delete, Shift+Delete, Alt+Enter, Ctrl+P) are
+- The window's file keys (Ctrl+C/X/V, Ctrl+Shift+C, Ctrl+N, Ctrl+Enter, Ctrl+Z, Delete,
+  Shift+Delete, Alt+Enter, Ctrl+P) are
   `Shortcut`s with explicit sequences, all off while `keysTaken` (the confirm, clash or
-  password dialog or the window's menu is up). Ctrl+P is also off in Columns, where the menu
+  password dialog or the window's menu is up). Ctrl+N, Ctrl+Enter and Ctrl+Shift+C are also
+  off while a text field has focus (`typing`): a field keeps Ctrl+Enter as Enter and Ctrl+N
+  as a list step. Ctrl+P is also off in Columns, where the menu
   shows Preview pane disabled. Not `StandardKey`: on Linux Cut also means Shift+Delete, Copy
   Ctrl+Insert, Paste Shift+Insert. A dialog is an item, not a modal popup, so nothing else
   stops a window shortcut under it.
 - Shift+Delete asks "Delete … forever?" in the `ConfirmDialog` anywhere a Delete could trash:
   `fileops.purge` in the Trash view, `fileops.delete` elsewhere.
+
+## New windows and paths
+
+- Ctrl+N opens a new window on the shown folder (the Trash view as `trash:`; Recents, which has
+  no folder, as `FileBrowser.homeFolder`); Open in New Window (Ctrl+Enter, offered when every
+  chosen item `FileBrowser.opensInNewWindow`: a folder, not in an archive or the Trash view) one
+  per chosen folder; a middle-click (`NewWindowTap`) on such a folder in the list, grid or
+  columns, or on a sidebar place, opens it in one (`FileBrowser.newWindowAsked`, which the
+  picker leaves unanswered). All go through `ExplorerApp.openFolders` → `show`, so a request
+  while leaving still goes back to core.
+- Copy Path (Ctrl+Shift+C, the menu, Properties' copy glyph on Where) is
+  `ExplorerApp.copyPaths`: one path per line through `clipboard.copy {text}`, the folder's own
+  path on the background. Text is `Shell.shownPath`: the path itself when it is UTF-8, else its
+  display form (U+FFFD for bad bytes), which may not name the file. Not offered in the Trash
+  view or inside archives; disabled on the Recents background (no folder). No "copied" note:
+  the window has no toast.
 
 ## Properties
 
@@ -183,11 +202,13 @@ Contract: `core/INTERFACE.md` 3.1q `explorer`; core half: `core/daemon/src/modul
 
 - `JobDetails` answers the browser's `progressAsked`: the window's `Menu` with `overChoices`
   holding `panels/fileops/JobList`, under the progress line or ring that was tapped. A row asks
-  for its job; a ring for every job whose `into` is one of that place's destinations. The list
-  is live and keeps only jobs not ended; the card closes when its job is no longer running.
+  for its job; a ring for every running job whose `into` is one of that place's destinations.
+  The asked job stays while it runs or waits for the user (`JobList.runsOrWaits`: an ended row
+  with an `outcome`), so a copy that ends with problems shows them and Try Again in place; the
+  card closes when the job is gone or ends clean.
 - `ExplorerJobs` (one per process, on `ExplorerApp`) is the only follower of `fileops.summary`
   (the rings' `destinations`) and the windows' only follower of `fileops.jobs`, which it
-  follows only while `summary.active > 0`. Windows read views of it (`askingIn`,
+  follows only while `summary.active` or `summary.troubled` is above 0. Windows read views of it (`askingIn`,
   `extractingIn`, `live`). `ClipboardCuts` and `ForeverOffer` follow `fileops.jobs` on their
   own while they wait for a job's end: the last row of an ending job can come after `active`
   drops, and `Topic` shares one subscription per name, so this costs nothing extra.

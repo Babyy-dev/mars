@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use super::super::files::archive::unlocked::Unlocked;
 use super::super::files::trash::{self, Mount, MountTable, TrashPlace};
-use super::job::{Answer, ClashAnswer, JobId, JobKind, Request};
+use super::extracting;
+use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, LandedAs, Request};
 use super::tests::{Scratch, problems};
 use super::undo::{Removal, UndoPlan, Undoable};
 use super::undo_tests::forget_trashed_from;
@@ -52,6 +53,7 @@ fn extract(sources: &[PathBuf], into: &Path) -> Request {
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 
@@ -454,5 +456,50 @@ fn an_archive_unlocked_while_browsing_is_not_asked_for_again() {
     assert_eq!(
         fs::read_to_string(again.join("a.txt")).unwrap(),
         "secret text"
+    );
+}
+
+#[test]
+fn a_wrapping_folder_that_landed_before_a_halt_is_settled_so_a_rerun_finishes_into_it() {
+    let scratch = Scratch::new("extract-halted-after-wrap");
+    let archive = zipped(&scratch, "photos.tar.gz", &[("a.jpg", "a"), ("b.jpg", "b")]);
+    let into = scratch.dir("into");
+    let wrapping = scratch.dir("into/photos");
+    let landed = LandedAs {
+        path: wrapping.clone(),
+        print: Fingerprint::read(&wrapping).unwrap(),
+    };
+    let (notes, mut noted) = tokio::sync::mpsc::unbounded_channel();
+    let (_answers, answered) = mpsc::channel();
+    let owner = StopOnDrop::default();
+    let controls = Controls {
+        stop: owner.flag(),
+        pause: PauseGate::default(),
+        answers: answered,
+        notes,
+    };
+    let work = Work::new(
+        JobId(1),
+        extract(std::slice::from_ref(&archive), &into),
+        Arc::default(),
+        controls,
+    );
+
+    let outcome = extracting::settle_sources(&work, 0, Some(&landed), Err(Halt::NoSpace));
+    drop(work);
+
+    assert!(outcome.is_err(), "the halt still stops the job");
+    let settled: Vec<_> = std::iter::from_fn(|| noted.try_recv().ok())
+        .filter_map(|(_, note)| match note {
+            Note::Settled(settled) => Some(settled),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settled.len(), 1, "the archive is settled as landed");
+    assert_eq!(settled[0].source, archive);
+    assert!(settled[0].troubled, "a halted extract reruns to finish");
+    assert_eq!(
+        settled[0].landed.as_ref().map(|landed| &landed.path),
+        Some(&wrapping)
     );
 }

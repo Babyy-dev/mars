@@ -81,6 +81,10 @@ RowGroup {
                             function offerUnpin(x: real, y: real): void {
                                 side.browser.menu.popup(placeRow, x, y, [["Unpin", () => side.browser.unpin(placeRow.modelData.path)]], "")
                             }
+                            NewWindowTap {
+                                browser: side.browser
+                                folder: placeRow.modelData.path ?? ""
+                            }
                             SideLabel {
                                 glyph: Tokens.placeGlyph(placeRow.modelData.glyph)
                                 text: placeRow.modelData.name

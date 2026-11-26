@@ -113,6 +113,10 @@ FolderView {
                 }
                 onDoubleTapped: folderGrid.browser.open(cell.index)
             }
+            NewWindowTap {
+                browser: folderGrid.browser
+                folder: folderGrid.browser.opensInNewWindow(cell.row) ? cell.row.path : ""
+            }
             SecondaryTap {
                 holds: !folderGrid.browser.multiple
                 onAsked: (x, y) => folderGrid.browser.showMenu(cell.index, cell.row, cell, x, y)

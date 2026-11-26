@@ -36,6 +36,7 @@ fn copy_request(source: &Path, into: &Path) -> Request {
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 
@@ -180,6 +181,7 @@ fn trash_request(kind: JobKind, trash: &Path) -> Request {
         trashed: vec![item],
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 
@@ -284,6 +286,7 @@ fn undo_request(plan: &UndoPlan) -> Request {
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 
@@ -306,6 +309,7 @@ fn permissions_request(path: &Path) -> Request {
             }),
         }),
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 
@@ -402,4 +406,18 @@ fn a_link_into_a_dead_mount_is_stallable_and_finding_out_never_touches_the_mount
         Ok(Some(mount.path.clone()))
     );
     assert_eq!(threads_stuck_in_the_kernel(), 0);
+}
+
+#[tokio::test]
+async fn a_sweep_that_breaks_still_ends_with_a_problem_on_each_folder() {
+    let folders = vec![Path::new("/a").to_path_buf(), Path::new("/b").to_path_buf()];
+    let broken = async { panic!("the sweep broke") };
+    let swept = helped::swept_safely(folders.clone(), broken).await;
+    assert!(!swept.answered);
+    let paths: Vec<_> = swept
+        .problems
+        .iter()
+        .map(|problem| problem.path.clone())
+        .collect();
+    assert_eq!(paths, folders);
 }

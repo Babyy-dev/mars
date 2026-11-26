@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -5,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::end_note;
 use super::helped::{self, Helped};
-use super::job::{Answer, JobId, JobKind, Phase, Problem, Request};
+use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, Problem, Request, Settled};
 use super::lane::Lane;
 use super::progress::{Progress, Rate, Snapshot};
 use super::summary::Active;
@@ -18,6 +20,8 @@ use crate::util::wire_path::wire_path;
 const SHOWN_SOURCES: usize = 3;
 const SHOWN_PROBLEMS: usize = 50;
 const STALLED_AFTER: Duration = Duration::from_secs(15);
+const SWEEPING: &str = "Its unfinished pieces are still being removed";
+const REWRITTEN: &str = "The archive was already rewritten, so it isn't tried again";
 
 pub(super) struct Control {
     pub owner: StopOnDrop,
@@ -92,6 +96,8 @@ pub(super) struct Job {
     pub place: Option<PathBuf>,
     pub undoable: Vec<Undoable>,
     pub undoing: Option<Arc<UndoPlan>>,
+    pub settled: HashMap<PathBuf, Settled>,
+    pub unswept: Vec<PathBuf>,
 }
 
 impl Job {
@@ -123,7 +129,120 @@ impl Job {
             place: None,
             undoable: Vec::new(),
             undoing: None,
+            settled: HashMap::new(),
+            unswept: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub(super) fn kept_until_dismissed(&self) -> bool {
+        !self.problems.is_empty() || !self.left_in_both.is_empty()
+    }
+
+    #[must_use]
+    pub(super) fn can_retry(&self) -> bool {
+        self.phase.is_over()
+            && self.phase != Phase::Interrupted
+            && (self.phase == Phase::Failed || self.problems.iter().any(Problem::is_a_failure))
+            && self.has_something_to_rerun()
+    }
+
+    #[must_use]
+    pub(super) fn sweeping(&self) -> bool {
+        !self.unswept.is_empty()
+    }
+
+    #[must_use]
+    pub(super) fn can_continue(&self) -> bool {
+        self.phase == Phase::Interrupted
+            && self.request.kind.continues_after_a_restart()
+            && !self.sweeping()
+            && self.has_something_to_rerun()
+    }
+
+    #[must_use]
+    pub(super) fn rerun(&self) -> Request {
+        let sources: Vec<PathBuf> = self
+            .request
+            .sources
+            .iter()
+            .filter(|source| !self.finished(source))
+            .cloned()
+            .collect();
+        let mut partly_landed: Vec<Settled> = self
+            .settled
+            .values()
+            .filter(|settled| settled.troubled && settled.landed.is_some())
+            .cloned()
+            .collect();
+        partly_landed.extend(
+            self.request
+                .partly_landed
+                .iter()
+                .filter(|earlier| !self.settled.contains_key(&earlier.source))
+                .cloned(),
+        );
+        Request {
+            sources,
+            partly_landed,
+            retrying: true,
+            on_clash: Some(ClashAnswer::Skip),
+            ..self.request.clone()
+        }
+    }
+
+    fn finished(&self, source: &Path) -> bool {
+        self.settled
+            .get(source)
+            .is_some_and(|settled| !settled.troubled)
+    }
+
+    fn has_something_to_rerun(&self) -> bool {
+        if self.rewrote_its_archive() {
+            return false;
+        }
+        self.request.sources.is_empty()
+            || self
+                .request
+                .sources
+                .iter()
+                .any(|source| !self.finished(source))
+    }
+
+    fn rewrote_its_archive(&self) -> bool {
+        self.request.kind == JobKind::ArchiveEdit
+            && self
+                .settled
+                .values()
+                .any(|settled| settled.landed.is_some())
+    }
+
+    #[must_use]
+    pub(super) fn why_it_waits(&self) -> Option<&'static str> {
+        if self.sweeping() {
+            return Some(SWEEPING);
+        }
+        let failed = self.problems.iter().any(Problem::is_a_failure);
+        (failed && self.rewrote_its_archive()).then_some(REWRITTEN)
+    }
+
+    fn actions(&self, phase: Phase) -> &'static [&'static str] {
+        match phase {
+            Phase::Queued if self.waits_for.is_some() => &["start_now", "cancel"],
+            Phase::Running => &["pause", "cancel"],
+            Phase::Paused => &["resume", "cancel"],
+            Phase::Interrupted if self.sweeping() => &[],
+            Phase::Interrupted if self.can_continue() => &["continue", "discard"],
+            Phase::Interrupted if self.request.kind.continues_after_a_restart() => &["discard"],
+            _ if self.can_retry() => &["retry", "dismiss"],
+            _ if phase.is_over() => &["dismiss"],
+            _ => &["cancel"],
+        }
+    }
+
+    #[must_use]
+    pub(super) fn waits_for_the_user(&self) -> bool {
+        self.phase.is_over() && (self.kept_until_dismissed() || self.phase == Phase::Interrupted)
     }
 
     #[must_use]
@@ -225,6 +344,8 @@ impl Job {
             "eta": eta.map(|eta| eta.as_secs_f64().round()),
             "waits_for": self.waits_for.filter(|_| phase == Phase::Queued).map(|job| job.to_string()),
             "ask": ask,
+            "actions": self.actions(phase),
+            "outcome": end_note::outcome(self),
             "problems": self.problems.iter().take(SHOWN_PROBLEMS).map(Problem::to_json).collect::<Vec<_>>(),
             "problems_more": self.problems.len().saturating_sub(SHOWN_PROBLEMS),
             "trashless": forever.map_or(0, |(_, count)| count),

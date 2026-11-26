@@ -14,7 +14,7 @@ use tokio::task::JoinHandle;
 use super::super::files::trash::MountTable;
 use super::super::props::request::{Change, Recursive, Request as PermissionsRequest};
 use super::super::trash::lookup;
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request};
+use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request, Settled};
 use super::journal;
 use super::mounts;
 use super::progress::{Mirror, Progress};
@@ -85,6 +85,8 @@ struct JobWire {
     trashed: Vec<TrashedWire>,
     permissions: Option<PermissionsWire>,
     undoing: Option<UndoWire>,
+    #[serde(default)]
+    partly_landed: Vec<Settled>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -208,6 +210,7 @@ pub(super) fn start(
             undoes: plan.undoes.map(|kind| kind.as_str().to_string()),
             items: plan.items.clone(),
         }),
+        partly_landed: request.partly_landed.clone(),
     };
     let args = serde_json::to_value(wire).map_err(|error| HelperError::Spawn(error.into()))?;
     let call = Helper::spawn(Duration::ZERO)?.call("fileops.job", args)?;
@@ -316,17 +319,31 @@ pub(super) async fn remove_parts(job: JobId, folders: Vec<PathBuf>) -> PartsSwep
                 .collect(),
             answered: true,
         },
-        Err(error) => PartsSwept {
-            problems: folders
-                .into_iter()
-                .map(|path| Problem {
-                    path,
-                    code: "failed",
-                    msg: format!("Unfinished pieces here couldn't be removed: {error}"),
-                })
-                .collect(),
-            answered: false,
-        },
+        Err(error) => parts_left(folders, &error),
+    }
+}
+
+pub(super) async fn swept_safely(
+    folders: Vec<PathBuf>,
+    sweep: impl Future<Output = PartsSwept> + Send + 'static,
+) -> PartsSwept {
+    match tokio::spawn(sweep).await {
+        Ok(swept) => swept,
+        Err(broke) => parts_left(folders, &broke),
+    }
+}
+
+fn parts_left(folders: Vec<PathBuf>, error: &dyn std::fmt::Display) -> PartsSwept {
+    PartsSwept {
+        problems: folders
+            .into_iter()
+            .map(|path| Problem {
+                path,
+                code: "failed",
+                msg: format!("Unfinished pieces here couldn't be removed: {error}"),
+            })
+            .collect(),
+        answered: false,
     }
 }
 
@@ -390,6 +407,7 @@ fn note_to_wire(note: &Note) -> Option<Value> {
         }}),
         Note::LeftInBoth(path) => json!({"left_in_both": StoredPath::from(path.as_path())}),
         Note::Undoable(item) => json!({"undoable": serde_json::to_value(item).ok()?}),
+        Note::Settled(settled) => json!({"settled": serde_json::to_value(settled).ok()?}),
         Note::Ended(end) => json!({"ended": end_text(*end)}),
         Note::Password { .. } | Note::PasswordTaken => return None,
     })
@@ -420,6 +438,11 @@ fn note_from_wire(wire: &Value) -> Option<Note> {
     }
     if let Some(path) = wire.get("left_in_both") {
         return Some(Note::LeftInBoth(path_from_wire(path)?));
+    }
+    if let Some(settled) = wire.get("settled") {
+        return serde_json::from_value(settled.clone())
+            .ok()
+            .map(Note::Settled);
     }
     if let Some(item) = wire.get("undoable") {
         return serde_json::from_value(item.clone())
@@ -514,6 +537,7 @@ fn request_from_wire(wire: JobWire) -> Option<Wired> {
             recursive: asked.recursive,
         }),
         edits: Vec::new(),
+        partly_landed: wire.partly_landed,
     };
     let journal = wire
         .journal

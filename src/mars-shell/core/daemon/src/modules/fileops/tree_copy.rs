@@ -11,7 +11,7 @@ use super::copied::Copied;
 use super::durable::Durable;
 use super::fat::{self, Fat};
 use super::file_data::{self, DataPath};
-use super::job::{ClashAnswer, Halt, ItemError};
+use super::job::{ClashAnswer, Halt, ItemError, LandedAs};
 use super::manifest::{Contents, Room};
 use super::metadata;
 use super::mounts::MountKind;
@@ -162,6 +162,25 @@ impl<'work> Copier<'work> {
     ) -> Result<(), Halt> {
         let copied = self.copy_entry(from, name, landing);
         self.work.noted(&from.path_of(name), copied)
+    }
+
+    pub(super) fn finish_into(
+        &mut self,
+        from: &Folder,
+        name: &OsStr,
+        landed: &LandedAs,
+    ) -> Result<(), Halt> {
+        let Some(target) = landed_folder(self.work, landed) else {
+            return Ok(());
+        };
+        let finished = from
+            .child(name)
+            .map_err(ItemError::from)
+            .and_then(|source| {
+                let skipping = Landing::new(&target, Building::Shared, Some(ClashAnswer::Skip));
+                self.copy_children(&source, skipping)
+            });
+        self.work.noted(&from.path_of(name), finished)
     }
 
     pub(super) fn copy_entry(
@@ -542,6 +561,26 @@ impl<'work> Copier<'work> {
         );
         false
     }
+}
+
+pub(super) fn landed_folder(work: &Work, landed: &LandedAs) -> Option<Folder> {
+    if !landed.print.is_folder() {
+        return None;
+    }
+    let same = Folder::holding(&landed.path)
+        .and_then(|(parent, name)| parent.child(&name))
+        .ok()
+        .filter(|folder| {
+            Fingerprint::of_open(folder).is_ok_and(|now| now.same_item(&landed.print))
+        });
+    if same.is_none() {
+        work.problem(
+            &landed.path,
+            "changed",
+            "The folder its first try made has moved or changed, so nothing more was added".into(),
+        );
+    }
+    same
 }
 
 fn removed_entirely(into: &Folder, made: &OsStr) -> Result<(), Errno> {

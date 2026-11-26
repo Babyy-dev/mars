@@ -42,7 +42,15 @@ The Devices panel, its bar icon and the drag-to-send shelf: `devices/CONTEXT.md`
 `fileops/FileJobs` is the bar's panel of running copies, moves and deletes; `JobRow` and
 `JobList` are shared with the explorer's details menu, so a job reads the same in both. A row
 is a `SettingsRow` like the Devices panel's transfers: names, route, `ProgressLine`, amount and
-time left (`eta` from core, never guessed), and a close button that sends `fileops.cancel`.
+time left (`eta` from core, never guessed). Its buttons are the row's `actions` from core
+(the row offers nothing core would refuse): Pause/Resume and Stop glyphs, Start Now, and on an
+ended row Try Again (`retry`) or Continue (`continue`) plus a close glyph for `dismiss` or
+`discard`. Retry and Continue disable the row's buttons until core answers (the row stays
+until admission does) and show a refusal in red in the sub. An ended row that waits for the
+user (its `outcome` is not empty) stays listed: the sub is core's `outcome` lines (orange, red
+when `failed`) and below it the first three problems as “name”: msg, then "and N more". The
+bar icon stays while `fileops.summary.troubled` > 0 and is orange while any wait (tooltip
+"N file jobs ended with problems" once nothing runs); core's end notification's Show opens this panel.
 Rows come from the topic's `rows` model and a `shows` test hides the rest, so a row and its
 close button stay the same item while the counters tick (a filtered `list` would remake them
 every update and lose a press).

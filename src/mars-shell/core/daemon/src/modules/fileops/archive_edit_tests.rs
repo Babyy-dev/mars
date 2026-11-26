@@ -148,6 +148,7 @@ fn edit(archive: &Path, sources: &[PathBuf], edits: Vec<Edit>) -> Request {
         trashed: Vec::new(),
         permissions: None,
         edits,
+        partly_landed: Vec::new(),
     }
 }
 

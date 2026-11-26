@@ -31,12 +31,15 @@ QtObject {
             return packedChoicesFor(file)
         if (!file)
             return [[hint("New folder", ["Ctrl", "Shift", "N"]), () => browser.newFolder()],
-                    pasting(browser.folder), null,
+                    pasting(browser.folder),
+                    [hint("Copy Path", ["Ctrl", "Shift", "C"]), () => copyPaths([]), allowed(browser.folder !== "")], null,
                     [hint("Show hidden files", ["Ctrl", "Shift", "."]), () => browser.showHidden(!browser.hiddenShown), marked(browser.hiddenShown)],
                     [hint("Properties", ["Alt", "Enter"]), () => openProperties([browser.folder])]]
         const files = browser.chosenFiles.length > 0 ? browser.chosenFiles : [file]
         const paths = files.map(row => row.path)
         const opening = [[hint("Open", ["Enter"]), () => open(files)]]
+        if (canOpenInNewWindows(files))
+            opening.push([hint("Open in New Window", ["Ctrl", "Enter"]), () => openInNewWindows(files)])
         if (paths.length === 1 && file.kind !== "folder") {
             ask(file)
             opening.push(["Open with", ["Open with", () => openWith(file)]])
@@ -48,6 +51,7 @@ QtObject {
         return opening.concat(unpacking, [null,
                                [hint("Cut", ["Ctrl", "X"]), () => cut(paths), leaving],
                                [hint("Copy", ["Ctrl", "C"]), () => copy(paths)],
+                               [hint("Copy Path", ["Ctrl", "Shift", "C"]), () => copyPaths(paths)],
                                pasting(file.kind === "folder" && paths.length === 1 ? file.path : browser.folder), null,
                                [hint("Rename", ["F2"]), () => browser.startRename(), allowed(browser.canRename)],
                                [hint("Move to Trash", ["Delete"]), () => trash(paths), leaving], null,
@@ -143,6 +147,18 @@ QtObject {
     }
 
     function copy(paths: list<string>): void { offer(paths, false) }
+    function copyPaths(paths: list<string>): void {
+        const copied = paths.length > 0 ? paths : [browser.folder].filter(folder => folder !== "")
+        if (!inTrash && !browser.inArchive && copied.length > 0)
+            app.copyPaths(copied)
+    }
+    function canOpenInNewWindows(files: list<var>): bool {
+        return files.length > 0 && files.every(row => browser.opensInNewWindow(row))
+    }
+    function openInNewWindows(files: list<var>): void {
+        if (canOpenInNewWindows(files))
+            app.openFolders(files.map(row => row.path))
+    }
     function cut(paths: list<string>): void { offer(paths, true) }
     function offer(paths: list<string>, cut: bool): void {
         if (paths.length === 0 || (cut && browser.inArchive))

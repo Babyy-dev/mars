@@ -1,5 +1,5 @@
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use rustix::io::Errno;
@@ -8,7 +8,10 @@ use serde_json::{Value, json};
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits::Edit;
 use super::trashed::TrashedItem;
-use crate::util::wire_path::wire_path;
+use crate::util::fingerprint::Fingerprint;
+use crate::util::wire_path::{self, wire_path};
+
+const NOTHING_TO_RETRY: [&str; 3] = ["kept_both", "metadata", "replaced_for_good"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(super) struct JobId(pub u64);
@@ -198,6 +201,32 @@ pub(super) struct Request {
     pub trashed: Vec<TrashedItem>,
     pub permissions: Option<PermissionsRequest>,
     pub edits: Vec<Edit>,
+    pub partly_landed: Vec<Settled>,
+}
+
+impl Request {
+    #[must_use]
+    pub(super) fn landed_as(&self, source: &Path) -> Option<&LandedAs> {
+        self.partly_landed
+            .iter()
+            .find(|settled| settled.source == source)
+            .and_then(|settled| settled.landed.as_ref())
+    }
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct Settled {
+    #[serde(with = "wire_path::one")]
+    pub source: PathBuf,
+    pub troubled: bool,
+    pub landed: Option<LandedAs>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(super) struct LandedAs {
+    #[serde(with = "wire_path::one")]
+    pub path: PathBuf,
+    pub print: Fingerprint,
 }
 
 #[derive(Clone, Debug)]
@@ -211,6 +240,11 @@ impl Problem {
     #[must_use]
     pub(super) fn to_json(&self) -> Value {
         json!({"path": wire_path(&self.path), "code": self.code, "msg": self.msg})
+    }
+
+    #[must_use]
+    pub(super) fn is_a_failure(&self) -> bool {
+        !NOTHING_TO_RETRY.contains(&self.code)
     }
 }
 

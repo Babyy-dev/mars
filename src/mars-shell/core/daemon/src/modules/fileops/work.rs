@@ -15,7 +15,7 @@ use super::super::files::mime::MimeDb;
 use super::super::files::trash::TrashPlace;
 use super::super::files::trash::{self, MountTable, Trashed, Untrashable, Usable};
 use super::clash_list::{self, Answers, Clash};
-use super::job::{Answer, Halt, ItemError, JobId, Phase, Problem, Request};
+use super::job::{Answer, Halt, ItemError, JobId, LandedAs, Phase, Problem, Request, Settled};
 use super::journal::{self, Journal};
 use super::progress::Progress;
 use super::undo::{UndoPlan, Undoable};
@@ -33,6 +33,7 @@ pub(super) enum Note {
     Problem(Problem),
     LeftInBoth(PathBuf),
     Undoable(Undoable),
+    Settled(Settled),
     Password {
         archive: PathBuf,
     },
@@ -55,6 +56,7 @@ pub(super) struct Work {
     answers: Receiver<Answer>,
     notes: UnboundedSender<(JobId, Note)>,
     problems: Cell<usize>,
+    failures: Cell<usize>,
     journaling: Option<(PathBuf, f64)>,
     journal: RefCell<Option<Journal>>,
     pub undoing: Option<Arc<UndoPlan>>,
@@ -91,6 +93,7 @@ impl Work {
             answers: controls.answers,
             notes: controls.notes,
             problems: Cell::new(0),
+            failures: Cell::new(0),
             journaling: None,
             journal: RefCell::new(None),
             undoing: None,
@@ -212,6 +215,23 @@ impl Work {
         self.journal_write(|journal| journal.finished(source));
     }
 
+    pub(super) fn settled(&self, source: &Path, failures_before: usize, landed: Option<LandedAs>) {
+        self.settle(source, self.failure_count() != failures_before, landed);
+    }
+
+    pub(super) fn landed_then_halted(&self, source: &Path, landed: LandedAs) {
+        self.settle(source, true, Some(landed));
+    }
+
+    fn settle(&self, source: &Path, troubled: bool, landed: Option<LandedAs>) {
+        self.journal_finished(source);
+        self.send(Note::Settled(Settled {
+            source: source.to_path_buf(),
+            troubled,
+            landed,
+        }));
+    }
+
     pub(super) fn journal_temp_folder(&self, folder: &Path) {
         self.journal_write(|journal| journal.temp_folder(folder));
     }
@@ -316,12 +336,16 @@ impl Work {
     }
 
     pub(super) fn problem(&self, path: &Path, code: &'static str, msg: String) {
-        self.problems.set(self.problems.get() + 1);
-        self.send(Note::Problem(Problem {
+        let problem = Problem {
             path: path.to_path_buf(),
             code,
             msg,
-        }));
+        };
+        self.problems.set(self.problems.get() + 1);
+        if problem.is_a_failure() {
+            self.failures.set(self.failures.get() + 1);
+        }
+        self.send(Note::Problem(problem));
     }
 
     pub(super) fn noted(&self, path: &Path, outcome: Result<(), ItemError>) -> Result<(), Halt> {
@@ -338,6 +362,11 @@ impl Work {
     #[must_use]
     pub(super) fn problem_count(&self) -> usize {
         self.problems.get()
+    }
+
+    #[must_use]
+    pub(super) fn failure_count(&self) -> usize {
+        self.failures.get()
     }
 
     pub(super) fn left_in_both(&self, path: &Path) {

@@ -94,6 +94,7 @@ fn edit_request(archive: PathBuf, sources: Vec<PathBuf>, edit: Edit, args: &Valu
         trashed: Vec::new(),
         permissions: None,
         edits: vec![edit],
+        partly_landed: Vec::new(),
     }
 }
 

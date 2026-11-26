@@ -83,6 +83,7 @@ fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>) -> Request
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 

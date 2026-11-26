@@ -17,6 +17,7 @@ AppWindow {
     property var shownDrive: null
     property string driveNote: ""
     readonly property bool keysTaken: confirmDialog.isOpen || clashQuestion.isOpen || passwordQuestion.isOpen || fileBrowser.menu.open
+    readonly property bool typing: fileBrowser.Window.activeFocusItem instanceof TextInput
 
     function status(): string {
         const count = fileBrowser.fileCount
@@ -28,6 +29,9 @@ AppWindow {
         const line = free !== null && !fileBrowser.elsewhere ? `${base} · ${Format.bytes(free)} free` : base
         return driveNote !== "" ? `${driveNote} · ${line}` : line
     }
+    function shownLocation(): string {
+        return choices.inTrash ? "trash:" : fileBrowser.folder !== "" ? fileBrowser.folder : fileBrowser.homeFolder
+    }
     function noteDrive(): void {
         const top = drops.driveOf(fileBrowser.folder)
         shownDrive = top !== "" ? drives.find(row => row.path === top) ?? null : null
@@ -36,7 +40,7 @@ AppWindow {
         const gone = shownDrive !== null && drivesTopic.ready && !drives.some(row => row.mounted && row.path === shownDrive.path)
         if (gone) {
             const name = shownDrive.name
-            fileBrowser.goTo(fileBrowser.allPlaces.find(entry => entry.home === true)?.path ?? "/")
+            fileBrowser.goTo(fileBrowser.homeFolder)
             driveNote = `“${name}” was disconnected`
         }
         noteDrive()
@@ -105,6 +109,7 @@ AppWindow {
         folder: explorerWindow.askedFolder === "trash:" ? "" : explorerWindow.askedFolder
         chosen: explorerWindow.app.asked[explorerWindow.key]?.chosen ?? []
         menuChoices: file => choices.choicesFor(file)
+        onNewWindowAsked: folder => explorerWindow.app.openFolders([folder])
         moreChoices: () => choices.moreChoices()
         arrivals: explorerWindow.app.jobs.destinations
         side.skipped: ["devices"]
@@ -198,6 +203,9 @@ AppWindow {
         browser: fileBrowser
     }
 
+    Shortcut { sequence: "Ctrl+N"; enabled: !explorerWindow.keysTaken && !explorerWindow.typing; onActivated: explorerWindow.app.openFolders([explorerWindow.shownLocation()]) }
+    Shortcut { sequences: ["Ctrl+Return", "Ctrl+Enter"]; enabled: !explorerWindow.keysTaken && !explorerWindow.typing; onActivated: choices.openInNewWindows(fileBrowser.chosenFiles) }
+    Shortcut { sequence: "Ctrl+Shift+C"; enabled: !explorerWindow.keysTaken && !explorerWindow.typing; onActivated: choices.copyPaths(fileBrowser.chosen) }
     Shortcut { sequence: "Ctrl+P"; enabled: !explorerWindow.keysTaken && !fileBrowser.inColumns; onActivated: choices.previewOn = !choices.previewOn }
     Shortcut { sequences: ["Alt+Return", "Alt+Enter"]; enabled: !explorerWindow.keysTaken; onActivated: choices.openProperties(fileBrowser.chosen) }
     Shortcut { sequence: "Ctrl+C"; enabled: !explorerWindow.keysTaken; onActivated: choices.copy(fileBrowser.chosen) }

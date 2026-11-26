@@ -115,7 +115,7 @@ Rectangle {
         Loader {
             id: fileJobsModule
             anchors.verticalCenter: parent.verticalCenter
-            active: (fileJobs.data.active ?? 0) > 0 || !!fileJobs.data.asking
+            active: (fileJobs.data.active ?? 0) > 0 || !!fileJobs.data.asking || (fileJobs.data.troubled ?? 0) > 0
             visible: active
             sourceComponent: FileJobsModule { summary: fileJobs.data }
         }

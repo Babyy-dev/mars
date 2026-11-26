@@ -21,6 +21,7 @@ fn empty_every_trash() -> Request {
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 

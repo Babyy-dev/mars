@@ -190,6 +190,10 @@ Item {
                 line.browser.activated(line.file.path)
         }
     }
+    NewWindowTap {
+        browser: line.browser
+        folder: line.browser.opensInNewWindow(line.file) ? line.file.path : ""
+    }
     SecondaryTap {
         enabled: !line.ancestor
         holds: !line.browser.multiple

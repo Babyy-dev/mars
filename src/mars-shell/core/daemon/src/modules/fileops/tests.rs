@@ -87,6 +87,7 @@ pub(super) fn request(kind: JobKind, sources: &[&Path], into: Option<&Path>) -> 
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 

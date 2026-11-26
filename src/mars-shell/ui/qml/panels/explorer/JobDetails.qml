@@ -10,14 +10,15 @@ QtObject {
     property string place: ""
 
     readonly property list<string> intoPlace: jobs.destinations.filter(each => each.place === details.place).map(each => each.into)
-    readonly property bool ended: job !== "" && !jobs.live(job)
-    onEndedChanged: if (ended && menu.overChoices === card) menu.dismiss()
+    readonly property bool gone: job !== "" && !jobs.shown(job)
+    onGoneChanged: if (gone && menu.overChoices === card) menu.dismiss()
 
     readonly property Component card: Component {
         JobList {
+            id: list
             width: Tokens.jobDetailsWidth
             jobs: details.jobs.followed
-            shows: row => !row.ended && (row.id === details.job || details.intoPlace.includes(row.into))
+            shows: row => list.runsOrWaits(row) && (row.id === details.job || !row.ended && details.intoPlace.includes(row.into))
         }
     }
 

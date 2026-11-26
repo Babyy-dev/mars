@@ -133,7 +133,17 @@ AppWindow {
         }
         Group {
             width: page.width
-            PropertiesFact { title: "Where"; value: properties.trashed ? "" : properties.where() }
+            PropertiesFact {
+                title: "Where"
+                value: properties.trashed ? "" : properties.where()
+                trail: Component {
+                    GlyphButton {
+                        glyph: Tokens.glyphCopy
+                        tip: "Copy path"
+                        onClicked: properties.app.copyPaths(properties.paths)
+                    }
+                }
+            }
             PropertiesFact {
                 title: "Was in"
                 value: properties.trashed ? properties.wasIn() : ""

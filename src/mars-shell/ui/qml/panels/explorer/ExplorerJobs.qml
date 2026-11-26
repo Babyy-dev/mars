@@ -8,7 +8,8 @@ QtObject {
 
     readonly property Topic summary: Topic { name: "fileops.summary" }
     readonly property list<var> destinations: summary.data.destinations ?? []
-    readonly property Topic followed: Topic { name: (jobs.summary.data.active ?? 0) > 0 ? "fileops.jobs" : "" }
+    readonly property bool anyRow: (summary.data.active ?? 0) > 0 || (summary.data.troubled ?? 0) > 0
+    readonly property Topic followed: Topic { name: jobs.anyRow ? "fileops.jobs" : "" }
     readonly property list<var> rows: followed.list
 
     function forWindow(row: var, window: string): bool {
@@ -20,7 +21,7 @@ QtObject {
     function extractingIn(window: string): bool {
         return rows.some(row => row.kind === "extract" && !row.ended && forWindow(row, window))
     }
-    function live(job: string): bool {
-        return rows.some(row => row.id === job && !row.ended)
+    function shown(job: string): bool {
+        return rows.some(row => row.id === job && (!row.ended || (row.outcome ?? []).length > 0))
     }
 }

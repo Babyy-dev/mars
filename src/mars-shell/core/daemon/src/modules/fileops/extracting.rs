@@ -14,13 +14,13 @@ use super::super::files::archive::path::{parent_of, split, split_from_wire};
 use super::super::files::archive::unpack::bomb_limit;
 use super::super::files::mime::MimeDb;
 use super::clash_list::{Answers, Clash};
-use super::job::{Halt, ItemError, Phase, Request};
+use super::job::{Halt, ItemError, LandedAs, Phase, Request};
 use super::lane::Lane;
 use super::mounts::{self, MountKind};
 use super::placing;
 use super::plan;
 use super::progress::Totals;
-use super::tree_copy::{Copier, Landed};
+use super::tree_copy::{Copier, Landed, landed_folder};
 use super::tree_move;
 use super::undo::Undoable;
 use super::walking::{Folder, MADE_FOLDER};
@@ -200,6 +200,7 @@ pub(super) fn is_inside_an_archive(path: &Path) -> bool {
 
 pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
     work.enter(Phase::Scanning);
+    let failures = work.failure_count();
     let Some(into_path) = work.request.into.clone() else {
         return Ok(());
     };
@@ -221,16 +222,38 @@ pub(super) fn extract_all(work: &Work) -> Result<(), Halt> {
         return work.noted(&into_path, Err(ItemError::from(error)));
     }
     copier.placer.track(&into, &staging);
+    let mut landed = None;
     let placed = unpacked(work, &picked, &into_path.join(&staging)).and_then(|unpacked| {
         if !unpacked {
             return Ok(());
         }
         let placing = placed_out(&mut copier, &picked, &into, &staging, &archive_name);
-        work.noted(&into_path, placing)
+        work.noted(&into_path, placing.map(|wrapped| landed = wrapped))
     });
     keep_undoable(&mut copier, &picked.archive);
     let cleaned = copier.placer.clean_up();
-    placed.and_then(|()| work.noted(&into_path, cleaned))
+    settle_sources(
+        work,
+        failures,
+        landed.as_ref(),
+        placed.and_then(|()| work.noted(&into_path, cleaned)),
+    )
+}
+
+pub(super) fn settle_sources(
+    work: &Work,
+    failures: usize,
+    landed: Option<&LandedAs>,
+    outcome: Result<(), Halt>,
+) -> Result<(), Halt> {
+    for source in &work.request.sources {
+        match (&outcome, landed) {
+            (Ok(()), _) => work.settled(source, failures, landed.cloned()),
+            (Err(_), Some(wrapping)) => work.landed_then_halted(source, wrapping.clone()),
+            (Err(_), None) => {}
+        }
+    }
+    outcome
 }
 
 fn unpacked(work: &Work, picked: &Picked, staging: &Path) -> Result<bool, Halt> {
@@ -354,28 +377,51 @@ fn placed_out(
     into: &Folder,
     staging_name: &OsStr,
     archive_name: &OsStr,
-) -> Result<(), ItemError> {
+) -> Result<Option<LandedAs>, ItemError> {
     let work = copier.work;
     let staging = into.child(staging_name)?;
     let names = staging.names()?;
     let one_folder = names.len() == 1 && staging.child(&names[0]).is_ok();
-    if picked.is_whole() && !one_folder {
+    if !picked.is_whole() || one_folder {
+        moved_out(copier, picked, &staging, &names, into)?;
+        return Ok(None);
+    }
+    let partly_landed = work
+        .request
+        .sources
+        .iter()
+        .find_map(|source| work.request.landed_as(source));
+    let Some(landed) = partly_landed else {
         rustix::fs::fchmod(&staging, usual_folder_mode())?;
         return wrapped(copier, into, staging_name, &stem_of(archive_name));
+    };
+    if let Some(wrapping) = landed_folder(work, landed) {
+        moved_out(copier, picked, &staging, &names, &wrapping)?;
     }
+    Ok(Some(landed.clone()))
+}
+
+fn moved_out(
+    copier: &mut Copier<'_>,
+    picked: &Picked,
+    staging: &Folder,
+    names: &[OsString],
+    target: &Folder,
+) -> Result<(), ItemError> {
+    let work = copier.work;
     let mut clashes = Vec::new();
-    for name in &names {
-        clashes.extend(plan::clashes_on_return(work, &staging, name, into, name)?);
+    for name in names {
+        clashes.extend(plan::clashes_on_return(work, staging, name, target, name)?);
     }
     copier.answers = Cow::Owned(match work.request.on_clash {
         None if !clashes.is_empty() => {
-            work.answer_shown(&clashes, &in_the_archive(&clashes, &staging, picked))?
+            work.answer_shown(&clashes, &in_the_archive(&clashes, staging, picked))?
         }
         answer => Answers::all(&clashes, answer),
     });
-    for name in &names {
+    for name in names {
         work.checkpoint()?;
-        tree_move::move_item(copier, &staging, name, into)?;
+        tree_move::move_item(copier, staging, name, target)?;
     }
     work.progress.settle(Totals {
         items: picked.inner.len() as u64,
@@ -403,7 +449,7 @@ fn wrapped(
     into: &Folder,
     staging_name: &OsStr,
     stem: &OsStr,
-) -> Result<(), ItemError> {
+) -> Result<Option<LandedAs>, ItemError> {
     let listing = copier.listed_before_landing(into, staging_name);
     let mut number = 1;
     loop {
@@ -415,7 +461,10 @@ fn wrapped(
         match rustix::fs::renameat_with(into, staging_name, into, &target, RenameFlags::NOREPLACE) {
             Ok(()) => {
                 copier.note_landed(into, &target, &target, listing);
-                return Ok(());
+                return Ok(copier.landed.last().map(|landed| LandedAs {
+                    path: landed.now_at.clone(),
+                    print: landed.print,
+                }));
             }
             Err(Errno::EXIST) => number += 1,
             Err(error) => return Err(error.into()),

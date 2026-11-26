@@ -6,9 +6,8 @@ explorer (INTERFACE 3.1s). Own module: a long copy never queues behind a folder 
 ## Zero idle cost
 
 The owner task holds only the job list. No thread, timer or file handle exists while no job
-runs: the 250 ms tick is armed only while a job is scanning, running or flushing (not while
-asking or paused), and finished rows go 10 minutes after they end (kept until `dismiss` with
-problems/`left_in_both`).
+runs: the 250 ms tick is armed only while a job scans, runs or flushes (not asking or paused);
+finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_both`).
 
 ## Threads, lanes, cancel
 
@@ -180,9 +179,8 @@ copy too) or its top entry was placed but not whole; a skipped, too-big or held-
 ## Data and metadata
 
 - `FICLONE` first (Btrfs/XFS reflink; fails fast elsewhere), then `copy_file_range` with explicit
-  offsets, then pread/pwrite to EOF when copy_file_range says EXDEV/EINVAL/ENOSYS/ EOPNOTSUPP or
-  returns 0 early (procfs-like sizes lie). Writes loop to the full buffer; bytes count when
-  written.
+  offsets, then pread/pwrite to EOF when copy_file_range says EXDEV/EINVAL/ENOSYS/EOPNOTSUPP or
+  returns 0 early (procfs-like sizes lie). Writes loop to the full buffer; bytes count written.
 - Holes via `SEEK_DATA`/`SEEK_HOLE` only on local file systems and only when `st_blocks * 512 <
   st_size`; the target is extended with `ftruncate`.
 - Removable, FUSE and network targets get `fdatasync` every 256 MiB (so `rate` is the device's
@@ -243,11 +241,24 @@ copy too) or its top entry was placed but not whole; a skipped, too-big or held-
 
 Per-item failures (`denied`, `gone`, `special`, `too_big`, `failed`, `metadata`) go to
 `problems` and the job goes on. ENOSPC/EDQUOT stops the job (`failed`, problem `no_space`),
-EROFS too (`read_only`). `retry` reruns a failed or problem-holding job with every clash
-answered `skip` and missing sources ignored. It goes through admission like `continue` (an undo
-job, which has none, is requeued in place); the row stays until admission answers
-(`Serving.readmitting` refuses a second press or a dismiss meanwhile), and the rerun takes the
-first run's undo tokens, so Undo covers both.
+EROFS too (`read_only`). `retry` and `continue` rerun `Job::rerun`: sources not settled clean
+(`Work::settled` → `Note::Settled`, troubled on any code but `kept_both`, `metadata`,
+`replaced_for_good`), clashes `skip`, missing sources ignored. A troubled root a copy, duplicate
+or wrapping extract landed goes as `partly_landed`: the rerun merges into it (`landed_folder`,
+`same_item` else `changed`), never a fresh name; Undo then finds that folder `changed`. A
+wrapping folder that landed before a halt is still settled troubled (`landed_then_halted`). A
+rewritten archive is settled: no retry. Retry needs a failure and a source left; an undo row is
+requeued in place; `Serving.readmitting` refuses a second press or a dismiss until admission
+answers; the rerun takes the first run's undo tokens.
+
+A row's `actions` (`Job::actions`) are the verbs `steer`, `retry_job` and `continue_job` take
+in its shown phase; `Job::can_retry`/`can_continue` are the tests `retryable`, `continue_job`
+and the row share: change one with the other. `end_note.rs` words a row's `outcome` (plus
+`Job::why_it_waits`) and the one notification a `failed` or problem-holding `done` end posts
+(`Job::kept_until_dismissed`, also keeping the row past 10 min), from `Serving::job_ended` and
+`start_ready` (a job that couldn't start). Key `mars-fileops-JOB`; dismiss/discard and a
+readmitted retry/continue withdraw it. Show comes back as `fileops.note_answered` and opens
+the `fileops` panel. The summary's `troubled` is `Job::waits_for_the_user` (bar icon stays).
 
 ## Mode changes (changing_modes.rs)
 
@@ -329,11 +340,11 @@ first run's undo tokens, so Undo covers both.
 ## Journal (restart)
 
 - Every job (undo jobs too, `Work::for_job`) keeps `$XDG_STATE_HOME/mars/fileops/ID.KIND.jsonl`
-  (journal.rs), one JSON value per line. The first line (kind, sources, into, window, start time)
-  is written unsynced before the job touches anything. Then one line per folder where it first
-  makes a temp name (copies, merges, swaps, extract, archive edits, cross-device restores and
-  undo copy-backs), fsynced before the name is made (the first such sync also fsyncs line 1 and
-  the folder); a cross-device move's source folder line (`aside_folder`) is unsynced (see Moves).
+  (journal.rs), one JSON value per line. Line 1 (kind, sources, into, window, start,
+  `partly_landed`) is unsynced, before the job touches anything. Then one line per folder where
+  it first makes a temp name (copies, merges, swaps, extract, archive edits, cross-device
+  restores, undo copy-backs), fsynced before the name is made (the first such sync also fsyncs
+  line 1 and the folder); a cross-device move's source folder line (`aside_folder`) is unsynced.
   Two sets keep repeats out (written, synced), so a folder first written unsynced is still synced
   before a temp name goes in it (F folders: F lines and fdatasyncs). Lines per finished top item
   ride along, synced at most every 2 s once a sync happened; a power cut can lose the last ones,
@@ -366,10 +377,10 @@ first run's undo tokens, so Undo covers both.
   goes to a helper (`fileops.remove_parts`, 10 s without an answer kills it), and what it
   couldn't remove arrives later as problems on the `interrupted` row. Such a journal is deleted
   only once the helper has answered; a helper that couldn't start or was killed keeps it, as
-  does a crash before the answer (the next start sweeps again). Until that sweep's task ends
-  `continue` refuses the job (`Serving.sweeping`).
-- `continue` re-admits the job under its id with `retrying` and the clash answer `skip`: final
-  names are only ever complete, so a name already there counts as done.
+  does a crash before the answer (the next start sweeps again). Until that sweep
+  (`Finished::Swept`) ends, `Job::unswept` holds the row: no actions; continue/discard refuse.
+  A sweep task that panics still ends `Swept`, a `failed` problem per folder (`swept_safely`).
+- `continue` reruns (`Job::rerun`) the sources with no `finished` line under the job's id.
 
 ## Arriving rows
 

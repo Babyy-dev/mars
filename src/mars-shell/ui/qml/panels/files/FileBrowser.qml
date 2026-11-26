@@ -47,8 +47,8 @@ FocusScope {
     readonly property var allPlaces: sections.reduce((all, section) => all.concat(Array.from(section.places)), [])
     readonly property list<string> pinned: sections.filter(section => section.title === "Pinned")
                                                    .reduce((paths, section) => paths.concat(section.places.map(entry => entry.path)), [])
-    readonly property string searchRoot: folder !== "" ? folder
-                                         : allPlaces.find(entry => entry.glyph === "home")?.path ?? "/"
+    readonly property string homeFolder: allPlaces.find(entry => entry.home === true)?.path ?? "/"
+    readonly property string searchRoot: folder !== "" ? folder : homeFolder
     readonly property string searchPlaceName: placeName(searchRoot)
     readonly property bool canChange: folder !== "" && (inArchive ? archiveWritable : place.data.writable ?? false)
     readonly property bool canRename: chosen.length === 1 && !searching && canChange
@@ -89,6 +89,7 @@ FocusScope {
     signal droppedOn(string into, var drop)
     signal progressAsked(Item from, string job, string place)
     signal acceptAsked()
+    signal newWindowAsked(string folder)
 
     property string chosenView: ""
     property string query: ""
@@ -186,6 +187,7 @@ FocusScope {
     function toggle(index: int): void { byTap(() => choice.toggle(index)) }
     function rangeOf(from: int, to: int): list<string> { return choice.range(from, to) }
     function opensAsFolder(row: var): bool { return row.kind === "folder" || (entersArchives && row.browsable === true) }
+    function opensInNewWindow(row: var): bool { return row.kind === "folder" && !inArchive && !elsewhere }
     function open(index: int): void {
         const row = rowAt(index)
         if (!row)

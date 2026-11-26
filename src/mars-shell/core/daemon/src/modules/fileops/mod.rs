@@ -7,6 +7,7 @@ mod clip;
 mod commands;
 mod copied;
 mod durable;
+mod end_note;
 mod extracting;
 mod fat;
 mod file_data;
@@ -45,6 +46,8 @@ mod clip_tests;
 #[cfg(test)]
 mod empty_tests;
 #[cfg(test)]
+mod end_note_tests;
+#[cfg(test)]
 mod extract_tests;
 #[cfg(test)]
 mod helped_tests;
@@ -54,6 +57,8 @@ mod leftover_tests;
 mod move_scan_tests;
 #[cfg(test)]
 mod replace_tests;
+#[cfg(test)]
+mod rerun_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

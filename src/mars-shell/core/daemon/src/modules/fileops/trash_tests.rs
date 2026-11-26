@@ -79,6 +79,7 @@ fn request(kind: JobKind, trashed: Vec<TrashedItem>) -> Request {
         trashed,
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     }
 }
 

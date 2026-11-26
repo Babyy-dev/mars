@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 use super::super::files::archive::password::{Asked, Prompter};
@@ -17,8 +17,9 @@ use super::archive_edits;
 use super::clash_list::{self, TOPIC_FAMILY};
 use super::clip;
 use super::commands;
+use super::end_note;
 use super::helped::{self, Bridge};
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request};
+use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, Request, Settled};
 use super::job_row::{Asks, Control, Job};
 use super::journal::{self, CutOff};
 use super::lane::{self, Waiting};
@@ -32,7 +33,6 @@ use crate::mailbox::{Cmd, CmdError, Reply};
 use crate::module::Ctx;
 use crate::util::arrivals::ArrivalBoard;
 use crate::util::jobs::{PauseGate, StopOnDrop};
-use crate::util::send_if_listening;
 use crate::util::trash_news::TrashNews;
 use crate::util::wire_path::wire_path;
 use crate::util::{now_s, sleep_until};
@@ -53,6 +53,10 @@ enum Finished {
     },
     Answered,
     Unstuck(Vec<PathBuf>),
+    Swept {
+        id: JobId,
+        problems: Vec<Problem>,
+    },
     Edit {
         reply: Reply,
         request: Box<Request>,
@@ -78,7 +82,6 @@ pub(super) struct Serving {
     undo: UndoBook,
     stuck: StuckTops,
     journal_folder: PathBuf,
-    sweeping: HashMap<JobId, JoinHandle<()>>,
     readmitting: HashSet<JobId>,
     clash_lists: HashSet<String>,
 }
@@ -106,7 +109,6 @@ impl Serving {
             undo: UndoBook::default(),
             stuck: StuckTops::default(),
             journal_folder: journal::folder(),
-            sweeping: HashMap::new(),
             readmitting: HashSet::new(),
             clash_lists: HashSet::new(),
         }
@@ -114,22 +116,22 @@ impl Serving {
 
     pub(super) async fn run(mut self) -> anyhow::Result<()> {
         let folder = self.journal_folder.clone();
-        let mut cut_off =
-            tokio::task::spawn_blocking(move || journal::cut_off_jobs(&folder)).await?;
-        for cut in &mut cut_off {
-            let folders = std::mem::take(&mut cut.parts_on_mounts);
+        let cut_off = tokio::task::spawn_blocking(move || journal::cut_off_jobs(&folder)).await?;
+        for cut in &cut_off {
+            let folders = cut.parts_on_mounts.clone();
             if !folders.is_empty() {
-                let (id, notes, journal) = (cut.id, self.notes.clone(), cut.journal.clone());
-                let sweep = tokio::spawn(async move {
-                    let swept = helped::remove_parts(id, folders).await;
-                    for problem in swept.problems {
-                        send_if_listening(&notes, (id, Note::Problem(problem)));
-                    }
+                let (id, journal) = (cut.id, cut.journal.clone());
+                self.pending.spawn(async move {
+                    let sweep = helped::remove_parts(id, folders.clone());
+                    let swept = helped::swept_safely(folders, sweep).await;
                     if swept.answered {
                         tokio::fs::remove_file(journal).await.ok();
                     }
+                    Finished::Swept {
+                        id,
+                        problems: swept.problems,
+                    }
                 });
-                self.sweeping.insert(id, sweep);
             }
         }
         self.interrupted(cut_off);
@@ -192,6 +194,10 @@ impl Serving {
             "fileops.clipped" => return self.answer_pasted(cmd),
             "prompt.answer" | "prompt.cancel" => return self.answer_password(cmd),
             "fileops.windows_gone" => return cmd.reply.send(self.windows_gone(&cmd.args)),
+            end_note::ANSWERED => {
+                self.end_note_answered(&cmd.args);
+                return cmd.reply.ok(json!({}));
+            }
             "topic.open" | "topic.close" => return self.follow_clashes(&cmd.verb, &cmd.args),
             _ => {
                 let Cmd {
@@ -302,6 +308,13 @@ impl Serving {
         if let Finished::Unstuck(tops) = finished {
             return self.stuck.answered(&tops);
         }
+        if let Finished::Swept { id, problems } = finished {
+            if let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) {
+                job.unswept.clear();
+                job.problems.extend(problems);
+            }
+            return;
+        }
         let Finished::Admitted {
             reply,
             admitted,
@@ -324,6 +337,7 @@ impl Serving {
             Ok(lane) => {
                 if let Some(id) = reused {
                     self.jobs.retain(|job| job.id != id);
+                    self.withdraw_end_note(id);
                 }
                 let Some(reply) = self.coalesced(&request, reply) else {
                     return;
@@ -402,8 +416,22 @@ impl Serving {
                 trashed: Vec::new(),
                 permissions: None,
                 edits: Vec::new(),
+                partly_landed: cut.partly_landed,
             };
             let mut job = Job::new(cut.id, request, None, cut.started);
+            job.settled = cut
+                .finished
+                .into_iter()
+                .map(|source| {
+                    let settled = Settled {
+                        source: source.clone(),
+                        troubled: false,
+                        landed: None,
+                    };
+                    (source, settled)
+                })
+                .collect();
+            job.unswept = cut.parts_on_mounts;
             job.phase = Phase::Interrupted;
             job.problems = cut.problems;
             job.ended = Some(now_s());
@@ -447,6 +475,7 @@ impl Serving {
                     trashed: Vec::new(),
                     permissions: None,
                     edits: Vec::new(),
+                    partly_landed: Vec::new(),
                 };
                 let mut job = Job::new(id, request, None, now_s());
                 job.undoing = Some(plan);
@@ -493,9 +522,12 @@ impl Serving {
                     "job {id} can't be continued after a restart"
                 )));
             }
-            if self.still_sweeping(id) {
+            if self.jobs[at].sweeping() {
+                return Err(still_sweeping());
+            }
+            if !self.jobs[at].can_continue() {
                 return Err(CmdError::bad_request(format!(
-                    "job {id}'s unfinished pieces are still being removed; try again shortly"
+                    "job {id} has nothing left to continue"
                 )));
             }
             Ok(at)
@@ -529,6 +561,7 @@ impl Serving {
 
     fn undo_again(&mut self, at: usize) {
         let id = self.jobs[at].id;
+        self.withdraw_end_note(id);
         let window = self.jobs[at].request.window.clone();
         let undoable = self.taken_undo(id, window.as_deref());
         let job = &mut self.jobs[at];
@@ -549,15 +582,8 @@ impl Serving {
         if !self.readmitting.insert(job.id) {
             return reply.err(being_readmitted(job.id));
         }
-        let mut request = job.request.clone();
-        request.retrying = true;
-        request.on_clash = Some(ClashAnswer::Skip);
+        let request = job.rerun();
         self.check(request, reply, Some(job.id));
-    }
-
-    fn still_sweeping(&mut self, id: JobId) -> bool {
-        self.sweeping.retain(|_, sweep| !sweep.is_finished());
-        self.sweeping.contains_key(&id)
     }
 
     fn taken_undo(&mut self, id: JobId, window: Option<&str>) -> Vec<Undoable> {
@@ -639,7 +665,11 @@ impl Serving {
                 if self.readmitting.contains(&id) {
                     return Err(being_readmitted(id));
                 }
+                if job.sweeping() {
+                    return Err(still_sweeping());
+                }
                 self.jobs.remove(at);
+                self.withdraw_end_note(id);
             }
         }
         Ok(json!({}))
@@ -697,6 +727,9 @@ impl Serving {
             Note::Problem(problem) => job.problems.push(problem),
             Note::LeftInBoth(path) => job.left_in_both.push(path),
             Note::Undoable(item) => job.undoable.push(item),
+            Note::Settled(settled) => {
+                job.settled.insert(settled.source.clone(), settled);
+            }
             Note::Password { archive } => {
                 let (open, failed) = match job.password_prompt.take() {
                     Some((prompt, failed)) => (Some(prompt), failed + 1),
@@ -714,20 +747,27 @@ impl Serving {
                     prompter(&self.ctx).done(&prompt);
                 }
             }
-            Note::Ended(end) => {
-                if let Some((prompt, _)) = job.password_prompt.take() {
-                    prompter(&self.ctx).done(&prompt);
-                }
-                if job.request.kind.reaches_into_trashes() {
-                    self.trash_news.touched();
-                }
-                ended(job, end);
-            }
+            Note::Ended(end) => self.job_ended(id, end),
         }
         if lists_change {
             self.publish_clashes(id);
         }
         shown_on_the_tick
+    }
+
+    fn job_ended(&mut self, id: JobId, end: End) {
+        let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) else {
+            return;
+        };
+        if let Some((prompt, _)) = job.password_prompt.take() {
+            prompter(&self.ctx).done(&prompt);
+        }
+        if job.request.kind.reaches_into_trashes() {
+            self.trash_news.touched();
+        }
+        ended(job, end);
+        let note = end_note::note_of(job);
+        self.post_end_note(note);
     }
 
     fn follow_clashes(&mut self, verb: &str, args: &Value) {
@@ -783,7 +823,7 @@ impl Serving {
         let rows = self
             .jobs
             .iter()
-            .filter(|job| job.problems.is_empty() && job.left_in_both.is_empty())
+            .filter(|job| !job.kept_until_dismissed())
             .filter_map(|job| job.ended_at)
             .min()
             .map(|ended| Instant::from_std(ended) + FORGET_AFTER);
@@ -794,8 +834,9 @@ impl Serving {
         self.undo.forget_expired(Instant::now());
         let now = Instant::now().into_std();
         self.jobs.retain(|job| {
-            let kept = !job.problems.is_empty() || !job.left_in_both.is_empty();
-            kept || job.ended_at.is_none_or(|ended| now < ended + FORGET_AFTER)
+            job.kept_until_dismissed()
+                || job.sweeping()
+                || job.ended_at.is_none_or(|ended| now < ended + FORGET_AFTER)
         });
     }
 
@@ -816,10 +857,35 @@ impl Serving {
                 job.waits_for = Some(holder);
             }
         }
+        let mut ended_at_start = Vec::new();
         for id in decision.start {
             if let Some(job) = self.jobs.iter_mut().find(|job| job.id == id) {
                 start(job, &self.notes, &self.journal_folder, &self.unlocked);
+                ended_at_start.push(end_note::note_of(job));
             }
+        }
+        for note in ended_at_start {
+            self.post_end_note(note);
+        }
+    }
+
+    fn post_end_note(&self, note: Option<Value>) {
+        if let Some(note) = note {
+            self.ctx.hub.tell("notify", "notify.post", note);
+        }
+    }
+
+    fn withdraw_end_note(&self, id: JobId) {
+        let key = end_note::key_of(id);
+        self.ctx
+            .hub
+            .tell("notify", "notify.withdraw", json!({ "key": key }));
+    }
+
+    fn end_note_answered(&self, args: &Value) {
+        if end_note::asks_to_show(args) {
+            self.ctx
+                .event("ui", "ui.open", json!({ "panel": "fileops", "args": [] }));
         }
     }
 
@@ -837,7 +903,12 @@ impl Serving {
             .collect();
         self.ctx.list(TOPIC, rows);
         let active: Vec<_> = self.jobs.iter().filter_map(|job| job.active(now)).collect();
-        self.ctx.state(SUMMARY, summary::summary(&active));
+        let troubled = self
+            .jobs
+            .iter()
+            .filter(|job| job.waits_for_the_user())
+            .count();
+        self.ctx.state(SUMMARY, summary::summary(&active, troubled));
         self.arrivals
             .set(self.jobs.iter().filter_map(Job::arrival).collect());
     }
@@ -968,6 +1039,12 @@ fn cancel(job: &mut Job) {
     }
 }
 
+fn still_sweeping() -> CmdError {
+    CmdError::bad_request(
+        "Its unfinished pieces are still being removed; try again in a moment".into(),
+    )
+}
+
 fn being_readmitted(id: JobId) -> CmdError {
     CmdError::bad_request(format!("job {id} is being checked to start again"))
 }
@@ -979,8 +1056,7 @@ fn retryable(job: &Job) -> Result<(), CmdError> {
             job.id
         )));
     }
-    let has_failures = job.phase == Phase::Failed || !job.problems.is_empty();
-    if job.phase.is_over() && has_failures {
+    if job.can_retry() {
         return Ok(());
     }
     Err(CmdError::bad_request(format!(

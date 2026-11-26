@@ -4,9 +4,13 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
 
 - `FileBrowser.folder` "" is Recents (`files.recent/FILTER`); any other value is a path and
   follows `files.place/PATH` and `files.folder/ORDER/HIDDEN/FILTER/PATH`. A search replaces
-  the listing with `files.search/FILTER/PATH/QUERY` (PATH: the folder, Home from Recents),
+  the listing with `files.search/FILTER/PATH/QUERY` (PATH: the folder, `homeFolder` from Recents),
   sent 150 ms after the last key; nothing is followed while the browser isn't made, so a
   closed picker costs core nothing.
+- `FileBrowser.homeFolder` is the places' `home` row (else `/`). `opensInNewWindow(row)`: a
+  folder outside archives and `elsewhere` places; `NewWindowTap` (middle button) on list,
+  grid and column rows and sidebar places emits `newWindowAsked(folder)` for one. The
+  explorer opens a window; the picker ignores it.
 - Row ids: a folder's rows are keyed by name, Recents and search rows by path (`rowId`).
   Ids and paths are opaque strings (a name that isn't UTF-8 comes as NUL + `%XX` bytes, core
   INTERFACE "Paths"): pass them back as they came, show `name`, never join a name onto a folder.
@@ -177,7 +181,8 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   on a pinned sidebar row they offer Unpin. The rename field keeps every key: Enter commits,
   Escape cancels, nothing reaches the list (so Enter never opens and Ctrl+Enter never accepts).
   Ctrl+Enter in the list emits `acceptAsked`: the picker presses its accept button (Folder
-  mode's keyboard accept; Enter still opens the folder). Rows and cells carry
+  mode's keyboard accept; Enter still opens the folder). The explorer's window `Shortcut` takes
+  Ctrl+Enter before the list sees it (Open in New Window). Rows and cells carry
   `Accessible` name, kind and selected state.
 - Delete on a place with no Trash (network, FUSE, virtual): `files.trash` answers
   `no_trash_here` with `detail.refused` (indices into the sent paths); `FileBrowser.trashPaths`

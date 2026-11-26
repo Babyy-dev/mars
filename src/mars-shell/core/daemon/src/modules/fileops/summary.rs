@@ -46,7 +46,7 @@ impl Sum {
 }
 
 #[must_use]
-pub(super) fn summary(active: &[Active]) -> Value {
+pub(super) fn summary(active: &[Active], troubled: usize) -> Value {
     let mut all = Sum::default();
     for job in active {
         all.add(job);
@@ -57,6 +57,7 @@ pub(super) fn summary(active: &[Active]) -> Value {
     json!({
         "active": active.len(),
         "asking": active.iter().any(|job| job.asking),
+        "troubled": troubled,
         "fraction": all.fraction(),
         "rate": (rate > 0.0).then_some(rate.round()),
         "eta": eta,
@@ -105,7 +106,7 @@ mod tests {
 
     #[test]
     fn nothing_running_is_an_empty_summary() {
-        let empty = summary(&[]);
+        let empty = summary(&[], 0);
         assert_eq!(empty["active"], 0);
         assert_eq!(empty["fraction"], Value::Null);
         assert_eq!(empty["eta"], Value::Null);
@@ -121,7 +122,7 @@ mod tests {
             active("/stick", 50, Some(100), Some(50.0)),
             asking,
         ];
-        let summed = summary(&jobs);
+        let summed = summary(&jobs, 0);
         assert_eq!(summed["active"], 3);
         assert_eq!(summed["asking"], true);
         assert!((summed["fraction"].as_f64().unwrap() - 350.0 / 600.0).abs() < 1e-9);
@@ -140,7 +141,7 @@ mod tests {
             active("/a", 50, Some(100), Some(10.0)),
             active("/b", 0, None, None),
         ];
-        let summed = summary(&jobs);
+        let summed = summary(&jobs, 0);
         assert_eq!(summed["eta"], Value::Null);
         assert!((summed["fraction"].as_f64().unwrap() - 0.5).abs() < 1e-9);
     }

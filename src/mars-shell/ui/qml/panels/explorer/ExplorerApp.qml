@@ -34,6 +34,13 @@ Item {
         asked[key] = { folder: folder, chosen: Array.from(chosen) }
         windows.append({ key: key })
     }
+    function openFolders(folders: list<string>): void {
+        show({ folders: folders })
+    }
+    function copyPaths(paths: list<string>): void {
+        const text = paths.map(path => Shell.shownPath(path)).join("\n")
+        Core.call("clipboard.copy", { text: text }, Core.logged("clipboard.copy"))
+    }
     function openProperties(paths: list<string>, rows: list<var>, window: string): void {
         if (paths.length === 0)
             return

@@ -7,7 +7,7 @@ use super::archive_editing;
 use super::changing_modes;
 use super::clash_list::Answers;
 use super::extracting;
-use super::job::{Halt, ItemError, JobKind, Phase};
+use super::job::{Halt, ItemError, JobKind, LandedAs, Phase};
 use super::mounts::MountKind;
 use super::plan::{self, Plan};
 use super::progress::Totals;
@@ -133,11 +133,12 @@ fn every_item(copier: &mut Copier<'_>, into: Option<&Folder>, plan: &Plan) -> Re
         announce_arrival(work, source, into, measure.totals().bytes);
         copier.late_walk = LateWalk::for_item(*measure);
         copier.scanned_entries = usize::try_from(measure.totals().items).unwrap_or_default();
+        let failures = work.failure_count();
         let outcome = one_item(copier, source, into);
         work.progress.clear_arriving();
-        keep_undoable(copier, source, into);
+        let landed = keep_undoable(copier, source, into);
         outcome?;
-        work.journal_finished(source);
+        work.settled(source, failures, landed);
         finished = finished + measure.totals() + std::mem::take(&mut copier.walked_late);
         work.progress.settle(finished);
     }
@@ -169,11 +170,15 @@ fn announce_arrival(work: &Work, source: &Path, into: Option<&Folder>, total: u6
         .set_arriving(into.path.clone(), name.to_string(), merging, total);
 }
 
-fn keep_undoable(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) {
+fn keep_undoable(
+    copier: &mut Copier<'_>,
+    source: &Path,
+    into: Option<&Folder>,
+) -> Option<LandedAs> {
     let landed = std::mem::take(&mut copier.landed);
-    let Some(from) = source.parent() else {
-        return;
-    };
+    let request = &copier.work.request;
+    let mut top_landed = request.landed_as(source).cloned();
+    let from = source.parent()?;
     let top = into.map_or(from, |into| into.path.as_path());
     for Landed {
         folder,
@@ -186,6 +191,12 @@ fn keep_undoable(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) 
         let Ok(inside) = folder.strip_prefix(top) else {
             continue;
         };
+        if inside.as_os_str().is_empty() && finishes_in_place(request.kind) {
+            top_landed = Some(LandedAs {
+                path: now_at.clone(),
+                print,
+            });
+        }
         copier.work.undoable(Undoable::Placed {
             now_at,
             came_from: from.join(inside).join(name),
@@ -193,6 +204,11 @@ fn keep_undoable(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) 
             contents,
         });
     }
+    top_landed
+}
+
+fn finishes_in_place(kind: JobKind) -> bool {
+    matches!(kind, JobKind::Copy | JobKind::Duplicate)
 }
 
 fn one_item(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) -> Result<(), Halt> {
@@ -203,6 +219,11 @@ fn one_item(copier: &mut Copier<'_>, source: &Path, into: Option<&Folder>) -> Re
     };
     if work.request.retrying && parent.stat_of(&name).is_err() {
         return Ok(());
+    }
+    if let Some(landed) = work.request.landed_as(source)
+        && finishes_in_place(work.request.kind)
+    {
+        return copier.finish_into(&parent, &name, landed);
     }
     match (work.request.kind, into) {
         (JobKind::Duplicate, _) => copier.copy_item(

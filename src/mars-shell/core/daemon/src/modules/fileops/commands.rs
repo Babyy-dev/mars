@@ -37,6 +37,7 @@ pub(super) fn request(kind: JobKind, args: &Value) -> Result<Request, CmdError> 
         trashed: Vec::new(),
         permissions: None,
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     })
 }
 
@@ -58,6 +59,7 @@ fn permissions_request(args: &Value) -> Result<Request, CmdError> {
         trashed: Vec::new(),
         permissions: Some(permissions),
         edits: Vec::new(),
+        partly_landed: Vec::new(),
     })
 }
 

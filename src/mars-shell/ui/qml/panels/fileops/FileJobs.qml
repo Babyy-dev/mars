@@ -12,9 +12,10 @@ Popover {
     PanelCard {
         id: card
         JobList {
+            id: list
             width: card.contentWidth
             jobs: jobsTopic
-            shows: job => !job.ended
+            shows: job => list.runsOrWaits(job)
         }
     }
 }
