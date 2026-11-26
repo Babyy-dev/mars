@@ -101,9 +101,7 @@ pub(super) enum Phase {
     Queued,
     Scanning,
     Running,
-    Paused,
     Asking,
-    Stalled,
     Flushing,
     Done,
     Failed,
@@ -119,10 +117,37 @@ impl Phase {
             Phase::Done | Phase::Failed | Phase::Canceled | Phase::Interrupted
         )
     }
+}
 
-    #[must_use]
-    pub(super) fn moves_bytes(self) -> bool {
-        matches!(self, Phase::Running | Phase::Stalled)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ShownPhase {
+    Queued,
+    Scanning,
+    Running,
+    Paused,
+    Asking,
+    Stalled,
+    Flushing,
+    Done,
+    Failed,
+    Canceled,
+    Interrupted,
+}
+
+impl From<Phase> for ShownPhase {
+    fn from(phase: Phase) -> ShownPhase {
+        match phase {
+            Phase::Queued => ShownPhase::Queued,
+            Phase::Scanning => ShownPhase::Scanning,
+            Phase::Running => ShownPhase::Running,
+            Phase::Asking => ShownPhase::Asking,
+            Phase::Flushing => ShownPhase::Flushing,
+            Phase::Done => ShownPhase::Done,
+            Phase::Failed => ShownPhase::Failed,
+            Phase::Canceled => ShownPhase::Canceled,
+            Phase::Interrupted => ShownPhase::Interrupted,
+        }
     }
 }
 
@@ -134,7 +159,7 @@ pub(super) enum ClashAnswer {
     Skip,
 }
 
-named_on_the_wire!(JobKind, Phase, ClashAnswer, ProblemCode);
+named_on_the_wire!(JobKind, Phase, ShownPhase, ClashAnswer, ProblemCode);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

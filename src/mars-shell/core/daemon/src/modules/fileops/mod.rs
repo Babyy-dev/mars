@@ -14,6 +14,7 @@ mod file_data;
 mod helped_job;
 mod job;
 pub(crate) mod job_child;
+mod job_life;
 mod job_row;
 mod journal;
 mod lane;
@@ -60,6 +61,8 @@ mod move_scan_tests;
 mod replace_tests;
 #[cfg(test)]
 mod rerun_tests;
+#[cfg(test)]
+mod row_states_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

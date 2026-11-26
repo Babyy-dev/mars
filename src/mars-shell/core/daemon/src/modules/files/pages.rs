@@ -11,8 +11,8 @@ use tokio::process::Command;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::Instant;
 
-use super::Done;
 use super::mime::{Kind, MimeDb};
+use super::{Done, failed};
 use crate::hub::ClientId;
 use crate::mailbox::{CmdError, Reply};
 use crate::util::{file_uri, http, random_hex, xdg};
@@ -98,10 +98,6 @@ impl Renders {
 
 fn pages_dir() -> PathBuf {
     xdg::cache().join("mars/files/pages")
-}
-
-fn failed(error: &impl ToString) -> CmdError {
-    CmdError::new("failed", error.to_string())
 }
 
 enum Picture {

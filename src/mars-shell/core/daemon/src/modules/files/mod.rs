@@ -156,17 +156,7 @@ enum Done {
         reply: Reply,
         done: Untrashed,
     },
-    PickStarted {
-        ticket: u64,
-        reply: Reply,
-        started: Result<(Request, PathBuf), CmdError>,
-    },
-    PickChecked {
-        end: PickEnd,
-        filter: Option<usize>,
-        paths: Result<Vec<PathBuf>, CmdError>,
-        reply: Reply,
-    },
+    Pick(Box<PickDone>),
     Paged {
         client: ClientId,
         asked: u64,
@@ -176,9 +166,27 @@ enum Done {
     Finished,
 }
 
+enum PickDone {
+    Started {
+        ticket: u64,
+        reply: Reply,
+        started: Result<(Request, PathBuf), CmdError>,
+    },
+    Checked {
+        end: PickEnd,
+        filter: Option<usize>,
+        paths: Result<Vec<PathBuf>, CmdError>,
+        reply: Reply,
+    },
+}
+
 fn answered(reply: Reply, answer: Result<Value, CmdError>) -> Done {
     reply.send(answer);
     Done::Finished
+}
+
+fn failed(error: &impl ToString) -> CmdError {
+    CmdError::new("failed", error.to_string())
 }
 
 #[cfg(test)]

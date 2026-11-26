@@ -1,13 +1,8 @@
 # fileops
 
 Copy, move, duplicate, link, trash, delete, restore, purge and recursive mode changes for the
-explorer (INTERFACE 3.1s). Own module: a long copy never queues behind a folder read in `files`.
-
-## Zero idle cost
-
-The owner task holds only the job list. No thread, timer or file handle exists while no job
-runs: the 250 ms tick is armed only while a job scans, runs or flushes (not asking or paused);
-finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_both`).
+explorer (INTERFACE 3.1s). Own module: a long copy never queues behind a folder read in `files`. The owner task, its
+verbs, job states and rows: `serving/CONTEXT.md`.
 
 ## Threads, lanes, cancel
 
@@ -35,7 +30,7 @@ finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_b
 - The `fileops.job` wire is serde on the job's own types (`Request` whole, `UndoPlan`, `Note`,
   `Answer`): parent and child are the same binary, so there is no second schema to keep. Every
   closed set of names is one enum whose wire name is its serde name (`JobKind`, `Phase`,
-  `ClashAnswer`, `ProblemCode`; `Display`/`FromStr` come from it, `util/wire_name.rs`);
+  `ShownPhase`, `ClashAnswer`, `ProblemCode`; `Display`/`FromStr` come from it, `util/wire_name.rs`);
   `wire_names_tests.rs` pins each name. `JobKind::can_run_in_a_job_child` lists every kind:
   extract and archive edits never run in a child (no runtime for their archive tool child), so
   an archive edit with sources on such a mount stays in the core (a mount dying mid-edit
@@ -43,13 +38,6 @@ finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_b
   there earlier is listed (files/CONTEXT.md "Trash"), so restore and purge count their items'
   paths, an empty of one trash its path, and an empty of all every listed drive top: any of
   those on such a mount runs the job in the helper. The document portal has no trash.
-- The checks before a job exists (`not_found`, `into_itself`, `read_only`; admission.rs) and
-  `new_folder`/`new_file` are the only fileops work left in the core on any mount. They run on a
-  blocking thread (`answered_unless_stalled`); past 2 s one with no path on a stallable top is
-  still waited for, else it is `unavailable` (a late folder still appears; a panic: `failed`)
-  and holds those tops (`StuckTops`, counted) until its thread returns (`Finished::Unstuck`):
-  anything there is then `unavailable` with no thread (`waits_on`; a dead mount parks one).
-
 ## Safety rules the code follows
 
 - Walking is by directory fds with `O_NOFOLLOW` and `AT_SYMLINK_NOFOLLOW`; full paths are never
@@ -118,12 +106,6 @@ finished rows go after 10 minutes (kept until `dismiss` with problems/`left_in_b
   `on_clash`) is the same table with every listed row ticked, so a name that appears after the
   scan (or is taken by an earlier item on a case-folding stick) is never overwritten: it keeps
   both with a `kept_both` problem, even under "Replace all".
-- An ask (clashes or a password) is shown only in the window its job is tagged with.
-  `fileops.windows_gone {prefix}` (from the explorer module when its process leaves or ends)
-  marks every unended job of those windows `Asks::Nobody`: asking now is canceled, and a later
-  `Note::Asking`/`Password` cancels instead of asking. Cancel, not `skip`: it is what Escape
-  answers and frees the asking job's lane.
-
 ## FAT targets
 
 - `Fat::of` reads `fstatfs` of `into` (vfat 0x4d44, exfat 0x2011bab0). exfat-fuse shows as plain
@@ -248,24 +230,7 @@ copy too) or its top entry was placed but not whole; a skipped, too-big or held-
 
 Per-item failures (`denied`, `gone`, `special`, `too_big`, `failed`, `metadata`) go to
 `problems` and the job goes on. ENOSPC/EDQUOT stops the job (`failed`, problem `no_space`),
-EROFS too (`read_only`). `retry` and `continue` rerun `Job::rerun`: sources not settled clean
-(`Work::settled` → `Note::Settled`, troubled on any code but `kept_both`, `metadata`,
-`replaced_for_good`), clashes `skip`, missing sources ignored. A troubled root a copy, duplicate
-or wrapping extract landed goes as `partly_landed`: the rerun merges into it (`landed_folder`,
-`same_item` else `changed`), never a fresh name; Undo then finds that folder `changed`. A
-wrapping folder that landed before a halt is still settled troubled (`landed_then_halted`). A
-rewritten archive is settled: no retry. Retry needs a failure and a source left; an undo row is
-requeued in place; `Serving.readmitting` refuses a second press or a dismiss until admission
-answers; the rerun takes the first run's undo tokens.
-
-A row's `actions` (`Job::actions`) are the verbs `steer`, `retry_job` and `continue_job` take
-in its shown phase; `Job::can_retry`/`can_continue` are the tests `retryable`, `continue_job`
-and the row share: change one with the other. `end_note.rs` words a row's `outcome` (plus
-`Job::why_it_waits`) and the one notification a `failed` or problem-holding `done` end posts
-(`Job::kept_until_dismissed`, also keeping the row past 10 min), from `Serving::job_ended` and
-`start_ready` (a job that couldn't start). Key `mars-fileops-JOB`; dismiss/discard and a
-readmitted retry/continue withdraw it. Show comes back as `fileops.note_answered` and opens
-the `fileops` panel. The summary's `troubled` is `Job::waits_for_the_user` (bar icon stays).
+EROFS too (`read_only`). Reruns: `serving/CONTEXT.md`.
 
 ## Mode changes (changing_modes.rs)
 
@@ -383,27 +348,8 @@ the `fileops` panel. The summary's `troubled` is `Job::waits_for_the_user` (bar 
   every `interrupted` row. Job ids start above the highest journal id still on disk (readable or
   not), so no new job shares a temp-name suffix with a sweep still owed (a piece a finished
   sweep couldn't remove can meet a later suffix).
-- Recorded folders on a stallable mount are not touched by the core: `CutOff.parts_on_mounts`
-  goes to a helper (`fileops.remove_parts`, 10 s without an answer kills it), and what it
-  couldn't remove arrives later as problems on the `interrupted` row. Such a journal is deleted
-  only once the helper has answered; a helper that couldn't start or was killed keeps it, as
-  does a crash before the answer (the next start sweeps again). Until that sweep
-  (`Finished::Swept`) ends, `Job::unswept` holds the row: no actions; continue/discard refuse.
-  A sweep task that panics still ends `Swept`, a `failed` problem per folder (`swept_safely`).
+- Recorded folders on a stallable mount: `serving/CONTEXT.md` "Reruns".
 - `continue` reruns (`Job::rerun`) the sources with no `finished` line under the job's id.
-
-## Arriving rows
-
-- `ArrivalBoard` (`util/arrivals.rs`) is made in `modules::every_module` and handed to `files`
-  and `fileops`, the one state the two tasks share. fileops replaces its contents on every
-  publish (fraction rounded to 1%). On a change `files` looks only at open folders whose own
-  arrivals changed: when only fractions moved it replaces just those rows in place
-  (`Hub::edit_list`); anything else edits the rows the arrivals touched. Empty when idle.
-- `fileops.summary` is computed on every publish from the job rows. Each job's sidebar `place`
-  is looked up once, at admission.
-- The worker announces the current top item of a copy or cross-device move only when its name is
-  free in `into` (the temp is shown as that name) or both are folders (merging). A name taken by
-  a file, duplicates and links never arrive (a row id is never shown twice).
 
 ## Clipboard (clip.rs)
 

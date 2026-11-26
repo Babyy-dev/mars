@@ -1,21 +1,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use super::end_note;
-use super::helped_job::Helped;
-use super::job::{Answer, ClashAnswer, JobId, JobKind, Phase, Problem, Request, Settled};
-use super::job_child::Steer;
+use super::job::{ClashAnswer, JobId, JobKind, Phase, Problem, Request, Settled, ShownPhase};
+use super::job_life::Control;
 use super::lane::Lane;
 use super::progress::{Progress, Rate, Snapshot};
 use super::summary::Active;
 use super::undo::{UndoPlan, Undoable};
 use crate::util::arrivals::Arrival;
-use crate::util::jobs::{PauseGate, StopOnDrop};
 use crate::util::wire_path::wire_path;
 
 const SHOWN_SOURCES: usize = 3;
@@ -23,47 +20,6 @@ const SHOWN_PROBLEMS: usize = 50;
 const STALLED_AFTER: Duration = Duration::from_secs(15);
 const SWEEPING: &str = "Its unfinished pieces are still being removed";
 const REWRITTEN: &str = "The archive was already rewritten, so it isn't tried again";
-
-pub(super) struct Control {
-    pub owner: StopOnDrop,
-    pub pause: PauseGate,
-    pub answers: Option<Sender<Answer>>,
-    pub helper: Option<Helped>,
-}
-
-impl Control {
-    pub(super) fn cancel(&mut self, stalled: bool) {
-        self.owner.flag().set();
-        self.answers = None;
-        self.pause.wake();
-        if let Some(helper) = &self.helper {
-            helper.cancel(stalled);
-        }
-    }
-
-    pub(super) fn set_paused(&self, paused: bool) {
-        if paused {
-            self.pause.pause();
-        } else {
-            self.pause.resume();
-        }
-        if let Some(helper) = &self.helper {
-            helper.steer(&Steer::Pause(paused));
-        }
-    }
-
-    #[must_use]
-    pub(super) fn answer(&self, answer: Answer) -> bool {
-        match (&self.helper, &self.answers) {
-            (Some(helper), _) => {
-                helper.steer(&Steer::Answer(answer));
-                true
-            }
-            (None, Some(answers)) => answers.send(answer).is_ok(),
-            (None, None) => false,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Asks {
@@ -227,16 +183,18 @@ impl Job {
         (failed && self.rewrote_its_archive()).then_some(REWRITTEN)
     }
 
-    fn actions(&self, phase: Phase) -> &'static [&'static str] {
-        match phase {
-            Phase::Queued if self.waits_for.is_some() => &["start_now", "cancel"],
-            Phase::Running => &["pause", "cancel"],
-            Phase::Paused => &["resume", "cancel"],
-            Phase::Interrupted if self.sweeping() => &[],
-            Phase::Interrupted if self.can_continue() => &["continue", "discard"],
-            Phase::Interrupted if self.request.kind.continues_after_a_restart() => &["discard"],
+    fn actions(&self, shown: ShownPhase) -> &'static [&'static str] {
+        match shown {
+            ShownPhase::Queued if self.waits_for.is_some() => &["start_now", "cancel"],
+            ShownPhase::Running => &["pause", "cancel"],
+            ShownPhase::Paused => &["resume", "cancel"],
+            ShownPhase::Interrupted if self.sweeping() => &[],
+            ShownPhase::Interrupted if self.can_continue() => &["continue", "discard"],
+            ShownPhase::Interrupted if self.request.kind.continues_after_a_restart() => {
+                &["discard"]
+            }
             _ if self.can_retry() => &["retry", "dismiss"],
-            _ if phase.is_over() => &["dismiss"],
+            _ if self.phase.is_over() => &["dismiss"],
             _ => &["cancel"],
         }
     }
@@ -254,7 +212,7 @@ impl Job {
         let rate = self
             .rate
             .as_ref()
-            .filter(|_| self.shown_phase(now) == Phase::Running);
+            .filter(|_| self.shown_phase(now) == ShownPhase::Running);
         Some(Active {
             into: self.into()?,
             place: self.place.clone(),
@@ -281,15 +239,11 @@ impl Job {
     }
 
     #[must_use]
-    pub(super) fn shown_phase(&self, now: Instant) -> Phase {
-        if self.phase.is_over() || matches!(self.phase, Phase::Queued | Phase::Asking) {
-            self.phase
-        } else if self.paused {
-            Phase::Paused
-        } else if self.phase == Phase::Running && self.is_stalled(now) {
-            Phase::Stalled
-        } else {
-            self.phase
+    pub(super) fn shown_phase(&self, now: Instant) -> ShownPhase {
+        match self.phase {
+            Phase::Scanning | Phase::Running | Phase::Flushing if self.paused => ShownPhase::Paused,
+            Phase::Running if self.is_stalled(now) => ShownPhase::Stalled,
+            phase => ShownPhase::from(phase),
         }
     }
 
@@ -301,7 +255,7 @@ impl Job {
 
     pub(super) fn refresh(&mut self, now: Instant) {
         self.shown = self.progress.snapshot(self.scanned);
-        if !self.phase.moves_bytes() || self.paused {
+        if self.phase != Phase::Running || self.paused {
             return;
         }
         let bytes = self.shown.bytes_done;
@@ -319,12 +273,12 @@ impl Job {
     ) -> Value {
         let phase = self.shown_phase(now);
         let totals = self.shown.totals;
-        let moving = phase == Phase::Running;
+        let moving = phase == ShownPhase::Running;
         let rate = self.rate.as_ref().filter(|_| moving);
         let eta = rate.zip(totals).and_then(|(rate, totals)| {
             rate.eta(totals.bytes.saturating_sub(self.shown.bytes_done), now)
         });
-        let ask = (phase == Phase::Asking)
+        let ask = (phase == ShownPhase::Asking)
             .then(|| json!({"kind": "clashes", "count": self.clashes, "msg": self.clash_msg}));
         json!({
             "id": self.id.to_string(),
@@ -335,7 +289,7 @@ impl Job {
             "into": self.into().map(|into| wire_path(&into).into_owned()),
             "sources": self.request.sources.iter().take(SHOWN_SOURCES).map(|source| wire_path(source)).collect::<Vec<_>>(),
             "source_count": self.request.sources.len(),
-            "current": self.shown.current.as_ref().filter(|_| !phase.is_over()),
+            "current": self.shown.current.as_ref().filter(|_| !self.phase.is_over()),
             "items_done": self.shown.items_done,
             "items_total": totals.map(|totals| totals.items),
             "bytes_done": self.shown.bytes_done,
@@ -343,7 +297,7 @@ impl Job {
             "fraction": self.shown.fraction(),
             "rate": rate.and_then(Rate::bytes_per_second).map(f64::round),
             "eta": eta.map(|eta| eta.as_secs_f64().round()),
-            "waits_for": self.waits_for.filter(|_| phase == Phase::Queued).map(|job| job.to_string()),
+            "waits_for": self.waits_for.filter(|_| phase == ShownPhase::Queued).map(|job| job.to_string()),
             "ask": ask,
             "actions": self.actions(phase),
             "outcome": end_note::outcome(self),

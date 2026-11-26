@@ -2,6 +2,16 @@
 
 Browsing folders and the file picker's sessions (INTERFACE 3.1l). Facts the code can't show.
 
+## Where the module task's work lives
+
+`Serving` is one struct (one task, one `select!` loop); its methods are split by what they
+serve, each child reading its fields directly. `serving.rs` keeps the loop, the verb and
+`Done` dispatch, topics open/close and remembered choices; `serving/tables.rs` the MIME and
+`picker.json` tables (load, save, drop when idle); `serving/archives.rs` archive browsing,
+unpack and password prompts; `serving/trash_undo.rs` `files.trash/untrash` and their
+10-minute undo store; `serving/picking.rs` a pick's start, answer and cancel; and
+`serving/recents.rs` the recents scans. A new verb goes in the child that owns its domain.
+
 ## Zero idle cost
 
 - No inotify fd, thread, cache or file handle exists while no `files.*` topic is followed and
@@ -142,7 +152,7 @@ folder and the answer's checks run under `fileops::mounts::FILE_SYSTEM_LIMIT` (2
 with the explorer's last-folder check; `timeout` on expiry); recents scans (local and devices,
 and listing the devices) under 3 s, after which the list is `partial`. Nothing slow is awaited
 in the `select!` loop either: a pick's start (app name from `.desktop` files, start folder)
-and its answer's checks are jobs that land as `Done::PickStarted`/`PickChecked`; a pick
+and its answer's checks are jobs that land as `Done::Pick`; a pick
 starting is counted in `Picks` (`starting`), so `pick_cancel` by token reaches it. Memory
 writes are one job at a time (`MemoryWrites`; a save during one writes again after it), and
 the tables aren't dropped while one runs (a re-read would miss the write). The first

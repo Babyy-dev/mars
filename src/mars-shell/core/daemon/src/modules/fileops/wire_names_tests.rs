@@ -7,7 +7,9 @@ use serde_json::json;
 
 use super::super::props::request::{Recursive, Request as PermissionsRequest};
 use super::archive_edits::Edit;
-use super::job::{Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, ProblemCode, Request};
+use super::job::{
+    Answer, ClashAnswer, Halt, JobId, JobKind, Phase, Problem, ProblemCode, Request, ShownPhase,
+};
 use super::job_child::{ChildNote, JobOrder, Steer};
 use super::trashed::TrashedItem;
 use super::work::{End, Note};
@@ -30,18 +32,30 @@ const KINDS: [(JobKind, &str); 13] = [
     (JobKind::ArchiveEdit, "archive_edit"),
 ];
 
-const PHASES: [(Phase, &str); 11] = [
+const PHASES: [(Phase, &str); 9] = [
     (Phase::Queued, "queued"),
     (Phase::Scanning, "scanning"),
     (Phase::Running, "running"),
-    (Phase::Paused, "paused"),
     (Phase::Asking, "asking"),
-    (Phase::Stalled, "stalled"),
     (Phase::Flushing, "flushing"),
     (Phase::Done, "done"),
     (Phase::Failed, "failed"),
     (Phase::Canceled, "canceled"),
     (Phase::Interrupted, "interrupted"),
+];
+
+const SHOWN_PHASES: [(ShownPhase, &str); 11] = [
+    (ShownPhase::Queued, "queued"),
+    (ShownPhase::Scanning, "scanning"),
+    (ShownPhase::Running, "running"),
+    (ShownPhase::Paused, "paused"),
+    (ShownPhase::Asking, "asking"),
+    (ShownPhase::Stalled, "stalled"),
+    (ShownPhase::Flushing, "flushing"),
+    (ShownPhase::Done, "done"),
+    (ShownPhase::Failed, "failed"),
+    (ShownPhase::Canceled, "canceled"),
+    (ShownPhase::Interrupted, "interrupted"),
 ];
 
 const CLASH_ANSWERS: [(ClashAnswer, &str); 3] = [
@@ -99,6 +113,7 @@ where
 fn every_job_kind_phase_clash_answer_and_problem_code_keeps_its_wire_name() {
     pinned(&KINDS);
     pinned(&PHASES);
+    pinned(&SHOWN_PHASES);
     pinned(&CLASH_ANSWERS);
     pinned(&PROBLEM_CODES);
     assert!("Copy".parse::<JobKind>().is_err());
