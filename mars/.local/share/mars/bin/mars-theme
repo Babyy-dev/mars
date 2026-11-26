@@ -518,12 +518,11 @@ def refresh_icon_cache(changed: set[Path]) -> None:
         subprocess.run(["gtk-update-icon-cache", "-q", "-t", "-f", str(theme)], check=False)
 
 
-def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
+def reload_apps(changed: set[Path]) -> list[str]:
     """Bring the running apps whose files changed onto them, each without a restart or a
     blink. The rest follow by themselves: VS Code watches its theme (the package's _watch)
     and its loader then fetches workbench.css again (/etc/mars/vscode-patch), mars-core's
-    portal module makes GTK 4 apps re-read their colors, the legacy shell watches colors.css,
-    and hyprlock reads hypr.conf at each lock."""
+    portal module makes GTK 4 apps re-read their colors, and hyprlock reads hypr.conf at each lock."""
     done = []
     if (OUT_DIR / "hypr.lua" in changed and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
             and recolour_hyprland()):
@@ -537,10 +536,6 @@ def reload_apps(changed: set[Path], wallpaper_changed: bool) -> list[str]:
         done.append("zen")
     if OUTPUT_OVERRIDES["gtk3.css"] in changed and refresh_gtk3_portal():
         done.append("xdg-desktop-portal-gtk")
-    # the new shell draws the wallpaper itself, from mars-core; swaybg runs for the legacy one
-    if wallpaper_changed and running("swaybg"):
-        subprocess.run(["systemctl", "--user", "--no-block", "try-restart", "mars-swaybg.service"])
-        done.append("swaybg")
     if keys := set_gsettings():
         done.append("gsettings " + ", ".join(keys))
     return done
@@ -582,7 +577,7 @@ def main() -> int:
         print("theme unchanged")
 
     if mode == "apply":
-        reloaded = reload_apps(set(changed), wallpaper_changed)
+        reloaded = reload_apps(set(changed))
         if reloaded:
             print("reloaded: " + ", ".join(reloaded))
     return 0

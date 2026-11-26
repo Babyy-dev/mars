@@ -6,13 +6,8 @@
 #   mars-vpn import FILE... | remove NAME...
 #   mars-vpn killswitch on|off | auto on|off | trust|untrust [SSID]
 #   mars-vpn status             one line
-#   mars-vpn daemon             the legacy shell's background half (mars-vpn-daemon.service)
-# With the legacy shell switched on (SUPER+SHIFT+L), the Python one answers instead.
 here="$(dirname "$(readlink -f "$0")")"
 [ $# -eq 0 ] && exec "$here/mars-shell" toggle vpn
-if [ "$1" = daemon ] || "$here/mars-shell-switch" is legacy; then
-  exec "$here/mars-legacy" cli vpn "$@"
-fi
 ctl=~/.local/bin/mars-core-ctl
 call() { "$ctl" call "$@" >/dev/null; }
 usage() {

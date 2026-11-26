@@ -1,8 +1,7 @@
 # Notifications are mars-shell's: mars-core holds the name (src/mars-shell/core, module
-# notify), or the legacy shell's host while it's the one switched on (mars-shell-switch).
+# notify).
 # This user-level file wins over swaync's system one, so a notification sent while nobody
 # holds it (at login, mid-restart) starts mars-core.service instead of another daemon.
-# (With the legacy shell on, that start does nothing: its own restart takes the name back.)
 [D-BUS Service]
 Name=org.freedesktop.Notifications
 Exec=/usr/bin/systemctl --user start mars-core.service

@@ -6,13 +6,8 @@
 #   mars-power mode NAME    low-power, quiet, balanced or performance
 #   mars-power limit N      stop charging at N% (50-100, in steps of 5)
 #   mars-power full-once    charge to 100% this time; the limit comes back on unplug
-# With the legacy shell switched on (SUPER+SHIFT+L), the Python one answers instead.
-#   mars-power daemon       the legacy shell's background half (mars-power-daemon.service)
 here="$(dirname "$(readlink -f "$0")")"
 [ $# -eq 0 ] && exec "$here/mars-shell" toggle power
-if [ "$1" = daemon ] || "$here/mars-shell-switch" is legacy; then
-  exec "$here/mars-legacy" cli power "$@"
-fi
 call() { ~/.local/bin/mars-core-ctl call "$@" >/dev/null; }
 case "$1 $#" in
   "mode 2") call power.mode name="$2" ;;

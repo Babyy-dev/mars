@@ -16,19 +16,14 @@
 #                                        bar toggle)
 # Also:
 #   mars-shell --daemon                  start it with nothing open
-#   mars-shell cli PANEL [ARGS...]       a panel's command line, run on its own: still the
-#                                        Python shell's (mars-legacy cli)
 # Keys and scripts reach it through mars-shell-send in about a millisecond
-# ($XDG_RUNTIME_DIR/mars-shell.sock); with the legacy shell switched on (SUPER+SHIFT+L,
-# mars-shell-switch) the same words reach that one. With nothing listening (a restart, a
-# crash), this starts the chosen shell and hands it the message once it's up.
+# ($XDG_RUNTIME_DIR/mars-shell.sock). With nothing listening (a restart, a crash), this
+# starts the shell and hands it the message once it's up.
 here=$(dirname "$(readlink -f "$0")")
-[ "${1:-}" = cli ] && exec "$here/mars-legacy" "$@"
 send=~/.local/bin/mars-shell-send
 words=("$@")
 if [ $# -eq 0 ] || [ "$1" = --daemon ]; then words=(ping); fi
 "$send" "${words[@]}" 2>/dev/null && exit 0
-"$here/mars-shell-switch" is legacy && exec "$here/mars-legacy" "$@"
 systemctl --user start mars-core.service mars-ui.service || exit 1
 for _ in $(seq 50); do
   "$send" "${words[@]}" 2>/dev/null && exit 0

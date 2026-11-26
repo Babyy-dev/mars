@@ -41,7 +41,5 @@ hl.bind("SUPER + A", dsp.exec_cmd("mars-shell toggle lens"), { description = "Ci
 hl.bind("SUPER + Q", dsp.exec_cmd("mars-shell toggle notifications"), { description = "Notifications", demo = "notifications" })
 
 hl.bind("SUPER + SHIFT + SPACE", dsp.exec_cmd("mars-shell send bar toggle"), { description = "Hide or show the bar", demo = "bar" })
--- The new shell or the legacy Python one, the way back while the new one settles in
-hl.bind("SUPER + SHIFT + L", dsp.exec_cmd("mars-shell-switch"), { description = "Switch to the other shell (new or legacy)", demo = "shell-switch" })
 
 hl.bind("SUPER + SHIFT + R", dsp.exec_cmd("~/stow/setup.sh"), { description = "Apply dotfiles updates (setup.sh)", demo = "setup" })

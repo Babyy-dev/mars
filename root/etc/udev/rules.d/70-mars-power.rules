@@ -1,6 +1,6 @@
 # mars-power: let the wheel group change the power profile, battery charge limit,
 # CPU energy preference and Galaxy Book firmware toggles, and read the CPU energy
-# counter, so the panel (mars-power) and mars-power-daemon work without root.
+# counter, so the panel (mars-power) and mars-core's power module work without root.
 # Installed to /etc/udev/rules.d by setup.sh (not stowed: udev wants it root-owned).
 
 ACTION!="add|bind", GOTO="mars_power_end"

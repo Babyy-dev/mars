@@ -263,8 +263,8 @@ mod tests {
              #   mars-power mode NAME   low-power | quiet\n\
              #                          | balanced\n\
              #   mars-power full-once   charge to 100% once\n\
-             # With the legacy shell, the Python one answers.\n\
-             #   mars-power daemon   the legacy half\n",
+             # Also, for scripts:\n\
+             #   mars-power raw   not listed\n",
         );
         let groups = listed("", &[power]);
         assert_eq!(groups.len(), 1);

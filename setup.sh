@@ -8,7 +8,7 @@ fi
 
 # One run at a time: pressing SUPER+SHIFT+R again while it runs just says so. flock holds
 # the lock and -o keeps it out of this script's children, so a daemon started below
-# (swaybg) doesn't hold it for the rest of the session.
+# doesn't hold it for the rest of the session.
 # A build outside setup can hold the lock too (one started by hand takes it so the two
 # don't link the same binary at once). Then this run waits for it, and says so, instead of
 # showing the last run's sheet as if it were this one.
@@ -211,8 +211,7 @@ build "mars-swipe failed to build" make -s -C src/mars-swipe install
 build "mars-hyprskeleton failed to build" make -s -C src/mars-hyprskeleton install
 # mars-caret: input method + Hyprland plugin that tell mars-emoji where the text caret is
 build "mars-caret failed to build" make -s -C src/mars-caret install
-# mars-shell-send: how keys and scripts reach the shell in ~1 ms (either shell: they share
-# the socket)
+# mars-shell-send: how keys and scripts reach the shell in ~1 ms
 build "mars-shell-send failed to build" make -s -C src/mars-shell-send install
 # mars-gio-launch: apps GLib starts (GTK apps opening links and files, the desktop portal)
 # get a scope of their own and a launch card; uwsm/env points GIO_LAUNCH_DESKTOP at it
@@ -268,8 +267,8 @@ export -f feature_off
 
 # mars-shell (src/mars-shell): mars-core (Rust) and mars-ui (Qt Quick), installed into
 # ~/.local/bin, only when their source changed (or they aren't there). Several minutes the
-# first time, build trees in ~/.cache/mars; meanwhile the legacy shell runs, as the new one
-# runs only once it's built (mars-shell-switch). A failed build is tried again next run.
+# first time, build trees in ~/.cache/mars; the shell starts at the end of the run, once
+# it's built. A failed build is tried again next run.
 shell_src=(src/mars-shell/Makefile src/mars-shell/core/Cargo.toml src/mars-shell/core/Cargo.lock
   src/mars-shell/core/proto src/mars-shell/core/daemon/src src/mars-shell/core/ctl
   src/mars-shell/core/recolour
@@ -399,23 +398,13 @@ done
 # enabled, so the loop above doesn't see it: stop one still holding the name
 systemctl --user -q is-active mars-portal.service && systemctl --user stop mars-portal.service
 systemctl --user daemon-reload
-# The shell is mars-core.service + mars-ui.service (src/mars-shell), or mars-legacy.service
-# (src/mars-legacy, the Python one it replaced) while you've switched to that one
-# (SUPER+SHIFT+L) or the new one isn't built yet. All three are enabled, and each runs only
-# when it's the one (mars-shell-switch is new|legacy). mars-shell.service was the Python
-# one's unit before: its link went above, which stopped it. A Python host started outside a
-# service (no shell listening when a key came) would keep both from taking the socket: stop
-# it first. reset-failed: after a fix, start them again even if they gave up earlier.
-if ! systemctl --user -q is-active mars-core.service mars-legacy.service &&
-  read -r pid 2>/dev/null <"${XDG_RUNTIME_DIR:-/tmp}/mars-shell.pid" && kill "$pid" 2>/dev/null; then
-  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done
-fi
-systemctl --user reset-failed mars-core.service mars-ui.service mars-legacy.service 2>/dev/null
-# (mars-dictate.service waits for its install.sh to finish: it starts it then; the power
-# and VPN daemons run only with the legacy shell, as mars-core does their work)
-systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-power-daemon.service \
-  mars-fn-keys.service mars-core.service mars-ui.service mars-legacy.service mars-swaybg.service
-feature_off vpn || systemctl --user enable --now mars-vpn-daemon.service
+# The shell is mars-core.service + mars-ui.service (src/mars-shell). They are enabled here
+# and started at the end of the run, once the build has installed them. reset-failed: after a
+# fix, start them again even if they gave up earlier.
+systemctl --user reset-failed mars-core.service mars-ui.service 2>/dev/null
+systemctl --user enable mars-core.service mars-ui.service
+# (mars-dictate.service waits for its install.sh to finish: it starts it then)
+systemctl --user enable --now mars-kbd-backlight-hotkey.service mars-fn-keys.service
 # The session's helpers are user units (they used to be lines in hypr/autostart.lua): started
 # with graphical-session.target, in their feature's slice, restarted if they crash. A copy an
 # older login started outside its unit would hold the lock, socket or screen colour against
@@ -532,11 +521,10 @@ fi
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
   xdg-mime default mars-files.desktop inode/directory
 # mars-shell's launcher replaced anyrun's daemon: stop one an older login started
-systemctl --user -q is-active mars-core.service mars-legacy.service && pkill -x anyrun
+systemctl --user -q is-active mars-core.service && pkill -x anyrun
 # enable --now leaves a running service on its old code: restart the ones whose scripts
 # change (they show pop-ups through mars-osd)
-systemctl --user try-restart mars-kbd-backlight-hotkey.service mars-power-daemon.service
-feature_off vpn || systemctl --user try-restart mars-vpn-daemon.service
+systemctl --user try-restart mars-kbd-backlight-hotkey.service
 
 # localsearch (the file index the explorer and picker search) defaults to all of $HOME,
 # which pulls in ~/dev's source trees: a 1.7 GB index and 1+ GB of RAM. Index only the
@@ -611,11 +599,6 @@ pkill -x waybar
 find ~/.config/waybar -xtype l -delete 2>/dev/null
 rmdir ~/.config/waybar 2>/dev/null
 
-# the new shell draws the wallpaper itself; the legacy one has mars-swaybg.service
-if changed wallpaper "$theme/wallpaper" && "$HOME/.local/share/mars/bin/mars-shell-switch" is legacy; then
-  systemctl --user restart mars-swaybg.service
-fi
-
 stow -R vscode
 stow -R electron
 
@@ -683,13 +666,10 @@ if [ "$running" = "$installed" ]; then
   # The shell holds its code from when it started: when the build above installed new
   # binaries (or the session's environment or its units' drop-ins changed: a new Slice= only
   # moves a running service on restart), restart it on them (a panel open right now just
-  # closes). The legacy one reads the theme at start as well.
+  # closes).
   if changed mars-shell ~/.local/bin/mars-core ~/.local/bin/mars-ui uwsm/.config/uwsm/env \
     mars/.config/systemd/user/mars-core.service.d mars/.config/systemd/user/mars-ui.service.d; then
     systemctl --user try-restart mars-core.service mars-ui.service
-  fi
-  if changed mars-legacy src/mars-legacy "$theme/colors.css" uwsm/.config/uwsm/env; then
-    systemctl --user try-restart mars-legacy.service
   fi
   # The workspace overview moved into mars-shell: stop the Python one (src/mars-overview) still
   # waiting from before, or both would open on a four-finger swipe
@@ -700,9 +680,8 @@ if [ "$running" = "$installed" ]; then
   pkill -x hyprsunset
 fi
 
-# The chosen shell, the other stopped: the first time, that's the new one taking over from
-# the legacy one once its build is done
-mars/.local/share/mars/bin/mars-shell-switch start
+# The shell, once its build is done: the first run on a machine starts it here
+systemctl --user start mars-core.service mars-ui.service
 
 # ── Done ──
 took=$((SECONDS - started))s

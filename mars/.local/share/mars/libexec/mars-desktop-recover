@@ -18,7 +18,7 @@ dbus-update-activation-environment --systemd "${vars[@]}"
 
 keeps_running() {
     case $1 in
-        mars-microphone.service | mars-sound-chain@*.service | mars-inbox@*.service | mars-vpn-daemon.service) return 0 ;;
+        mars-microphone.service | mars-sound-chain@*.service | mars-inbox@*.service) return 0 ;;
     esac
     return 1
 }

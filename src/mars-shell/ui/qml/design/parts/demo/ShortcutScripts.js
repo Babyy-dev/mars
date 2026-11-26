@@ -157,7 +157,6 @@ const scripts = {
         after: [{ wait: beat.between, set: { ring: true } }, { wait: beat.between, set: { panel: "lens" } }, { wait: beat.linger }]
     },
     "bar": { scene: scene(two), taps: [[null, { bar: false }], [null, { bar: true }]] },
-    "shell-switch": { scene: scene(two), taps: [[null, { bar: false, cover: true }]], after: [{ wait: beat.between, set: { bar: true, cover: false } }, { wait: beat.linger }] },
     "setup": { scene: scene(two), taps: [[null, { toasts: 1, toastKind: "updated" }]] },
     "color-pick": {
         scene: scene(two),
