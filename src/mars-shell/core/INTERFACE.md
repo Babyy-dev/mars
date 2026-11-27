@@ -1034,8 +1034,11 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   empty, `.` or `..` part is `not_found`.
 - List family `files.folder/ORDER/HIDDEN/FILTER/PATH`: the folder's rows, sorted. One
   snapshot, then list diffs from inotify (`dir_changes()` plus `ATTRIB`), coalesced for
-  150 ms. Listing runs in `spawn_blocking`; folders past 2,000 entries publish the first sorted
-  snapshot when the read is done, with `loading` true in `files.place` until then. One read
+  150 ms. A first read publishes its rows in parts (the first within 150 ms or 256 entries),
+  each part placed in sort order; `loading` stays true in `files.place` until the last part, and
+  `count` grows with each. A re-read of a listed folder keeps the old rows until it is done.
+  A folder followed less than 70 ms after another new one waits 70 ms before its read starts, so
+  one passed through (a held arrow key in columns) is never read. One read
   runs per folder at a time: changes during it wait and are read when it lands. At most
   100,000 rows (`truncated`). A watch exists per PATH while any of the two families on it is
   followed, so the columns view watches each visible column and nothing else. Folders on

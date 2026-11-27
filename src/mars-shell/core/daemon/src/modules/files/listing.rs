@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -109,24 +108,6 @@ impl Readers<'_> {
                 Contents::Other
             },
         }
-    }
-
-    pub(super) fn folder(&self, folder: &Path) -> io::Result<Listing> {
-        let mut listing = Listing::default();
-        for found in fs::read_dir(folder)? {
-            let Ok(found) = found else {
-                continue;
-            };
-            let name = found.file_name();
-            if listing.entries.len() == MOST_ROWS {
-                listing.truncated = true;
-                break;
-            }
-            if let Ok(entry) = self.entry(folder, &name) {
-                listing.entries.insert(name, entry);
-            }
-        }
-        Ok(listing)
     }
 }
 

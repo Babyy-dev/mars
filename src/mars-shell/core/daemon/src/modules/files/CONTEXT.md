@@ -172,6 +172,29 @@ thumbnails are still worked out in the core from those facts. Such folders get n
 watch (adding one walks the path, which can hang the task itself). Pick checks, recents and
 listing the devices still use blocking jobs under their limits.
 
+## Reading a folder in parts (folder_read.rs)
+
+- A local whole read lists the names first (one `read_dir`, up to `MOST_ROWS`), then reads
+  their facts on 4 scoped threads in parts. A part ends at 150 ms or when it holds as many
+  entries as are already read (at least 256), so parts double: a part past the 256 touched
+  keys of `ShownRows` is a full `set_list`, and doubling keeps the rows sent over all parts
+  under twice the folder. Each part is one blocking job; the next is spawned when it lands, so
+  a lost or stale part never chains on. The first part carries the place facts.
+- A first read (no listing, or an error) shows each part at once (`filling`; `loading` stays
+  true until the last). A re-read of a listed folder gathers its parts aside and swaps them in
+  whole at the end (`replace_listing`), so rows never vanish mid-read.
+- Each read owns a stop flag beside its task (`Reading`); releasing the folder's last
+  follower drops it, which aborts the task and sets the flag. The flag is what stops a
+  running part: aborting a `spawn_blocking` doesn't. The workers check it between entries.
+- Helped folders (below) still read whole: their helper already sends 500-entry batches, but
+  under one call; streaming them would need the helper reply split into parts.
+- A folder followed less than 70 ms after the previous new folder waits 70 ms before its read
+  starts (`ReadStart::AfterSettling`), and a release in that window aborts it unread. Holding
+  an arrow key in columns follows one folder per key repeat; the first folder a window opens,
+  and a folder opened on its own, read at once. Decided in core rather than in the columns
+  view so every caller gets it; the cost is 70 ms on the later lanes of a columns view opening
+  several at once.
+
 ## Thumbnails
 
 - `thumb` is read from the shared cache other programs fill (`~/.cache/thumbnails`), never
@@ -180,6 +203,11 @@ listing the devices still use blocking jobs under their limits.
   the ui (48 screenshots: 1.5-2.8 s of CPU and ~25 MB more to open the folder).
 - Sizes are tried `large`, `x-large`, `xx-large`, `normal`: the smallest one that is sharp in
   Quick Look and the preview pane first, a 1024 px one only before a blurry 128 px one.
+- A folder read (and a helped whole read) lists the four size folders' names once, when its
+  first picture, video or PDF row needs a thumbnail (`ThumbnailCache::shared_listed_once`), and
+  stats only a thumbnail that is there for its date: probing cost up to four failed stats per
+  picture. Name reads, recents, search and details still probe (a few files each). The name
+  sets live only as long as that read.
 
 ## MIME types
 

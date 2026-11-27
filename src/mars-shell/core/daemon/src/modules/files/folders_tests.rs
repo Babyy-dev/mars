@@ -11,6 +11,7 @@ use tokio::task::JoinSet;
 
 use super::Done;
 use super::filter::{FilterName, RowFilter};
+use super::folder_read::FolderRead;
 use super::folders::{self, FolderView, Folders, PlaceFacts, Publishing};
 use super::listing::{Contents, Entry, Listing};
 use super::memory::Memory;
@@ -23,9 +24,13 @@ use crate::modules::Quieters;
 use crate::options::{Options, Profile};
 use crate::util::arrivals::{self, Arrival, ArrivalBoard};
 use crate::util::dead_mount::DeadMount;
+use crate::util::inotify::{Inotify, Watch};
+use crate::util::jobs::StopOnDrop;
 
 const COPYING: &str = "files.test_copying";
 const BIG: &str = "files.test_big";
+const PLACE: &str = "files.test_place";
+const STREAMED_ENTRIES: usize = 5_000;
 const BIG_FOLDER_ENTRIES: usize = 20_000;
 const TICKS: u32 = 10;
 
@@ -42,6 +47,7 @@ impl Module for TopicsOnly {
             .into_iter()
             .chain(fuzzed)
             .map(|topic| (topic.to_string(), Kind::List))
+            .chain([(PLACE.to_string(), Kind::State)])
             .collect()
     }
 
@@ -127,18 +133,7 @@ impl Shown {
         };
         let mut jobs = JoinSet::new();
         self.folders.open_view(topic, view, &mut jobs, &self.mime);
-        while let Some(done) = jobs.join_next().await {
-            if let Done::Listed {
-                path,
-                generation,
-                listing,
-                facts,
-            } = done.unwrap()
-            {
-                self.folders.listed(&path, generation, listing, facts);
-                self.publish(|folders, with| folders.publish_folder(&path, with));
-            }
-        }
+        land(self, &mut jobs).await;
     }
 
     fn publish(&mut self, publish: impl FnOnce(&mut Folders, &Publishing)) {
@@ -268,36 +263,50 @@ async fn next_events(folders: &Folders) -> Vec<crate::util::inotify::Event> {
 }
 
 async fn land(shown: &mut Shown, jobs: &mut JoinSet<Done>) {
-    while let Some(done) = jobs.join_next().await {
-        let landed = match done.unwrap() {
-            Done::Listed {
-                path,
-                generation,
-                listing,
-                facts,
-            } => shown
-                .folders
-                .listed(&path, generation, listing, facts)
-                .then_some(path),
-            Done::Changed {
-                path,
-                generation,
-                entries,
-                facts,
-            } => shown
-                .folders
-                .changed(&path, generation, entries, facts)
-                .then_some(path),
-            Done::NamesLost { path, generation } => {
-                shown.folders.names_lost(&path, generation);
-                None
-            }
-            _ => None,
-        };
-        if let Some(path) = landed {
-            shown.publish(|folders, with| folders.publish_folder(&path, with));
+    while land_next(shown, jobs).await {}
+}
+
+async fn land_next(shown: &mut Shown, jobs: &mut JoinSet<Done>) -> bool {
+    let Some(done) = jobs.join_next().await else {
+        return false;
+    };
+    let done = match done {
+        Ok(done) => done,
+        Err(lost) => {
+            assert!(lost.is_cancelled(), "{lost}");
+            return true;
         }
+    };
+    let landed = match done {
+        Done::Part(landed) => shown.folders.part_landed(landed, jobs, &shown.mime),
+        Done::Listed {
+            path,
+            generation,
+            listing,
+            facts,
+        } => shown
+            .folders
+            .listed(&path, generation, listing, facts)
+            .then_some(path),
+        Done::Changed {
+            path,
+            generation,
+            entries,
+            facts,
+        } => shown
+            .folders
+            .changed(&path, generation, entries, facts)
+            .then_some(path),
+        Done::NamesLost { path, generation } => {
+            shown.folders.names_lost(&path, generation);
+            None
+        }
+        _ => None,
+    };
+    if let Some(path) = landed {
+        shown.publish(|folders, with| folders.publish_folder(&path, with));
     }
+    true
 }
 
 #[tokio::test]
@@ -663,4 +672,128 @@ async fn an_arriving_copy_shows_after_the_file_of_the_same_name() {
         .map(|row| !row["arriving"].is_null())
         .collect();
     assert_eq!(arriving, [false, true]);
+}
+
+fn named_view(path: &Path) -> FolderView {
+    FolderView {
+        order: "name".parse().unwrap(),
+        hidden_shown: false,
+        filter: FilterName::All,
+        path: path.to_path_buf(),
+    }
+}
+
+fn many_files(scratch: &Scratch, name: &str) -> PathBuf {
+    let folder = scratch.folder(name);
+    for number in 0..STREAMED_ENTRIES {
+        fs::write(folder.join(format!("file {number}.txt")), "").unwrap();
+    }
+    folder
+}
+
+#[tokio::test]
+async fn a_folder_arrives_in_parts_and_ends_as_a_whole_read_would_show_it() {
+    let scratch = Scratch::new("parts");
+    let big = many_files(&scratch, "Big");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .open_view(BIG, named_view(&big), &mut jobs, &shown.mime);
+    shown
+        .folders
+        .open_place(PLACE, big.clone(), &mut jobs, &shown.mime);
+    assert!(land_next(&mut shown, &mut jobs).await);
+    let first_rows = shown.hub.get(BIG).unwrap().as_array().unwrap().len();
+    assert!(
+        first_rows > 0 && first_rows < STREAMED_ENTRIES,
+        "{first_rows} rows first"
+    );
+    assert_eq!(shown.hub.get(PLACE).unwrap()["loading"], true);
+
+    let mut parts = 1;
+    while land_next(&mut shown, &mut jobs).await {
+        parts += 1;
+    }
+    assert!(parts > 2, "{parts} parts");
+    assert_eq!(shown.hub.get(PLACE).unwrap()["loading"], false);
+    assert_eq!(shown.hub.get(PLACE).unwrap()["count"], STREAMED_ENTRIES);
+    let streamed = shown.hub.get(BIG).unwrap();
+    assert_eq!(streamed.as_array().unwrap().len(), STREAMED_ENTRIES);
+    shown
+        .folders
+        .open_view(FRESH, named_view(&big), &mut jobs, &shown.mime);
+    shown.publish(|folders, with| folders.publish_folder(&big, with));
+    assert_eq!(shown.hub.get(FRESH).unwrap(), streamed);
+}
+
+#[tokio::test]
+async fn a_released_folder_reads_no_further_part() {
+    let scratch = Scratch::new("released");
+    let big = many_files(&scratch, "Big");
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .open_view(BIG, named_view(&big), &mut jobs, &shown.mime);
+    assert!(land_next(&mut shown, &mut jobs).await);
+    let first = shown.hub.get(BIG).unwrap();
+    assert_eq!(jobs.len(), 1, "the next part is being read");
+
+    shown.folders.close(BIG);
+    while let Some(done) = jobs.join_next().await {
+        assert!(done.is_err_and(|lost| lost.is_cancelled()));
+    }
+    assert_eq!(shown.hub.get(BIG).unwrap(), first);
+}
+
+#[test]
+fn a_stopped_read_reads_no_entry_more() {
+    let scratch = Scratch::new("stopped");
+    let big = many_files(&scratch, "Big");
+    let mime = MimeDb::from_folders(vec![PathBuf::from("/usr/share/mime")]);
+    let owner = StopOnDrop::default();
+    let first = FolderRead::start(big, owner.flag())
+        .unwrap()
+        .next_part(&mime);
+    assert!(!first.entries.is_empty());
+    let rest = first.rest.expect("more than one part");
+
+    drop(owner);
+    let after = rest.next_part(&mime);
+    assert!(after.entries.is_empty());
+    assert!(after.rest.is_some());
+}
+
+#[tokio::test]
+async fn a_folder_passed_through_quickly_is_never_read() {
+    let scratch = Scratch::new("passed");
+    let first = scratch.folder("First");
+    let passed = scratch.folder("Passed");
+    let opened = Inotify::new().unwrap();
+    opened.add(&passed, Watch::OPEN).unwrap();
+    let read_within = Duration::from_millis(300);
+    let mut shown = Shown::new();
+    let mut jobs = JoinSet::new();
+    shown
+        .folders
+        .open_view(COPYING, named_view(&first), &mut jobs, &shown.mime);
+    shown
+        .folders
+        .open_view(BIG, named_view(&passed), &mut jobs, &shown.mime);
+    tokio::task::yield_now().await;
+    shown.folders.close(BIG);
+    land(&mut shown, &mut jobs).await;
+    let opened_while_passing = tokio::time::timeout(read_within, opened.events()).await;
+    assert!(opened_while_passing.is_err(), "the passed folder was read");
+
+    shown
+        .folders
+        .open_view(BIG, named_view(&passed), &mut jobs, &shown.mime);
+    land(&mut shown, &mut jobs).await;
+    let opened_when_settled = tokio::time::timeout(read_within, opened.events()).await;
+    assert!(
+        opened_when_settled.is_ok(),
+        "a folder followed alone is read at once"
+    );
 }

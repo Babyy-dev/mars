@@ -19,7 +19,7 @@ use super::archive::{self, Archives};
 use super::commands;
 use super::details;
 use super::filter::FilterName;
-use super::folders::{FolderView, Folders, Publishing};
+use super::folders::{FolderPart, FolderView, Folders, Publishing};
 use super::index::SessionBus;
 use super::memory::Memory;
 use super::mime::MimeDb;
@@ -181,6 +181,13 @@ impl Serving {
         );
     }
 
+    async fn part_landed(&mut self, landed: FolderPart) {
+        let mime = self.mime().await;
+        if let Some(path) = self.folders.part_landed(landed, &mut self.jobs, &mime) {
+            self.publish_folder(&path);
+        }
+    }
+
     async fn finished(&mut self, done: Done) {
         match done {
             Done::Listed {
@@ -193,6 +200,7 @@ impl Serving {
                     self.publish_folder(&path);
                 }
             }
+            Done::Part(landed) => self.part_landed(landed).await,
             Done::Changed {
                 path,
                 generation,

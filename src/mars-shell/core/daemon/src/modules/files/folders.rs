@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
+use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,6 +16,7 @@ use super::archive::{self, Shown};
 use super::bookmarks;
 use super::filter::{FilterName, RowFilter};
 use super::folder_helpers::{FolderHelpers, Read};
+use super::folder_read::{FolderRead, Part};
 use super::listing::{Entry, Facts, Listing, Readers};
 use super::memory::Memory;
 use super::mime::MimeDb;
@@ -29,11 +31,13 @@ use crate::module::Ctx;
 use crate::util::arrivals::{self, Arrival, ArrivalBoard};
 use crate::util::heap;
 use crate::util::inotify::{Event, Happened};
+use crate::util::jobs::StopFlag;
 use crate::util::wire_path::wire_path;
 use crate::util::xdg;
 
 const COALESCE: Duration = Duration::from_millis(150);
 const BIG_VIEW: usize = 2_000;
+const FOLLOW_SETTLES_AFTER: Duration = Duration::from_millis(70);
 
 pub(super) struct FolderView {
     pub order: Order,
@@ -45,10 +49,12 @@ pub(super) struct FolderView {
 #[derive(Default)]
 struct Folder {
     listing: Option<io::Result<Listing>>,
+    filling: bool,
+    gathering: Option<Listing>,
     facts: PlaceFacts,
     users: usize,
     generation: u64,
-    reading: Option<AbortHandle>,
+    reading: Option<Reading>,
     helped: bool,
     dirtied_while_reading: Dirty,
     archive: Value,
@@ -62,6 +68,31 @@ impl Folder {
             self.touched.extend(changed_names(was, now));
         }
         self.listing = Some(listing);
+    }
+
+    fn take_part(&mut self, part: Part) -> Option<FolderRead> {
+        let last = part.rest.is_none();
+        let shown_whole = matches!(self.listing, Some(Ok(_))) && !self.filling;
+        if shown_whole {
+            let gathered = self.gathering.get_or_insert_with(Listing::default);
+            gathered.entries.extend(part.entries);
+            gathered.truncated = part.truncated;
+            if last && let Some(whole) = self.gathering.take() {
+                self.replace_listing(Ok(whole));
+            }
+            return part.rest;
+        }
+        if !matches!(self.listing, Some(Ok(_))) {
+            self.listing = Some(Ok(Listing::default()));
+        }
+        self.filling = !last;
+        if let Some(Ok(listing)) = &mut self.listing {
+            self.touched
+                .extend(part.entries.iter().map(|(name, _)| name.clone()));
+            listing.entries.extend(part.entries);
+            listing.truncated = part.truncated;
+        }
+        part.rest
     }
 
     fn note_arrivals(&mut self, arrivals: Vec<Arrival>) {
@@ -86,6 +117,30 @@ fn changed_names(was: &Listing, now: &Listing) -> Vec<OsString> {
         .filter(|(name, entry)| was.entries.get(*name) != Some(entry))
         .map(|(name, _)| name);
     gone.chain(new_or_changed).cloned().collect()
+}
+
+struct Reading {
+    task: AbortHandle,
+    stop: StopFlag,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.stop.set();
+        self.task.abort();
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadStart {
+    Now,
+    AfterSettling,
+}
+
+pub(super) struct FolderPart {
+    pub path: PathBuf,
+    pub generation: u64,
+    pub part: Part,
 }
 
 #[derive(Default)]
@@ -120,6 +175,7 @@ pub(super) struct Folders {
     helpers: FolderHelpers,
     watched_archives: HashMap<PathBuf, PathBuf>,
     touched_archives: BTreeMap<PathBuf, Happened>,
+    last_new_follow: Option<Instant>,
 }
 
 pub(super) struct Publishing<'parts> {
@@ -220,7 +276,21 @@ impl Folders {
                 ..Folder::default()
             },
         );
-        self.read_whole(path, jobs, mime);
+        let start = self.read_start();
+        self.read_whole(path, start, jobs, mime);
+    }
+
+    fn read_start(&mut self) -> ReadStart {
+        let now = Instant::now();
+        let passing = self
+            .last_new_follow
+            .is_some_and(|last| now.duration_since(last) < FOLLOW_SETTLES_AFTER);
+        self.last_new_follow = Some(now);
+        if passing {
+            ReadStart::AfterSettling
+        } else {
+            ReadStart::Now
+        }
     }
 
     fn release(&mut self, path: &Path) {
@@ -231,67 +301,40 @@ impl Folders {
         if folder.users > 0 {
             return;
         }
-        if let Some(reading) = self.open.remove(path).and_then(|folder| folder.reading) {
-            reading.abort();
-        }
+        self.open.remove(path);
         self.dirty.remove(path);
         if mounts::stallable_top(path).is_none() {
             self.watches.release(path);
         }
     }
 
-    fn read_whole(&mut self, path: &Path, jobs: &mut JoinSet<Done>, mime: &Arc<MimeDb>) {
+    fn read_whole(
+        &mut self,
+        path: &Path,
+        start: ReadStart,
+        jobs: &mut JoinSet<Done>,
+        mime: &Arc<MimeDb>,
+    ) {
         let Some(folder) = self.open.get_mut(path) else {
             return;
         };
         self.generations += 1;
         folder.generation = self.generations;
+        folder.gathering = None;
         let generation = self.generations;
         let path = path.to_path_buf();
         let mime = Arc::clone(mime);
+        let stop = StopFlag::default();
         let helped_top = mounts::stallable_top(&path);
         folder.helped = helped_top.is_some();
-        let reading = match helped_top {
-            Some(top) => {
-                let helpers = self.helpers.clone();
-                jobs.spawn(async move {
-                    let mut read = helpers.read_folder(&top, &path).await;
-                    if let Some(inside) = read.inside.take() {
-                        return Done::InArchive {
-                            path,
-                            generation,
-                            inside,
-                        };
-                    }
-                    built_listing(read, path, generation, mime).await
-                })
-            }
-            None => jobs.spawn(listed_or_lost(path, generation, move |path| {
-                let thumbs = ThumbnailCache::shared();
-                let listing = Readers {
-                    mime: &mime,
-                    thumbs: &thumbs,
-                }
-                .folder(&path);
-                if let Err(error) = &listing
-                    && error.kind() == io::ErrorKind::NotADirectory
-                    && let Some(inside) = archive::path::split(&path, &mime)
-                {
-                    return Done::InArchive {
-                        path,
-                        generation,
-                        inside,
-                    };
-                }
-                Done::Listed {
-                    facts: PlaceFacts::of(&path),
-                    path,
-                    generation,
-                    listing,
-                }
-            })),
+        let task = if let Some(top) = helped_top {
+            let helped = read_helped(self.helpers.clone(), top, path, generation, mime);
+            jobs.spawn(settled(start, helped))
+        } else {
+            let first = read_first_part(path, generation, mime, stop.clone());
+            jobs.spawn(settled(start, first))
         };
-        folder.reading = Some(reading);
+        folder.reading = Some(Reading { task, stop });
     }
 
     pub(super) fn note_events(&mut self, events: Vec<Event>) {
@@ -350,7 +393,7 @@ impl Folders {
                 continue;
             }
             if dirty.whole || folder.listing.is_none() {
-                self.read_whole(&path, jobs, mime);
+                self.read_whole(&path, ReadStart::Now, jobs, mime);
             } else {
                 self.read_names(path, dirty.names, jobs, mime);
             }
@@ -376,7 +419,7 @@ impl Folders {
         let mime = Arc::clone(mime);
         let helped_top = mounts::stallable_top(&path);
         folder.helped = helped_top.is_some();
-        let reading = match helped_top {
+        let task = match helped_top {
             Some(top) => {
                 let helpers = self.helpers.clone();
                 jobs.spawn(async move {
@@ -389,7 +432,10 @@ impl Folders {
                 local_changes(path, names, generation, &mime)
             })),
         };
-        folder.reading = Some(reading);
+        folder.reading = Some(Reading {
+            task,
+            stop: StopFlag::default(),
+        });
     }
 
     fn read_landed(&mut self, path: &Path, generation: u64) -> Option<&mut Folder> {
@@ -419,9 +465,43 @@ impl Folders {
         let Some(folder) = self.read_landed(path, generation) else {
             return false;
         };
+        folder.filling = false;
+        folder.gathering = None;
         folder.replace_listing(listing);
         folder.facts = facts;
         true
+    }
+
+    pub(super) fn part_landed(
+        &mut self,
+        landed: FolderPart,
+        jobs: &mut JoinSet<Done>,
+        mime: &Arc<MimeDb>,
+    ) -> Option<PathBuf> {
+        let FolderPart {
+            path,
+            generation,
+            part,
+        } = landed;
+        let folder = self
+            .open
+            .get_mut(&path)
+            .filter(|folder| folder.generation == generation)?;
+        if let Some(facts) = part.facts {
+            folder.facts = facts;
+        }
+        match folder.take_part(part) {
+            Some(rest) => {
+                let next = read_next_part(path.clone(), generation, rest, Arc::clone(mime));
+                if let Some(reading) = &mut folder.reading {
+                    reading.task = jobs.spawn(next);
+                }
+            }
+            None => {
+                self.read_landed(&path, generation);
+            }
+        }
+        Some(path)
     }
 
     pub(super) fn names_lost(&mut self, path: &Path, generation: u64) {
@@ -766,7 +846,7 @@ fn place_state(path: &Path, folder: &Folder, live: bool, memory: &Memory) -> Val
         ("crumbs".into(), json!(crumbs(path))),
         ("live".into(), json!(live)),
         ("view".into(), json!(memory.view(&path_text))),
-        ("loading".into(), json!(listing.is_none())),
+        ("loading".into(), json!(listing.is_none() || folder.filling)),
         (
             "count".into(),
             json!(read.map_or(0, |listing| listing.entries.len())),
@@ -781,10 +861,88 @@ fn place_state(path: &Path, folder: &Folder, live: bool, memory: &Memory) -> Val
     Value::Object(state)
 }
 
+async fn settled(start: ReadStart, read: impl Future<Output = Done>) -> Done {
+    if start == ReadStart::AfterSettling {
+        tokio::time::sleep(FOLLOW_SETTLES_AFTER).await;
+    }
+    read.await
+}
+
+async fn read_helped(
+    helpers: FolderHelpers,
+    top: PathBuf,
+    path: PathBuf,
+    generation: u64,
+    mime: Arc<MimeDb>,
+) -> Done {
+    let mut read = helpers.read_folder(&top, &path).await;
+    if let Some(inside) = read.inside.take() {
+        return Done::InArchive {
+            path,
+            generation,
+            inside,
+        };
+    }
+    built_listing(read, path, generation, mime).await
+}
+
+async fn read_first_part(
+    path: PathBuf,
+    generation: u64,
+    mime: Arc<MimeDb>,
+    stop: StopFlag,
+) -> Done {
+    listed_or_lost(path, generation, move |path| {
+        match FolderRead::start(path.clone(), stop) {
+            Ok(read) => Done::Part(FolderPart {
+                part: read.next_part(&mime),
+                path,
+                generation,
+            }),
+            Err(error) => unlisted(path, generation, error, &mime),
+        }
+    })
+    .await
+}
+
+async fn read_next_part(
+    path: PathBuf,
+    generation: u64,
+    read: FolderRead,
+    mime: Arc<MimeDb>,
+) -> Done {
+    listed_or_lost(path, generation, move |path| {
+        Done::Part(FolderPart {
+            part: read.next_part(&mime),
+            path,
+            generation,
+        })
+    })
+    .await
+}
+
+fn unlisted(path: PathBuf, generation: u64, error: io::Error, mime: &MimeDb) -> Done {
+    if error.kind() == io::ErrorKind::NotADirectory
+        && let Some(inside) = archive::path::split(&path, mime)
+    {
+        return Done::InArchive {
+            path,
+            generation,
+            inside,
+        };
+    }
+    Done::Listed {
+        facts: PlaceFacts::of(&path),
+        path,
+        generation,
+        listing: Err(error),
+    }
+}
+
 async fn built_listing(read: Read, path: PathBuf, generation: u64, mime: Arc<MimeDb>) -> Done {
     let facts = read.facts;
     listed_or_lost(path, generation, move |path| {
-        let thumbs = ThumbnailCache::shared();
+        let thumbs = ThumbnailCache::shared_listed_once();
         let readers = Readers {
             mime: &mime,
             thumbs: &thumbs,

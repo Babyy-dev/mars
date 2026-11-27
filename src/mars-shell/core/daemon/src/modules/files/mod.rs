@@ -4,6 +4,7 @@ pub(crate) mod commands;
 mod details;
 mod filter;
 pub(crate) mod folder_helpers;
+mod folder_read;
 mod folders;
 #[cfg(test)]
 mod folders_tests;
@@ -50,7 +51,7 @@ use crate::mailbox::{CmdError, Reply};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::arrivals::ArrivalBoard;
 use archive::unlocked::Unlocked;
-use folders::PlaceFacts;
+use folders::{FolderPart, PlaceFacts};
 use listing::{Entry, Listing};
 use picks::{PickEnd, Request};
 use recent::{DeviceFinds, Found};
@@ -115,6 +116,7 @@ enum Done {
         entries: Vec<(OsString, Option<Entry>)>,
         facts: PlaceFacts,
     },
+    Part(FolderPart),
     NamesLost {
         path: PathBuf,
         generation: u64,
