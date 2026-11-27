@@ -52,9 +52,12 @@ meanwhile. Applying (mars-theme and the follow-recolour) belongs to the theme mo
 
 ## Thumbnails
 
-`wallpaper.thumb` downloads with the same curl limits as a set, then `mars-recolour --cover`
-writes an 800×500-covering JPEG (a 400×250 tile at 2x) to
-`$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg` and the download is deleted. Asking
-again touches the file's mtime; a sweep deletes thumbs not asked for in 10 minutes. It runs at
-start and then only while thumbs exist, timed for when the oldest one expires. At most three
-downloads run at once (raw.githubusercontent.com has no request limit, but the link is shared).
+`wallpaper.thumb` asks wsrv.nl, a public image resizer, for a 480×300-covering JPEG (a
+300×188 tile at 1.6x) of the picture: about 12 KB where the picture is 1-30 MB. When it fails
+(down, refused, or a host it can't reach, such as GitHub's LFS host), core downloads the whole
+picture with the same curl limits as a set and `mars-recolour --cover` shrinks it here, so the
+resizer only makes thumbnails fast and nothing depends on it. Either way the thumb lands in
+`$XDG_CACHE_HOME/mars/wallpapers/thumbs/<sha1 of url>.jpg`. Asking again touches the file's
+mtime; a sweep deletes thumbs not asked for in 7 days, then the least recently asked for until
+the folder holds 10 MB (about 800). It runs at start, a minute after new thumbs, and when the
+oldest one expires. At most eight downloads run at once.

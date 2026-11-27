@@ -1044,22 +1044,18 @@ fn thumbnails_are_made_once_and_kept() {
         .unwrap()
         .unwrap();
     assert_eq!(again, first);
-    assert_eq!(home.calls_of("curl"), 1);
-    let covering = calls(&home.path("bin"))
-        .into_iter()
-        .find(|call| call.starts_with("mars-recolour"))
-        .unwrap();
-    assert!(covering.ends_with("--cover 800x500"), "{covering}");
-    for number in 0..5 {
-        let url = format!("{PICTURE_URL}?{number}");
-        let made = client.call("wallpaper.thumb", json!({"url": url})).unwrap();
-        assert!(made.is_ok());
-    }
-    let names: Vec<String> = fs::read_dir(&thumbs)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+    let fetches = calls(&home.path("bin"));
+    let fetches: Vec<&String> = fetches
+        .iter()
+        .filter(|call| call.starts_with("curl"))
         .collect();
-    assert_eq!(names.len(), 6, "only the thumbnails stay: {names:?}");
+    assert_eq!(fetches.len(), 1);
+    assert!(
+        fetches[0].contains("https://wsrv.nl/?url="),
+        "{}",
+        fetches[0]
+    );
+    assert_eq!(home.calls_of("mars-recolour"), 0);
     let bad = client
         .call("wallpaper.thumb", json!({"url": "file:///etc/passwd"}))
         .unwrap();
@@ -1067,7 +1063,45 @@ fn thumbnails_are_made_once_and_kept() {
 }
 
 #[test]
-fn thumbnails_not_asked_for_in_ten_minutes_go_at_start() {
+fn without_the_resizer_thumbnails_are_shrunk_from_the_whole_picture() {
+    let home = Home::new("shrunk");
+    logging_script(
+        &home.path("bin"),
+        "curl",
+        "case \"$*\" in *wsrv.nl*) printf 503; exit 0;; esac\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\nprintf '\\211PNG\\r\\n\\032\\npicture' > \"$out\"\nprintf 200",
+    );
+    let core = home.core("wallpaper");
+    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
+    let mut client = core.client(Role::Ctl);
+    for number in 0..6 {
+        let url = format!("{PICTURE_URL}?{number}");
+        let made = client.call("wallpaper.thumb", json!({"url": url})).unwrap();
+        assert!(made.is_ok());
+    }
+    assert_eq!(home.calls_of("curl"), 12);
+    let covering = calls(&home.path("bin"))
+        .into_iter()
+        .find(|call| call.starts_with("mars-recolour"))
+        .unwrap();
+    assert!(covering.ends_with("--cover 480x300"), "{covering}");
+    let names: Vec<String> = fs::read_dir(&thumbs)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names.len(), 6, "only the thumbnails stay: {names:?}");
+}
+
+fn aged(file: &Path, by: std::time::Duration) {
+    fs::File::options()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - by)
+        .unwrap();
+}
+
+#[test]
+fn thumbnails_not_asked_for_in_a_week_go_at_start() {
     let home = Home::new("stale");
     let mut core = home.core("wallpaper");
     let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
@@ -1077,16 +1111,29 @@ fn thumbnails_not_asked_for_in_ten_minutes_go_at_start() {
     let fresh = thumbs.join("fresh.jpg");
     fs::write(&old, "x").unwrap();
     fs::write(&fresh, "x").unwrap();
-    let eleven_minutes_ago = std::time::SystemTime::now() - std::time::Duration::from_mins(11);
-    fs::File::options()
-        .write(true)
-        .open(&old)
-        .unwrap()
-        .set_modified(eleven_minutes_ago)
-        .unwrap();
+    aged(&old, std::time::Duration::from_hours(8 * 24));
+    aged(&fresh, std::time::Duration::from_hours(6 * 24));
     core.restart();
     eventually(SHORT_WAIT, || !old.exists());
     assert!(fresh.exists());
+}
+
+#[test]
+fn past_ten_megabytes_the_least_recently_asked_for_thumbnails_go() {
+    let home = Home::new("full");
+    let mut core = home.core("wallpaper");
+    let thumbs = core.dir.join("cache/mars/wallpapers/thumbs");
+    core.stop();
+    fs::create_dir_all(&thumbs).unwrap();
+    let six_megabytes = vec![0_u8; 6 * 1024 * 1024];
+    let older = thumbs.join("older.jpg");
+    let newer = thumbs.join("newer.jpg");
+    fs::write(&older, &six_megabytes).unwrap();
+    fs::write(&newer, &six_megabytes).unwrap();
+    aged(&older, std::time::Duration::from_hours(2));
+    core.restart();
+    eventually(SHORT_WAIT, || !older.exists());
+    assert!(newer.exists());
 }
 
 fn subscribed(core: &Core) -> Client {
