@@ -377,6 +377,10 @@ A sound for every key press and pointer button press, told what to play by `soun
 
 The authentication agent; its own CONTEXT.md.
 
+## keyring (keyring/, INTERFACE 3.5a)
+
+gnome-keyring's password prompter, drawn by the polkit sheet; its own CONTEXT.md.
+
 ## test (test.rs)
 
 The test profile's modules (`test`, `test2`): one topic of each kind, a family with arguments

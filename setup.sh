@@ -522,6 +522,12 @@ if changed file-manager1-activation "$fm1"; then
   gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
     --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/file-manager1-activation"
 fi
+# gnome-keyring's password prompts are mars-core's (module keyring): its activation files
+# (mars/.local/share/dbus-1/services) shadow gcr-prompter's once the bus rereads them
+if changed keyring-prompter-activation mars/.local/share/dbus-1/services/org.gnome.keyring.*.service; then
+  gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null || rm -f "$stamps/keyring-prompter-activation"
+fi
 # folders open in mars-shell's file explorer (mars/.local/share/applications/mars-files.desktop)
 [ "$(xdg-mime query default inode/directory)" = mars-files.desktop ] ||
   xdg-mime default mars-files.desktop inode/directory

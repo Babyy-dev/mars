@@ -24,6 +24,7 @@ mod handlers;
 pub(super) mod helper_ops;
 mod hypr;
 mod inbox;
+mod keyring;
 mod launch;
 pub(super) mod launcher;
 mod lens;
@@ -112,6 +113,7 @@ fn every_module() -> Vec<Arc<dyn Module>> {
         Arc::new(launch::Launch),
         Arc::new(spawn::Spawn),
         Arc::new(polkit::Polkit),
+        Arc::new(keyring::Keyring),
         Arc::new(files::Files {
             arrivals: arrivals.clone(),
             unlocked: unlocked.clone(),

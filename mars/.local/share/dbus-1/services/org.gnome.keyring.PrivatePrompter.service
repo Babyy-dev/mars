@@ -1,0 +1,8 @@
+# gnome-keyring's password prompts are mars-shell's: mars-core holds the name (src/mars-shell/core,
+# module keyring) and the shell's password sheet asks.
+# This user-level file wins over gcr's system one, so a prompt asked while nobody holds the name
+# (at login, mid-restart) starts mars-core.service instead of gcr-prompter.
+[D-BUS Service]
+Name=org.gnome.keyring.PrivatePrompter
+Exec=/usr/bin/systemctl --user start mars-core.service
+SystemdService=mars-core.service

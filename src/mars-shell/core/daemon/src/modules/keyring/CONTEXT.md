@@ -1,0 +1,64 @@
+# keyring
+
+gnome-keyring's password prompter (INTERFACE 3.5a). gnome-keyring keeps the Secret Service
+(apps' saved passwords); when a keyring is locked it asks a prompter, found by the bus name
+`org.gnome.keyring.SystemPrompter`, to ask the user. gcr's `gcr-prompter` (a GTK window) was
+that prompter; core takes the name so the shell's own password sheet (`ui/qml/polkit`) asks
+instead, with the app's name on it.
+
+## gcr's prompter protocol (gcr 4.4, gcr/gcr-system-prompter.c, gcr/gcr-system-prompt.c)
+
+- An internal interface (`org.gnome.keyring.internal.Prompter` at `/org/gnome/keyring/Prompter`,
+  callbacks on `org.gnome.keyring.internal.Prompter.Callback` at the client's path). The client
+  is gnome-keyring itself, not the app.
+- `BeginPrompting(callback)` returns at once; the prompter calls `PromptReady("", {}, exchange)`
+  on the callback when it is free (one prompt at a time, the rest queue). Then
+  `PerformPrompt(callback, "password"|"confirm", changed properties, exchange)`, answered later by
+  `PromptReady("yes"|"no", changed properties, exchange)`. A wrong password comes back as another
+  `PerformPrompt` with a `warning` property. `StopPrompting(callback)` ends it; the prompter
+  answers `PromptDone()`.
+- Properties arrive as changes only, so they add up per prompt: `title`, `message`,
+  `description`, `warning`, `choice-label`/`choice-chosen` (the "unlock automatically" line),
+  `password-new` (a new keyring: the sheet asks twice), `continue-label`, `cancel-label`.
+- The client's `PromptReady` handler returns before it acts, so awaiting it in the loop can't
+  deadlock against its next `PerformPrompt`.
+
+## The secret exchange (gcr/gcr-secret-exchange.c, egg/egg-dh.c)
+
+The password never crosses the bus in clear. `[sx-aes-1]` GKeyFile text with base64 fields:
+our `public` goes in the first `PromptReady`; gnome-keyring's comes with `PerformPrompt`. DH over
+RFC 3526's 1536-bit group (generator 2); the shared secret is left-padded to the prime's 192
+bytes (gcrypt's egg-dh does, and gnome-keyring links gcrypt), then HKDF-SHA256 with no salt and
+no info gives a 16-byte AES-128-CBC key; the password is PKCS#7-padded with a fresh 16-byte `iv`.
+A reply with no secret (confirm, cancel) carries `public` alone. Randomness is the kernel's
+(`getrandom`), never fastrand.
+
+## Naming the app and the keyring
+
+gnome-keyring's prompt texts never say who asked, and the login keyring's are different texts
+("The login keyring did not get unlocked when you logged into your computer"), translated. So a
+monitor connection (`BecomeMonitor` with two match rules, so it wakes only for them) watches
+`Secret.Service.Unlock` (its `ao` names the collection: `…/collection/login` → `login`) and
+`Secret.Prompt.Prompt` (the app showing the prompt). This is a guess by time, not a link:
+gnome-keyring passes nothing from the app's call to the prompter. A call names a prompt when it
+was seen up to 3 s before the prompt began, or arrives within 3 s after (the monitor and the
+prompter are two sockets, so either can be read first). Two apps unlocking at once could swap
+names; nothing better exists. Without the monitor (a bus refusing it) prompts still work,
+nameless.
+
+## Life
+
+- Acts only where it may (the live profile, `--allow keyring`): it owns real names on whatever
+  session bus it has, so a dev core with `--allow keyring` takes the prompter from the live one.
+- Names asked for with replace + allow replacement, queued: one held by `gcr-prompter` (it
+  allows no replacement) comes to core when that exits. `mars/.local/share/dbus-1/services`
+  shadows gcr's activation file, so a prompt while core is down starts mars-core.service, not
+  gcr-prompter.
+- gnome-keyring checks the password itself; nothing here touches PAM or faillock, so tests run
+  against a real `gnome-keyring-daemon` on a private bus (`tests/keyring.rs`).
+- Calls to gnome-keyring's callback (`PromptReady`, `PromptDone`) are sent with no reply
+  expected, as gcr's prompter can afford to: the client's handlers return at once. Whether the
+  client is still there is followed by its name instead (`NameOwnerChanged` for its unique name,
+  per active prompt): when it goes, the row goes and the next prompt starts.
+- Cancel answers "no" and takes the row away; the prompt stays active until gnome-keyring's
+  `StopPrompting` (or its leaving).

@@ -297,7 +297,7 @@ Topic `prompts` (list). A row never contains a secret.
 -> {"t":"cmd","id":"c10","do":"prompt.cancel","args":{"id":"p7"}}
 ```
 
-Kinds: `auth` (polkit), `wifi.passphrase` (`network`, `name`, `note`), `bt.confirm` (`device`,
+Kinds: `auth` (polkit and the keyring, one sheet: `requester` names the process asking, 3.5, 3.5a), `wifi.passphrase` (`network`, `name`, `note`), `bt.confirm` (`device`,
 `name`, `code`), `bt.pin`, `bt.passkey`, `bt.passkey_shown` (`code`, `entered`), `bt.pin_shown`
 (`code`), `files.archive_password` (`archive`, `name`; owned by `files` while browsing or
 unpacking, by `fileops` for an extract job, then with the job's `window`; `phase` asking/checking,
@@ -1843,6 +1843,24 @@ placeholder. Nothing runs while the list is empty.
   setuid but socket-activated, and core speaks its line protocol over `/run/polkit/agent-helper.socket` (modules/polkit/CONTEXT.md).
   State topic `polkit {agent: "observing"|"registered"|"waiting", why}`. Prompt phases
   `waiting`, `starting`, `asking`, `checking`. Acts only where it may (`--allow polkit`).
+- The row carries `action` (the polkit action id) and `requester`
+  `{app, icon, process, pid, command}`: the process polkitd names in `polkit.subject-pid`, its
+  app found from its systemd app scope (`null` app when it runs outside one).
+
+### 3.5a `keyring`
+- Owns: `org.gnome.keyring.SystemPrompter` and `org.gnome.keyring.PrivatePrompter`
+  (`/org/gnome/keyring/Prompter`, gcr's internal prompter interface) on its own session-bus
+  connection, asked for with replace + allow replacement, queued behind another prompter. A
+  monitor connection sees only `Secret.Prompt.Prompt` and `Secret.Service.Unlock` calls, to name
+  the app asking and the keyring.
+- Prompts kind `auth` with `source: "keyring"`, `title`, `message`, `keyring` (the collection's
+  id, or null), `requester` (or null), `continue`/`cancel` labels (null: the sheet's own),
+  `ask {echo, new}` (null for a yes/no `confirm: true`), `choice {label, chosen}` (or null),
+  `error` (gnome-keyring's warning) and `failed`. No `action`. `prompt.answer {id, text, chosen}`:
+  `text` (not empty) for a password prompt, ignored for a confirm; `chosen` when there is a
+  choice. The password reaches gnome-keyring only through gcr's secret exchange.
+  `prompt.cancel` answers "no".
+- State topic `keyring {prompter: "observing"|"ours"|"waiting"}`. Acts only where it may.
 
 ### 3.6 `wifi`
 - Owns: iwd object manager on the system bus; the iwd Agent at `/dev/marsian/shell/wifi_agent`
