@@ -7,7 +7,9 @@ use mars_core_proto::mirror::Mirror;
 use mars_core_proto::{Role, ToCore, topic};
 use serde_json::Value;
 
-use super::Core;
+use super::{Core, LONG_WAIT};
+
+pub const JOBS: &str = "fileops.jobs";
 
 pub struct Tree {
     pub root: PathBuf,
@@ -138,11 +140,39 @@ impl Watcher {
         }
     }
 
+    #[track_caller]
+    pub fn job_ended(&mut self, verb: &str, args: Value) -> Value {
+        if self.mirror.get(JOBS).is_none() {
+            self.follow(JOBS);
+        }
+        let started = self.client.call(verb, args).unwrap().unwrap();
+        self.ended(&started["job"])
+    }
+
+    #[track_caller]
+    pub fn ended(&mut self, job: &Value) -> Value {
+        let rows = self.until(JOBS, LONG_WAIT, |rows| ended_row(rows, job).is_some());
+        ended_row(&rows, job).unwrap().clone()
+    }
+
     #[must_use]
     pub fn names(&mut self, topic: &str, within: Duration, wanted: &[&str]) -> Vec<String> {
         let rows = self.until(topic, within, |rows| row_names(rows) == wanted);
         row_names(&rows)
     }
+}
+
+#[track_caller]
+pub fn trashed(core: &Core, paths: &Value) {
+    let mut watcher = Watcher::new(core, Role::Ctl);
+    let row = watcher.job_ended("fileops.trash", serde_json::json!({"paths": paths}));
+    assert_eq!(row["phase"], "done", "{row}");
+}
+
+fn ended_row<'rows>(rows: &'rows Value, job: &Value) -> Option<&'rows Value> {
+    rows.as_array()?
+        .iter()
+        .find(|row| row["id"] == *job && !row["ended"].is_null())
 }
 
 #[must_use]

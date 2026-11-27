@@ -28,6 +28,7 @@ impl Serving {
                 permissions: None,
                 edits: Vec::new(),
                 partly_landed: cut.partly_landed,
+                prints: cut.prints,
             };
             let mut job = Job::new(cut.id, request, None, cut.started);
             job.settled = cut

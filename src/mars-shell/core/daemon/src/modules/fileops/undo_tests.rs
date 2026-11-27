@@ -73,7 +73,7 @@ pub(super) fn noted_trashing_into(
 }
 
 pub(super) fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>) -> Request {
-    Request {
+    let mut request = Request {
         kind,
         sources,
         into: into.map(Path::to_path_buf),
@@ -84,7 +84,10 @@ pub(super) fn request(kind: JobKind, sources: Vec<PathBuf>, into: Option<&Path>)
         permissions: None,
         edits: Vec::new(),
         partly_landed: Vec::new(),
-    }
+        prints: Vec::new(),
+    };
+    request.print_the_chosen_items();
+    request
 }
 
 pub(super) fn undoable(notes: Vec<Note>) -> Vec<Undoable> {

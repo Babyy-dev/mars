@@ -201,3 +201,17 @@ fn the_row_outcome_uses_the_notes_words() {
     let running = job(JobKind::Copy, Phase::Running, &[ProblemCode::Denied]);
     assert!(end_note::outcome(&running).is_empty());
 }
+
+#[test]
+fn a_picker_job_with_problems_sends_no_note_and_leaves_the_bar_when_it_ends() {
+    for phase in [Phase::Done, Phase::Failed] {
+        let mut picked = job(JobKind::Delete, phase, &[ProblemCode::Changed]);
+        picked.request.window = Some("picker-p4".into());
+        assert!(end_note::note_of(&picked).is_none());
+        assert!(!picked.kept_until_dismissed());
+        assert!(!picked.waits_for_the_user());
+        picked.request.window = Some("files-41-2".into());
+        assert!(end_note::note_of(&picked).is_some());
+        assert!(picked.waits_for_the_user());
+    }
+}

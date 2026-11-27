@@ -2,7 +2,6 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use super::commands;
 use super::trash::steps::{self, Step};
 use super::trash::{self, TrashPlace, own_drive_trash, usable_in};
 
@@ -22,10 +21,6 @@ impl Scratch {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, path.to_string_lossy().as_bytes()).unwrap();
         path
-    }
-
-    fn lock(&self, folder: &str) {
-        fs::set_permissions(self.0.join(folder), fs::Permissions::from_mode(0o500)).unwrap();
     }
 }
 
@@ -59,48 +54,6 @@ fn infos_named(trash: &Path, prefix: &str) -> Vec<String> {
         .collect();
     names.sort();
     names
-}
-
-#[test]
-fn files_trash_stops_at_an_item_that_cannot_move_and_leaves_no_info_for_the_rest() {
-    let scratch = Scratch::new("stops");
-    let tag = format!("stops-{}", std::process::id());
-    let first = scratch.file(&format!("free/{tag}-1.txt"));
-    let second = scratch.file(&format!("free/{tag}-2.txt"));
-    let stuck = scratch.file(&format!("stuck/{tag}-3.txt"));
-    let after = scratch.file(&format!("free/{tag}-4.txt"));
-    scratch.lock("stuck");
-    steps::taken();
-
-    let failure = commands::trash(&[first.clone(), second.clone(), stuck.clone(), after.clone()])
-        .err()
-        .unwrap();
-
-    assert_eq!(
-        failure
-            .moved
-            .iter()
-            .map(|one| one.original.clone())
-            .collect::<Vec<_>>(),
-        [first.clone(), second.clone()]
-    );
-    assert!(stuck.exists() && after.exists());
-    assert!(!first.exists() && !second.exists());
-    let trash = &failure.moved[0].trash;
-    assert_eq!(
-        infos_named(trash, &tag),
-        [
-            format!("{tag}-1.txt.trashinfo"),
-            format!("{tag}-2.txt.trashinfo")
-        ]
-    );
-    assert_eq!(
-        steps::taken(),
-        [vec![Step::Synced; 4], vec![Step::Moved; 2]].concat()
-    );
-    for trashed in &failure.moved {
-        trash::restored(trashed).unwrap();
-    }
 }
 
 #[test]

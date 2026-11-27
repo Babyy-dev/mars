@@ -208,15 +208,24 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   mode's keyboard accept; Enter still opens the folder). The explorer's window `Shortcut` takes
   Ctrl+Enter before the list sees it (Open in New Window). Rows and cells carry
   `Accessible` name, kind and selected state.
-- Delete on a place with no Trash (network, FUSE, virtual): `files.trash` answers
-  `no_trash_here` with `detail.refused` (indices into the sent paths); `FileBrowser.trashPaths`
-  emits `trashRefused` with those paths and trashes the rest (only while that shrinks the
-  set). The picker's `ForeverOffer` (window `picker-ID`) sends the refused paths to
-  `fileops.trash`, and when that job ends with a `forever` token it asks through its
-  `DeleteForever`; Delete Forever spends the token (`fileops.undo`), never paths.
-  `ForeverOffer` is the one follower for the explorer too. Any other
-  refusal (`no_trash`: already in the Trash, holds the Trash, read-only drive) is a plain
-  notice, never a deletion offer. The ui never guesses mount kinds; core's answer drives it.
+- Every acting verb goes to `fileops` with the browser's `windowToken` (`picker-ID` in the
+  picker, the window token in the explorer): Delete is `fileops.trash` (`trashPaths` emits
+  `trashStarted(job, paths)`), Delete Forever `fileops.delete`, New folder
+  `fileops.new_folder`. `JobEnds` follows `fileops.jobs` only while a job it was handed runs
+  and calls back once with the ended row. The picker hands each trash job to `TrashToast`
+  and `ForeverOffer`: the toast ("Moved to the Trash" / "Moved N items…", N = paths minus the
+  row's problems) shows when the row ends with an `undo`; Undo sends `fileops.undo {undo,
+  window}` and, when that job ends, chooses the put-back paths again (a problem, e.g. a taken
+  name, becomes the notice; that item stays in the Trash). A `no_trash` problem (already in
+  the Trash, holds the Trash, read-only drive) is a plain notice, never a deletion offer;
+  `no_trash_here` items (network, FUSE, virtual) leave a `forever` token that `ForeverOffer`
+  offers through `DeleteForever`; Delete Forever spends the token (`fileops.undo`), never
+  paths. `ForeverOffer` is the one follower for the explorer too. The ui never guesses
+  mount kinds; core's answer drives it. Every picker job's problems show in the picker's
+  notice (core posts no notification for `picker-` windows): `JobEnds.trouble(row, unless)`
+  picks the words (first problem not of code `unless`, or a failed row's outcome) for the
+  toast, its Undo and `ForeverOffer.deleted` (each delete for good it starts, token or
+  Shift+Delete through `followDeleting`; the explorer ignores the signal).
 - `DeleteForever` is the one question before deleting for good, in the picker (on the
   footer's `InlineConfirm`) and the explorer (on its `ConfirmDialog`): "Delete “NAME” forever?"
   for one item, "Delete N items forever?" for more, then why (It won't go to the Trash / It
@@ -224,9 +233,9 @@ Contract: `core/INTERFACE.md` section 3.1l `files`. The picker window itself is 
   action is Delete Forever (Empty Trash: "Delete all N items in the Trash forever?", Empty
   Trash). Both confirms focus Cancel and draw the action red.
 - Changes the explorer makes its own way come in as functions the picker leaves at their
-  defaults: `makesFolder(folder, then)` (`files.mkdir`), `trashes(paths)` (`files.trash` via
-  `trashPaths`) and `renamesPacked(path, name, answered)` (inside archives, which only the explorer
-  enters). New folder, Delete and rename call them, never a verb name.
+  defaults: `trashes(paths)` (`fileops.trash` via `trashPaths`; the explorer purges in its
+  Trash view) and `renamesPacked(path, name, answered)` (inside archives, which only the
+  explorer enters). Delete and rename call them, never a verb name.
 
 ## Zoom
 

@@ -2,7 +2,6 @@ mod archives;
 mod picking;
 mod recents;
 mod tables;
-mod trash_undo;
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -40,7 +39,6 @@ use crate::util::sleep_until;
 use crate::util::wire_path::path_from_text;
 use recents::Recents;
 use tables::MemoryWrites;
-use trash_undo::Undo;
 
 const NO_UI_FOR: Duration = Duration::from_secs(10);
 const NO_UI_FOR_IN_TESTS: Duration = Duration::from_secs(1);
@@ -59,7 +57,6 @@ pub(super) struct Serving {
     memory_writes: MemoryWrites,
     renders: pages::Renders,
     drop_tables_at: Option<Instant>,
-    undo: HashMap<String, Undo>,
     bus: Option<SessionBus>,
     arrivals: ArrivalBoard,
     arrivals_changed: watch::Receiver<()>,
@@ -99,7 +96,6 @@ impl Serving {
             memory_writes: MemoryWrites::default(),
             renders: pages::Renders::default(),
             drop_tables_at: None,
-            undo: HashMap::new(),
             bus: None,
             arrivals_changed: arrivals.subscribe(),
             special_dirs: SpecialDirsCache::default(),
@@ -152,7 +148,6 @@ impl Serving {
             self.drop_tables_at
                 .get_or_insert_with(|| Instant::now() + DROP_TABLES_AFTER);
         }
-        self.forget_expired_undo();
     }
 
     fn publish_folder(&mut self, path: &Path) {
@@ -231,8 +226,6 @@ impl Serving {
             }
             Done::LocalRecents { topic, found } => self.local_recents_found(&topic, found).await,
             Done::DeviceRecents { topic, found } => self.device_recents_found(&topic, found).await,
-            Done::Trashed { reply, result } => self.trashed(reply, result),
-            Done::Untrashed { reply, done } => self.untrashed(reply, done),
             Done::Pick(done) => self.pick_finished(*done).await,
             Done::Paged {
                 client,
@@ -261,8 +254,7 @@ impl Serving {
             "files.peek" => self.answer_about(cmd, details::peek).await,
             "files.page" => self.answer_page(cmd).await,
             "files.unpack" => self.answer_unpack(cmd).await,
-            "files.mkdir" | "files.rename" | "files.delete" | "files.pin" | "files.unpin"
-            | "files.trash" | "files.untrash" => self.act(cmd),
+            "files.rename" | "files.pin" | "files.unpin" => self.act(cmd),
             verb => cmd
                 .reply
                 .err(CmdError::unknown(format!("no command {verb}"))),
@@ -312,13 +304,9 @@ impl Serving {
             return cmd.reply.err(refusal);
         }
         let answer: fn(&Value) -> Result<Value, CmdError> = match cmd.short() {
-            "mkdir" => commands::mkdir,
             "rename" => commands::rename,
-            "delete" => commands::delete,
             "pin" => commands::pin,
             "unpin" => commands::unpin,
-            "trash" => return self.start_trash(cmd),
-            "untrash" => return self.untrash(cmd),
             _ => {
                 let unknown = CmdError::unknown(format!("no command {}", cmd.verb));
                 return cmd.reply.err(unknown);

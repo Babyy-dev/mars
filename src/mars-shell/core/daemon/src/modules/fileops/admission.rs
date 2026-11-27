@@ -128,7 +128,11 @@ fn checked(mut checking: Request) -> Checked {
             .retain(|source| source.symlink_metadata().is_ok());
     }
     let place = checking.into.as_deref().and_then(places::place_holding);
-    (plan::admitted(&checking), place, checking)
+    let verdict = plan::admitted(&checking);
+    if verdict.is_ok() && !checking.retrying {
+        checking.print_the_chosen_items();
+    }
+    (verdict, place, checking)
 }
 
 fn paths_of(request: &Request) -> impl Iterator<Item = &PathBuf> {

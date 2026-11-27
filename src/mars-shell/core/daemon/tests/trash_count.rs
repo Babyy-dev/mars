@@ -8,7 +8,7 @@ pub mod common;
 use std::fs;
 
 use common::SHORT_WAIT;
-use common::files::{Tree, Watcher};
+use common::files::{Tree, Watcher, trashed};
 use mars_core_proto::Role;
 use serde_json::{Value, json};
 
@@ -43,17 +43,13 @@ fn the_count_alone_follows_the_trash_and_rows_come_when_a_list_opens() {
     for name in ["one.txt", "two.txt"] {
         fs::write(folder.join(name), name).unwrap();
     }
-    let core = tree.core_with_modules("files,trash", &[], &[]);
-    let mut client = core.client(Role::Ctl);
+    let core = tree.core_with_modules("files,trash,fileops", &[], &[]);
     let mut watcher = Watcher::new(&core, Role::Ctl);
     watcher.follow(SUMMARY);
-    client
-        .call(
-            "files.trash",
-            json!({"paths": [folder.join("one.txt"), folder.join("two.txt")]}),
-        )
-        .unwrap()
-        .unwrap();
+    trashed(
+        &core,
+        &json!([folder.join("one.txt"), folder.join("two.txt")]),
+    );
     watcher.until(SUMMARY, SHORT_WAIT, |summary| {
         home_count(summary, &tree) == Some(2)
     });

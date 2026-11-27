@@ -50,13 +50,11 @@ use crate::mailbox::{CmdError, Reply};
 use crate::module::{BoxFuture, Ctx, Module};
 use crate::util::arrivals::ArrivalBoard;
 use archive::unlocked::Unlocked;
-use commands::{TrashFailure, Untrashed};
 use folders::PlaceFacts;
 use listing::{Entry, Listing};
 use picks::{PickEnd, Request};
 use recent::{DeviceFinds, Found};
 use serving::Serving;
-use trash::Trashed;
 
 pub(super) struct Files {
     pub arrivals: ArrivalBoard,
@@ -148,14 +146,6 @@ enum Done {
         topic: String,
         found: DeviceFinds,
     },
-    Trashed {
-        reply: Reply,
-        result: Result<Vec<Trashed>, TrashFailure>,
-    },
-    Untrashed {
-        reply: Reply,
-        done: Untrashed,
-    },
     Pick(Box<PickDone>),
     Paged {
         client: ClientId,
@@ -210,13 +200,7 @@ mod tests {
             files.latest_key("files.order", &args).as_deref(),
             Some("files.order")
         );
-        for verb in [
-            "files.delete",
-            "files.trash",
-            "files.rename",
-            "files.pick",
-            "prompt.answer",
-        ] {
+        for verb in ["files.rename", "files.pin", "files.pick", "prompt.answer"] {
             assert_eq!(files.latest_key(verb, &args), None, "{verb}");
         }
     }

@@ -107,7 +107,7 @@ AppWindow {
     FileBrowser {
         id: fileBrowser
         entersArchives: true
-        makesFolder: (folder, then) => fileBrowser.run("fileops.new_folder", { folder: folder, window: explorerWindow.token }, then)
+        windowToken: explorerWindow.token
         renamesPacked: (path, name, answered) => Core.call("fileops.rename", { path: path, name: name, window: explorerWindow.token }, answered)
         trashes: paths => explorerWindow.trashOrPurge(paths)
         anchors.fill: parent

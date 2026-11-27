@@ -6,7 +6,6 @@
 pub mod common;
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
 
 use common::files::{Tree, Watcher, folder_topic, inotify_fds, inotify_watches, row_names};
@@ -200,23 +199,13 @@ fn places_list_the_user_dirs_and_pins() {
 }
 
 #[test]
-fn new_folders_are_numbered_and_renames_never_replace() {
-    let tree = Tree::new("ops");
+fn renames_never_replace() {
+    let tree = Tree::new("renames");
     let folder = tree.folder("Ops");
     fs::write(folder.join("taken.txt"), "keep").unwrap();
     fs::write(folder.join("mine.txt"), "mine").unwrap();
     let core = tree.core(&[]);
     let mut client = core.client(Role::Ctl);
-    let first = client
-        .call("files.mkdir", json!({"folder": folder}))
-        .unwrap()
-        .unwrap();
-    let second = client
-        .call("files.mkdir", json!({"folder": folder}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(first["name"], "New folder");
-    assert_eq!(second["name"], "New folder 2");
     let refused = client
         .call(
             "files.rename",
@@ -246,161 +235,6 @@ fn new_folders_are_numbered_and_renames_never_replace() {
         .unwrap();
     assert_eq!(check["exists"], false);
     assert_eq!(check["extension"], json!({"was": "txt", "now": "pdf"}));
-}
-
-#[test]
-fn trash_and_untrash_round_trip_with_the_spec_info_file() {
-    let tree = Tree::new("trash");
-    let folder = tree.folder("Bin");
-    fs::write(folder.join("a b.txt"), "a").unwrap();
-    let core = tree.core(&[]);
-    let mut client = core.client(Role::Ctl);
-    let trashed = client
-        .call("files.trash", json!({"paths": [folder.join("a b.txt")]}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(trashed["count"], 1);
-    let trash = tree.home.join(".local/share/Trash");
-    let info = fs::read_to_string(trash.join("info/a b.txt.trashinfo")).unwrap();
-    let expected_path = format!("Path={}/a%20b.txt\n", folder.display());
-    assert!(info.starts_with("[Trash Info]\n"), "{info}");
-    assert!(info.contains(&expected_path), "{info}");
-    assert!(info.contains("DeletionDate=2"), "{info}");
-    assert!(trash.join("files/a b.txt").exists());
-    assert!(!folder.join("a b.txt").exists());
-    let restored = client
-        .call("files.untrash", json!({"undo": trashed["undo"]}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(restored["paths"][0], json!(folder.join("a b.txt")));
-    assert!(folder.join("a b.txt").exists());
-    assert!(!trash.join("info/a b.txt.trashinfo").exists());
-}
-
-#[test]
-fn undo_puts_back_only_what_it_trashed_and_keeps_what_it_could_not() {
-    let tree = Tree::new("undo");
-    let first = tree.folder("First");
-    let second = tree.folder("Second");
-    fs::write(first.join("report.pdf"), "first").unwrap();
-    fs::write(second.join("report.pdf"), "second").unwrap();
-    let core = tree.core(&[]);
-    let mut client = core.client(Role::Ctl);
-    let trash = tree.home.join(".local/share/Trash");
-    let early = client
-        .call("files.trash", json!({"paths": [first.join("report.pdf")]}))
-        .unwrap()
-        .unwrap();
-    fs::remove_file(trash.join("files/report.pdf")).unwrap();
-    fs::remove_file(trash.join("info/report.pdf.trashinfo")).unwrap();
-    client
-        .call("files.trash", json!({"paths": [second.join("report.pdf")]}))
-        .unwrap()
-        .unwrap();
-    let stale = client
-        .call("files.untrash", json!({"undo": early["undo"]}))
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(stale.code, "not_found");
-    assert!(!first.join("report.pdf").exists());
-    assert_eq!(
-        fs::read_to_string(trash.join("files/report.pdf")).unwrap(),
-        "second"
-    );
-
-    let gone = tree.folder("Gone");
-    fs::write(gone.join("x.txt"), "x").unwrap();
-    fs::write(first.join("y.txt"), "y").unwrap();
-    let both = client
-        .call(
-            "files.trash",
-            json!({"paths": [gone.join("x.txt"), first.join("y.txt")]}),
-        )
-        .unwrap()
-        .unwrap();
-    fs::remove_dir(&gone).unwrap();
-    let partial = client
-        .call("files.untrash", json!({"undo": both["undo"]}))
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(partial.code, "failed");
-    assert!(first.join("y.txt").exists());
-    let detail = partial.detail.unwrap();
-    assert_eq!(detail["paths"], json!([first.join("y.txt")]));
-    fs::create_dir(&gone).unwrap();
-    client
-        .call("files.untrash", json!({"undo": detail["undo"]}))
-        .unwrap()
-        .unwrap();
-    assert!(gone.join("x.txt").exists());
-}
-
-#[test]
-fn a_folder_holding_the_trash_and_odd_files_are_refused_cleanly() {
-    let tree = Tree::new("refuse");
-    let data = tree.home.join(".local/share");
-    fs::create_dir_all(&data).unwrap();
-    let folder = tree.folder("Odd");
-    let fifo = folder.join("log.txt");
-    assert!(
-        std::process::Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let core = tree.core(&[]);
-    let mut client = core.client(Role::Ctl);
-    let refused = client
-        .call("files.trash", json!({"paths": [data]}))
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(refused.code, "no_trash");
-    assert!(data.is_dir());
-    let started = Instant::now();
-    let peek = client.call("files.peek", json!({"path": fifo})).unwrap();
-    assert!(peek.is_err());
-    assert!(started.elapsed() < Duration::from_secs(5));
-}
-
-#[test]
-fn deleting_a_folder_never_follows_its_symlinks() {
-    let tree = Tree::new("delete");
-    let outside = tree.folder("Outside");
-    fs::write(outside.join("precious.txt"), "keep").unwrap();
-    let doomed = tree.folder("Doomed");
-    symlink(&outside, doomed.join("link")).unwrap();
-    let core = tree.core(&[]);
-    let mut client = core.client(Role::Ctl);
-    client
-        .call("files.delete", json!({"paths": [doomed]}))
-        .unwrap()
-        .unwrap();
-    assert!(!doomed.exists());
-    assert_eq!(
-        fs::read_to_string(outside.join("precious.txt")).unwrap(),
-        "keep"
-    );
-    let link = tree.folder("Links").join("link");
-    symlink(&outside, &link).unwrap();
-    client
-        .call(
-            "files.delete",
-            json!({"paths": [format!("{}/", link.display())]}),
-        )
-        .unwrap()
-        .unwrap();
-    assert!(link.symlink_metadata().is_err());
-    assert_eq!(
-        fs::read_to_string(outside.join("precious.txt")).unwrap(),
-        "keep"
-    );
-    let climbing = client
-        .call("files.delete", json!({"paths": [outside.join("..")]}))
-        .unwrap()
-        .unwrap_err();
-    assert_eq!(climbing.code, "bad_request");
-    assert!(outside.join("precious.txt").exists());
 }
 
 #[test]
@@ -451,7 +285,10 @@ fn a_dev_core_lists_but_refuses_to_change_anything() {
     let core = tree.core(&["--observe"]);
     let mut client = core.client(Role::Ctl);
     let refused = client
-        .call("files.mkdir", json!({"folder": folder}))
+        .call(
+            "files.rename",
+            json!({"path": folder.join("x"), "name": "y"}),
+        )
         .unwrap()
         .unwrap_err();
     assert_eq!(refused.code, "denied");

@@ -1,6 +1,5 @@
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -9,7 +8,6 @@ use serde_json::{Value, json};
 use super::bookmarks;
 use super::moving::{self, MoveError};
 use super::naming;
-use super::trash::{self, RestoreError, Trashed, Untrashable};
 use crate::args;
 use crate::mailbox::CmdError;
 use crate::util::wire_path::{path_from_text, wire_path};
@@ -246,15 +244,6 @@ fn folders_starting_with(folder: &Path, rest: &str) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn mkdir(args: &Value) -> Result<Value, CmdError> {
-    let folder = absolute(args, "folder")?;
-    let made = naming::made_new_folder(&folder)
-        .map_err(|error| failed("make a folder in", &folder, &error))?;
-    Ok(
-        json!({"path": wire_path(&made), "name": made.file_name().map(|name| name.to_string_lossy())}),
-    )
-}
-
 pub(super) fn rename(args: &Value) -> Result<Value, CmdError> {
     let path = entry(args, "path")?;
     let name = args::text(args, "name")?;
@@ -333,21 +322,6 @@ fn moved_to_a_free_name(path: &Path) -> Result<PathBuf, MoveError> {
     Err(MoveError::Taken)
 }
 
-pub(super) fn delete(args: &Value) -> Result<Value, CmdError> {
-    for path in entries(args, "paths")? {
-        let metadata = path
-            .symlink_metadata()
-            .map_err(|error| failed("delete", &path, &error))?;
-        let removed = if metadata.is_dir() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        };
-        removed.map_err(|error| failed("delete", &path, &error))?;
-    }
-    Ok(json!({}))
-}
-
 pub(super) fn pin(args: &Value) -> Result<Value, CmdError> {
     let path = absolute(args, "path")?;
     let label = args::optional_text(args, "label")?;
@@ -359,120 +333,4 @@ pub(super) fn unpin(args: &Value) -> Result<Value, CmdError> {
     let path = absolute(args, "path")?;
     bookmarks::unpin(&path).map_err(|error| failed("unpin", &path, &error))?;
     Ok(json!({}))
-}
-
-pub(super) struct TrashFailure {
-    pub error: CmdError,
-    pub moved: Vec<Trashed>,
-    pub refused: Vec<usize>,
-}
-
-pub(super) fn trash(paths: &[PathBuf]) -> Result<Vec<Trashed>, TrashFailure> {
-    let table = trash::MountTable::read();
-    let mut planned = Vec::new();
-    let mut refusals = Vec::new();
-    for (at, path) in paths.iter().enumerate() {
-        match trash::usable_place(path, &table) {
-            Ok(usable) => planned.push((path, usable)),
-            Err(why) => refusals.push((at, path, why)),
-        }
-    }
-    if !refusals.is_empty() {
-        return Err(refused_trash(&refusals));
-    }
-    let mut moved = Vec::new();
-    for batch in planned.chunks(trash::TRASHED_TOGETHER) {
-        let mut recorded = Vec::new();
-        let mut unrecorded = None;
-        for (path, usable) in batch {
-            match trash::recorded(path, path, usable) {
-                Ok(one) => recorded.push(one),
-                Err(error) => {
-                    unrecorded = Some((*path, error));
-                    break;
-                }
-            }
-        }
-        trash::made_durable(&mut recorded);
-        for one in recorded {
-            let path = one.current().to_path_buf();
-            match one.moved_in() {
-                Ok(trashed) => moved.push(trashed),
-                Err(error) => return Err(not_moved(&path, &error, moved)),
-            }
-        }
-        if let Some((path, error)) = unrecorded {
-            return Err(not_moved(path, &error, moved));
-        }
-    }
-    Ok(moved)
-}
-
-fn not_moved(path: &Path, error: &io::Error, moved: Vec<Trashed>) -> TrashFailure {
-    TrashFailure {
-        error: failed("move to the Trash", path, error),
-        moved,
-        refused: Vec::new(),
-    }
-}
-
-fn refused_trash(refusals: &[(usize, &PathBuf, Untrashable)]) -> TrashFailure {
-    let (_, path, why) = refusals
-        .iter()
-        .find(|(_, _, why)| why.code() != trash::NO_TRASH_HERE)
-        .unwrap_or(&refusals[0]);
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy())
-        .unwrap_or_default();
-    TrashFailure {
-        error: CmdError::new(why.code(), format!("{name} can't go to the Trash: {why}")),
-        moved: Vec::new(),
-        refused: refusals.iter().map(|(at, _, _)| *at).collect(),
-    }
-}
-
-pub(super) struct Untrashed {
-    pub restored: Vec<PathBuf>,
-    pub left: Vec<Trashed>,
-    pub problem: Option<CmdError>,
-}
-
-pub(super) fn untrash(items: Vec<Trashed>) -> Untrashed {
-    let mut done = Untrashed {
-        restored: Vec::new(),
-        left: Vec::new(),
-        problem: None,
-    };
-    for item in items {
-        let problem = match trash::restored(&item) {
-            Ok(()) => {
-                done.restored.push(item.original);
-                continue;
-            }
-            Err(RestoreError::Gone) => CmdError::not_found(format!(
-                "Couldn't put back {}: {}",
-                item.original.display(),
-                RestoreError::Gone
-            )),
-            Err(RestoreError::Move(MoveError::Taken)) => {
-                let problem = CmdError::new(
-                    "exists",
-                    format!(
-                        "{} is taken, so it stays in the Trash",
-                        item.original.display()
-                    ),
-                );
-                done.left.push(item);
-                problem
-            }
-            Err(error) => {
-                let problem = failed("put back", &item.original, &error);
-                done.left.push(item);
-                problem
-            }
-        };
-        done.problem.get_or_insert(problem);
-    }
-    done
 }

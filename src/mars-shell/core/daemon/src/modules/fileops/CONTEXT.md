@@ -1,7 +1,8 @@
 # fileops
 
 Copy, move, duplicate, link, trash, delete, restore, purge and recursive mode changes for the
-explorer (INTERFACE 3.1s). Own module: a long copy never queues behind a folder read in `files`. The owner task, its
+explorer and the picker (INTERFACE 3.1s; the one acting engine since the picker's
+`files.trash/untrash/delete/mkdir` went, 2026-11-27). Own module: a long copy never queues behind a folder read in `files`. The owner task, its
 verbs, job states and rows: `serving/CONTEXT.md`.
 
 ## Threads, lanes, cancel
@@ -12,9 +13,18 @@ verbs, job states and rows: `serving/CONTEXT.md`.
 - Problem, `left_in_both` and undoable notes are shown by the tick when armed (a merge sends one
   per entry). A panicking job thread still ends its job (`worker::EndsOnPanic`: `failed`
   problem, `Canceled`); its journal stays for the next start's sweep.
-- A lane is (source `st_dev`, target `st_dev`) of the first source; trash, delete and duplicate
+- A lane is (source `st_dev`, target `st_dev`) of the first source; delete and duplicate
   use (source, source). One job runs per lane, later ones show `waits_for`. `start_now` runs a
-  queued job beside the lane's holder. A same-device move is renames only, no lane.
+  queued job beside the lane's holder. A same-device move and a trash are renames only, no
+  lane (a picker or explorer Delete never waits behind a long copy or an unanswered ask).
+- Delete and trash act only on the item chosen: admission (`checked`) records each source's
+  `Fingerprint` (`Request::print_the_chosen_items`, `prints`, journaled); `removing` reads the
+  item through its folder fd right before and goes on only if `same_item`, else `changed` and
+  kept (no print, as from an older journal: kept too). A trash checks before writing its info
+  file and again after its batch is synced, just before the rename (`changed_since_checked`),
+  so an item saved under the name during the sync stays. Retries and continues keep the prints.
+- Jobs of a `picker-` window (`Job::shown_by_its_picker`) post no end note and aren't kept
+  until dismissed: the picker shows their problems (ui `JobEnds.trouble`).
 - Jobs of every kind (copy, move, duplicate, link, trash, delete, undo, restore, purge, empty,
   permissions) with a source or target on a `fuse.*`, gvfs or network mount
   (`mounts::stallable_top`: the mount of the path with links on local mounts followed, never
@@ -262,6 +272,8 @@ EROFS too (`read_only`). Reruns: `serving/CONTEXT.md`.
   record that as a `Trashed` item. An undo does every other item first and the `Trashed` ones
   last, so the new file is out of the way before the old one is restored; if the new file was
   left as `changed`, the restore meets the taken name (`exists`) and the old one stays in Trash.
+  An undo whose folder is gone leaves the item in the Trash too (`failed`, worded so; a Trash
+  view restore makes the folder again).
   Restore jobs that replace record nothing.
 - `fileops.new_folder` and `new_file` are not jobs: the blocking answer (Threads) returns a
   `commands::Made`; `Serving` keeps its `Undoable::Made` as a standalone token (no job id). A
@@ -316,7 +328,7 @@ EROFS too (`read_only`). Reruns: `serving/CONTEXT.md`.
 
 - Every job (undo jobs too, `Work::for_job`) keeps `$XDG_STATE_HOME/mars/fileops/ID.KIND.jsonl`
   (journal.rs), one JSON value per line. Line 1 (kind, sources, into, window, start,
-  `partly_landed`) is unsynced, before the job touches anything. Then one line per folder where
+  `partly_landed`, `prints`) is unsynced, before the job touches anything. Then one line per folder where
   it first makes a temp name (copies, merges, swaps, extract, archive edits, cross-device
   restores, undo copy-backs), fsynced before the name is made (the first such sync also fsyncs
   line 1 and the folder); a cross-device move's source folder line (`aside_folder`) is unsynced.

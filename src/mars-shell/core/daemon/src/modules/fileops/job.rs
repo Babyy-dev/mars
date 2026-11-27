@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::super::props::request::Request as PermissionsRequest;
 use super::archive_edits::Edit;
 use super::trashed::TrashedItem;
+use super::walking::Folder;
 use crate::util::fingerprint::Fingerprint;
 use crate::util::wire_name::named_on_the_wire;
 use crate::util::wire_path;
@@ -69,6 +70,11 @@ impl JobKind {
                 | JobKind::Delete
                 | JobKind::Extract
         )
+    }
+
+    #[must_use]
+    pub(super) fn removes_only_the_chosen_items(self) -> bool {
+        matches!(self, JobKind::Trash | JobKind::Delete)
     }
 
     #[must_use]
@@ -183,9 +189,36 @@ pub(super) struct Request {
     pub permissions: Option<PermissionsRequest>,
     pub edits: Vec<Edit>,
     pub partly_landed: Vec<Settled>,
+    pub prints: Vec<SourcePrint>,
 }
 
 impl Request {
+    pub(super) fn print_the_chosen_items(&mut self) {
+        if !self.kind.removes_only_the_chosen_items() {
+            return;
+        }
+        self.prints = self
+            .sources
+            .iter()
+            .filter_map(|source| {
+                let (folder, name) = Folder::holding(source).ok()?;
+                let print = Fingerprint::read_at(&folder, &name).ok()?;
+                Some(SourcePrint {
+                    source: source.clone(),
+                    print,
+                })
+            })
+            .collect();
+    }
+
+    #[must_use]
+    pub(super) fn print_of(&self, source: &Path) -> Option<&Fingerprint> {
+        self.prints
+            .iter()
+            .find(|chosen| chosen.source == source)
+            .map(|chosen| &chosen.print)
+    }
+
     #[must_use]
     pub(super) fn landed_as(&self, source: &Path) -> Option<&LandedAs> {
         self.partly_landed
@@ -201,6 +234,13 @@ pub(super) struct Settled {
     pub source: PathBuf,
     pub troubled: bool,
     pub landed: Option<LandedAs>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct SourcePrint {
+    #[serde(with = "wire_path::one")]
+    pub source: PathBuf,
+    pub print: Fingerprint,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -58,6 +58,8 @@ mod leftover_tests;
 #[cfg(test)]
 mod move_scan_tests;
 #[cfg(test)]
+mod picker_trash_tests;
+#[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
 mod rerun_tests;

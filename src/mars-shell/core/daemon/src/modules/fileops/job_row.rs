@@ -15,6 +15,7 @@ use super::undo::{UndoPlan, Undoable};
 use crate::util::arrivals::Arrival;
 use crate::util::wire_path::wire_path;
 
+const PICKER_WINDOWS: &str = "picker-";
 const SHOWN_SOURCES: usize = 3;
 const SHOWN_PROBLEMS: usize = 50;
 const STALLED_AFTER: Duration = Duration::from_secs(15);
@@ -93,7 +94,15 @@ impl Job {
 
     #[must_use]
     pub(super) fn kept_until_dismissed(&self) -> bool {
-        !self.problems.is_empty() || !self.left_in_both.is_empty()
+        !self.shown_by_its_picker() && (!self.problems.is_empty() || !self.left_in_both.is_empty())
+    }
+
+    #[must_use]
+    pub(super) fn shown_by_its_picker(&self) -> bool {
+        self.request
+            .window
+            .as_deref()
+            .is_some_and(|window| window.starts_with(PICKER_WINDOWS))
     }
 
     #[must_use]

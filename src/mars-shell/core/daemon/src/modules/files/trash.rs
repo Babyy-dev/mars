@@ -25,7 +25,6 @@ pub(crate) const LONGEST_NAME_BYTES: usize = 255;
 const MOST_LINKS: usize = 40;
 pub(crate) const INFO_SUFFIX: &str = ".trashinfo";
 const SHARED_TRASH: &str = ".Trash";
-pub(crate) const NO_TRASH_HERE: &str = "no_trash_here";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Mount {
@@ -543,16 +542,6 @@ pub(crate) enum Untrashable {
     Failed(#[from] io::Error),
 }
 
-impl Untrashable {
-    #[must_use]
-    pub(crate) fn code(&self) -> &'static str {
-        match self {
-            Untrashable::NoTrashHere(_) => NO_TRASH_HERE,
-            Untrashable::Refused(_) | Untrashable::Failed(_) => "no_trash",
-        }
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct Usable {
     place: TrashPlace,
@@ -729,11 +718,6 @@ impl Recorded {
         Ok(recorded)
     }
 
-    #[must_use]
-    pub(crate) fn current(&self) -> &Path {
-        &self.bound.current
-    }
-
     pub(crate) fn moved_in(mut self) -> io::Result<Trashed> {
         loop {
             self.synced.take().unwrap_or_else(|| synced(&self.file))?;
@@ -827,10 +811,18 @@ pub(crate) mod steps {
 
     thread_local! {
         static TAKEN: RefCell<Vec<Step>> = const { RefCell::new(Vec::new()) };
+        static ON_SYNCED: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
     }
 
     pub(crate) fn note(step: Step) {
         TAKEN.with_borrow_mut(|taken| taken.push(step));
+        if step == Step::Synced {
+            ON_SYNCED.with_borrow_mut(|then| then.as_mut().map(|then| then()));
+        }
+    }
+
+    pub(crate) fn on_synced(then: impl FnMut() + 'static) {
+        ON_SYNCED.set(Some(Box::new(then)));
     }
 
     pub(crate) fn taken() -> Vec<Step> {

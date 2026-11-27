@@ -155,10 +155,11 @@ pub(super) fn admitted(request: &Request) -> Result<Option<Lane>, CmdError> {
         });
     }
     let first = lanes.first().copied();
-    let renames_only = request.kind == JobKind::Move
-        && lanes
-            .iter()
-            .all(|lane| lane.source_device == lane.target_device);
+    let renames_only = request.kind == JobKind::Trash
+        || request.kind == JobKind::Move
+            && lanes
+                .iter()
+                .all(|lane| lane.source_device == lane.target_device);
     Ok(first.filter(|_| !renames_only))
 }
 

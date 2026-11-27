@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use super::trash::{MountTable, NO_TRASH_HERE, TrashPlace, mounts, trashed, usable_place};
+use super::trash::{MountTable, TrashPlace, Untrashable, mounts, trashed, usable_place};
 use crate::util::dead_mount::DeadMount;
 
 const TABLE: &str = "\
@@ -39,8 +39,17 @@ fn why(path: &str) -> &'static str {
     }
 }
 
+const NO_TRASH_HERE: &str = "no_trash_here";
+
+fn code_of(why: &Untrashable) -> &'static str {
+    match why {
+        Untrashable::NoTrashHere(_) => NO_TRASH_HERE,
+        Untrashable::Refused(_) | Untrashable::Failed(_) => "no_trash",
+    }
+}
+
 fn refusal_code(path: &str, places: &MountTable) -> &'static str {
-    usable_place(Path::new(path), places).unwrap_err().code()
+    code_of(&usable_place(Path::new(path), places).unwrap_err())
 }
 
 fn uid() -> u32 {
@@ -230,7 +239,7 @@ fn a_folder_holding_the_trash_is_refused_even_when_reached_through_a_link() {
     );
     let error = usable_place(&root.join("home/local-link/share"), &places).unwrap_err();
     assert_eq!(error.to_string(), "the Trash is inside it");
-    assert_eq!(error.code(), "no_trash");
+    assert_eq!(code_of(&error), "no_trash");
     assert!(share.is_dir());
     fs::remove_dir_all(&root).unwrap();
 }
@@ -278,7 +287,7 @@ fn a_link_into_a_dead_mount_is_placed_without_touching_the_mount() {
         let real = places.real_folder(&inside);
         let code = usable_place(&inside, &places)
             .map(|_| ())
-            .map_err(|why| why.code());
+            .map_err(|why| code_of(&why));
         answer.send((real, code)).ok();
     });
     let (real, code) = answered.recv_timeout(Duration::from_secs(5)).unwrap();

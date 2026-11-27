@@ -77,8 +77,8 @@ AppWindow {
     }
     function startClean(): void {
         pickerFooter.confirm.forget()
-        forever.waitingFor = []
-        toast.dismiss()
+        forever.forget()
+        toast.forget()
         fileBrowser.notice = ""
     }
     function fold(wanted: bool): void {
@@ -170,7 +170,15 @@ AppWindow {
     function askToDelete(paths: list<string>): void {
         if (paths.length > 0)
             foreverAsk.askToSkipTrash(paths.length, Format.baseName(paths[0]),
-                                     () => fileBrowser.run("files.delete", { paths: paths }, () => fileBrowser.chosen = []))
+                                     () => fileBrowser.run("fileops.delete", { paths: paths, window: fileBrowser.windowToken }, started => {
+                                         fileBrowser.chosen = []
+                                         forever.followDeleting(started.job)
+                                     }))
+    }
+    function tellTrouble(row: var): void {
+        const trouble = forever.ends.trouble(row, "")
+        if (trouble)
+            fileBrowser.notice = trouble
     }
     function accept(): void {
         if (saving)
@@ -270,9 +278,12 @@ AppWindow {
                     hiddenShown: picker.request.hidden ?? false
                     onActivated: path => picker.chooseActivated(path)
                     onAcceptAsked: if (!pickerFooter.confirming) picker.accept()
-                    onTrashed: (undo, count) => toast.show(undo, count)
+                    windowToken: `picker-${picker.request.id}`
+                    onTrashStarted: (job, paths) => {
+                        toast.follow(job, paths)
+                        forever.follow(job)
+                    }
                     onAskedToDelete: paths => picker.askToDelete(paths)
-                    onTrashRefused: paths => forever.trash(paths)
                 }
                 TrashToast {
                     id: toast
@@ -286,8 +297,9 @@ AppWindow {
             ForeverOffer {
                 id: forever
                 browser: fileBrowser
-                window: `picker-${picker.request.id}`
+                window: fileBrowser.windowToken
                 asking: foreverAsk
+                onDeleted: row => picker.tellTrouble(row)
             }
             DeleteForever {
                 id: foreverAsk

@@ -246,3 +246,24 @@ fn trash_timing_of_many_small_files_one_by_one_and_in_batches() {
     assert_eq!(batched.names_in("files").len(), count);
     eprintln!("{count} items: one by one {alone:.2?}, in batches {together:.2?}");
 }
+
+#[test]
+fn an_item_saved_under_its_name_while_the_batch_was_made_durable_stays_where_it_is() {
+    let drive = Drive::new("swapped-while-syncing");
+    let sources = drive.files("folder", 1);
+    let chosen = sources[0].clone();
+    let saved = drive.top.join("saved.txt");
+    fs::write(&saved, "saved since").unwrap();
+    let to = chosen.clone();
+    steps::on_synced(move || {
+        fs::rename(&saved, &to).ok();
+    });
+
+    let notes = drive.trashed(&sources);
+    steps::on_synced(|| {});
+
+    assert_eq!(problems(&notes), [(ProblemCode::Changed, chosen.clone())]);
+    assert_eq!(fs::read_to_string(&chosen).unwrap(), "saved since");
+    assert!(drive.names_in("files").is_empty());
+    assert!(drive.names_in("info").is_empty());
+}

@@ -22,6 +22,7 @@ fn empty_every_trash() -> Request {
         permissions: None,
         edits: Vec::new(),
         partly_landed: Vec::new(),
+        prints: Vec::new(),
     }
 }
 

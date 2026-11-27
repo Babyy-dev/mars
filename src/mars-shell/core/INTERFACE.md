@@ -180,6 +180,17 @@ subscriber leaves.
   the last. A client that sees a gap, or an op that does not fit (an `update` whose `id` differs
   from the row at `at`), sends `{"t":"resync","topic":"…"}` and gets a fresh `snap`.
 - **A `snap` can come at any time** and replaces the topic's value (back-pressure uses this).
+- **A big list comes in parts.** A `list` topic's `snap` holds rows up to about 256 KiB of JSON;
+  with `"more":true` the rest follows as `{"t":"rows","topic":"…","seq":S,"data":[…],"more":true}`
+  lines with the snap's own `seq`, each appended at the end, the last without `more`. No list line
+  topic's line is over about 1 MiB (only a single row bigger than that). Changes queued after the snap come
+  after its last part. A `rows` whose `seq` is not the topic's current one is stale (the client
+  asked for a resync meanwhile): drop it, or resync if none is pending. A change whose ops would
+  take over 1 MiB, or that is a whole `reset`, comes as a fresh `snap` (in parts) at the change's
+  `seq` instead. A `set` or `list` while parts are still due means parts were dropped: resync.
+  On a first load the ui shows the first part at once, appends the rest, and turns `ready` only
+  at the last; a list already shown stays as it is until the new one is whole. `unsub`
+  drops the parts not yet sent (leaving a huge folder doesn't make the next one wait).
 - List ops, applied in order, each index meaning the list as left by the ops before it:
   `{"op":"insert","at":i,"rows":[…]}`, `{"op":"remove","at":i,"n":k}`,
   `{"op":"update","at":i,"id":"…","set":{merge patch}}`, `{"op":"move","from":i,"to":j}`,
@@ -205,7 +216,7 @@ subscriber leaves.
   `failed` (the backend said no; `msg` is the user-facing text), `internal`.
   **As built (camera):** `exists` (a name that is taken: `camera.save` with a built-in's name).
   **As built (files):** `exists` (a path that is taken: a pick's save answer without `replace`,
-  `files.rename`, undo).
+  `files.rename`, `fileops.new_folder`, undo).
   **As built (arrangement):** `unknown_thing` (no connected screen has that id),
   `last_screen` (the change would leave no screen lit), `trying` (a risky change while another
   waits to be kept).
@@ -250,6 +261,11 @@ signal of the inbox daemons).
   under 1 MiB, core sends one fresh `snap` per dirty topic. So a slow ui catches up with the present,
   not with history.
 - Over 32 MiB, or a write blocked for 10 s: `bye why=lagging`, close. The client reconnects.
+  A list snapshot doesn't count: the queue holds the list itself (shared, not copied) and makes
+  each part's line as the writer gets to it, so a 100,000-row folder never nears the limit.
+  Instead, a list change that would go out as a snapshot while one is still queued marks its topic
+  dirty, and dirty topics get their `snap` only once no list snapshot is queued, so a slow reader
+  holds at most one list per topic it asked for plus one.
 - Core reads each client's commands in order but runs slow ones as tasks, so one slow command does
   not hold up the next. A module's mailbox holds 64 commands; full means `err busy`.
 
@@ -1044,7 +1060,7 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   folders, no index) the walk: PATH's tree breadth first, on PATH's mount only (no folder
   another file system is mounted on: drives, network shares, `/proc`), no
   symlinked folders followed, no hidden folders unless hidden files are shown, stopping at
-  20,000 entries read or 2 s; rows join as list diffs while it walks, and a last `{id: "",
+  200,000 entries read or 2 s; rows join as list diffs while it walks, and a last `{id: "",
   capped: true}` row says the walk stopped early. The walk stops when the topic is dropped.
   QUERY is trimmed by the ui; a new query is a new topic (the ui waits 150 ms after the last
   key).
@@ -1108,8 +1124,6 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   being made (`canceled`, its `pdftoppm` killed). At most once an hour, when a page is asked,
   pages made over 30 days ago go and the folder keeps only its newest 256 MiB. `bad_request`
   for anything but a PDF.
-- `files.mkdir {folder}` *acts* → `{path, name}`: "New folder", else "New folder 2", 3…
-  (`mkdir` fails on an existing name; the next number is tried).
 - `files.rename {path, name}` *acts* → `{path}`. `renameat2(RENAME_NOREPLACE)`; `exists`
   when the name is taken by another entry. The entry's own name answers `{path}` (`failed`
   if it is gone); a case-only change on a case-insensitive file system (vfat, exfat,
@@ -1118,25 +1132,9 @@ names compare case-insensitively with digit runs as numbers ("IMG_2" before "IMG
   `bad_request` for a `problem` as above; a file system without NOREPLACE (some FUSE mounts)
   answers `failed` "This place can't rename without risking another file" rather than racing
   a check.
-- `files.rename`, `files.trash` and `files.delete` act on the entry a path names: a trailing
-  `/` is dropped (a symlink is never followed), and a path ending in `..` or `/` alone is
-  `bad_request`.
-- `files.trash {paths}` *acts* → `{undo, count}`. Before anything moves, any refused path
-  refuses the call, with `detail.refused` (indices into `paths` of every refused one) and a
-  msg naming one file and why: `no_trash_here` when every refused path is on a place with no
-  Trash (FUSE, network, gvfs, virtual, or a drive whose Trash this user isn't allowed to
-  make, e.g. a root-owned top; the picker sends those to `fileops.trash` with its
-  window and offers the ended row's `forever` token), else
-  `no_trash` (inside a Trash, "it is already in the Trash"; holds the Trash; read-only
-  drive; no mounted drive; the trash folder can't be made). On a failure part-way: `failed`
-  with `detail.undo` for the ones already moved.
-- `files.untrash {undo}` *acts* → `{paths}`; every item is tried, each restored only if its
-  old path is free. The first problem is the error (`exists` naming a taken path, `failed`,
-  or `not_found` when the trashed file was emptied or replaced), with `detail.paths` (put
-  back) and `detail.undo` (a new token for the ones still in the Trash, or null). An unknown
-  or expired token is `not_found`.
-- `files.delete {paths}` *acts* → `{}`: for good; folders with their contents, never following
-  symlinks (`std::fs::remove_dir_all`). The ui confirms first.
+- `files.rename` acts on the entry a path names: a trailing `/` is dropped (a symlink is never
+  followed), and a path ending in `..` or `/` alone is `bad_request`.
+- Trash, delete, new folder and undo are `fileops` verbs (3.1s) for the picker too.
 - `files.pin {path, label?}` / `files.unpin {path}` *acts* → `{}`.
 - `files.view {path, view}` (fire-and-forget, latest per path), `files.order {order}`,
   `files.hidden {shown: bool}`: remembered choices.
@@ -1261,12 +1259,14 @@ every command reads the mimeapps.list files, the MIME database and `installed_ap
 Offered apps take files (`%f %F %u %U` in Exec) and are shown in this desktop (not NoDisplay,
 OnlyShowIn/NotShowIn), except a NoDisplay app the user named as default or added one.
 
-- `handlers.list {mime}` → `{mime, default: app|null, recommended: [app], related: [app]}`.
+- `handlers.list {mime}` → `{mime, default: app|null, recommended: [app], related: [app],
+  apps_stamp: s}`. `apps_stamp` names the current `handlers.all` answer (a hash of it): a client
+  keeps that list and asks again only when the stamp moves.
   `mime` is the type the answer is for: a type that would run (`.desktop` entries, scripts,
   executables) answers for its first text type (`application/x-desktop` → `text/plain`); one
   with no text type (an ELF executable) answers `default: null`. `related` are apps for its
   parent types (`text/x-python` → `text/plain`).
-- `handlers.all {}` → `{apps: [app]}`: every offered app, by name, for "Other app…".
+- `handlers.all {}` → `{stamp: s, apps: [app]}`: every offered app, by name, for "Other app…".
 - `handlers.open {paths: [s], app?: id, token?, remember?: b}` *acts* → `{launched: [{app,
   count}]}`. Without `app` each path opens with its type's default (as `list` answers), grouped
   per app; types without one fail the whole call with `no_app`, `detail: {mimes: [s]}`.
@@ -1404,9 +1404,12 @@ source of kind text, MIME, item count and image size; this adds what it doesn't.
 
 ### 3.1s `fileops`
 
-Copying, moving, duplicating, linking, trashing and deleting for the explorer, with progress,
-pause and cancel. Its own module (own mailbox), so a long copy never waits behind a folder
-read. The picker keeps `files.trash/delete/rename/mkdir`. fileops/CONTEXT.md has the safety
+Copying, moving, duplicating, linking, trashing and deleting for the explorer and the
+picker, with progress, pause and cancel. Its own module (own mailbox), so a long copy never
+waits behind a folder read. It is the one engine for both the explorer and the picker (window `picker-ID`): an
+earlier "the picker keeps `files.trash/delete/mkdir`" was superseded on 2026-11-27, because two
+stacks meant two undo stores, two batching loops, a `files.delete` with no cancel under the
+command timeout and refusals handled two ways. fileops/CONTEXT.md has the safety
 rules (temp names, NOREPLACE, EXCHANGE for replace) and the facts behind them.
 
 *acts* rows answer `denied` in observe mode (dev profile). Job verbs reply at once with
@@ -1421,16 +1424,29 @@ the ui, given back in the row.
  window: s|null, from: folder|null, into: folder|null, sources: [s] (first 3), source_count,
  current: name|null, items_done, items_total|null, bytes_done, bytes_total|null,
  fraction: 0..1|null, rate: bytes/s|null, eta: s|null, waits_for: job|null,
- ask: null|{kind: clashes, count, msg}, problems: [{path, code, msg}] (first 50),
+ ask: null|{kind: clashes, count, msg}, actions: [verb], outcome: [s],
+ problems: [{path, code, msg}] (first 50),
  problems_more, left_in_both: [s], undo: token|null, forever: token|null, trashless,
  started: ts, ended: ts|null}
 ```
 - `forever` and `trashless`: see `fileops.undo` (what couldn't go to the Trash).
+- `actions`: the `fileops.*` verbs this row takes now, in the order to offer them; the ui
+  offers nothing else. `queued` behind another job: `start_now`, `cancel`; `running`:
+  `pause`, `cancel`; `paused`: `resume`, `cancel`; other live phases: `cancel`; `interrupted`
+  while its pieces on a slow mount are still being removed: none; `interrupted` of a kind
+  `continue` takes: `continue` (only with sources left), `discard`; an ended row `retry`
+  takes: `retry`, `dismiss`; any other ended row: `dismiss`. (`retry`/`continue` still answer
+  `bad_request` while an earlier press is being checked.)
+- `outcome`: plain lines saying how an ended row went, the notification's words (below):
+  `failed`: the reason; a bare `interrupted`: "Cut off when the shell stopped"; otherwise one
+  line per kind of problem with its count ("3 items couldn't be copied", "1 item kept under a
+  new name", "2 items cut off when the shell stopped", "1 item left in both places"). Not
+  empty exactly when the row waits for the user (`troubled`); empty for live and clean rows.
 - Totals are null until the scan ends. Counters change at most every 250 ms; a phase change
   shows at once. `rate` is a 3 s moving average; `eta` is null for the first 2 s of running
   and in every phase but `running`.
 - `queued`: another job holds the same (source device, target device) pair (`waits_for`).
-  Same-device moves are renames and never queue.
+  Same-device moves and trashing are renames and never queue.
 - `asking`: the scan found clashes (a name already in the target; folders merge, so only
   files inside them count), or names a FAT32/exFAT target can't hold. Nothing is written
   before the answer. `ask.msg` says which.
@@ -1451,7 +1467,8 @@ unless that job is `asking`), one row per clash, in scan order:
   and drops the trailing dots and spaces; `target` is null. A renamed folder never merges.
 - `mime` is by name; thumbnails come from the `files` topics' `thumb` for `path`.
 - `stalled`: running with no progress for 15 s (a dead mount); cancel stays offered. A job
-  touching a `fuse.*`, gvfs or network mount runs in a helper process: cancel of a `stalled`
+  touching a `fuse.*`, gvfs or network mount (not an extract or archive edit) runs in a helper
+  process: cancel of a `stalled`
   one ends it at once (`canceled`, with a `failed` problem saying unfinished pieces stay).
   `flushing`: written, the removable/FUSE/network target is still taking it.
 - Ended rows go 10 min after `ended`, unless they hold `problems` or `left_in_both`
@@ -1494,8 +1511,10 @@ unless that job is `asking`), one row per clash, in scan order:
   `exists` (the old name is taken now; nothing replaced).
 
 **Topic** `fileops.summary` (state, the bar icon and the sidebar rings): `{active, asking,
-fraction: 0..1|null, rate: bytes/s|null, eta: s|null, destinations: [{into, place:
+troubled, fraction: 0..1|null, rate: bytes/s|null, eta: s|null, destinations: [{into, place:
 path|null, fraction, asking}]}`. `active` counts jobs not ended (queued included);
+`troubled` counts ended rows waiting for the user (`problems` or `left_in_both`, kept until
+`dismiss`, and `interrupted` rows);
 `fraction` weighs jobs by bytes; `eta` is null while any job has no totals. `place` is the
 sidebar place holding `into` (longest match over Home, user folders, pinned, devices), so
 the ring goes on that row. Changes with the job rows; nothing ticks while nothing runs.
@@ -1520,7 +1539,10 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   each `no_trash_here` item's print (dev+inode+birth, size, times) is taken as it is refused
   and the ended row's `forever` token offers to delete them for good (see `fileops.undo`).
 - `fileops.delete {paths, window?}` *acts* → `{job}`: for good, symlinks never followed. The
-  ui confirms first.
+  ui confirms first. Each path's print (dev+inode+birth) is taken when the call is admitted and
+  checked again right before it goes (trash too): an item whose name another item has taken by
+  then (a queued delete, a `continue` after a restart) is a `changed` problem and stays, and so
+  is one with no print (a journal written before prints were kept).
 - `fileops.restore {items: [{trash, trash_name, device, inode, born}], window?, on_clash?}` *acts*
   → `{job}`, kind `restore`: each item goes back to its `original` (the info file is read
   again when the job runs). A missing folder on the way is made again; a target on another
@@ -1577,7 +1599,8 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   `read_only`. An entry whose stored name the tools can't match exactly (doubled slashes,
   names not stored as UTF-8), or a name the tool missed, ends with `failed` and no change. Problems: `gone`, `exists`, `changed`
   (the archive changed while it was rewritten; it is left as it was), `encrypted`,
-  `unreadable`, `no_space`, `left_in_both`, `not_replaced`, `replaced_for_good`.
+  `unreadable`, `no_space`, `left_in_both`, `not_replaced`, `replaced_for_good`. An edit always
+  runs in the core, also with sources on a FUSE, gvfs or network mount.
 - `fileops.permissions {paths, recursive: {owner, group, other: LEVEL}, group?, window?}` *acts*
   → `{job}`, kind `permissions`: every file and folder below each path, then the path itself
   (children before their folder, so taking away a folder's own access can't stop the walk).
@@ -1585,7 +1608,8 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   keeps running ("Allow running" rule: owner, and whoever reads), others get none. Folders get
   the same plus execute where they read. No special bits are set, existing ones are kept. Links and
   other mounts are passed; files that aren't the user's are `denied` problems, an entry swapped
-  mid-walk is `changed`; `items_*` count entries, `bytes_*` stay 0. Refused before a job
+  mid-walk is `changed`, a named path gone by the time the job runs is `gone`; `items_*` count
+  entries, `bytes_*` stay 0. Refused before a job
   exists: a named path not the user's or a `group` not theirs (`denied`), a read-only mount
   (`read_only`), no `recursive` (`bad_request`: one item is `props.permissions`). No lane: it
   never queues. Not continued after a core restart.
@@ -1602,8 +1626,11 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   gone (the explorer module sends it when its process leaves or ends). A job tagged with one
   that is asking (clashes or a password) is canceled now; one not yet asking is canceled
   instead of asking later. Jobs that never ask run on. Empty `prefix` is `bad_request`.
-- `fileops.retry {job}` *acts* → `{job}` (`{}` for an undo job): reruns an ended job that
-  failed or holds problems under the same id; items already in place are skipped. It is
+- `fileops.retry {job}` *acts* → `{job}` (`{}` for an undo job): reruns, under the same id,
+  only the sources of an ended job that failed or were never reached; a folder its first run
+  made under a new name ("Album 2") is finished in place, never copied again; items already
+  in place are skipped. A job whose only problems are `kept_both`, `metadata` or
+  `replaced_for_good`, or an archive edit whose archive was rewritten → `bad_request`. It is
   checked again like a new job (`not_found`, `into_itself`, `read_only`, `unavailable`; on
   an error the row stays as it was), and the row's `undo` then covers both runs. While that
   check runs, a second `retry`/`continue` and `dismiss`/`discard` of the row → `bad_request`.
@@ -1627,11 +1654,22 @@ updates to `arriving: null`. A folder being merged into carries `arriving` too.
   Changed modes and groups are set back. Only items whose dev+inode still match
   are touched (copies also need the same size and times); the rest are `changed` problems.
   A used or expired token → `not_found`.
-- `fileops.continue {job}` *acts* → `{job}`: reruns an `interrupted` job under the same id;
-  sources that are gone are left out and names already in place are skipped. Other kinds
-  (undo, restore, purge, empty, permissions, archive_edit) → `bad_request`, and so does a
-  job whose pieces on a slow mount are still being removed (up to 10 s after start).
-  `fileops.discard {job}` → `{}`: drops the row.
+- A job that ends `failed`, or `done` holding `problems` or `left_in_both`, posts one
+  `notify.post` (app "Files", key `mars-fileops-JOB`, so a later end of the same job replaces
+  it): "Copy failed" with the reason, or "Copy finished with problems" with counts ("3 items
+  couldn't be copied", "1 item kept under a new name", "2 items left in both places"). Clean
+  ends, cancels and `interrupted` rows post nothing (DND is notify's), and neither do jobs of
+  a picker window (`picker-ID`): the picker shows their problems itself, and such a row is
+  forgotten like a clean one instead of waiting in the bar to be dismissed. Its Show action comes
+  back as `fileops.note_answered {id, key}` (notify's `answer_to`), which opens the shell's
+  `fileops` panel (`ui.open`). `dismiss`, `discard`, and a `retry`/`continue` that starts
+  withdraw the note (`notify.withdraw`).
+- `fileops.continue {job}` *acts* → `{job}`: reruns the unfinished sources of an
+  `interrupted` job under the same id; sources that are gone are left out and names already
+  in place are skipped. Other kinds (undo, restore, purge, empty, permissions, archive_edit),
+  a job with no unfinished source, and a job whose pieces on a slow mount are still being
+  removed (up to 10 s after start) → `bad_request`. `fileops.discard {job}` → `{}`: drops the
+  row; `bad_request` while those pieces are still being removed (so is `dismiss`).
 - `fileops.clip {paths, cut?}` → `{types: {MIME: text}}`: the clipboard offer for a file
   copy or cut, which the ui sets as one selection with every type. `x-special/gnome-copied-files`
   (`copy|cut`, then one `file://` URI per line), `text/uri-list` (CRLF lines),

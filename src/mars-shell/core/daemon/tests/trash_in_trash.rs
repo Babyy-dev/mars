@@ -8,21 +8,18 @@ pub mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use common::Core;
 use common::LONG_WAIT;
-use common::files::{Tree, Watcher};
+use common::files::{Tree, Watcher, trashed};
 use mars_core_proto::Role;
-use mars_core_proto::client::Client;
 use serde_json::{Value, json};
 
 const JOBS: &str = "fileops.jobs";
 
-fn trashed_once(tree: &Tree, client: &mut Client) -> PathBuf {
+fn trashed_once(tree: &Tree, core: &Core) -> PathBuf {
     let folder = tree.folder("Documents");
     fs::write(folder.join("a.txt"), "a").unwrap();
-    client
-        .call("files.trash", json!({"paths": [folder.join("a.txt")]}))
-        .unwrap()
-        .unwrap();
+    trashed(core, &json!([folder.join("a.txt")]));
     tree.home.join(".local/share/Trash")
 }
 
@@ -37,46 +34,23 @@ fn listing(trash: &Path) -> Vec<String> {
 }
 
 #[test]
-fn the_picker_refuses_to_trash_anything_inside_the_trash() {
-    let tree = Tree::new("trash-in-trash-picker");
-    let core = tree.core(&[]);
-    let mut client = core.client(Role::Ctl);
-    let trash = trashed_once(&tree, &mut client);
-    let before = listing(&trash);
-    for path in [
-        trash.join("files/a.txt"),
-        trash.join("info/a.txt.trashinfo"),
-        trash.join("files"),
-        trash.join("info"),
-    ] {
-        let refused = client
-            .call("files.trash", json!({"paths": [path]}))
-            .unwrap()
-            .unwrap_err();
-        assert_eq!(refused.code, "no_trash", "{}", path.display());
-        assert_eq!(refused.detail.as_ref().unwrap()["refused"], json!([0]));
-        assert!(
-            refused.msg.contains("already in the Trash"),
-            "{}",
-            refused.msg
-        );
-    }
-    assert_eq!(listing(&trash), before);
-}
-
-#[test]
-fn a_trash_row_dropped_on_the_trash_stays_where_it_is() {
+fn nothing_inside_the_trash_or_holding_it_goes_to_the_trash_again() {
     let tree = Tree::new("trash-in-trash-fileops");
     let core = tree.core_with_modules("files,fileops", &[], &[]);
     let mut watcher = Watcher::new(&core, Role::Ctl);
-    let trash = trashed_once(&tree, &mut watcher.client);
+    let trash = trashed_once(&tree, &core);
     let before = listing(&trash);
     watcher.follow(JOBS);
     let started = watcher
         .client
         .call(
             "fileops.trash",
-            json!({"paths": [trash.join("files/a.txt"), trash.join("info")]}),
+            json!({"paths": [
+                trash.join("files/a.txt"),
+                trash.join("info/a.txt.trashinfo"),
+                trash.join("files"),
+                trash.join("info"),
+            ]}),
         )
         .unwrap()
         .unwrap();
@@ -88,7 +62,7 @@ fn a_trash_row_dropped_on_the_trash_stays_where_it_is() {
         .as_array()
         .unwrap()
         .clone();
-    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(problems.len(), 4, "{problems:?}");
     assert_eq!(row(&rows, &job).unwrap()["trashless"], 0);
     assert!(row(&rows, &job).unwrap()["forever"].is_null());
     for problem in &problems {

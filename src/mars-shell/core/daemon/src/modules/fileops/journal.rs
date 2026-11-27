@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use super::super::files::trash::MountTable;
-use super::job::{JobId, JobKind, Problem, ProblemCode, Request, Settled};
+use super::job::{JobId, JobKind, Problem, ProblemCode, Request, Settled, SourcePrint};
 use super::mounts::{self, MountKind};
 use super::placing::{self, Placer};
 use super::removing;
@@ -30,6 +30,7 @@ struct Record {
     window: Option<String>,
     started: f64,
     partly_landed: Vec<Settled>,
+    prints: Vec<SourcePrint>,
     #[serde(skip_serializing)]
     finished: Vec<StoredPath>,
     #[serde(skip_serializing)]
@@ -83,6 +84,7 @@ impl Journal {
             window: request.window.clone(),
             started,
             partly_landed: request.partly_landed.clone(),
+            prints: request.prints.clone(),
             ..Record::default()
         };
         let path = path_of(folder, id, request.kind);
@@ -232,6 +234,7 @@ pub(super) struct CutOff {
     pub started: f64,
     pub finished: HashSet<PathBuf>,
     pub partly_landed: Vec<Settled>,
+    pub prints: Vec<SourcePrint>,
     pub problems: Vec<Problem>,
     pub parts_on_mounts: Vec<PathBuf>,
     pub journal: PathBuf,
@@ -343,6 +346,7 @@ fn cleaned_up(id: JobId, record: Record, table: &MountTable, journal: PathBuf) -
         started: record.started,
         finished,
         partly_landed: record.partly_landed,
+        prints: record.prints,
         problems,
         parts_on_mounts,
         journal,
@@ -482,6 +486,7 @@ mod tests {
             permissions: None,
             edits: Vec::new(),
             partly_landed: Vec::new(),
+            prints: Vec::new(),
         };
         let mut journal = Journal::begin(&journals, JobId(7), &request, 1.0).unwrap();
         journal.temp_folder(&merged).unwrap();
@@ -602,6 +607,7 @@ mod tests {
             permissions: None,
             edits: Vec::new(),
             partly_landed: Vec::new(),
+            prints: Vec::new(),
         }
     }
 

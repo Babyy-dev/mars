@@ -77,7 +77,7 @@ fn walk(root: &Path) -> Vec<PathBuf> {
 }
 
 pub(super) fn request(kind: JobKind, sources: &[&Path], into: Option<&Path>) -> Request {
-    Request {
+    let mut request = Request {
         kind,
         sources: sources.iter().map(|source| source.to_path_buf()).collect(),
         into: into.map(Path::to_path_buf),
@@ -88,7 +88,10 @@ pub(super) fn request(kind: JobKind, sources: &[&Path], into: Option<&Path>) -> 
         permissions: None,
         edits: Vec::new(),
         partly_landed: Vec::new(),
-    }
+        prints: Vec::new(),
+    };
+    request.print_the_chosen_items();
+    request
 }
 
 pub(super) fn work(

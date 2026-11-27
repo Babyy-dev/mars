@@ -20,6 +20,7 @@ fn empty_one(trash: PathBuf) -> Request {
         permissions: None,
         edits: Vec::new(),
         partly_landed: Vec::new(),
+        prints: Vec::new(),
     }
 }
 

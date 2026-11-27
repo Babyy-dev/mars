@@ -274,9 +274,8 @@ differs from the drawn card.
 - `FilePicture`: a file's thumbnail, else the image itself when core says `image`, decoded
   off-thread at the cell's pixel size; else the kind's glyph; a folder row with `special` draws `Tokens.folderGlyph(special)`.
   A `large` one (Quick Look, preview, Properties) decodes the image itself even when a
-  thumbnail exists: the shared cache's sizes stop at 512 px and Quick Look is wider, while one
-  open item costs one decode. Rows and cells keep the thumbnail: decoding 48 full screenshots
-  for an 18 px lead cost ~1.5 s of CPU and ~25 MB more to open the folder.
+  thumbnail exists: the shared cache's sizes stop at 512 px and Quick Look is wider. Rows and
+  cells keep the thumbnail: decoding full images for an 18 px lead is slow and heavy.
   Cached when row-sized (scrolling back skips the decode) or `shared` (one picture another
   asks for at its size); `?modified=` on the source makes a changed file a new key. `heldSize`
   shows that cached decode until its own is ready. No glyph while a picture is loading, only

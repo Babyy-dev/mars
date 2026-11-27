@@ -108,28 +108,20 @@ fn names_that_are_not_utf8_trash_and_come_back_exactly() {
     let folder = tree.folder("Odd");
     let exact = named(&folder, LATIN1_FILE);
     fs::write(&exact, "bytes").unwrap();
-    let core = tree.core_with_modules("files,trash", &[], &[]);
+    let core = tree.core_with_modules("files,trash,fileops", &[], &[]);
     let mut watcher = Watcher::new(&core, Role::Ctl);
     let topic = folder_topic("name", "hidden", "all", &folder);
     watcher.follow(&topic);
     watcher.follow(TRASH_ROWS);
     let file = listed(&mut watcher, &topic, "caf\u{fffd}.txt");
-    let trashed = watcher
-        .client
-        .call("files.trash", json!({"paths": [file["path"]]}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(trashed["count"], 1);
+    let trashed = watcher.job_ended("fileops.trash", json!({"paths": [file["path"]]}));
+    assert!(trashed["problems"].as_array().unwrap().is_empty());
     assert!(!exact.exists());
     let row = listed(&mut watcher, TRASH_ROWS, "caf\u{fffd}.txt");
     assert_eq!(row["original"], file["path"]);
     assert_eq!(row["trash_name"], "\0caf%E9.txt");
-    let restored = watcher
-        .client
-        .call("files.untrash", json!({"undo": trashed["undo"]}))
-        .unwrap()
-        .unwrap();
-    assert_eq!(restored["paths"][0], file["path"]);
+    let restored = watcher.job_ended("fileops.undo", json!({"undo": trashed["undo"]}));
+    assert!(restored["problems"].as_array().unwrap().is_empty());
     assert_eq!(fs::read_to_string(&exact).unwrap(), "bytes");
 }
 

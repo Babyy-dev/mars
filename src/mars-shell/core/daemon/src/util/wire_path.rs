@@ -20,11 +20,6 @@ pub(crate) fn wire_path(path: &Path) -> Cow<'_, str> {
     }
 }
 
-#[must_use]
-pub(crate) fn wire_paths(paths: &[PathBuf]) -> Vec<Cow<'_, str>> {
-    paths.iter().map(|path| wire_path(path)).collect()
-}
-
 fn marked_bytes(bytes: &[u8]) -> String {
     let mut out = String::from(BYTES_MARK);
     for chunk in bytes.utf8_chunks() {

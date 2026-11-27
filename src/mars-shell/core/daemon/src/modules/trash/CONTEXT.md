@@ -80,7 +80,7 @@ dropped by their epoch.
 
 - `files/watching.rs` `Watches` is shared: `info/` and `files/` of each trash are held, and a
   missing one waits on its nearest existing parent. A home trash made later (the first
-  `files.trash`) and a drive's first `.Trash-$uid` are both seen that way.
+  `fileops.trash`) and a drive's first `.Trash-$uid` are both seen that way.
 - A missing drive trash is waited for only on a `Root::Drive` top the user can write to that is
   not `tmpfs`; a `Root::Leftovers` top is never waited on (nothing here makes one there).
 - A leftover trash gets no watch at all, like every folder on a FUSE or network mount

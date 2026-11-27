@@ -8,8 +8,7 @@ Browsing folders and the file picker's sessions (INTERFACE 3.1l). Facts the code
 serve, each child reading its fields directly. `serving.rs` keeps the loop, the verb and
 `Done` dispatch, topics open/close and remembered choices; `serving/tables.rs` the MIME and
 `picker.json` tables (load, save, drop when idle); `serving/archives.rs` archive browsing,
-unpack and password prompts; `serving/trash_undo.rs` `files.trash/untrash` and their
-10-minute undo store; `serving/picking.rs` a pick's start, answer and cancel; and
+unpack and password prompts; `serving/picking.rs` a pick's start, answer and cancel; and
 `serving/recents.rs` the recents scans. A new verb goes in the child that owns its domain.
 
 ## Zero idle cost
@@ -31,7 +30,8 @@ unpack and password prompts; `serving/trash_undo.rs` `files.trash/untrash` and t
 
 Check-then-rename races with another program creating the same name and overwrites its file.
 `renameat2(RENAME_NOREPLACE)` makes the kernel refuse. A file system that doesn't support the
-flag (some FUSE mounts) gets `failed`, not a racy fallback. The same flag undoes a trash.
+flag (some FUSE mounts) gets `failed`, not a racy fallback. The same flag undoes a trash
+(`trash::restored`, used by `fileops` undo).
 `files.rename` to the entry's own path makes no syscall but an `lstat` (gone: `failed`). An
 `EEXIST` whose target has the source's dev+inode (a case-only change on vfat/exfat/casefold,
 or a hard link) goes in two NOREPLACE steps through a free `.mars-rename-N` sibling: a plain
@@ -69,11 +69,11 @@ hard link), the entry is renamed back and `exists` answers; if that rename back 
   `TrashPlace::Refused` (in a Trash, read-only drive, no mounted drive), holding the Trash
   and a trash folder that can't be made for another reason (home Trash, a folder not the
   user's own, EACCES inside an existing `.Trash-UID` or `.Trash/UID`, I/O errors) are
-  `no_trash`: a plain refusal. `files.trash` refuses before anything moves, `detail.refused`
-  = indices of every refused path; the code is `no_trash_here` only when all of them are.
-  The picker then trashes the rest and sends the refused ones to `fileops.trash`.
-  `fileops.trash` leaves one problem per path and a `forever` token on the ended row (the
-  prints taken at refusal); both windows ask through `ForeverOffer` and spend that token
+  `no_trash`: a plain refusal. This module only answers the question; trashing, deleting,
+  new folders and undo are `fileops` jobs for the picker and the explorer alike (INTERFACE
+  3.1s; the picker's own `files.trash/untrash/delete/mkdir` stack went 2026-11-27).
+  `fileops.trash` leaves one problem per refused path and a `forever` token on the ended row
+  (the prints taken at refusal); both windows ask through `ForeverOffer` and spend that token
   with `fileops.undo` (fileops/CONTEXT.md, Undo).
 - `usable_place` resolves the path once and returns `Usable {place, recorded}`: `recorded`
   is the info file's `Path` (relative to the drive top for a drive trash, from the real
@@ -82,8 +82,8 @@ hard link), the entry is renamed back and `exists` answers; if that rename back 
 - Anything inside a trash (the home trash, and on a mount other than the home trash's,
   `$top/.Trash-$uid`, `$top/.Trash`, in any case on vfat/msdos/exfat; their `files/`
   and `info/`, or those folders themselves) is `no_trash` "it is already in the Trash": it
-  would lose its own info file and restore into the Trash. Both `files.trash` and
-  `fileops.trash` go through `usable_place`, so both refuse. A replaced file is placed by
+  would lose its own info file and restore into the Trash. `fileops.trash` and a replace's
+  Trash step go through `usable_place`, so both refuse. A replaced file is placed by
   where it lived (`Swap::settled` asks about the target path, not the swap name), so a
   replace still sends the old file to the Trash.
 - Every trash folder used (`$uid`, `.Trash-$uid`, `files/`, `info/`) must be a real directory
@@ -97,8 +97,8 @@ hard link), the entry is renamed back and `exists` answers; if that rename back 
   copy. A failed rename removes the info file. `directorysizes` is not kept (the spec allows a
   stale one).
 - Durability: an item is never renamed in before its own info file is `fdatasync`ed
-  (`Recorded::moved_in` syncs it itself unless its batch already did). `files.trash` and
-  `fileops.trash` go in batches of `TRASHED_TOGETHER` (64): `trash::recorded` writes each info
+  (`Recorded::moved_in` syncs it itself unless its batch already did). `fileops.trash`
+  (`removing::trash_all`) goes in batches of `TRASHED_TOGETHER` (64): `trash::recorded` writes each info
   file unsynced, `made_durable` starts writeback of all of them, then fdatasyncs each (ext4
   folds them into a few journal commits: 10k items 31 s against 194 s one by one; `syncfs`
   measured faster when idle but waits on every other writer of the drive), then the renames
@@ -112,13 +112,9 @@ hard link), the entry is renamed back and `exists` answers; if that rename back 
   new one from the same number and syncs it alone, so it never moves in under none or another's. The
   replace path (`trashed_as` from `Swap::settled`) and undo still go one item at a time.
   Tests watch the order through `trash::steps` (test builds only).
-- Undo tokens live in the module (trash dir, NAME, original path, `Fingerprint` of
-  `files/NAME`) for 10 minutes. Trash names and inode numbers are reused once the Trash is
-  emptied, so untrash refuses a `files/NAME` that is not the `same_item` (birth time too), then renames back with NOREPLACE and removes the info
-  file. Items that failed stay under a new token.
-- `files.delete` uses `std::fs::remove_dir_all`, which does not follow symlinks. Paths are
-  normalised first (`commands::entry_itself`): `link/` would make lstat follow the link and
-  delete the target's contents.
+- `trash::restored` (fileops undo) refuses a `files/NAME` that is not the `same_item` of the
+  item it trashed (trash names and inode numbers are reused once the Trash is emptied; birth
+  time too), then renames back with NOREPLACE and removes the info file.
 - EINVAL from `renameat2` means "unsupported flag" only when the target isn't inside the source.
 
 ## Names
@@ -234,7 +230,7 @@ listing the devices still use blocking jobs under their limits.
   changed, insert what is new, found by binary search with the view's comparator. Cost scales
   with what changed, not with the folder; no whole-list diff runs. A view with no keys yet,
   another filter (a pick ended), an error, or over 256 touched keys gets a full build and
-  `set_list` instead. Measured (opt-level 3, in-process, 2026-11-27): one new file into 40k
+  `set_list` instead. Measured (opt-level 3, in-process): one new file into 40k
   rows 931 ms before, 14 ms after; 60 new 945 ms before, 50 ms after.
 - The order is total: the order's own rule, then a file before an arriving copy of the same
   name, then the listing key, so a fresh build and an edited view agree row for row (the fuzz

@@ -19,6 +19,8 @@ use super::walking::Folder;
 use super::work::Work;
 use crate::util::fingerprint::Fingerprint;
 
+const FOLDER_GONE: &str = "Its folder is gone, so it stays in the Trash; restoring it from the Trash makes the folder again";
+
 pub(super) fn undo_all(work: &Work, plan: &UndoPlan) -> Result<(), Halt> {
     work.enter(Phase::Running);
     work.progress.set_totals(Totals {
@@ -76,6 +78,11 @@ fn put_back(work: &Work, trashed: &trash::Trashed) {
             ProblemCode::Exists,
             "Another item has its name now, so it stays in the Trash".into(),
         ),
+        Err(RestoreError::Move(MoveError::Failed(error)))
+            if error.kind() == std::io::ErrorKind::NotFound =>
+        {
+            work.problem(path, ProblemCode::Failed, FOLDER_GONE.into());
+        }
         Err(error) => work.problem(path, ProblemCode::Failed, error.to_string()),
     }
 }

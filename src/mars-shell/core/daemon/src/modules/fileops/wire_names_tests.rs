@@ -201,6 +201,7 @@ fn every_field_set(kind: JobKind) -> Request {
             moving: true,
         }],
         partly_landed: Vec::new(),
+        prints: Vec::new(),
     }
 }
 

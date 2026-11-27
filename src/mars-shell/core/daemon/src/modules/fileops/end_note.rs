@@ -17,6 +17,9 @@ pub(super) fn key_of(id: JobId) -> String {
 
 #[must_use]
 pub(super) fn note_of(job: &Job) -> Option<Value> {
+    if job.shown_by_its_picker() {
+        return None;
+    }
     let noun = noun(job.request.kind);
     let (summary, body) = match job.phase {
         Phase::Failed => (format!("{noun} failed"), failure(job)),

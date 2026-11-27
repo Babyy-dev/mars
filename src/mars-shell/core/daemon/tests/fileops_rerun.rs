@@ -250,3 +250,146 @@ fn continuing_a_cut_off_extract_that_had_landed_makes_no_second_folder() {
 
     assert_eq!(names_in(&into), ["pack"]);
 }
+
+fn moment(seconds: i64, nanos: i64) -> Value {
+    json!([seconds, nanos])
+}
+
+fn print_of(path: &Path) -> Value {
+    use std::os::unix::fs::MetadataExt as _;
+    let found = fs::symlink_metadata(path).unwrap();
+    let born = found
+        .created()
+        .ok()
+        .and_then(|born| born.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|since| json!([since.as_secs(), since.subsec_nanos()]));
+    json!({
+        "device": found.dev(),
+        "inode": found.ino(),
+        "born": born,
+        "size": found.size(),
+        "modified": moment(found.mtime(), found.mtime_nsec()),
+        "changed": moment(found.ctime(), found.ctime_nsec()),
+        "folder": found.is_dir(),
+    })
+}
+
+#[test]
+fn continuing_a_cut_off_delete_removes_only_the_items_it_was_told_to() {
+    let (tree, mut core) = rig("fileops-rerun-delete-prints");
+    let folder = tree.folder("Box");
+    let (same, replaced, unprinted) = (
+        folder.join("same.txt"),
+        folder.join("replaced.txt"),
+        folder.join("unprinted.txt"),
+    );
+    for path in [&same, &replaced, &unprinted] {
+        fs::write(path, "chosen").unwrap();
+    }
+    let prints = json!([
+        {"source": same, "print": print_of(&same)},
+        {"source": replaced, "print": print_of(&replaced)},
+    ]);
+    let first = json!({
+        "kind": "delete",
+        "sources": [same, replaced, unprinted],
+        "window": "w1",
+        "started": 1.0,
+        "prints": prints,
+    });
+    journaled(&core, "8.delete.jsonl", &first, &[]);
+    fs::write(folder.join("replaced.txt.saving"), "saved since").unwrap();
+    fs::rename(folder.join("replaced.txt.saving"), &replaced).unwrap();
+    core.restart();
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    watcher.follow(JOBS);
+
+    continued(&mut watcher, "8");
+
+    let rows = watcher.until(JOBS, LONG_WAIT, |rows| {
+        row(rows, "8").is_some_and(|row| row["phase"] == "done")
+    });
+    let mut codes: Vec<(String, String)> = row(&rows, "8").unwrap()["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|problem| {
+            (
+                problem["code"].as_str().unwrap().to_string(),
+                problem["path"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    codes.sort();
+    assert_eq!(
+        codes,
+        [
+            (
+                "changed".to_string(),
+                replaced.to_string_lossy().into_owned()
+            ),
+            (
+                "changed".to_string(),
+                unprinted.to_string_lossy().into_owned()
+            ),
+        ]
+    );
+    assert!(same.symlink_metadata().is_err());
+    assert_eq!(fs::read_to_string(&replaced).unwrap(), "saved since");
+    assert_eq!(fs::read_to_string(&unprinted).unwrap(), "chosen");
+}
+
+#[test]
+fn continuing_a_cut_off_trash_leaves_an_item_saved_under_its_name_since() {
+    let (tree, mut core) = rig("fileops-rerun-trash-prints");
+    let folder = tree.folder("Box");
+    let replaced = folder.join("replaced.txt");
+    fs::write(&replaced, "chosen").unwrap();
+    let first = json!({
+        "kind": "trash",
+        "sources": [replaced],
+        "window": "w1",
+        "started": 1.0,
+        "prints": [{"source": replaced, "print": print_of(&replaced)}],
+    });
+    journaled(&core, "7.trash.jsonl", &first, &[]);
+    fs::write(folder.join("replaced.txt.saving"), "saved since").unwrap();
+    fs::rename(folder.join("replaced.txt.saving"), &replaced).unwrap();
+    core.restart();
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    watcher.follow(JOBS);
+
+    continued(&mut watcher, "7");
+
+    let rows = watcher.until(JOBS, LONG_WAIT, |rows| {
+        row(rows, "7").is_some_and(|row| row["phase"] == "done")
+    });
+    assert_eq!(row(&rows, "7").unwrap()["problems"][0]["code"], "changed");
+    assert_eq!(fs::read_to_string(&replaced).unwrap(), "saved since");
+    assert!(
+        !tree
+            .home
+            .join(".local/share/Trash/files/replaced.txt")
+            .exists()
+    );
+}
+
+#[test]
+fn a_delete_journal_written_before_prints_loads_and_deletes_nothing() {
+    let (tree, mut core) = rig("fileops-rerun-delete-old-journal");
+    let kept = tree.folder("Box").join("kept.txt");
+    fs::write(&kept, "chosen").unwrap();
+    let first = json!({"kind": "delete", "sources": [kept], "window": "w1", "started": 1.0});
+    journaled(&core, "6.delete.jsonl", &first, &[]);
+    core.restart();
+    let mut watcher = Watcher::new(&core, Role::Ctl);
+    watcher.follow(JOBS);
+
+    continued(&mut watcher, "6");
+
+    let rows = watcher.until(JOBS, LONG_WAIT, |rows| {
+        row(rows, "6").is_some_and(|row| row["phase"] == "done")
+    });
+    assert_eq!(row(&rows, "6").unwrap()["problems"][0]["code"], "changed");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "chosen");
+}

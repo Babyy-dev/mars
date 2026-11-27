@@ -154,7 +154,7 @@ pub(super) fn delete_all(work: &Work) -> Result<(), Halt> {
         work.progress.set_current(name_text(path));
         let removed = Folder::holding(path)
             .map_err(ItemError::from)
-            .and_then(|(folder, name)| remove_tree(&folder, &name, Some(work)));
+            .and_then(|(folder, name)| removed_if_chosen(work, path, &folder, &name));
         work.noted(path, gone_is_fine_on_retry(work, removed))?;
         work.journal_finished(path);
         work.progress.add_item();
@@ -162,8 +162,35 @@ pub(super) fn delete_all(work: &Work) -> Result<(), Halt> {
     Ok(())
 }
 
+fn removed_if_chosen(
+    work: &Work,
+    path: &Path,
+    folder: &Folder,
+    name: &OsStr,
+) -> Result<(), ItemError> {
+    let now = Fingerprint::read_at(folder, name)?;
+    match not_the_chosen_item(work, path, &now) {
+        Some(why) => {
+            work.problem(path, ProblemCode::Changed, why.into());
+            Ok(())
+        }
+        None => remove_tree(folder, name, Some(work)),
+    }
+}
+
+fn not_the_chosen_item(work: &Work, path: &Path, now: &Fingerprint) -> Option<&'static str> {
+    match work.request.print_of(path) {
+        Some(chosen) if chosen.same_item(now) => None,
+        Some(_) => Some("Another item has its name now, so it was left as it is"),
+        None => {
+            Some("It can't be told apart from another item with its name, so it was left as it is")
+        }
+    }
+}
+
 enum Step {
     Skipped,
+    NotChosen(&'static str),
     Refused(Untrashable),
     Recorded(trash::Recorded),
     Unrecorded(io::Error),
@@ -210,9 +237,19 @@ fn recorded_batch<'paths>(
     batch
 }
 
+fn read_through_its_folder(path: &Path) -> Result<Fingerprint, Errno> {
+    Folder::holding(path).and_then(|(folder, name)| Fingerprint::read_at(&folder, &name))
+}
+
 fn first_step(work: &Work, table: &trash::MountTable, path: &Path) -> Step {
-    if work.request.retrying && path.symlink_metadata().is_err() {
-        return Step::Skipped;
+    match read_through_its_folder(path) {
+        Err(_) if work.request.retrying => return Step::Skipped,
+        Ok(now) => {
+            if let Some(why) = not_the_chosen_item(work, path, &now) {
+                return Step::NotChosen(why);
+            }
+        }
+        Err(_) => {}
     }
     match work.usable_trash_in(table, path) {
         Err(why) => Step::Refused(why),
@@ -226,20 +263,17 @@ fn settled(work: &Work, path: &Path, step: Step) -> Result<(), Halt> {
     work.progress.set_current(name_text(path));
     match step {
         Step::Skipped => {}
+        Step::NotChosen(why) => left_as_it_is(work, path, why),
         Step::Refused(why) => refused_trash(
             work,
             path,
             &why,
             Fingerprint::read(path).ok().map(Removal::Whole),
         ),
-        Step::Recorded(recorded) => {
-            let moved = recorded
-                .moved_in()
-                .map(|trashed| work.undoable(Undoable::Trashed(trashed)))
-                .map_err(ItemError::from);
-            work.noted(path, moved)?;
-            work.journal_finished(path);
-        }
+        Step::Recorded(recorded) => match changed_since_checked(work, path) {
+            Some(why) => left_as_it_is(work, path, why),
+            None => moved_in(work, path, recorded)?,
+        },
         Step::Unrecorded(error) => {
             work.noted(path, Err(ItemError::from(error)))?;
             work.journal_finished(path);
@@ -247,6 +281,27 @@ fn settled(work: &Work, path: &Path, step: Step) -> Result<(), Halt> {
     }
     work.progress.add_item();
     Ok(())
+}
+
+fn moved_in(work: &Work, path: &Path, recorded: trash::Recorded) -> Result<(), Halt> {
+    let moved = recorded
+        .moved_in()
+        .map(|trashed| work.undoable(Undoable::Trashed(trashed)))
+        .map_err(ItemError::from);
+    work.noted(path, moved)?;
+    work.journal_finished(path);
+    Ok(())
+}
+
+fn changed_since_checked(work: &Work, path: &Path) -> Option<&'static str> {
+    read_through_its_folder(path)
+        .ok()
+        .and_then(|now| not_the_chosen_item(work, path, &now))
+}
+
+fn left_as_it_is(work: &Work, path: &Path, why: &str) {
+    work.problem(path, ProblemCode::Changed, why.into());
+    work.journal_finished(path);
 }
 
 pub(super) fn refused_trash(work: &Work, path: &Path, why: &Untrashable, removal: Option<Removal>) {

@@ -8,7 +8,7 @@ pub mod common;
 use std::fs;
 use std::path::Path;
 
-use common::files::{Tree, Watcher, inotify_fds};
+use common::files::{Tree, Watcher, inotify_fds, trashed};
 use common::{SHORT_WAIT, eventually};
 use mars_core_proto::Role;
 use serde_json::{Value, json};
@@ -53,21 +53,17 @@ fn trashed_files_arrive_as_rows_and_the_watch_goes_with_the_last_follower() {
     for name in ["a b.txt", "report.pdf", "late.txt"] {
         fs::write(folder.join(name), name).unwrap();
     }
-    let core = tree.core_with_modules("files,trash", &[], &[]);
-    let mut client = core.client(Role::Ctl);
+    let core = tree.core_with_modules("files,trash,fileops", &[], &[]);
     let mut watcher = Watcher::new(&core, Role::Ctl);
     watcher.follow(ITEMS);
     watcher.follow(SUMMARY);
     watcher.until(SUMMARY, SHORT_WAIT, |summary| {
         home_count(summary, &tree).is_none()
     });
-    client
-        .call(
-            "files.trash",
-            json!({"paths": [folder.join("a b.txt"), folder.join("report.pdf")]}),
-        )
-        .unwrap()
-        .unwrap();
+    trashed(
+        &core,
+        &json!([folder.join("a b.txt"), folder.join("report.pdf")]),
+    );
     let rows = watcher.until(ITEMS, SHORT_WAIT, |rows| ours(rows, &tree).len() == 2);
     let rows = ours(&rows, &tree);
     assert_eq!(names(&rows), ["a b.txt", "report.pdf"]);
@@ -84,10 +80,7 @@ fn trashed_files_arrive_as_rows_and_the_watch_goes_with_the_last_follower() {
     assert!(pdf["deleted"].as_i64().unwrap() > 0);
     assert!(pdf["inode"].as_u64().unwrap() > 0);
 
-    client
-        .call("files.trash", json!({"paths": [folder.join("late.txt")]}))
-        .unwrap()
-        .unwrap();
+    trashed(&core, &json!([folder.join("late.txt")]));
     fs::write(trash.join("files/stray"), "no info").unwrap();
     fs::write(
         trash.join("info/lost.trashinfo"),
@@ -119,16 +112,9 @@ fn the_same_name_trashed_twice_keeps_its_name_and_its_own_folder() {
     let second = tree.folder("Second");
     fs::write(first.join("a.txt"), "1").unwrap();
     fs::write(second.join("a.txt"), "2").unwrap();
-    let core = tree.core_with_modules("files,trash", &[], &[]);
-    let mut client = core.client(Role::Ctl);
-    client
-        .call("files.trash", json!({"paths": [first.join("a.txt")]}))
-        .unwrap()
-        .unwrap();
-    client
-        .call("files.trash", json!({"paths": [second.join("a.txt")]}))
-        .unwrap()
-        .unwrap();
+    let core = tree.core_with_modules("files,trash,fileops", &[], &[]);
+    trashed(&core, &json!([first.join("a.txt")]));
+    trashed(&core, &json!([second.join("a.txt")]));
     let mut watcher = Watcher::new(&core, Role::Ctl);
     let by_name = "trash.items/name";
     watcher.follow(by_name);
