@@ -60,7 +60,7 @@ Column {
         id: player
         source: Shell.fileUrl(media.path)
         videoOutput: output
-        audioOutput: AudioOutput {}
+        audioOutput: media.playing ? sound : null
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.LoadedMedia && !media.started)
                 pause()
@@ -68,5 +68,8 @@ Column {
                 media.started = media.autoplay
         }
         Component.onCompleted: if (media.autoplay) play()
+    }
+    AudioOutput {
+        id: sound
     }
 }
