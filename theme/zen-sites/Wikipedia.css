@@ -1073,6 +1073,12 @@
     color: inherit !important;
     border-color: var(--border-color-subtle) !important;
   }
+  .mw-parser-output :is([style*="background"], [bgcolor]):not([style*="background:none"], [style*="background: none"], [style*="background:transparent"], [style*="background: transparent"], [style*="background-color:transparent"], [style*="background-color: transparent"], [style*="background:inherit"], [style*="background: inherit"], [style^="color"], [style*=";color"], [style*="; color"], .ns-100 *, :is(.infobox, .infobox--frwiki, .sinottico, .navbox, .navigation-box, .metadata, .quotebox, .side-box, .hatnote, .skin-nightmode-reset-color), :is(.infobox, .infobox--frwiki, .sinottico, .navbox, .navigation-box, .metadata, .quotebox, .side-box, .hatnote, .skin-nightmode-reset-color) *) {
+    color: #202122 !important;
+  }
+  .mw-parser-output :is([style*="background"], [bgcolor]):not([style*="background:none"], [style*="background: none"], [style*="background:transparent"], [style*="background: transparent"], [style*="background-color:transparent"], [style*="background-color: transparent"], [style*="background:inherit"], [style*="background: inherit"], [style^="color"], [style*=";color"], [style*="; color"], .ns-100 *, :is(.infobox, .infobox--frwiki, .sinottico, .navbox, .navigation-box, .metadata, .quotebox, .side-box, .hatnote, .skin-nightmode-reset-color), :is(.infobox, .infobox--frwiki, .sinottico, .navbox, .navigation-box, .metadata, .quotebox, .side-box, .hatnote, .skin-nightmode-reset-color) *) a:not([style*="color"]) {
+    color: #3366cc !important;
+  }
   :root:has(.central-featured) {
     color-scheme: dark !important;
     --ctp-rosewater: var(--mars-fg-bright) !important;
