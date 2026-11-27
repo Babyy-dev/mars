@@ -2376,7 +2376,7 @@ placeholder. Nothing runs while the list is empty.
   - list `inbox.status` (WhatsApp's Status strip, loaded while `messages` is shown): `{id:
     "SERVICE/SENDER", service, sender, me, name, picture, muted, unseen, latest, first_unseen, short,
     tooltip, posts}`; a post is its message (`ts` in seconds, worded by the ui) with `unseen` (someone else's, not yet looked
-    at: what `inbox.view_status` takes).
+    at: what `inbox.view_status` takes) and `caption` (a photo's or video's words, "" for none).
   - events `inbox`: `inbox.signal {service, name, args}` for every signal; Open also as `ui.open
     {panel: "inbox", args: [service, chat]}`.
   - commands: `inbox.more {service, chat}` → `{asked}` (the page before; the ui sends it near the

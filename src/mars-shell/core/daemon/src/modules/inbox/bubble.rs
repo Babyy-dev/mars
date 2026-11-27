@@ -249,7 +249,15 @@ fn strings(m: &Map<String, Value>, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn after_label(words: &str) -> &str {
+pub(super) fn labelled(label: &str, caption: &str) -> String {
+    if caption.trim().is_empty() {
+        label.to_string()
+    } else {
+        format!("{label}: {caption}")
+    }
+}
+
+pub(super) fn after_label(words: &str) -> &str {
     words.split_once(": ").map_or("", |(_, said)| said)
 }
 

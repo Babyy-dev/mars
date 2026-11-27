@@ -73,10 +73,6 @@ DarkStage {
         else
             go(personAt, 0)
     }
-    function captionOf(label: string): string {
-        const after = label.indexOf(": ")
-        return after < 0 ? "" : label.slice(after + 2)
-    }
     function setPaused(on: bool): void {
         paused = on
         on ? clock.pause() : clock.resume()
@@ -177,7 +173,7 @@ DarkStage {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             color: postViewer.ink
-            text: ["text", "voice", "audio"].indexOf(postViewer.post.kind) >= 0 ? "" : postViewer.captionOf(postViewer.post.text ?? "")
+            text: postViewer.post.caption ?? ""
         }
 
         Column {

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use super::bubble;
 use super::look::{int, text};
 use super::thread::Msg;
 use crate::util::{age, py};
@@ -97,14 +98,22 @@ impl Person {
         json!({"id": format!("{}/{}", key.service, key.sender), "service": self.service, "sender": self.sender, "me": self.me, "name": self.name,
                "picture": self.picture, "muted": self.muted, "unseen": self.unseen(), "latest": self.latest(),
                "first_unseen": self.first_unseen(), "short": short, "tooltip": tooltip,
-               "posts": self.posts.iter().map(post_unseen).collect::<Vec<_>>()})
+               "posts": self.posts.iter().map(post_row).collect::<Vec<_>>()})
     }
 }
 
-fn post_unseen(post: &Msg) -> Value {
+fn post_row(post: &Msg) -> Value {
     let mut shown = post.clone();
     shown.insert("unseen".into(), is_unseen_of_theirs(post).into());
+    shown.insert("caption".into(), post_caption(post).into());
     Value::Object(shown)
+}
+
+fn post_caption(post: &Msg) -> &str {
+    match text(post, "kind") {
+        "text" | "voice" | "audio" => "",
+        _ => bubble::after_label(text(post, "text")),
+    }
 }
 
 fn is_unseen(post: &Msg) -> bool {
@@ -304,6 +313,19 @@ mod tests {
             .as_object()
             .unwrap()
             .clone()
+    }
+
+    #[test]
+    fn a_post_caption_is_the_words_after_its_label() {
+        let posted = |kind: &str, words: &str| {
+            let mut p = post("p", false, 1);
+            p.insert("kind".into(), kind.into());
+            p.insert("text".into(), words.into());
+            post_row(&p)["caption"].clone()
+        };
+        assert_eq!(posted("image", "Photo: the hills"), "the hills");
+        assert_eq!(posted("video", "Video"), "");
+        assert_eq!(posted("text", "note: the hills"), "");
     }
 
     #[test]

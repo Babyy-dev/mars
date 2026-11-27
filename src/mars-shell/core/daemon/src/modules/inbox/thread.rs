@@ -229,10 +229,21 @@ fn basename(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+fn file_label(path: &str) -> &str {
+    match file_kind(path) {
+        "image" => "Photo",
+        "video" => "Video",
+        "audio" => "Audio",
+        _ => basename(path),
+    }
+}
+
 fn expecting_file(mine: &mut Msg, path: &str) {
     let kind = file_kind(path);
+    let caption = bubble::labelled(file_label(path), text(mine, "text"));
     mine.insert("kind".into(), kind.into());
     mine.insert("media".into(), path.into());
+    mine.insert("text".into(), caption.into());
     if kind == "document" {
         mine.insert("title".into(), basename(path).into());
     }
@@ -1123,9 +1134,15 @@ impl Thread {
         } else {
             Outgoing::Text { preview: true }
         };
+        let typed = text(&b.msg, "text");
+        let typed = if path.is_empty() {
+            typed
+        } else {
+            bubble::after_label(typed)
+        };
         Some(Unsent {
             words: Words {
-                shown: text(&b.msg, "text").to_string(),
+                shown: typed.to_string(),
                 as_sent: text(&b.msg, "as_sent").to_string(),
                 mentions: strings(&b.msg, "mentions"),
             },
@@ -1778,6 +1795,25 @@ mod expecting_a_file {
             }
         );
         assert!(t.drop_unsent(&id));
+    }
+
+    #[test]
+    fn a_sending_photo_shows_its_caption_and_sends_it_again_as_typed() {
+        let mut t = opened();
+        let id = t
+            .expect(
+                &words("the hills"),
+                "",
+                &Outgoing::File {
+                    path: "/tmp/pic.jpg".into(),
+                },
+                1_794_729_000,
+            )
+            .expect("an open thread expects the send");
+        assert_eq!(row(&t, &id)["caption"], "the hills");
+        t.not_sent(&id);
+        let unsent = t.unsent(&id).expect("a failed file is unsent");
+        assert_eq!(unsent.words.shown, "the hills");
     }
 
     fn sent_picture(t: &mut Thread, path: &str) -> String {

@@ -15,7 +15,7 @@ use whatsapp_rust::waproto::codec;
 use super::{APP, LOOKUP, Wa, calls, is_group, kept, media, mentions, now_secs, polls, presence, stories};
 use crate::bus::State;
 use crate::notify::{self, Notification};
-use crate::store::{Message, preview, status};
+use crate::store::{Message, labelled, preview, status};
 
 /// A message older than this when it reaches us was queued while we were away;
 /// the phone has already shown it.
@@ -66,10 +66,7 @@ pub fn summary(message: &wa::Message) -> Option<(&'static str, String)> {
         };
         return Some(("once", format!("View-once {what}: open it on your phone")));
     }
-    let with = |what: &str, caption: Option<&str>| match caption {
-        Some(caption) if !caption.is_empty() => format!("{what}: {caption}"),
-        _ => what.to_string(),
-    };
+    let with = |what: &str, caption: Option<&str>| labelled(what, caption.unwrap_or_default());
     if let Some(image) = base.image_message.as_option() {
         return Some(("image", with("Photo", image.caption.as_deref())));
     }

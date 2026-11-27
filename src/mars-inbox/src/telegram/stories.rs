@@ -126,7 +126,10 @@ fn shape(poster: &str, me: &str, read_up_to: i32, item: &tl::types::StoryItem) -
         ts: i64::from(item.date),
         expires: i64::from(item.expire_date),
         kind,
-        text: format::marked(caption, item.entities.as_deref().unwrap_or_default()),
+        text: store::labelled(
+            if kind == "video" { "Video" } else { "Photo" },
+            &format::marked(caption, item.entities.as_deref().unwrap_or_default()),
+        ),
         seen: !from_me && item.id <= read_up_to,
     })
 }
@@ -896,7 +899,7 @@ mod tests {
                 ts: 1_000,
                 expires: 87_400,
                 kind: "image",
-                text: "At the lake".into(),
+                text: "Photo: At the lake".into(),
                 seen: true,
             }
         );
@@ -904,7 +907,7 @@ mod tests {
         let later = shape("12345", "999", 4, &item(5, photo(), None)).unwrap();
         assert!(!later.seen);
         assert_eq!(later.status(), status::SENT);
-        assert_eq!(later.text, "");
+        assert_eq!(later.text, "Photo");
     }
 
     #[test]
@@ -920,7 +923,7 @@ mod tests {
     fn captions_keep_their_styles_as_marks() {
         let mut styled = item(1, photo(), Some("big news"));
         styled.entities = Some(vec![tl::types::MessageEntityBold { offset: 0, length: 3 }.into()]);
-        assert_eq!(shape("1", "2", 0, &styled).unwrap().text, "*big* news");
+        assert_eq!(shape("1", "2", 0, &styled).unwrap().text, "Photo: *big* news");
     }
 
     #[test]

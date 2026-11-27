@@ -508,6 +508,11 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// A media message's text: what it is, then its caption after ": " when it has one.
+pub fn labelled(label: &str, caption: &str) -> String {
+    if caption.trim().is_empty() { label.to_string() } else { format!("{label}: {caption}") }
+}
+
 /// `text` as one short line.
 pub fn preview(text: &str) -> String {
     let mut line = String::with_capacity(PREVIEW_CHARS + 4);

@@ -86,8 +86,8 @@ Item {
         const copyable = mediaCopy(about)
         if (known && copyable !== "") {
             acts.push([copyable, () => chatView.copyMedia(about)])
-            if (about.text)
-                acts.push(["Copy caption", () => chatView.copy(about.text)])
+            if (about.caption)
+                acts.push(["Copy caption", () => chatView.copy(about.caption)])
         }
         if (known)
             acts.push(["Forward…", () => chatView.forwardMessage(about)])

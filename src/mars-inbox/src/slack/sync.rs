@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use super::api::Unavailable;
 use super::notes::Prefs;
 use super::{Sl, people, replies, text};
-use crate::store::{Chat, Message, status};
+use crate::store::{self, Chat, Message, status};
 
 /// Chats whose newest page is fetched at first (those with something unread, the newest first).
 const WARM_CHATS: usize = 15;
@@ -96,6 +96,37 @@ const NOTICES: [&str; 25] = [
     "channel_convert_to_public", "channel_posting_permissions", "huddle_thread", "sh_room_created", "reminder_add",
     "app_conversation_join",
 ];
+
+/// What a file message is called before its words: the first file's title or name, else its
+/// kind. "" for a message that is not a file.
+fn file_label(files: &[Value], kind: &str) -> String {
+    let fallback = match kind {
+        "image" => "Photo",
+        "video" => "Video",
+        "voice" => "Voice message",
+        "audio" => "Audio",
+        "document" => "File",
+        _ => return String::new(),
+    };
+    let file = files.first();
+    let name = |key: &str| file.and_then(|f| f.get(key)).and_then(Value::as_str).filter(|n| !n.is_empty());
+    name("title").or_else(|| name("name")).unwrap_or(fallback).to_string()
+}
+
+/// A message with no words of its own, as its first attachment reads.
+fn attachment_words(message: &Value, names: &dyn text::Names) -> String {
+    message
+        .get("attachments")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(|attachment| {
+            ["fallback", "text", "title"]
+                .iter()
+                .find_map(|key| attachment.get(*key).and_then(Value::as_str).filter(|t| !t.is_empty()))
+        })
+        .map(|t| text::read_mrkdwn(t, names).text)
+        .unwrap_or_default()
+}
 
 /// Of a message's files, what the store's kind is: by the first that is still there.
 fn kind_of_files(files: &[Value]) -> Option<&'static str> {
@@ -192,33 +223,17 @@ pub fn read(message: &Value, me: &str, names: &dyn text::Names) -> Option<Incomi
     } else {
         kind_of_files(files).unwrap_or("text")
     };
-    let mut words = text::read_message(message, names).text;
-    if kind == "deleted" {
-        words = "This message was deleted".to_string();
-    } else if words.trim().is_empty() {
-        let file = files.first();
-        let name = |key: &str| file.and_then(|f| f.get(key)).and_then(Value::as_str).unwrap_or_default().to_string();
-        words = [name("title"), name("name")].into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| {
-            match kind {
-                "image" => "Photo",
-                "video" => "Video",
-                "voice" => "Voice message",
-                "audio" => "Audio",
-                "document" => "File",
-                _ => "",
-            }
-            .to_string()
-        });
-        if words.is_empty()
-            && let Some(attachment) = message.get("attachments").and_then(Value::as_array).and_then(|a| a.first())
-        {
-            words = ["fallback", "text", "title"]
-                .iter()
-                .find_map(|key| attachment.get(*key).and_then(Value::as_str).filter(|t| !t.is_empty()))
-                .map(|t| text::read_mrkdwn(t, names).text)
-                .unwrap_or_default();
-        }
-    }
+    let said = text::read_message(message, names).text;
+    let label = file_label(files, kind);
+    let words = if kind == "deleted" {
+        "This message was deleted".to_string()
+    } else if !label.is_empty() {
+        store::labelled(&label, &said)
+    } else if said.trim().is_empty() {
+        attachment_words(message, names)
+    } else {
+        said
+    };
     let count = message.get("reply_count").and_then(Value::as_u64).unwrap_or(0) as u32;
     let summary = (parent.is_empty() && (count > 0 || message.get("latest_reply").is_some())).then(|| Summary {
         count,

@@ -81,7 +81,7 @@ pub fn summary(message: &Message) -> (&'static str, String) {
         return action_line(message, action, message.outgoing());
     }
     let text = super::format::text_of(message);
-    let with = |what: &str| if text.is_empty() { what.to_string() } else { text.clone() };
+    let with = |what: &str| store::labelled(what, &text);
     let Some(media) = message.media() else { return ("text", text) };
     match media {
         Media::Photo(_) => ("image", with("Photo")),
