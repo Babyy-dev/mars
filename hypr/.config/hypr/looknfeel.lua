@@ -92,8 +92,8 @@ hl.config({
         anr_missed_pings = 3,
         bell_sound = "none",
         key_press_enables_dpms = true,
-        -- a locker started after one died takes its lock over (mars-ui relocks after a crash,
-        -- or hyprlock does when the ui is gone) instead of leaving the "lock died" screen
+        -- a locker started after one died takes its lock over (mars-ui relocks after a crash)
+        -- instead of leaving the "lock died" screen
         allow_session_lock_restore = true,
     },
 

@@ -2125,7 +2125,7 @@ placeholder. Nothing runs while the list is empty.
 - **As built:** `session {ready, locked, sleeping, resumed?, compositor:
   "notifier"|"none"}`. `locked` is Hyprland's `hyprland_lock_notifier_v1` (core's own small
   Wayland connection, the protocol hypridle follows; it covers any ext-session-lock locker) or a locker connected to core showing `lock`. logind gives only
-  `PrepareForSleep` (`LockedHint` is never set here: hyprlock doesn't set it). The event is
+  `PrepareForSleep` (`LockedHint` is never set here). The event is
   `session.resumed {ts}` on the channel `session.events`. The bar's clock doesn't need it (the
   ui uses a CLOCK_REALTIME timerfd).
 - Commands: `session.lock|sleep|logout|reboot|poweroff|hibernate` act now (`--allow session`), each

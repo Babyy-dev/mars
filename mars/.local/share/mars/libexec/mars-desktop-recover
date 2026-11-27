@@ -5,6 +5,7 @@
 # the Mars services still running restart. Audio chains, the inbox and the VPN never talk to
 # the compositor and keep running.
 marker=${XDG_RUNTIME_DIR:-/tmp}/mars/desktop-recovered
+was_locked=${XDG_RUNTIME_DIR:-/tmp}/mars/desktop-locked
 [[ -r $marker ]] || exit 0
 crashed_at=$(<"$marker")
 rm -f "$marker"
@@ -42,6 +43,10 @@ for unit in $(systemctl --user show graphical-session.target -p ConsistsOf --val
 done
 ((${#failed[@]})) && systemctl --user reset-failed "${failed[@]}"
 ((${#failed[@]} + ${#running[@]})) && systemctl --user restart "${failed[@]}" "${running[@]}"
+if [[ -e $was_locked ]]; then
+    rm -f "$was_locked"
+    "$HOME/.local/share/mars/bin/mars-screen-lock" now &
+fi
 
 report=$(find "${XDG_CACHE_HOME:-$HOME/.cache}/hyprland" -maxdepth 1 -name 'hyprlandCrashReport*.txt' \
     -newermt "@$((crashed_at - 60))" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)

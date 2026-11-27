@@ -1,25 +1,27 @@
 #!/bin/sh
 # mars-screen-lock [now]: lock the screen. mars-ui draws the lock: the bar's clock grows into
 # it, or with "now" it is there at once (hypridle's idle and sleep locks: nobody watches, and
-# sleep waits for the lock). hyprlock when the ui isn't running or hasn't locked in time.
+# sleep waits for the lock). A ui that isn't running is started first. If no lock comes, a
+# critical notification says so and the exit status is 1.
 XDG_CONFIG_HOME="$HOME/.config"
 ctl=$HOME/.local/bin/mars-core-ctl
-pidof hyprlock >/dev/null && exit 0
+send=$HOME/.local/bin/mars-shell-send
 
 locked() { "$ctl" snap session 2>/dev/null | grep -q '"compositor_locked":true'; }
 
-hyprlock_now() {
-    # hyprlock's output, for when a lock doesn't happen: callers like mars-fn-keys discard it
-    hyprlock >"${XDG_RUNTIME_DIR:-/tmp}/mars-screen-lock.log" 2>&1 &
-}
-
 locked && exit 0
-if systemctl --user -q is-active mars-ui.service \
-    && "$HOME/.local/bin/mars-shell-send" open lock ${1:+"$1"} 2>/dev/null; then
-    # the drawn-in lock takes about a second, the one at once a few frames
-    for _ in $(seq 30); do
-        locked && exit 0
-        sleep 0.1
-    done
+if ! systemctl --user -q is-active mars-ui.service; then
+    systemctl --user reset-failed mars-ui.service 2>/dev/null
+    systemctl --user start --no-block mars-ui.service
 fi
-hyprlock_now
+# a ui still starting doesn't answer yet; the drawn-in lock then takes about a second, the one
+# at once a few frames
+asked=0
+for _ in $(seq 80); do
+    locked && exit 0
+    [ $asked = 0 ] && "$send" open lock ${1:+"$1"} 2>/dev/null && asked=1
+    sleep 0.1
+done
+notify-send -a Desktop -u critical "The screen didn't lock" \
+    "The shell (mars-ui) didn't answer: journalctl --user -u mars-ui" 2>/dev/null
+exit 1

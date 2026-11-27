@@ -7,8 +7,7 @@ hypridle or logind's state.
 
 - The compositor: Hyprland's `hyprland_lock_notifier_v1` (the protocol hypridle follows), spoken
   over a Wayland connection of our own with the wire format written out in `lock_notifier.rs`
-  (a handful of messages, so no libwayland). It follows any ext-session-lock locker: mars-ui's,
-  or hyprlock when the ui isn't there. `compositor_locked` is this one alone: a ui that starts
+  (a handful of messages, so no libwayland). It follows any ext-session-lock locker. `compositor_locked` is this one alone: a ui that starts
   while it is on (a crash, a deploy while locked) takes the lock over.
 - Or a locker connected to core shows its `lock` surface (`ui.shown`).
 

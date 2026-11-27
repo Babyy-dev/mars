@@ -2,7 +2,7 @@
 
 The text and coding font for every app. Core installs the files and writes `[fonts.text]` /
 `[fonts.code]` in settings.toml; mars-theme reads them and writes each app's font config
-(fontconfig, gsettings, Ghostty, hyprlock, VS Code).
+(fontconfig, gsettings, Ghostty, VS Code).
 
 ## Plain fonts, symbols by fallback
 

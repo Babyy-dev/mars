@@ -90,7 +90,7 @@ dir), scripts read them:
 
 - `claude-busy`: one line while a session on this machine works (a Remote-SSH one doesn't keep
   this laptop up), the text `claude.summary.busy_text` has for that count; gone when none does.
-  hyprlock.conf shows it under the clock; mars-idle-sleep and mars-clamshell test for it. Written
+  The lock screen shows it under the clock; mars-idle-sleep and mars-clamshell test for it. Written
   at start too, so a stale file is corrected at once.
 - `sleep-due`: left by mars-idle-sleep (hypridle's last step) or mars-clamshell instead of
   sleeping while Claude works. Watched: once due and nothing works here, sleep 60 s later unless

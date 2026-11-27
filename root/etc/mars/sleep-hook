@@ -32,7 +32,7 @@ rd() { v=$(cat "$1" 2>/dev/null); echo "${v:-null}"; }
 # mW anyway; this takes them to nothing. What was off stays off: only what this turned off is
 # turned back on (/run/mars-sleep remembers, across a hibernate too). The card reader stays on
 # while a card from it is mounted (cutting it would yank the disk). The fingerprint reader is
-# left alone on purpose: hyprlock unlocks with it the moment the lid opens.
+# left alone on purpose: the lock screen unlocks with it the moment the lid opens.
 state=/run/mars-sleep
 # Bluetooth's on/off (the Bluetooth panel's switch) is BlueZ's Powered, not rfkill: only an
 # adapter that's on is blocked, and it's switched on again if unblocking alone doesn't

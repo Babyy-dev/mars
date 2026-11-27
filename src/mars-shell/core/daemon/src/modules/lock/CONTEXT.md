@@ -24,8 +24,7 @@ ext-session-lock; this module only says yes or no). The ui half: ui/src/shell/CO
 
 ## Fingerprint (fprintd)
 
-- Runs while the ui shows `unlock` (the prompt of our own lock), never for `lock` alone: a
-  fallback hyprlock claims the reader itself.
+- Runs while the ui shows `unlock` (the prompt), never for `lock` alone.
 - `GetDefaultDevice` (D-Bus activates fprintd), statuses subscribed before `Claim("")` (the
   caller) and `VerifyStart("any")`. `verify-match` -> event `lock.matched`; `verify-no-match` ->
   `lock.missed {message}` and a new scan, up to `MOST_MISSES` (10; hyprlock stops after 4). Any other status with `done` starts the scan again without counting a miss:

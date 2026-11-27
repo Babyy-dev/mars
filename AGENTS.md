@@ -41,8 +41,8 @@ Every machine that runs this repo gets each change by **`git pull` + SUPER+SHIFT
 
 Hyprland (0.57+) is configured in Lua: `hypr/.config/hypr/hyprland.lua` and the files it
 `source()`s. Scripts talk to it in Lua too: `hyprctl dispatch 'hl.dsp...'` and `hyprctl eval`
-(the old `dispatch <name> <args>` and `keyword` are gone). hyprlock and hypridle
-still use hyprlang `.conf` files.
+(the old `dispatch <name> <args>` and `keyword` are gone). hypridle still uses a hyprlang
+`.conf` file.
 
 Other machines get a change only once it is committed and pushed.
 

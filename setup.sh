@@ -220,8 +220,9 @@ build "mars-gio-launch failed to build" make -s -C src/mars-gio-launch install
 build "mars-nightlight failed to build" make -s -C src/mars-nightlight install
 # mars-camera: the camera every app sees, on only while one reads it
 build "mars-camera failed to build" make -s -C src/mars-camera install
-# the canvas hyprlock build, gone now that mars-ui draws the lock (stock hyprlock is the fallback)
-rm -rf ~/.local/share/mars/plugins/hyprlock "${XDG_CACHE_HOME:-$HOME/.cache}/mars-lockcanvas"
+# hyprlock's leftovers (its canvas build, its colours): mars-ui draws the lock
+rm -rf ~/.local/share/mars/plugins/hyprlock "${XDG_CACHE_HOME:-$HOME/.cache}/mars-lockcanvas" \
+    ~/.config/mars/theme/hypr.conf
 # Dictation: its venv and ~5 GB of models the first time (minutes), then one GPU compile;
 # a second when nothing changed. Detached; it reports its own failures and says when it's
 # ready, then starts mars-dictate.service.

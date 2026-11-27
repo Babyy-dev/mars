@@ -43,6 +43,5 @@ doesn't know about the lock). Hyprland's own gestures still run under the lock, 
 
 `open lock now` (`mars-screen-lock now`: hypridle's idle and sleep locks) skips the veils:
 nobody is watching, and sleep waits for `locked`. When the compositor turns locked while we
-don't hold the lock (a ui started after a crash or a deploy while locked, or hyprlock taking
-over a ui that didn't answer), we lock at once and take it over (`allow_session_lock_restore`).
+don't hold the lock (a ui started after a crash or a deploy while locked), we lock at once and take it over (`allow_session_lock_restore`).
 Only the change to locked counts: right after our unlock the topic still says locked.

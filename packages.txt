@@ -4,7 +4,7 @@
 # root/apply.sh installs the result in the same password prompt.
 
 # session (hypr/ is Lua config, which Hyprland reads from 0.57 on: an older one gets upgraded)
-hyprland>=0.57 uwsm hyprlock hypridle swaybg
+hyprland>=0.57 uwsm hypridle swaybg
 # the pointer and keyboard moving onto a phone or tablet past a screen edge (mars-link):
 # Hyprland's InputCapture portal; libei comes with Hyprland
 xdg-desktop-portal-hyprland
@@ -125,8 +125,8 @@ gtk-update-icon-cache
 # nautilus: mars-shell's file explorer (SUPER+F) and file picker replaced it. nwg-displays:
 # Settings > Arrangement replaced it. nwg-look: Settings (theme, fonts) and mars-theme did.
 # gamescope: GE-Proton's FSR upscales games instead (a game in a nested gamescope never goes
-# straight to the display).
-gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-displays nwg-look gamescope
+# straight to the display). hyprlock: mars-shell draws the lock screen.
+gone: anyrun waybar swayosd polkit-kde-agent dunst wofi hyprsunset nautilus nwg-displays nwg-look gamescope hyprlock
 # ghostty-git: built from source on every update (Zig, plus ~240 Haskell packages for
 # pandoc), where the repo's ghostty is a download. It provides "ghostty", so it goes first.
 gone: ghostty-git ghostty-shell-integration-git ghostty-terminfo-git

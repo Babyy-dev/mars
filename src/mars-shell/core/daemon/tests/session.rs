@@ -202,7 +202,6 @@ fn each_verb_runs_its_program_and_nothing_else() {
         "mars-sleep",
         "uwsm",
         "systemctl",
-        "hyprlock",
         "hyprctl",
     ] {
         common::logging_script(&bin, program, "");
