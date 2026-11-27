@@ -335,6 +335,9 @@ QtObject {
     readonly property int authButtonsAbove: 16
     readonly property int authButtonGap: 10
     readonly property int authButtonHeight: 32
+    readonly property int authMarkOverhang: 5
+    readonly property int authDetailsAbove: 10
+    readonly property int authChoiceAbove: 8
     readonly property real shakeKick: 900
 
     readonly property int powerGlyphColumn: 40
@@ -752,6 +755,8 @@ QtObject {
     readonly property int reorderHandle: 24
     readonly property string glyphChannel: "\u{F0423}"
     readonly property string glyphLocked: "\u{F033E}"
+    readonly property string glyphKey: "\u{F0306}"
+    readonly property string glyphAdmin: "\u{F099D}"
     readonly property string glyphSchedule: "\u{F0150}"
     readonly property string glyphTopic: "\u{F03EB}"
     readonly property string glyphInThread: "↳"

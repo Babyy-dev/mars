@@ -332,6 +332,8 @@ differs from the drawn card.
   bar is translucent, so the gap can't be painted in a ground colour: the glyph behind is drawn
   as two clipped pieces (left of the cut, and above it to the right), as crisp as a plain glyph
   and with no layer. The cut is rectangular around the front glyph's ink.
+- `AppBadge`: an app's icon at the large badge's size, a large glyph badge when there is no icon,
+  and a small badge on its lower right corner (`authMarkOverhang` past the edge) saying what it asks.
 - `Badge` places its glyph by the font's own line box (ascent + descent), not `centerIn`: Qt
   rounds a Text's height up (14.28 → 15 at 11 px), so centring lands on a half pixel and the
   glyph sits about 1 px high. The glyph turns about its centre while `turning`.

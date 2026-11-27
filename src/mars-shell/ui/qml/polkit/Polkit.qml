@@ -9,6 +9,8 @@ Sheet {
         id: "",
         message: "Authentication is needed to run `/usr/bin/true' as the super user",
         program: "/usr/bin/true",
+        action: "org.freedesktop.policykit.exec",
+        requester: { app: "Ghostty", icon: "com.mitchellh.ghostty", process: "pkexec", pid: 4242, command: "pkexec /usr/bin/true" },
         phase: "asking",
         ask: { text: "Password:", echo: false },
         failed: 0
@@ -16,14 +18,48 @@ Sheet {
     property bool previewing: false
     readonly property var asked: prompts.list.find(p => p.kind === "auth") ?? null
     readonly property var request: asked ?? (previewing ? preview : null)
+    readonly property bool keyring: !!request && request.source === "keyring"
+    readonly property bool confirming: !!request && request.confirm === true
     readonly property bool asking: !!request && request.phase === "asking"
-    readonly property var ask: asking ? request.ask : null
+    readonly property var ask: asking && !confirming ? request.ask : null
+    readonly property bool choosingNew: !!ask && ask.new === true
+    readonly property var requester: request ? request.requester ?? null : null
+    readonly property string who: requester ? requester.app ?? requester.process : ""
+    readonly property bool mismatched: choosingNew && again.text !== "" && again.text !== field.text
     property string shookFor: ""
     property int shookAt: 0
+    property var shownFor: null
+    property bool detailsOpen: false
+    property bool chosen: false
+
+    function headline(): string {
+        if (!request)
+            return ""
+        if (keyring) {
+            const ring = request.keyring ? `the “${request.keyring}” keyring` : "a keyring"
+            return who !== "" ? `${who} wants to unlock ${ring}` : request.title ?? "Unlock Keyring"
+        }
+        return who !== "" ? `${who} wants administrator access` : "Authentication Required"
+    }
+
+    function requesterGlyph(): string {
+        if (!requester)
+            return keyring ? Tokens.glyphKey : Tokens.glyphLocked
+        return requester.app ? Tokens.glyphApps : Tokens.glyphTerminal
+    }
 
     function placeholder(): string {
-        const said = ask ? ask.text.trim().replace(/:+$/, "").trim() : ""
-        return said === "" || said.toLowerCase() === "password" ? "Password" : said
+        if (!ask)
+            return ""
+        if (keyring) {
+            if (ask.new)
+                return "New password"
+            return request.keyring === "login" ? "Login password" : "Passphrase"
+        }
+        const said = ask.text.trim().replace(/:+$/, "").trim()
+        if (said !== "" && said.toLowerCase() !== "password")
+            return said
+        return request.as_other ? `Password for ${request.as_other}` : "Your password"
     }
 
     function status(): string {
@@ -31,13 +67,30 @@ Sheet {
             return ""
         if (request.phase === "checking")
             return "Checking…"
-        return request.error ?? request.info ?? (request.as_other ? `as ${request.as_other}` : "")
+        if (mismatched)
+            return "The passwords don't match"
+        return request.error ?? request.info ?? ""
+    }
+
+    function ready(): bool {
+        if (!asking || request.id === "")
+            return false
+        if (confirming)
+            return true
+        if (field.text === "")
+            return false
+        return !choosingNew || again.text === field.text
     }
 
     function submit(): void {
-        if (!asking || field.text === "" || request.id === "")
+        if (!ready())
             return
-        Core.call("prompt.answer", { id: request.id, text: field.text }, Core.logged("polkit: answer"))
+        const answer = { id: request.id }
+        if (!confirming)
+            answer.text = field.text
+        if (request.choice)
+            answer.chosen = chosen
+        Core.call("prompt.answer", answer, Core.logged("polkit: answer"))
     }
 
     function dismiss(): void {
@@ -68,12 +121,22 @@ Sheet {
         }
     }
 
+    function freshRequest(): void {
+        const id = request ? request.id : ""
+        if (id === shownFor)
+            return
+        shownFor = id
+        detailsOpen = false
+        chosen = request && request.choice ? request.choice.chosen : false
+    }
+
     Topic {
         id: prompts
         name: "prompts"
         onListChanged: polkit.shakeOnFailure()
     }
 
+    onRequestChanged: freshRequest()
     onAskedChanged: {
         if (asked)
             previewing = false
@@ -84,17 +147,22 @@ Sheet {
         if (!ask)
             return
         field.clear()
+        again.clear()
         field.focusField()
     }
     onGone: {
         field.clear()
+        again.clear()
         previewing = false
     }
     function key(event: var): void {
-        if (event.key !== Qt.Key_Escape)
-            return
-        dismiss()
-        event.accepted = true
+        if (event.key === Qt.Key_Escape) {
+            dismiss()
+            event.accepted = true
+        } else if (confirming && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            submit()
+            event.accepted = true
+        }
     }
 
     onKeyPressed: event => key(event)
@@ -119,19 +187,20 @@ Sheet {
 
                 Item {
                     width: column.inner
-                    height: badge.height + Tokens.authBadgeBelow
-                    Badge {
-                        id: badge
-                        large: true
-                        glyph: Tokens.glyphLocked
+                    height: Tokens.badgeLarge + Tokens.authBadgeBelow
+                    AppBadge {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        icon: polkit.requester ? polkit.requester.icon ?? "" : ""
+                        glyph: polkit.requesterGlyph()
+                        corner: polkit.requester ? (polkit.keyring ? Tokens.glyphKey : Tokens.glyphAdmin) : ""
                     }
                 }
                 Txt {
                     width: column.inner
                     role: "headline"
+                    wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
-                    text: "Authentication Required"
+                    text: polkit.headline()
                 }
                 Item { width: 1; height: Tokens.authLineGap }
                 Txt {
@@ -139,35 +208,96 @@ Sheet {
                     role: "meta"
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
-                    text: polkit.request ? polkit.request.message : ""
+                    text: polkit.request ? polkit.request.message ?? "" : ""
                 }
-                Item { width: 1; height: Tokens.authLineGap }
-                Txt {
-                    id: program
+                Item {
                     width: column.inner
-                    role: "caption"
-                    mono: true
-                    elide: Text.ElideMiddle
-                    horizontalAlignment: Text.AlignHCenter
-                    text: polkit.request ? polkit.request.program : ""
-                    TipHover { text: program.truncated ? program.text : "" }
+                    height: details.height + Tokens.authDetailsAbove
+                    visible: !!polkit.requester || !!(polkit.request && (polkit.request.action || polkit.request.keyring))
+                    DisclosureLine {
+                        id: details
+                        y: Tokens.authDetailsAbove
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Details"
+                        open: polkit.detailsOpen
+                        onToggled: polkit.detailsOpen = !polkit.detailsOpen
+                    }
                 }
-                Item { width: 1; height: Tokens.authFieldAbove }
+                Grow {
+                    width: column.inner
+                    open: polkit.detailsOpen
+                    Column {
+                        width: parent.width
+                        topPadding: Tokens.authLineGap
+                        FactRow {
+                            visible: !!polkit.requester
+                            glyph: Tokens.glyphApps
+                            title: "App"
+                            value: polkit.requester ? polkit.requester.app ?? "None" : ""
+                        }
+                        FactRow {
+                            visible: !!polkit.requester
+                            glyph: Tokens.glyphTerminal
+                            title: "Process"
+                            value: polkit.requester ? `${polkit.requester.process} · ${polkit.requester.pid}` : ""
+                        }
+                        FactRow {
+                            id: command
+                            readonly property string full: polkit.request ? polkit.request.program ?? (polkit.requester ? polkit.requester.command : "") : ""
+                            visible: full !== ""
+                            glyph: Tokens.glyphTerminal
+                            title: "Command"
+                            value: full
+                            TipHover { text: command.full }
+                        }
+                        FactRow {
+                            readonly property string asked: polkit.keyring ? polkit.request.keyring ?? "" : polkit.request ? polkit.request.action ?? "" : ""
+                            visible: asked !== ""
+                            glyph: polkit.keyring ? Tokens.glyphKey : Tokens.glyphAdmin
+                            title: polkit.keyring ? "Keyring" : "Action"
+                            value: asked
+                        }
+                    }
+                }
+                Item { width: 1; height: Tokens.authFieldAbove; visible: !polkit.confirming }
                 Field {
                     id: field
                     objectName: "polkit.field"
+                    visible: !polkit.confirming
                     width: column.inner
                     password: !polkit.ask || !polkit.ask.echo
                     placeholder: polkit.placeholder()
                     enabled: polkit.asking
+                    onAccepted: polkit.choosingNew ? again.focusField() : polkit.submit()
+                    onKeyPressed: event => polkit.key(event)
+                }
+                Item { width: 1; height: Tokens.authLineGap; visible: polkit.choosingNew }
+                Field {
+                    id: again
+                    objectName: "polkit.again"
+                    visible: polkit.choosingNew
+                    width: column.inner
+                    password: true
+                    placeholder: "Confirm password"
+                    enabled: polkit.asking
+                    error: polkit.mismatched
                     onAccepted: polkit.submit()
                     onKeyPressed: event => polkit.key(event)
+                }
+                Item { width: 1; height: Tokens.authChoiceAbove; visible: choice.visible }
+                CheckLine {
+                    id: choice
+                    visible: !!polkit.request && !!polkit.request.choice
+                    width: column.inner
+                    text: polkit.request && polkit.request.choice ? polkit.request.choice.label : ""
+                    chosen: polkit.chosen
+                    onToggled: polkit.chosen = !polkit.chosen
                 }
                 Item { width: 1; height: Tokens.authStatusAbove }
                 Txt {
                     width: column.inner
                     height: Math.max(Tokens.authStatusHeight, implicitHeight)
-                    role: polkit.request && polkit.request.phase !== "checking" && polkit.request.error ? "danger" : "caption"
+                    role: polkit.mismatched || (polkit.request && polkit.request.phase !== "checking" && polkit.request.error) ? "danger" : "caption"
                     wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                     text: polkit.status()
@@ -182,7 +312,7 @@ Sheet {
                         width: buttons.half
                         height: Tokens.authButtonHeight
                         filled: true
-                        text: "Cancel"
+                        text: polkit.request ? polkit.request.cancel ?? "Cancel" : "Cancel"
                         onClicked: polkit.dismiss()
                     }
                     Button {
@@ -190,8 +320,8 @@ Sheet {
                         width: buttons.half
                         height: Tokens.authButtonHeight
                         kind: "primary"
-                        text: "Authenticate"
-                        enabled: polkit.asking && field.text !== ""
+                        text: polkit.request ? polkit.request.continue ?? (polkit.keyring ? "Unlock" : "Authenticate") : "Authenticate"
+                        enabled: polkit.ready()
                         onClicked: polkit.submit()
                     }
                 }
