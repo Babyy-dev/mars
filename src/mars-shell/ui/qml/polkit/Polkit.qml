@@ -49,14 +49,15 @@ Sheet {
     }
 
     function placeholder(): string {
-        if (!ask)
+        const asked = request ? request.ask : null
+        if (!asked)
             return ""
-        if (keyring) {
-            if (ask.new)
+        if (request.source === "keyring") {
+            if (asked.new)
                 return "New password"
             return request.keyring === "login" ? "Login password" : "Passphrase"
         }
-        const said = ask.text.trim().replace(/:+$/, "").trim()
+        const said = asked.text.trim().replace(/:+$/, "").trim()
         if (said !== "" && said.toLowerCase() !== "password")
             return said
         return request.as_other ? `Password for ${request.as_other}` : "Your password"

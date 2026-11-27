@@ -13,11 +13,14 @@ const SECRET_SERVICE: &str = "org.freedesktop.Secret.Service";
 const PROMPT_METHOD: &str = "Prompt";
 const UNLOCK_METHOD: &str = "Unlock";
 const COLLECTION_PREFIX: &str = "/org/freedesktop/secrets/collection/";
+const ALIAS_PREFIX: &str = "/org/freedesktop/secrets/aliases/";
+const SECRETS: &str = "org.freedesktop.secrets";
+const SECRETS_PATH: &str = "/org/freedesktop/secrets";
 pub(super) const FRESH_FOR: Duration = Duration::from_secs(3);
 
 pub(super) struct SecretCall {
     pub sender: String,
-    pub keyring: Option<String>,
+    pub unlocking: Option<OwnedObjectPath>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -52,17 +55,14 @@ fn fresh<T: Clone>(seen: Option<&Seen<T>>, prompt_began: Instant) -> Option<T> {
 }
 
 impl RecentCalls {
-    pub(super) fn note(&mut self, call: SecretCall, requester: Option<Value>) -> Learned {
-        if let Some(keyring) = &call.keyring {
+    pub(super) fn note(&mut self, keyring: Option<String>, requester: Option<Value>) -> Learned {
+        if let Some(keyring) = &keyring {
             self.keyring = Some(Seen::now(keyring));
         }
         if let Some(requester) = &requester {
             self.requester = Some(Seen::now(requester));
         }
-        Learned {
-            requester,
-            keyring: call.keyring,
-        }
+        Learned { requester, keyring }
     }
 
     #[must_use]
@@ -119,18 +119,35 @@ fn secret_call(message: &Message) -> Option<SecretCall> {
         return None;
     }
     let sender = header.sender()?.to_string();
-    let keyring = match (header.interface()?.as_str(), header.member()?.as_str()) {
+    let unlocking = match (header.interface()?.as_str(), header.member()?.as_str()) {
         (SECRET_PROMPT, PROMPT_METHOD) => None,
         (SECRET_SERVICE, UNLOCK_METHOD) => {
             let (objects,): (Vec<OwnedObjectPath>,) = message.body().deserialize().ok()?;
-            objects
-                .iter()
-                .find_map(|path| path.as_str().strip_prefix(COLLECTION_PREFIX))
-                .map(|rest| rest.split('/').next().unwrap_or(rest).to_string())
+            objects.into_iter().next()
         }
         _ => return None,
     };
-    Some(SecretCall { sender, keyring })
+    Some(SecretCall { sender, unlocking })
+}
+
+fn first_part(rest: &str) -> String {
+    rest.split('/').next().unwrap_or(rest).to_string()
+}
+
+pub(super) async fn keyring_name(bus: &Connection, unlocking: &OwnedObjectPath) -> Option<String> {
+    let path = unlocking.as_str();
+    if let Some(rest) = path.strip_prefix(COLLECTION_PREFIX) {
+        return Some(first_part(rest));
+    }
+    let alias = first_part(path.strip_prefix(ALIAS_PREFIX)?);
+    let service = zbus::Proxy::new(bus, SECRETS, SECRETS_PATH, SECRET_SERVICE)
+        .await
+        .ok()?;
+    let collection: OwnedObjectPath = service.call("ReadAlias", &(alias,)).await.ok()?;
+    collection
+        .as_str()
+        .strip_prefix(COLLECTION_PREFIX)
+        .map(first_part)
 }
 
 pub(super) async fn sender_pid(bus: &Connection, sender: &str) -> Option<u32> {

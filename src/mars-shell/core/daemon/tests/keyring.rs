@@ -28,6 +28,7 @@ const SERVICE: &str = "org.freedesktop.Secret.Service";
 const PROMPT: &str = "org.freedesktop.Secret.Prompt";
 const COLLECTION: &str = "org.freedesktop.Secret.Collection";
 const LOGIN_PATH: &str = "/org/freedesktop/secrets/collection/login";
+const DEFAULT_ALIAS_PATH: &str = "/org/freedesktop/secrets/aliases/default";
 const RIGHT_PASSWORD: &str = "right";
 const PROMPT_POLL: Duration = Duration::from_millis(20);
 
@@ -108,15 +109,15 @@ impl World {
         }
     }
 
-    fn unlock(&self) -> JoinHandle<bool> {
+    fn unlock(&self, path: &'static str) -> JoinHandle<bool> {
         let client = self.client.clone();
         self.runtime.spawn(async move {
             let service = zbus::Proxy::new(&client, SECRETS, SERVICE_PATH, SERVICE)
                 .await
                 .unwrap();
-            let login = OwnedObjectPath::try_from(LOGIN_PATH).unwrap();
+            let unlocking = OwnedObjectPath::try_from(path).unwrap();
             let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
-                service.call("Unlock", &(vec![login],)).await.unwrap();
+                service.call("Unlock", &(vec![unlocking],)).await.unwrap();
             let completed = MatchRule::builder()
                 .msg_type(zbus::message::Type::Signal)
                 .interface(PROMPT)
@@ -201,7 +202,7 @@ fn answer(ui: &mut Client, prompt: &Value, text: &str) {
 fn unlocks_the_keyring_naming_the_app_that_asked_after_a_wrong_password() {
     let world = World::start();
     let mut ui = world.core.client(Role::Ui);
-    let unlocking = world.unlock();
+    let unlocking = world.unlock(LOGIN_PATH);
     let first = world.prompt_when(|prompt| {
         prompt["phase"] == "asking"
             && !prompt["requester"].is_null()
@@ -226,11 +227,13 @@ fn unlocks_the_keyring_naming_the_app_that_asked_after_a_wrong_password() {
 }
 
 #[test]
-fn cancel_leaves_the_keyring_locked() {
+fn cancel_leaves_the_keyring_locked_and_an_alias_names_its_keyring() {
     let world = World::start();
     let mut ui = world.core.client(Role::Ui);
-    let unlocking = world.unlock();
-    let asking = world.prompt_when(|prompt| prompt["phase"] == "asking");
+    let unlocking = world.unlock(DEFAULT_ALIAS_PATH);
+    let asking =
+        world.prompt_when(|prompt| prompt["phase"] == "asking" && !prompt["keyring"].is_null());
+    assert_eq!(asking["keyring"], "login");
     ui.call("prompt.cancel", json!({"id": asking["id"]}))
         .unwrap()
         .unwrap();

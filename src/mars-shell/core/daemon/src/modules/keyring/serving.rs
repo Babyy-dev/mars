@@ -240,7 +240,11 @@ impl Serving {
                 .map(|requester| requester.to_json()),
             None => None,
         };
-        let learned = self.recent.note(call, requester);
+        let keyring = match &call.unlocking {
+            Some(unlocking) => secret_calls::keyring_name(&self.conn, unlocking).await,
+            None => None,
+        };
+        let learned = self.recent.note(keyring, requester);
         self.teach_active(learned);
     }
 
