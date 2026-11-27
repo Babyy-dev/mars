@@ -17,7 +17,6 @@ mod switching;
 #[cfg(test)]
 mod tick_cost;
 mod topic;
-mod unit_name;
 mod user_units;
 mod watching;
 

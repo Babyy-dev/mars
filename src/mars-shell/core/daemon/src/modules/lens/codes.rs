@@ -6,8 +6,8 @@ use std::time::Duration;
 use regex::Regex;
 use tokio::process::Command;
 
-use super::base64;
 use super::paragraphs::Bounds;
+use crate::util::base64;
 
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10);
 

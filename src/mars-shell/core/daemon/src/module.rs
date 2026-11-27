@@ -75,6 +75,17 @@ impl Ctx {
         }
     }
 
+    pub(super) async fn observe_only(&self, topic: &str, value: Value) -> anyhow::Result<()> {
+        self.state(topic, value);
+        loop {
+            let cmd = self.cmd().await;
+            let refusal = self
+                .acting()
+                .expect_err("an observing core refuses every command");
+            cmd.reply.err(refusal);
+        }
+    }
+
     pub(super) fn state(&self, topic: &str, value: Value) {
         self.hub.set_state(topic, value);
     }

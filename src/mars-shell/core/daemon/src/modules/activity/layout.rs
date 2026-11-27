@@ -15,13 +15,13 @@ use super::row::Action;
 use super::row::Row;
 use super::row::RowKind;
 use super::row::State;
-use super::unit_name::app_identifier;
-use super::unit_name::plain_name;
-use super::unit_name::shorter_guesses;
-use super::unit_name::without_random_suffix;
 use crate::modules::settings;
 use crate::util::app_scope;
 use crate::util::desktop::App;
+use crate::util::unit_name::app_identifier;
+use crate::util::unit_name::plain_name;
+use crate::util::unit_name::shorter_guesses;
+use crate::util::unit_name::without_random_suffix;
 
 const APP_SLICE: &str = "app.slice";
 const SESSION_SLICE: &str = "session.slice";

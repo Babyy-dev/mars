@@ -10,13 +10,13 @@ use tokio::io::BufReader;
 use tokio::process::Command;
 use tokio::time::Instant;
 
-use super::unit_name::app_identifier;
-use super::unit_name::plain_name;
-use super::unit_name::shorter_guesses;
-use super::unit_name::without_random_suffix;
 use crate::hub::Hub;
 use crate::util::desktop;
 use crate::util::lines::read_line;
+use crate::util::unit_name::app_identifier;
+use crate::util::unit_name::plain_name;
+use crate::util::unit_name::shorter_guesses;
+use crate::util::unit_name::without_random_suffix;
 
 const OOMD_KILLED: &str = "d989611b15e44c9dbf31e3c81256e4ed";
 const UNIT_RESOURCES: &str = "ae8f7b866b0347b9af31fe1c80b127c0";

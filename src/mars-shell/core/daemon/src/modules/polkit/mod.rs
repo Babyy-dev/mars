@@ -26,7 +26,9 @@ impl Module for Polkit {
     fn run(&self, ctx: Ctx) -> BoxFuture {
         Box::pin(async move {
             if !ctx.opts.may_act(ctx.id) {
-                return observe(ctx).await;
+                return ctx
+                    .observe_only(TOPIC, json!({"agent": "observing", "why": null}))
+                    .await;
             }
             let helper = match HelperPlace::stand_in() {
                 Some(stand_in) => stand_in,
@@ -37,16 +39,5 @@ impl Module for Polkit {
             };
             Serving::start(ctx, helper).await?.run().await
         })
-    }
-}
-
-async fn observe(ctx: Ctx) -> anyhow::Result<()> {
-    ctx.state(TOPIC, json!({"agent": "observing", "why": null}));
-    loop {
-        let cmd = ctx.cmd().await;
-        let refusal = ctx
-            .acting()
-            .expect_err("an observing core refuses every command");
-        cmd.reply.err(refusal);
     }
 }

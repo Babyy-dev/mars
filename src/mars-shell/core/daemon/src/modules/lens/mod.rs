@@ -1,5 +1,4 @@
 mod acts;
-mod base64;
 mod codes;
 mod commands;
 mod finds;

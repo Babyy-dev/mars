@@ -7,9 +7,9 @@ use std::time::Duration;
 use thiserror::Error;
 use tokio::fs;
 
-use super::base64;
 use super::picture::{Picture, PictureError, whole};
 use super::resample::Filter;
+use crate::util::base64;
 use crate::util::clipboard::{self, CopyError};
 use crate::util::xdg;
 
