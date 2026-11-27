@@ -71,7 +71,6 @@ QtObject {
     readonly property var shadowLifted: [[8, 24, 0.45], [0, 0, 0]]
     readonly property var shadowLiftedRoom: [24, 16, 32]
     readonly property real scrimAlpha: 0.28
-    readonly property int scrimBlur: 24
 
     readonly property real hover: 0.05
     readonly property real hoverBare: 0.08
@@ -93,7 +92,6 @@ QtObject {
     readonly property real iconAlpha: 0.5
     readonly property real heroIconAlpha: 0.7
     readonly property real buttonGlyphAlpha: 0.55
-    readonly property real pillBorderAlpha: 0.22
     readonly property real switchOffAlpha: 0.2
     readonly property real indicatorAlpha: 0.3
     readonly property real disabledAlpha: 0.45
