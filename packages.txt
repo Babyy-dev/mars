@@ -21,6 +21,9 @@ gvfs gvfs-mtp gvfs-smb adw-gtk-theme
 # the cursor theme (hypr/.config/hypr/envs.lua names it); without one Hyprland has only an arrow,
 # so clickable things never show the hand
 adwaita-cursors
+# saved passwords for apps (the Secret Service): the login keyring unlocks with the login
+# password (root/etc/pam.d/login), and mars-core draws its prompts
+gnome-keyring
 # clipboard, notifications
 cliphist wl-clipboard libnotify
 # opening a link or file when no app is set for it: the xdg-open shim and mars-core run the
