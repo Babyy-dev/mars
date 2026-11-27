@@ -9,7 +9,7 @@ Item {
     property bool open: false
     signal toggled()
 
-    implicitWidth: words.implicitWidth
+    implicitWidth: (line.glyph !== "" ? lead.implicitWidth + words.spacing : 0) + label.implicitWidth + words.spacing + chevron.width
     implicitHeight: words.implicitHeight
     activeFocusOnTab: true
     Keys.onPressed: event => {
@@ -22,7 +22,7 @@ Item {
     Tint {
         id: ground
         x: -Tokens.disclosureOverhang
-        width: Math.min(line.width, words.implicitWidth) + 2 * Tokens.disclosureOverhang
+        width: Math.min(line.width, line.implicitWidth) + 2 * Tokens.disclosureOverhang
         height: line.height
         radius: Tokens.small
         level: hover.hovered ? Tokens.hoverBare : 0

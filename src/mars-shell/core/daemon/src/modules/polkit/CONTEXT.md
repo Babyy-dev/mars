@@ -54,7 +54,8 @@ The authentication agent (INTERFACE 3.5, 2.9). The sheet is `ui/qml/polkit`.
   for its snapshot); after that everything is dismissed, which PAM counts as a failed login,
   logged as an error.
 - `message` falls back to "A program needs your permission to continue.";
-  `program` is `command_line`, else `program`, else the action id; `as_other` is the user's
+  `program` is `command_line`, else `program`, else null (pkexec doesn't always send them;
+  the action id is `action`); `as_other` is the user's
   name when it isn't mine.
 - `requester` is the process in polkitd's `polkit.subject-pid` detail (polkit 128 adds it, with
   `polkit.caller-pid`, to every request): for pkexec, pkexec itself in the terminal's scope; for a

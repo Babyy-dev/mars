@@ -1833,7 +1833,7 @@ placeholder. Nothing runs while the list is empty.
   own system bus connection; registration for this session (retry every 30 s while another agent
   holds it, log once); re-register when polkitd restarts.
 - PAM: the helper socket directly (below). Identities `unix-user` /
-  `unix-group`, mine preferred; `program` from `command_line`, `program`, else the action id.
+  `unix-group`, mine preferred; `program` from `command_line`, else `program`, else null.
 - Prompts kind `auth` (2.9). Wrong password: `error` + `failed` rises + a new conversation starts.
   Empty answers are refused by core too (faillock), not only by the ui. Failure replies
   `org.freedesktop.PolicyKit1.Error.Cancelled` "The authentication was dismissed".

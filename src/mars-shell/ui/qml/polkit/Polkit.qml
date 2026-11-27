@@ -243,7 +243,7 @@ Sheet {
                         }
                         FactRow {
                             id: command
-                            readonly property string full: polkit.request ? polkit.request.program ?? (polkit.requester ? polkit.requester.command : "") : ""
+                            readonly property string full: polkit.request ? polkit.request.program ?? "" : ""
                             visible: full !== ""
                             glyph: Tokens.glyphTerminal
                             title: "Command"

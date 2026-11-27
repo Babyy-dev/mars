@@ -112,8 +112,7 @@ impl Requests {
         };
         let program = ["command_line", "program"]
             .iter()
-            .find_map(|key| begin.details.get(*key).filter(|value| !value.is_empty()))
-            .unwrap_or(&begin.action_id);
+            .find_map(|key| begin.details.get(*key).filter(|value| !value.is_empty()));
         let message = if begin.message.is_empty() {
             NO_MESSAGE
         } else {
