@@ -9,6 +9,7 @@ Item {
     property point origin: Qt.point(0.5, 0.5)
     property bool cache: true
     property bool backdropCloses: true
+    property real openedHeight: 0
     default property alias card: cardPresence.content
     readonly property alias presence: cardPresence
     readonly property var window: sheetLayer.window
@@ -28,6 +29,7 @@ Item {
             if (!sheet.isOpen)
                 return
             sheetLayer.shown = true
+            sheet.openedHeight = cardPresence.implicitHeight
             cardPresence.enter()
             scope.forceActiveFocus()
         })
@@ -74,13 +76,14 @@ Item {
             }
             Presence {
                 id: cardPresence
-                anchors.centerIn: parent
+                x: Math.round((parent.width - width) / 2)
+                y: Math.max(0, Math.min(Math.round((parent.height - sheet.openedHeight) / 2), parent.height - height))
                 width: implicitWidth
                 height: implicitHeight
                 origin: sheet.origin
                 cache: sheet.cache
                 fitsCard: true
-                holdAt: Qt.point(0.5, 0.5)
+                holdAt: Qt.point(0.5, 0)
                 MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: -1 }
             }
         }

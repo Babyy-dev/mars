@@ -54,6 +54,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             height: label.height
             open: line.open
+            opensBelow: true
         }
     }
 

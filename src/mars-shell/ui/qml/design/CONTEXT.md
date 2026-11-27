@@ -203,7 +203,7 @@ naming a file sets `titleElide: Text.ElideMiddle` so the extension stays.
 Popover and Sheet cards (the Presence's `fitsCard`) take a new size on `FIT` instead of jumping:
 the Glass's box and its content are laid out at the new size at once, and only what is drawn
 (shadow, blur region, face, `backdrop`) follows the springs, held at `holdAt` (a hung panel's top,
-a floating one's bottom, a sheet's middle; a hung panel whose width changes is hung again and
+a floating one's bottom, a sheet's top; a hung panel whose width changes is hung again and
 held at the point that stayed). While it moves the content is clipped to the drawn card less its
 padding, which stays inside the rounded corners; at rest nothing is clipped (focus rings and
 swiped cards may leave the content box). `fitFeel` (default `FIT`) is the springs' feel: a card
@@ -214,6 +214,10 @@ directly. `PanelSlot.released` fires after the slot let go of its object (Main o
 queued pick from it: a fresh window, no remembered size). The layer surfaces don't change. A
 floating Detach card's input region is its laid-out box, so for the ~0.3 s of a resize it
 differs from the drawn card.
+- A sheet stays where it opened (centred for the size it had then) and grows downward, moving up
+  only as far as the screen's bottom makes it: centring on every new size moved the content the
+  user was reading by half of each change. A `DisclosureLine`'s chevron points down and turns up
+  (`TurnChevron.opensBelow`); a `FoldHeader`'s turns from right to down.
 - Room-openers (Grow, Reveal, Swipe's fold, Arrive) already move what is under them; while one
   moves, the cards around it follow it exactly (`CardFollows`): a spring chasing a moving target
   lags ~40% and loses its overshoot (simulated). They keep their own feels. Grow animates its
